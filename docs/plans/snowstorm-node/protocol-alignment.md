@@ -1,6 +1,6 @@
 # Snowstorm protocol alignment
 
-Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v4.5. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
+Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v5. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
 
 ## Summary
 
@@ -447,23 +447,23 @@ No source answers this. A cut's set is dependency-closed (P-core L38), but major
 - **Simulator lane.** The simulator source read here (`ff732ad0…`) differs from the file recorded in the log header (`415caeba…`). Bind any measurement claim to the logged hash.
 - **Paper author, not changed here.** P-main L147 already records that appendix rules need reconciling. Any Section 6 answers imply further edits to P-state L20 and L30, P-conf L22, P-confl L4, P-epochs L13, P-impl L23 and L83, and possibly P-conf L125–L127.
 
-## 9. Contract v4.5 walkthrough
+## 9. Contract v5 walkthrough
 
-This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v4.5 span, SHA256 `b5547770ad9ad033c85c4de0de28d4674cf48179f090f3e8b7ccc0513ef50723`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
+This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5 span, SHA256 `66ac5626e59ae0dfd1352bcfea8fa0c29f21e705b4b845f215eb31e5298bb651`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
 
-| Scenario | v2 result | v4.5 result | Rules |
+| Scenario | v2 result | v5 result | Rules |
 |---|---|---|---|
 | Worked case, E before C's admission | Pass | **Pass.** `W` is nonempty, so row 8 creates a Pending OUT record. C becomes active on admission, and majority moves it IN, clearing the run. `ABC\|DE` with fresh confidence | §§5.7, 7.1, 7.4 |
 | Worked case, E after | Pass | **Pass.** Same result, and E touches nothing | §5.2 |
 | C arrives by relay first | Pass given nonempty `W` | **Pass.** Row 2 reclassifies with no second admission when `W` is nonempty. When idle, C stays in `U`, and a cut selects it IN | §7.1 row 2 |
 | C arrives by relay during the fetch | Pass | **Pass.** §7.4 consumes the record, and the later outcome finds a completed token | §7.4 |
 | Majority moves C IN before the body arrives | Defined | **Pass.** Stored IN while Pending, and admission changes `W` then. The end state is the same | §§7.4, 8.6 |
-| AB froze first | `E_k` immutable; later reconciliation fails (H1) | **Documented limitation.** `E_k` immutable, C dormant then in `U`, next cut is N1's own. N1's prefix is unknown to `ABC` peers, so it is isolated until the next tip, with a counter. No continuation is promised | §§5.7, 6.4, 13 [D15] |
+| AB froze first | `E_k` immutable; later reconciliation fails (H1) | **Pass by hand trace.** `E_k` immutable. N1's prefix is unknown to `ABC` peers, so catch-up fires after 2 rounds, `C` is appended as a later batch, and N1 rejoins. A node that froze the losing side of a real conflict stays split until the tip | §§5.7, 6.11 [D15] |
 | Identical overlays, different epoch numbers | Fails (H1) | **Pass.** State is selected by prefix root | §6.4 step 3 |
 | Removal and readmission | Pass | **Pass.** New incarnation and lifetime, and the old capture gets no vote | §§5.3, 6.6 |
 | Reorg during a revisable epoch | H8 on survivors' timing | **Pass.** `TipChanged` is delivered after settlement, so `surviving` is complete at the epoch-1 cut | §§1.5, 11.3 [D17] |
-| Variant or conflict split | H2 | **Open owner question.** The whole network stops for the tip, not a minority. Calculated expected rounds to freeze at K=32, assuming independent support: about 3.3 million at 65%, 686 at 70%, 24 at 75%, 8.9 at 80%. At K=37, the default, about 1.7 million, 292, 18 and 7.4, in the large-population limit: at `D` from 37 to 40 a 65/35 majority does freeze, within 263 rounds, and §13 gives other populations. These are calculations that a simulation is checking. T33 pins it | §§7.6, 13 [D6] |
-| Short-ID collision | H3 | **Documented limitation.** Whole tip, about 2^32 work (estimate). `same_ids_different_root` shows it | §§6.6, 13 [D16] |
+| Variant or conflict split | H2 | **Provisional candidate.** Holding, flip, and a contested exit after 30 rounds. The host drops the loser after a freeze, reversing an earlier default. Model only, and not at 24/19 with the bound | §§1.5, 7.6, 8.2, 8.5, 13 [D6] |
+| Short-ID collision | H3 | **Provisional candidate.** One body per bucket and a repair exchange, by hand reasoning. A minority of up to about 30% can stay apart until adoption | §§6.12, 8.5, 13 [D16] |
 | Disconnect mid-round | Recovery undefined (B3b), K change (B5) | **Pass.** No alternate behaves as `not_found` without marks, and K stays latched | §§7.4, 8.1 |
 | Cancel, then validation completes later | Pass | **Pass.** Dead token ignored, and the journal delivers an ordinary admission | §7.4 |
 | Journal overflow and resync | H7 | **Pass.** Staleness by context, host holds entries above `S`, a stale resync leaves the flag set, absent awaiting records end, and an `admitted` outcome after the resync expires at its limit | §§1.5, 7.5, 11.2 |
