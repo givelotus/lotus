@@ -1,6 +1,6 @@
 # Snowstorm protocol alignment
 
-Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v5. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
+Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v5.1. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
 
 ## Summary
 
@@ -447,11 +447,11 @@ No source answers this. A cut's set is dependency-closed (P-core L38), but major
 - **Simulator lane.** The simulator source read here (`ff732ad0…`) differs from the file recorded in the log header (`415caeba…`). Bind any measurement claim to the logged hash.
 - **Paper author, not changed here.** P-main L147 already records that appendix rules need reconciling. Any Section 6 answers imply further edits to P-state L20 and L30, P-conf L22, P-confl L4, P-epochs L13, P-impl L23 and L83, and possibly P-conf L125–L127.
 
-## 9. Contract v5 walkthrough
+## 9. Contract v5.1 walkthrough
 
-This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5 span, SHA256 `66ac5626e59ae0dfd1352bcfea8fa0c29f21e705b4b845f215eb31e5298bb651`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
+This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5.1 span, SHA256 `40a7943fd13d52455fe418a4e710053a6ae2cd143d2e3643d48597a8ed5f3bb1`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
 
-| Scenario | v2 result | v5 result | Rules |
+| Scenario | v2 result | v5.1 result | Rules |
 |---|---|---|---|
 | Worked case, E before C's admission | Pass | **Pass.** `W` is nonempty, so row 8 creates a Pending OUT record. C becomes active on admission, and majority moves it IN, clearing the run. `ABC\|DE` with fresh confidence | §§5.7, 7.1, 7.4 |
 | Worked case, E after | Pass | **Pass.** Same result, and E touches nothing | §5.2 |
@@ -462,14 +462,14 @@ This re-walks the protocol walkthrough table of `contract-v2-review.md` against 
 | Identical overlays, different epoch numbers | Fails (H1) | **Pass.** State is selected by prefix root | §6.4 step 3 |
 | Removal and readmission | Pass | **Pass.** New incarnation and lifetime, and the old capture gets no vote | §§5.3, 6.6 |
 | Reorg during a revisable epoch | H8 on survivors' timing | **Pass.** `TipChanged` is delivered after settlement, so `surviving` is complete at the epoch-1 cut | §§1.5, 11.3 [D17] |
-| Variant or conflict split | H2 | **Provisional candidate.** Holding, flip, and a contested exit after 30 rounds. The host drops the loser after a freeze, reversing an earlier default. Model only, and not at 24/19 with the bound | §§1.5, 7.6, 8.2, 8.5, 13 [D6] |
+| Variant or conflict split | H2 | **Provisional candidate.** Holding, flip, and an exit marked until the tip after 30 rounds. The host drops the loser after a freeze, reversing an earlier default. 24/19 ran in the model with a rollover mark, and honest cells were clean. **Partial hold denial stalls, and produced one two-sided freeze in the model** | §§1.5, 7.6, 8.2, 8.5, 13 [D6] |
 | Short-ID collision | H3 | **Provisional candidate.** One body per bucket and a repair exchange, by hand reasoning. A minority of up to about 30% can stay apart until adoption | §§6.12, 8.5, 13 [D16] |
-| Disconnect mid-round | Recovery undefined (B3b), K change (B5) | **Pass.** No alternate behaves as `not_found` without marks, and K stays latched | §§7.4, 8.1 |
+| Disconnect mid-round | Recovery undefined (B3b), K change (B5) | **Pass.** No alternate behaves as `not_found` without marks. K follows `D` down at the next round start, and doesn't change at `D>=K` | §§7.4, 8.1 |
 | Cancel, then validation completes later | Pass | **Pass.** Dead token ignored, and the journal delivers an ordinary admission | §7.4 |
 | Journal overflow and resync | H7 | **Pass.** Staleness by context, host holds entries above `S`, a stale resync leaves the flag set, absent awaiting records end, and an `admitted` outcome after the resync expires at its limit | §§1.5, 7.5, 11.2 |
 | Arrival spread by rounds, idle nodes (new) | Nothing freezes (B1) | **Provisional pass [SIM].** Discovery while idle does not classify OUT, each holder cuts IN, and a returned body re-votes | §§5.4, 7.1 |
 | Honest nodes diverging permanently? | Within a tip: H1, H2, H3 | **Within a tip, still yes:** the three documented limitations above. All end at the tip reset, and ordinary validation is never bypassed | §13 |
-| Stalling forever? | B1, B5, B6, B3 | **Resolved for those paths:** B1 [SIM], B5 latched K, B6 cap and decay, and B3 veto exits. H2 and H3 can still prevent a freeze for one tip, at any node | §§5.4, 6.9, 7.5, 8.1 |
-| One peer forcing resets or blocking cuts? | B1, B5, B4 | **Reduced.** Cuts: timing only [SIM]. Runs: cannot be reset by churn. Recovery: stops at that connection's per-tip quota, and refusal marks are never reported. Many connections can still reach the ceiling, and §13 says so | §§5.4, 8.1, 12 |
+| Stalling forever? | B1, B5, B6, B3 | **Resolved for those paths:** B1 [SIM], B5 latched K, B6 cap and decay, and B3 veto exits. H2 and H3 can still prevent a freeze for one tip, at any node. **§13's refused-body stall is an open defect with no attacker** | §§5.4, 6.9, 7.5, 8.1 |
+| One peer forcing resets or blocking cuts? | B1, B5, B4 | **Reduced.** Cuts: timing only [SIM]. Runs: cannot be reset by churn at `D>=K`, and at most once per value of K per epoch below that. Recovery: stops at that connection's per-tip quota, and refusal marks are never reported. Many connections can still reach the ceiling, and §13 says so | §§5.4, 8.1, 12 |
 
 The answers to Q1 to Q6 used here are the coordinator's provisional answers. No owner answer exists yet.
