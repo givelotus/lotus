@@ -1,6 +1,6 @@
 # Snowstorm protocol alignment
 
-Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v5.1. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
+Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v5.2. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
 
 ## Summary
 
@@ -447,22 +447,22 @@ No source answers this. A cut's set is dependency-closed (P-core L38), but major
 - **Simulator lane.** The simulator source read here (`ff732ad0…`) differs from the file recorded in the log header (`415caeba…`). Bind any measurement claim to the logged hash.
 - **Paper author, not changed here.** P-main L147 already records that appendix rules need reconciling. Any Section 6 answers imply further edits to P-state L20 and L30, P-conf L22, P-confl L4, P-epochs L13, P-impl L23 and L83, and possibly P-conf L125–L127.
 
-## 9. Contract v5.1 walkthrough
+## 9. Contract v5.2 walkthrough
 
-This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5.1 span, SHA256 `40a7943fd13d52455fe418a4e710053a6ae2cd143d2e3643d48597a8ed5f3bb1`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
+This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5.2 span, SHA256 `326e7de9e31a4f1ac60d281334d56270b2023c22e440f80076d9ef6134f44f46`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
 
-| Scenario | v2 result | v5.1 result | Rules |
+| Scenario | v2 result | v5.2 result | Rules |
 |---|---|---|---|
 | Worked case, E before C's admission | Pass | **Pass.** `W` is nonempty, so row 8 creates a Pending OUT record. C becomes active on admission, and majority moves it IN, clearing the run. `ABC\|DE` with fresh confidence | §§5.7, 7.1, 7.4 |
 | Worked case, E after | Pass | **Pass.** Same result, and E touches nothing | §5.2 |
 | C arrives by relay first | Pass given nonempty `W` | **Pass.** Row 2 reclassifies with no second admission when `W` is nonempty. When idle, C stays in `U`, and a cut selects it IN | §7.1 row 2 |
 | C arrives by relay during the fetch | Pass | **Pass.** §7.4 consumes the record, and the later outcome finds a completed token | §7.4 |
 | Majority moves C IN before the body arrives | Defined | **Pass.** Stored IN while Pending, and admission changes `W` then. The end state is the same | §§7.4, 8.6 |
-| AB froze first | `E_k` immutable; later reconciliation fails (H1) | **Pass by hand trace.** `E_k` immutable. N1's prefix is unknown to `ABC` peers, so catch-up fires after 2 rounds, `C` is appended as a later batch, and N1 rejoins. A node that froze the losing side of a real conflict stays split until the tip | §§5.7, 6.11 [D15] |
+| AB froze first | `E_k` immutable; later reconciliation fails (H1) | **Pass by hand trace.** `E_k` immutable. N1's prefix is unknown to `ABC` peers, so catch-up fires after 2 rounds, `C` is appended as a later batch, and N1 rejoins. Under traffic that's held as unconfirmed. A node that froze the losing side of a real conflict stays split until the tip | §§5.7, 6.11 [D15] |
 | Identical overlays, different epoch numbers | Fails (H1) | **Pass.** State is selected by prefix root | §6.4 step 3 |
 | Removal and readmission | Pass | **Pass.** New incarnation and lifetime, and the old capture gets no vote | §§5.3, 6.6 |
 | Reorg during a revisable epoch | H8 on survivors' timing | **Pass.** `TipChanged` is delivered after settlement, so `surviving` is complete at the epoch-1 cut | §§1.5, 11.3 [D17] |
-| Variant or conflict split | H2 | **Provisional candidate.** Holding, flip, and an exit marked until the tip after 30 rounds. The host drops the loser after a freeze, reversing an earlier default. 24/19 ran in the model with a rollover mark, and honest cells were clean. **Partial hold denial stalls, and produced one two-sided freeze in the model** | §§1.5, 7.6, 8.2, 8.5, 13 [D6] |
+| Variant or conflict split | H2 | **Provisional candidate.** Holding, flip, and an exit marked until the tip after 30 rounds. The host drops the loser after a freeze, reversing an earlier default. 24/19 ran in the model with a rollover mark, and honest cells were clean. **Partial hold denial stalls, chosen nodes can be denied for about one outpoint, and two-sided freezes occurred in the model at 20% and under denial** | §§1.5, 7.6, 8.2, 8.5, 13 [D6] |
 | Short-ID collision | H3 | **Provisional candidate.** One body per bucket and a repair exchange, by hand reasoning. A minority of up to about 30% can stay apart until adoption | §§6.12, 8.5, 13 [D16] |
 | Disconnect mid-round | Recovery undefined (B3b), K change (B5) | **Pass.** No alternate behaves as `not_found` without marks. K follows `D` down at the next round start, and doesn't change at `D>=K` | §§7.4, 8.1 |
 | Cancel, then validation completes later | Pass | **Pass.** Dead token ignored, and the journal delivers an ordinary admission | §7.4 |
