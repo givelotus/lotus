@@ -1,27 +1,27 @@
 # Snowstorm reconciliation core
 
-Status: **contract v2, wire version 3, in independent review. Not frozen and not implemented. Declarations aren't an implementation, and no test has run against this text.**
+Status: **contract v3, wire version 3, resolving the independent review of v2. Provisional decisions and [SIM] rules await owner review and a simulation result. Not frozen and not implemented. Declarations aren't an implementation, and no test has run against this text.**
 
 The marked specification below takes precedence over historical Snowstorm descriptions in this documentation tree. Optional coordination does not replace ordinary transaction or block validation. Old performance and finality claims are preserved as historical material, not evidence for this core.
 
-**Versions.** Contract v1, with marker-inclusive SHA256 `a8bf64af0022f6f840c56160d55755c7b6b974cb44445f3c097dd1001cc1a238`, is preserved byte-exactly in [the v1 archive](../plans/snowstorm-node/archive/snowstorm-core-v1-span.md). The frozen v1 evidence stays verifiable from its own commits, as [the freeze procedure](../../daemon/lotusd/src/snowstorm/docs/V2-FREEZE-PROCEDURE.md) shows. No v2 manifest exists yet.
+**Versions.** Contract v1, with marker-inclusive SHA256 `a8bf64af0022f6f840c56160d55755c7b6b974cb44445f3c097dd1001cc1a238`, is preserved byte-exactly in [the v1 archive](../plans/snowstorm-node/archive/snowstorm-core-v1-span.md). Contract v2, with marker-inclusive SHA256 `ba7c0de346a264dfcbd33a234c7d4f33143ec81a9317c599f60f848ed6f2a930`, is preserved byte-exactly in [the v2 archive](../plans/snowstorm-node/archive/snowstorm-core-v2-span.md). It was reviewed but never frozen or implemented. The frozen v1 evidence stays verifiable from its own commits, as [the freeze procedure](../../daemon/lotusd/src/snowstorm/docs/V2-FREEZE-PROCEDURE.md) shows. No v2 or v3 manifest exists yet.
 
 **Relation to the `main` branch.** This worktree's file and `docs/lotus-v2/snowstorm.md` on `main` are different documents. The `main` file (492 lines at `0050589884`, SHA256 `4c8d4d8b1864dd8b8731c435706d06b6ec17a54c6098d099fc28ec08682ff85c`) has no specification markers and describes an earlier mechanism and other existing code as "implemented & verified". Nothing here contradicts what that code does: it is simply not this core.
 
 On merge, `main` should take this file's marked span and status lines, and its current text should move to an archive with the hash above. Until then, `SNOWSTORM_SPEC_ROOT` must name a tree carrying the span. The freeze check hashes only the marked span, so a base move must carry those bytes unchanged, and edits elsewhere in this file do not affect it. A tree without markers, including `main` today, fails closed with a missing-marker error. It must never be treated as a pass or as an empty span.
 
 <!-- snowstorm-core-normative:begin -->
-# Reconciliation core: normative specification (contract v2)
+# Reconciliation core: normative specification (contract v3)
 
 ## §0 VERSION AND SCOPE
 
-This is contract version 2 of the reconciliation core. It uses wire version 3. It is a contract only: at the time of writing no node implements it, no test has run against it and it is not frozen. Contract v1 is preserved byte-exactly in `docs/plans/snowstorm-node/archive/snowstorm-core-v1-span.md` and remains historical provenance.
+This is contract version 3 of the reconciliation core. It uses wire version 3. It is a contract only: at the time of writing no node implements it, no test has run against it and it is not frozen. Contract v2 is preserved byte-exactly in `docs/plans/snowstorm-node/archive/snowstorm-core-v2-span.md`, and contract v1 in `docs/plans/snowstorm-node/archive/snowstorm-core-v1-span.md`. Both remain historical provenance.
 
 This section controls the core where other Snowstorm descriptions conflict, including `mempool-reconciliation.md` and the paper's appendices. Of `mempool-reconciliation.md`, only the lifecycle of its §§1–4 is adopted. Its proposal identifiers, Merklix zoom, Avalanche voting and wire commands are not.
 
 The core coordinates transaction sets over unchanged block-validity rules. It adds no consensus rule. Local confidence, a frozen batch or a matching root does not establish finality, and any block is still judged only by ordinary validation.
 
-Tags such as [D3] mark a provisional owner default recorded in `src/snowstorm/docs/DECISIONS.md`, so each can be revised without re-deriving the text around it.
+Tags such as [D3] mark a provisional default recorded in `src/snowstorm/docs/DECISIONS.md`, so each can be revised without re-deriving the text around it. The additional tag **[SIM]** marks a rule that a separate simulation lane is still testing under load. A [SIM] rule may change before freeze.
 
 ## §1 ARCHITECTURE
 
@@ -42,36 +42,39 @@ The core is a sans-IO deterministic state machine with one owner. It has no sock
 | `WireMessage{peer,bytes}` | One whole received frame | §6 |
 | `TimerFired{}` | A scheduled time has passed | §6.9 |
 | `EpochCutRequest{}` | Explicit cut request | §5.4 |
-| `TipChanged{context,key,seq,kind,surviving}` | Atomic reset to a new tip | §11.3 |
-| `JournalOverflowed{context,last_good_seq}` | The host lost journal entries | §11.2 |
+| `TipChanged{context,key,seq,kind,surviving}` | Atomic reset to a new tip, after it settled | §11.3 |
+| `JournalOverflowed{context}` | The host lost journal entries | §11.2 |
 | `MempoolResync{context,seq,entries}` | Authoritative live set on the same tip | §11.2 |
 
-`stats()` and `admission_authorization(fetch_id,hash)` are const queries (§§10, 7.5).
+`last_error()` and `stats()` are const queries (§§1.4, 10).
 
 ### §1.3 Actions
 
-`Send{peer,bytes}` | `FetchBody{peer,short_id,fetch_id,mode,expected_tx_hash}` | `Frozen{...}` | `PeerMisbehaved{peer,reason}` | `ProtocolAnomaly{kind,item,key}` | `CutReport{epoch,performed,selected,deferred}` | `ScheduleTimer{at}`.
+`Send{peer,bytes}` | `FetchBody{peer,short_id,fetch_id,expected_tx_hash}` | `Frozen{...}` | `PeerMisbehaved{peer,reason}` | `ProtocolAnomaly{kind,item,key}` | `CutReport{epoch,performed,selected,deferred}` | `ScheduleTimer{at}`.
 
 Actions are returned in a deterministic order and owned by the host. The core keeps no outbound queue across calls. A `PeerMisbehaved` is a diagnostic: the host chooses any penalty, and the core disconnects nothing. An anomaly never authorizes admission or changes a decision.
 
 ### §1.4 Time, randomness, configuration and errors
 
-**Time** is signed 64-bit monotonic microseconds, `0 <= Time <= INT64_MAX`, nondecreasing across calls. A backward time or a local arithmetic overflow returns no actions, sets `last_api_error` and changes no protocol state.
+**Time** is signed 64-bit monotonic microseconds, `0 <= Time <= INT64_MAX`, nondecreasing across calls. A backward time or a local arithmetic overflow returns no actions, sets `last_error()` and changes no protocol state.
 
 **Randomness.** The only source is SplitMix64 as defined in §4.2, with its state initialized from `rng_seed`. `bounded(n)` draws a u64 `u`, rejects `u >= 2^64 - (2^64 mod n)`, and returns `u mod n`. Round selection (§8.1) and nonces (§6.3) use this stream in the stated order, so transcripts are portable across standard libraries. Protocol decisions use no floating-point value.
 
-**Configuration** is validated at construction: `beta_max` an exact rational in `[0,1/3)`, `epsilon` an exact rational in `(0,1)`, `1 <= M=max_set_size <= floor((2^21-256)/8)`, `3 <= sample_size <= 1024`, positive `deadline_factor`, a non-null commitment and the bounds in §12. An invalid Config throws `std::invalid_argument` before protocol state is allocated. Remote input never throws or reaches an assertion.
+**Configuration** is validated at construction: `beta_max` an exact rational in `[0,1/3)`, `epsilon` an exact rational in `(0,1)`, `1 <= M=max_set_size <= floor((2^21-256)/8)`, `3 <= sample_size <= 128`, positive `deadline_factor`, positive `max_round_duration`, a non-null commitment, a run table covering `3..sample_size` for exactly this `beta_max` and `epsilon` (§8.3), and the bounds in §12. An invalid or infeasible Config throws `std::invalid_argument` before protocol state is allocated. Remote input never throws or reaches an assertion.
 
-**Errors.** Local failures set a typed `ApiError` and, unless §11 says otherwise, leave protocol state unchanged. Integers never wrap and operands are never silently altered.
+**Errors.** Local failures set a typed `ApiError` and, unless §11 says otherwise, leave protocol state unchanged. `last_error()` is a constant-time `noexcept` query returning the result of the most recent `apply`, which is `ok` or that failure, including `capacity`. A host therefore learns that an admission or resync was refused without scanning `stats()`. Integers never wrap and operands are never silently altered.
 
 ### §1.5 Host obligations
 
 1. **Admission.** The host mempool owns validation and admission. It notifies the core of each actual logical admission and removal through `TxAdmitted` and `TxRemoved`, in mempool commit order (§11.1). A decoded ID or a root claim never causes an insertion.
 2. **Bodies.** Every `FetchBody` token receives exactly one `BodyOutcome`, even after a cancel, tip change or disconnect. The host owns timeouts. It parses the body bytes and checks that their tx_hash maps to the requested short ID under the requesting tip's key before reporting a matched binding.
 3. **Body service.** The host answers peers' body requests by short ID under the requesting tip context, from its live set and retained `Frozen` handles. Body transfer messages are the host's wire, outside this contract.
-4. **Capacity.** The host keeps tracked bodies within M. An admission beyond M returns `capacity`, is not tracked and is counted. Later membership repair goes through §11.2.
-5. **Delivery order.** At equal Time, the host delivers replies before timers, with ties in PeerId order. It fires `TimerFired` at or after each `ScheduleTimer.at`.
-6. **Use of frozen sets.** Before mining from a frozen set, the host checks that each member is resident with the same identity and within block limits, and validates the block normally, falling back to ordinary selection on failure. Snap lookup happens before `TipChanged`, using the batches the host retained.
+4. **Capacity.** The host keeps tracked bodies within M. An admission beyond M sets `last_error()` to `capacity`, is not tracked and is counted. Later membership repair goes through §11.2.
+5. **Parent closure.** The host does not forward a child while an in-mempool parent is untracked, for example because the parent's admission returned `capacity`. It holds the child until the parent is tracked or the child is removed. The core cannot tell an untracked parent from a confirmed one (§3.1).
+6. **Journal holding.** Between capturing the mempool at position `S` and delivering `MempoolResync{S}`, the host holds journal entries above `S`, then delivers them in order after the resync. Tip marks are never dropped: they occupy a fixed slot that coalesces to the newest tip.
+7. **Tip settlement.** [D17] The host delivers one `TipChanged` per settled transition, after the transition's bulk clear, block removals, re-admissions and post-reorg trim are all journaled (§11.3). A mempool clear outside a tip transition is expanded into a `TxRemoved` for each tracked body.
+8. **Delivery order.** At equal Time, the host delivers replies before timers, with ties in PeerId order. It fires `TimerFired` at or after each `ScheduleTimer.at`.
+9. **Use of frozen sets.** Before mining from a frozen set, the host checks each member is usable under the same identity and within block limits, and validates the block normally, falling back to ordinary selection on failure. A member that is no longer resident does not by itself disable the overlay or any later one: the host may mine from the retained handle while its inputs remain valid, or use the highest overlay whose members are all usable. Snap lookup happens before `TipChanged`, using the batches the host retained.
 
 ### §1.6 Commitment function
 
@@ -81,6 +84,9 @@ Actions are returned in a deterministic order and owned by the host. The core ke
 - **Delta, not full set.** `apply(base,inserted,erased)` returns an immutable view. `inserted` and `erased` are ascending by `TxKey` and disjoint. Required cost is `O((|inserted|+|erased|) log |base|)` hashing, with no scan of `base`.
 - **Path independence.** Every application sequence reaching one final set yields the same `root()`, equal to that of `apply(empty(), whole set, {})`.
 - **Purity.** It is called only inside `apply`, on the owner's thread, with no IO, no host lock, no hidden randomness and no reentry into the node.
+- **No failure path.** `empty` and `apply` are `noexcept` and never return null. The function is trusted host code: an allocation failure inside it terminates the process. A host sheds load by keeping bodies out (§1.5, item 4), never by failing here.
+- **Views.** A view is immutable. `root()` and `size()` may be called from any thread, and a view may be pinned beyond the call and passed to a miner thread.
+- **Cost.** `apply(empty(), M bodies)` runs synchronously on the owner when a large first cut is scored. At maximum M this is estimated at about 4.7 million hash operations and has not been measured. A host sizes M with this in mind.
 - **Coalescing.** The core may coalesce candidate changes and compute a view lazily, but must compute it before it compares, sends or scores the root.
 
 ## §2 FIELD GF(2^64)
@@ -93,7 +99,7 @@ P(x)=x^64+x^4+x^3+x+1 (reduction constant 0x1B). Multiply: hardware carry-less m
 
 `TxKey=(txid,tx_hash)` is a body's exact identity, ordered lexicographically by bytes. An `Incarnation` is the host's nonzero, strictly increasing identity for one admission, never reused: removal followed by readmission is a new incarnation. `TxHandle` is an immutable shared handle exposing txid, tx_hash and `spent_inputs()`: the sorted, unique, nonempty outpoints of that body. A handle with empty or unsorted inputs is a `host_contract_error`.
 
-Two bodies **directly conflict** when their spent inputs intersect. Identical TxIds with different tx_hash values (**variants**) spend the same inputs and therefore always conflict, so `O_{k-1} ∪ W` never holds two bodies with one TxId. A body's **in-tip parents** are the tracked bodies whose TxId appears in its spent inputs. An input whose TxId is not tracked is treated as confirmed. The host must not forward a child while its in-mempool parent is untracked (§1.5, item 4).
+Two bodies **directly conflict** when their spent inputs intersect. Identical TxIds with different tx_hash values (**variants**) spend the same inputs and therefore always conflict, so `O_{k-1} ∪ W` never holds two bodies with one TxId. A body's **in-tip parents** are the tracked bodies whose TxId appears in its spent inputs. An input whose TxId is not tracked is treated as confirmed. The host must not forward a child while its in-mempool parent is untracked (§1.5, item 5).
 
 ### §3.2 Short IDs and buckets
 
@@ -145,11 +151,11 @@ For one tip generation:
 | `A` | **Advertised IDs** of the working epoch: the IDs of bodies classed active. `A` is what cells encode and `set_size` counts |
 | `W` | **Candidate bodies.** Active bodies with effective preference IN (§8.5) |
 | `X` | **Exclusions.** `A \ IDs(W)` |
-| Retired | Bodies whose item reached FINAL-out this epoch. Outside `A`, `W` and `U` until rollover |
+| Retired | Bodies whose item reached FINAL-out this epoch. Outside `A`, `W` and `U` until rollover or an idle cut |
 | `E_i` | Immutable nonempty batch frozen in epoch `i` |
 | `O_k` | `E_1 ∪ … ∪ E_k`, with `O_0` empty. Frozen membership cannot change until tip reset |
 | `P` | **Recovery Pending.** Unadmitted IDs with a live current-epoch record (§7.2). Contribute no body to anything |
-| `Ref` | Decode reference: `(A ∪ P)` minus IDs in probation |
+| `Ref` | Decode reference: `A ∪ (P \ probation)`. An admitted, advertised ID stays in `Ref` even if it carries a probation mark |
 
 The working root in epoch `k` is `ρ(O_{k-1} ∪ W)`. The prefix root is `ρ(O_{k-1})`; in epoch 1 it is the root of the empty set. Each tracked body has exactly one class: open, active, retired or frozen. The epoch is **idle** when `W` is empty. Epoch numbers start at 1 and advance only at freeze.
 
@@ -160,7 +166,7 @@ On `TxAdmitted` for a body with no live current-epoch recovery target (§7.4), t
 - **Exact duplicate.** The same key at the same incarnation is a no-op.
 - **Different incarnation without a removal.** A live key at a different incarnation is a `host_contract_error` with no mutation. It indicates a broken stream; §11.2 repairs it.
 - **Archived body.** Readmission of a frozen key marks it live again. It stays frozen and enters no other set.
-- **Rejected ID.** A body the host has actually admitted enters `U` even if its short ID is rejected for recovery (§7.3). The rejection suppresses fetching, not host admission. [This replaces v1's exception; see DECISIONS.md.]
+- **Rejected ID.** A body the host has actually admitted enters `U` even if its short ID is rejected for recovery (§7.3), and the event is counted as `rejected_id_admissions`. The rejection suppresses fetching, not host admission. [This replaces v1's exception; see DECISIONS.md.]
 
 ### §5.3 Removal
 
@@ -169,7 +175,7 @@ Removal names an exact key and incarnation. A mismatch is a ghost removal: a cou
 | Class | Effect |
 |---|---|
 | Open | Leaves `U`. No epoch effect |
-| Active | Leaves `A` when it was the last active body under its ID, ending that item's lifetime. If `W` changes, the root rule of §8.6 applies |
+| Active | Leaves `A` when it was the last active body under its ID, ending that item's lifetime. If `W` changes, the root rule of §8.6 applies. If `W` becomes empty, an idle cut becomes due (§5.4) |
 | Retired | Leaves retired. No epoch effect |
 | Frozen | Marked not live. Batch membership, overlay roots and the retained handle do not change |
 
@@ -177,16 +183,20 @@ There is no bucket-wide removal: the host always knows the exact body.
 
 ### §5.4 Epoch cut
 
-A cut assigns open membership to the working epoch. With `auto_cut` on, the core cuts at rollover (§5.5) and, while idle, at the first `TimerFired` at or after `min_cut_interval` once `U` has changed since the last cut attempt. Admission itself never cuts: it can only return a `ScheduleTimer`. `EpochCutRequest` always remains available, so a host can set `auto_cut` off and drive batching itself. [D4]
+A cut assigns open membership to the working epoch. It runs only when the epoch is idle and no resync is pending. Otherwise it changes nothing and reports `performed=false`. Each attempt returns a `CutReport`.
 
-A cut runs only when the epoch is idle and no resync is pending. Otherwise it changes nothing and reports `performed=false`. Each attempt returns a `CutReport`.
+**Triggers.** With `auto_cut` on, the core cuts at rollover (§5.5) and at a tip reset (§11.3). While idle, it also cuts at the first `TimerFired` at or after `last performed cut + min_cut_interval` once an idle cut is **due**. A cut becomes due when `U` changes, when `W` becomes empty with active or retired bodies present, or when discovery runs while idle (§7.1). It stays due until a cut attempt runs. The core returns a `ScheduleTimer` for the earliest allowed time. Neither admission nor discovery cuts directly. `EpochCutRequest` is always available and ignores `min_cut_interval`, so a host can set `auto_cut` off and drive batching itself. [D4]
 
-Selection captures the complete eligible membership of `U`, with no age filter or count limit. Visit open bodies in topological order, breaking ties by ascending incarnation. Select a body exactly when:
+**Idle disclosure affects timing, never content.** [D9] [SIM] A peer's disclosure can make a cut due sooner. It cannot put a body into a cut, because selection reads only open bodies the host admitted. With `auto_cut` off, an idle disclosure is counted and has no other effect.
 
-1. it has no direct conflict with `O_{k-1}`, with a selected body or with a current `W` member; and
+**Return step.** [D10] [SIM] Before selecting, a cut that finds active or retired bodies returns them to `U` and discards all item state. Live recovery records become dormant as in §5.5 step 3, and any `final_in_waiting` record ends with its item, since there is no longer a FINAL-in decision. The root run clears. The epoch number does not advance. `W` is empty at this point, so no root run is lost. `min_cut_interval` limits how often a body can be re-voted. This step removes the v2 stranding, where retired and active-OUT bodies could wait for the next tip. A re-selected body votes again: a body peers refuse can repeat this cycle until the next tip, at most once per `min_cut_interval`.
+
+**Selection** captures the complete eligible membership of `U`, with no age filter or count limit. Visit open bodies in topological order, breaking ties by ascending incarnation. Select a body exactly when:
+
+1. it has no direct conflict with `O_{k-1}` or with a selected body; and
 2. every in-tip parent is in `O_{k-1}` or already selected.
 
-Selected bodies become active, and a new ID's item starts with stored preference IN and zero counters. An ID that already has a live item keeps its item state. Deferred bodies stay in `U`. Selection is independent of peer input and costs `O(|U| log |U| + edges)`. An empty selection leaves the epoch idle: it neither advances the epoch nor freezes. Arrivals after a cut stay in `U` for the successor epoch.
+Selected bodies become active, and a new ID's item starts with stored preference IN and zero counters. Deferred bodies stay in `U`. Selection is independent of peer input and costs `O(|U| log |U| + edges)`. An empty selection leaves the epoch idle: it neither advances the epoch nor freezes. Arrivals after a cut stay in `U` for a later cut.
 
 Nodes cut at different times, so they can select different candidates. The cut gives no common clock. Reconciliation and voting resolve the difference.
 
@@ -197,7 +207,7 @@ The freeze predicate is in §8.7. When it holds, the following happens atomicall
 1. `E_k := W`, ascending by key. `O_k := O_{k-1} ∪ E_k`. Retain `ρ(O_k)` and `|E_k|`.
 2. Bodies in `E_k` become frozen. All other active bodies and all retired bodies return to `U`.
 3. Live recovery records become **dormant**: they keep token, expected hash, donors and reservation, but leave `P` and `Ref`, and their item state is discarded. [D5]
-4. The round capture, slots, retained replies, root run, all item state and active sizing state are released. The deadline floor is retained (§6.9).
+4. The round capture, slots, retained replies, root run, all item state and active sizing state are released. The round duration returns to the normal formula (§6.9), and K may be raised (§8.1).
 5. The epoch number becomes `k+1`. Return `Frozen{tip,tip_generation,epoch=k,overlay_root=ρ(O_k),prefix_root=ρ(O_{k-1}),batch=E_k,overlay_view}`.
 6. With `auto_cut` on, perform the cut of §5.4 and return its `CutReport`.
 
@@ -207,7 +217,7 @@ A frozen batch is immutable. Later voting concerns only the working epoch, and n
 
 ### §5.6 Retained overlays and historical service
 
-For each batch the core retains its membership and bodies once across the live and archive union, plus one record `(epoch, overlay root, prefix root, size)`. It never copies cumulative membership per epoch. A responder selects a historical state by epoch number (§6.4) and streams `E_e` using transient workspace it releases before returning. Historical service is read-only: it creates no record, vote, fetch, sizing sample or retained state, and it is charged to the responder budget (§12). Everything here is released at tip reset.
+For each batch the core retains its membership and bodies once across the live and archive union, plus one record `(epoch, overlay root, prefix root, size)`. It never copies cumulative membership per epoch. A responder selects a historical state by prefix root (§6.4) and streams `E_e` using transient workspace it releases before returning. Historical service is read-only: it creates no record, vote, fetch, sizing sample or retained state, and it is charged to the responder budget (§12). Everything here is released at tip reset.
 
 ### §5.7 Worked case
 
@@ -222,7 +232,9 @@ N1 holds `AB|D`; peers hold `ABC|D` (`ACB` is the same set). C is being recovere
 | C admitted with its target live | ABC | AB | DE | | unchanged |
 | Majority moves C IN [D1] | ABC | **ABC** | DE | | **cleared; fresh run for ABC** |
 
-The result is `ABC|DE`, with fresh confidence for ABC. E never touches the epoch. If C reached the node ordinarily first, it starts in `U`, and the decode reclassifies it to `A` without admitting it twice. If `AB` froze first, `E_k=AB` is not rewritten: C's record goes dormant, its body enters `U`, and it joins a later cut, or a later working epoch if a fresh current-epoch decode establishes a new target.
+The result is `ABC|DE`, with fresh confidence for ABC. E never touches the epoch. If C reached the node ordinarily first, it starts in `U`, and the decode reclassifies it to `A` without admitting it twice. The table assumes `W` is nonempty, which is what makes the OUT start in row 3 meaningful. If N1 were idle, C would instead reach `U` on admission and be selected IN by N1's next idle cut [D9] [SIM].
+
+If `AB` froze first, `E_k=AB` is not rewritten: C's record goes dormant, its body enters `U`, and it joins N1's own next cut. **No continuation with an `ABC` network is promised.** N1's prefix is now `ρ(AB)`, and a peer that froze `ABC` retains no record of that root. Every poll N1 sends such a peer draws REPLY_ABSTAIN(prefix_mismatch), so no peel, fetch or vote follows. N1 remains isolated from those peers until the next tip, and the condition is counted as `prefix_isolated_rounds` (§§6.4, 13) [D15]. This is different from two nodes that reached one cumulative set by different paths: a node with `E_1=AB,E_2=C` and a node with `E_1=ABC` share prefix `ρ(ABC)`, and they reconcile normally whatever their epoch numbers.
 
 ## §6 POLLS
 
@@ -230,7 +242,7 @@ A poll is a one-shot exchange. The responder keeps no state for it, and there ar
 
 ### §6.1 Wire layout
 
-All integers are little-endian u64 unless stated. Counts use canonical (minimal) CompactSize. Trailing bytes are rejected. Maximum message size `B=2^21` bytes. A cell is exactly 28 bytes as in §4.1. Every message starts with the same 82-byte header:
+All integers are little-endian u64 unless stated. Counts and rank values use canonical (minimal) CompactSize. Trailing bytes are rejected. Maximum message size `B=2^21` bytes. A cell is exactly 28 bytes as in §4.1. Every message starts with the same 82-byte header:
 
 | Offset | Size | Field | Rule |
 |---:|---:|---|---|
@@ -253,19 +265,18 @@ A reply echoes these fields from its poll, apart from `kind`.
 | REPLY_DIFF | `root_vote[32]`, `set_size`, `basis_check`, `missing_count:CompactSize`, `missing[]`, `wanted_count:CompactSize`, `wanted[]`, `encoding:u8`, `exclusion_count:CompactSize`, `exclusion_bytes:CompactSize`, `payload[exclusion_bytes]` |
 | REPLY_ABSTAIN | `reason:u8`: 0 behind_epoch, 1 prefix_mismatch, 2 resource_limited, 3 tip_mismatch (exact total 83 bytes) |
 
-**Modes.** Prefix mode (0): `n>=1`, `m=n`, cells at `[0,n)`. Probe mode (1): `n=0`; the index list is `{0} ∪ {2^j-1 <= set_size : j>=1}`, ascending; `m>=1` is at most its length, and the cells are at its first `m` indices. REPLY cells are always a dense prefix `[0,m)` with `m>=1`.
+**Modes.** Prefix mode (0): `n>=1`, `m=n`, cells at `[0,n)`. Probe mode (1): `n=0`; the index list is `{0} ∪ {2^j-1 <= set_size : j>=1}`, ascending; `m>=1` is at most its length, and the cells are at its first `m` indices. A probe with `n!=0` or with `m` above the list length is malformed. REPLY cells are always a dense prefix `[0,m)` with `m>=1`.
 
-**Structural caps.** These are network constants, not Config values: fixed-part maximums of 156 bytes (POLL), 140 (REPLY) and 167 (REPLY_DIFF); at most `floor((B-156)/28)=74892` cells; at most `floor((B-167)/8)=262123` IDs across any message. Above these, or above `B`, a message is malformed.
+**Structural caps.** These are network constants, not Config values: fixed-part maximums of 156 bytes (POLL), 140 (REPLY) and 167 (REPLY_DIFF); at most `floor((B-156)/28)=74892` cells; at most `floor((B-167)/8)=262123` IDs across any message, where every rank and every set bitmap bit counts as an ID. Above these, or above `B`, a message is malformed.
 
 **Structural validity.** These are checked statelessly, before any allocation owned by the message and before any reference-dependent work:
 
 - Every enum byte is in its domain. `epoch>=1`, `poll_id>=1`.
-- Exclusions, `missing` and `wanted` are strictly ascending and nonzero. `missing` and `wanted` are disjoint. `exclusion_count <= set_size`.
+- Exclusions, `missing` and `wanted` are strictly ascending and nonzero. `missing` and `wanted` are disjoint. `exclusion_count <= set_size` and `exclusion_count <= 262123`.
 - Cell index 0, when present, has `count = set_size`. Every cell has `0 <= count <= set_size`. `count=-2^31` is forbidden.
-- In REPLY_DIFF: for `raw`, `exclusion_bytes = 8*exclusion_count` and the IDs are ascending; for `bitmap`, `exclusion_bytes = ceil(set_size/8)`, unused high bits are zero and the population count equals `exclusion_count`; for `rank`, the payload decodes to exactly `exclusion_count` ranks below `set_size` and is consumed exactly.
-- A REPLY or REPLY_DIFF whose `root_vote` equals the poll's root would have been a REPLY_MATCH. It is inconsistent (§6.10).
+- In REPLY_DIFF: for `raw`, `exclusion_bytes = 8*exclusion_count` and the IDs are ascending; for `bitmap`, `exclusion_bytes = ceil(set_size/8)`, computed without overflow, unused high bits are zero and the population count equals `exclusion_count`; for `rank`, `exclusion_count <= exclusion_bytes` is checked before any allocation, since each rank takes at least one byte, and the payload then decodes to exactly `exclusion_count` canonical ranks below `set_size` and is consumed exactly. Every rank addition is checked, and a wrap is malformed.
 
-A message within the structural caps but beyond a node's local limits is not malformed. As a poll it draws REPLY_ABSTAIN(resource_limited); as a reply it resolves its slot terminal with no fault. Peers with different M can therefore interoperate without penalty.
+A message within the structural caps but beyond a node's local limits is not malformed. As a poll, including one with `set_size=2^31-1` and a matching count at cell 0, it draws REPLY_ABSTAIN(resource_limited). As a reply it resolves its slot terminal with no fault. Peers with different M can therefore interoperate without penalty.
 
 **Golden vectors.** With `tip_context=aa…`, `epoch=2`, `prefix_root=bb…`, `poll_id=7`, the REPLY_ABSTAIN(behind_epoch) is:
 
@@ -291,7 +302,7 @@ Exclusions are the responder's `A \ IDs(W)` from its selected state. They descri
 |---|---|
 | 0 raw | `exclusion_count` u64 IDs |
 | 1 bitmap | One bit per `B_j` position, least significant bit first, in `ceil(set_size/8)` bytes |
-| 2 rank | The first rank as CompactSize, then each `rank_i - rank_{i-1} - 1` as CompactSize |
+| 2 rank | The first rank as canonical CompactSize, then each `rank_i - rank_{i-1} - 1` as canonical CompactSize |
 
 A sender uses the shortest encoding, with ties to the lowest value. A receiver does not reject a longer valid one.
 
@@ -313,21 +324,23 @@ An inbound POLL from a compatible peer is processed in this order:
 
 1. **Structure** (§6.1). A malformed poll draws `PeerMisbehaved` and no reply.
 2. **Tip.** No current tip, or a different `tip_context`, draws REPLY_ABSTAIN(tip_mismatch).
-3. **Epoch.** `epoch` above the node's own draws REPLY_ABSTAIN(behind_epoch). At its own epoch, select the active state: raw `A`, candidates `IDs(W)`, root `ρ(O_{k-1} ∪ W)`, exclusions `X`. Below it, select the historical state: raw and candidates `IDs(E_e)`, root `ρ(O_e)`, no exclusions.
-4. **Prefix.** A `prefix_root` different from the selected state's draws REPLY_ABSTAIN(prefix_mismatch). A prefix split is not misbehaviour, and no peel or fetch follows.
-5. **Local limits and budget** (§12). Exceeding either draws REPLY_ABSTAIN(resource_limited).
-6. **Root.** If `root` equals the selected root, send REPLY_MATCH with the proof over candidates, without peeling.
-7. **Peel.** Peel the poll's cells minus the encoding of the selected raw set, once. Pending never enters this reference. Inbound cells are not retained or rescued.
+3. **State selection.** [D15] The poll's `prefix_root` selects the state. Its `epoch` is a hint: it may speed the lookup and it chooses the abstention reason, but it never selects or rejects a state.
+   - Equal to the node's own prefix `ρ(O_{k-1})`: the **active state**, with raw `A`, candidates `IDs(W)`, root `ρ(O_{k-1} ∪ W)` and exclusions `X`.
+   - Equal to the prefix root of a retained record for epoch `e<k`: the **historical state**, with raw and candidates `IDs(E_e)`, root `ρ(O_e)` and no exclusions.
+   - Otherwise: REPLY_ABSTAIN(behind_epoch) when the poll's `epoch` is above the node's own, and REPLY_ABSTAIN(prefix_mismatch) when it is not. A prefix split is not misbehaviour, and no peel or fetch follows.
+4. **Local limits and budget** (§12). Exceeding either draws REPLY_ABSTAIN(resource_limited). The budget is charged here, before any proof, peel or encoding work.
+5. **Root.** If `root` equals the selected root, send REPLY_MATCH with the proof over candidates, without peeling.
+6. **Peel.** Peel the poll's cells minus the encoding of the selected raw set, once. Pending never enters this reference. Inbound cells are not retained or rescued.
    - On complete decode with a fitting message, send REPLY_DIFF with `missing` = negatives (responder-only) and `wanted` = positives (poller-only). `wanted` is evidence of absence, not a request for a body.
    - On incomplete decode, or a complete decode whose REPLY_DIFF would exceed `B`, send REPLY with a fallback prefix (§6.8). Lists are never truncated or fragmented.
    - An explicit peel contradiction discards all effects of that attempt, without penalty, and sends the fallback.
-8. **Effects.** For the active state only, apply §7.1 to the committed positives, with the poller as donor. A historical responder never fetches.
+7. **Effects.** For the active state only, apply §7.1 to the committed positives, with the poller as donor. A historical responder never fetches.
 
-Inbound polls supply no vote, root evidence or sizing sample, because the receiver did not select their sender.
+A reply echoes the poll's header, including its `epoch`, even when the responder's own epoch number differs. Inbound polls supply no vote, root evidence or sizing sample, because the receiver did not select their sender.
 
 ### §6.5 Poller capture and slots
 
-A round is opened from one serialized state, and all its polls are sent in that call. It captures tip generation, epoch, prefix root, working root and one shared **capture**: `A_cap` with each ID's incarnation and candidate bit, plus each Pending ID with its item lifetime. The capture has at most `M+P` records, no body handles and no per-slot copy. It is immutable, so a later live-set change cannot change how a reply to this round is interpreted.
+A round is opened from one serialized state, and all its polls are sent in that call. It captures tip generation, epoch, prefix root, working root and one shared **capture**: `A_cap` with each ID's item lifetime and candidate bit, plus each Pending ID with its item lifetime. The capture has at most `M+P` records, no body handles and no per-slot copy. It is immutable, so a later live-set change cannot change how a reply to this round is interpreted.
 
 Each sampled peer has one **slot** with its poll ID, nonce, expected proof, send time and state:
 
@@ -337,22 +350,28 @@ Each sampled peer has one **slot** with its poll ID, nonce, expected proof, send
 | `voted` | A correlated valid arrival supplied observations, possibly only partial ones |
 | `terminal` | A correlated arrival, or the peer's disconnection, supplies no vote |
 
-A slot becomes **terminal** on REPLY_ABSTAIN, a malformed reply, a proof mismatch, an inconsistent reply, a reconstruction mismatch, an over-limit reply or `PeerDisconnected`. An arrival correlates when its peer and `poll_id` match a slot of the current round and its header echoes that slot's context. The first correlated arrival resolves a slot and later ones are counted and ignored. Bytes that cannot be correlated satisfy no slot.
+**Correlation.** A frame of at least 82 bytes with version byte 3 and a `kind` other than POLL correlates when its peer and the `poll_id` read at offsets 74–81 match a slot of the current round. Correlation reads only those fixed bytes (`peek_correlation`, `wire.h`), and only a correlated frame is parsed. A correlated frame that fails to parse resolves its slot terminal as `malformed`, is reported and counts as a reply-time measurement. A parsed reply whose header differs from the slot's context resolves its slot terminal as `header_mismatch` and is reported. Any other non-POLL frame satisfies no slot and is counted. It is not parsed and draws no penalty. A frame of version 3 shorter than 82 bytes, or an empty frame, is malformed: it satisfies no slot and draws `PeerMisbehaved`. A wrong version byte is ignored without penalty.
 
-Terminal slots cast no vote. K stays the full selected sample for every count, and a terminal slot does not make support easier to reach. A round ends as soon as no slot is `unanswered`, or at its captured deadline. Slots do not outlive their round. A reply to an earlier round, or arriving after the round ended, is discarded entirely: no decode, fetch, sizing sample or vote, and it is never admitted into a later round.
+A slot becomes **terminal** on REPLY_ABSTAIN, a malformed reply, a proof mismatch, a header mismatch, an inconsistent reply, a reconstruction or DIFF list mismatch, a `basis_check` mismatch, an over-limit reply or `PeerDisconnected`. The first correlated arrival resolves a slot, and later ones are counted and ignored.
+
+Terminal slots cast no vote. K stays the full latched value for every count (§8.1), and a terminal slot does not make support easier to reach. A round ends as soon as no slot is `unanswered`, or at its captured deadline. Slots do not outlive their round. A reply to an earlier round, or arriving after the round ended, is discarded entirely: no decode, fetch, sizing sample or vote, and it is never admitted into a later round.
 
 ### §6.6 Reply validation and votes
 
-Each vote is one observation by one sampled peer on one captured live item lifetime, fixed when the reply arrives. A captured item that is no longer live at scoring (removed, readmitted as a new incarnation, or support lost) receives none. A matching Pending admission preserves its lifetime. Items first appearing after capture receive no vote in this round.
+Each vote is one observation by one sampled peer on one captured live item lifetime, fixed when the reply arrives. A captured item that is no longer live at scoring (removed, readmitted as a new incarnation, support lost, or discarded by a return step) receives none. A matching Pending admission preserves its lifetime. Items first appearing after capture receive no vote in this round.
+
+**Root vote.** A REPLY or REPLY_DIFF whose `root_vote` equals the slot's captured root would have been a REPLY_MATCH. It is terminal and attributable as `inconsistent_reply` (§6.10).
 
 **REPLY_MATCH.** Compare the proof with the slot's expected proof. A mismatch is terminal and reported. A verified MATCH votes YES on captured candidates and NO on all other captured items. It remains valid item evidence after the working root changes, but scores only the root it was captured for (§8.6).
 
-**REPLY_DIFF.** Check `wanted ⊆ A_cap`, `missing ∩ A_cap = ∅` and, with checked arithmetic, `set_size = |A_cap| + |missing| - |wanted|`. Then check `basis_check`, and decode exclusions against `B_j`. Any failure is terminal with no effects. Otherwise the peer's asserted candidate set is `Ŵ_j = B_j \ X_j`, and a captured item votes YES exactly when it is in `Ŵ_j`. A captured Pending ID outside `A_cap` is present at the peer exactly when listed in `missing`. Apply §7.1 to `missing`. Lists remain unauthenticated assertions.
+**REPLY_DIFF.** Check `wanted ⊆ A_cap`, `missing ∩ A_cap = ∅` and, with checked arithmetic, `set_size = |A_cap| + |missing| - |wanted|`. Then check `basis_check`, and decode exclusions against `B_j`. A failed list or set-size check is terminal with no effects and no penalty, because a finite-syndrome alias can make an honest responder produce it, and a dishonest one can only lose its own vote. Otherwise the peer's asserted candidate set is `Ŵ_j = B_j \ X_j`, and a captured item votes YES exactly when it is in `Ŵ_j`. A captured Pending ID outside `A_cap` is present at the peer exactly when listed in `missing`. Apply §7.1 to `missing`. Lists remain unauthenticated assertions.
 
 **REPLY.** Decode as in §6.7.
 - Fully decoded on arrival: `Ŝ_j=(Ref ∪ D⁺) \ D⁻`. If `|Ŝ_j| != set_size` or `X_j ⊄ Ŝ_j`, the slot is terminal, with no penalty, because `Ref` may hold another peer's fabricated ID. Otherwise `Ŵ_j = Ŝ_j \ X_j` as above.
 - Partially decoded: vote YES on decoded-present items not in `X_j`, NO on decoded-absent items and on captured items in `X_j`, and abstain on everything else. Because hostile exclusions only name IDs, they can affect only this one peer's own vote.
 - Undecoded: the slot is `voted` with no observations, so all items abstain.
+
+**Equal IDs, different root.** When a verified REPLY_DIFF or a fully decoded REPLY shows the peer's asserted candidate IDs equal to the capture's candidate IDs and its `root_vote` differs from the captured root, `same_ids_different_root` increments. This is a diagnostic with no other effect (§13).
 
 ### §6.7 Fallback decoding and rescue
 
@@ -366,7 +385,9 @@ Work per call is bounded by the retained-reply limit times one plus the number o
 
 ### §6.8 Sizing
 
-Sizing affects bytes and rounds only: it cannot change a vote, a root or a membership decision. `SizingPolicy` holds the state, and `SizingModel` supplies coding estimates. Constants here are configurable defaults, not measured results. Sizing evidence is under separate review.
+**The sizing policy is open.** Sizing evidence is under separate review, and no table is pinned by this contract. This section fixes the interface, the safety rules and the bounds. The numeric defaults and the growth and shrink behaviour below are configurable starting points. They are not measured results, and they may change without changing any rule outside this section.
+
+Sizing affects bytes and rounds only: it cannot change a vote, a root or a membership decision. `SizingPolicy` holds the state and is supplied through `Config`, with null selecting the built-in. `SizingModel` supplies coding estimates.
 
 - **Observations.** A timely reply of the current round yields a typed sample. MATCH gives a `DecodedObservation` of zero. DIFF gives exact counts of its asserted lists. A fully decoded REPLY gives its decoded count. A partial or undecoded REPLY gives a `CensoredFailure`. Abstentions, inbound polls, late replies and rescue yield nothing. Samples count assertions; they authenticate nothing.
 - **A failed peel is a lower bound.** A `CensoredFailure` records only what was recovered and what the prefix implies. No rule treats it as the exact difference.
@@ -381,43 +402,55 @@ Probe mode is used only with no prior prefix and no usable history for the epoch
 
 `success_threshold(K)` (§8.3) is the only derived count used by the deadline order statistic and the doubling predicate. No fixed count or percentage appears in these rules.
 
-The **normal duration** is `deadline_factor ×` the `success_threshold(K)`-th smallest reply estimate among the K sampled peers, and at least one microsecond. An estimate is that peer's latest time from sending a POLL to receiving a complete correlated reply. A malformed or invalid-proof arrival counts as a measurement. An abstention does not, because it does not measure transfer of a reply. An unmeasured sampled peer uses the upper median of the measured sampled peers, or else its `PeerCaps.rtt`. Imputation precedes the order statistic.
+The **normal duration** is `min(max_round_duration, max(1, deadline_factor × t))` microseconds, where `t` is the `success_threshold(K)`-th smallest reply estimate among the sampled peers. An estimate is that peer's latest time from sending a POLL to receiving a complete correlated reply. A malformed or invalid-proof arrival counts as a measurement. An abstention does not, because it does not measure transfer of a reply. An unmeasured sampled peer uses the upper median of the measured sampled peers, or else its `PeerCaps.rtt`. Imputation precedes the order statistic.
 
-The duration is captured at round start and never shrinks within a tip. At round end, with `Y` the eligible current-root MATCH count and `U'` the `unanswered` slots: if there was no root success and `Y + U' >= success_threshold(K)`, the next duration doubles (saturating). Otherwise it is the maximum of the normal formula and the current duration. Terminal slots are not in `U'`. A new tip resets the floor to the normal formula.
+The duration is captured at round start. At round end, with `Y` the eligible current-root MATCH count and `U'` the `unanswered` slots: [D14]
+
+- **Grow.** If there was no root success and `Y + U' >= success_threshold(K)`, the next duration is `min(max_round_duration, 2 × duration)`.
+- **Decay.** Otherwise the next duration is the maximum of the normal duration and `floor(duration/2)`.
+
+Terminal slots are not in `U'`. Rollover and a new tip reset the duration to the normal duration. No value ever exceeds `max_round_duration`, so a transient outage or a silent peer costs a bounded wait per round, and any round in which waiting could not have helped moves the duration back toward normal.
 
 The next round opens only on `TimerFired`, never reentrantly from a message. It may open at the round's end, except that:
 - after a round in which no slot supplied any observation, it does not open before `round start + duration`, so that instant abstentions cannot make a node spin; and
 - while idle, it does not open before `previous round start + idle_poll_interval`.
 
-An overdue timer ends the round at its logical deadline and opens the next at the current Time, with no catch-up. `D<3` opens no round and schedules no timer. Responders still answer.
+An overdue timer ends the round at its logical deadline and opens the next at the current Time, with no catch-up.
+
+**`D<3`.** No round opens and no round timer is scheduled, and responders still answer. An idle cut that is due and the `final_in_wait_limit` of §7.5 still schedule timers. A `PeerConnected` that brings `D` to 3 returns a `ScheduleTimer`, so polling restarts without another event.
 
 ### §6.10 Attributable faults
 
-`PeerMisbehaved` is emitted only for: malformed grammar, oversize declarations, count overflow, raw cell counts inconsistent with `set_size`, invalid list structure, candidate-proof mismatch, DIFF list checks against `A_cap`, and body faults (§7.3). It is never emitted for a nonanswer, a received abstention, a stalled peel, a peel contradiction, a prefix mismatch, a `basis_check` mismatch, a local-limit outcome or a late reply. The core has no reputation counters. Rate limiting and disconnection belong to the host.
+`PeerMisbehaved` is emitted only for: malformed grammar, oversize declarations, count overflow, raw cell counts inconsistent with `set_size`, invalid list structure, a `root_vote` equal to the captured root, a header mismatch on a correlated reply, candidate-proof mismatch, body faults (§7.3) and donor quota exhaustion (§12). It is never emitted for a nonanswer, a received abstention, a stalled peel, a peel contradiction, a prefix mismatch, a `basis_check` mismatch, a failed DIFF check against `A_cap`, a local-limit outcome, an uncorrelated or late reply, or a host refusal. The core has no reputation counters. Rate limiting and disconnection belong to the host.
 
 ## §7 RECOVERY
 
 ### §7.1 Discovery
 
-A committed positive decode, or a `missing` entry, of ID `x` in the current epoch's state:
+A committed positive decode, or a `missing` entry, of ID `x` in the current epoch's state applies the first matching row, testing in this order:
 
-| Local state of `x` | Effect |
-|---|---|
-| Already in `Ref`, retired, or an ID in `O_{k-1}` | None |
-| Open bodies exist under `x` | **Already-admitted recovery.** All open bodies under `x` become active with a fresh item, stored preference OUT. No fetch and no second admission. `W` and the root do not change [D1] |
-| Dormant record | Retarget it to the current epoch with a fresh item. It rejoins `P` and `Ref`, and no new fetch starts |
-| In probation | Register the donor and possibly fetch from it. `x` does not enter `Ref` |
-| Rejected or locally rejected | No fetch; no state change |
-| Suspended (§12) | No new unadmitted claim or fetch |
-| Otherwise | Create a record targeting the current epoch, with stored preference OUT, and emit `FetchBody` in standard mode. `x` enters `P` and `Ref` |
+| # | Local state of `x` | Effect while `W` is nonempty | Effect while idle (`W` empty) [D9] [SIM] |
+|---:|---|---|---|
+| 1 | In `Ref`, retired, or an ID in `O_{k-1}` | None | None |
+| 2 | The disclosing donor is over a quota (§12) | Refused and counted | Refused and counted |
+| 3 | Open bodies exist under `x` | **Already-admitted recovery.** All open bodies under `x` become active with a fresh item, stored preference OUT. No fetch and no second admission. `W` and the root do not change [D1] | Bodies stay in `U`. An idle cut becomes due |
+| 4 | Rejected or locally rejected | No fetch; no state change | No fetch; no state change |
+| 5 | Dormant record | Retarget it to the current epoch with a fresh item. It rejoins `P` and `Ref`, and no new fetch starts | Register the donor. It stays dormant. An idle cut becomes due |
+| 6 | Suspended (§12) | No new unadmitted claim or fetch | No new unadmitted claim or fetch |
+| 7 | In probation | Register the donor and possibly fetch from it. `x` does not enter `Ref` | Same |
+| 8 | Otherwise | Create a record targeting the current epoch, with stored preference OUT, and emit `FetchBody`. `x` enters `P` and `Ref` | Create a dormant record with no item state and emit `FetchBody`. `x` stays out of `P` and `Ref`. An idle cut becomes due |
 
-Recovery requires a matching ID and hash, plus validation by the host [D2]. A decode alone only starts a fetch. Votes then decide membership: `x` enters `W` only when a strict majority moves its preference IN (§8.2) [D1]. A cut's selected items start IN because the node chose them; a recovered item starts OUT because one peer disclosed it. Therefore one peer cannot reset the root run by disclosing valid transactions one at a time.
+Precedence matters here. A rejected ID with an open body takes row 3, since a rejection suppresses fetching only (§5.2). A suspended node reclassifies an open body under row 3, because that creates no unadmitted claim. A rejected ID that also carries a probation mark takes row 4 and does not fetch.
+
+Recovery requires a matching ID and hash, plus validation by the host [D2]. A decode alone only starts a fetch. While `W` is nonempty, votes then decide membership: `x` enters `W` only when a strict majority moves its preference IN (§8.2) [D1]. A cut's selected items start IN because the node chose them; a recovered item starts OUT because one peer disclosed it. Therefore one peer cannot reset the root run by disclosing valid transactions one at a time.
+
+The OUT start applies only while `W` is nonempty, which is the only time there is a root run to protect. While idle, a disclosure never classifies anything OUT. The body stays in or reaches `U`, and the idle cut selects it IN at every node that holds it. A peer can therefore cause an early idle cut, at a cost of batch size only, since there is no run to lose (§5.4) [D9] [SIM].
 
 ### §7.2 Records
 
-Each ID has at most one record and at most one in-flight or awaiting operation. A record holds its state (`in_flight`, `awaiting_admission`, `policy_waiting`, `final_in_waiting`), token, optional expected hash, optional descriptor, up to `min(D,8)` usable donors in discovery order and then PeerId order, its `recovery_epoch` and its item state. The union of records is bounded by `P=2M+32`. A new claim at the limit is refused and counted, with no eviction and no penalty.
+Each ID has at most one record and at most one in-flight or awaiting operation. A record holds its state (`in_flight`, `awaiting_admission`, `final_in_waiting`), token, optional expected hash, up to `min(D,8)` usable donors in discovery order and then PeerId order, its `recovery_epoch`, and item state when it has a target. A record created while idle has `recovery_epoch` 0 and no item state. The union of records is bounded by `P=2M+32`. A new claim at the limit is refused and counted, with no eviction and no penalty. Each record is charged to its first donor against the per-donor claim limit (§12).
 
-A record with `recovery_epoch` equal to the current epoch and not in probation is in `P` and `Ref`. Its item collects votes as a capture member. A dormant record is in neither. Pending never contributes to cells, `set_size`, exclusions, proof or root. Inbound decoding never uses it.
+A record with `recovery_epoch` equal to the current epoch and not in probation is in `P` and `Ref`. Its item collects votes as a capture member. A **dormant** record, whose `recovery_epoch` is not the current epoch, is in neither. Pending never contributes to cells, `set_size`, exclusions, proof or root. Inbound decoding never uses it.
 
 Tokens increase monotonically across all tips and connections and are never reused. Exhaustion is a nonfatal local error.
 
@@ -427,21 +460,21 @@ A stale, unknown or completed token is ignored before any payload field is read.
 
 | Outcome | Effect |
 |---|---|
-| `admitted`/matched, with hash | Record becomes `awaiting_admission`, keeping token, hash and reservation until the matching `TxAdmitted` or tip reset |
-| `not_found`, or `invalid`/unbound | Donor failure, reported as `body_not_found` or `wrong_body_binding`. Mark that (peer, ID) unavailable. `x` leaves `Ref` and enters probation. Retry a known usable alternate immediately. With no alternate and no FINAL-in decision, the record ends. A later claim may fetch but cannot restore `Ref` membership before actual admission |
-| `invalid`/matched, with hash | `x` is rejected for this tip: the record ends, and later claims cannot fetch. Report `invalid_body`. If the item was FINAL-in, also emit `final_in_consensus_invalid` |
-| `refused`/matched, with hash, `policy` | With `policy_override` on and a descriptor: `policy_waiting` (§7.5). Otherwise as `resource` |
-| `refused`/matched, with hash, `resource` or `context` | Nonpunitive. Mark `x` locally rejected: the record ends, unless it is FINAL-in (§7.5), and claims cannot fetch until tip reset or independent admission |
-| `refused`/matched, `override_declined` | The host declined this request. The record ends and `x` is locally rejected, which also ends any freeze veto |
+| `admitted`/matched, with hash | Record becomes `awaiting_admission`, keeping token, hash and reservation until the matching `TxAdmitted`, a resync that shows the body absent (§11.2), or tip reset |
+| `not_found`, or `invalid`/unbound | Donor failure, reported as `body_not_found` or `wrong_body_binding`, and charged to that donor (§12). Mark that (peer, ID) unavailable. `x` leaves `Ref` and enters probation. Retry a known usable alternate immediately. With no alternate, a FINAL-in record enters `final_in_waiting` (§7.5), and any other record ends. A later claim may fetch but cannot restore `Ref` membership before actual admission |
+| `invalid`/matched, with hash | `x` is rejected for this tip: the record ends, and later claims cannot fetch. Report `invalid_body`, charged to that donor. If the item was FINAL-in, also emit `final_in_consensus_invalid` |
+| `refused`/matched, with hash, any `RefusalReason` | Nonpunitive. A FINAL-in record enters `final_in_waiting` (§7.5). Any other record ends and `x` is marked locally rejected, charged to that donor, and claims cannot fetch until tip reset or independent admission |
 
-A refusal never establishes invalidity. Probation, rejected, locally rejected and unavailable marks last until tip reset. They survive rollover. Exhausting their storage (§12) suspends new unadmitted claims and fetches until tip reset, and preserves existing awaiting and policy obligations. Ordinary host admissions continue.
+A refusal never establishes invalidity. Probation, rejected, locally rejected and unavailable marks last until tip reset. They survive rollover. Reaching the global ceiling on their storage (§12) suspends new unadmitted claims and fetches until tip reset, and preserves existing awaiting obligations. Ordinary host admissions continue.
 
 ### §7.4 Admission association and ordering
 
 On `TxAdmitted` for a body under ID `x`:
 
-1. **Live current target.** If a record for `x` targets the current epoch, and the body matches its expected hash when one is set, then the body becomes active, its item state transfers unchanged, and the record is consumed exactly once. This holds whichever path delivered the body. A body with a direct conflict against `O_{k-1}` instead enters `U`, and the record is consumed.
-2. **Otherwise** the body enters `U`. A dormant record for `x` matching its hash, when set, is consumed. A record bound to a different hash remains in place.
+1. **Live current target, `W` nonempty.** If a record for `x` targets the current epoch, and the body matches its expected hash when one is set, then the body becomes active, its item state transfers unchanged, and the record is consumed exactly once. This holds whichever path delivered the body. A body with a direct conflict against `O_{k-1}` instead enters `U`, and the record is consumed; if its item was FINAL-in, emit `final_in_frozen_conflict`.
+2. **Otherwise** the body enters `U`. A dormant record for `x` matching its hash, when set, is consumed. A record targeting the current epoch while `W` is empty is consumed the same way, and its item state is discarded [D9] [SIM]. A record bound to a different hash remains in place.
+
+An admission refused for capacity (§1.5, item 4) ends any record matching it, along with that record's item, because the body will not be tracked.
 
 The host may report `admitted` before or after the matching `TxAdmitted`. Either order gives the same state:
 
@@ -450,29 +483,31 @@ The host may report `admitted` before or after the matching `TxAdmitted`. Either
 
 An outcome after a cancel, disconnect or reorg finds a dead token and is ignored. If that body was actually admitted, its journal entry reaches the core as an ordinary admission. An old callback can therefore never promote a removed and re-admitted body, since association follows the live record and the exact current incarnation.
 
-`PeerDisconnected` cancels that peer's in-flight tokens and immediately retries a known usable alternate. It does not cancel an awaiting record: the host still owes that admission's notification.
+`PeerDisconnected` cancels that peer's in-flight tokens and immediately retries a known usable alternate. With no alternate, the record is handled like `not_found` with no alternate, except that no unavailable mark, probation mark or donor charge is made: a FINAL-in record enters `final_in_waiting`, and any other record ends. A disconnect does not cancel an awaiting record: the host still owes that admission's notification.
 
-### §7.5 Voting override of host policy refusal
+### §7.5 FINAL-in waiting and freeze veto
 
-This section is contract now and is implemented after the basic epoch flow. With `policy_override` off, the default, a policy refusal behaves as a resource refusal and this section has no effect. [D6]
+These rules are always in force. No configuration flag gates them.
 
-A `policy_waiting` record holds the validated descriptor and collects remote votes, while the node itself votes NO because the item is unadmitted. A consensus-only fetch is issued when either:
-- a nonconflict item reaches FINAL-in; or
-- a validated direct-conflict alternative reaches effective preference IN by majority, without waiting for FINAL.
+A live FINAL-in Pending item vetoes freeze until actual admission (§7.4), a consensus-invalid disposition (§7.3), an idle cut (§5.4), a tip reset, or abandonment. Other Pending items never veto.
 
-The **host decides each request.** Immediately before committing, it calls `admission_authorization(token,hash)`. `allow` requires a live consensus-only token, that exact hash, a current trigger and no opposing FINAL or frozen-winner constraint. A changed preference or epoch can withdraw it. The query grants no consensus-validity bypass: the host revalidates consensus and resources, and may answer `override_declined`, which ends the lifetime.
+A record enters `final_in_waiting` when a FINAL-in item loses its fetch: `not_found` or `invalid`/unbound with no alternate, a disconnect with no alternate, or any refusal. A waiting record keeps its reservation and its veto, and has no operation in flight. At each round end, if a usable donor is known and fewer than `max_final_in_retries` retries have been made, the core emits `FetchBody` again, with the expected hash when known, and the record returns to `in_flight`. A later claim can supply that donor. After the last retry fails, or when `final_in_wait_limit` has passed since the record first entered this state, the record and its item end and the core emits `final_in_wait_abandoned`. The limit's timer is scheduled even when `D<3`. The veto therefore always has an exit.
 
-A commit is serialized with no intervening core event. It removes actual held direct conflicts and host-invalidated dependants, each reported as a body-specific removal, and admits the selected body. The target's outcome and its `TxAdmitted` may occur in either order (§7.4), and loser removals do not disturb the target's record.
+### §7.6 Voting override
 
-**Freeze veto.** A live FINAL-in Pending item vetoes freeze until actual admission, a consensus-invalid disposition, `override_declined`, a tip reset, or abandonment. A `resource` or `context` refusal of a FINAL-in item keeps a `final_in_waiting` reservation for retry. After `max_override_retries`, or when the wait reaches `final_in_wait_limit`, the record ends with `final_in_wait_abandoned`. The veto therefore always has an exit. Other Pending items never veto.
-
-Policy-waiting records survive rollover dormant, like other records. No vote ever authorizes a consensus-invalid transaction.
+Voting override of a host policy refusal is not part of this version [D6]. A policy refusal is handled as any other refusal in §7.3, and no vote can cause a host to admit anything. The design for a later version is in the non-normative note `src/snowstorm/docs/V3-OVERRIDE-DESIGN-NOTE.md`. Nothing in this specification depends on that note.
 
 ## §8 EVIDENCE
 
 ### §8.1 Sample
 
-`D` is the number of connected, compatible, pollable peers, at most 1024. `K=min(D,sample_size)`, with default `sample_size=32` [D7]. `D<3` opens no round, and the node relies on ordinary block relay. At round start, take the canonical peer list ascending by PeerId and draw `K` distinct peers by partial Fisher–Yates: for `i` in `0..K-1`, swap position `i` with `i+bounded(D-i)`. Then draw each slot's nonce in selection order, and send in that order. Each round samples afresh. A population change during a round does not abandon it, and affects only the next round.
+`D` is the number of connected, compatible, pollable peers, at most 1024. `D<3` opens no round, and the node relies on ordinary block relay.
+
+**K is latched.** [D13] At the first round after a tip reset, a rollover or a performed idle cut, the node sets `K=min(D,sample_size)`, with default `sample_size=32` [D7], and keeps it. No run exists at those points, so setting K clears nothing, and K is raised only there. While K is latched, a round samples `n=min(D,K)` peers and every count is still against K. The `K-n` unsampled places behave as abstentions, which are conservative and do not reduce K. K is lowered only at a round start where `D < success_threshold(K)`, because success has become impossible: then `K=min(D,sample_size)`, which clears nonterminal runs under §8.3. Peer churn therefore cannot clear a run while success remains reachable. A population change during a round does not abandon it, and affects only the next round.
+
+**Drawing.** At round start, take the canonical peer list ascending by PeerId and draw `n` distinct peers by partial Fisher–Yates: for `i` in `0..n-1`, swap position `i` with `i+bounded(D-i)`. Then draw each slot's nonce in selection order, and send in that order. Each round samples afresh.
+
+**Small K.** The `D<3` rule exists for correctness only. It does not make small samples useful: at K=3, success requires all three peers, one silent peer blocks it, and a run needs 24 unanimous rounds (§8.3). A K of 8 or more is the practical floor.
 
 ### §8.2 Majority preference
 
@@ -482,24 +517,54 @@ Each nonfinal item has a stored preference and two cumulative counters. At round
 
 Let `p0=(1+beta_max)/2`. The single derived threshold for every role is:
 
-`success_threshold(K) = min{ y : Pr[Binomial(K,p0) >= y] < 1/2 }`, computed by exact rational comparison.
+`a = success_threshold(K) = min{ y : Pr[Binomial(K,p0) >= y] < 1/2 }`, computed by exact rational comparison.
 
-It gates item-side confidence, root success, the deadline order statistic and the doubling predicate. A side succeeds when its support reaches the threshold, always against full K. A success contributes `e_K(y) = -ln Pr[Binomial(K,p0) >= y]`. Consecutive successes on one side accumulate. A success on the other side starts a new run. A round without success clears the run. A change of K clears a nonterminal run, but never the majority counters.
+It gates item-side confidence, root success, the deadline order statistic and the doubling predicate. A side succeeds when its support `y` reaches `a`, always against full K. Consecutive successes on one side accumulate. A success on the other side starts a new run. A round without success clears the run. A change of K clears a nonterminal run, but never the majority counters.
 
-For run length `r>=3`, the threshold is the least attainable score with
-`Pr_{p0}[S_r >= t, Y_i >= success_threshold(K) ∀i] <= b*2^-(r-2)`, retaining unconditional path probabilities with inclusive tails, and rejecting all scores at that length if none qualifies. `b=epsilon/2` for each item side, and `b=epsilon` for the root. One or two strong rounds cannot qualify.
+**Score.** [D11] A success contributes the integer
 
-Decisions use exact rationals. Representation is free, including precomputed tables pinned by digest and certified bounds with an exact fallback, provided every decision equals the exact definition. With `q=Pr[Binomial(K,p0)>=success_threshold(K)]` and `R` the least `r>=3` with `q^r <= b*2^-(r-2)`, every all-success path qualifies at every `r>=R`, so a root run that a veto holds open can saturate at `R`. An item reaches FINAL at its first qualifying length.
+`e'_K(y) = floor(2^s · -log2 Pr[Binomial(K,p0) >= y])`, with `s = 4`, computed exactly from the rational tail.
+
+Since `Pr[Binomial(K,p0) >= y] < 1/2` for `y >= a`, every contribution is at least `2^s`. The score of a run of length `r` is the integer sum `S_r`. An item holds one integer score and one length, and so does the root run. Decisions use no float and no product of tails.
+
+**Run thresholds.** Let `b=epsilon/2` for each item side and `b=epsilon` for the root. `T_r` is defined over the integer sum by this procedure, in integers, with `Q=2^120`:
+
+1. For `y` in `a..K`, `v(y) = ceil(Q · 2 · Pr[Binomial(K,p0)=y])`. All other `y` are excluded by the gate.
+2. `M_0(0)=Q`, and `M_r(t) = Σ_y ceil(M_{r-1}(t - e'_K(y)) · v(y) / Q)`.
+3. `G_r(t) = Σ_{u>=t} M_r(u)` and `τ = floor(Q · 4b)`.
+4. For `r>=3`, `T_r` is the least attainable score `t` with `G_r(t) <= τ`. If none exists, no score qualifies at that length. No run of length 1 or 2 qualifies, so one or two strong rounds cannot qualify.
+5. `R` is the least `r>=3` with `G_r(r · e'_K(a)) <= τ`, meaning every all-success path of that length qualifies, and this holds for every greater length. The table stops at `R`.
+
+A run of length `r` **qualifies** exactly when `T_r` exists and `S_r >= T_r`. Length and score clamp at `R`, so a root run that a veto holds open saturates. An item reaches FINAL at its first qualifying length.
+
+**Why the budget holds.** By induction on step 2, rounding up gives `M_r(t) >= Q · 2^r · Pr_{p0}[S_r=t, Y_i>=a ∀i]`. So qualifying at length `r` has probability at most `2^-r · τ/Q <= b · 2^-(r-2)` under independent `Binomial(K,p0)` support. Summed over `r>=3`, each run start spends at most `b`. The floor in `e'_K` costs no budget, because the tail is calculated for this integer statistic itself and not for a real-valued one it approximates. `e'_K` is nondecreasing in `y` and the gate is monotone, so the event is monotone in each `Y_i`. The bound therefore also holds when each round's support, given the past, is stochastically at most `Binomial(K,p0)`, which covers abstentions and any `K-n` unsampled places.
+
+**Check values at `beta_max=1/5`, `epsilon=10^-9`.** These come from a scratch calculator, agreeing with an exact-rational version wherever that was run, and they are not a substitute for an independent oracle. The definition above is normative.
+
+| K | a | `e'(a)` | `e'(K)` | `R` root | `R` item | `T_3` root, item | `T_4` root, item |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 3 | 35 | 35 | 24 | 24 | none | none |
+| 8 | 6 | 26 | 94 | 42 | 44 | none (first `T_6`=564, 564) | none |
+| 16 | 11 | 25 | 188 | 47 | 48 | 564, 564 | 570, 581 |
+| 32 | 20 | 17 | 377 | 244 | 253 | 572, 585 | 635, 649 |
+| 64 | 39 | 16 | 754 | 1423 | 1474 | 594, 611 | 660, 677 |
+| 128 | 78 | 18 | 1509 | 193 | 200 | 605, 622 | 672, 690 |
+
+**Table production.** The node consults a run table and never runs the dynamic program at construction or in operation. `run_qualifies` is a lookup that cannot allocate or fail. A table's canonical bytes are, little-endian: the ASCII tag `snowstorm-run-table-1`; `s`; `beta_max` and `epsilon` as u64 numerator and denominator in lowest terms; the first and last K; then for each K ascending: `a`, `e'_K(a..K)` as u32, `R` for root and item as u32, and for `r` in `3..R`, `T_r` root then item as u64, with `2^64-1` meaning none. Its identity is the SHA-256 of those bytes.
+
+The generator runs steps 1 to 5 over the score offset from `r·e'_K(a)`, with no floating point and 256-bit intermediates. A digest is recorded only after two independently written generators produce identical bytes, and a slow exact-rational oracle confirms them for small K, under the review rules of the freeze procedure. The built-in table covers K in `3..64` at the default `beta_max` and `epsilon`. A host using any other values or a larger `sample_size` builds a table with `build_run_table`, offline or at startup, and supplies it in `Config`.
+
+**Feasibility.** `sample_size` is at most 128. `build_run_table` returns `infeasible` when any `R` exceeds 4096 or the total number of DP transitions exceeds `2^42`. An infeasible configuration has no table, and so fails at construction (§1.4). A scratch calculation puts the default parameters at about `8.3·10^10` transitions for K in `3..64`, with about 42 seconds for K=64 alone in unoptimized code, and `1.1·10^12` for K in `3..128`. K=1024, with `R=5692`, is no longer supported.
 
 ### §8.4 FINAL
 
-FINAL is immutable for the item lifetime and takes no further updates. FINAL-out moves the item's bodies to retired, out of `A` and exclusions. FINAL-in cannot leave through a tally. Removal, rollover and tip reset end the lifetime. Per-item FINAL is not a freeze gate.
+FINAL is immutable for the item lifetime and takes no further updates. FINAL-out moves the item's bodies to retired, out of `A` and exclusions. FINAL-out on a Pending item has no bodies: the item and its record end. An outcome still owed for its token then finds an unknown token and is ignored. A later body enters `U` under §7.4, and a later claim starts afresh under §7.1. FINAL-in cannot leave through a tally. Removal, rollover, an idle cut and tip reset end the lifetime. Per-item FINAL is not a freeze gate.
 
 ### §8.5 Effective preference
 
 `W` is computed from stored preferences and the following derived constraints. They are pure rules: they fabricate no FINAL-out, overwrite no terminal decision and cast no vote. A blocked body is outside `W` and appears in `X` when no other body keeps its ID in `W`.
 
-**Conflict.** A body directly conflicting with `O_{k-1}` or a live FINAL-in winner is effectively OUT. It cannot replace a frozen winner within a tip. Among active stored-IN bodies with a direct conflict, take bodies in order of FINAL-in first, then larger `count_in - count_out`, then lower `TxKey`, and keep each body that conflicts with none already kept. If directly conflicting bodies are both FINAL-in, emit `conflict_double_final_in` once and keep neither. A delayed descriptor revealing a conflict with a frozen body emits `final_in_frozen_conflict`.
+**Conflict.** A body directly conflicting with `O_{k-1}` or a live FINAL-in winner is effectively OUT. It cannot replace a frozen winner within a tip. Among active stored-IN bodies with a direct conflict, take bodies in order of FINAL-in first, then larger `count_in - count_out`, then lower `TxKey`, and keep each body that conflicts with none already kept. If directly conflicting bodies are both FINAL-in, emit `conflict_double_final_in` once and keep neither.
 
 **Dependency closure.** [D8] A child is effectively OUT while any in-tip parent is outside `O_{k-1} ∪ W`. After the conflict step, repeatedly remove violators until none remain. The result is unique, and `O_{k-1} ∪ W` is always dependency-closed.
 
@@ -507,11 +572,13 @@ Activating either constraint clears the blocked item's nonterminal IN confidence
 
 Cost is bounded by the affected edges, at most the indexed-input limit (§12) per recomputation. Recomputation occurs only at round end and on membership events.
 
+[SIM] Rule D8 is unchanged in this version, but its behaviour on chains is unmeasured. A blocked child appears in peers' exclusions, and those count as NO. A parent's OUT period can therefore push a child to a real FINAL-out through ordinary votes, although the rule itself fabricates none. The simulation lane covers this before freeze.
+
 ### §8.6 Root run
 
-Only verified REPLY_MATCH replies to the captured root count as root matches. A round is a root success when their count `y` reaches `success_threshold(K)`, and it contributes `e_K(y)` to one consecutive run, with thresholds at budget `epsilon`.
+Only verified REPLY_MATCH replies to the captured root count as root matches. A round is a root success when their count `y` reaches `success_threshold(K)`, and it contributes `e'_K(y)` to one consecutive run, whose thresholds use budget `epsilon` (§8.3).
 
-Any change to `W` or its body commitment clears the run immediately, including a recovery, a preference move, an active removal or a constraint change. A round whose captured root differs from the current root at scoring contributes nothing to the new root. Confidence for a new root is always fresh. Ordinary admissions, `U` changes and Pending changes leave `W` and hence the run untouched. A round without success, a change of K, rollover and tip reset also clear it.
+Any change to `W` or its body commitment clears the run immediately, including a recovery, a preference move, an active removal or a constraint change. A round whose captured root differs from the current root at scoring contributes nothing to the new root. Confidence for a new root is always fresh. Ordinary admissions, `U` changes and Pending changes leave `W` and hence the run untouched. A round without success, a change of K, an idle cut, rollover and tip reset also clear it.
 
 ### §8.7 Round end and freeze
 
@@ -523,53 +590,64 @@ Round-end processing is one ordered step:
 4. If `W` or its commitment changed, clear the root run. Otherwise score the round's root matches under §8.6.
 5. Record sizing and timing (§§6.8, 6.9).
 6. Evaluate freeze.
-7. Schedule the next round.
+7. If idle, evaluate a due cut (§5.4).
+8. Schedule the next round.
 
-Freeze exactly when the root run qualifies, `W` is nonempty, no FINAL-in item is Pending (§7.5) and no resync is pending (§11.2). An empty candidate continues polling and emits nothing. There is no early freeze outside round end, and each batch emits once.
+Freeze exactly when the root run qualifies under §8.3, `W` is nonempty, no FINAL-in item is Pending (§7.5) and no resync is pending (§11.2). An empty candidate continues polling and emits nothing. There is no early freeze outside round end, and each batch emits once.
 
 ### §8.8 What this establishes
 
-The accounting tests a local null: support for a side or root is at most `p0` throughout a run. Under a valid conditional response model, per item and separately for the root, the probability of a false FINAL or freeze in an epoch is at most `epsilon` times the rounds polled. This is a conditional local bound. Live asynchronous replies, uniform sampling without replacement and network convergence are open obligations. Passing acceptance tests establishes neither statistical safety nor agreement. A frozen batch is local coordination state and not finality.
+The accounting tests a local null: support for a side or root is at most `p0` throughout a run. Call a FINAL or freeze **false** when it qualifies under that null. Under a valid conditional response model, the probability of a false FINAL or freeze per item side, and separately for the root, is at most `epsilon` per run start, so it scales with the number of runs: 3000 run starts per tip gives about `3·10^-6` per item at `epsilon=10^-9`.
+
+**Epsilon is not a split-freeze probability.** A freeze at 61% support is not false under this definition, yet a 39% side can later freeze something else after support moves. Nothing here bounds the chance that two honest nodes freeze different sets.
+
+This is a conditional local bound. For one round, sampling without replacement appears no worse than the binomial: a scratch calculation across D up to 10,000 and K up to 64, with `floor(0.6·D)` supporters, found the hypergeometric tail never exceeded the binomial at any `y >= a`. That is a calculation, not a proof. Live asynchronous replies, correlated or nonstationary preferences and network convergence are open obligations. Passing acceptance tests establishes neither statistical safety nor agreement. A frozen batch is local coordination state and not finality.
 
 ## §9 SIMULATOR AND EVALUATION
 
 A simulator drives `SnowstormNode` only through `apply`, keeps ground truth outside the core, and sends actual serialized messages. It stamps every result with source commit, dirty flag, binary hash, configuration hash, seed and start time. Each evaluation states its transaction-body traffic, byte accounting and service-delay assumptions before claiming a complete network model.
 
-Evaluation must report false and split freezes, assumption violations and limit hits explicitly. Measurements of v1 sessions or of earlier simulator models do not establish v2 behaviour. Three v2 behaviours are unmeasured until such a run exists: completion on all-terminal rounds, dependency closure on chained transactions, and the recovered-item path as an isolated effect.
+Evaluation must report false and split freezes, assumption violations and limit hits explicitly. Measurements of v1 sessions or of earlier simulator models do not establish v3 behaviour. These behaviours are unmeasured until such a run exists: completion on all-terminal rounds, dependency closure on chained transactions, the recovered-item path as an isolated effect, the idle discovery and return-step rules under load [SIM], and first-qualifying lengths under the integer score.
 
 ## §10 STATS AND OBSERVABILITY
 
-`stats()` is a read-only value copy, may allocate and is never part of a hot path. It exposes every body's class, incarnation and effective preference; `A`, `X`, `Ref`; items; records; failure marks; batches with roots; prefix and working roots; root run; the round with its slots and terminal causes; peers; exact allocation attribution; counters for every discarded input class; and the previous call's committed decodes with original source cells, reclassifications, associations, votes applied and whether the candidate changed.
+`stats()` is a read-only value copy, may allocate and is never part of a hot path. It exposes every body's class, incarnation and effective preference; `A`, `X`, `Ref`; items with run scores; records; failure marks; per-donor charges; batches with roots; prefix and working roots; root run; the latched K; the round with its slots and terminal causes; peers; both budget balances; the run table digest; exact allocation attribution; counters for every discarded input class; and the previous call's committed decodes with original source cells, reclassifications, associations, votes applied and whether the candidate changed.
 
 These let an independent harness recompute sets, reference, residuals and votes without trusting the core's reported membership. Nodes receive no oracle truth. Observation is a host policy, not a core behaviour switch: a harness may select a lighter simulation mode only if the same calls and actions occur, and acceptance runs use full observation.
+
+Named diagnostics include `same_ids_different_root` (§6.6), `prefix_isolated_rounds` (a round where more than half of K draws `prefix_mismatch`), `idle_disclosures` (§7.1) and `rejected_id_admissions` (§5.2). A host can use these to observe the limitations in §13.
 
 ## §11 TRANSITIONS AND STALE EVENTS
 
 ### §11.1 Journal order
 
-`TxAdmitted`, `TxRemoved`, `TipChanged` and `MempoolResync` carry a strictly increasing `JournalSeq` that reflects mempool commit order. Sequence numbers need not be contiguous. An event at or below the last applied sequence is stale: it is ignored and counted. Validation-interface signals cannot provide this stream, because they do not cover every removal in commit order. The host therefore writes a journal at its mempool mutation points.
+`TxAdmitted`, `TxRemoved`, `TipChanged` and `MempoolResync` carry a strictly increasing `JournalSeq` that reflects mempool commit order. Sequence numbers need not be contiguous. An event at or below the last applied sequence is stale unless §11.5 says otherwise: it is ignored and counted. Validation-interface signals cannot provide this stream, because they do not cover every removal in commit order. The host therefore writes a journal at its mempool mutation points.
 
 ### §11.2 Journal overflow and resync
 
 A bounded journal can overflow. When it does:
 
-1. The host delivers `JournalOverflowed{context,last_good_seq}`. The core sets `resync_pending`. While set, cuts decline and freeze is withheld, because membership may be stale. Rounds continue, and frozen history is unaffected. A wrong context is stale.
-2. A worker captures the mempool with its journal position `S`, and the host delivers `MempoolResync{context,S,entries}`.
-3. The core applies it atomically as a diff against `R`. A tracked live body absent from `entries`, or at a different incarnation, is removed under §5.3 with reason `other`. An entry not tracked is admitted under §§5.2 and 7.4. Unchanged bodies keep their class and item state. The root run clears only if `W` changes. `resync_pending` clears. Journal events at or below `S` are now stale.
+1. The host delivers `JournalOverflowed{context}`. The core sets `resync_pending`. While set, cuts decline and freeze is withheld, because membership may be stale. Rounds continue, and frozen history is unaffected. A wrong context is stale. A repeat while set has no further effect. Staleness depends on context only, so an overflow cannot be ignored because of a sequence number.
+2. A worker captures the mempool with its journal position `S`, and the host delivers `MempoolResync{context,S,entries}`, holding any later entries until that is delivered (§1.5, item 6). `entries` may be in any order, and the result does not depend on it.
+3. The core applies it atomically as a diff against `R`. A tracked live body absent from `entries`, or at a different incarnation, is removed under §5.3 with reason `other`. An entry not tracked is admitted under §§5.2 and 7.4. Unchanged bodies keep their class and item state. Any `awaiting_admission` record whose body is absent from `entries` ends, with its item, so that a lost `TxAdmitted` cannot hold a reservation or a veto. `BodyOutcome` carries no journal position, so this can also end a record whose admission committed above `S`. That body then arrives as an ordinary admission and enters `U`, and only its item state is lost. The root run clears only if `W` changes. `resync_pending` clears. Journal events at or below `S` are now stale.
 
-`MempoolResync` with a different tip context is stale. With more than M bodies it returns `capacity` with no mutation, and `resync_pending` stays set, so a host that never repairs loses only coordination. The cost is `O(M log M)` and occurs only on overflow. A resync never reaches a peer, except through later advertised changes.
+`MempoolResync` with a different tip context or with `S` below the last applied sequence is stale. It leaves `resync_pending` set, and the host captures again. If the live bodies after the diff, together with archived bodies that are not live, would exceed M, it sets `capacity` with no mutation, and `resync_pending` stays set, so a host that never repairs loses only coordination. The cost is `O(M log M)` and occurs only on overflow. A resync never reaches a peer, except through later advertised changes.
 
 ### §11.3 Tip and reorg
 
-`TipChanged` is an atomic reset, identical for connect and disconnect. Tip generation increments, including when the context repeats. Discarded: all epochs, overlays and archive; `U`, `A`, `W`, items, records, marks, rounds and sizing's active state. All tokens become stale. Preserved: connections, reply estimates and token and poll-ID generators. `surviving` is the complete live set under the new tip. It enters `U` at the new key; the epoch becomes 1; and the cut rule runs. Journal events at or below `seq` become stale. `resync_pending` clears, because `surviving` is authoritative.
+`TipChanged` is an atomic reset, identical for connect and disconnect. Tip generation increments, including when the context repeats. Discarded: all epochs, overlays and archive; `U`, `A`, `W`, items, records, marks, rounds and sizing's active state. All tokens become stale. Preserved: connections, reply estimates and token and poll-ID generators. `surviving` is the complete live set under the new tip. It enters `U` at the new key; the epoch becomes 1; K is latched afresh; and with `auto_cut` on, the first cut runs at once. Journal events at or below `seq` become stale. `resync_pending` clears, because `surviving` is authoritative.
 
-Block-included bodies are absent from `surviving`, and the host removes them first. Frozen bodies omitted by a block that remain live are in `surviving`, and start over in `U`. The host coalesces a run of tip marks and delivers one `TipChanged` for the final tip, so a deep reorg costs one reset. Old asynchronous results and replies cannot mutate the new generation. The host's lookup against retained overlays happens before this event.
+**Settlement.** [D17] The host delivers `TipChanged` only after the transition has settled, meaning that every re-admission and the post-reorg trim have been journaled. `seq` is the position of that settlement, and journal entries between the first tip mark and settlement are covered by it, so the host applies them to its own live-set copy and does not forward them. `surviving` is therefore complete when the epoch-1 cut runs, and no survivor reaches `U` as a staggered ordinary admission. The core has no settling state. The host coalesces every tip mark up to settlement into this one event, so a deep reorg costs one reset.
 
-If `surviving` exceeds M, the core still moves to the new tip, because a tip cannot be refused. It tracks none of them, sets `resync_pending` and returns `capacity`. A later `MempoolResync` within M repairs it.
+If the journal overflowed across a tip, `surviving` comes from a fresh capture of the settled mempool, and the `TipChanged` itself is the repair (§1.5, item 6).
+
+Block-included bodies are absent from `surviving`. Frozen bodies omitted by a block that remain live are in `surviving`, and start over in `U`. Old asynchronous results and replies cannot mutate the new generation. The host's lookup against retained overlays happens before this event.
+
+If `surviving` exceeds M, the core still moves to the new tip, because a tip cannot be refused. It tracks none of them, sets `resync_pending` and sets `capacity`. A later `MempoolResync` within M repairs it.
 
 ### §11.4 Restart
 
-Core state is in memory only. After a restart the node is a fresh participant: new seed, new PeerIds, no pins, empty history. The first `TipChanged` supplies survivors. Tests assert convergence, not resumption. Before the first tip, journal events return `no_tip`, peers may connect, polls draw `tip_mismatch` and no round opens.
+Core state is in memory only. After a restart the node is a fresh participant: new seed, new PeerIds, no pins, empty history. The first `TipChanged` supplies survivors. Tests assert convergence, not resumption. Before the first tip, journal events, `EpochCutRequest` and `MempoolResync` return `no_tip`, peers may connect, polls draw `tip_mismatch` and no round opens.
 
 ### §11.5 Stale-event rules
 
@@ -578,18 +656,20 @@ Core state is in memory only. After a restart the node is a fresh participant: n
 | `TxAdmitted`, `TxRemoved` | `seq` at or below last applied | Ignored, counted |
 | `TxRemoved` | Key not tracked, or incarnation differs | Ghost removal: no-op, counted |
 | `BodyOutcome` | Token unknown, completed or cancelled | Ignored before payload validation, counted |
-| Reply | No current slot with this peer and `poll_id`, or slot already resolved | Discarded, counted. No decode, fetch, sizing or vote |
-| Reply | Correlates, but header context differs from the slot | Terminal, reported as inconsistent |
+| Reply | No current slot with this peer and `poll_id` at offsets 74–81, or slot already resolved | Discarded, counted, not parsed. No decode, fetch, sizing or vote |
+| Reply | Correlates, but fails to parse | Terminal as `malformed`, reported (§6.5) |
+| Reply | Correlates and parses, but header context differs from the slot | Terminal as `header_mismatch`, reported (§6.5) |
 | `WireMessage` | Peer unknown or incompatible | Ignored, counted |
 | `TimerFired` | Nothing due | No effect |
-| `JournalOverflowed`, `MempoolResync` | Wrong tip context, or `seq` at or below last applied | Ignored, counted |
-| `admission_authorization` | Token not live, or hash differs | `deny` |
+| `JournalOverflowed` | Wrong tip context | Ignored, counted |
+| `MempoolResync` | Wrong tip context, or `seq` below last applied | Ignored, counted. `resync_pending` stays set, and the host captures again |
+| `TipChanged` | `seq` at or below last applied | Ignored, counted |
 
 ### §11.6 Peers
 
-`PeerId` is nonzero and never reused within a node's lifetime. A reconnect has a new one, and a repeated connect is a `host_contract_error`. The host negotiates capability before announcing a peer, for example with a feature bit, and supplies `protocol_version`, a positive measured `rtt`, and `pollable`, by which it can keep a class of connection out of the sample. Only `protocol_version=3` peers enter protocol handling. Others generate no traffic and no penalty. There is no in-band negotiation or compatibility with v1, which was never released.
+`PeerId` is nonzero and never reused within a node's lifetime. A reconnect has a new one, and a repeated connect is a `host_contract_error`. The host negotiates capability before announcing a peer, for example with a feature bit, and supplies `protocol_version`, a positive measured `rtt`, and `pollable`, by which it can keep a class of connection out of the sample. An `rtt` of zero or below sets `invalid_argument` and connects nothing. Only `protocol_version=3` peers enter protocol handling. Others generate no traffic and no penalty. There is no in-band negotiation or compatibility with v1, which was never released.
 
-`PeerDisconnected` resolves that peer's slot as terminal, keeps observations it already supplied, releases its retained reply, removes it as a donor, cancels its in-flight tokens and retries alternates (§7.4). Its messages already delivered stand; later ones are stale.
+`PeerDisconnected` resolves that peer's slot as terminal, keeps observations it already supplied, releases its retained reply, removes it as a donor, cancels its in-flight tokens and retries alternates or ends the record (§7.4). Its messages already delivered stand; later ones are stale. A connect or disconnect changes `D`, and K only as §8.1 allows.
 
 ## §12 RESOURCE BOUNDS
 
@@ -602,6 +682,8 @@ Remote input cannot cause an assertion, an unchecked allocation, an integer over
 | Item records | M+P |
 | Recovery records, all states | P |
 | Probation; rejected; locally rejected; unavailable (peer, ID) | F each |
+| Failure marks charged to one connection | `Q=max(16, floor(F/64))` |
+| Live records charged to one first donor | `max(16, floor(P/8))` |
 | Donors per ID; all donor records | `min(D,8)`; `8*(M+P+F)` |
 | Capture records per round; slots | M+P; K |
 | Retained replies; retained cells | K; `K*max_cells` |
@@ -615,17 +697,29 @@ Remote input cannot cause an assertion, an unchecked allocation, an integer over
 
 An admission above a limit is a typed `capacity` error with no partial mutation.
 
-**Responder budget.** Each connected peer has a token balance refilled by Time at `units_per_second` up to `burst_units`, in fixed per-peer state. A poll costs `|selected raw set| + m + cells to send`, charged before the work. A short balance draws REPLY_ABSTAIN(resource_limited). Derived defaults are `units_per_second=64*(M+64)` and `burst_units=8*(M+64)`. These are configurable values, not measurements. This bounds a nonce-keyed proof and historical encoding, which are the only inbound costs not otherwise proportional to received bytes. Other rate limiting belongs to the host.
+**Responder budget.** [D18] Two token buckets refill by Time: one per connected peer and one for the whole node. A poll reaching §6.4 step 4 costs
 
-**Failure-mark exhaustion** sets a node-wide suspended flag for the rest of the tip (§7.3), rather than evicting marks. **Byte accounting:** every core allocation belongs to fixed node bytes (at most 4096), fixed peer bytes (at most 1024), one record capacity above, or an explicit variable payload. Actual requested capacities, padding, indices and shared-handle storage count. Host body payloads are host memory. Records are at most 128 bytes each, excluding counted variable payloads, and a completed idle peer holds no dynamic capacity.
+`poll_base_units + |selected raw set| + m + reply_cell_room(|selected X|)`,
+
+an upper bound on its work, charged to both buckets before any work. It proceeds only if both can pay, and otherwise neither is charged and it draws REPLY_ABSTAIN(resource_limited). When the reply is built, the difference between that bound and the cells actually sent is refunded to both. With `C = poll_base_units + M + 2*max_cells`, derived defaults are `poll_base_units=64`; per peer `units_per_second=16C` and `burst_units=4C`, with a new connection starting at `C` rather than at burst, so a reconnect buys one poll and not eight; node-wide `units_per_second=max(2^24,16C)` and `burst_units=max(2^22,4C)`, starting at burst. These are configurable values, not measurements. At maximum M, sustained honest load can saturate the node-wide default. It then abstains, which is the bound working as intended, and a host running near that M must measure and set its own values. Other rate limiting belongs to the host.
+
+**Failure-mark quotas.** [D12] Each new mark in probation, rejected, locally rejected or unavailable is charged to the donor whose outcome created it. A mark that already exists charges nothing. A connection that reaches `Q` has its further claims refused for the life of the connection, and the core emits `PeerMisbehaved(failure_quota)` once. The per-donor limit on live records works the same way and is counted without a report. Existing obligations stand. Locally rejected marks count because they use the same storage, so an honest peer can reach `Q` when this node's policy refuses much of what it relays. The report is a diagnostic, and a host should not treat it alone as proof of fault.
+
+**Failure-mark ceiling.** `F` remains the global limit on each table, as a backstop. Reaching it needs charges from at least `ceil(F/Q)` distinct PeerIds: 9 at M=1, and at least 64 at `M>=112`. No single connection can reach it. Reaching it sets a node-wide suspended flag for the rest of the tip (§7.3), rather than evicting marks. A host's connection policy decides how expensive those PeerIds are, including reconnects (§13).
+
+**Byte accounting:** every core allocation belongs to fixed node bytes (at most 4096), fixed peer bytes (at most 1024), one record capacity above, or an explicit variable payload. Actual requested capacities, padding, indices and shared-handle storage count. Host body payloads and the immutable shared run table are host memory. Records are at most 128 bytes each, excluding counted variable payloads, and a completed idle peer holds no dynamic capacity.
 
 ## §13 LIMITATIONS
 
-- **Not finality.** Partitions or nonrepresentative peers can yield different frozen sets. A genuine prefix split has no repair within a tip. Ordinary block validity remains the authority, and block fallback is mandatory.
+- **Not finality.** Partitions or nonrepresentative peers can yield different frozen sets. Ordinary block validity remains the authority, and block fallback is mandatory.
+- **A node that froze a losing prefix is isolated until the next tip.** [D15] If a node froze `AB` while the peers it polls froze `ABC`, those peers hold no record of its prefix, and its polls draw `prefix_mismatch`. It cannot decode, fetch or vote against them, and no rejoin protocol exists in this version, so it loses coordination with them for the rest of the tip. Bodies still reach it by host relay. The batch itself stays valid and immutable. `prefix_isolated_rounds` counts the condition. Nodes that reach one cumulative set by different paths are not affected, since state is selected by prefix root.
+- **A variant or conflict can stall a minority for the tip.** [D6] The host mempool holds one body per TxId and one spend per output, and a variant has a different tx_hash and so a different short ID. If 65% of nodes hold one variant or spend and 35% hold the other, each node in the minority decodes the majority's body, fetches it, and has it refused. The minority's item goes OUT by majority, its root can never match, and it does not freeze for the rest of the tip. With 35% abstaining, majority-side support is about 21/32 against a threshold of 20, so the majority's own runs are long too. The attacker's cost is one self-signed transaction with two valid witnesses, or one double spend, split across the network, and it can be repeated every block. The effect is lost coordination, not an invalid block. §8.5 cannot resolve this, because a host never tracks both bodies. Voting override, which could, is not in this version (§7.6). T33 pins this behaviour.
+- **Ground short-ID collisions can stop freezing for the whole tip.** [D16] A 64-bit short ID can be ground. Two bodies with one short ID are invisible to the sketch, so nodes holding different bodies reach equal IDs with different roots. Items agree, roots never match, and nothing freezes on that tip if neither side reaches the threshold. The blast radius is the whole tip, not one candidate. The cost is estimated at about 2^32 hash-pair evaluations per tip, which is an estimate and has not been measured. One attacker can repeat it on every tip. No in-protocol repair is specified in this version, and `same_ids_different_root` makes the condition observable. A collision can also associate the wrong open body with a recovered ID, with the same consequence. Neither produces an invalid block, and ordinary relay applies.
 - **No proof of holdings.** Root votes, proofs and lists are peer assertions. A finite sketch is not an injective proof for arbitrary sets.
-- **Short-ID collisions.** A 64-bit short ID can be ground. Two bodies with one short ID are invisible to the sketch, so nodes holding different bodies can reach equal IDs with different roots. They then do not reach a root run for that candidate until the next tip, and `same_ids_different_root` counts the condition. No in-protocol repair is specified. A collision can also associate the wrong open body with a recovered ID, with the same consequence. Neither produces an invalid block, and ordinary relay applies.
-- **Disclosure can delay.** Recovery can revise `W` and restart confidence, so repeated disclosure of valid current-epoch members that gain a majority can delay agreement. Fabricated IDs cannot enter `W`.
+- **Disclosure can delay.** Recovery can revise `W` and restart confidence, so repeated disclosure of valid current-epoch members that gain a majority can delay agreement. Fabricated IDs cannot enter `W`. While idle, a peer can cause cuts earlier than `U` would otherwise accumulate, at a cost of batch size [SIM].
 - **Withheld bodies.** Probation limits assumption chains and does not guarantee delivery. Fetch liveness for a body the host refuses is not promised.
+- **Failure-mark exhaustion needs many PeerIds, not one, but connections are cheap.** Quotas stop one connection from suspending recovery, but reconnects are new PeerIds, so the ceiling is reachable by connection churn unless the host limits it.
+- **Latched K.** K lowered by a large connection loss stays low until the next rollover, performed idle cut or tip, so a small K's slow runs can persist after peers return.
 - **Open arrivals are invisible to reconciliation until a cut.** Discovery can wait while an epoch is unfinished. Host relay is separate.
 - **No Sybil resistance.** The population is connections, so inbound peers can inflate `D`. The `pollable` flag is a host policy hook, not a defence proof.
 <!-- snowstorm-core-normative:end -->
@@ -722,3 +816,10 @@ This historical section and its subsections are preserved unchanged in [Snowstor
 - Replaced `Done`, sessions, continuations, the 68-symbol budget, the continuous support model and predictable wave estimators with one-shot wire v3 polls, REPLY_ABSTAIN, captured round contexts, and one derived success threshold for all roles. Terminal abstentions cast no vote and do not reduce K.
 - Added exclusions with an immutable decoding basis, exact byte layouts, `basis_check`, epochs and cumulative overlays, a tip-free commitment function, a sizing policy interface, exact transaction identities and incarnations, a journal overflow and resync event, and bounded historical service.
 - Corrected the description of nonces and proofs: they provide correlation and consistency between two endpoints, not third-party authentication.
+- Contract v3 replaces the marked span, resolving the independent review of v2. The v2 span is archived byte-exactly. v3 is not frozen. Its decisions are provisional pending owner review, and the idle-epoch rules are subject to simulation.
+- Idle epochs: while `W` is empty, discovery does not classify OUT and only affects cut timing; an idle cut returns active-OUT and retired bodies to `U`.
+- Replaced the exact-product run rule, which could not be computed at the default K, with a fixed integer score and integer thresholds pinned by a digest. `sample_size` is capped at 128.
+- Defined the missing recovery transitions, made the FINAL-in veto and its exits unconditional, and moved voting override out of this version into a non-normative note.
+- Added per-donor failure quotas, a latched K, a capped and decaying round duration, a node-wide responder budget and a queryable last error.
+- Responders now select state by prefix root. §§5.7 and 13 no longer promise a continuation after a losing freeze, and they state the variant stall and the whole-tip collision cost plainly.
+- `TipChanged` is delivered after a reorg settles, resync and overflow staleness were corrected, and the medium and low review findings were fixed.
