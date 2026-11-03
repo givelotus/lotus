@@ -120,7 +120,7 @@ outcomes. Existing implementation tests live in `test_deferred_checks.cpp`,
 `test_vm.cpp` and the deferred-block functional tests. Documentation validation
 does not substitute for running those native tests on the final stack.
 
-The [P03 opcode table (`decisions/vm-semantics.md`)](decisions/vm-semantics.md) and machine-readable opcode registry ([`tools/opcodes.json`](tools/opcodes.json)) are synchronized with `ENFORCEOUTPUT` (`0xeb`), `STATEVERIFY` (`0xed`), `STATEHASH` (`0xc3`), `EMITLOG` (`0x6c`), `ENUMERATE` (`0x69`), conditional `BREAK` (`0x6b`), and `EXT2` (`0xff`) (`225` assigned instructions and `31` `OP_SUCCESS_N` bytes), verified by [`tools/spec_candidate_checks.py`](tools/spec_candidate_checks.py).
+The [P03 opcode table (`decisions/vm-semantics.md`)](decisions/vm-semantics.md) and the machine-readable opcode registry ([`tools/opcodes.json`](tools/opcodes.json)) assign `ENFORCEOUTPUT` (`0xeb`), `STATEVERIFY` (`0xed`), `STATEHASH` (`0xc3`), `EMITLOG` (`0x6c`), `ENUMERATE` (`0x69`), `BREAK` (`0x6b`), `COND_BREAK` (`0x6d`) and `EXT2` (`0xff`).
 
 ---
 

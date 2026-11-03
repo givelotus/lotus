@@ -2,7 +2,7 @@
 
 Status: planned validation contract. No v2 conformance run has passed yet.
 
-The [candidate structural checks](tools/README.md) now run against saved [fixtures](examples/candidate-smoke-vectors.json). They are same-author construction checks, not the independent evaluator or complete conformance corpus described below. Packet and generator digests make their scope reproducible.
+The [reference package](../../tools/lotus-v2-reference/README.md) is the current executable model. It is same-author work, not the independent evaluator or complete conformance corpus described below.
 
 ## Reference implementation boundary
 
@@ -53,7 +53,7 @@ Require vectors for every currently unassigned byte at an instruction boundary; 
 - Hold the parent ID, height and outputs fixed while changing only `CoinbaseData`; independently verify both TxID and TxHash change and the block transaction root follows. Verify that spend/mint argument stripping does not strip coinbase data. Check the coinbase `prev_txid` against the actual parent BlockID, `prev_index` against derived height, genesis zero parent ID and u32 height overflow rejection. On competing sibling blocks, identical coinbases may both validate against their own branch state. On one chain, duplicate TxIDs within a block and insertion into an occupied outpoint must still reject, with no BIP30-style exception or global duplicate-coinbase ban.
 - Genesis commits its initial monetary record without running a recurrence or charging recurring fees; native issuance is zero. Height 1 consumes step 0 entitlement, height 2 consumes step 1; disconnect restores each prior record and UTXO root exactly.
 - Simulate an assigned success opcode with increased execution cost. Old/new validators must agree on frozen accounting, EMA and exact state roots for every block accepted by the new rules. Higher enforcement costs may require greater reward underclaim or reject a block, never rewrite its monetary transition.
-- Cross-check every opcode name/byte against the registry, the full success-byte complement, pushed success bytes and literal data-script RETURN encoding. Run all end-to-end examples after reassembly; the smoke scanner is not a VM.
+- Cross-check every opcode name/byte against the registry, the full success-byte complement, pushed success bytes and literal data-script RETURN encoding. Run all end-to-end examples after reassembly.
 - Avalanche integration: no-winner fallback, alternative winners, resource-adjusted payout basis, restart/reorg, and deterministic historical validation independent of polling state. These are separate daemon tests, not claims from structural vectors.
 
 ## Gate sequence
