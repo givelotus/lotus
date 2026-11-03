@@ -1,6 +1,6 @@
 # Snowstorm protocol alignment
 
-Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v5.12. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
+Status: read-only investigation, 2026-11-01, with Section 9 added and later updated for contract v5.13. Sections 1 to 8 predate contract v2 and are unchanged. Nothing in them is adopted by being written here. It reports where the sources disagree with the owner-confirmed target and proposes a versioned amendment. It does not change the specification, contract, paper, tests or code.
 
 ## Summary
 
@@ -447,11 +447,11 @@ No source answers this. A cut's set is dependency-closed (P-core L38), but major
 - **Simulator lane.** The simulator source read here (`ff732ad0…`) differs from the file recorded in the log header (`415caeba…`). Bind any measurement claim to the logged hash.
 - **Paper author, not changed here.** P-main L147 already records that appendix rules need reconciling. Any Section 6 answers imply further edits to P-state L20 and L30, P-conf L22, P-confl L4, P-epochs L13, P-impl L23 and L83, and possibly P-conf L125–L127.
 
-## 9. Contract v5.12 walkthrough
+## 9. Contract v5.13 walkthrough
 
-This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5.12 span, SHA256 `d5903eb949cda2f21346b21b69ac20a7f20986faecdc4e871a96b05c0fa0297c`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
+This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5.13 span, SHA256 `28a967ae644813e0948b3869110864153ddcb996adc785f7e74b0285637a02a1`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
 
-| Scenario | v2 result | v5.12 result | Rules |
+| Scenario | v2 result | v5.13 result | Rules |
 |---|---|---|---|
 | Worked case, E before C's admission | Pass | **Pass.** `W` is nonempty, so row 8 creates a Pending OUT record. C becomes active on admission, and majority moves it IN, clearing the run. `ABC\|DE` with fresh confidence | §§5.7, 7.1, 7.4 |
 | Worked case, E after | Pass | **Pass.** Same result, and E touches nothing | §5.2 |
