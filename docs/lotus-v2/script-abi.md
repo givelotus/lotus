@@ -193,9 +193,9 @@ Initial library priorities are checked amounts and wide arithmetic, canonical st
 
 ## Tentative LC-2 Spec Update: Templated Output Enforcement (`ENFORCEOUTPUT`), Shared Off-Chain/On-Chain Generation, `SIMLOG`, and 2-Byte Opcode Encoding
 
-1. **Unified Loop & Conditional `BREAK` (`Boolean(cond) N(depth) BREAK`):**
+1. **Loops, `BREAK` and `COND_BREAK`:**
    - Input and output iteration use `TXINPUTCOUNT ENUMERATE ... ENDENUMERATE` and `TXOUTPUTCOUNT ENUMERATE ... ENDENUMERATE` (retiring the fused `ENUMERATE_INPUTS`/`ENUMERATE_OUTPUTS` opcodes).
-   - `BREAK` (`0x6b`) takes `Boolean(cond) N(depth)`: it pops `depth` (`1 <= depth <= active_loop_depth`) and `cond` (`N(0)` or `N(1)`). When `cond == N(1)`, it unwinds `depth` enclosing `ENUMERATE` loops; when `cond == N(0)`, execution continues. This gives bounded `ENUMERATE` loops native `DO/WHILE` and `LOOP/UNTIL` ergonomics (`<until_cond> ONE BREAK`) without wrapping every early exit in `IF ... ENDIF`. Unconditional break is `ONE <depth> BREAK`.
+   - `BREAK` (`0x6b`) takes `N(depth)` and always unwinds `depth` enclosing `ENUMERATE` loops (`1 <= depth <= active_loop_depth`). `COND_BREAK` (`0x6d`) takes `Boolean(cond) N(depth)`, checks the depth the same way, and unwinds only when `cond == N(1)`; when `cond == N(0)`, execution continues. This gives bounded `ENUMERATE` loops `DO/WHILE` and `LOOP/UNTIL` ergonomics (`<until_cond> ONE COND_BREAK`) without wrapping each early exit in `IF ... ENDIF`.
 2. **Symmetric Incoming-Vout, Cross-Input Witness & Asset Introspection:**
    - Adds `UTXOFLAGS` (`0xde`, symmetric with `OUTPUTFLAGS` `0xe0`), `INPUTWITNESSARG` (`0xdf`, reading argument `a` of witness `w` of input `i` so N-to-1 stateful merges can inspect sibling inputs' state preimages without $O(N^2)$ witness duplication), `STATEHASH` (`0xc3`, canonical tuple state commitment `item_1 ... item_k N(k) → Hash32` matching `UTXOBRANCH`/`OUTPUTBRANCH` alongside `CAT`/`SPLIT`/`NUM2BIN`/`BIN2NUM`), `TXTOKENBALANCE` (`0xec`, returning `N(total_in) N(total_out)` in $O(1)$ for any `AssetId`), `ACTIVEBRANCHINDEX` (`0xf5`, returning `0..15` in a spend or `-1` in a mint), and `ACTIVEWITNESSINDEX` (`0xf6`).
 3. **Templated Output Enforcement (`ENFORCEOUTPUT` `0xeb`) & Value-Budget Claiming:**

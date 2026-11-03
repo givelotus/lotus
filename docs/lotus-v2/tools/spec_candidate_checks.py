@@ -560,7 +560,7 @@ def review_regression_vectors() -> dict:
 OPCODE_PATH = ROOT / 'tools' / 'opcodes.json'
 OPCODE_ROWS = json.loads(OPCODE_PATH.read_text())['opcodes']
 OPCODES = {row['name']: int(row['byte'], 16) for row in OPCODE_ROWS}
-assert len(OPCODES) == len(OPCODE_ROWS) == len(set(OPCODES.values())) == 225
+assert len(OPCODES) == len(OPCODE_ROWS) == len(set(OPCODES.values())) == 226
 ASSIGNED_OPCODES = set(OPCODES.values())
 SUCCESS_OPCODES = set(range(256)) - ASSIGNED_OPCODES
 
@@ -609,7 +609,7 @@ def success_scan(script: bytes, max_element_bytes: int = 8192) -> bool:
 
 
 def success_scan_vectors() -> dict:
-    assert len(ASSIGNED_OPCODES) == 225 and len(SUCCESS_OPCODES) == 31
+    assert len(ASSIGNED_OPCODES) == 226 and len(SUCCESS_OPCODES) == 30
     # Cross-check every documented name, not just the set of occupied bytes.
     import re
     documented = {}
@@ -1059,7 +1059,7 @@ def main() -> None:
         path.write_text(json.dumps(actual, indent=2) + '\n')
     else:
         assert json.loads(path.read_text()) == actual, 'Fixtures or packet digests changed; review before regenerating.'
-    print('PASS: framing/signing inputs and coinbase identity/context; 31 success opcodes and push-boundary scan cases; Merkle opcodes; 153 ordered-tree paths; compact sparse-map membership/absence/order; 56B MonetaryState/StateRoot, telescoping bootstrap & parabolic cost curves; 134/82/64-byte header views; LOG power/monotonic checks; exact tail rounding; ASERT boundaries and compact targets; byte fees, coinbase deductions, extension accounting and genesis indexing.')
+    print('PASS: framing/signing inputs and coinbase identity/context; 30 success opcodes and push-boundary scan cases; Merkle opcodes; 153 ordered-tree paths; compact sparse-map membership/absence/order; 56B MonetaryState/StateRoot, telescoping bootstrap & parabolic cost curves; 134/82/64-byte header views; LOG power/monotonic checks; exact tail rounding; ASERT boundaries and compact targets; byte fees, coinbase deductions, extension accounting and genesis indexing.')
 
 
 if __name__ == '__main__':

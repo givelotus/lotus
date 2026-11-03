@@ -527,6 +527,11 @@
       "group": "control"
     },
     {
+      "name": "COND_BREAK",
+      "byte": "6d",
+      "group": "control"
+    },
+    {
       "name": "TOALTSTACK",
       "byte": "70",
       "group": "stack"
