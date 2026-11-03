@@ -21,8 +21,12 @@ ZERO = bytes(16)
 
 class VMTests(unittest.TestCase):
     def test_success_scan_boundaries_and_ignored_suffix(self):
-        self.assertEqual(len(ASSIGNED), 215)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 41)
+        # 0x67/0x68 are retired. The twelve later registry assignments
+        # (0x6c, 0xc3, 0xde, 0xdf, 0xeb..0xef, 0xf5, 0xf6, 0xff) are not in this slice yet.
+        self.assertEqual(len(ASSIGNED), 213)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 43)
+        self.assertTrue(success_scan(bytes.fromhex("67"), PROFILE))
+        self.assertTrue(success_scan(bytes.fromhex("68"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("66615e4c"), PROFILE))
         result = evaluate(bytes.fromhex("66615e4c"), (), PROFILE)
         self.assertTrue(result.automatic)
@@ -44,7 +48,7 @@ class VMTests(unittest.TestCase):
     def test_structured_decode_rejects_skipped_malformed_regions(self):
         for script in (bytes.fromhex("004e614e634c02ff64"),
                        bytes.fromhex("0064"), bytes.fromhex("616a64"),
-                       bytes.fromhex("676167646a"), bytes.fromhex("6767676a6a6a")):
+                       bytes.fromhex("c96961c969646a"), bytes.fromhex("c969c969c9696a6a6a")):
             with self.subTest(script=script.hex()), self.assertRaises(VMError):
                 decode(script, PROFILE)
         # Runtime underflow in a skipped arm does not occur.
@@ -86,7 +90,7 @@ class VMTests(unittest.TestCase):
     def test_bounded_loops_break_and_hash(self):
         self.assertEqual(evaluate(bytes.fromhex("00696a4e"), (), PROFILE).stack, (ONE,))
         self.assertEqual(evaluate(bytes.fromhex("4e69614e6b646a4e"), (), PROFILE).stack, (ONE,))
-        self.assertEqual(evaluate(bytes.fromhex("677967794f6b6a666a4e"), (), PROFILE, input_count=1).stack, (ONE,))
+        self.assertEqual(evaluate(bytes.fromhex("c96979c969794f6b6a666a4e"), (), PROFILE, input_count=1).stack, (ONE,))
         with self.assertRaises(VMError):
             evaluate(bytes.fromhex("4e6b"), (), PROFILE)
         digest = hashlib.sha256(b"abc").digest()
@@ -115,8 +119,6 @@ class VMTests(unittest.TestCase):
         # TXINPUTCOUNT ENUMERATE is charged at the input count.
         result = evaluate(bytes.fromhex("c969796a4e"), (), PROFILE, input_count=3)
         self.assertEqual(result.charged_cost, 5 + 1 + 1 + 3 * (1 + 1) + 1)
-        result = evaluate(bytes.fromhex("67796a4e"), (), PROFILE, input_count=3)
-        self.assertEqual(result.charged_cost, 4 + 1 + 3 * (1 + 1) + 1)
 
     def test_bigint_arithmetic_and_zero_padding(self):
         wide_profile = VMProfile(

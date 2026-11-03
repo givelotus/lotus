@@ -509,11 +509,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 previous = None
             else:
                 loop_entry = starting
-                if node.opcode == 0x69:
-                    loop_entry = (SizeState(starting.main[:-1], starting.alt)
-                                  if starting.main is not None and starting.main else UNKNOWN)
-                bound = ({0x67: input_count, 0x68: output_count}.get(node.opcode)
-                         if node.opcode != 0x69 else _loop_bound(previous, input_count, output_count))
+                loop_entry = (SizeState(starting.main[:-1], starting.alt)
+                              if starting.main is not None and starting.main else UNKNOWN)
+                bound = _loop_bound(previous, input_count, output_count)
                 body_start = (SizeState(loop_entry.main + (16,), loop_entry.alt)
                               if loop_entry.main is not None else UNKNOWN)
                 inner_entries = entries + (loop_entry,)
@@ -541,7 +539,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     body = SizeCharge(_checked_cost(body.worst_cost, U128_MAX), UNKNOWN,
                                       {depth: UNKNOWN for depth in body.exits}, body.worst_cost)
                     post = UNKNOWN
-                part = charge(node.opcode, (16,) if node.opcode == 0x69 else (), ())
+                part = charge(node.opcode, (16,), ())
                 iteration = _checked_cost(charge(0x6a, (), ()) + body.cost, U128_MAX)
                 part = _checked_cost(part + _checked_cost(bound * iteration, U128_MAX), U128_MAX)
                 worst_part = (charge(node.opcode, (limit,) * 6, (limit,) * 4, enforce=False) +

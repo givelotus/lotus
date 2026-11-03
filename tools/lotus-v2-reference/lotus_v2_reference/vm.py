@@ -1,8 +1,10 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
 The opcode allocation is the SHA-256 fb790b230e76befc90a1f183ea727cb3232d1f03e9b5838b10d025d96b9832da
-snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14). No production limits
-or cost coefficients are selected here.
+snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
+headers 0x67/0x68 that the current registry retires to OP_SUCCESS. The later
+assignments 0x6c, 0xc3, 0xde, 0xdf, 0xeb..0xef, 0xf5, 0xf6 and 0xff are not in
+this slice yet. No production limits or cost coefficients are selected here.
 """
 
 import math
@@ -27,7 +29,7 @@ INT_MIN = -(1 << 127)
 INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
-    (0x00, 0x5d), (0x60, 0x6b), (0x70, 0x81), (0x88, 0x94),
+    (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6b), (0x70, 0x81), (0x88, 0x94),
     (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xdd), (0xe0, 0xea), (0xf0, 0xf4))))
 
 
@@ -501,7 +503,7 @@ def decode(script: bytes, profile: VMProfile) -> tuple[Node, ...]:
                 if end != 0x64:
                     raise VMError("unclosed IF")
                 nodes.append(Conditional(op, then_arm, else_arm, has_else))
-            elif op in (0x67, 0x68, 0x69):
+            elif op == 0x69:
                 if loop_depth >= 2:
                     raise VMError("loop nesting exceeds two")
                 body, end = sequence(depth + 1, loop_depth + 1, frozenset((0x6a,)))
@@ -659,14 +661,9 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                     return signal
                 continue
             if isinstance(node, Loop):
-                if node.opcode == 0x67:
-                    bound = input_count
-                elif node.opcode == 0x68:
-                    bound = output_count
-                else:
-                    bound = _numeric(pop())
-                    if not 0 <= bound <= 256:
-                        raise VMError("generic loop bound outside 0..256")
+                bound = _numeric(pop())
+                if not 0 <= bound <= 256:
+                    raise VMError("loop bound outside 0..256")
                 for index in range(bound):
                     push(number(index))
                     signal = execute(node.body, active_loops + 1)

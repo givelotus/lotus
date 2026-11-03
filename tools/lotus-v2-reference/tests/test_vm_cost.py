@@ -72,14 +72,16 @@ class SizeCostTests(unittest.TestCase):
         growing = sized("4e697a6a")
         self.assertEqual(growing.state, UNKNOWN)
         self.assertGreater(growing.cost, no_growth.cost)
-        equal_break = sized("67794e6b6a", inputs=1)
+        equal_break = sized("c969794e6b6a", inputs=1)
         self.assertEqual(equal_break.state.main, ())
-        unequal_break = sized("674e6b6a", inputs=1)
+        unequal_break = sized("c9694e6b6a", inputs=1)
         self.assertEqual(unequal_break.state, UNKNOWN)
         # Even with one runtime input, I×O nested loops charge full I×O.
         flat_profile = profile({op: 1 for op in ASSIGNED})
-        nested = sized("6768796a796a", inputs=3, outputs=4, selected=flat_profile)
-        self.assertEqual(nested.cost, 34)
+        # TXINPUTCOUNT ENUMERATE (TXOUTPUTCOUNT ENUMERATE DROP END) DROP END:
+        # 1 + 1 + 3*(1 + (1 + 1 + 4*(1 + 1)) + 1)
+        nested = sized("c969ca69796a796a", inputs=3, outputs=4, selected=flat_profile)
+        self.assertEqual(nested.cost, 38)
 
     def test_static_cost_matches_size_pass(self):
         vm_profile = profile()
@@ -88,17 +90,20 @@ class SizeCostTests(unittest.TestCase):
                                      script_length=5), 40)
 
     def test_zero_bound_body_above_cap_and_positive_bound(self):
-        script = bytes.fromhex("67794e796a4e")
-        limited = VMProfile(512, 8, 128, 16, 8, 256, 8, 24, 1,
+        # TXINPUTCOUNT ENUMERATE DROP N(1) DROP ENDENUMERATE N(1). Zero inputs:
+        # 7 script bytes + TXINPUTCOUNT 17 + ENUMERATE 17 + N(1) 17 = 58.
+        # Each input adds ENDENUMERATE 1 + DROP 17 + N(1) 17 + DROP 17 = 52.
+        script = bytes.fromhex("c969794e796a4e")
+        limited = VMProfile(512, 8, 128, 16, 8, 256, 8, 58, 1,
                             {op: price for op in ASSIGNED})
         result = evaluate(script, (), limited, input_count=0)
         self.assertTrue(result.success)
-        self.assertEqual(result.charged_cost, 24)
+        self.assertEqual(result.charged_cost, 58)
         with self.assertRaises(VMError):
             evaluate(script, (), limited, input_count=1)
-        enough = VMProfile(512, 8, 128, 16, 8, 256, 8, 76, 1,
+        enough = VMProfile(512, 8, 128, 16, 8, 256, 8, 110, 1,
                            {op: price for op in ASSIGNED})
-        self.assertEqual(evaluate(script, (), enough, input_count=1).charged_cost, 76)
+        self.assertEqual(evaluate(script, (), enough, input_count=1).charged_cost, 110)
 
     def test_zero_bound_does_not_hide_u128_overflow(self):
         overflow_control = VMProfile(512, 8, 128, 16, 8, 256, 8,
@@ -106,20 +111,20 @@ class SizeCostTests(unittest.TestCase):
                                      {op: U128_MAX if op == 0x6a else 1
                                       for op in ASSIGNED})
         with self.assertRaisesRegex(VMError, "static cost exceeds bound"):
-            evaluate(bytes.fromhex("67796a4e"), (), overflow_control, input_count=0)
+            evaluate(bytes.fromhex("c969796a4e"), (), overflow_control, input_count=0)
         worst_overflow = VMProfile(512, 8, 128, 16, 8, 256, 8,
                                    U128_MAX, 1,
                                    {op: (lambda a, b: U128_MAX + 1 if 128 in (*a, *b) else 1)
                                     if op == 0xb8 else 1 for op in ASSIGNED})
         with self.assertRaisesRegex(VMError, "static cost exceeds bound"):
-            evaluate(bytes.fromhex("677ab86a4e"), (), worst_overflow, input_count=0)
+            evaluate(bytes.fromhex("c9697ab86a4e"), (), worst_overflow, input_count=0)
         huge = VMProfile(512, 8, (1 << 64) - 1, 16, 8, 256, 8,
                          U128_MAX, 1,
                          {op: (lambda a, b: 1 + sum(a) * ((1 << 64) - 1)
                                + sum(b)) if op == 0xb8 else 1
                           for op in ASSIGNED})
         with self.assertRaisesRegex(VMError, "static cost exceeds bound"):
-            evaluate(bytes.fromhex("6779b86a4e"), (), huge, input_count=0)
+            evaluate(bytes.fromhex("c96979b86a4e"), (), huge, input_count=0)
 
     def test_break_in_skipped_code_is_runtime_only(self):
         selected = profile()
@@ -173,9 +178,11 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(sized("c0").cost, base + 64 * blake_tagged)
         self.assertEqual(sized("c1").cost, base + 4 * blake_tagged)
         iteration = 1 + base + 64 * blake_tagged
-        self.assertEqual(sized("67c06a", inputs=0).cost, 1)
-        self.assertEqual(sized("67c06a", inputs=1).cost, 1 + iteration)
-        self.assertEqual(sized("67c06a", inputs=2).cost, 1 + 2 * iteration)
+        # TXINPUTCOUNT (1+16) and ENUMERATE with its 16-byte bound (1+16).
+        header = 17 + 17
+        self.assertEqual(sized("c969c06a", inputs=0).cost, header)
+        self.assertEqual(sized("c969c06a", inputs=1).cost, header + iteration)
+        self.assertEqual(sized("c969c06a", inputs=2).cost, header + 2 * iteration)
 
         def sha_heavy(op):
             per = 100 if op == 0xb8 else 1
