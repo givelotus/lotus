@@ -378,7 +378,7 @@ LC-1 proposes explicit distinct successor/payout roles (for example `2*i` and `2
 
 ## 6. Cost of loops
 
-A script that scans I inputs against O outputs does I×O body work per invocation. Repeating it on K inputs charges K×I×O, plus other costs. Execution is independent: no input is excused because another coin carries the same branch root. Static bounds ignore early exit and cache reuse (P05). The token rules above scan outputs once per token input, so a transaction moving K coins of one token to O outputs charges K×O for the rules.
+A script that scans I inputs against O outputs does I×O body work per invocation. Repeating it on K inputs charges K×I×O, plus other costs. Execution is independent: no input is excused because another coin carries the same branch root. Static bounds ignore early exit and cache reuse, and charge a loop written `TXINPUTCOUNT ENUMERATE` or `TXOUTPUTCOUNT ENUMERATE` at the actual I or O (P05); a loop whose bound is computed some other way is charged at 256. The token rules above scan outputs once per token input, so a transaction moving K coins of one token to O outputs charges K×O for the rules.
 
 ## 7. Shared data
 
