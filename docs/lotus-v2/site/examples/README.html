@@ -385,7 +385,7 @@ token MyToken&lt;issuer: PublicKey, old_token: TokenId&gt; {
 
 token_id = merkle_root(MyToken&lt;issuer, old_token&gt;)</code></pre>
 <p><code>transfer</code> learns its own tree's root from BRANCHROOT:</p>
-<pre><code class="language-text">ENUMERATE_OUTPUTS                 ; loop; pushes the output index j
+<pre><code class="language-text">TXOUTPUTCOUNT ENUMERATE           ; loop over outputs; pushes the index j
     DUP OUTPUTTOKENID             ; j, that output&#x27;s token ID
     INPUTINDEX UTXOTOKENID EQUAL  ; same token as the coin being spent?
     IF
@@ -398,7 +398,7 @@ token_id = merkle_root(MyToken&lt;issuer, old_token&gt;)</code></pre>
 ENDENUMERATE
 ONE                               ; the script&#x27;s result</code></pre>
 <p><code>minted_under_rules</code> is in a different tree, so the rules root is a compile-time constant there, and BRANCHROOT returns the mint tree's own root, which is the token ID. This is a fragment, copied into <code>issue</code> and <code>upgrade</code>; each of those also consumes the amount the node pushed and ends with a true value:</p>
-<pre><code class="language-text">ENUMERATE_OUTPUTS
+<pre><code class="language-text">TXOUTPUTCOUNT ENUMERATE
     DUP OUTPUTTOKENID
     BRANCHROOT EQUAL              ; is it this token?
     IF
@@ -418,7 +418,7 @@ ONE</code></pre>
 <p><code>upgrade</code> takes no witness arguments. It adds up the old token spent, subtracts the old token recreated, and requires the remainder to cover the amount minted. Input flags <code>01</code> mark a spend; a mint input has no coin to read:</p>
 <pre><code class="language-text">; stack: amount
 &lt;0&gt;                                       ; amount burned
-ENUMERATE_INPUTS                          ; amount burned i
+TXINPUTCOUNT ENUMERATE                    ; amount burned i
     DUP INPUTFLAGS ONE NUMEQUAL           ; amount burned i isSpend?
     IF
         DUP UTXOTOKENID &lt;old_token&gt; EQUAL ; amount burned i isOldToken?
@@ -429,7 +429,7 @@ ENUMERATE_INPUTS                          ; amount burned i
         DROP
     ENDIF
 ENDENUMERATE
-ENUMERATE_OUTPUTS                         ; amount burned j
+TXOUTPUTCOUNT ENUMERATE                   ; amount burned j
     DUP OUTPUTTOKENID &lt;old_token&gt; EQUAL
     IF   OUTPUTVALUE SUB                  ; amount burned&#x27;
     ELSE DROP

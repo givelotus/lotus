@@ -114,7 +114,7 @@ token_id = merkle_root(MyToken<issuer, old_token>)
 `transfer` learns its own tree's root from BRANCHROOT:
 
 ```text
-ENUMERATE_OUTPUTS                 ; loop; pushes the output index j
+TXOUTPUTCOUNT ENUMERATE           ; loop over outputs; pushes the index j
     DUP OUTPUTTOKENID             ; j, that output's token ID
     INPUTINDEX UTXOTOKENID EQUAL  ; same token as the coin being spent?
     IF
@@ -131,7 +131,7 @@ ONE                               ; the script's result
 `minted_under_rules` is in a different tree, so the rules root is a compile-time constant there, and BRANCHROOT returns the mint tree's own root, which is the token ID. This is a fragment, copied into `issue` and `upgrade`; each of those also consumes the amount the node pushed and ends with a true value:
 
 ```text
-ENUMERATE_OUTPUTS
+TXOUTPUTCOUNT ENUMERATE
     DUP OUTPUTTOKENID
     BRANCHROOT EQUAL              ; is it this token?
     IF
@@ -159,7 +159,7 @@ ONE
 ```text
 ; stack: amount
 <0>                                       ; amount burned
-ENUMERATE_INPUTS                          ; amount burned i
+TXINPUTCOUNT ENUMERATE                    ; amount burned i
     DUP INPUTFLAGS ONE NUMEQUAL           ; amount burned i isSpend?
     IF
         DUP UTXOTOKENID <old_token> EQUAL ; amount burned i isOldToken?
@@ -170,7 +170,7 @@ ENUMERATE_INPUTS                          ; amount burned i
         DROP
     ENDIF
 ENDENUMERATE
-ENUMERATE_OUTPUTS                         ; amount burned j
+TXOUTPUTCOUNT ENUMERATE                   ; amount burned j
     DUP OUTPUTTOKENID <old_token> EQUAL
     IF   OUTPUTVALUE SUB                  ; amount burned'
     ELSE DROP
