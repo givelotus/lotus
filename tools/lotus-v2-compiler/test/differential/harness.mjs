@@ -9,7 +9,7 @@ import { encodeOutput } from '../../dist/runtime.js';
 import { finalizeContractCall,prepareContractCall,methodRoot } from '../../dist/call-runtime.js';
 export const schema='lotus-v2/differential-corpus/1';
 export const limits={timeout:5000,maxBuffer:1048576,maxCases:256};
-const ranges=[[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]];
+const ranges=[[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x6d,0x6d],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]];
 export const profile={max_script_bytes:512,max_arguments:8,max_element_bytes:128,max_stack_items:16,max_altstack_items:8,max_vm_bytes:256,max_ast_depth:8,max_invocation_cost:10000000,structural_byte_cost:1,opcode_costs:Object.fromEntries(ranges.flatMap(([a,b])=>Array.from({length:b-a+1},(_,i)=>[(a+i).toString(16).padStart(2,'0'),{base:1,operand_byte:1,result_byte:1}])))};
 export function corpus(seed=79225,count=16) {
  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||!Number.isInteger(count)||count<0||count>80)throw Error('invalid seed/count');

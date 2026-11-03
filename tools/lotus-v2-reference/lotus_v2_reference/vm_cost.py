@@ -466,19 +466,29 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         for node in nodes:
             starting = current if current is not None else UNKNOWN
             if isinstance(node, Instruction):
-                if node.opcode == 0x6b:
-                    if starting.main is None or not starting.main:
+                if node.opcode in (0x6b, 0x6d):
+                    # BREAK pops the depth; COND_BREAK also pops its condition.
+                    popped = 1 if node.opcode == 0x6b else 2
+                    if starting.main is None or len(starting.main) < popped:
                         after = UNKNOWN
                     else:
-                        after = SizeState(starting.main[:-1], starting.alt)
+                        after = SizeState(starting.main[:-popped], starting.alt)
                     literal = _literal(previous)
                     targets = (1,) if literal == 1 and entries else range(1, len(entries) + 1)
                     for depth in targets:
                         target = entries[-depth]
                         exit_state = after if _same_height(after, target) else UNKNOWN
                         exits[depth] = _merge(exits.get(depth), exit_state)
-                    part = charge(node.opcode, (16 if starting.main is not None else limit,), ())
-                    current = None
+                    depth_size = 16 if starting.main is not None else limit
+                    if node.opcode == 0x6b:
+                        part = charge(node.opcode, (depth_size,), ())
+                        current = None
+                    else:
+                        cond_size = (starting.main[-2] if starting.main is not None
+                                     and len(starting.main) >= 2 else limit)
+                        part = charge(node.opcode, (depth_size, cond_size), ())
+                        # A false condition falls through.
+                        current = after if current is not None else None
                 elif node.opcode == 0x65:
                     next_state = (SizeState(starting.main[:-1], starting.alt)
                                   if starting.main is not None and starting.main else UNKNOWN)

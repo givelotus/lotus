@@ -21,10 +21,11 @@ ZERO = bytes(16)
 
 class VMTests(unittest.TestCase):
     def test_success_scan_boundaries_and_ignored_suffix(self):
-        # 0x67/0x68 are retired. The twelve later registry assignments
-        # (0x6c, 0xc3, 0xde, 0xdf, 0xeb..0xef, 0xf5, 0xf6, 0xff) are not in this slice yet.
-        self.assertEqual(len(ASSIGNED), 213)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 43)
+        # 0x67/0x68 are retired and 0x6d is COND_BREAK. The twelve later registry
+        # assignments (0x6c, 0xc3, 0xde, 0xdf, 0xeb..0xef, 0xf5, 0xf6, 0xff) are not in this slice yet.
+        self.assertEqual(len(ASSIGNED), 214)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 42)
+        self.assertFalse(success_scan(bytes.fromhex("6d"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("67"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("68"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("66615e4c"), PROFILE))
@@ -95,6 +96,27 @@ class VMTests(unittest.TestCase):
             evaluate(bytes.fromhex("4e6b"), (), PROFILE)
         digest = hashlib.sha256(b"abc").digest()
         self.assertEqual(evaluate(bytes.fromhex("03616263b820") + digest + bytes.fromhex("91"), (), PROFILE).stack, (ONE,))
+
+    def test_cond_break_exits_only_on_true_and_checks_depth_first(self):
+        # ZERO THREE ENUMERATE [DROP ONE ADD <cond> ONE COND_BREAK] ENDENUMERATE <n> NUMEQUAL:
+        # the accumulator counts iterations run.
+        exits = "00506979" "4e9e" "4e4e6d" "6a" "4ea6"
+        self.assertEqual(evaluate(bytes.fromhex(exits), (), PROFILE).stack, (ONE,))
+        falls_through = "00506979" "4e9e" "004e6d" "6a" "50a6"
+        self.assertEqual(evaluate(bytes.fromhex(falls_through), (), PROFILE).stack, (ONE,))
+        # Depth 2 leaves both loops after one inner iteration; without it the count is 4.
+        nested = "004f6979" "4f6979" "4e9e" "4e4f6d" "6a6a" "4ea6"
+        self.assertEqual(evaluate(bytes.fromhex(nested), (), PROFILE).stack, (ONE,))
+        # A bad depth errors even when the condition is false.
+        with self.assertRaisesRegex(VMError, "COND_BREAK depth"):
+            evaluate(bytes.fromhex("4e6979004f6d6a4e"), (), PROFILE)
+        with self.assertRaisesRegex(VMError, "COND_BREAK depth"):
+            evaluate(bytes.fromhex("004e6d4e"), (), PROFILE)
+        # The condition must be a canonical Boolean.
+        with self.assertRaisesRegex(VMError, "noncanonical Boolean"):
+            evaluate(bytes.fromhex("4e69794f4e6d6a4e"), (), PROFILE)
+        # In a skipped arm it does not execute.
+        self.assertEqual(evaluate(bytes.fromhex("0061004e6d634e64"), (), PROFILE).stack, (ONE,))
 
     def test_push_framing_and_stack_operations(self):
         self.assertEqual(evaluate(bytes.fromhex("4c004c00914e91"), (), PROFILE).stack, (ONE,))

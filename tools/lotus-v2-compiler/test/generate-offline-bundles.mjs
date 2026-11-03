@@ -12,7 +12,7 @@ const canonical = x => x === null || typeof x !== 'object' ? JSON.stringify(x) :
 const file = path => { const utf8 = readFileSync(new URL(path, base), 'utf8'); return { path, utf8, sha256: sha(utf8) }; };
 const load = path => JSON.parse(readFileSync(new URL(path, base)));
 const opcode_costs = {};
-for (const [lo,hi] of [[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]]) for(let op=lo;op<=hi;op++) opcode_costs[op.toString(16).padStart(2,'0')] = op===0xbb||op===0xbc ? 1000 : 1;
+for (const [lo,hi] of [[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x6d,0x6d],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]]) for(let op=lo;op<=hi;op++) opcode_costs[op.toString(16).padStart(2,'0')] = op===0xbb||op===0xbc ? 1000 : 1;
 const profile = {max_script_bytes:8192,max_arguments:16,max_element_bytes:8192,max_stack_items:128,max_altstack_items:64,max_vm_bytes:65536,max_ast_depth:32,max_invocation_cost:1000000,structural_byte_cost:1,opcode_costs};
 function expected(input) {
  const run=spawnSync(python,[new URL('./offline-bundle-consumer.py',import.meta.url).pathname,'--execute'],{input:JSON.stringify(input),encoding:'utf8'});

@@ -83,6 +83,18 @@ class SizeCostTests(unittest.TestCase):
         nested = sized("c969ca69796a796a", inputs=3, outputs=4, selected=flat_profile)
         self.assertEqual(nested.cost, 38)
 
+    def test_cond_break_pops_two_and_falls_through(self):
+        # N(1) ENUMERATE [DROP ZERO ONE COND_BREAK] ENDENUMERATE: the exit and the
+        # fall-through both leave the loop's entry height, so the state stays known.
+        level = sized("4e6979004e6d6a")
+        self.assertEqual(level.state.main, ())
+        # N(1) + ENUMERATE + 1*(ENDENUMERATE + DROP + ZERO + ONE + COND_BREAK(16, 16))
+        self.assertEqual(level.cost, 17 + 17 + 1*(1 + 17 + 17 + 17 + (1+16+16)))
+        # Leaving the index on the stack makes both heights differ from entry.
+        self.assertEqual(sized("4e694e4e6d6a").state, UNKNOWN)
+        # Outside a loop it has no exit target and the sequence continues.
+        self.assertEqual(sized("004e6d").state.main, ())
+
     def test_static_cost_matches_size_pass(self):
         vm_profile = profile()
         ast = decode(bytes.fromhex("03616263b8"), vm_profile)

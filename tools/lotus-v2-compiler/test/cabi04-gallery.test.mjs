@@ -9,7 +9,7 @@ const reference=process.env.LOTUS_V2_VM_REFERENCE_PACKAGE ?? fileURLToPath(new U
 const root=new URL('../examples/gallery/',import.meta.url);
 const asset='11'.repeat(32),quote='22'.repeat(32),settlement='33'.repeat(32),wrong='44'.repeat(32);
 const opcode_costs={};
-for(const [lo,hi] of [[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]]) for(let n=lo;n<=hi;n++) opcode_costs[n.toString(16).padStart(2,'0')]=1;
+for(const [lo,hi] of [[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x6d,0x6d],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]]) for(let n=lo;n<=hi;n++) opcode_costs[n.toString(16).padStart(2,'0')]=1;
 const profile={max_script_bytes:8192,max_arguments:16,max_element_bytes:8192,max_stack_items:128,max_altstack_items:64,max_vm_bytes:65536,max_ast_depth:32,max_invocation_cost:1000000,structural_byte_cost:1,opcode_costs};
 const output_profile={max_output_branches:16,max_output_paths:16,max_output_bytes:812,max_bytes_field:8192};
 const fixtures=JSON.parse(readFileSync(new URL('cabi04-scenarios.json',root),'utf8'));
