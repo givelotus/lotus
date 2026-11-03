@@ -83,7 +83,7 @@ test('argument reuse and control flow retain copies while safe checksig fusion a
 test('loop and unknown opcodes block argument last-use removal', () => {
   const span = { start: 0, end: 1 };
   const entry = (op, byte, delta) => ({ wire: Uint8Array.of(byte), map: { op, source: span, byteStart: 0, byteEnd: 1 }, delta });
-  for (const [op, byte] of [['ENUMERATE_OUTPUTS', 0x68], ['ENUMERATE_INPUTS', 0x67], ['FUTURE_CONTROL', 0xf0]]) {
+  for (const [op, byte] of [['ENUMERATE', 0x69], ['FUTURE_CONTROL', 0xf0]]) {
     const source = [entry('ZERO',0,1), entry('PICK',0x7d,0), entry(op,byte,0),
       entry('DROP',0x79,-1), entry('N(1)',0x4e,1)];
     const optimized = optimizeInstructions(source,1);

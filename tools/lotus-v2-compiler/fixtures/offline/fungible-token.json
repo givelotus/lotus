@@ -4,8 +4,8 @@
     "files": [
       {
         "path": "fixtures/fungible-token-v2.json",
-        "utf8": "{\n  \"schema\": \"lotus-v2/fungible-token-fixture/1\",\n  \"source\": \"contract TokenWallet<owner: PublicKey> {\\n    function spend(signature: Signature) {\\n        require(checksig(signature, owner));\\n    }\\n}\\n\\ncontract FungibleRules {\\n    function transfer() {\\n        for output in tx.outputs {\\n            if output.token_id == this.coin.token_id {\\n                require(output.requires_branch(this.root));\\n                require(output.requires_branch(contract_root(TokenWallet)));\\n            }\\n        }\\n    }\\n}\\n\\ntoken FungibleToken<issuer: PublicKey> {\\n    function issue(amount: Amount, signature: Signature) {\\n        require(checksig(signature, issuer));\\n        for output in tx.outputs {\\n            if output.token_id == this.root {\\n                require(output.requires_branch(contract_root(FungibleRules)));\\n                require(output.requires_branch(contract_root(TokenWallet)));\\n            }\\n        }\\n    }\\n}\\n\",\n  \"publicTestKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n  \"artifacts\": {\n    \"TokenWallet\": {\n      \"schema\": \"lotus-v2/contract-artifact/2\",\n      \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"contract\": \"TokenWallet\",\n      \"kind\": \"contract\",\n      \"constructor\": [\n        {\n          \"name\": \"owner\",\n          \"type\": \"PublicKey\"\n        }\n      ],\n      \"bindings\": [\n        {\n          \"name\": \"owner\",\n          \"type\": \"PublicKey\",\n          \"value\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n        }\n      ],\n      \"methods\": [\n        {\n          \"name\": \"spend\",\n          \"invocation\": \"spend\",\n          \"args\": [\n            {\n              \"name\": \"signature\",\n              \"type\": \"Signature\"\n            }\n          ],\n          \"scriptHex\": \"20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"proof\": [],\n          \"root\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"sourceMap\": [\n            {\n              \"source\": {\n                \"start\": 120,\n                \"end\": 125\n              },\n              \"byteStart\": 0,\n              \"byteEnd\": 33,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 92,\n                \"end\": 128\n              },\n              \"byteStart\": 33,\n              \"byteEnd\": 34,\n              \"op\": \"CHECKSIGVERIFY\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"CHECKSIG\",\n                  \"source\": {\n                    \"start\": 100,\n                    \"end\": 126\n                  }\n                },\n                {\n                  \"op\": \"VERIFY\",\n                  \"source\": {\n                    \"start\": 92,\n                    \"end\": 128\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 54,\n                \"end\": 134\n              },\n              \"byteStart\": 34,\n              \"byteEnd\": 35,\n              \"op\": \"N(1)\"\n            }\n          ],\n          \"staticResources\": {\n            \"scriptBytes\": 35,\n            \"opcodes\": 3,\n            \"maxStackItems\": 2,\n            \"helperExpansions\": 0,\n            \"dynamicSignatureChecks\": 1\n          }\n        }\n      ],\n      \"policy\": {\n        \"branches\": [\n          \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ],\n        \"root\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n        \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n      }\n    },\n    \"FungibleRules\": {\n      \"schema\": \"lotus-v2/contract-artifact/2\",\n      \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"contract\": \"FungibleRules\",\n      \"kind\": \"contract\",\n      \"constructor\": [],\n      \"bindings\": [],\n      \"methods\": [\n        {\n          \"name\": \"transfer\",\n          \"invocation\": \"spend\",\n          \"args\": [],\n          \"scriptHex\": \"687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e\",\n          \"leaf\": \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\",\n          \"proof\": [],\n          \"root\": \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\",\n          \"sourceMap\": [\n            {\n              \"source\": {\n                \"start\": 197,\n                \"end\": 439\n              },\n              \"byteStart\": 0,\n              \"byteEnd\": 1,\n              \"op\": \"ENUMERATE_OUTPUTS\"\n            },\n            {\n              \"source\": {\n                \"start\": 239,\n                \"end\": 254\n              },\n              \"byteStart\": 1,\n              \"byteEnd\": 2,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 239,\n                    \"end\": 254\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 239,\n                    \"end\": 254\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 239,\n                \"end\": 254\n              },\n              \"byteStart\": 2,\n              \"byteEnd\": 3,\n              \"op\": \"OUTPUTTOKENID\"\n            },\n            {\n              \"source\": {\n                \"start\": 258,\n                \"end\": 276\n              },\n              \"byteStart\": 3,\n              \"byteEnd\": 4,\n              \"op\": \"INPUTINDEX\"\n            },\n            {\n              \"source\": {\n                \"start\": 258,\n                \"end\": 276\n              },\n              \"byteStart\": 4,\n              \"byteEnd\": 5,\n              \"op\": \"UTXOTOKENID\"\n            },\n            {\n              \"source\": {\n                \"start\": 239,\n                \"end\": 276\n              },\n              \"byteStart\": 5,\n              \"byteEnd\": 6,\n              \"op\": \"EQUAL\"\n            },\n            {\n              \"source\": {\n                \"start\": 236,\n                \"end\": 429\n              },\n              \"byteStart\": 6,\n              \"byteEnd\": 7,\n              \"op\": \"IF\"\n            },\n            {\n              \"source\": {\n                \"start\": 303,\n                \"end\": 336\n              },\n              \"byteStart\": 7,\n              \"byteEnd\": 8,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 303,\n                    \"end\": 336\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 303,\n                    \"end\": 336\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 326,\n                \"end\": 335\n              },\n              \"byteStart\": 8,\n              \"byteEnd\": 9,\n              \"op\": \"BRANCHROOT\"\n            },\n            {\n              \"source\": {\n                \"start\": 303,\n                \"end\": 336\n              },\n              \"byteStart\": 9,\n              \"byteEnd\": 10,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 295,\n                \"end\": 338\n              },\n              \"byteStart\": 10,\n              \"byteEnd\": 11,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 363,\n                \"end\": 413\n              },\n              \"byteStart\": 11,\n              \"byteEnd\": 12,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 363,\n                    \"end\": 413\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 363,\n                    \"end\": 413\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 386,\n                \"end\": 412\n              },\n              \"byteStart\": 12,\n              \"byteEnd\": 45,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 363,\n                \"end\": 413\n              },\n              \"byteStart\": 45,\n              \"byteEnd\": 46,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 355,\n                \"end\": 415\n              },\n              \"byteStart\": 46,\n              \"byteEnd\": 47,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 236,\n                \"end\": 429\n              },\n              \"byteStart\": 47,\n              \"byteEnd\": 48,\n              \"op\": \"ELSE\"\n            },\n            {\n              \"source\": {\n                \"start\": 236,\n                \"end\": 429\n              },\n              \"byteStart\": 48,\n              \"byteEnd\": 49,\n              \"op\": \"ENDIF\"\n            },\n            {\n              \"source\": {\n                \"start\": 197,\n                \"end\": 439\n              },\n              \"byteStart\": 49,\n              \"byteEnd\": 50,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 197,\n                \"end\": 439\n              },\n              \"byteStart\": 50,\n              \"byteEnd\": 51,\n              \"op\": \"ENDENUMERATE\"\n            },\n            {\n              \"source\": {\n                \"start\": 176,\n                \"end\": 445\n              },\n              \"byteStart\": 51,\n              \"byteEnd\": 52,\n              \"op\": \"N(1)\"\n            }\n          ],\n          \"staticResources\": {\n            \"scriptBytes\": 52,\n            \"opcodes\": 20,\n            \"maxStackItems\": 3,\n            \"helperExpansions\": 0,\n            \"dynamicSignatureChecks\": 0\n          }\n        }\n      ],\n      \"policy\": {\n        \"branches\": [\n          \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ],\n        \"root\": \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\",\n        \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n      }\n    },\n    \"FungibleToken\": {\n      \"schema\": \"lotus-v2/contract-artifact/2\",\n      \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"contract\": \"FungibleToken\",\n      \"kind\": \"token\",\n      \"constructor\": [\n        {\n          \"name\": \"issuer\",\n          \"type\": \"PublicKey\"\n        }\n      ],\n      \"bindings\": [\n        {\n          \"name\": \"issuer\",\n          \"type\": \"PublicKey\",\n          \"value\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n        }\n      ],\n      \"methods\": [\n        {\n          \"name\": \"issue\",\n          \"invocation\": \"mint\",\n          \"mintAmountParam\": \"amount\",\n          \"args\": [\n            {\n              \"name\": \"signature\",\n              \"type\": \"Signature\"\n            }\n          ],\n          \"scriptHex\": \"4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e\",\n          \"leaf\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n          \"proof\": [],\n          \"root\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n          \"sourceMap\": [\n            {\n              \"source\": {\n                \"start\": 574,\n                \"end\": 583\n              },\n              \"byteStart\": 0,\n              \"byteEnd\": 1,\n              \"op\": \"N(1)\"\n            },\n            {\n              \"source\": {\n                \"start\": 574,\n                \"end\": 583\n              },\n              \"byteStart\": 1,\n              \"byteEnd\": 2,\n              \"op\": \"PICK\"\n            },\n            {\n              \"source\": {\n                \"start\": 585,\n                \"end\": 591\n              },\n              \"byteStart\": 2,\n              \"byteEnd\": 35,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 557,\n                \"end\": 594\n              },\n              \"byteStart\": 35,\n              \"byteEnd\": 36,\n              \"op\": \"CHECKSIGVERIFY\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"CHECKSIG\",\n                  \"source\": {\n                    \"start\": 565,\n                    \"end\": 592\n                  }\n                },\n                {\n                  \"op\": \"VERIFY\",\n                  \"source\": {\n                    \"start\": 557,\n                    \"end\": 594\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 603,\n                \"end\": 855\n              },\n              \"byteStart\": 36,\n              \"byteEnd\": 37,\n              \"op\": \"ENUMERATE_OUTPUTS\"\n            },\n            {\n              \"source\": {\n                \"start\": 645,\n                \"end\": 660\n              },\n              \"byteStart\": 37,\n              \"byteEnd\": 38,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 645,\n                    \"end\": 660\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 645,\n                    \"end\": 660\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 645,\n                \"end\": 660\n              },\n              \"byteStart\": 38,\n              \"byteEnd\": 39,\n              \"op\": \"OUTPUTTOKENID\"\n            },\n            {\n              \"source\": {\n                \"start\": 664,\n                \"end\": 673\n              },\n              \"byteStart\": 39,\n              \"byteEnd\": 40,\n              \"op\": \"BRANCHROOT\"\n            },\n            {\n              \"source\": {\n                \"start\": 645,\n                \"end\": 673\n              },\n              \"byteStart\": 40,\n              \"byteEnd\": 41,\n              \"op\": \"EQUAL\"\n            },\n            {\n              \"source\": {\n                \"start\": 642,\n                \"end\": 845\n              },\n              \"byteStart\": 41,\n              \"byteEnd\": 42,\n              \"op\": \"IF\"\n            },\n            {\n              \"source\": {\n                \"start\": 700,\n                \"end\": 752\n              },\n              \"byteStart\": 42,\n              \"byteEnd\": 43,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 700,\n                    \"end\": 752\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 700,\n                    \"end\": 752\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 723,\n                \"end\": 751\n              },\n              \"byteStart\": 43,\n              \"byteEnd\": 76,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 700,\n                \"end\": 752\n              },\n              \"byteStart\": 76,\n              \"byteEnd\": 77,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 692,\n                \"end\": 754\n              },\n              \"byteStart\": 77,\n              \"byteEnd\": 78,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 779,\n                \"end\": 829\n              },\n              \"byteStart\": 78,\n              \"byteEnd\": 79,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 779,\n                    \"end\": 829\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 779,\n                    \"end\": 829\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 802,\n                \"end\": 828\n              },\n              \"byteStart\": 79,\n              \"byteEnd\": 112,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 779,\n                \"end\": 829\n              },\n              \"byteStart\": 112,\n              \"byteEnd\": 113,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 771,\n                \"end\": 831\n              },\n              \"byteStart\": 113,\n              \"byteEnd\": 114,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 642,\n                \"end\": 845\n              },\n              \"byteStart\": 114,\n              \"byteEnd\": 115,\n              \"op\": \"ELSE\"\n            },\n            {\n              \"source\": {\n                \"start\": 642,\n                \"end\": 845\n              },\n              \"byteStart\": 115,\n              \"byteEnd\": 116,\n              \"op\": \"ENDIF\"\n            },\n            {\n              \"source\": {\n                \"start\": 603,\n                \"end\": 855\n              },\n              \"byteStart\": 116,\n              \"byteEnd\": 117,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 603,\n                \"end\": 855\n              },\n              \"byteStart\": 117,\n              \"byteEnd\": 118,\n              \"op\": \"ENDENUMERATE\"\n            },\n            {\n              \"source\": {\n                \"start\": 503,\n                \"end\": 861\n              },\n              \"byteStart\": 118,\n              \"byteEnd\": 119,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 503,\n                \"end\": 861\n              },\n              \"byteStart\": 119,\n              \"byteEnd\": 120,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 503,\n                \"end\": 861\n              },\n              \"byteStart\": 120,\n              \"byteEnd\": 121,\n              \"op\": \"N(1)\"\n            }\n          ],\n          \"staticResources\": {\n            \"scriptBytes\": 121,\n            \"opcodes\": 25,\n            \"maxStackItems\": 5,\n            \"helperExpansions\": 0,\n            \"dynamicSignatureChecks\": 1\n          }\n        }\n      ],\n      \"policy\": {\n        \"branches\": [\n          \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ],\n        \"root\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n        \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n      }\n    }\n  },\n  \"holderPolicy\": {\n    \"branches\": [\n      \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n      \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n    ],\n    \"paths\": [\n      [\n        0,\n        1\n      ]\n    ]\n  },\n  \"transactions\": {\n    \"mint\": {\n      \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n      \"dustLimitAtoms\": \"500\",\n      \"inputs\": [\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"1111111111111111111111111111111111111111111111111111111111111111\",\n          \"prevIndex\": 0,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 0,\n            \"valueAtoms\": \"10000\",\n            \"tokenId\": null,\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n            ],\n            \"paths\": [\n              [\n                0\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            }\n          ]\n        },\n        {\n          \"kind\": \"mint\",\n          \"artifact\": \"FungibleToken\",\n          \"methodName\": \"issue\",\n          \"args\": {\n            \"signature\": null\n          }\n        }\n      ],\n      \"outputs\": [\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"1000\",\n          \"tokenId\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 0,\n          \"valueAtoms\": \"7000\",\n          \"tokenId\": null,\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n          ],\n          \"paths\": [\n            [\n              0\n            ]\n          ]\n        }\n      ],\n      \"coinWires\": [\n        \"00102700000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n        null\n      ],\n      \"unsignedWire\": \"07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000100fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce00000000ffffffff03794e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e00010001e803000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"wire\": \"07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001400c5553cfc58d1cad017c10f23a3a3c07e4f1e8f002aa66bac808e6e83e6f3e25981c9f5fd3467a8961704852b00a2cc13ea7504a58be91eb21f4738b883d3a78fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce00000000ffffffff03794e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e00014002acb44e66ddd4cb197844db2f93d4d03f3e964478b25398f2ca4e3907c51a1d6b0a40cc53d01e1786650d7e72d02cef9285ea058af5f1b263d49b63b40e6cca01e803000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"txid\": \"d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb\",\n      \"txhash\": \"81819d6328a972bf7894d46733cf75df8bc8465e53c8b4ae08d8b86365fe81f4\",\n      \"feeAtoms\": \"3000\",\n      \"minimumFeeAtoms\": \"1000\",\n      \"projectedFullBytes\": 547,\n      \"tokenDeltas\": {\n        \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\": \"1000\"\n      },\n      \"tokenBurns\": {},\n      \"requests\": [\n        {\n          \"key\": \"0:0:signature\",\n          \"inputIndex\": 0,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"338c8689fb8604d80d276bcfdadc2748bcc705df987367ad5da96a0104e6fdf0\",\n          \"signature\": \"0c5553cfc58d1cad017c10f23a3a3c07e4f1e8f002aa66bac808e6e83e6f3e25981c9f5fd3467a8961704852b00a2cc13ea7504a58be91eb21f4738b883d3a78\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"1:0:signature\",\n          \"inputIndex\": 1,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"cedce210160768fa2006a6f92ee312a85a93572fdde40b5ddd69281d540a1ecb\",\n          \"signature\": \"02acb44e66ddd4cb197844db2f93d4d03f3e964478b25398f2ca4e3907c51a1d6b0a40cc53d01e1786650d7e72d02cef9285ea058af5f1b263d49b63b40e6cca\",\n          \"leaf\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n          \"positiveDelta\": \"e8030000000000000000000000000000\"\n        }\n      ]\n    },\n    \"transfer\": {\n      \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n      \"dustLimitAtoms\": \"500\",\n      \"inputs\": [\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb\",\n          \"prevIndex\": 0,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 1,\n            \"valueAtoms\": \"1000\",\n            \"tokenId\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n              \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n            ],\n            \"paths\": [\n              [\n                0,\n                1\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            },\n            {\n              \"artifact\": \"FungibleRules\",\n              \"methodName\": \"transfer\",\n              \"args\": {}\n            }\n          ]\n        },\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb\",\n          \"prevIndex\": 1,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 0,\n            \"valueAtoms\": \"7000\",\n            \"tokenId\": null,\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n            ],\n            \"paths\": [\n              [\n                0\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            }\n          ]\n        }\n      ],\n      \"outputs\": [\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"700\",\n          \"tokenId\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"250\",\n          \"tokenId\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 0,\n          \"valueAtoms\": \"4000\",\n          \"tokenId\": null,\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n          ],\n          \"paths\": [\n            [\n              0\n            ]\n          ]\n        }\n      ],\n      \"coinWires\": [\n        \"01e803000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f01020001\",\n        \"00581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\"\n      ],\n      \"unsignedWire\": \"07000000000000000000000002000300d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb00000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010034687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb01000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001bc02000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000101fa00000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"wire\": \"07000000000000000000000002000300d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb00000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140fae10a460119480a127a5923b21403e2661b36fdfa511d90c07a39a3b6d716451af2ca160158ec4a1a2a8c77989aba04d8c2d4b3b74d1da1affbc2697cf7068d34687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb01000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001403b6340c8b0289ce262514f8f161bbbe43320993e572f57a7b426a478f82968a50249d03881613d5da8e0edde3f16983b81645434ff0e3ea904dfdc834b15aca201bc02000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000101fa00000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"txid\": \"699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7\",\n      \"txhash\": \"e7357689ede74f0848a21eaae04453e960757b23eed79faf180e28b42853197b\",\n      \"feeAtoms\": \"3000\",\n      \"minimumFeeAtoms\": \"2000\",\n      \"projectedFullBytes\": 628,\n      \"tokenDeltas\": {},\n      \"tokenBurns\": {\n        \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\": \"50\"\n      },\n      \"requests\": [\n        {\n          \"key\": \"0:0:signature\",\n          \"inputIndex\": 0,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"30729a870205b904b6d6e93acbb42d9d26fd68955c126073876195c63858d846\",\n          \"signature\": \"fae10a460119480a127a5923b21403e2661b36fdfa511d90c07a39a3b6d716451af2ca160158ec4a1a2a8c77989aba04d8c2d4b3b74d1da1affbc2697cf7068d\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"1:0:signature\",\n          \"inputIndex\": 1,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"5162137a2b2fb4ea71a739ce288be510d988afdd20535e27a2cabab770e8c16c\",\n          \"signature\": \"3b6340c8b0289ce262514f8f161bbbe43320993e572f57a7b426a478f82968a50249d03881613d5da8e0edde3f16983b81645434ff0e3ea904dfdc834b15aca2\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        }\n      ]\n    },\n    \"merge\": {\n      \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n      \"dustLimitAtoms\": \"500\",\n      \"inputs\": [\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7\",\n          \"prevIndex\": 0,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 1,\n            \"valueAtoms\": \"700\",\n            \"tokenId\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n              \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n            ],\n            \"paths\": [\n              [\n                0,\n                1\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            },\n            {\n              \"artifact\": \"FungibleRules\",\n              \"methodName\": \"transfer\",\n              \"args\": {}\n            }\n          ]\n        },\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7\",\n          \"prevIndex\": 1,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 1,\n            \"valueAtoms\": \"250\",\n            \"tokenId\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n              \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n            ],\n            \"paths\": [\n              [\n                0,\n                1\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            },\n            {\n              \"artifact\": \"FungibleRules\",\n              \"methodName\": \"transfer\",\n              \"args\": {}\n            }\n          ]\n        },\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7\",\n          \"prevIndex\": 2,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 0,\n            \"valueAtoms\": \"4000\",\n            \"tokenId\": null,\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n            ],\n            \"paths\": [\n              [\n                0\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            }\n          ]\n        }\n      ],\n      \"outputs\": [\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"950\",\n          \"tokenId\": \"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 0,\n          \"valueAtoms\": \"2500\",\n          \"tokenId\": null,\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n          ],\n          \"paths\": [\n            [\n              0\n            ]\n          ]\n        }\n      ],\n      \"coinWires\": [\n        \"01bc02000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f01020001\",\n        \"01fa00000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f01020001\",\n        \"00a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\"\n      ],\n      \"unsignedWire\": \"07000000000000000000000003000200699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd700000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010034687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd701000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010034687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd702000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001b603000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"wire\": \"07000000000000000000000003000200699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd700000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001402340c235902749444ab87c4be719917aa397c84461235900df2a5449cc6cec8c68c36918610554862b73b0e1e9cce61215b77aacc9a1d88ec3ea7f81c9daf9ac34687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd701000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140464ae875db12713c9a672d9c8138ad397a60876799f6a47f966d62d1d04d2f79ef8cf1624b0351f11cb8abcf6e18e5b52ff459357474dc0799705630c2810a7d34687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd702000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140c3451bc2b198ebf76430133d09af750ddece061558572ffb300c88072904b967671f4f235b952c4982b016f7a2c2c8d2adaca53f1e0894ebbe77af69393ae99101b603000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"txid\": \"311760fab671a0e2f186b0fb7c1e77fefaea9da7ce60744801f0f9ea8ac28f3c\",\n      \"txhash\": \"07ea13aa0a1350536a937b091e3eac9c93ab2bf1c6f4d248578a013bfbd63d9e\",\n      \"feeAtoms\": \"1500\",\n      \"minimumFeeAtoms\": \"1000\",\n      \"projectedFullBytes\": 719,\n      \"tokenDeltas\": {},\n      \"tokenBurns\": {},\n      \"requests\": [\n        {\n          \"key\": \"0:0:signature\",\n          \"inputIndex\": 0,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"adf25acb7d10ce8d7ee1bd7b97c302e2bd881bd78158d254ba1c2ac3fb0f2cab\",\n          \"signature\": \"2340c235902749444ab87c4be719917aa397c84461235900df2a5449cc6cec8c68c36918610554862b73b0e1e9cce61215b77aacc9a1d88ec3ea7f81c9daf9ac\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"1:0:signature\",\n          \"inputIndex\": 1,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"80aee1fab64cd5bb59015a83889e8c40319a2cb39b35fafa6547f7b29ce85cf3\",\n          \"signature\": \"464ae875db12713c9a672d9c8138ad397a60876799f6a47f966d62d1d04d2f79ef8cf1624b0351f11cb8abcf6e18e5b52ff459357474dc0799705630c2810a7d\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"2:0:signature\",\n          \"inputIndex\": 2,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"7571c688be7ba93f7d5b855409bc246ac602a971b5d8e362c6d6ae9d2cb43c40\",\n          \"signature\": \"c3451bc2b198ebf76430133d09af750ddece061558572ffb300c88072904b967671f4f235b952c4982b016f7a2c2c8d2adaca53f1e0894ebbe77af69393ae991\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        }\n      ]\n    }\n  }\n}\n",
-        "sha256": "5e9151b9e9b3c44b3eca295e6799dfd84dbeba0ce694209e3c3afc98a38fc716"
+        "utf8": "{\n  \"schema\": \"lotus-v2/fungible-token-fixture/1\",\n  \"source\": \"contract TokenWallet<owner: PublicKey> {\\n    function spend(signature: Signature) {\\n        require(checksig(signature, owner));\\n    }\\n}\\n\\ncontract FungibleRules {\\n    function transfer() {\\n        for output in tx.outputs {\\n            if output.token_id == this.coin.token_id {\\n                require(output.requires_branch(this.root));\\n                require(output.requires_branch(contract_root(TokenWallet)));\\n            }\\n        }\\n    }\\n}\\n\\ntoken FungibleToken<issuer: PublicKey> {\\n    function issue(amount: Amount, signature: Signature) {\\n        require(checksig(signature, issuer));\\n        for output in tx.outputs {\\n            if output.token_id == this.root {\\n                require(output.requires_branch(contract_root(FungibleRules)));\\n                require(output.requires_branch(contract_root(TokenWallet)));\\n            }\\n        }\\n    }\\n}\\n\",\n  \"publicTestKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n  \"artifacts\": {\n    \"TokenWallet\": {\n      \"schema\": \"lotus-v2/contract-artifact/2\",\n      \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"contract\": \"TokenWallet\",\n      \"kind\": \"contract\",\n      \"constructor\": [\n        {\n          \"name\": \"owner\",\n          \"type\": \"PublicKey\"\n        }\n      ],\n      \"bindings\": [\n        {\n          \"name\": \"owner\",\n          \"type\": \"PublicKey\",\n          \"value\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n        }\n      ],\n      \"methods\": [\n        {\n          \"name\": \"spend\",\n          \"invocation\": \"spend\",\n          \"args\": [\n            {\n              \"name\": \"signature\",\n              \"type\": \"Signature\"\n            }\n          ],\n          \"scriptHex\": \"20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"proof\": [],\n          \"root\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"sourceMap\": [\n            {\n              \"source\": {\n                \"start\": 120,\n                \"end\": 125\n              },\n              \"byteStart\": 0,\n              \"byteEnd\": 33,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 92,\n                \"end\": 128\n              },\n              \"byteStart\": 33,\n              \"byteEnd\": 34,\n              \"op\": \"CHECKSIGVERIFY\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"CHECKSIG\",\n                  \"source\": {\n                    \"start\": 100,\n                    \"end\": 126\n                  }\n                },\n                {\n                  \"op\": \"VERIFY\",\n                  \"source\": {\n                    \"start\": 92,\n                    \"end\": 128\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 54,\n                \"end\": 134\n              },\n              \"byteStart\": 34,\n              \"byteEnd\": 35,\n              \"op\": \"N(1)\"\n            }\n          ],\n          \"staticResources\": {\n            \"scriptBytes\": 35,\n            \"opcodes\": 3,\n            \"maxStackItems\": 2,\n            \"helperExpansions\": 0,\n            \"dynamicSignatureChecks\": 1\n          }\n        }\n      ],\n      \"policy\": {\n        \"branches\": [\n          \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ],\n        \"root\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n        \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n      }\n    },\n    \"FungibleRules\": {\n      \"schema\": \"lotus-v2/contract-artifact/2\",\n      \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"contract\": \"FungibleRules\",\n      \"kind\": \"contract\",\n      \"constructor\": [],\n      \"bindings\": [],\n      \"methods\": [\n        {\n          \"name\": \"transfer\",\n          \"invocation\": \"spend\",\n          \"args\": [],\n          \"scriptHex\": \"ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e\",\n          \"leaf\": \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\",\n          \"proof\": [],\n          \"root\": \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\",\n          \"sourceMap\": [\n            {\n              \"source\": {\n                \"start\": 197,\n                \"end\": 439\n              },\n              \"byteStart\": 0,\n              \"byteEnd\": 1,\n              \"op\": \"TXOUTPUTCOUNT\"\n            },\n            {\n              \"source\": {\n                \"start\": 197,\n                \"end\": 439\n              },\n              \"byteStart\": 1,\n              \"byteEnd\": 2,\n              \"op\": \"ENUMERATE\"\n            },\n            {\n              \"source\": {\n                \"start\": 239,\n                \"end\": 254\n              },\n              \"byteStart\": 2,\n              \"byteEnd\": 3,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 239,\n                    \"end\": 254\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 239,\n                    \"end\": 254\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 239,\n                \"end\": 254\n              },\n              \"byteStart\": 3,\n              \"byteEnd\": 4,\n              \"op\": \"OUTPUTTOKENID\"\n            },\n            {\n              \"source\": {\n                \"start\": 258,\n                \"end\": 276\n              },\n              \"byteStart\": 4,\n              \"byteEnd\": 5,\n              \"op\": \"INPUTINDEX\"\n            },\n            {\n              \"source\": {\n                \"start\": 258,\n                \"end\": 276\n              },\n              \"byteStart\": 5,\n              \"byteEnd\": 6,\n              \"op\": \"UTXOTOKENID\"\n            },\n            {\n              \"source\": {\n                \"start\": 239,\n                \"end\": 276\n              },\n              \"byteStart\": 6,\n              \"byteEnd\": 7,\n              \"op\": \"EQUAL\"\n            },\n            {\n              \"source\": {\n                \"start\": 236,\n                \"end\": 429\n              },\n              \"byteStart\": 7,\n              \"byteEnd\": 8,\n              \"op\": \"IF\"\n            },\n            {\n              \"source\": {\n                \"start\": 303,\n                \"end\": 336\n              },\n              \"byteStart\": 8,\n              \"byteEnd\": 9,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 303,\n                    \"end\": 336\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 303,\n                    \"end\": 336\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 326,\n                \"end\": 335\n              },\n              \"byteStart\": 9,\n              \"byteEnd\": 10,\n              \"op\": \"BRANCHROOT\"\n            },\n            {\n              \"source\": {\n                \"start\": 303,\n                \"end\": 336\n              },\n              \"byteStart\": 10,\n              \"byteEnd\": 11,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 295,\n                \"end\": 338\n              },\n              \"byteStart\": 11,\n              \"byteEnd\": 12,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 363,\n                \"end\": 413\n              },\n              \"byteStart\": 12,\n              \"byteEnd\": 13,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 363,\n                    \"end\": 413\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 363,\n                    \"end\": 413\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 386,\n                \"end\": 412\n              },\n              \"byteStart\": 13,\n              \"byteEnd\": 46,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 363,\n                \"end\": 413\n              },\n              \"byteStart\": 46,\n              \"byteEnd\": 47,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 355,\n                \"end\": 415\n              },\n              \"byteStart\": 47,\n              \"byteEnd\": 48,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 236,\n                \"end\": 429\n              },\n              \"byteStart\": 48,\n              \"byteEnd\": 49,\n              \"op\": \"ELSE\"\n            },\n            {\n              \"source\": {\n                \"start\": 236,\n                \"end\": 429\n              },\n              \"byteStart\": 49,\n              \"byteEnd\": 50,\n              \"op\": \"ENDIF\"\n            },\n            {\n              \"source\": {\n                \"start\": 197,\n                \"end\": 439\n              },\n              \"byteStart\": 50,\n              \"byteEnd\": 51,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 197,\n                \"end\": 439\n              },\n              \"byteStart\": 51,\n              \"byteEnd\": 52,\n              \"op\": \"ENDENUMERATE\"\n            },\n            {\n              \"source\": {\n                \"start\": 176,\n                \"end\": 445\n              },\n              \"byteStart\": 52,\n              \"byteEnd\": 53,\n              \"op\": \"N(1)\"\n            }\n          ],\n          \"staticResources\": {\n            \"scriptBytes\": 53,\n            \"opcodes\": 21,\n            \"maxStackItems\": 3,\n            \"helperExpansions\": 0,\n            \"dynamicSignatureChecks\": 0\n          }\n        }\n      ],\n      \"policy\": {\n        \"branches\": [\n          \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ],\n        \"root\": \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\",\n        \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n      }\n    },\n    \"FungibleToken\": {\n      \"schema\": \"lotus-v2/contract-artifact/2\",\n      \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"contract\": \"FungibleToken\",\n      \"kind\": \"token\",\n      \"constructor\": [\n        {\n          \"name\": \"issuer\",\n          \"type\": \"PublicKey\"\n        }\n      ],\n      \"bindings\": [\n        {\n          \"name\": \"issuer\",\n          \"type\": \"PublicKey\",\n          \"value\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n        }\n      ],\n      \"methods\": [\n        {\n          \"name\": \"issue\",\n          \"invocation\": \"mint\",\n          \"mintAmountParam\": \"amount\",\n          \"args\": [\n            {\n              \"name\": \"signature\",\n              \"type\": \"Signature\"\n            }\n          ],\n          \"scriptHex\": \"4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e\",\n          \"leaf\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n          \"proof\": [],\n          \"root\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n          \"sourceMap\": [\n            {\n              \"source\": {\n                \"start\": 574,\n                \"end\": 583\n              },\n              \"byteStart\": 0,\n              \"byteEnd\": 1,\n              \"op\": \"N(1)\"\n            },\n            {\n              \"source\": {\n                \"start\": 574,\n                \"end\": 583\n              },\n              \"byteStart\": 1,\n              \"byteEnd\": 2,\n              \"op\": \"PICK\"\n            },\n            {\n              \"source\": {\n                \"start\": 585,\n                \"end\": 591\n              },\n              \"byteStart\": 2,\n              \"byteEnd\": 35,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 557,\n                \"end\": 594\n              },\n              \"byteStart\": 35,\n              \"byteEnd\": 36,\n              \"op\": \"CHECKSIGVERIFY\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"CHECKSIG\",\n                  \"source\": {\n                    \"start\": 565,\n                    \"end\": 592\n                  }\n                },\n                {\n                  \"op\": \"VERIFY\",\n                  \"source\": {\n                    \"start\": 557,\n                    \"end\": 594\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 603,\n                \"end\": 855\n              },\n              \"byteStart\": 36,\n              \"byteEnd\": 37,\n              \"op\": \"TXOUTPUTCOUNT\"\n            },\n            {\n              \"source\": {\n                \"start\": 603,\n                \"end\": 855\n              },\n              \"byteStart\": 37,\n              \"byteEnd\": 38,\n              \"op\": \"ENUMERATE\"\n            },\n            {\n              \"source\": {\n                \"start\": 645,\n                \"end\": 660\n              },\n              \"byteStart\": 38,\n              \"byteEnd\": 39,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 645,\n                    \"end\": 660\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 645,\n                    \"end\": 660\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 645,\n                \"end\": 660\n              },\n              \"byteStart\": 39,\n              \"byteEnd\": 40,\n              \"op\": \"OUTPUTTOKENID\"\n            },\n            {\n              \"source\": {\n                \"start\": 664,\n                \"end\": 673\n              },\n              \"byteStart\": 40,\n              \"byteEnd\": 41,\n              \"op\": \"BRANCHROOT\"\n            },\n            {\n              \"source\": {\n                \"start\": 645,\n                \"end\": 673\n              },\n              \"byteStart\": 41,\n              \"byteEnd\": 42,\n              \"op\": \"EQUAL\"\n            },\n            {\n              \"source\": {\n                \"start\": 642,\n                \"end\": 845\n              },\n              \"byteStart\": 42,\n              \"byteEnd\": 43,\n              \"op\": \"IF\"\n            },\n            {\n              \"source\": {\n                \"start\": 700,\n                \"end\": 752\n              },\n              \"byteStart\": 43,\n              \"byteEnd\": 44,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 700,\n                    \"end\": 752\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 700,\n                    \"end\": 752\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 723,\n                \"end\": 751\n              },\n              \"byteStart\": 44,\n              \"byteEnd\": 77,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 700,\n                \"end\": 752\n              },\n              \"byteStart\": 77,\n              \"byteEnd\": 78,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 692,\n                \"end\": 754\n              },\n              \"byteStart\": 78,\n              \"byteEnd\": 79,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 779,\n                \"end\": 829\n              },\n              \"byteStart\": 79,\n              \"byteEnd\": 80,\n              \"op\": \"DUP\",\n              \"optimizedFrom\": [\n                {\n                  \"op\": \"ZERO\",\n                  \"source\": {\n                    \"start\": 779,\n                    \"end\": 829\n                  }\n                },\n                {\n                  \"op\": \"PICK\",\n                  \"source\": {\n                    \"start\": 779,\n                    \"end\": 829\n                  }\n                }\n              ]\n            },\n            {\n              \"source\": {\n                \"start\": 802,\n                \"end\": 828\n              },\n              \"byteStart\": 80,\n              \"byteEnd\": 113,\n              \"op\": \"PUSH_32\"\n            },\n            {\n              \"source\": {\n                \"start\": 779,\n                \"end\": 829\n              },\n              \"byteStart\": 113,\n              \"byteEnd\": 114,\n              \"op\": \"OUTPUTREQUIRESBRANCH\"\n            },\n            {\n              \"source\": {\n                \"start\": 771,\n                \"end\": 831\n              },\n              \"byteStart\": 114,\n              \"byteEnd\": 115,\n              \"op\": \"VERIFY\"\n            },\n            {\n              \"source\": {\n                \"start\": 642,\n                \"end\": 845\n              },\n              \"byteStart\": 115,\n              \"byteEnd\": 116,\n              \"op\": \"ELSE\"\n            },\n            {\n              \"source\": {\n                \"start\": 642,\n                \"end\": 845\n              },\n              \"byteStart\": 116,\n              \"byteEnd\": 117,\n              \"op\": \"ENDIF\"\n            },\n            {\n              \"source\": {\n                \"start\": 603,\n                \"end\": 855\n              },\n              \"byteStart\": 117,\n              \"byteEnd\": 118,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 603,\n                \"end\": 855\n              },\n              \"byteStart\": 118,\n              \"byteEnd\": 119,\n              \"op\": \"ENDENUMERATE\"\n            },\n            {\n              \"source\": {\n                \"start\": 503,\n                \"end\": 861\n              },\n              \"byteStart\": 119,\n              \"byteEnd\": 120,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 503,\n                \"end\": 861\n              },\n              \"byteStart\": 120,\n              \"byteEnd\": 121,\n              \"op\": \"DROP\"\n            },\n            {\n              \"source\": {\n                \"start\": 503,\n                \"end\": 861\n              },\n              \"byteStart\": 121,\n              \"byteEnd\": 122,\n              \"op\": \"N(1)\"\n            }\n          ],\n          \"staticResources\": {\n            \"scriptBytes\": 122,\n            \"opcodes\": 26,\n            \"maxStackItems\": 5,\n            \"helperExpansions\": 0,\n            \"dynamicSignatureChecks\": 1\n          }\n        }\n      ],\n      \"policy\": {\n        \"branches\": [\n          \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ],\n        \"root\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n        \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n      }\n    }\n  },\n  \"holderPolicy\": {\n    \"branches\": [\n      \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n      \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n    ],\n    \"paths\": [\n      [\n        0,\n        1\n      ]\n    ]\n  },\n  \"transactions\": {\n    \"mint\": {\n      \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n      \"dustLimitAtoms\": \"500\",\n      \"inputs\": [\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"1111111111111111111111111111111111111111111111111111111111111111\",\n          \"prevIndex\": 0,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 0,\n            \"valueAtoms\": \"10000\",\n            \"tokenId\": null,\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n            ],\n            \"paths\": [\n              [\n                0\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            }\n          ]\n        },\n        {\n          \"kind\": \"mint\",\n          \"artifact\": \"FungibleToken\",\n          \"methodName\": \"issue\",\n          \"args\": {\n            \"signature\": null\n          }\n        }\n      ],\n      \"outputs\": [\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"1000\",\n          \"tokenId\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 0,\n          \"valueAtoms\": \"7000\",\n          \"tokenId\": null,\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n          ],\n          \"paths\": [\n            [\n              0\n            ]\n          ]\n        }\n      ],\n      \"coinWires\": [\n        \"00102700000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n        null\n      ],\n      \"unsignedWire\": \"07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937000000000ffffffff037a4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e00010001e8030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"wire\": \"07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014094a0765f051a388f9209af1832cb5935c962ef26958feb86e7b5507a20647c8ae740873212936373aeba59c810c645620efcbe39aeaef60c32c37c632fb3b0801e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937000000000ffffffff037a4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e0001400e9108a35afde4b424b1d4f8376163d942079044d3c54f8834f90016a504350df3c7db660f298e4066a02d7f2f7064280378fdf86be1349c2729e31301a6884d01e8030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"txid\": \"f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f19\",\n      \"txhash\": \"abda0e50079efc0e54af48952c2d793c87e089c9da03a2a000f71b64a413e51f\",\n      \"feeAtoms\": \"3000\",\n      \"minimumFeeAtoms\": \"1000\",\n      \"projectedFullBytes\": 548,\n      \"tokenDeltas\": {\n        \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\": \"1000\"\n      },\n      \"tokenBurns\": {},\n      \"requests\": [\n        {\n          \"key\": \"0:0:signature\",\n          \"inputIndex\": 0,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"26ff3ad86875ffbfe1d8b3f9c1e41ef02df827bbfd3377717af58d796436143d\",\n          \"signature\": \"94a0765f051a388f9209af1832cb5935c962ef26958feb86e7b5507a20647c8ae740873212936373aeba59c810c645620efcbe39aeaef60c32c37c632fb3b080\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"1:0:signature\",\n          \"inputIndex\": 1,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"479f83adbee143c5b640be2f0c3a0eced4706c8cf1cefc3f8ec7e65f996bedbc\",\n          \"signature\": \"0e9108a35afde4b424b1d4f8376163d942079044d3c54f8834f90016a504350df3c7db660f298e4066a02d7f2f7064280378fdf86be1349c2729e31301a6884d\",\n          \"leaf\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n          \"positiveDelta\": \"e8030000000000000000000000000000\"\n        }\n      ]\n    },\n    \"transfer\": {\n      \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n      \"dustLimitAtoms\": \"500\",\n      \"inputs\": [\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f19\",\n          \"prevIndex\": 0,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 1,\n            \"valueAtoms\": \"1000\",\n            \"tokenId\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n              \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n            ],\n            \"paths\": [\n              [\n                0,\n                1\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            },\n            {\n              \"artifact\": \"FungibleRules\",\n              \"methodName\": \"transfer\",\n              \"args\": {}\n            }\n          ]\n        },\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f19\",\n          \"prevIndex\": 1,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 0,\n            \"valueAtoms\": \"7000\",\n            \"tokenId\": null,\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n            ],\n            \"paths\": [\n              [\n                0\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            }\n          ]\n        }\n      ],\n      \"outputs\": [\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"700\",\n          \"tokenId\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"250\",\n          \"tokenId\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 0,\n          \"valueAtoms\": \"4000\",\n          \"tokenId\": null,\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n          ],\n          \"paths\": [\n            [\n              0\n            ]\n          ]\n        }\n      ],\n      \"coinWires\": [\n        \"01e8030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf101020001\",\n        \"00581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\"\n      ],\n      \"unsignedWire\": \"07000000000000000000000002000300f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1900000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1901000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001bc020000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000101fa000000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"wire\": \"07000000000000000000000002000300f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1900000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001401d6e6b4dee2b60c0dd7a697497c5a68a69d88adfa9dd335623f30e1604c96efa5b6576ed0eed16b0a74aa1698eec297cc876242a0b77857f3be33e3538a10b0c35ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1901000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001406ebe3e29f73a9a4a086b1602485eb4ed22026982fc7c29005827497500cbbfed5e10a91f40e6ed8d821fc06d89122b537145b43ac49ce433fc14fa54c47dd07c01bc020000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000101fa000000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"txid\": \"a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52\",\n      \"txhash\": \"67fb3d70801c3164f2076501e6251bf8f8b718c615c25df45a70ff0167dfb6a2\",\n      \"feeAtoms\": \"3000\",\n      \"minimumFeeAtoms\": \"2000\",\n      \"projectedFullBytes\": 629,\n      \"tokenDeltas\": {},\n      \"tokenBurns\": {\n        \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\": \"50\"\n      },\n      \"requests\": [\n        {\n          \"key\": \"0:0:signature\",\n          \"inputIndex\": 0,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"2895715757b5a536e03423b5792b1f9525a40dc3ee6f360511e3559b738d3009\",\n          \"signature\": \"1d6e6b4dee2b60c0dd7a697497c5a68a69d88adfa9dd335623f30e1604c96efa5b6576ed0eed16b0a74aa1698eec297cc876242a0b77857f3be33e3538a10b0c\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"1:0:signature\",\n          \"inputIndex\": 1,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"35557b2783fa7ab89728be40083613fb1ea8af3446f41b701c56a31beb309f49\",\n          \"signature\": \"6ebe3e29f73a9a4a086b1602485eb4ed22026982fc7c29005827497500cbbfed5e10a91f40e6ed8d821fc06d89122b537145b43ac49ce433fc14fa54c47dd07c\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        }\n      ]\n    },\n    \"merge\": {\n      \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n      \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n      \"dustLimitAtoms\": \"500\",\n      \"inputs\": [\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52\",\n          \"prevIndex\": 0,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 1,\n            \"valueAtoms\": \"700\",\n            \"tokenId\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n              \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n            ],\n            \"paths\": [\n              [\n                0,\n                1\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            },\n            {\n              \"artifact\": \"FungibleRules\",\n              \"methodName\": \"transfer\",\n              \"args\": {}\n            }\n          ]\n        },\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52\",\n          \"prevIndex\": 1,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 1,\n            \"valueAtoms\": \"250\",\n            \"tokenId\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n              \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n            ],\n            \"paths\": [\n              [\n                0,\n                1\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            },\n            {\n              \"artifact\": \"FungibleRules\",\n              \"methodName\": \"transfer\",\n              \"args\": {}\n            }\n          ]\n        },\n        {\n          \"kind\": \"spend\",\n          \"prevTxid\": \"a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52\",\n          \"prevIndex\": 2,\n          \"sequence\": 4294967295,\n          \"coin\": {\n            \"flags\": 0,\n            \"valueAtoms\": \"4000\",\n            \"tokenId\": null,\n            \"branches\": [\n              \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n            ],\n            \"paths\": [\n              [\n                0\n              ]\n            ]\n          },\n          \"pathIndex\": 0,\n          \"witnesses\": [\n            {\n              \"artifact\": \"TokenWallet\",\n              \"methodName\": \"spend\",\n              \"args\": {\n                \"signature\": null\n              }\n            }\n          ]\n        }\n      ],\n      \"outputs\": [\n        {\n          \"flags\": 1,\n          \"valueAtoms\": \"950\",\n          \"tokenId\": \"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n            \"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"\n          ],\n          \"paths\": [\n            [\n              0,\n              1\n            ]\n          ]\n        },\n        {\n          \"flags\": 0,\n          \"valueAtoms\": \"2500\",\n          \"tokenId\": null,\n          \"branches\": [\n            \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n          ],\n          \"paths\": [\n            [\n              0\n            ]\n          ]\n        }\n      ],\n      \"coinWires\": [\n        \"01bc020000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf101020001\",\n        \"01fa000000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf101020001\",\n        \"00a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\"\n      ],\n      \"unsignedWire\": \"07000000000000000000000003000200a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5200000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5201000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5202000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001b6030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"wire\": \"07000000000000000000000003000200a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5200000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014091220a4d5ec4bb67e656f203c0092dc5250deadffa20221076c178a9a6e21cdaf12e06cd5cd3dd870cbf6d31ee924ef224bb8ef0f925becdb4e774e070f4a22a35ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5201000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140da94462c4f895f66bf3e199d6b8bf26dd356edbf1568cfc180957df43e4e7af705a1ca7227397b5c6d2cbd9ff06c566d2b36ab799564ff90031c51df531eb76d35ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5202000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140384f41b065bfec64126a8eff9c55b7b447f64e2c813ac92fc7bc2ad15c05ae8569b73872cbe1cfb3e042e126bd094893ffc32b9ba5c7a18c3ed295dfac53419901b6030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n      \"txid\": \"9ffe4b862979caec9ffc524f8b740fe46fe5db8a38af6f4ef6f620e5a308d8f7\",\n      \"txhash\": \"dbc51edb57daf2af9f71e0ff3136200d32ec39fa4636a4f2f61948a964799b16\",\n      \"feeAtoms\": \"1500\",\n      \"minimumFeeAtoms\": \"1000\",\n      \"projectedFullBytes\": 721,\n      \"tokenDeltas\": {},\n      \"tokenBurns\": {},\n      \"requests\": [\n        {\n          \"key\": \"0:0:signature\",\n          \"inputIndex\": 0,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"9ab4647e7e9b2545026367094df4f806e0a3c1cb544179a931d4abb3177fc621\",\n          \"signature\": \"91220a4d5ec4bb67e656f203c0092dc5250deadffa20221076c178a9a6e21cdaf12e06cd5cd3dd870cbf6d31ee924ef224bb8ef0f925becdb4e774e070f4a22a\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"1:0:signature\",\n          \"inputIndex\": 1,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"639b6cb85a3b794427e4df3c84d853c1ebf5a4e661a069d3e2592e4325330c86\",\n          \"signature\": \"da94462c4f895f66bf3e199d6b8bf26dd356edbf1568cfc180957df43e4e7af705a1ca7227397b5c6d2cbd9ff06c566d2b36ab799564ff90031c51df531eb76d\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        },\n        {\n          \"key\": \"2:0:signature\",\n          \"inputIndex\": 2,\n          \"witnessIndex\": 0,\n          \"argumentIndex\": 0,\n          \"publicKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n          \"digest\": \"07607c6fc40016e656907c7d28e6e4173859d68387e57c811c423a5584fbab2f\",\n          \"signature\": \"384f41b065bfec64126a8eff9c55b7b447f64e2c813ac92fc7bc2ad15c05ae8569b73872cbe1cfb3e042e126bd094893ffc32b9ba5c7a18c3ed295dfac534199\",\n          \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n          \"branchIndex\": 0\n        }\n      ]\n    }\n  }\n}\n",
+        "sha256": "0edd2d7ec03d3fdc33f67ca2eabc971e7fdf3ebeda89e7616b257b2ffebf4be5"
       }
     ],
     "artifacts": {
@@ -120,10 +120,10 @@
             "name": "transfer",
             "invocation": "spend",
             "args": [],
-            "scriptHex": "687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
-            "leaf": "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f",
+            "scriptHex": "ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
+            "leaf": "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1",
             "proof": [],
-            "root": "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f",
+            "root": "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1",
             "sourceMap": [
               {
                 "source": {
@@ -132,15 +132,24 @@
                 },
                 "byteStart": 0,
                 "byteEnd": 1,
-                "op": "ENUMERATE_OUTPUTS"
+                "op": "TXOUTPUTCOUNT"
+              },
+              {
+                "source": {
+                  "start": 197,
+                  "end": 439
+                },
+                "byteStart": 1,
+                "byteEnd": 2,
+                "op": "ENUMERATE"
               },
               {
                 "source": {
                   "start": 239,
                   "end": 254
                 },
-                "byteStart": 1,
-                "byteEnd": 2,
+                "byteStart": 2,
+                "byteEnd": 3,
                 "op": "DUP",
                 "optimizedFrom": [
                   {
@@ -164,18 +173,9 @@
                   "start": 239,
                   "end": 254
                 },
-                "byteStart": 2,
-                "byteEnd": 3,
-                "op": "OUTPUTTOKENID"
-              },
-              {
-                "source": {
-                  "start": 258,
-                  "end": 276
-                },
                 "byteStart": 3,
                 "byteEnd": 4,
-                "op": "INPUTINDEX"
+                "op": "OUTPUTTOKENID"
               },
               {
                 "source": {
@@ -184,6 +184,15 @@
                 },
                 "byteStart": 4,
                 "byteEnd": 5,
+                "op": "INPUTINDEX"
+              },
+              {
+                "source": {
+                  "start": 258,
+                  "end": 276
+                },
+                "byteStart": 5,
+                "byteEnd": 6,
                 "op": "UTXOTOKENID"
               },
               {
@@ -191,8 +200,8 @@
                   "start": 239,
                   "end": 276
                 },
-                "byteStart": 5,
-                "byteEnd": 6,
+                "byteStart": 6,
+                "byteEnd": 7,
                 "op": "EQUAL"
               },
               {
@@ -200,8 +209,8 @@
                   "start": 236,
                   "end": 429
                 },
-                "byteStart": 6,
-                "byteEnd": 7,
+                "byteStart": 7,
+                "byteEnd": 8,
                 "op": "IF"
               },
               {
@@ -209,8 +218,8 @@
                   "start": 303,
                   "end": 336
                 },
-                "byteStart": 7,
-                "byteEnd": 8,
+                "byteStart": 8,
+                "byteEnd": 9,
                 "op": "DUP",
                 "optimizedFrom": [
                   {
@@ -234,8 +243,8 @@
                   "start": 326,
                   "end": 335
                 },
-                "byteStart": 8,
-                "byteEnd": 9,
+                "byteStart": 9,
+                "byteEnd": 10,
                 "op": "BRANCHROOT"
               },
               {
@@ -243,8 +252,8 @@
                   "start": 303,
                   "end": 336
                 },
-                "byteStart": 9,
-                "byteEnd": 10,
+                "byteStart": 10,
+                "byteEnd": 11,
                 "op": "OUTPUTREQUIRESBRANCH"
               },
               {
@@ -252,8 +261,8 @@
                   "start": 295,
                   "end": 338
                 },
-                "byteStart": 10,
-                "byteEnd": 11,
+                "byteStart": 11,
+                "byteEnd": 12,
                 "op": "VERIFY"
               },
               {
@@ -261,8 +270,8 @@
                   "start": 363,
                   "end": 413
                 },
-                "byteStart": 11,
-                "byteEnd": 12,
+                "byteStart": 12,
+                "byteEnd": 13,
                 "op": "DUP",
                 "optimizedFrom": [
                   {
@@ -286,8 +295,8 @@
                   "start": 386,
                   "end": 412
                 },
-                "byteStart": 12,
-                "byteEnd": 45,
+                "byteStart": 13,
+                "byteEnd": 46,
                 "op": "PUSH_32"
               },
               {
@@ -295,8 +304,8 @@
                   "start": 363,
                   "end": 413
                 },
-                "byteStart": 45,
-                "byteEnd": 46,
+                "byteStart": 46,
+                "byteEnd": 47,
                 "op": "OUTPUTREQUIRESBRANCH"
               },
               {
@@ -304,18 +313,9 @@
                   "start": 355,
                   "end": 415
                 },
-                "byteStart": 46,
-                "byteEnd": 47,
-                "op": "VERIFY"
-              },
-              {
-                "source": {
-                  "start": 236,
-                  "end": 429
-                },
                 "byteStart": 47,
                 "byteEnd": 48,
-                "op": "ELSE"
+                "op": "VERIFY"
               },
               {
                 "source": {
@@ -324,16 +324,16 @@
                 },
                 "byteStart": 48,
                 "byteEnd": 49,
-                "op": "ENDIF"
+                "op": "ELSE"
               },
               {
                 "source": {
-                  "start": 197,
-                  "end": 439
+                  "start": 236,
+                  "end": 429
                 },
                 "byteStart": 49,
                 "byteEnd": 50,
-                "op": "DROP"
+                "op": "ENDIF"
               },
               {
                 "source": {
@@ -342,6 +342,15 @@
                 },
                 "byteStart": 50,
                 "byteEnd": 51,
+                "op": "DROP"
+              },
+              {
+                "source": {
+                  "start": 197,
+                  "end": 439
+                },
+                "byteStart": 51,
+                "byteEnd": 52,
                 "op": "ENDENUMERATE"
               },
               {
@@ -349,14 +358,14 @@
                   "start": 176,
                   "end": 445
                 },
-                "byteStart": 51,
-                "byteEnd": 52,
+                "byteStart": 52,
+                "byteEnd": 53,
                 "op": "N(1)"
               }
             ],
             "staticResources": {
-              "scriptBytes": 52,
-              "opcodes": 20,
+              "scriptBytes": 53,
+              "opcodes": 21,
               "maxStackItems": 3,
               "helperExpansions": 0,
               "dynamicSignatureChecks": 0
@@ -365,14 +374,14 @@
         ],
         "policy": {
           "branches": [
-            "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+            "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
           ],
           "paths": [
             [
               0
             ]
           ],
-          "root": "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f",
+          "root": "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1",
           "treeRecipe": "sorted-leaves-largest-power-split-v1"
         }
       },
@@ -405,10 +414,10 @@
                 "type": "Signature"
               }
             ],
-            "scriptHex": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e",
-            "leaf": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "scriptHex": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e",
+            "leaf": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "proof": [],
-            "root": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "root": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "sourceMap": [
               {
                 "source": {
@@ -469,15 +478,24 @@
                 },
                 "byteStart": 36,
                 "byteEnd": 37,
-                "op": "ENUMERATE_OUTPUTS"
+                "op": "TXOUTPUTCOUNT"
+              },
+              {
+                "source": {
+                  "start": 603,
+                  "end": 855
+                },
+                "byteStart": 37,
+                "byteEnd": 38,
+                "op": "ENUMERATE"
               },
               {
                 "source": {
                   "start": 645,
                   "end": 660
                 },
-                "byteStart": 37,
-                "byteEnd": 38,
+                "byteStart": 38,
+                "byteEnd": 39,
                 "op": "DUP",
                 "optimizedFrom": [
                   {
@@ -501,8 +519,8 @@
                   "start": 645,
                   "end": 660
                 },
-                "byteStart": 38,
-                "byteEnd": 39,
+                "byteStart": 39,
+                "byteEnd": 40,
                 "op": "OUTPUTTOKENID"
               },
               {
@@ -510,8 +528,8 @@
                   "start": 664,
                   "end": 673
                 },
-                "byteStart": 39,
-                "byteEnd": 40,
+                "byteStart": 40,
+                "byteEnd": 41,
                 "op": "BRANCHROOT"
               },
               {
@@ -519,8 +537,8 @@
                   "start": 645,
                   "end": 673
                 },
-                "byteStart": 40,
-                "byteEnd": 41,
+                "byteStart": 41,
+                "byteEnd": 42,
                 "op": "EQUAL"
               },
               {
@@ -528,8 +546,8 @@
                   "start": 642,
                   "end": 845
                 },
-                "byteStart": 41,
-                "byteEnd": 42,
+                "byteStart": 42,
+                "byteEnd": 43,
                 "op": "IF"
               },
               {
@@ -537,8 +555,8 @@
                   "start": 700,
                   "end": 752
                 },
-                "byteStart": 42,
-                "byteEnd": 43,
+                "byteStart": 43,
+                "byteEnd": 44,
                 "op": "DUP",
                 "optimizedFrom": [
                   {
@@ -562,8 +580,8 @@
                   "start": 723,
                   "end": 751
                 },
-                "byteStart": 43,
-                "byteEnd": 76,
+                "byteStart": 44,
+                "byteEnd": 77,
                 "op": "PUSH_32"
               },
               {
@@ -571,8 +589,8 @@
                   "start": 700,
                   "end": 752
                 },
-                "byteStart": 76,
-                "byteEnd": 77,
+                "byteStart": 77,
+                "byteEnd": 78,
                 "op": "OUTPUTREQUIRESBRANCH"
               },
               {
@@ -580,8 +598,8 @@
                   "start": 692,
                   "end": 754
                 },
-                "byteStart": 77,
-                "byteEnd": 78,
+                "byteStart": 78,
+                "byteEnd": 79,
                 "op": "VERIFY"
               },
               {
@@ -589,8 +607,8 @@
                   "start": 779,
                   "end": 829
                 },
-                "byteStart": 78,
-                "byteEnd": 79,
+                "byteStart": 79,
+                "byteEnd": 80,
                 "op": "DUP",
                 "optimizedFrom": [
                   {
@@ -614,8 +632,8 @@
                   "start": 802,
                   "end": 828
                 },
-                "byteStart": 79,
-                "byteEnd": 112,
+                "byteStart": 80,
+                "byteEnd": 113,
                 "op": "PUSH_32"
               },
               {
@@ -623,8 +641,8 @@
                   "start": 779,
                   "end": 829
                 },
-                "byteStart": 112,
-                "byteEnd": 113,
+                "byteStart": 113,
+                "byteEnd": 114,
                 "op": "OUTPUTREQUIRESBRANCH"
               },
               {
@@ -632,18 +650,9 @@
                   "start": 771,
                   "end": 831
                 },
-                "byteStart": 113,
-                "byteEnd": 114,
-                "op": "VERIFY"
-              },
-              {
-                "source": {
-                  "start": 642,
-                  "end": 845
-                },
                 "byteStart": 114,
                 "byteEnd": 115,
-                "op": "ELSE"
+                "op": "VERIFY"
               },
               {
                 "source": {
@@ -652,16 +661,16 @@
                 },
                 "byteStart": 115,
                 "byteEnd": 116,
-                "op": "ENDIF"
+                "op": "ELSE"
               },
               {
                 "source": {
-                  "start": 603,
-                  "end": 855
+                  "start": 642,
+                  "end": 845
                 },
                 "byteStart": 116,
                 "byteEnd": 117,
-                "op": "DROP"
+                "op": "ENDIF"
               },
               {
                 "source": {
@@ -670,16 +679,16 @@
                 },
                 "byteStart": 117,
                 "byteEnd": 118,
-                "op": "ENDENUMERATE"
+                "op": "DROP"
               },
               {
                 "source": {
-                  "start": 503,
-                  "end": 861
+                  "start": 603,
+                  "end": 855
                 },
                 "byteStart": 118,
                 "byteEnd": 119,
-                "op": "DROP"
+                "op": "ENDENUMERATE"
               },
               {
                 "source": {
@@ -697,12 +706,21 @@
                 },
                 "byteStart": 120,
                 "byteEnd": 121,
+                "op": "DROP"
+              },
+              {
+                "source": {
+                  "start": 503,
+                  "end": 861
+                },
+                "byteStart": 121,
+                "byteEnd": 122,
                 "op": "N(1)"
               }
             ],
             "staticResources": {
-              "scriptBytes": 121,
-              "opcodes": 25,
+              "scriptBytes": 122,
+              "opcodes": 26,
               "maxStackItems": 5,
               "helperExpansions": 0,
               "dynamicSignatureChecks": 1
@@ -711,14 +729,14 @@
         ],
         "policy": {
           "branches": [
-            "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce"
+            "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370"
           ],
           "paths": [
             [
               0
             ]
           ],
-          "root": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+          "root": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
           "treeRecipe": "sorted-leaves-largest-power-split-v1"
         }
       }
@@ -772,10 +790,10 @@
           {
             "flags": 1,
             "valueAtoms": "1000",
-            "tokenId": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "tokenId": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "branches": [
               "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-              "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+              "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
             ],
             "paths": [
               [
@@ -802,15 +820,15 @@
           "00102700000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
           null
         ],
-        "unsignedWire": "07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000100fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce00000000ffffffff03794e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e00010001e803000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
-        "wire": "07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001400c5553cfc58d1cad017c10f23a3a3c07e4f1e8f002aa66bac808e6e83e6f3e25981c9f5fd3467a8961704852b00a2cc13ea7504a58be91eb21f4738b883d3a78fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce00000000ffffffff03794e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e00014002acb44e66ddd4cb197844db2f93d4d03f3e964478b25398f2ca4e3907c51a1d6b0a40cc53d01e1786650d7e72d02cef9285ea058af5f1b263d49b63b40e6cca01e803000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
-        "txid": "d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb",
-        "txhash": "81819d6328a972bf7894d46733cf75df8bc8465e53c8b4ae08d8b86365fe81f4",
+        "unsignedWire": "07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937000000000ffffffff037a4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e00010001e8030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
+        "wire": "07000000000000000000000002000200111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014094a0765f051a388f9209af1832cb5935c962ef26958feb86e7b5507a20647c8ae740873212936373aeba59c810c645620efcbe39aeaef60c32c37c632fb3b0801e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937000000000ffffffff037a4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e0001400e9108a35afde4b424b1d4f8376163d942079044d3c54f8834f90016a504350df3c7db660f298e4066a02d7f2f7064280378fdf86be1349c2729e31301a6884d01e8030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
+        "txid": "f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f19",
+        "txhash": "abda0e50079efc0e54af48952c2d793c87e089c9da03a2a000f71b64a413e51f",
         "feeAtoms": "3000",
         "minimumFeeAtoms": "1000",
-        "projectedFullBytes": 547,
+        "projectedFullBytes": 548,
         "tokenDeltas": {
-          "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce": "1000"
+          "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370": "1000"
         },
         "tokenBurns": {},
         "requests": [
@@ -820,8 +838,8 @@
             "witnessIndex": 0,
             "argumentIndex": 0,
             "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-            "digest": "338c8689fb8604d80d276bcfdadc2748bcc705df987367ad5da96a0104e6fdf0",
-            "signature": "0c5553cfc58d1cad017c10f23a3a3c07e4f1e8f002aa66bac808e6e83e6f3e25981c9f5fd3467a8961704852b00a2cc13ea7504a58be91eb21f4738b883d3a78",
+            "digest": "26ff3ad86875ffbfe1d8b3f9c1e41ef02df827bbfd3377717af58d796436143d",
+            "signature": "94a0765f051a388f9209af1832cb5935c962ef26958feb86e7b5507a20647c8ae740873212936373aeba59c810c645620efcbe39aeaef60c32c37c632fb3b080",
             "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "branchIndex": 0
           },
@@ -831,9 +849,9 @@
             "witnessIndex": 0,
             "argumentIndex": 0,
             "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-            "digest": "cedce210160768fa2006a6f92ee312a85a93572fdde40b5ddd69281d540a1ecb",
-            "signature": "02acb44e66ddd4cb197844db2f93d4d03f3e964478b25398f2ca4e3907c51a1d6b0a40cc53d01e1786650d7e72d02cef9285ea058af5f1b263d49b63b40e6cca",
-            "leaf": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "digest": "479f83adbee143c5b640be2f0c3a0eced4706c8cf1cefc3f8ec7e65f996bedbc",
+            "signature": "0e9108a35afde4b424b1d4f8376163d942079044d3c54f8834f90016a504350df3c7db660f298e4066a02d7f2f7064280378fdf86be1349c2729e31301a6884d",
+            "leaf": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "positiveDelta": "e8030000000000000000000000000000"
           }
         ]
@@ -845,16 +863,16 @@
         "inputs": [
           {
             "kind": "spend",
-            "prevTxid": "d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb",
+            "prevTxid": "f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f19",
             "prevIndex": 0,
             "sequence": 4294967295,
             "coin": {
               "flags": 1,
               "valueAtoms": "1000",
-              "tokenId": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+              "tokenId": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
               "branches": [
                 "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
               ],
               "paths": [
                 [
@@ -881,7 +899,7 @@
           },
           {
             "kind": "spend",
-            "prevTxid": "d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb",
+            "prevTxid": "f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f19",
             "prevIndex": 1,
             "sequence": 4294967295,
             "coin": {
@@ -913,10 +931,10 @@
           {
             "flags": 1,
             "valueAtoms": "700",
-            "tokenId": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "tokenId": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "branches": [
               "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-              "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+              "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
             ],
             "paths": [
               [
@@ -928,10 +946,10 @@
           {
             "flags": 1,
             "valueAtoms": "250",
-            "tokenId": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "tokenId": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "branches": [
               "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-              "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+              "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
             ],
             "paths": [
               [
@@ -955,19 +973,19 @@
           }
         ],
         "coinWires": [
-          "01e803000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f01020001",
+          "01e8030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf101020001",
           "00581b00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100"
         ],
-        "unsignedWire": "07000000000000000000000002000300d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb00000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010034687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb01000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001bc02000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000101fa00000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
-        "wire": "07000000000000000000000002000300d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb00000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140fae10a460119480a127a5923b21403e2661b36fdfa511d90c07a39a3b6d716451af2ca160158ec4a1a2a8c77989aba04d8c2d4b3b74d1da1affbc2697cf7068d34687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000d88b8f660481107ff14e787ac6520a7c3b705a7226141fb24858385de563e8cb01000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001403b6340c8b0289ce262514f8f161bbbe43320993e572f57a7b426a478f82968a50249d03881613d5da8e0edde3f16983b81645434ff0e3ea904dfdc834b15aca201bc02000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000101fa00000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
-        "txid": "699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7",
-        "txhash": "e7357689ede74f0848a21eaae04453e960757b23eed79faf180e28b42853197b",
+        "unsignedWire": "07000000000000000000000002000300f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1900000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1901000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001bc020000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000101fa000000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
+        "wire": "07000000000000000000000002000300f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1900000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001401d6e6b4dee2b60c0dd7a697497c5a68a69d88adfa9dd335623f30e1604c96efa5b6576ed0eed16b0a74aa1698eec297cc876242a0b77857f3be33e3538a10b0c35ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f1901000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001406ebe3e29f73a9a4a086b1602485eb4ed22026982fc7c29005827497500cbbfed5e10a91f40e6ed8d821fc06d89122b537145b43ac49ce433fc14fa54c47dd07c01bc020000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000101fa000000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
+        "txid": "a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52",
+        "txhash": "67fb3d70801c3164f2076501e6251bf8f8b718c615c25df45a70ff0167dfb6a2",
         "feeAtoms": "3000",
         "minimumFeeAtoms": "2000",
-        "projectedFullBytes": 628,
+        "projectedFullBytes": 629,
         "tokenDeltas": {},
         "tokenBurns": {
-          "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce": "50"
+          "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370": "50"
         },
         "requests": [
           {
@@ -976,8 +994,8 @@
             "witnessIndex": 0,
             "argumentIndex": 0,
             "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-            "digest": "30729a870205b904b6d6e93acbb42d9d26fd68955c126073876195c63858d846",
-            "signature": "fae10a460119480a127a5923b21403e2661b36fdfa511d90c07a39a3b6d716451af2ca160158ec4a1a2a8c77989aba04d8c2d4b3b74d1da1affbc2697cf7068d",
+            "digest": "2895715757b5a536e03423b5792b1f9525a40dc3ee6f360511e3559b738d3009",
+            "signature": "1d6e6b4dee2b60c0dd7a697497c5a68a69d88adfa9dd335623f30e1604c96efa5b6576ed0eed16b0a74aa1698eec297cc876242a0b77857f3be33e3538a10b0c",
             "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "branchIndex": 0
           },
@@ -987,8 +1005,8 @@
             "witnessIndex": 0,
             "argumentIndex": 0,
             "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-            "digest": "5162137a2b2fb4ea71a739ce288be510d988afdd20535e27a2cabab770e8c16c",
-            "signature": "3b6340c8b0289ce262514f8f161bbbe43320993e572f57a7b426a478f82968a50249d03881613d5da8e0edde3f16983b81645434ff0e3ea904dfdc834b15aca2",
+            "digest": "35557b2783fa7ab89728be40083613fb1ea8af3446f41b701c56a31beb309f49",
+            "signature": "6ebe3e29f73a9a4a086b1602485eb4ed22026982fc7c29005827497500cbbfed5e10a91f40e6ed8d821fc06d89122b537145b43ac49ce433fc14fa54c47dd07c",
             "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "branchIndex": 0
           }
@@ -1001,16 +1019,16 @@
         "inputs": [
           {
             "kind": "spend",
-            "prevTxid": "699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7",
+            "prevTxid": "a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52",
             "prevIndex": 0,
             "sequence": 4294967295,
             "coin": {
               "flags": 1,
               "valueAtoms": "700",
-              "tokenId": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+              "tokenId": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
               "branches": [
                 "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
               ],
               "paths": [
                 [
@@ -1037,16 +1055,16 @@
           },
           {
             "kind": "spend",
-            "prevTxid": "699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7",
+            "prevTxid": "a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52",
             "prevIndex": 1,
             "sequence": 4294967295,
             "coin": {
               "flags": 1,
               "valueAtoms": "250",
-              "tokenId": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+              "tokenId": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
               "branches": [
                 "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
               ],
               "paths": [
                 [
@@ -1073,7 +1091,7 @@
           },
           {
             "kind": "spend",
-            "prevTxid": "699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd7",
+            "prevTxid": "a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52",
             "prevIndex": 2,
             "sequence": 4294967295,
             "coin": {
@@ -1105,10 +1123,10 @@
           {
             "flags": 1,
             "valueAtoms": "950",
-            "tokenId": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "tokenId": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "branches": [
               "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-              "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+              "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
             ],
             "paths": [
               [
@@ -1132,17 +1150,17 @@
           }
         ],
         "coinWires": [
-          "01bc02000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f01020001",
-          "01fa00000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f01020001",
+          "01bc020000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf101020001",
+          "01fa000000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf101020001",
           "00a00f00000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100"
         ],
-        "unsignedWire": "07000000000000000000000003000200699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd700000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010034687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd701000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010034687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd702000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001b603000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
-        "wire": "07000000000000000000000003000200699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd700000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e0001402340c235902749444ab87c4be719917aa397c84461235900df2a5449cc6cec8c68c36918610554862b73b0e1e9cce61215b77aacc9a1d88ec3ea7f81c9daf9ac34687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd701000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140464ae875db12713c9a672d9c8138ad397a60876799f6a47f966d62d1d04d2f79ef8cf1624b0351f11cb8abcf6e18e5b52ff459357474dc0799705630c2810a7d34687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000699f54f8795af95181a22f6cd9fd0f09668a9c45bcf5b83aeaddf4fc3635fbd702000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140c3451bc2b198ebf76430133d09af750ddece061558572ffb300c88072904b967671f4f235b952c4982b016f7a2c2c8d2adaca53f1e0894ebbe77af69393ae99101b603000000000000fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce02843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f0102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
-        "txid": "311760fab671a0e2f186b0fb7c1e77fefaea9da7ce60744801f0f9ea8ac28f3c",
-        "txhash": "07ea13aa0a1350536a937b091e3eac9c93ab2bf1c6f4d248578a013bfbd63d9e",
+        "unsignedWire": "07000000000000000000000003000200a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5200000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5201000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010035ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5202000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00010001b6030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
+        "wire": "07000000000000000000000003000200a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5200000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014091220a4d5ec4bb67e656f203c0092dc5250deadffa20221076c178a9a6e21cdaf12e06cd5cd3dd870cbf6d31ee924ef224bb8ef0f925becdb4e774e070f4a22a35ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5201000000ffffffff0100022320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140da94462c4f895f66bf3e199d6b8bf26dd356edbf1568cfc180957df43e4e7af705a1ca7227397b5c6d2cbd9ff06c566d2b36ab799564ff90031c51df531eb76d35ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e0000a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f5202000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140384f41b065bfec64126a8eff9c55b7b447f64e2c813ac92fc7bc2ad15c05ae8569b73872cbe1cfb3e042e126bd094893ffc32b9ba5c7a18c3ed295dfac53419901b6030000000000001e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a80782937002843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf10102000100c40900000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
+        "txid": "9ffe4b862979caec9ffc524f8b740fe46fe5db8a38af6f4ef6f620e5a308d8f7",
+        "txhash": "dbc51edb57daf2af9f71e0ff3136200d32ec39fa4636a4f2f61948a964799b16",
         "feeAtoms": "1500",
         "minimumFeeAtoms": "1000",
-        "projectedFullBytes": 719,
+        "projectedFullBytes": 721,
         "tokenDeltas": {},
         "tokenBurns": {},
         "requests": [
@@ -1152,8 +1170,8 @@
             "witnessIndex": 0,
             "argumentIndex": 0,
             "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-            "digest": "adf25acb7d10ce8d7ee1bd7b97c302e2bd881bd78158d254ba1c2ac3fb0f2cab",
-            "signature": "2340c235902749444ab87c4be719917aa397c84461235900df2a5449cc6cec8c68c36918610554862b73b0e1e9cce61215b77aacc9a1d88ec3ea7f81c9daf9ac",
+            "digest": "9ab4647e7e9b2545026367094df4f806e0a3c1cb544179a931d4abb3177fc621",
+            "signature": "91220a4d5ec4bb67e656f203c0092dc5250deadffa20221076c178a9a6e21cdaf12e06cd5cd3dd870cbf6d31ee924ef224bb8ef0f925becdb4e774e070f4a22a",
             "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "branchIndex": 0
           },
@@ -1163,8 +1181,8 @@
             "witnessIndex": 0,
             "argumentIndex": 0,
             "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-            "digest": "80aee1fab64cd5bb59015a83889e8c40319a2cb39b35fafa6547f7b29ce85cf3",
-            "signature": "464ae875db12713c9a672d9c8138ad397a60876799f6a47f966d62d1d04d2f79ef8cf1624b0351f11cb8abcf6e18e5b52ff459357474dc0799705630c2810a7d",
+            "digest": "639b6cb85a3b794427e4df3c84d853c1ebf5a4e661a069d3e2592e4325330c86",
+            "signature": "da94462c4f895f66bf3e199d6b8bf26dd356edbf1568cfc180957df43e4e7af705a1ca7227397b5c6d2cbd9ff06c566d2b36ab799564ff90031c51df531eb76d",
             "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "branchIndex": 0
           },
@@ -1174,8 +1192,8 @@
             "witnessIndex": 0,
             "argumentIndex": 0,
             "publicKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
-            "digest": "7571c688be7ba93f7d5b855409bc246ac602a971b5d8e362c6d6ae9d2cb43c40",
-            "signature": "c3451bc2b198ebf76430133d09af750ddece061558572ffb300c88072904b967671f4f235b952c4982b016f7a2c2c8d2adaca53f1e0894ebbe77af69393ae991",
+            "digest": "07607c6fc40016e656907c7d28e6e4173859d68387e57c811c423a5584fbab2f",
+            "signature": "384f41b065bfec64126a8eff9c55b7b447f64e2c813ac92fc7bc2ad15c05ae8569b73872cbe1cfb3e042e126bd094893ffc32b9ba5c7a18c3ed295dfac534199",
             "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "branchIndex": 0
           }
@@ -1190,7 +1208,7 @@
         "input": {
           "script": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
           "args": [
-            "0c5553cfc58d1cad017c10f23a3a3c07e4f1e8f002aa66bac808e6e83e6f3e25981c9f5fd3467a8961704852b00a2cc13ea7504a58be91eb21f4738b883d3a78"
+            "94a0765f051a388f9209af1832cb5935c962ef26958feb86e7b5507a20647c8ae740873212936373aeba59c810c645620efcbe39aeaef60c32c37c632fb3b080"
           ],
           "profile": {
             "max_script_bytes": 8192,
@@ -1440,17 +1458,17 @@
               },
               {
                 "flags": 3,
-                "mint_token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce"
+                "mint_token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370"
               }
             ],
             "outputs": [
               {
                 "flags": 1,
                 "value": "1000",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -1489,7 +1507,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "338c8689fb8604d80d276bcfdadc2748bcc705df987367ad5da96a0104e6fdf0"
+              "0": "26ff3ad86875ffbfe1d8b3f9c1e41ef02df827bbfd3377717af58d796436143d"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -1769,17 +1787,17 @@
               },
               {
                 "flags": 3,
-                "mint_token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce"
+                "mint_token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370"
               }
             ],
             "outputs": [
               {
                 "flags": 1,
                 "value": "1000",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -1818,7 +1836,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "338c8689fb8604d80d276bcfdadc2748bcc705df987367ad5da96a0104e6fdf0"
+              "0": "26ff3ad86875ffbfe1d8b3f9c1e41ef02df827bbfd3377717af58d796436143d"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -1844,9 +1862,9 @@
         "artifact": "FungibleToken",
         "method": "issue",
         "input": {
-          "script": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e",
+          "script": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e",
           "args": [
-            "02acb44e66ddd4cb197844db2f93d4d03f3e964478b25398f2ca4e3907c51a1d6b0a40cc53d01e1786650d7e72d02cef9285ea058af5f1b263d49b63b40e6cca"
+            "0e9108a35afde4b424b1d4f8376163d942079044d3c54f8834f90016a504350df3c7db660f298e4066a02d7f2f7064280378fdf86be1349c2729e31301a6884d"
           ],
           "profile": {
             "max_script_bytes": 8192,
@@ -2096,17 +2114,17 @@
               },
               {
                 "flags": 3,
-                "mint_token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce"
+                "mint_token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370"
               }
             ],
             "outputs": [
               {
                 "flags": 1,
                 "value": "1000",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -2131,7 +2149,7 @@
             ],
             "invocation_kind": "mint",
             "input_index": 1,
-            "branch_root": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "branch_root": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "output_profile": {
               "max_output_branches": 16,
               "max_output_paths": 16,
@@ -2143,9 +2161,9 @@
             "mint_delta": "1000"
           },
           "signing": {
-            "selected_leaf_hash": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "selected_leaf_hash": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "messages": {
-              "0": "cedce210160768fa2006a6f92ee312a85a93572fdde40b5ddd69281d540a1ecb"
+              "0": "479f83adbee143c5b640be2f0c3a0eced4706c8cf1cefc3f8ec7e65f996bedbc"
             },
             "invocation_kind": "mint",
             "input_index": 1,
@@ -2155,7 +2173,7 @@
         "expected": {
           "accepted_invocation": true,
           "automatic_success": false,
-          "charged_cost": 1162,
+          "charged_cost": 1164,
           "final_stack": [
             "01000000000000000000000000000000"
           ],
@@ -2173,7 +2191,7 @@
         "artifact": "FungibleToken",
         "method": "issue",
         "input": {
-          "script": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e",
+          "script": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e",
           "args": [
             "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
           ],
@@ -2425,17 +2443,17 @@
               },
               {
                 "flags": 3,
-                "mint_token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce"
+                "mint_token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370"
               }
             ],
             "outputs": [
               {
                 "flags": 1,
                 "value": "1000",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -2460,7 +2478,7 @@
             ],
             "invocation_kind": "mint",
             "input_index": 1,
-            "branch_root": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "branch_root": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "output_profile": {
               "max_output_branches": 16,
               "max_output_paths": 16,
@@ -2472,9 +2490,9 @@
             "mint_delta": "1000"
           },
           "signing": {
-            "selected_leaf_hash": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+            "selected_leaf_hash": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
             "messages": {
-              "0": "cedce210160768fa2006a6f92ee312a85a93572fdde40b5ddd69281d540a1ecb"
+              "0": "479f83adbee143c5b640be2f0c3a0eced4706c8cf1cefc3f8ec7e65f996bedbc"
             },
             "invocation_kind": "mint",
             "input_index": 1,
@@ -2483,7 +2501,7 @@
         },
         "expected": {
           "accepted_invocation": false,
-          "charged_cost": 1162,
+          "charged_cost": 1164,
           "error": "CHECKSIGVERIFY failed",
           "error_kind": "VMError",
           "stage": "execution",
@@ -2502,7 +2520,7 @@
         "input": {
           "script": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
           "args": [
-            "fae10a460119480a127a5923b21403e2661b36fdfa511d90c07a39a3b6d716451af2ca160158ec4a1a2a8c77989aba04d8c2d4b3b74d1da1affbc2697cf7068d"
+            "1d6e6b4dee2b60c0dd7a697497c5a68a69d88adfa9dd335623f30e1604c96efa5b6576ed0eed16b0a74aa1698eec297cc876242a0b77857f3be33e3538a10b0c"
           ],
           "profile": {
             "max_script_bytes": 8192,
@@ -2739,10 +2757,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "1000",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -2773,10 +2791,10 @@
               {
                 "flags": 1,
                 "value": "700",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -2788,10 +2806,10 @@
               {
                 "flags": 1,
                 "value": "250",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -2830,7 +2848,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "30729a870205b904b6d6e93acbb42d9d26fd68955c126073876195c63858d846"
+              "0": "2895715757b5a536e03423b5792b1f9525a40dc3ee6f360511e3559b738d3009"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -3097,10 +3115,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "1000",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -3131,10 +3149,10 @@
               {
                 "flags": 1,
                 "value": "700",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -3146,10 +3164,10 @@
               {
                 "flags": 1,
                 "value": "250",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -3188,7 +3206,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "30729a870205b904b6d6e93acbb42d9d26fd68955c126073876195c63858d846"
+              "0": "2895715757b5a536e03423b5792b1f9525a40dc3ee6f360511e3559b738d3009"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -3214,7 +3232,7 @@
         "artifact": "FungibleRules",
         "method": "transfer",
         "input": {
-          "script": "687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
+          "script": "ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
           "args": [],
           "profile": {
             "max_script_bytes": 8192,
@@ -3451,10 +3469,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "1000",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -3485,10 +3503,10 @@
               {
                 "flags": 1,
                 "value": "700",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -3500,10 +3518,10 @@
               {
                 "flags": 1,
                 "value": "250",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -3528,7 +3546,7 @@
             ],
             "invocation_kind": "spend",
             "input_index": 0,
-            "branch_root": "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f",
+            "branch_root": "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1",
             "output_profile": {
               "max_output_branches": 16,
               "max_output_paths": 16,
@@ -3543,7 +3561,7 @@
         "expected": {
           "accepted_invocation": true,
           "automatic_success": false,
-          "charged_cost": 108,
+          "charged_cost": 110,
           "final_stack": [
             "01000000000000000000000000000000"
           ],
@@ -3563,7 +3581,7 @@
         "input": {
           "script": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
           "args": [
-            "3b6340c8b0289ce262514f8f161bbbe43320993e572f57a7b426a478f82968a50249d03881613d5da8e0edde3f16983b81645434ff0e3ea904dfdc834b15aca2"
+            "6ebe3e29f73a9a4a086b1602485eb4ed22026982fc7c29005827497500cbbfed5e10a91f40e6ed8d821fc06d89122b537145b43ac49ce433fc14fa54c47dd07c"
           ],
           "profile": {
             "max_script_bytes": 8192,
@@ -3800,10 +3818,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "1000",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -3834,10 +3852,10 @@
               {
                 "flags": 1,
                 "value": "700",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -3849,10 +3867,10 @@
               {
                 "flags": 1,
                 "value": "250",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -3891,7 +3909,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "5162137a2b2fb4ea71a739ce288be510d988afdd20535e27a2cabab770e8c16c"
+              "0": "35557b2783fa7ab89728be40083613fb1ea8af3446f41b701c56a31beb309f49"
             },
             "invocation_kind": "spend",
             "input_index": 1,
@@ -4158,10 +4176,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "1000",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -4192,10 +4210,10 @@
               {
                 "flags": 1,
                 "value": "700",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -4207,10 +4225,10 @@
               {
                 "flags": 1,
                 "value": "250",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -4249,7 +4267,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "5162137a2b2fb4ea71a739ce288be510d988afdd20535e27a2cabab770e8c16c"
+              "0": "35557b2783fa7ab89728be40083613fb1ea8af3446f41b701c56a31beb309f49"
             },
             "invocation_kind": "spend",
             "input_index": 1,
@@ -4277,7 +4295,7 @@
         "input": {
           "script": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
           "args": [
-            "2340c235902749444ab87c4be719917aa397c84461235900df2a5449cc6cec8c68c36918610554862b73b0e1e9cce61215b77aacc9a1d88ec3ea7f81c9daf9ac"
+            "91220a4d5ec4bb67e656f203c0092dc5250deadffa20221076c178a9a6e21cdaf12e06cd5cd3dd870cbf6d31ee924ef224bb8ef0f925becdb4e774e070f4a22a"
           ],
           "profile": {
             "max_script_bytes": 8192,
@@ -4514,10 +4532,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -4532,10 +4550,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -4566,10 +4584,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -4608,7 +4626,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "adf25acb7d10ce8d7ee1bd7b97c302e2bd881bd78158d254ba1c2ac3fb0f2cab"
+              "0": "9ab4647e7e9b2545026367094df4f806e0a3c1cb544179a931d4abb3177fc621"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -4875,10 +4893,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -4893,10 +4911,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -4927,10 +4945,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -4969,7 +4987,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "adf25acb7d10ce8d7ee1bd7b97c302e2bd881bd78158d254ba1c2ac3fb0f2cab"
+              "0": "9ab4647e7e9b2545026367094df4f806e0a3c1cb544179a931d4abb3177fc621"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -4995,7 +5013,7 @@
         "artifact": "FungibleRules",
         "method": "transfer",
         "input": {
-          "script": "687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
+          "script": "ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
           "args": [],
           "profile": {
             "max_script_bytes": 8192,
@@ -5232,10 +5250,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -5250,10 +5268,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -5284,10 +5302,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -5312,7 +5330,7 @@
             ],
             "invocation_kind": "spend",
             "input_index": 0,
-            "branch_root": "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f",
+            "branch_root": "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1",
             "output_profile": {
               "max_output_branches": 16,
               "max_output_paths": 16,
@@ -5327,7 +5345,7 @@
         "expected": {
           "accepted_invocation": true,
           "automatic_success": false,
-          "charged_cost": 90,
+          "charged_cost": 92,
           "final_stack": [
             "01000000000000000000000000000000"
           ],
@@ -5347,7 +5365,7 @@
         "input": {
           "script": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
           "args": [
-            "464ae875db12713c9a672d9c8138ad397a60876799f6a47f966d62d1d04d2f79ef8cf1624b0351f11cb8abcf6e18e5b52ff459357474dc0799705630c2810a7d"
+            "da94462c4f895f66bf3e199d6b8bf26dd356edbf1568cfc180957df43e4e7af705a1ca7227397b5c6d2cbd9ff06c566d2b36ab799564ff90031c51df531eb76d"
           ],
           "profile": {
             "max_script_bytes": 8192,
@@ -5584,10 +5602,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -5602,10 +5620,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -5636,10 +5654,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -5678,7 +5696,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "80aee1fab64cd5bb59015a83889e8c40319a2cb39b35fafa6547f7b29ce85cf3"
+              "0": "639b6cb85a3b794427e4df3c84d853c1ebf5a4e661a069d3e2592e4325330c86"
             },
             "invocation_kind": "spend",
             "input_index": 1,
@@ -5945,10 +5963,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -5963,10 +5981,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -5997,10 +6015,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -6039,7 +6057,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "80aee1fab64cd5bb59015a83889e8c40319a2cb39b35fafa6547f7b29ce85cf3"
+              "0": "639b6cb85a3b794427e4df3c84d853c1ebf5a4e661a069d3e2592e4325330c86"
             },
             "invocation_kind": "spend",
             "input_index": 1,
@@ -6065,7 +6083,7 @@
         "artifact": "FungibleRules",
         "method": "transfer",
         "input": {
-          "script": "687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
+          "script": "ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e",
           "args": [],
           "profile": {
             "max_script_bytes": 8192,
@@ -6302,10 +6320,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -6320,10 +6338,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -6354,10 +6372,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -6382,7 +6400,7 @@
             ],
             "invocation_kind": "spend",
             "input_index": 1,
-            "branch_root": "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f",
+            "branch_root": "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1",
             "output_profile": {
               "max_output_branches": 16,
               "max_output_paths": 16,
@@ -6397,7 +6415,7 @@
         "expected": {
           "accepted_invocation": true,
           "automatic_success": false,
-          "charged_cost": 90,
+          "charged_cost": 92,
           "final_stack": [
             "01000000000000000000000000000000"
           ],
@@ -6417,7 +6435,7 @@
         "input": {
           "script": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
           "args": [
-            "c3451bc2b198ebf76430133d09af750ddece061558572ffb300c88072904b967671f4f235b952c4982b016f7a2c2c8d2adaca53f1e0894ebbe77af69393ae991"
+            "384f41b065bfec64126a8eff9c55b7b447f64e2c813ac92fc7bc2ad15c05ae8569b73872cbe1cfb3e042e126bd094893ffc32b9ba5c7a18c3ed295dfac534199"
           ],
           "profile": {
             "max_script_bytes": 8192,
@@ -6654,10 +6672,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -6672,10 +6690,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -6706,10 +6724,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -6748,7 +6766,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "7571c688be7ba93f7d5b855409bc246ac602a971b5d8e362c6d6ae9d2cb43c40"
+              "0": "07607c6fc40016e656907c7d28e6e4173859d68387e57c811c423a5584fbab2f"
             },
             "invocation_kind": "spend",
             "input_index": 2,
@@ -7015,10 +7033,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "700",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -7033,10 +7051,10 @@
                 "coin": {
                   "flags": 1,
                   "value": "250",
-                  "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                  "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                   "branches": [
                     "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                    "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                    "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                   ],
                   "paths": [
                     [
@@ -7067,10 +7085,10 @@
               {
                 "flags": 1,
                 "value": "950",
-                "token_id": "fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce",
+                "token_id": "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370",
                 "branches": [
                   "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
-                  "6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f"
+                  "4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1"
                 ],
                 "paths": [
                   [
@@ -7109,7 +7127,7 @@
           "signing": {
             "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
             "messages": {
-              "0": "7571c688be7ba93f7d5b855409bc246ac602a971b5d8e362c6d6ae9d2cb43c40"
+              "0": "07607c6fc40016e656907c7d28e6e4173859d68387e57c811c423a5584fbab2f"
             },
             "invocation_kind": "spend",
             "input_index": 2,
@@ -7137,14 +7155,14 @@
         "sha256": "375c8b2877e59b31ac63b48434f804d18aaf3313f15196dbfff8d6b94ca2718c"
       },
       "FungibleRules": {
-        "utf8": "{\"bindings\":[],\"constructor\":[],\"contract\":\"FungibleRules\",\"kind\":\"contract\",\"methods\":[{\"args\":[],\"invocation\":\"spend\",\"leaf\":\"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\",\"name\":\"transfer\",\"proof\":[],\"root\":\"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\",\"scriptHex\":\"687ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e\",\"sourceMap\":[{\"byteEnd\":1,\"byteStart\":0,\"op\":\"ENUMERATE_OUTPUTS\",\"source\":{\"end\":439,\"start\":197}},{\"byteEnd\":2,\"byteStart\":1,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":254,\"start\":239}},{\"op\":\"PICK\",\"source\":{\"end\":254,\"start\":239}}],\"source\":{\"end\":254,\"start\":239}},{\"byteEnd\":3,\"byteStart\":2,\"op\":\"OUTPUTTOKENID\",\"source\":{\"end\":254,\"start\":239}},{\"byteEnd\":4,\"byteStart\":3,\"op\":\"INPUTINDEX\",\"source\":{\"end\":276,\"start\":258}},{\"byteEnd\":5,\"byteStart\":4,\"op\":\"UTXOTOKENID\",\"source\":{\"end\":276,\"start\":258}},{\"byteEnd\":6,\"byteStart\":5,\"op\":\"EQUAL\",\"source\":{\"end\":276,\"start\":239}},{\"byteEnd\":7,\"byteStart\":6,\"op\":\"IF\",\"source\":{\"end\":429,\"start\":236}},{\"byteEnd\":8,\"byteStart\":7,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":336,\"start\":303}},{\"op\":\"PICK\",\"source\":{\"end\":336,\"start\":303}}],\"source\":{\"end\":336,\"start\":303}},{\"byteEnd\":9,\"byteStart\":8,\"op\":\"BRANCHROOT\",\"source\":{\"end\":335,\"start\":326}},{\"byteEnd\":10,\"byteStart\":9,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":336,\"start\":303}},{\"byteEnd\":11,\"byteStart\":10,\"op\":\"VERIFY\",\"source\":{\"end\":338,\"start\":295}},{\"byteEnd\":12,\"byteStart\":11,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":413,\"start\":363}},{\"op\":\"PICK\",\"source\":{\"end\":413,\"start\":363}}],\"source\":{\"end\":413,\"start\":363}},{\"byteEnd\":45,\"byteStart\":12,\"op\":\"PUSH_32\",\"source\":{\"end\":412,\"start\":386}},{\"byteEnd\":46,\"byteStart\":45,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":413,\"start\":363}},{\"byteEnd\":47,\"byteStart\":46,\"op\":\"VERIFY\",\"source\":{\"end\":415,\"start\":355}},{\"byteEnd\":48,\"byteStart\":47,\"op\":\"ELSE\",\"source\":{\"end\":429,\"start\":236}},{\"byteEnd\":49,\"byteStart\":48,\"op\":\"ENDIF\",\"source\":{\"end\":429,\"start\":236}},{\"byteEnd\":50,\"byteStart\":49,\"op\":\"DROP\",\"source\":{\"end\":439,\"start\":197}},{\"byteEnd\":51,\"byteStart\":50,\"op\":\"ENDENUMERATE\",\"source\":{\"end\":439,\"start\":197}},{\"byteEnd\":52,\"byteStart\":51,\"op\":\"N(1)\",\"source\":{\"end\":445,\"start\":176}}],\"staticResources\":{\"dynamicSignatureChecks\":0,\"helperExpansions\":0,\"maxStackItems\":3,\"opcodes\":20,\"scriptBytes\":52}}],\"policy\":{\"branches\":[\"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\"],\"paths\":[[0]],\"root\":\"6392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5f\",\"treeRecipe\":\"sorted-leaves-largest-power-split-v1\"},\"schema\":\"lotus-v2/contract-artifact/2\",\"target\":\"P01-P02-P03-candidate-2026-10-14\"}",
-        "sha256": "e4b91dd20a96b7b786435d580da894b9d651fcd0650dce68d68ca08695a9d443"
+        "utf8": "{\"bindings\":[],\"constructor\":[],\"contract\":\"FungibleRules\",\"kind\":\"contract\",\"methods\":[{\"args\":[],\"invocation\":\"spend\",\"leaf\":\"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\",\"name\":\"transfer\",\"proof\":[],\"root\":\"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\",\"scriptHex\":\"ca697ae2d0d791617af2e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a4e\",\"sourceMap\":[{\"byteEnd\":1,\"byteStart\":0,\"op\":\"TXOUTPUTCOUNT\",\"source\":{\"end\":439,\"start\":197}},{\"byteEnd\":2,\"byteStart\":1,\"op\":\"ENUMERATE\",\"source\":{\"end\":439,\"start\":197}},{\"byteEnd\":3,\"byteStart\":2,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":254,\"start\":239}},{\"op\":\"PICK\",\"source\":{\"end\":254,\"start\":239}}],\"source\":{\"end\":254,\"start\":239}},{\"byteEnd\":4,\"byteStart\":3,\"op\":\"OUTPUTTOKENID\",\"source\":{\"end\":254,\"start\":239}},{\"byteEnd\":5,\"byteStart\":4,\"op\":\"INPUTINDEX\",\"source\":{\"end\":276,\"start\":258}},{\"byteEnd\":6,\"byteStart\":5,\"op\":\"UTXOTOKENID\",\"source\":{\"end\":276,\"start\":258}},{\"byteEnd\":7,\"byteStart\":6,\"op\":\"EQUAL\",\"source\":{\"end\":276,\"start\":239}},{\"byteEnd\":8,\"byteStart\":7,\"op\":\"IF\",\"source\":{\"end\":429,\"start\":236}},{\"byteEnd\":9,\"byteStart\":8,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":336,\"start\":303}},{\"op\":\"PICK\",\"source\":{\"end\":336,\"start\":303}}],\"source\":{\"end\":336,\"start\":303}},{\"byteEnd\":10,\"byteStart\":9,\"op\":\"BRANCHROOT\",\"source\":{\"end\":335,\"start\":326}},{\"byteEnd\":11,\"byteStart\":10,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":336,\"start\":303}},{\"byteEnd\":12,\"byteStart\":11,\"op\":\"VERIFY\",\"source\":{\"end\":338,\"start\":295}},{\"byteEnd\":13,\"byteStart\":12,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":413,\"start\":363}},{\"op\":\"PICK\",\"source\":{\"end\":413,\"start\":363}}],\"source\":{\"end\":413,\"start\":363}},{\"byteEnd\":46,\"byteStart\":13,\"op\":\"PUSH_32\",\"source\":{\"end\":412,\"start\":386}},{\"byteEnd\":47,\"byteStart\":46,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":413,\"start\":363}},{\"byteEnd\":48,\"byteStart\":47,\"op\":\"VERIFY\",\"source\":{\"end\":415,\"start\":355}},{\"byteEnd\":49,\"byteStart\":48,\"op\":\"ELSE\",\"source\":{\"end\":429,\"start\":236}},{\"byteEnd\":50,\"byteStart\":49,\"op\":\"ENDIF\",\"source\":{\"end\":429,\"start\":236}},{\"byteEnd\":51,\"byteStart\":50,\"op\":\"DROP\",\"source\":{\"end\":439,\"start\":197}},{\"byteEnd\":52,\"byteStart\":51,\"op\":\"ENDENUMERATE\",\"source\":{\"end\":439,\"start\":197}},{\"byteEnd\":53,\"byteStart\":52,\"op\":\"N(1)\",\"source\":{\"end\":445,\"start\":176}}],\"staticResources\":{\"dynamicSignatureChecks\":0,\"helperExpansions\":0,\"maxStackItems\":3,\"opcodes\":21,\"scriptBytes\":53}}],\"policy\":{\"branches\":[\"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\"],\"paths\":[[0]],\"root\":\"4405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1\",\"treeRecipe\":\"sorted-leaves-largest-power-split-v1\"},\"schema\":\"lotus-v2/contract-artifact/2\",\"target\":\"P01-P02-P03-candidate-2026-10-14\"}",
+        "sha256": "57abe8d2a1ecb0c6686de6ae107a2009efa4fc0073531332de510789c255129a"
       },
       "FungibleToken": {
-        "utf8": "{\"bindings\":[{\"name\":\"issuer\",\"type\":\"PublicKey\",\"value\":\"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"}],\"constructor\":[{\"name\":\"issuer\",\"type\":\"PublicKey\"}],\"contract\":\"FungibleToken\",\"kind\":\"token\",\"methods\":[{\"args\":[{\"name\":\"signature\",\"type\":\"Signature\"}],\"invocation\":\"mint\",\"leaf\":\"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\"mintAmountParam\":\"amount\",\"name\":\"issue\",\"proof\":[],\"root\":\"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\"scriptHex\":\"4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc687ae2f291617a206392edfbf948ab2c793a73f1a73b8cbe0229aa343e9d5d9b39e9d6fa808aee5fe8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e\",\"sourceMap\":[{\"byteEnd\":1,\"byteStart\":0,\"op\":\"N(1)\",\"source\":{\"end\":583,\"start\":574}},{\"byteEnd\":2,\"byteStart\":1,\"op\":\"PICK\",\"source\":{\"end\":583,\"start\":574}},{\"byteEnd\":35,\"byteStart\":2,\"op\":\"PUSH_32\",\"source\":{\"end\":591,\"start\":585}},{\"byteEnd\":36,\"byteStart\":35,\"op\":\"CHECKSIGVERIFY\",\"optimizedFrom\":[{\"op\":\"CHECKSIG\",\"source\":{\"end\":592,\"start\":565}},{\"op\":\"VERIFY\",\"source\":{\"end\":594,\"start\":557}}],\"source\":{\"end\":594,\"start\":557}},{\"byteEnd\":37,\"byteStart\":36,\"op\":\"ENUMERATE_OUTPUTS\",\"source\":{\"end\":855,\"start\":603}},{\"byteEnd\":38,\"byteStart\":37,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":660,\"start\":645}},{\"op\":\"PICK\",\"source\":{\"end\":660,\"start\":645}}],\"source\":{\"end\":660,\"start\":645}},{\"byteEnd\":39,\"byteStart\":38,\"op\":\"OUTPUTTOKENID\",\"source\":{\"end\":660,\"start\":645}},{\"byteEnd\":40,\"byteStart\":39,\"op\":\"BRANCHROOT\",\"source\":{\"end\":673,\"start\":664}},{\"byteEnd\":41,\"byteStart\":40,\"op\":\"EQUAL\",\"source\":{\"end\":673,\"start\":645}},{\"byteEnd\":42,\"byteStart\":41,\"op\":\"IF\",\"source\":{\"end\":845,\"start\":642}},{\"byteEnd\":43,\"byteStart\":42,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":752,\"start\":700}},{\"op\":\"PICK\",\"source\":{\"end\":752,\"start\":700}}],\"source\":{\"end\":752,\"start\":700}},{\"byteEnd\":76,\"byteStart\":43,\"op\":\"PUSH_32\",\"source\":{\"end\":751,\"start\":723}},{\"byteEnd\":77,\"byteStart\":76,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":752,\"start\":700}},{\"byteEnd\":78,\"byteStart\":77,\"op\":\"VERIFY\",\"source\":{\"end\":754,\"start\":692}},{\"byteEnd\":79,\"byteStart\":78,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":829,\"start\":779}},{\"op\":\"PICK\",\"source\":{\"end\":829,\"start\":779}}],\"source\":{\"end\":829,\"start\":779}},{\"byteEnd\":112,\"byteStart\":79,\"op\":\"PUSH_32\",\"source\":{\"end\":828,\"start\":802}},{\"byteEnd\":113,\"byteStart\":112,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":829,\"start\":779}},{\"byteEnd\":114,\"byteStart\":113,\"op\":\"VERIFY\",\"source\":{\"end\":831,\"start\":771}},{\"byteEnd\":115,\"byteStart\":114,\"op\":\"ELSE\",\"source\":{\"end\":845,\"start\":642}},{\"byteEnd\":116,\"byteStart\":115,\"op\":\"ENDIF\",\"source\":{\"end\":845,\"start\":642}},{\"byteEnd\":117,\"byteStart\":116,\"op\":\"DROP\",\"source\":{\"end\":855,\"start\":603}},{\"byteEnd\":118,\"byteStart\":117,\"op\":\"ENDENUMERATE\",\"source\":{\"end\":855,\"start\":603}},{\"byteEnd\":119,\"byteStart\":118,\"op\":\"DROP\",\"source\":{\"end\":861,\"start\":503}},{\"byteEnd\":120,\"byteStart\":119,\"op\":\"DROP\",\"source\":{\"end\":861,\"start\":503}},{\"byteEnd\":121,\"byteStart\":120,\"op\":\"N(1)\",\"source\":{\"end\":861,\"start\":503}}],\"staticResources\":{\"dynamicSignatureChecks\":1,\"helperExpansions\":0,\"maxStackItems\":5,\"opcodes\":25,\"scriptBytes\":121}}],\"policy\":{\"branches\":[\"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\"],\"paths\":[[0]],\"root\":\"fe3ca26985f10affd8e0c6377cea686bdd2fedac1420d847df9685a5e9633cce\",\"treeRecipe\":\"sorted-leaves-largest-power-split-v1\"},\"schema\":\"lotus-v2/contract-artifact/2\",\"target\":\"P01-P02-P03-candidate-2026-10-14\"}",
-        "sha256": "73ae0b3d9b972f271d78f84329a53af82d9cbcbfc93eee071476f1b540797511"
+        "utf8": "{\"bindings\":[{\"name\":\"issuer\",\"type\":\"PublicKey\",\"value\":\"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"}],\"constructor\":[{\"name\":\"issuer\",\"type\":\"PublicKey\"}],\"contract\":\"FungibleToken\",\"kind\":\"token\",\"methods\":[{\"args\":[{\"name\":\"signature\",\"type\":\"Signature\"}],\"invocation\":\"mint\",\"leaf\":\"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\"mintAmountParam\":\"amount\",\"name\":\"issue\",\"proof\":[],\"root\":\"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\"scriptHex\":\"4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bcca697ae2f291617a204405aefcb3614bace2ce149f7657aab6d4f596bf8048ca0f956c6be7f8eeddf1e8657a20843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1ae8656364796a79794e\",\"sourceMap\":[{\"byteEnd\":1,\"byteStart\":0,\"op\":\"N(1)\",\"source\":{\"end\":583,\"start\":574}},{\"byteEnd\":2,\"byteStart\":1,\"op\":\"PICK\",\"source\":{\"end\":583,\"start\":574}},{\"byteEnd\":35,\"byteStart\":2,\"op\":\"PUSH_32\",\"source\":{\"end\":591,\"start\":585}},{\"byteEnd\":36,\"byteStart\":35,\"op\":\"CHECKSIGVERIFY\",\"optimizedFrom\":[{\"op\":\"CHECKSIG\",\"source\":{\"end\":592,\"start\":565}},{\"op\":\"VERIFY\",\"source\":{\"end\":594,\"start\":557}}],\"source\":{\"end\":594,\"start\":557}},{\"byteEnd\":37,\"byteStart\":36,\"op\":\"TXOUTPUTCOUNT\",\"source\":{\"end\":855,\"start\":603}},{\"byteEnd\":38,\"byteStart\":37,\"op\":\"ENUMERATE\",\"source\":{\"end\":855,\"start\":603}},{\"byteEnd\":39,\"byteStart\":38,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":660,\"start\":645}},{\"op\":\"PICK\",\"source\":{\"end\":660,\"start\":645}}],\"source\":{\"end\":660,\"start\":645}},{\"byteEnd\":40,\"byteStart\":39,\"op\":\"OUTPUTTOKENID\",\"source\":{\"end\":660,\"start\":645}},{\"byteEnd\":41,\"byteStart\":40,\"op\":\"BRANCHROOT\",\"source\":{\"end\":673,\"start\":664}},{\"byteEnd\":42,\"byteStart\":41,\"op\":\"EQUAL\",\"source\":{\"end\":673,\"start\":645}},{\"byteEnd\":43,\"byteStart\":42,\"op\":\"IF\",\"source\":{\"end\":845,\"start\":642}},{\"byteEnd\":44,\"byteStart\":43,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":752,\"start\":700}},{\"op\":\"PICK\",\"source\":{\"end\":752,\"start\":700}}],\"source\":{\"end\":752,\"start\":700}},{\"byteEnd\":77,\"byteStart\":44,\"op\":\"PUSH_32\",\"source\":{\"end\":751,\"start\":723}},{\"byteEnd\":78,\"byteStart\":77,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":752,\"start\":700}},{\"byteEnd\":79,\"byteStart\":78,\"op\":\"VERIFY\",\"source\":{\"end\":754,\"start\":692}},{\"byteEnd\":80,\"byteStart\":79,\"op\":\"DUP\",\"optimizedFrom\":[{\"op\":\"ZERO\",\"source\":{\"end\":829,\"start\":779}},{\"op\":\"PICK\",\"source\":{\"end\":829,\"start\":779}}],\"source\":{\"end\":829,\"start\":779}},{\"byteEnd\":113,\"byteStart\":80,\"op\":\"PUSH_32\",\"source\":{\"end\":828,\"start\":802}},{\"byteEnd\":114,\"byteStart\":113,\"op\":\"OUTPUTREQUIRESBRANCH\",\"source\":{\"end\":829,\"start\":779}},{\"byteEnd\":115,\"byteStart\":114,\"op\":\"VERIFY\",\"source\":{\"end\":831,\"start\":771}},{\"byteEnd\":116,\"byteStart\":115,\"op\":\"ELSE\",\"source\":{\"end\":845,\"start\":642}},{\"byteEnd\":117,\"byteStart\":116,\"op\":\"ENDIF\",\"source\":{\"end\":845,\"start\":642}},{\"byteEnd\":118,\"byteStart\":117,\"op\":\"DROP\",\"source\":{\"end\":855,\"start\":603}},{\"byteEnd\":119,\"byteStart\":118,\"op\":\"ENDENUMERATE\",\"source\":{\"end\":855,\"start\":603}},{\"byteEnd\":120,\"byteStart\":119,\"op\":\"DROP\",\"source\":{\"end\":861,\"start\":503}},{\"byteEnd\":121,\"byteStart\":120,\"op\":\"DROP\",\"source\":{\"end\":861,\"start\":503}},{\"byteEnd\":122,\"byteStart\":121,\"op\":\"N(1)\",\"source\":{\"end\":861,\"start\":503}}],\"staticResources\":{\"dynamicSignatureChecks\":1,\"helperExpansions\":0,\"maxStackItems\":5,\"opcodes\":26,\"scriptBytes\":122}}],\"policy\":{\"branches\":[\"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\"],\"paths\":[[0]],\"root\":\"1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370\",\"treeRecipe\":\"sorted-leaves-largest-power-split-v1\"},\"schema\":\"lotus-v2/contract-artifact/2\",\"target\":\"P01-P02-P03-candidate-2026-10-14\"}",
+        "sha256": "08c028a95cf957a4aeab16d44da1b127efee05961ae93026fc6491597c6b2d74"
       }
     }
   },
-  "sha256": "dc1df695d52015c2ec7b65464f8ce496235566f11a19c43abccb19ea66879152"
+  "sha256": "af5d616f995d0ce39cb15aaa9cf5fe69f6778706161411c9c4d41cf3d3d81620"
 }

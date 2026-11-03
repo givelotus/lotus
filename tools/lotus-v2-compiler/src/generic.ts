@@ -371,7 +371,7 @@ type EVar = { kind: 'argument'; type: ValueType; index: number } | { kind:'local
   { kind: 'substitute'; type: ValueType; expr: Expr; env: Env; origin: Span; frames: Frame[] };
 type Env = Map<string, EVar>;
 type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; resources: MethodArtifact['staticResources'] };
-const OPCODES = { INVOCATIONKIND: 0xf1, VERIFY: 0x65, IF: 0x61, ELSE: 0x63, ENDIF: 0x64, ENUMERATE_INPUTS:0x67, ENUMERATE_OUTPUTS:0x68, ENDENUMERATE:0x6a, DROP: 0x79, PICK: 0x7d, ROLL:0x7e,
+const OPCODES = { INVOCATIONKIND: 0xf1, VERIFY: 0x65, IF: 0x61, ELSE: 0x63, ENDIF: 0x64, TXINPUTCOUNT:0xc9, TXOUTPUTCOUNT:0xca, ENUMERATE:0x69, ENDENUMERATE:0x6a, DROP: 0x79, PICK: 0x7d, ROLL:0x7e,
   UTXOPATHCOUNT:0xda, UTXOPATH:0xdb, OUTPUTPATHCOUNT:0xe5, OUTPUTPATH:0xe6, UTXOREQUIRESBRANCH:0xdd, UTXOBRANCHCOUNT:0xd8, UTXOBRANCH:0xd9, OUTPUTBRANCHCOUNT:0xe3, OUTPUTBRANCH:0xe4, OUTPUTEXCLUSIVEBRANCH:0xe9, OUTPUTCONTINUESBRANCH:0xea, CHECKLOCKTIMEVERIFY:0xf3, CHECKSEQUENCEVERIFY:0xf4, SWAP:0x80, BRANCHROOT:0xf2, INPUTINDEX:0xd0, INPUTFLAGS:0xd1, UTXOVALUE:0xd6, UTXOTOKENID:0xd7, OUTPUTVALUE:0xe1, OUTPUTTOKENID:0xe2, OUTPUTREQUIRESBRANCH:0xe8, NUMEQUAL:0xa6, GREATERTHANOREQUAL:0xac,
   EQUAL: 0x91, NOT: 0x9c, ADD: 0x9e, SUB: 0x9f, MUL: 0xa0, BOOLAND: 0xa4, BOOLOR: 0xa5,
   LESSTHAN: 0xa9, GREATERTHAN: 0xaa, LESSTHANOREQUAL: 0xab, SHA256: 0xb8, HASH256: 0xb9, BLAKE3: 0xba, CHECKSIG: 0xbb, CHECKSIGVERIFY: 0xbc, NEGATE: 0x9a } as const;
@@ -408,7 +408,7 @@ class Emitter {
   finish(optimizeOrVersion: boolean | OptimizerVersion): { script: Uint8Array; map: MethodArtifact['sourceMap']; resources: Pick<MethodArtifact['staticResources'], 'scriptBytes'|'opcodes'|'maxStackItems'> } {
     const version: OptimizerVersion = typeof optimizeOrVersion === 'boolean' ? (optimizeOrVersion ? 'v1' : 'none') : optimizeOrVersion;
     const entries = version === 'none' ? this.instructions : optimizeInstructions(this.instructions, this.args, version);
-    const structured = entries.some(entry => ['IF','ELSE','ENDIF','ENUMERATE_INPUTS','ENUMERATE_OUTPUTS','ENDENUMERATE'].includes(entry.map.op));
+    const structured = entries.some(entry => ['IF','ELSE','ENDIF','ENUMERATE','ENDENUMERATE'].includes(entry.map.op));
     const map: MethodArtifact['sourceMap'] = [];
     let offset = 0, height = this.args, maxStackItems = height;
     for (const entry of entries) {
@@ -940,8 +940,10 @@ class Compiler {
             const name = stmt.variable!;
             if (env.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
             const before = emitter.height;
-            if (stmt.collection === 'tx.inputs') emitter.op('ENUMERATE_INPUTS',stmt.span,undefined,1);
-            else emitter.op('ENUMERATE_OUTPUTS',stmt.span,undefined,1);
+            // P03: a loop over inputs or outputs is the count followed by
+            // ENUMERATE, which pops it as the bound and pushes each index.
+            emitter.op(stmt.collection === 'tx.inputs' ? 'TXINPUTCOUNT' : 'TXOUTPUTCOUNT',stmt.span,undefined,1);
+            emitter.op('ENUMERATE',stmt.span);
             env.set(name,{kind:'local',type:stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex',index:before});
             statements(stmt.then!,true);
             if (emitter.height !== before + 1) this.fatal('E9001', 'loop body stack mismatch', stmt.span);
@@ -995,8 +997,9 @@ class Compiler {
       const finished = emitter.finish(resolveOptimizerVersion(this.options)); const script = finished.script;
       let loopMultiplier = 1, worstCaseSignatureChecks = 0;
       for (const entry of finished.map) {
-        if (entry.op === 'ENUMERATE_INPUTS' || entry.op === 'ENUMERATE_OUTPUTS') loopMultiplier *= 65535;
-        else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 65535;
+        // C06 caps inputs and outputs at 256, which is also ENUMERATE's bound.
+        if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
+        else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY') worstCaseSignatureChecks += loopMultiplier;
       }
       const compiled = { script, leaf: leafHash(script), map: finished.map,

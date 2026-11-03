@@ -95,7 +95,7 @@ type State = { stack: Cell[]; facts: Map<string, 0 | 1> };
 // New emitted instructions need an explicit symbolic stack model before this
 // pass may reason across them. A net stack delta alone is insufficient.
 const symbolicOps = new Set([
-  'PUSHDATA','IF','ELSE','ENDIF','ENUMERATE_INPUTS','ENUMERATE_OUTPUTS','ENDENUMERATE',
+  'PUSHDATA','IF','ELSE','ENDIF','TXINPUTCOUNT','TXOUTPUTCOUNT','ENUMERATE','ENDENUMERATE',
   'PICK','DUP','DROP','VERIFY','SWAP','ROLL','EQUAL','EQUALVERIFY','NUMEQUAL',
   'ADD','SUB','MUL','BOOLAND','BOOLOR','LESSTHAN','GREATERTHAN','GREATERTHANOREQUAL',
   'CHECKSIG','CHECKSIGVERIFY','OUTPUTREQUIRESBRANCH','NOT','NEGATE','SHA256','HASH256',
@@ -111,8 +111,7 @@ const numericLiteral = (entry: Instruction): bigint | undefined => {
 function matchingEnd(entries: readonly Instruction[], start: number, open: string, close: string): number {
   let depth = 0;
   for (let i = start; i < entries.length; i++) {
-    if (entries[i]!.map.op === open || (close === 'ENDENUMERATE' &&
-        ['ENUMERATE_INPUTS','ENUMERATE_OUTPUTS'].includes(entries[i]!.map.op))) depth++;
+    if (entries[i]!.map.op === open) depth++;
     else if (entries[i]!.map.op === close && --depth === 0) return i;
   }
   return -1;
@@ -156,9 +155,10 @@ function symbolicRegion(entries: readonly Instruction[], state: State, budget: {
         thenState.facts.get(id) === fact && elseState.facts.get(id) === fact));
       i = end; continue;
     }
-    if (op === 'ENUMERATE_INPUTS' || op === 'ENUMERATE_OUTPUTS') {
+    if (op === 'ENUMERATE') {
       const end = matchingEnd(entries, i, op, 'ENDENUMERATE');
       if (end < 0) { out.push(entry); state.stack = state.stack.map(() => fresh('control')); continue; }
+      state.stack.pop(); // the bound, popped once on entry
       const bodyState = copyState(state);
       // A local initialized from an argument shares its identity until the
       // body mutates it. Repeated iterations must start with fresh identities

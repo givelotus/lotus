@@ -1,7 +1,9 @@
 {
+  "schema": "lotus-v2/optimizer-equivalence-preparation/1",
   "cases": [
     {
-      "after": "4e924e",
+      "name": "equalverify",
+      "source": "contract C { function m(x: Int) { require(x == 1); } }",
       "args": [
         [
           "01000000000000000000000000000000"
@@ -22,7 +24,6 @@
           "01"
         ]
       ],
-      "before": "007d4e9165794e",
       "expected": [
         "ok",
         "error",
@@ -31,35 +32,36 @@
         "error",
         "error"
       ],
-      "name": "equalverify",
-      "source": "contract C { function m(x: Int) { require(x == 1); } }"
+      "before": "007d4e9165794e",
+      "after": "4e924e"
     },
     {
-      "after": "4e",
+      "name": "literal-arithmetic",
+      "source": "contract C { function m() { require((1 + 2) * (3 + 4) == 21); } }",
       "args": [
         []
       ],
-      "before": "4e4f9e50519ea0101500000000000000000000000000000091654e",
       "expected": [
         "ok"
       ],
-      "name": "literal-arithmetic",
-      "source": "contract C { function m() { require((1 + 2) * (3 + 4) == 21); } }"
+      "before": "4e4f9e50519ea0101500000000000000000000000000000091654e",
+      "after": "4e"
     },
     {
-      "after": "00654e",
+      "name": "literal-false",
+      "source": "contract C { function m() { require(1 == 2); } }",
       "args": [
         []
       ],
-      "before": "4e4f91654e",
       "expected": [
         "error"
       ],
-      "name": "literal-false",
-      "source": "contract C { function m() { require(1 == 2); } }"
+      "before": "4e4f91654e",
+      "after": "00654e"
     },
     {
-      "after": "7a65794e",
+      "name": "bool-canonical",
+      "source": "contract C { function m(x: Bool) { require(x); require(x); } }",
       "args": [
         [
           "01000000000000000000000000000000"
@@ -77,7 +79,6 @@
           ""
         ]
       ],
-      "before": "007d65007d65794e",
       "expected": [
         "ok",
         "error",
@@ -85,11 +86,12 @@
         "error",
         "error"
       ],
-      "name": "bool-canonical",
-      "source": "contract C { function m(x: Bool) { require(x); require(x); } }"
+      "before": "007d65007d65794e",
+      "after": "7a65794e"
     },
     {
-      "after": "4e9e00aa654e",
+      "name": "max-overflow",
+      "source": "contract C { function m(x: Int) { require(x + 1 > 0); } }",
       "args": [
         [
           "ffffffffffffffffffffffffffffff7f"
@@ -101,29 +103,29 @@
           "00000000000000000000000000000000"
         ]
       ],
-      "before": "007d4e9e00aa65794e",
       "expected": [
         "error",
         "error",
         "ok"
       ],
-      "name": "max-overflow",
-      "source": "contract C { function m(x: Int) { require(x + 1 > 0); } }"
+      "before": "007d4e9e00aa65794e",
+      "after": "4e9e00aa654e"
     },
     {
-      "after": "10ffffffffffffffffffffffffffffff7f4e9e00aa654e",
+      "name": "literal-overflow",
+      "source": "contract C { function m() { require(170141183460469231731687303715884105727 + 1 > 0); } }",
       "args": [
         []
       ],
-      "before": "10ffffffffffffffffffffffffffffff7f4e9e00aa654e",
       "expected": [
         "error"
       ],
-      "name": "literal-overflow",
-      "source": "contract C { function m() { require(170141183460469231731687303715884105727 + 1 > 0); } }"
+      "before": "10ffffffffffffffffffffffffffffff7f4e9e00aa654e",
+      "after": "10ffffffffffffffffffffffffffffff7f4e9e00aa654e"
     },
     {
-      "after": "7a6110ffffffffffffffffffffffffffffff7f4e9e00aa656364794e",
+      "name": "branch-skips-overflow",
+      "source": "contract C { function m(x: Bool) { if (x) { require(170141183460469231731687303715884105727 + 1 > 0); } else { require(true); } } }",
       "args": [
         [
           "00000000000000000000000000000000"
@@ -135,30 +137,36 @@
           "02000000000000000000000000000000"
         ]
       ],
-      "before": "007d6110ffffffffffffffffffffffffffffff7f4e9e00aa65634e6564794e",
       "expected": [
         "ok",
         "error",
         "error"
       ],
-      "name": "branch-skips-overflow",
-      "source": "contract C { function m(x: Bool) { if (x) { require(170141183460469231731687303715884105727 + 1 > 0); } else { require(true); } } }"
+      "before": "007d6110ffffffffffffffffffffffffffffff7f4e9e00aa65634e6564794e",
+      "after": "7a6110ffffffffffffffffffffffffffffff7f4e9e00aa656364794e"
     },
     {
-      "after": "67796a4e",
+      "name": "loop-literal",
+      "source": "contract C { function m() { for i in tx.inputs { require(1 + 2 == 3); } } }",
       "args": [
         []
       ],
-      "before": "674e4f9e509165796a4e",
+      "input_count": 2,
       "expected": [
         "ok"
       ],
-      "input_count": 2,
-      "name": "loop-literal",
-      "source": "contract C { function m() { for i in tx.inputs { require(1 + 2 == 3); } } }"
+      "before": "c9694e4f9e509165796a4e",
+      "after": "c969796a4e"
     },
     {
-      "after": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
+      "name": "checksigverify",
+      "source": "contract C<owner: PublicKey> { function m(sig: Signature) { require(checksig(sig, owner)); } }",
+      "bindings": {
+        "C": {
+          "owner": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        }
+      },
+      "signing": true,
       "args": [
         [
           "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0"
@@ -170,20 +178,13 @@
           ""
         ]
       ],
-      "before": "007d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bb65794e",
-      "bindings": {
-        "C": {
-          "owner": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
-        }
-      },
       "expected": [
         "ok",
         "error",
         "error"
       ],
-      "name": "checksigverify",
-      "signing": true,
-      "source": "contract C<owner: PublicKey> { function m(sig: Signature) { require(checksig(sig, owner)); } }"
+      "before": "007d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bb65794e",
+      "after": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e"
     }
   ],
   "observations": [
@@ -2529,11 +2530,11 @@
     },
     {
       "after": {
-        "accounting": 10,
+        "accounting": 12,
         "automatic": false,
         "cap": 1000000,
-        "enforcement": 10,
-        "root": "3a4af469f913571426c1ba9313142e99026ede986fa14ddd84e5842d461a756d",
+        "enforcement": 12,
+        "root": "e77393923be1145f73b1cb6cf2d76b3b9a1335a219e186da85c0cb813f715bd1",
         "stack": [
           "01000000000000000000000000000000"
         ],
@@ -2542,11 +2543,11 @@
       },
       "args": [],
       "before": {
-        "accounting": 28,
+        "accounting": 30,
         "automatic": false,
         "cap": 1000000,
-        "enforcement": 28,
-        "root": "74d8ed733aff483686cbc2aa07432f18946e5114f1b72d15062f9f7e78bc0c61",
+        "enforcement": 30,
+        "root": "d3a129fdcf38fb78c357d4d26b917a449b8ae68af40ebcc69cb9cbe95a0c1266",
         "stack": [
           "01000000000000000000000000000000"
         ],
@@ -2556,55 +2557,55 @@
       "boundaries": [
         [
           {
-            "accounting": 28,
+            "accounting": 30,
             "cap": 1,
-            "enforcement": 28,
+            "enforcement": 30,
             "error": "static cost exceeds bound",
-            "root": "74d8ed733aff483686cbc2aa07432f18946e5114f1b72d15062f9f7e78bc0c61",
+            "root": "d3a129fdcf38fb78c357d4d26b917a449b8ae68af40ebcc69cb9cbe95a0c1266",
             "status": "error"
           },
           {
-            "accounting": 10,
+            "accounting": 12,
             "cap": 1,
-            "enforcement": 10,
+            "enforcement": 12,
             "error": "static cost exceeds bound",
-            "root": "3a4af469f913571426c1ba9313142e99026ede986fa14ddd84e5842d461a756d",
+            "root": "e77393923be1145f73b1cb6cf2d76b3b9a1335a219e186da85c0cb813f715bd1",
             "status": "error"
           }
         ],
         [
           {
-            "accounting": 28,
-            "cap": 9,
-            "enforcement": 28,
+            "accounting": 30,
+            "cap": 11,
+            "enforcement": 30,
             "error": "static cost exceeds bound",
-            "root": "74d8ed733aff483686cbc2aa07432f18946e5114f1b72d15062f9f7e78bc0c61",
+            "root": "d3a129fdcf38fb78c357d4d26b917a449b8ae68af40ebcc69cb9cbe95a0c1266",
             "status": "error"
           },
           {
-            "accounting": 10,
-            "cap": 9,
-            "enforcement": 10,
+            "accounting": 12,
+            "cap": 11,
+            "enforcement": 12,
             "error": "static cost exceeds bound",
-            "root": "3a4af469f913571426c1ba9313142e99026ede986fa14ddd84e5842d461a756d",
+            "root": "e77393923be1145f73b1cb6cf2d76b3b9a1335a219e186da85c0cb813f715bd1",
             "status": "error"
           }
         ],
         [
           {
-            "accounting": 28,
-            "cap": 10,
-            "enforcement": 28,
+            "accounting": 30,
+            "cap": 12,
+            "enforcement": 30,
             "error": "static cost exceeds bound",
-            "root": "74d8ed733aff483686cbc2aa07432f18946e5114f1b72d15062f9f7e78bc0c61",
+            "root": "d3a129fdcf38fb78c357d4d26b917a449b8ae68af40ebcc69cb9cbe95a0c1266",
             "status": "error"
           },
           {
-            "accounting": 10,
+            "accounting": 12,
             "automatic": false,
-            "cap": 10,
-            "enforcement": 10,
-            "root": "3a4af469f913571426c1ba9313142e99026ede986fa14ddd84e5842d461a756d",
+            "cap": 12,
+            "enforcement": 12,
+            "root": "e77393923be1145f73b1cb6cf2d76b3b9a1335a219e186da85c0cb813f715bd1",
             "stack": [
               "01000000000000000000000000000000"
             ],
@@ -2614,19 +2615,19 @@
         ],
         [
           {
-            "accounting": 28,
-            "cap": 27,
-            "enforcement": 28,
+            "accounting": 30,
+            "cap": 29,
+            "enforcement": 30,
             "error": "static cost exceeds bound",
-            "root": "74d8ed733aff483686cbc2aa07432f18946e5114f1b72d15062f9f7e78bc0c61",
+            "root": "d3a129fdcf38fb78c357d4d26b917a449b8ae68af40ebcc69cb9cbe95a0c1266",
             "status": "error"
           },
           {
-            "accounting": 10,
+            "accounting": 12,
             "automatic": false,
-            "cap": 27,
-            "enforcement": 10,
-            "root": "3a4af469f913571426c1ba9313142e99026ede986fa14ddd84e5842d461a756d",
+            "cap": 29,
+            "enforcement": 12,
+            "root": "e77393923be1145f73b1cb6cf2d76b3b9a1335a219e186da85c0cb813f715bd1",
             "stack": [
               "01000000000000000000000000000000"
             ],
@@ -2636,11 +2637,11 @@
         ],
         [
           {
-            "accounting": 28,
+            "accounting": 30,
             "automatic": false,
-            "cap": 28,
-            "enforcement": 28,
-            "root": "74d8ed733aff483686cbc2aa07432f18946e5114f1b72d15062f9f7e78bc0c61",
+            "cap": 30,
+            "enforcement": 30,
+            "root": "d3a129fdcf38fb78c357d4d26b917a449b8ae68af40ebcc69cb9cbe95a0c1266",
             "stack": [
               "01000000000000000000000000000000"
             ],
@@ -2648,11 +2649,11 @@
             "success": true
           },
           {
-            "accounting": 10,
+            "accounting": 12,
             "automatic": false,
-            "cap": 28,
-            "enforcement": 10,
-            "root": "3a4af469f913571426c1ba9313142e99026ede986fa14ddd84e5842d461a756d",
+            "cap": 30,
+            "enforcement": 12,
+            "root": "e77393923be1145f73b1cb6cf2d76b3b9a1335a219e186da85c0cb813f715bd1",
             "stack": [
               "01000000000000000000000000000000"
             ],
@@ -3029,6 +3030,5 @@
       ],
       "name": "checksigverify"
     }
-  ],
-  "schema": "lotus-v2/optimizer-equivalence-preparation/1"
+  ]
 }
