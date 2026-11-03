@@ -60,8 +60,15 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(sized("f0").state.main, (1,))
 
     def test_loop_bounds_and_break_height(self):
+        # N(1) ENUMERATE DROP ENDENUMERATE N(1): the literal bound is 1.
         no_growth = sized("4e69796a4e")
-        self.assertEqual(no_growth.cost, 17 + 17 + 256*(1+17) + 17)
+        self.assertEqual(no_growth.cost, 17 + 17 + 1*(1+17) + 17)
+        # DUP ENUMERATE DROP ENDENUMERATE: a computed bound is charged at 256.
+        generic = sized("7a69796a", initial=(16,))
+        self.assertEqual(generic.cost, (1+16+16) + 17 + 256*(1+17))
+        # TXINPUTCOUNT/TXOUTPUTCOUNT ENUMERATE is charged at that count.
+        counted = sized("c969796aca69796a", inputs=3, outputs=5)
+        self.assertEqual(counted.cost, 17 + 17 + 3*(1+17) + 17 + 17 + 5*(1+17))
         growing = sized("4e697a6a")
         self.assertEqual(growing.state, UNKNOWN)
         self.assertGreater(growing.cost, no_growth.cost)

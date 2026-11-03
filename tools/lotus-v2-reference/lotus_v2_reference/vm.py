@@ -1004,9 +1004,11 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 else:
                     push(ctx.txid if op == 0xce else ctx.chain_id)
             elif op == 0xc9:
-                push(number(context().input_count))
+                # The counts evaluate() validated against any invocation
+                # context; static_cost() bounds TXINPUTCOUNT ENUMERATE by them.
+                push(number(input_count))
             elif op == 0xca:
-                push(number(context().output_count))
+                push(number(output_count))
             elif op == 0xcb:
                 push(number(context().mint_count))
             elif op == 0xd0:

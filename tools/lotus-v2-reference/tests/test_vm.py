@@ -106,8 +106,15 @@ class VMTests(unittest.TestCase):
     def test_static_charge_covers_unexecuted_arm_and_loop_bound(self):
         result = evaluate(bytes.fromhex("00614e634e64"), (), PROFILE)
         self.assertEqual(result.charged_cost, 6 + 5)
+        # A literal bound is charged at that literal.
         result = evaluate(bytes.fromhex("00696a4e"), (), PROFILE)
-        self.assertEqual(result.charged_cost, 4 + 1 + 1 + 256 + 1)
+        self.assertEqual(result.charged_cost, 4 + 1 + 1 + 0 + 1)
+        # A bound the syntax doesn't fix is charged at 256.
+        result = evaluate(bytes.fromhex("007a79696a4e"), (), PROFILE)
+        self.assertEqual(result.charged_cost, 6 + 1 + 1 + 1 + 1 + 256 + 1)
+        # TXINPUTCOUNT ENUMERATE is charged at the input count.
+        result = evaluate(bytes.fromhex("c969796a4e"), (), PROFILE, input_count=3)
+        self.assertEqual(result.charged_cost, 5 + 1 + 1 + 3 * (1 + 1) + 1)
         result = evaluate(bytes.fromhex("67796a4e"), (), PROFILE, input_count=3)
         self.assertEqual(result.charged_cost, 4 + 1 + 3 * (1 + 1) + 1)
 

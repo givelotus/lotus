@@ -46,6 +46,16 @@ def _same_height(a: SizeState, b: SizeState) -> bool:
             len(a.main) == len(b.main) and len(a.alt) == len(b.alt))
 
 
+def _loop_bound(previous: Instruction | None, input_count: int, output_count: int) -> int:
+    """P05 static loop bound, read from the instruction that pushes it."""
+    if previous is not None and previous.data is None and previous.opcode == 0xc9:
+        return input_count
+    if previous is not None and previous.data is None and previous.opcode == 0xca:
+        return output_count
+    literal = _literal(previous)
+    return literal if literal is not None and 0 <= literal <= 256 else 256
+
+
 def _literal(ins: Instruction | None) -> int | None:
     if ins is None:
         return None
@@ -502,7 +512,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 if node.opcode == 0x69:
                     loop_entry = (SizeState(starting.main[:-1], starting.alt)
                                   if starting.main is not None and starting.main else UNKNOWN)
-                bound = {0x67: input_count, 0x68: output_count, 0x69: 256}[node.opcode]
+                bound = ({0x67: input_count, 0x68: output_count}.get(node.opcode)
+                         if node.opcode != 0x69 else _loop_bound(previous, input_count, output_count))
                 body_start = (SizeState(loop_entry.main + (16,), loop_entry.alt)
                               if loop_entry.main is not None else UNKNOWN)
                 inner_entries = entries + (loop_entry,)
