@@ -67,7 +67,7 @@ These are exact development profile bounds. They are enforced before allocation 
 
 | Boundary | Value |
 | --- | --- |
-| Inputs / outputs / mint inputs per transaction | 256 / 256 / 256; ordinary transactions still need a consuming input, so a transaction cannot contain 256 mints and another input |
+| Inputs / outputs / mint inputs per transaction | 256 / 256 / 256 (the input and output caps are consensus, C06); ordinary transactions still need a consuming input, so a transaction cannot contain 256 mints and another input |
 | Output branches / paths | 16 / 16, with all existing distinct/sorted/nonempty rules |
 | Encoded output / coin | 812 / 868 bytes |
 | Script / element / argument bytes | 8192 / 8192 / 8192 |

@@ -5,10 +5,10 @@
   "generator_sha256": "734b0094fb1b0c3ce9ffef48db9f5c57defdde7a2f6580e7b759c850ae7cf7b7",
   "packet_sha256": {
     "commitments-and-state.md": "e3ab174de277c9f1ba4c194b410bb38d32840977a894ae0665e83c21e5ea1cf3",
-    "encoding-and-signatures.md": "719ee8ba9329670fca20df037245be32b1012a77fafd80f612a8741af78b2dd3",
+    "encoding-and-signatures.md": "f5055e661e42f7c9a582d24af1e1eb477ad62bed0805e7a739355738a99cedaf",
     "header-and-mining.md": "82ecab25702141dd5b5bdbaded0a069e5caa176e05d9bc52225ccc9d738fb28e",
     "issuance-and-time.md": "7a42e62cfe0b9fe830dc6f76140e8ab9d1df79074bbad0f8870dd4299a0893ca",
-    "resources-and-parameters.md": "537f14b9c03180d2ddcc4277694f550ef532edaea3c4bdd97f86f9252ef68eed",
+    "resources-and-parameters.md": "89468d1378212a54ab773bdecd6cd592d09935a43080c7c239c5051c56345d32",
     "vm-semantics.md": "723123b3407267bc3771f86185c1d089d63b462f9dffcbea02dc1242fcdbf532"
   },
   "success_scan": {
