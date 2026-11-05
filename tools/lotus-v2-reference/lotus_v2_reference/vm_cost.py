@@ -430,6 +430,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 pop(); pop(); push(16)
             elif op == 0xec:
                 pop(); push(16); push(16)
+            elif op == 0xdf:
+                # Any input's argument: bounded only by the element limit.
+                pop(); pop(); pop(); push(limit)
             elif op in NUMERIC:
                 # A conservative shape for supported future context operations.
                 if op in (0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1,

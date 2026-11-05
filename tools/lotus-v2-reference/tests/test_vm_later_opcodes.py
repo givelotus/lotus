@@ -5,6 +5,7 @@ import unittest
 from lotus_v2_reference.encoding import Output, Profile as OutputProfile
 from lotus_v2_reference.vm import (ASSIGNED, UnsupportedFeature, VMError, VMProfile,
                                    evaluate, number)
+from lotus_v2_reference.signing import Input, Transaction, Witness
 from lotus_v2_reference.vm_context import InputView, InvocationContext
 
 
@@ -83,6 +84,33 @@ class LaterOpcodeTests(unittest.TestCase):
         self.assertTrue(evaluate(mint, (), PROFILE, invocation=mint_context()).success)
         with self.assertRaisesRegex(VMError, "32 bytes"):
             evaluate(b"\x1f" + bytes(31) + b"\xec", (), PROFILE, invocation=ctx)
+
+
+    def test_inputwitnessarg_reads_any_inputs_arguments(self):
+        # Input 0 spends path (1, 2): two witnesses. Input 1 spends path (0): one.
+        tx = Transaction(0, (
+            Input(bytes(32), 0, 0xffffffff, 1, 1, (Witness(b"\x4e", (), (b"aa",)),
+                                                    Witness(b"\x4e", (), (b"b0", b"b1")))),
+            Input(bytes(32), 1, 0xffffffff, 1, 0, (Witness(b"\x4e", (), (b"cc",)),))), ())
+        base = spend_context()
+        ctx = InvocationContext(base.inputs, base.outputs, "spend", 0, base.branch_root,
+                                OUTPUTS, 1, 2, transaction=tx)
+
+        def read(i, w, a, expected):
+            # i w a INPUTWITNESSARG <expected> EQUAL
+            return evaluate(b"\x10" + number(i) + b"\x10" + number(w) + b"\x10" + number(a) +
+                            b"\xdf" + bytes([len(expected)]) + expected + b"\x91",
+                            (), PROFILE, invocation=ctx)
+
+        self.assertTrue(read(0, 1, 1, b"b1").success)
+        self.assertTrue(read(0, 0, 0, b"aa").success)
+        self.assertTrue(read(1, 0, 0, b"cc").success)
+        for (i, w, a), message in (((2, 0, 0), "input index"), ((1, 1, 0), "witness index"),
+                                   ((0, 1, 2), "argument index")):
+            with self.subTest(i=i, w=w, a=a), self.assertRaisesRegex(VMError, message):
+                read(i, w, a, b"x")
+        with self.assertRaises(UnsupportedFeature):
+            evaluate(b"\x00\x00\x00\xdf", (), PROFILE, invocation=base)
 
 
 if __name__ == "__main__":

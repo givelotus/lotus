@@ -5,7 +5,7 @@ snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
 headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
 COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
 prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N). The later
-assignments 0xc3, 0xdf, 0xeb and 0xed..0xef are not in this slice yet, and
+assignments 0xc3, 0xeb and 0xed..0xef are not in this slice yet, and
 ACTIVEWITNESSINDEX (0xf6) is unsupported in a mint invocation. No production limits or cost coefficients are selected here.
 """
 
@@ -32,7 +32,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xde), (0xe0, 0xea), (0xec, 0xec), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xdf), (0xe0, 0xea), (0xec, 0xec), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1070,6 +1070,20 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 push(number(int(requires_branch(coin, root))))
             elif op == 0xde:
                 push(number(coin_view(_numeric(pop())).flags))
+            elif op == 0xdf:
+                arg, wit, index = _numeric(pop()), _numeric(pop()), _numeric(pop())
+                input_view(index)
+                ctx = context()
+                if ctx.transaction is None:
+                    raise UnsupportedFeature("exact transaction context required")
+                # A spend has one witness per path slot, a mint exactly one.
+                witnesses = ctx.transaction.inputs[index].witnesses
+                if not 0 <= wit < len(witnesses):
+                    raise VMError("witness index out of range")
+                arguments = witnesses[wit].arguments
+                if not 0 <= arg < len(arguments):
+                    raise VMError("witness argument index out of range")
+                push(arguments[arg])
             elif op == 0xe0:
                 push(number(output_view(_numeric(pop())).flags))
             elif op == 0xe1:
