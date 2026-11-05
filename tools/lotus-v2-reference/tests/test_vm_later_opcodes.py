@@ -61,5 +61,29 @@ class LaterOpcodeTests(unittest.TestCase):
             run("f6", mint_context())
 
 
+    def test_txtokenbalance_sums_spent_coins_and_all_outputs(self):
+        outputs = (Output(0, 120, None, (A,), ((0,),)),
+                   Output(2, 30, None, (B,), ()),          # native burn counts as output
+                   Output(1, 50, TOKEN, (A,), ((0,),)))
+
+        def balance(asset, total_in, total_out):
+            # asset TXTOKENBALANCE <out> NUMEQUALVERIFY <in> NUMEQUAL
+            return (b"\x20" + asset + b"\xec" + b"\x10" + number(total_out) + b"\xa6\x65" +
+                    b"\x10" + number(total_in) + b"\xa6")
+
+        ctx = spend_context(outputs=outputs)
+        # Native: coin 0 holds 500; outputs 120 + 30.
+        self.assertTrue(evaluate(balance(bytes(32), 500, 150), (), PROFILE, invocation=ctx).success)
+        # Token: coin 1 holds 70; one 50 output.
+        self.assertTrue(evaluate(balance(TOKEN, 70, 50), (), PROFILE, invocation=ctx).success)
+        # An asset nobody holds.
+        self.assertTrue(evaluate(balance(C, 0, 0), (), PROFILE, invocation=ctx).success)
+        # The mint input contributes nothing; its 9 minted units are output only.
+        mint = b"\x79" + balance(TOKEN, 0, 9)
+        self.assertTrue(evaluate(mint, (), PROFILE, invocation=mint_context()).success)
+        with self.assertRaisesRegex(VMError, "32 bytes"):
+            evaluate(b"\x1f" + bytes(31) + b"\xec", (), PROFILE, invocation=ctx)
+
+
 if __name__ == "__main__":
     unittest.main()

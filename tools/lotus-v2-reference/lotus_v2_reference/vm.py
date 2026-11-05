@@ -5,7 +5,7 @@ snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
 headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
 COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
 prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N). The later
-assignments 0xc3, 0xdf and 0xeb..0xef are not in this slice yet, and
+assignments 0xc3, 0xdf, 0xeb and 0xed..0xef are not in this slice yet, and
 ACTIVEWITNESSINDEX (0xf6) is unsupported in a mint invocation. No production limits or cost coefficients are selected here.
 """
 
@@ -32,7 +32,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xde), (0xe0, 0xea), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xde), (0xe0, 0xea), (0xec, 0xec), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1098,6 +1098,17 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 branches[context().selected_branch_index] = root
                 push(number(int(not item.flags & 2 and len(set(branches)) == len(branches)
                     and item.paths == coin.paths and item.branches == tuple(branches))))
+            elif op == 0xec:
+                asset = pop()
+                if len(asset) != 32:
+                    raise VMError("TXTOKENBALANCE asset must be 32 bytes")
+                ctx = context()
+                token = None if asset == bytes(32) else asset
+                # Spent coins only: a mint input resolves no coin. Every output
+                # counts, burn/commitment outputs included.
+                push(number(sum(item.coin.value for item in ctx.inputs
+                                if item.coin is not None and item.coin.token_id == token)))
+                push(number(sum(item.value for item in ctx.outputs if item.token_id == token)))
             elif op == 0xf0:
                 context()
                 push(script)
