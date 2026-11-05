@@ -144,5 +144,12 @@ class LaterOpcodeTests(unittest.TestCase):
             evaluate(b"\x79" + push(state) + b"\xed\x4e", (), PROFILE, invocation=mint_context())
 
 
+    def test_statehash_and_enforceoutput_fail_closed(self):
+        # Assigned, so neither is a success byte; executing either is unsupported.
+        for op in (0xc3, 0xeb):
+            with self.subTest(op=hex(op)), self.assertRaises(UnsupportedFeature):
+                evaluate(bytes((0x00, op)), (), PROFILE, invocation=spend_context())
+
+
 if __name__ == "__main__":
     unittest.main()

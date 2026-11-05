@@ -4,9 +4,10 @@ The opcode allocation is the SHA-256 fb790b230e76befc90a1f183ea727cb3232d1f03e9b
 snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
 headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
 COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
-prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N). The later
-assignments 0xc3 and 0xeb are not in this slice yet, and
-ACTIVEWITNESSINDEX (0xf6) is unsupported in a mint invocation. No production limits or cost coefficients are selected here.
+prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N). STATEHASH
+(0xc3) and ENFORCEOUTPUT (0xeb) are assigned but raise UnsupportedFeature: P03
+leaves the first's hash domain and the second's template semantics open. Nor is
+ACTIVEWITNESSINDEX (0xf6) defined in a mint invocation. No production limits or cost coefficients are selected here.
 """
 
 import math
@@ -32,7 +33,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xdf), (0xe0, 0xea), (0xec, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb4), (0xb8, 0xc3), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
