@@ -180,6 +180,9 @@ def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
     if not has_coinbase and (spends == 0 or mints > profile.max_mints):
         raise SigningError("ordinary input mix")
     for output in tx.outputs:
+        if output.flags & 4:
+            # Same fail-closed rule as _read_output: no ENFORCEOUTPUT authorization here.
+            raise SigningError("HAS_STATE output")
         _output_bytes(output)
 
 
@@ -427,6 +430,8 @@ def _read_output(reader: Reader) -> Output:
     start = reader.offset
     flags = reader.integer(1)
     if flags > 3:
+        # HAS_STATE outputs need ENFORCEOUTPUT authorization (C05, C12a), which
+        # this reference does not implement; transactions carrying them fail closed.
         raise DecodeError("output prefix")
     reader.take(8 + (32 if flags & 1 else 0))
     branches = reader.compact_size(max_value=16)

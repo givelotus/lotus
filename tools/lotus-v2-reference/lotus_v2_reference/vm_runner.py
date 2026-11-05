@@ -85,7 +85,8 @@ def _output(raw: Any) -> Output:
         return Output(raw["flags"], raw["value"],
                       None if raw.get("token_id") is None else _hex(raw["token_id"], "token_id"),
                       tuple(_hex(root, "branch root") for root in raw["branches"]),
-                      tuple(tuple(path) for path in raw["paths"]))
+                      tuple(tuple(path) for path in raw["paths"]),
+                      None if raw.get("state_root") is None else _hex(raw["state_root"], "state_root"))
     except KeyError as exc:
         raise ValueError(f"missing output field {exc.args[0]}") from exc
 

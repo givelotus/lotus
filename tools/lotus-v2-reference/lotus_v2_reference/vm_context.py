@@ -21,7 +21,8 @@ def _freeze_output(value: Output, profile: OutputProfile) -> Output:
     if type(value.flags) is not int or type(value.value) is not int:
         raise ValueError("output flags and value must be integers")
     result = Output(value.flags, value.value, value.token_id,
-                    tuple(value.branches), tuple(tuple(path) for path in value.paths))
+                    tuple(value.branches), tuple(tuple(path) for path in value.paths),
+                    value.state_root)
     encode_output(result, profile)
     return result
 

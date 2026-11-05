@@ -132,6 +132,18 @@ class CoinbaseWireTests(unittest.TestCase):
             decode_transaction(maximum_wire, COINBASE_PROFILE), COINBASE_PROFILE),
             maximum_wire)
 
+    def test_has_state_outputs_fail_closed_without_enforceoutput(self):
+        # The fixture's only output is its last 45 bytes: flags 00, value, one branch, [[0]].
+        output = WIRE[-45:]
+        stateful = b"\x04" + output[1:9] + b"\x55" * 32 + output[9:]
+        self.assertEqual(len(stateful), 77)
+        with self.assertRaisesRegex(SigningError, "output prefix"):
+            decode_transaction(WIRE[:-45] + stateful, PROFILE)
+        tx = decode_transaction(WIRE, PROFILE)
+        state_output = replace(tx.outputs[0], flags=4, state_root=b"\x55" * 32)
+        with self.assertRaisesRegex(SigningError, "HAS_STATE"):
+            encode_transaction(replace(tx, outputs=(state_output,)), PROFILE)
+
     def test_empty_overlong_nonminimal_and_token_reject(self):
         tx = decode_transaction(COINBASE_WIRE, COINBASE_PROFILE)
         empty = replace(tx, inputs=(replace(tx.inputs[0], coinbase_data=b""),))
