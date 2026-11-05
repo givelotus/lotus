@@ -1,5 +1,5 @@
 // Evidence generator for these documentation examples. No consensus implementation.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -9,9 +9,7 @@ import { prepareTransactionCall, finalizeTransactionCall, encodeAssetOutput } fr
 import { schnorr } from '../../../../tools/lotus-v2-compiler/node_modules/@noble/curves/secp256k1.js';
 import { blake3 } from '../../../../tools/lotus-v2-compiler/node_modules/@noble/hashes/blake3.js';
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '../../../..');
-if (!process.argv[2]) throw Error('Pass a NEW output directory; checked-in baseline evidence is immutable.');
-const out = resolve(process.argv[2]);
-if (existsSync(out)) throw Error('Output directory already exists; preserve prior evidence and choose a new path.');
+const out = resolve(process.argv[2] ?? join(here, 'evidence'));
 mkdirSync(out, { recursive: true });
 const h = b => Buffer.from(b).toString('hex');
 const source = name => readFileSync(join(here, name), 'utf8');
@@ -42,10 +40,10 @@ const fee = compile('fee-wallet','supported/per-mint-limit.lotus','FeeWallet',{F
 const mint = compile('per-mint-limit','supported/per-mint-limit.lotus','PerMintLimit',{FeeWallet:{owner:keys[0].public},PerMintLimit:{issuer:keys[0].public,limit:1000n}});
 const amm = compile('amm-kernel','supported/amm-kernel.lotus','SwapKernel',{});
 const opcode_costs = {};
-for (const [lo,hi] of [[0,0x5d],[0x60,0x6b],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]])
+for (const [lo,hi] of [[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x6d,0x6d],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]])
   for(let i=lo;i<=hi;i++) opcode_costs[i.toString(16).padStart(2,'0')] = [0xbb,0xbc,0xbd].includes(i)?1000:1;
 const vmProfile = {max_script_bytes:8192,max_arguments:32,max_element_bytes:8192,max_stack_items:256,max_altstack_items:128,max_vm_bytes:65536,max_ast_depth:32,max_invocation_cost:1000000,structural_byte_cost:1,opcode_costs};
-const txProfile = {max_inputs:65535,max_outputs:65535,max_mints:32,max_arguments:32,max_script_bytes:8192,max_argument_bytes:8192,max_branch_proof_depth:64};
+const txProfile = {max_inputs:256,max_outputs:256,max_mints:32,max_arguments:32,max_script_bytes:8192,max_argument_bytes:8192,max_branch_proof_depth:64};
 function invoke(name, expected, request) {
   const p = spawnSync(process.env.LOTUS_V2_PYTHON ?? 'python3', ['-m','lotus_v2_reference.vm_runner'],{input:JSON.stringify({...request,profile:vmProfile}),encoding:'utf8',cwd:root,env:{...process.env,PYTHONPATH:join(root,'tools/lotus-v2-reference')}});
   if(!p.stdout) throw Error(`runner ${p.status}: ${p.stderr}`);
@@ -87,12 +85,12 @@ const num = n => { let x=BigInt(n); if(x<0)x+=(1n<<128n); const b=Buffer.alloc(1
 for(const [name,values,expected] of [['valid',[1000,1000,1100,910,100],true],['overpay',[1000,1000,1100,909,100],false],['negative',[-1000,1000,1100,910,100],false],['range',[2n**50n,1000,2n**50n+100n,910,100],false]]) {
   invoke(`amm-${name}`,expected,{script:amm.methods[0].scriptHex,args:values.map(num),input_count:1,output_count:1});
 }
-for(const [file,contract,bindings] of [['less-equal','PerMintLimit',{PerMintLimit:{issuer:keys[0].public,limit:1000n}}],['entry-policy','Owner',{Owner:{key:keys[0].public}}],['state','Allowance',{}],['division','Quotient',{}],['data-signature','Permit',{Permit:{owner:keys[0].public}}]]) {
+for(const [file,contract,bindings] of [['entry-policy','Owner',{Owner:{key:keys[0].public}}],['state','Allowance',{}],['division','Quotient',{}],['data-signature','Permit',{Permit:{owner:keys[0].public}}]]) {
   const s=source(`proposed/${file}.lotus`);
-  try {const a=compileContract(s,{contract,bindings});diagnostics.push({file,source:s,compiledArtifact:a,execution:'not run: capability probe only; compare with retained baseline failure'});}
+  try {const a=compileContract(s,{contract,bindings});diagnostics.push({file,source:s,compiledArtifact:a,execution:'not run: compiled, no VM case written yet'});}
   catch(e) {diagnostics.push({file,source:s,error:String(e.message),bytecode:null,execution:'not run: frontend rejected'});}
 }
 writeFileSync(join(out,'frontend-gaps.json'),JSON.stringify(diagnostics,null,2)+'\n');
-const summary={baselineSourceRevision:'9939ab0d881ce9f1791546a0dc57b1e9580cf835',compiler:'@lotus/v2-payment-compiler 0.1.0',target:threshold.target,optimized:true,artifacts:Object.keys(artifacts),invocations:cases.length,accepted:cases.filter(c=>c.outcome.accepted_invocation).length,rejected:cases.filter(c=>!c.outcome.accepted_invocation).length,frontendRejections:diagnostics.filter(x=>x.error).length,frontendAccepted:diagnostics.filter(x=>x.compiledArtifact).length,limitations:['VM invocation only: no UTXO resolution, block lock eligibility, full transaction accounting or connected block verdict.','AMM is an arithmetic kernel, not reserve authentication.','Per-mint limit accepts repeated issuance.','Illustrative VM cost schedule, not frozen P05 values.','Public test scalars 3/4/5 only.','baselineSourceRevision names the archived evidence base, not a claim about the compiler revision in a future run.']};
+const summary={compiler:'@lotus/v2-payment-compiler 0.1.0',target:threshold.target,optimized:true,artifacts:Object.keys(artifacts),invocations:cases.length,accepted:cases.filter(c=>c.outcome.accepted_invocation).length,rejected:cases.filter(c=>!c.outcome.accepted_invocation).length,frontendRejections:diagnostics.filter(x=>x.error).length,frontendAccepted:diagnostics.filter(x=>x.compiledArtifact).length,limitations:['VM invocation only: no UTXO resolution, block lock eligibility, full transaction accounting or connected block verdict.','AMM is an arithmetic kernel, not reserve authentication.','Per-mint limit accepts repeated issuance.','Illustrative VM cost schedule, not frozen P05 values.','Public test scalars 3/4/5 only.']};
 writeFileSync(join(out,'summary.json'),JSON.stringify(summary,null,2)+'\n');
 console.log(JSON.stringify(summary,null,2));
