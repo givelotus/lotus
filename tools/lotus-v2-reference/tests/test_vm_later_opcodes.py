@@ -1,0 +1,65 @@
+"""Later P03 registry opcodes: hand-derived vectors."""
+
+import unittest
+
+from lotus_v2_reference.encoding import Output, Profile as OutputProfile
+from lotus_v2_reference.vm import (ASSIGNED, UnsupportedFeature, VMError, VMProfile,
+                                   evaluate, number)
+from lotus_v2_reference.vm_context import InputView, InvocationContext
+
+
+A, B, C = (bytes([n]) * 32 for n in (0xa1, 0xb2, 0xc3))
+TOKEN = bytes([0x44]) * 32
+PROFILE = VMProfile(512, 8, 128, 32, 8, 1024, 8, 100_000, 1, {op: 1 for op in ASSIGNED})
+OUTPUTS = OutputProfile(16, 16, 812, 8192)
+
+
+def spend_context(*, path=1, branch=2, coins=None, outputs=()):
+    # Coin 0: branches A B C, paths (0) and (1, 2). Coin 1: a token coin.
+    coins = coins or (Output(0, 500, None, (A, B, C), ((0,), (1, 2))),
+                      Output(1, 70, TOKEN, (A,), ((0,),)))
+    root = coins[0].branches[branch]
+    return InvocationContext(tuple(InputView(1, coin) for coin in coins), tuple(outputs),
+                             "spend", 0, root, OUTPUTS, path, branch)
+
+
+def mint_context(outputs=(Output(1, 9, TOKEN, (A,), ((0,),)),)):
+    return InvocationContext((InputView(1, Output(0, 500, None, (A,), ((0,),))),
+                              InputView(3, None, TOKEN)), tuple(outputs),
+                             "mint", 1, TOKEN, OUTPUTS, None, None, 9)
+
+
+def run(script, ctx, args=()):
+    # Mint invocations start with the minted delta on top; consume it first.
+    prefix = "79" if ctx.invocation_kind == "mint" else ""
+    result = evaluate(bytes.fromhex(prefix + script), args, PROFILE, invocation=ctx)
+    assert not result.automatic, "test script hit a success byte"
+    return result
+
+
+class LaterOpcodeTests(unittest.TestCase):
+    def test_utxoflags_reads_the_resolved_coin(self):
+        # 00 UTXOFLAGS -> 0 (native), 4e UTXOFLAGS -> 1 (HAS_TOKEN).
+        self.assertTrue(run("00de00a6654ede4ea6", spend_context()).success)
+        with self.assertRaisesRegex(VMError, "input index out of range"):
+            run("4fde", spend_context())  # input 2 does not exist
+        with self.assertRaisesRegex(VMError, "UTXO read at mint"):
+            run("4ede", mint_context())  # a mint input resolves no coin
+
+    def test_active_branch_index(self):
+        # Branch 2 (C) on path (1, 2).
+        self.assertTrue(run("f54fa6", spend_context(path=1, branch=2)).success)
+        self.assertTrue(run("f500a6", spend_context(path=0, branch=0)).success)
+        self.assertTrue(run("f54da6", mint_context()).success)
+
+    def test_active_witness_index(self):
+        # Branch 2 is the second entry of path (1, 2); branch 1 the first.
+        self.assertTrue(run("f64ea6", spend_context(path=1, branch=2)).success)
+        self.assertTrue(run("f600a6", spend_context(path=1, branch=1)).success)
+        self.assertTrue(run("f600a6", spend_context(path=0, branch=0)).success)
+        with self.assertRaises(UnsupportedFeature):
+            run("f6", mint_context())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -5,8 +5,8 @@ snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
 headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
 COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
 prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N). The later
-assignments 0xc3, 0xde, 0xdf, 0xeb..0xef, 0xf5 and 0xf6 are not in this slice
-yet. No production limits or cost coefficients are selected here.
+assignments 0xc3, 0xdf and 0xeb..0xef are not in this slice yet, and
+ACTIVEWITNESSINDEX (0xf6) is unsupported in a mint invocation. No production limits or cost coefficients are selected here.
 """
 
 import math
@@ -32,7 +32,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xdd), (0xe0, 0xea), (0xf0, 0xf4), (0xff, 0xff))))
+    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xde), (0xe0, 0xea), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1068,6 +1068,8 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 root = pop()
                 coin = coin_view(_numeric(pop()))
                 push(number(int(requires_branch(coin, root))))
+            elif op == 0xde:
+                push(number(coin_view(_numeric(pop())).flags))
             elif op == 0xe0:
                 push(number(output_view(_numeric(pop())).flags))
             elif op == 0xe1:
@@ -1116,6 +1118,17 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 push(number(1 if context().invocation_kind == "spend" else 3))
             elif op == 0xf2:
                 push(context().branch_root)
+            elif op == 0xf5:
+                ctx = context()
+                push(number(-1 if ctx.invocation_kind == "mint" else ctx.selected_branch_index))
+            elif op == 0xf6:
+                ctx = context()
+                if ctx.invocation_kind == "mint":
+                    # P03 defines the index only "within the selected path"; a mint has none.
+                    raise UnsupportedFeature("ACTIVEWITNESSINDEX in a mint invocation is unspecified")
+                path = ctx.coin(ctx.input_index).paths[ctx.selected_path_index]
+                # Path indices strictly increase, so the branch occurs once.
+                push(number(path.index(ctx.selected_branch_index)))
             else:
                 raise UnsupportedFeature(f"assigned opcode {op:02x} is outside this VM slice")
         return 0
