@@ -404,3 +404,16 @@ test("Python planner matches signed mint and transfer bytes and selectors", (t) 
     });
   }
 });
+
+test("C06 caps inputs and outputs at 256", () => {
+  const outputs = Array(257).fill(intent.outputs[0]);
+  assert.throws(
+    () => prepareTransactionCall({ ...intent, outputs }),
+    /C06 cap of 256/,
+  );
+  const inputs = Array(257).fill(intent.inputs[0]);
+  assert.throws(
+    () => prepareTransactionCall({ ...intent, inputs }),
+    /C06 cap of 256/,
+  );
+});

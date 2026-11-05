@@ -379,10 +379,10 @@ export function prepareTransactionCall(
     throw Error("explicit dust limit required");
   if (
     !intent.inputs.length ||
-    intent.inputs.length > 65535 ||
-    intent.outputs.length > 65535
+    intent.inputs.length > 256 ||
+    intent.outputs.length > 256
   )
-    throw Error("input/output count");
+    throw Error("input/output count exceeds the C06 cap of 256");
   intent.outputs.forEach(encodeAssetOutput);
   const seen = new Set<string>(),
     mintIds: string[] = [];
