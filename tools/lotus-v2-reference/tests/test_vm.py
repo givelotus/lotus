@@ -21,10 +21,10 @@ ZERO = bytes(16)
 
 class VMTests(unittest.TestCase):
     def test_success_scan_boundaries_and_ignored_suffix(self):
-        # 0x67/0x68 are retired and 0x6d is COND_BREAK. The twelve later registry
-        # assignments (0x6c, 0xc3, 0xde, 0xdf, 0xeb..0xef, 0xf5, 0xf6, 0xff) are not in this slice yet.
-        self.assertEqual(len(ASSIGNED), 214)
-        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 42)
+        # 0x67/0x68 are retired and 0x6d is COND_BREAK. The later registry
+        # assignments 0xc3, 0xde, 0xdf, 0xeb..0xef, 0xf5 and 0xf6 are not in this slice yet.
+        self.assertEqual(len(ASSIGNED), 216)
+        self.assertEqual(sum(i not in ASSIGNED for i in range(256)), 40)
         self.assertFalse(success_scan(bytes.fromhex("6d"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("67"), PROFILE))
         self.assertTrue(success_scan(bytes.fromhex("68"), PROFILE))
@@ -37,6 +37,30 @@ class VMTests(unittest.TestCase):
         self.assertFalse(success_scan(bytes.fromhex("015e4e91"), PROFILE))
         with self.assertRaises(VMError):
             success_scan(bytes.fromhex("4c015e4e91"), PROFILE)
+
+    def test_ext2_prefix_is_two_byte_success(self):
+        # ff <ext_op> is OP_SUCCESS_EXT_N for every selector; the suffix is ignored.
+        for script in ("ff00", "ffff", "ff6c", "4e61ff4c", "ff4cfd"):
+            with self.subTest(script=script):
+                self.assertTrue(success_scan(bytes.fromhex(script), PROFILE))
+        result = evaluate(bytes.fromhex("ff00"), (), PROFILE)
+        self.assertTrue(result.automatic)
+        self.assertEqual(result.charged_cost, 2)
+        # A selector inside push data is not an instruction.
+        self.assertFalse(success_scan(bytes.fromhex("01ff4e"), PROFILE))
+        # A trailing prefix without its selector is malformed framing.
+        for script in ("ff", "4eff"):
+            with self.subTest(script=script), self.assertRaisesRegex(VMError, "truncated EXT2"):
+                success_scan(bytes.fromhex(script), PROFILE)
+
+    def test_emitlog_rejects_on_chain_wherever_the_scan_reaches_it(self):
+        # In an executed position, a skipped arm, and after RETURN.
+        for script in ("6c", "4e6c", "00616c634e64", "666c"):
+            with self.subTest(script=script), self.assertRaisesRegex(VMError, "EMITLOG"):
+                evaluate(bytes.fromhex(script), (), PROFILE)
+        # Push data is not an instruction, and an earlier success byte wins.
+        self.assertFalse(success_scan(bytes.fromhex("016c"), PROFILE))
+        self.assertTrue(success_scan(bytes.fromhex("5e6c"), PROFILE))
 
     def test_malformed_before_success_rejects_after_success_ignored(self):
         for script in (bytes.fromhex("0244"), bytes.fromhex("4cfd01005e"),
