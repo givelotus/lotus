@@ -13,7 +13,7 @@ from hashlib import sha256, sha512
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from .encoding import DecodeError, Reader, encode_compact_size, encode_output
+from .encoding import MAX_INPUTS, MAX_OUTPUTS, DecodeError, Reader, encode_compact_size, encode_output
 from .vm_context import InvocationContext, requires_branch
 
 
@@ -125,9 +125,9 @@ class SigningContext:
             raise ValueError("selected leaf hash must be h32")
         if self.invocation_kind not in ("spend", "mint"):
             raise ValueError("invocation kind must be spend or mint")
-        if type(self.input_index) is not int or not 0 <= self.input_index <= 65535:
+        if type(self.input_index) is not int or not 0 <= self.input_index < MAX_INPUTS:
             raise ValueError("input index out of range")
-        if type(self.output_count) is not int or not 0 <= self.output_count <= 65535:
+        if type(self.output_count) is not int or not 0 <= self.output_count <= MAX_OUTPUTS:
             raise ValueError("output count out of range")
         if any(type(mode) is not int or mode not in (0, 1, 2) or
                not isinstance(message, bytes) or len(message) != 32
@@ -549,7 +549,7 @@ def validate_invocation_inputs(script: bytes, args: tuple[bytes, ...],
         raise TypeError("invocation must be InvocationContext")
     if signing is not None and not isinstance(signing, SigningContext):
         raise TypeError("signing must be SigningContext")
-    if type(input_count) is not int or type(output_count) is not int or not (0 <= input_count <= 65535 and 0 <= output_count <= 65535):
+    if type(input_count) is not int or type(output_count) is not int or not (0 <= input_count <= MAX_INPUTS and 0 <= output_count <= MAX_OUTPUTS):
         raise VMError("invalid transaction counts")
     if not isinstance(args, tuple) or len(args) > profile.max_arguments or any(
         not isinstance(arg, bytes) or len(arg) > profile.max_element_bytes for arg in args

@@ -97,6 +97,15 @@ class VMTests(unittest.TestCase):
         digest = hashlib.sha256(b"abc").digest()
         self.assertEqual(evaluate(bytes.fromhex("03616263b820") + digest + bytes.fromhex("91"), (), PROFILE).stack, (ONE,))
 
+    def test_transaction_counts_are_capped_at_256(self):
+        # C06 caps inputs and outputs at 256, so one loop covers either set.
+        self.assertTrue(evaluate(bytes.fromhex("c969796a4e"), (), PROFILE, input_count=256).success)
+        self.assertTrue(evaluate(bytes.fromhex("ca69796a4e"), (), PROFILE, output_count=256).success)
+        with self.assertRaisesRegex(VMError, "invalid transaction counts"):
+            evaluate(bytes.fromhex("c969796a4e"), (), PROFILE, input_count=257)
+        with self.assertRaisesRegex(VMError, "invalid transaction counts"):
+            evaluate(bytes.fromhex("ca69796a4e"), (), PROFILE, output_count=257)
+
     def test_cond_break_exits_only_on_true_and_checks_depth_first(self):
         # ZERO THREE ENUMERATE [DROP ONE ADD <cond> ONE COND_BREAK] ENDENUMERATE <n> NUMEQUAL:
         # the accumulator counts iterations run.

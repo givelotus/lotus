@@ -7,7 +7,7 @@ asset conservation or contextual block validity.
 
 from dataclasses import dataclass
 
-from .encoding import Output, Profile as OutputProfile, encode_output
+from .encoding import MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile, encode_output
 
 
 def _h32(value: bytes, name: str) -> None:
@@ -53,8 +53,8 @@ class InvocationContext:
             raise ValueError("explicit output profile required")
         if not isinstance(self.inputs, tuple) or not isinstance(self.outputs, tuple):
             raise ValueError("inputs and outputs must be tuples")
-        if len(self.inputs) > 65535 or len(self.outputs) > 65535:
-            raise ValueError("transaction count exceeds u16")
+        if len(self.inputs) > MAX_INPUTS or len(self.outputs) > MAX_OUTPUTS:
+            raise ValueError("transaction count exceeds C06 cap")
         _h32(self.branch_root, "branch root")
         frozen_inputs = []
         for item in self.inputs:

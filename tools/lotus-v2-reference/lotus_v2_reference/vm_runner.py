@@ -5,7 +5,7 @@ import json
 import sys
 from typing import Any
 
-from .encoding import Output, Profile as OutputProfile
+from .encoding import MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile
 from .vm import (SigningContext, UnsupportedFeature, VMError, VMProfile,
                  decode, evaluate, static_cost, success_scan,
                  validate_invocation_inputs)
@@ -146,9 +146,9 @@ def run_invocation(case: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError("script/arguments differ from exact transaction witness")
         input_count = case.get("input_count", invocation.input_count if invocation else None)
         output_count = case.get("output_count", invocation.output_count if invocation else None)
-        if any(type(count) is not int or not 0 <= count <= 65535
-               for count in (input_count, output_count)):
-            raise ValueError("transaction counts must be u16")
+        if (type(input_count) is not int or not 0 <= input_count <= MAX_INPUTS
+                or type(output_count) is not int or not 0 <= output_count <= MAX_OUTPUTS):
+            raise ValueError("transaction counts exceed the C06 cap")
         initial = validate_invocation_inputs(script, args, profile, input_count=input_count,
                                              output_count=output_count, signing=signing,
                                              invocation=invocation)

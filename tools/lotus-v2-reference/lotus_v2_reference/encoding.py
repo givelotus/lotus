@@ -67,6 +67,10 @@ def encode_bytes(value: bytes, *, max_length: int) -> bytes:
 
 T = TypeVar("T")
 
+# C06: at most 256 inputs (spends and mints together) and 256 outputs.
+MAX_INPUTS = 256
+MAX_OUTPUTS = 256
+
 
 def encode_vec(values: Sequence[T], encode_item: Callable[[T], bytes], *, max_count: int) -> bytes:
     if len(values) > max_count:

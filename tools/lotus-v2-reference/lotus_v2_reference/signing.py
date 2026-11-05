@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import blake3
 
 from .encoding import (
-    DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
+    MAX_INPUTS, MAX_OUTPUTS, DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
     encode_compact_size, encode_output,
 )
 
@@ -79,7 +79,7 @@ def _tagged(tag: str, payload: bytes) -> bytes:
 
 def _valid_profile(profile: TxProfile) -> None:
     if (not isinstance(profile, TxProfile) or profile.max_inputs == 0
-            or profile.max_inputs > 65535 or profile.max_outputs > 65535
+            or profile.max_inputs > MAX_INPUTS or profile.max_outputs > MAX_OUTPUTS
             or profile.max_mints > profile.max_inputs or profile.max_arguments > 65535
             or profile.max_argument_bytes > 8192 or profile.max_branch_proof_depth > 64):
         raise SigningError("profile")
