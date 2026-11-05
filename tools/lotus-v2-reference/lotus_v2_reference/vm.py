@@ -5,7 +5,7 @@ snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
 headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
 COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
 prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N). The later
-assignments 0xc3, 0xeb and 0xed..0xef are not in this slice yet, and
+assignments 0xc3 and 0xeb are not in this slice yet, and
 ACTIVEWITNESSINDEX (0xf6) is unsupported in a mint invocation. No production limits or cost coefficients are selected here.
 """
 
@@ -32,7 +32,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xdf), (0xe0, 0xea), (0xec, 0xec), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb4), (0xb8, 0xc2), (0xc8, 0xdf), (0xe0, 0xea), (0xec, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -1123,6 +1123,21 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 push(number(sum(item.coin.value for item in ctx.inputs
                                 if item.coin is not None and item.coin.token_id == token)))
                 push(number(sum(item.value for item in ctx.outputs if item.token_id == token)))
+            elif op == 0xed:
+                root = pop()
+                ctx = context()
+                if ctx.invocation_kind != "spend":
+                    raise VMError("STATEVERIFY requires a spend invocation")
+                if len(root) != 32:
+                    raise VMError("STATEVERIFY root must be 32 bytes")
+                coin = ctx.coin(ctx.input_index)
+                if not coin.flags & 4:
+                    raise VMError("STATEVERIFY coin lacks HAS_STATE")
+                if root != coin.state_root:
+                    raise VMError("STATEVERIFY mismatch")
+            elif op in (0xee, 0xef):
+                item = coin_view(_numeric(pop())) if op == 0xee else output_view(_numeric(pop()))
+                push(item.state_root if item.flags & 4 else bytes(32))
             elif op == 0xf0:
                 context()
                 push(script)

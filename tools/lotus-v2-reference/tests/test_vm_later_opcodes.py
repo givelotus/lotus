@@ -113,5 +113,36 @@ class LaterOpcodeTests(unittest.TestCase):
             evaluate(b"\x00\x00\x00\xdf", (), PROFILE, invocation=base)
 
 
+    def test_state_roots_and_stateverify(self):
+        state, other = b"\x55" * 32, b"\x66" * 32
+        coins = (Output(4, 500, None, (A, B, C), ((0,), (1, 2)), state),
+                 Output(1, 70, TOKEN, (A,), ((0,),)))
+        outputs = (Output(0, 1, None, (A,), ((0,),)), Output(5, 2, TOKEN, (A,), ((0,),), other))
+        ctx = spend_context(coins=coins, outputs=outputs)
+        push = lambda value: bytes([len(value)]) + value
+
+        def ok(script):
+            return evaluate(script, (), PROFILE, invocation=ctx).success
+
+        # UTXOSTATEROOT: the root, or zeros without HAS_STATE.
+        self.assertTrue(ok(b"\x00\xee" + push(state) + b"\x91"))
+        self.assertTrue(ok(b"\x4e\xee" + push(bytes(32)) + b"\x91"))
+        # OUTPUTSTATEROOT likewise.
+        self.assertTrue(ok(b"\x00\xef" + push(bytes(32)) + b"\x91"))
+        self.assertTrue(ok(b"\x4e\xef" + push(other) + b"\x91"))
+        with self.assertRaisesRegex(VMError, "output index"):
+            ok(b"\x4f\xef")
+        # STATEVERIFY consumes the root and checks the active coin.
+        self.assertTrue(ok(push(state) + b"\xed\x4e"))
+        for root, message in ((other, "mismatch"), (state[:31], "32 bytes")):
+            with self.subTest(message=message), self.assertRaisesRegex(VMError, message):
+                ok(push(root) + b"\xed\x4e")
+        stateless = spend_context()
+        with self.assertRaisesRegex(VMError, "lacks HAS_STATE"):
+            evaluate(push(state) + b"\xed\x4e", (), PROFILE, invocation=stateless)
+        with self.assertRaisesRegex(VMError, "requires a spend"):
+            evaluate(b"\x79" + push(state) + b"\xed\x4e", (), PROFILE, invocation=mint_context())
+
+
 if __name__ == "__main__":
     unittest.main()
