@@ -181,6 +181,8 @@ SWAP GREATERTHANOREQUAL VERIFY            ; burned >= amount
 ONE
 ```
 
+`upgrade` subtracts every old-token output, including an explicit `IS_BURN` output, so only an implicit burn (consuming more than is recreated) earns credit. This errs toward minting less, never more. A token under these rules cannot make an explicit burn output anyway: `transfer` requires OUTPUTREQUIRESBRANCH on each of its outputs, and that is false for an output with no spend paths.
+
 Why two trees: if `upgrade` sat in the same tree as `transfer`, a holder could satisfy the rules branch by revealing `upgrade` with made-up arguments and move units out from under the rules.
 
 The presence check is deliberate. A holder adds a wallet branch of their own beside the rules, so the rules require only that they remain on every path. A typical holder policy is `branches=[MyWallet, MyTokenRules]`, `paths=[[0,1]]`.
