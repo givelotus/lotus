@@ -41,7 +41,7 @@ export function signedCases() {
 export const contextProfile={...profile,max_script_bytes:8192,max_arguments:1024,max_element_bytes:8192,max_stack_items:1024,max_altstack_items:1024,max_vm_bytes:1048576,max_ast_depth:16,max_invocation_cost:1000000000};
 export function transactionContext(wire,context) {
  return {full_tx:hex(wire),chain_id:context.chainId,input_index:0,witness_index:0,coins:[hex(encodeOutput(context.coin))],
-  profile:{max_inputs:65535,max_outputs:65535,max_mints:65535,max_script_bytes:8192,max_arguments:1024,max_argument_bytes:8192,max_branch_proof_depth:64}};
+  profile:{max_inputs:256,max_outputs:256,max_mints:256,max_script_bytes:8192,max_arguments:1024,max_argument_bytes:8192,max_branch_proof_depth:64}};
 }
 export async function linkedCases() {
  const directory=resolve(import.meta.dirname,'../../examples/packages/linked');
