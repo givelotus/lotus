@@ -103,6 +103,42 @@ class BlockWireTests(unittest.TestCase):
         self.assertEqual((1<<256)//(compact_decode(HEADER_BITS,(1<<256)-1)+1),4295032833)
         self.assertEqual(state.prev_work,9)
 
+    def test_ordinary_completion_applies_the_deferred_checks(self):
+        # Module fixture only: a funded coin whose single branch is `script`.
+        from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
+        from lotus_v2_reference.monetary import MonetaryState
+        from lotus_v2_reference.vm import number
+        money = MonetaryState(9, 94, 2, 4)
+        genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
+        state = bytes([0x5e]) * 32
+        # ENFORCEOUTPUT template: every mode off except state_mode 1 with `state`.
+        template = bytes([0, 0, 0, 0, 0, 0, 1, 0]) + state
+
+        def complete(script, outputs):
+            funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(script),0,1000)
+            coins = {funding.key(): funding}
+            parent_header = replace(genesis, height=1, time=1120, prev_id=block_id(CHAIN,genesis),
+                state_root=state_root(CHAIN,1,utxo_root(coins),money))
+            parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+            spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
+                (Witness(script,(),()),)),),outputs)
+            return _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,height=2,
+                mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=10**6)
+
+        stateful = Output(4,1000,None,(bytes([9])*32,),((0,),),state)
+        # OP_TRUE authorizes nothing, so the state output is rejected.
+        with self.assertRaisesRegex(ValueError, "state-output-unauthorized"):
+            complete(OP_TRUE, (stateful,))
+        # <template> N(0) ENFORCEOUTPUT ONE authorizes it.
+        def enforce(claim):
+            return (bytes([len(template)]) + template + bytes([16]) + number(claim)
+                    + b"\xeb" + OP_TRUE)
+        complete(enforce(0), (stateful,))
+        complete(enforce(1000), (stateful,))
+        # Claiming more than the output's value fails the feasibility check.
+        with self.assertRaisesRegex(ValueError, "output-overclaimed"):
+            complete(enforce(1001), (stateful,))
+
     def test_synthetic_funded_parent_complete_acceptance_and_atomic_mutations(self):
         # Module fixture only: this funding is not attributed to genesis issuance.
         from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM

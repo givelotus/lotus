@@ -15,7 +15,7 @@ from .encoding import (
     encode_compact_size, encode_output,
 )
 
-_OUTPUT_PROFILE = Profile(16, 16, 812, 8192)
+_OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
 
 
 class SigningError(ValueError):
@@ -172,17 +172,16 @@ def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
         seen.add(key)
     if has_coinbase:
         # One coinbase input, lock zero, at least one native output, no spend required.
+        # A coinbase runs no scripts, so no HAS_STATE output of it could ever
+        # be authorized (C12a); reject it here.
         if (len(tx.inputs) != 1 or tx.inputs[0].flags != 2 or tx.lock != 0
-                or not tx.outputs or any(output.flags & 1 for output in tx.outputs)):
+                or not tx.outputs or any(output.flags & 5 for output in tx.outputs)):
             raise SigningError("coinbase shape")
     for inp in tx.inputs:
         _input_wire(inp, profile, False)
     if not has_coinbase and (spends == 0 or mints > profile.max_mints):
         raise SigningError("ordinary input mix")
     for output in tx.outputs:
-        if output.flags & 4:
-            # Same fail-closed rule as _read_output: no ENFORCEOUTPUT authorization here.
-            raise SigningError("HAS_STATE output")
         _output_bytes(output)
 
 
@@ -429,11 +428,10 @@ def _read_witness(reader: Reader, profile: TxProfile) -> Witness:
 def _read_output(reader: Reader) -> Output:
     start = reader.offset
     flags = reader.integer(1)
-    if flags > 3:
-        # HAS_STATE outputs need ENFORCEOUTPUT authorization (C05, C12a), which
-        # this reference does not implement; transactions carrying them fail closed.
+    if flags > 7:
         raise DecodeError("output prefix")
-    reader.take(8 + (32 if flags & 1 else 0))
+    # HAS_STATE outputs decode here; C12a's deferred checks authorize them.
+    reader.take(8 + (32 if flags & 1 else 0) + (32 if flags & 4 else 0))
     branches = reader.compact_size(max_value=16)
     if branches > reader.remaining // 32:
         raise DecodeError("output branches")
@@ -447,7 +445,7 @@ def _read_output(reader: Reader) -> Output:
             raise DecodeError("output path length")
         for _ in range(length):
             reader.compact_size(max_value=15)
-    if reader.offset - start > 812:
+    if reader.offset - start > 844:
         raise DecodeError("output bytes")
     return decode_output(reader.frame[start:reader.offset], _OUTPUT_PROFILE)
 

@@ -182,7 +182,7 @@ def authenticated_context(tx, profile, chain_id: bytes, resolved: tuple,
     inputs = tuple(InputView(i.flags, c, i.prev_txid if i.flags == 3 else None)
                    for i, c in zip(tx.inputs, resolved))
     invocation = InvocationContext(inputs, tx.outputs, "mint" if mint else "spend",
-        input_index, root, OutputProfile(16, 16, 812, 8192),
+        input_index, root, OutputProfile(16, 16, 844, 8192),
         None if mint else active.path_index, branch, delta, tx, chain_id,
         identity_digests(tx, profile, chain_id).txid)
     modes = (0,) if mint else ((0, 1, 2) if input_index < len(tx.outputs) else (0, 1))

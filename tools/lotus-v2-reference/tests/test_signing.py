@@ -132,17 +132,21 @@ class CoinbaseWireTests(unittest.TestCase):
             decode_transaction(maximum_wire, COINBASE_PROFILE), COINBASE_PROFILE),
             maximum_wire)
 
-    def test_has_state_outputs_fail_closed_without_enforceoutput(self):
-        # The fixture's only output is its last 45 bytes: flags 00, value, one branch, [[0]].
+    def test_has_state_outputs_round_trip_except_in_a_coinbase(self):
+        # The fixture's only output is its last 45 bytes: flags 00, value, one
+        # branch, [[0]]. HAS_STATE inserts the 32-byte root after the value.
         output = WIRE[-45:]
         stateful = b"\x04" + output[1:9] + b"\x55" * 32 + output[9:]
         self.assertEqual(len(stateful), 77)
-        with self.assertRaisesRegex(SigningError, "output prefix"):
-            decode_transaction(WIRE[:-45] + stateful, PROFILE)
-        tx = decode_transaction(WIRE, PROFILE)
-        state_output = replace(tx.outputs[0], flags=4, state_root=b"\x55" * 32)
-        with self.assertRaisesRegex(SigningError, "HAS_STATE"):
-            encode_transaction(replace(tx, outputs=(state_output,)), PROFILE)
+        wire = WIRE[:-45] + stateful
+        tx = decode_transaction(wire, PROFILE)
+        self.assertEqual((tx.outputs[0].flags, tx.outputs[0].state_root), (4, b"\x55" * 32))
+        self.assertEqual(encode_transaction(tx, PROFILE), wire)
+        # A coinbase runs no script that could authorize state (C12a).
+        coinbase = decode_transaction(COINBASE_WIRE, COINBASE_PROFILE)
+        state_output = replace(coinbase.outputs[0], flags=4, state_root=b"\x55" * 32)
+        with self.assertRaisesRegex(SigningError, "coinbase shape"):
+            encode_transaction(replace(coinbase, outputs=(state_output,)), COINBASE_PROFILE)
 
     def test_empty_overlong_nonminimal_and_token_reject(self):
         tx = decode_transaction(COINBASE_WIRE, COINBASE_PROFILE)

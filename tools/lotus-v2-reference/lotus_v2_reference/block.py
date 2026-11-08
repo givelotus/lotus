@@ -33,7 +33,7 @@ from .vm import (
     branch_leaf_hash, evaluate,
 )
 
-OUTPUT_PROFILE = Profile(16, 16, 812, 8192)
+OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
 OP_TRUE = b"\x4e"
 # OP_1 pushes a numeric result bounded at 16 bytes. With base = per-result = 1
 # and one structural unit per script byte, one empty-argument witness costs 18.
@@ -143,7 +143,8 @@ class Coin:
             + self.creation_parent_mtp.to_bytes(8, "little")
             + bytes([1 if self.coinbase else 0])
         )
-        if len(body) > 868:
+        # MAX_COIN_BYTES: 868, or 900 with a HAS_STATE state root.
+        if len(body) > (900 if self.output is not None and self.output.flags & 4 else 868):
             raise ValueError("coin encoding exceeds MAX_COIN_BYTES")
         return body
 
@@ -639,7 +640,9 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     # Always authenticate every selected membership, including success-scan
     # invocations. No digest supplied by a caller is used as authorization.
     _prepare(tx, tx_profile, parent.chain_id, tuple(resolved))
+    from .deferred import check_deferred
     cost = 0
+    records = []
     for i, inp in enumerate(tx.inputs):
         for j, witness in enumerate(inp.witnesses):
             context, signing = authenticated_context(tx, tx_profile,
@@ -651,6 +654,9 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
             cost = uint(cost+result.charged_cost, U128, 'invocation cost')
             if cost > block_cap:
                 raise ValueError('block invocation cost over cap')
+            records.extend(result.records)
+    # C12a: after every invocation succeeds, in input/witness/staging order.
+    check_deferred(records, tx.outputs)
     return OrdinaryTx(native_inputs, native_outputs, len(raw), token_count, explicit_burn), cost, spent
 
 
