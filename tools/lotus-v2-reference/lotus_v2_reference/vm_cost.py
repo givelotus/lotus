@@ -81,6 +81,10 @@ HASHES = frozenset((*range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2,
 FIELD_READS = frozenset((0xdb, 0xdc, 0xe6, 0xe7, 0xf0))
 
 
+def _cs_bytes(value: int) -> int:
+    return 1 if value < 253 else 3 if value <= 0xFFFF else 5 if value <= 0xFFFFFFFF else 9
+
+
 def _path_sizes(outputs: Sequence[Output]) -> tuple[int, ...]:
     widths: list[int] = []
     for output in outputs:
@@ -241,6 +245,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
 
     def worst_charge(op: int, *, enforce: bool) -> int:
         ops: tuple[int, ...] = (limit,) * 6
+        if op == 0xc3:
+            # STATEHASH: 64 items, the count, and their CompactSize framing.
+            ops = (limit,) * 65 + (_cs_bytes(64) + 64 * _cs_bytes(limit),)
         if op in (0xa0, 0xa1, 0xa2, 0xb2, 0xb3, 0xb4):
             max_limbs = max(1, (min(limit, 1024) + 15) // 16)
             quad = max_limbs * max_limbs
@@ -421,6 +428,16 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 push(32)
                 if op in (0xc0, 0xc1):
                     merkle_op = (op, _literal(previous), proof_bound)
+            elif op == 0xc3:
+                k = _literal(previous)
+                if k is None or not 0 <= k <= 64:
+                    return UNKNOWN, worst_charge(op, enforce=True)
+                pop()
+                framing = _cs_bytes(k)
+                for _ in range(k):
+                    framing += _cs_bytes(pop())
+                operands.append(framing)
+                push(32)
             elif op in (0xbb, 0xbc):
                 pop(); pop()
                 if op == 0xbb: push(16)

@@ -4,10 +4,8 @@ The opcode allocation is the SHA-256 fb790b230e76befc90a1f183ea727cb3232d1f03e9b
 snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
 headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
 COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
-prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N). STATEHASH
-(0xc3) and ENFORCEOUTPUT (0xeb) are assigned but raise UnsupportedFeature: P03
-leaves the first's hash domain and the second's template semantics open. Nor is
-ACTIVEWITNESSINDEX (0xf6) defined in a mint invocation. No production limits or cost coefficients are selected here.
+prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N).
+ENFORCEOUTPUT (0xeb) is assigned but raises UnsupportedFeature. No production limits or cost coefficients are selected here.
 """
 
 import math
@@ -179,6 +177,7 @@ def _verify_checksig(signature: bytes, public_key: bytes,
 
 MIN_NUMERIC_BYTES = 16
 MAX_NUMERIC_BYTES = 1024
+MAX_STATEHASH_ITEMS = 64
 MAX_MUL_BYTES = 2048
 BIGINT_MIN = -(1 << (8 * MAX_NUMERIC_BYTES - 1))
 BIGINT_MAX = (1 << (8 * MAX_NUMERIC_BYTES - 1)) - 1
@@ -1009,6 +1008,18 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 if mode not in signing.messages:
                     raise UnsupportedFeature("signing mode message unavailable")
                 push(signing.messages[mode])
+            elif op == 0xc3:
+                # STATEHASH: item_1..item_k N(k), item_k on top.
+                k = _numeric(pop())
+                if not 0 <= k <= MAX_STATEHASH_ITEMS:
+                    raise VMError("STATEHASH item count")
+                if k > len(stack):
+                    raise VMError("stack underflow")
+                items = [pop() for _ in range(k)][::-1]
+                preimage = encode_compact_size(k) + b"".join(
+                    encode_compact_size(len(item)) + item for item in items)
+                from .signing import _tagged
+                push(_tagged("Lotus/v2/contractstate", preimage))
             elif op == 0xc8:
                 context()
                 push(number(7))

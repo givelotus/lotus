@@ -95,6 +95,19 @@ class SizeCostTests(unittest.TestCase):
         # Outside a loop it has no exit target and the sequence continues.
         self.assertEqual(sized("004e6d").state.main, ())
 
+    def test_statehash_charges_items_count_and_framing(self):
+        # PUSH aa (2) + PUSH empty (1) + N(2) (17), then STATEHASH pops the count
+        # (16) and items of sizes 0 and 1, adds framing CS(2)+CS(0)+CS(1) = 3,
+        # and pushes 32: 1 + (16+0+1+3) + 32 = 53.
+        literal = sized("01aa4c004fc3")
+        self.assertEqual(literal.state.main, (32,))
+        self.assertEqual(literal.cost, 2 + 1 + 17 + 53)
+        # Without a literal count: 65 operands at the 128-byte element limit,
+        # framing CS(64) + 64*CS(128) = 65, four results at the limit.
+        worst = sized("c3")
+        self.assertEqual(worst.state, UNKNOWN)
+        self.assertEqual(worst.cost, 1 + 65*128 + 65 + 4*128)
+
     def test_static_cost_matches_size_pass(self):
         vm_profile = profile()
         ast = decode(bytes.fromhex("03616263b8"), vm_profile)

@@ -144,12 +144,39 @@ class LaterOpcodeTests(unittest.TestCase):
             evaluate(b"\x79" + push(state) + b"\xed\x4e", (), PROFILE, invocation=mint_context())
 
 
-    def test_statehash_and_enforceoutput_fail_closed(self):
-        # Assigned, so neither is a success byte; executing either is unsupported.
-        for op in (0xc3, 0xeb):
-            with self.subTest(op=hex(op)), self.assertRaises(UnsupportedFeature):
-                evaluate(bytes((0x00, op)), (), PROFILE, invocation=spend_context())
+    def test_statehash_matches_the_daemon_vectors(self):
+        # Digests from daemon/lotusd test_vm.cpp StateHashAndVerify, an
+        # independent implementation. k=0 is H("Lotus/v2/contractstate", CS(0)).
+        wide = VMProfile(
+            max_script_bytes=8192, max_arguments=64, max_element_bytes=8192,
+            max_stack_items=256, max_altstack_items=256, max_vm_bytes=1048576,
+            max_ast_depth=64, max_invocation_cost=10**9,
+            structural_byte_cost=1, opcode_costs={op: 1 for op in ASSIGNED})
+        n64 = "10" + "40" + "00" * 15
+        vectors = (
+            ("00", "593ba2e63160ffe5a848e607a2c8d2bb2aef41e2956facd1b888178b0e170484"),
+            ("4c00 4e", "df8a9562ee5772b99d5cc7bcee85abd81aa0e78e8556676e9c622aca0369ac5b"),
+            ("01aa 10000102030405060708090a0b0c0d0e0f 4f",
+             "6e84c64bbe536e5d14d89ee55c0c81fa8cf9ce41430b22e9dc7909d35ec3b77c"),
+            ("0101 4c00 020203 50", "43f4bb1049bc44deee1b79c758100b8e417d872cd35422143c10e92c356b66ef"),
+            ("4c00" * 64 + n64, "894f918b4e09176295283b91e943d64d8aaa3cb2ea4736bc2abe7d50480522ce"),
+        )
+        for pushes, digest in vectors:
+            with self.subTest(pushes=pushes[:24]):
+                script = bytes.fromhex((pushes + "c3 20" + digest + "92 4e").replace(" ", ""))
+                self.assertTrue(evaluate(script, (), wide).success)
+        too_many = bytes.fromhex("4c00" * 65 + "10" + "41" + "00" * 15 + "c34e")
+        with self.assertRaisesRegex(VMError, "STATEHASH item count"):
+            evaluate(too_many, (), wide)
+        with self.assertRaisesRegex(VMError, "STATEHASH item count"):
+            evaluate(bytes.fromhex("4dc34e"), (), wide)
+        with self.assertRaisesRegex(VMError, "stack underflow"):
+            evaluate(bytes.fromhex("01aa4fc34e"), (), wide)
 
+    def test_enforceoutput_fails_closed(self):
+        # Assigned, so not a success byte; executing it is unsupported.
+        with self.assertRaises(UnsupportedFeature):
+            evaluate(bytes((0x00, 0xeb)), (), PROFILE, invocation=spend_context())
 
 if __name__ == "__main__":
     unittest.main()
