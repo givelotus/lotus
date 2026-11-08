@@ -243,8 +243,15 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             return base + extra
         return _checked_cost(base + extra, U128_MAX)
 
+    def scan_cost(op: int) -> int:
+        # ENFORCEOUTPUT: a flat charge per transaction output, also when exact.
+        return profile.per_tx_output_cost * output_count if op == 0xeb else 0
+
     def worst_charge(op: int, *, enforce: bool) -> int:
         ops: tuple[int, ...] = (limit,) * 6
+        if op == 0xeb:
+            # Claim, template, value, 16 roots, state root and output index.
+            ops = (limit,) * 21
         if op == 0xc3:
             # STATEHASH: 64 items, the count, and their CompactSize framing.
             ops = (limit,) * 65 + (_cs_bytes(64) + 64 * _cs_bytes(limit),)
@@ -253,10 +260,13 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             quad = max_limbs * max_limbs
             if quad > 1:
                 ops = ops + ((quad - 1) * 16,)
-        base = charge(op, ops, (limit,) * 4, enforce=enforce)
+        base = charge(op, ops, (limit,) * 4, enforce=enforce) + scan_cost(op)
+        if enforce:
+            base = _checked_cost(base, U128_MAX)
         return add_merkle(op, base, None, None, enforce=enforce)
 
-    def transfer(ins: Instruction, state: SizeState, previous: Instruction | None) -> tuple[SizeState, int]:
+    def transfer(ins: Instruction, state: SizeState, previous: Instruction | None,
+                 before: Instruction | None = None) -> tuple[SizeState, int]:
         op = ins.opcode
         if state.main is None:
             return UNKNOWN, worst_charge(op, enforce=True)
@@ -428,6 +438,28 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 push(32)
                 if op in (0xc0, 0xc1):
                     merkle_op = (op, _literal(previous), proof_bound)
+            elif op == 0xeb:
+                # Exact only for `<template push> <claim push> eb`: the template
+                # then fixes how many operands are popped. Nothing is pushed.
+                template = None
+                if (previous is not None and previous.opcode <= 0x5d and before is not None
+                        and before.data is not None and 1 <= before.opcode <= 0x4c):
+                    from .output_template import TemplateError, parse_output_template
+                    try:
+                        template = parse_output_template(before.data)
+                    except TemplateError:
+                        template = None
+                if template is None:
+                    return UNKNOWN, worst_charge(op, enforce=True)
+                pop(); pop()  # claim, template
+                if template.value_mode == 3:
+                    pop()
+                for _ in range(bin(template.branch_stack_mask).count("1")):
+                    pop()
+                if template.state_mode == 2:
+                    pop()
+                if template.output_mode == 2:
+                    pop()
             elif op == 0xc3:
                 k = _literal(previous)
                 if k is None or not 0 <= k <= 64:
@@ -476,7 +508,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
             return UNKNOWN, worst_charge(op, enforce=True)
-        base = charge(op, tuple(operands), tuple(result))
+        base = _checked_cost(charge(op, tuple(operands), tuple(result)) + scan_cost(op), U128_MAX)
         if merkle_op is not None:
             base = add_merkle(merkle_op[0], base, merkle_op[1], merkle_op[2], enforce=True)
         return SizeState(tuple(main), tuple(alt)), base
@@ -487,6 +519,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         total = 0
         worst_total = 0
         previous: Instruction | None = None
+        before: Instruction | None = None
         for node in nodes:
             starting = current if current is not None else UNKNOWN
             if isinstance(node, Instruction):
@@ -519,10 +552,10 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     part = charge(node.opcode, (starting.main[-1] if starting.main else limit,), ())
                     current = next_state if current is not None else None
                 else:
-                    next_state, part = transfer(node, starting, previous)
+                    next_state, part = transfer(node, starting, previous, before)
                     current = next_state if current is not None else None
                 worst_part = worst_charge(node.opcode, enforce=False)
-                previous = node
+                before, previous = previous, node
             elif isinstance(node, Conditional):
                 condition_size = starting.main[-1] if starting.main else limit
                 arm_start = (SizeState(starting.main[:-1], starting.alt)
@@ -540,7 +573,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 for source in (left.exits, right.exits):
                     for depth, exit_state in source.items():
                         exits[depth] = _merge(exits.get(depth), exit_state)
-                previous = None
+                previous = before = None
             else:
                 loop_entry = starting
                 loop_entry = (SizeState(starting.main[:-1], starting.alt)
@@ -582,7 +615,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 for depth, exit_state in body.exits.items():
                     if depth > 1:
                         exits[depth-1] = _merge(exits.get(depth-1), exit_state)
-                previous = None
+                previous = before = None
             total = _checked_cost(total + part, U128_MAX)
             worst_total += worst_part
         return SizeCharge(total, current, exits, worst_total)

@@ -50,6 +50,9 @@ class VMProfile:
     max_invocation_cost: int
     structural_byte_cost: int
     opcode_costs: Mapping[int, int | Callable[[tuple[int, ...], tuple[int, ...]], int]]
+    # ENFORCEOUTPUT only: a flat charge per transaction output, whatever the
+    # template matches. It pays for the scan and the claim's feasibility edges.
+    per_tx_output_cost: int = 0
 
     def __post_init__(self) -> None:
         for name in ("max_script_bytes", "max_arguments", "max_element_bytes",
@@ -58,6 +61,8 @@ class VMProfile:
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
+        if type(self.per_tx_output_cost) is not int or self.per_tx_output_cost < 0:
+            raise ValueError("per_tx_output_cost must be a nonnegative integer")
         if self.max_invocation_cost > U128_MAX:
             raise ValueError("cost cap exceeds u128")
         if any(type(k) is not int or k not in ASSIGNED or not (

@@ -108,6 +108,31 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(worst.state, UNKNOWN)
         self.assertEqual(worst.cost, 1 + 65*128 + 65 + 4*128)
 
+    def test_enforceoutput_exact_shape_and_per_output_charge(self):
+        scanned = VMProfile(512, 8, 128, 16, 8, 256, 8, 10_000_000, 1,
+                            {op: price for op in ASSIGNED}, per_tx_output_cost=5)
+        empty = "08" + "00" * 8  # the 8-byte template with every mode off
+        # PUSH_8 (1+8) + ZERO (1+16) + eb: claim 16 and template 8 popped,
+        # nothing pushed (1+24), plus 5 per output for 3 outputs.
+        exact = sized(empty + "00eb", outputs=3, selected=scanned)
+        self.assertEqual(exact.state.main, ())
+        self.assertEqual(exact.cost, 9 + 17 + 25 + 15)
+        # FROM_STACK value and one stack root: PUSH_32 root (1+32), N(5) (1+16),
+        # template, ZERO, then eb pops 16+8+16+32 (1+72) plus 5 x 2 outputs.
+        tpl = "08" + "03" + "00" + "0000" + "0100" + "00" + "00"
+        root = "20" + "11" * 32
+        shaped = sized(root + "52" + tpl + "00eb", outputs=2, selected=scanned)
+        self.assertEqual(shaped.state.main, ())
+        self.assertEqual(shaped.cost, 33 + 17 + 9 + 17 + 73 + 10)
+        # Unknown template: 21 operands and 4 results at the 128-byte limit.
+        worst = 1 + 21*128 + 4*128 + 10
+        self.assertEqual(sized("eb", outputs=2, selected=scanned).cost, worst)
+        self.assertEqual(sized("eb", outputs=2, selected=scanned).state, UNKNOWN)
+        # A claim that is not a push (DUP) also falls back to the worst case.
+        dup = sized(empty + "007aeb", outputs=2, selected=scanned)
+        self.assertEqual(dup.state, UNKNOWN)
+        self.assertEqual(dup.cost, 9 + 17 + 33 + worst)
+
     def test_static_cost_matches_size_pass(self):
         vm_profile = profile()
         ast = decode(bytes.fromhex("03616263b8"), vm_profile)
