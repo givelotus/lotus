@@ -173,10 +173,6 @@ class LaterOpcodeTests(unittest.TestCase):
         with self.assertRaisesRegex(VMError, "stack underflow"):
             evaluate(bytes.fromhex("01aa4fc34e"), (), wide)
 
-    def test_enforceoutput_fails_closed(self):
-        # Assigned, so not a success byte; executing it is unsupported.
-        with self.assertRaises(UnsupportedFeature):
-            evaluate(bytes((0x00, 0xeb)), (), PROFILE, invocation=spend_context())
 
 if __name__ == "__main__":
     unittest.main()

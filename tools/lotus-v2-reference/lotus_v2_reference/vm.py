@@ -5,7 +5,9 @@ snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
 headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
 COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
 prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N).
-ENFORCEOUTPUT (0xeb) is assigned but raises UnsupportedFeature. No production limits or cost coefficients are selected here.
+ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
+VMResult.records for the caller's C12a deferred checks (deferred.py). No
+production limits or cost coefficients are selected here.
 """
 
 import math
@@ -94,6 +96,9 @@ class VMResult:
     automatic: bool
     charged_cost: int
     stack: tuple[bytes, ...] | None
+    # C12a records (OutputClaim, StateAuthorization) in staging order, for the
+    # caller's transaction-wide deferred checks. Empty on automatic success.
+    records: tuple = ()
 
 
 def branch_leaf_hash(script: bytes) -> bytes:
@@ -624,6 +629,7 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
         field_sizes=field_sizes), profile.max_invocation_cost)
     stack = list(initial)
     alt: list[bytes] = []
+    records: list = []
 
     def pop() -> bytes:
         if not stack:
@@ -645,6 +651,60 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
         if invocation is None:
             raise UnsupportedFeature("introspection requires resolved invocation context")
         return invocation
+
+    def enforce_output() -> None:
+        # ENFORCEOUTPUT: [index] [state] [roots high..low] [value] template claim -> empty
+        from .deferred import OutputClaim, StateAuthorization
+        from . import output_template as ot
+        claim = _numeric(pop())
+        template_bytes = pop()
+        ctx = context()
+        if not 0 <= claim < 1 << 64:
+            raise VMError("ENFORCEOUTPUT claim range")
+        try:
+            template = ot.parse_output_template(template_bytes)
+        except ot.TemplateError as exc:
+            raise VMError(str(exc)) from exc
+        mint = ctx.invocation_kind == "mint"
+        if mint and template.paths_mode == ot.PATHS_INHERIT:
+            raise VMError("template inherit in mint")
+        expected_value = template.value
+        if template.value_mode == ot.VALUE_FROM_STACK:
+            expected_value = _numeric(pop())
+            if not 0 <= expected_value < 1 << 64:
+                raise VMError("ENFORCEOUTPUT value range")
+        pins = ot.static_pins(template)
+        # Stack roots pop from the highest slot down, so scripts push them ascending.
+        for slot in range(15, -1, -1):
+            if template.branch_stack_mask >> slot & 1:
+                root = pop()
+                if len(root) != 32:
+                    raise VMError("ENFORCEOUTPUT root width")
+                pins.append((slot, root))
+        expected_state = template.state_root
+        if template.state_mode == ot.STATE_STACK:
+            expected_state = pop()
+            if len(expected_state) != 32:
+                raise VMError("ENFORCEOUTPUT state width")
+            if expected_state == bytes(32):
+                raise VMError("ENFORCEOUTPUT zero state")
+        candidates = range(ctx.output_count)
+        if template.output_mode != ot.OUTPUT_ANY:
+            index = (template.output_index if template.output_mode == ot.OUTPUT_TEMPLATE
+                     else _numeric(pop()))
+            if not 0 <= index < ctx.output_count:
+                raise VMError("introspection index out of range")
+            candidates = range(index, index + 1)
+        coin = None if mint else ctx.coin(ctx.input_index)
+        # BRANCHROOT: the active branch root, or the minted token's ID.
+        matched = tuple(j for j in candidates if ot.output_matches(
+            template, ctx.outputs[j], expected_value=expected_value,
+            expected_state=expected_state, pins=pins, self_root=ctx.branch_root, coin=coin))
+        if not matched:
+            raise VMError("ENFORCEOUTPUT no matching output")
+        if template.state_mode != ot.STATE_NONE:
+            records.append(StateAuthorization(matched))
+        records.append(OutputClaim(claim, matched))
 
     def input_view(index: int):
         try:
@@ -1124,6 +1184,8 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 branches[context().selected_branch_index] = root
                 push(number(int(not item.flags & 2 and len(set(branches)) == len(branches)
                     and item.paths == coin.paths and item.branches == tuple(branches))))
+            elif op == 0xeb:
+                enforce_output()
             elif op == 0xec:
                 asset = pop()
                 if len(asset) != 32:
@@ -1190,4 +1252,4 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
         raise VMError("BREAK escaped top level")
     if stack != [number(1)] or alt:
         raise VMError("unclean final stacks")
-    return VMResult(True, False, charge, tuple(stack))
+    return VMResult(True, False, charge, tuple(stack), tuple(records))

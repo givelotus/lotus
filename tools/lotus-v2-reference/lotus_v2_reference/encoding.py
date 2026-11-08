@@ -22,8 +22,9 @@ class Profile:
             raise ValueError("max_output_branches must be 1..16")
         if not 1 <= self.max_output_paths <= 16:
             raise ValueError("max_output_paths must be 1..16")
-        if not 1 <= self.max_output_bytes <= 812:
-            raise ValueError("max_output_bytes must be 1..812")
+        # P01: at most 812 bytes, or 844 with a HAS_STATE state root.
+        if not 1 <= self.max_output_bytes <= 844:
+            raise ValueError("max_output_bytes must be 1..844")
         if not 0 <= self.max_bytes_field <= 2**64 - 1:
             raise ValueError("max_bytes_field must fit u64")
 
