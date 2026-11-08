@@ -76,10 +76,10 @@ def max_claim_flow(claims: Sequence[OutputClaim], values: Sequence[int]) -> int:
                     queue.append(to[edge])
         if parent_edge[sink] == -1:
             return flow
-        bottleneck, node = None, sink
+        bottleneck, node = capacity[parent_edge[sink]], sink
         while node != source:
             edge = parent_edge[node]
-            bottleneck = capacity[edge] if bottleneck is None else min(bottleneck, capacity[edge])
+            bottleneck = min(bottleneck, capacity[edge])
             node = to[edge ^ 1]
         node = sink
         while node != source:
