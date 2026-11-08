@@ -20,6 +20,7 @@ Decision packet P02. **Recommended candidate**, not frozen or implemented. Refin
 | txroot | `Lotus/v2/txroot` |
 | utxo | `Lotus/v2/utxo` |
 | state | `Lotus/v2/state` |
+| contractstate | `Lotus/v2/contractstate` |
 | header/history | `Lotus/v2/header/history` |
 | blockid | `Lotus/v2/blockid` |
 | merkleidx | `Lotus/v2/merkleidx` |

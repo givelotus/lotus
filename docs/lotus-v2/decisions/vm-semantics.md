@@ -146,7 +146,7 @@ The [machine-readable opcode registry](../tools/opcodes.json) owns byte assignme
 | c0 | MERKLEROOT_SORTED | leaf_hash proof_bytes N(hash_alg) → root_hash: bottom-up sorted-pair Merkle root, hash_alg in 0..3, 0≤k≤64 siblings |
 | c1 | MERKLEROOT_INDEXED | leaf_hash key_bytes proof_bytes N(hash_alg) → root_hash: bottom-up key-bit-indexed Merkle root, hash_alg in 0..3, 1≤len(key_bytes)≤32, 0≤k≤8*len(key_bytes) siblings |
 | c2 | SIGHASH | N(mode) → P01's 32-byte message for this invocation in that signing mode (0, 1 or 2); mode 2 errors when INPUTINDEX ≥ TXOUTPUTCOUNT |
-| c3 | STATEHASH | item_1 ... item_k N(k) → Hash32 (`0 ≤ k ≤ 64`): canonical tuple state commitment `H_state(CS(k) || CS(len(item_1)) || item_1 || ... || CS(len(item_k)) || item_k)` matching the 32-byte state branch root stored in `UTXOBRANCH(i, slot)` on the spent `vout` and `OUTPUTBRANCH(j, slot)` on the created `vout` |
+| c3 | STATEHASH | item_1 ... item_k N(k) → Hash32 (`0 ≤ k ≤ 64`): canonical tuple state commitment `H_contractstate(CS(k) || CS(len(item_1)) || item_1 || ... || CS(len(item_k)) || item_k)`, item_k on top; comparable with `UTXOSTATEROOT`/`OUTPUTSTATEROOT` and the `STATEVERIFY` operand. `H_contractstate` is distinct from the block StateRoot's `H_state` |
 
 ### Transaction (`c8`–`cf`)
 

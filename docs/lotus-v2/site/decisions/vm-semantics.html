@@ -873,7 +873,7 @@
 <tr>
 <td>c3</td>
 <td>STATEHASH</td>
-<td>item_1 ... item_k N(k) → Hash32 (<code>0 ≤ k ≤ 64</code>): canonical tuple state commitment `H_state(CS(k)</td>
+<td>item_1 ... item_k N(k) → Hash32 (<code>0 ≤ k ≤ 64</code>): canonical tuple state commitment `H_contractstate(CS(k)</td>
 <td></td>
 <td>CS(len(item_1))</td>
 <td></td>
@@ -883,7 +883,7 @@
 <td></td>
 <td>CS(len(item_k))</td>
 <td></td>
-<td>item_k)<code> matching the 32-byte state branch root stored in </code>UTXOBRANCH(i, slot)<code> on the spent </code>vout<code> and </code>OUTPUTBRANCH(j, slot)<code> on the created </code>vout`</td>
+<td>item_k)<code>, item_k on top; comparable with </code>UTXOSTATEROOT<code>/</code>OUTPUTSTATEROOT<code> and the </code>STATEVERIFY<code> operand. </code>H_contractstate<code> is distinct from the block StateRoot&#x27;s </code>H_state`</td>
 </tr>
 </tbody></table></div>
 <h3 id="transaction-c8-cf">Transaction (<code>c8</code>–<code>cf</code>)</h3>
