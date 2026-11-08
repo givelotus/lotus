@@ -215,7 +215,7 @@ The [machine-readable opcode registry](../tools/opcodes.json) owns byte assignme
 | f3 | CHECKLOCKTIMEVERIFY | N(kind) N(bound) → empty, absolute transaction lock check |
 | f4 | CHECKSEQUENCEVERIFY | N(kind) N(bound) → empty, current consuming input's relative lock check |
 | f5 | ACTIVEBRANCHINDEX | push N(k), the branch slot index `0..15` in the resolved coin (`coin.paths[path_index][witness_index]`) for a spend invocation, or N(−1) in a mint invocation |
-| f6 | ACTIVEWITNESSINDEX | push N(witness_index), the position of the active witness within the selected path |
+| f6 | ACTIVEWITNESSINDEX | push N(witness_index), the position of the active witness within the selected path for a spend invocation, or N(0) in a mint invocation, whose authorization is its single branch witness |
 | ff | EXT2 | two-byte opcode prefix: consumes the following selector byte `ext_op` (`00`–`ff`) to form a 16-bit opcode `ff00`–`ffff`; unassigned `ff <ext_op>` pairs are `OP_SUCCESS_EXT_N` |
 
 Existing template spellings may prefix `OP_`; that does not alter bytes. In-script global UTXO proofs are rejected because proving against a moving global `UtxoRoot` inside script creates TOCTOU race conditions and violates C22a monotone validity (see [rationale](../rationale.md#2-op_utxoproofverify-in-script-global-utxo-state-proofs)). P02's compact `UtxoRoot` proofs remain strictly for RPCs, snapshots and optional `ProvenTx` relay packages, and contracts authenticate their own internal sets and key-value maps in script with `MERKLEROOT_SORTED` (`0xc0`) and `MERKLEROOT_INDEXED` (`0xc1`).

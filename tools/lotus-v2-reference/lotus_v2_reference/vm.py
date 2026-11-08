@@ -1176,11 +1176,12 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
             elif op == 0xf6:
                 ctx = context()
                 if ctx.invocation_kind == "mint":
-                    # P03 defines the index only "within the selected path"; a mint has none.
-                    raise UnsupportedFeature("ACTIVEWITNESSINDEX in a mint invocation is unspecified")
-                path = ctx.coin(ctx.input_index).paths[ctx.selected_path_index]
-                # Path indices strictly increase, so the branch occurs once.
-                push(number(path.index(ctx.selected_branch_index)))
+                    # A mint's authorization is its single branch witness.
+                    push(number(0))
+                else:
+                    path = ctx.coin(ctx.input_index).paths[ctx.selected_path_index]
+                    # Path indices strictly increase, so the branch occurs once.
+                    push(number(path.index(ctx.selected_branch_index)))
             else:
                 raise UnsupportedFeature(f"assigned opcode {op:02x} is outside this VM slice")
         return 0

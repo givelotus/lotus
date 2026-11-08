@@ -58,8 +58,8 @@ class LaterOpcodeTests(unittest.TestCase):
         self.assertTrue(run("f64ea6", spend_context(path=1, branch=2)).success)
         self.assertTrue(run("f600a6", spend_context(path=1, branch=1)).success)
         self.assertTrue(run("f600a6", spend_context(path=0, branch=0)).success)
-        with self.assertRaises(UnsupportedFeature):
-            run("f6", mint_context())
+        # A mint has exactly one witness.
+        self.assertTrue(run("f600a6", mint_context()).success)
 
 
     def test_txtokenbalance_sums_spent_coins_and_all_outputs(self):
