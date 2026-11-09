@@ -139,6 +139,34 @@ class BlockWireTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "output-overclaimed"):
             complete(enforce(1001), (stateful,))
 
+    def test_native_outputs_hold_at_least_the_dust_limit(self):
+        # C14c with the module profile's DUST_LIMIT = 3.
+        from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
+        from lotus_v2_reference.monetary import MonetaryState
+        money = MonetaryState(9, 94, 2, 4)
+        genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
+        funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(OP_TRUE),0,1000)
+        coins = {funding.key(): funding}
+        parent_header = replace(genesis, height=1, time=1120, prev_id=block_id(CHAIN,genesis),
+            state_root=state_root(CHAIN,1,utxo_root(coins),money))
+        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+
+        def complete(*outputs):
+            spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
+                (Witness(OP_TRUE,(),()),)),),outputs)
+            return _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,height=2,
+                mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=10**6)
+
+        branch, path = (funding.branch,), ((0,),)
+        complete(Output(0,3,None,branch,path))
+        with self.assertRaisesRegex(ValueError, "native output below dust limit"):
+            complete(Output(0,2,None,branch,path))
+        # A HAS_STATE native output is spendable too, so the minimum applies.
+        with self.assertRaisesRegex(ValueError, "native output below dust limit"):
+            complete(Output(4,2,None,branch,path,bytes([1])*32))
+        # A burn output is exempt and may be zero.
+        complete(Output(0,3,None,branch,path), Output(2,0,None,(bytes(32),),()))
+
     def test_synthetic_funded_parent_complete_acceptance_and_atomic_mutations(self):
         # Module fixture only: this funding is not attributed to genesis issuance.
         from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
@@ -201,6 +229,16 @@ class BlockWireTests(unittest.TestCase):
         reject(replace(header,version=3))
         bad_cb=replace(coinbase,inputs=(replace(coinbase.inputs[0],prev_index=3),))
         reject(header,(bad_cb,spend))
+        # C14c: a spendable native coinbase output below DUST_LIMIT (3) rejects.
+        dust_cb = replace(coinbase, outputs=(Output(0,2,None,(bytes(32),),((0,),)),))
+        h = replace(header,tx_root=complete_transaction_root((dust_cb,spend),TX,CHAIN),
+            size=138 + sum(len(encode_transaction(t,TX))+1 for t in (dust_cb,spend)))
+        while int.from_bytes(block_id(CHAIN,h),'little') > 0x7fffff << (8*29):
+            h=replace(h,nonce=h.nonce+1)
+        with self.assertRaisesRegex(ValueError,'native output below dust limit'):
+            connect_complete_block(encode_block_wire(h,(dust_cb,spend),TX),parent,
+                [parent_header,genesis],hp,coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+        self.assertEqual(coins,before)
         result = connect_complete_block(wire,parent,[parent_header,genesis],hp,
             coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
         self.assertEqual(result.state_root,header.state_root)

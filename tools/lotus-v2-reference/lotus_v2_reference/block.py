@@ -581,6 +581,12 @@ def _coin_output(coin: Coin) -> Output:
     return coin.output or _payment_output(coin.value, coin.branch)
 
 
+def _check_native_minimum(outputs, dust_limit: int) -> None:
+    # C14c: a spendable native output (no HAS_TOKEN, no IS_BURN) holds at least DUST_LIMIT.
+    if any(not output.flags & 3 and output.value < dust_limit for output in outputs):
+        raise ValueError('native output below dust limit')
+
+
 def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
                        maturity, vm_profile, tx_profile, block_cap):
     """Authenticate full transaction effects; return monetary record and VM sum."""
@@ -627,6 +633,7 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
             native_outputs = uint(native_outputs+output.value, U128, 'native outputs')
             if output.flags & 2:
                 explicit_burn += output.value
+    _check_native_minimum(tx.outputs, profile.dust_limit)
     if native_inputs < native_outputs:
         raise ValueError('native inflation')
     fee = native_inputs-native_outputs
@@ -713,6 +720,7 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             inp = tx.inputs[0]
             if inp.prev_txid != block_id(parent.chain_id, header) or inp.prev_index != height:
                 raise ValueError('coinbase parent/height')
+            _check_native_minimum(tx.outputs, monetary_profile.dust_limit)
             coinbase_bytes = len(encode_transaction(tx, tx_profile))
             coinbase_outputs = sum(out.value for out in tx.outputs)
             coinbase_burn = sum(out.value for out in tx.outputs if out.flags & 2)
