@@ -1,10 +1,8 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is the SHA-256 fb790b230e76befc90a1f183ea727cb3232d1f03e9b5838b10d025d96b9832da
-snapshot of docs/lotus-v2/tools/opcodes.json (2026-10-14), less the fused loop
-headers 0x67/0x68 that the current registry retires to OP_SUCCESS, plus
-COND_BREAK (0x6d), EMITLOG (0x6c, rejected by the scan on-chain) and the EXT2
-prefix (0xff, whose two-byte opcodes are all still OP_SUCCESS_EXT_N).
+The opcode allocation is docs/lotus-v2/tools/opcodes.json: 226 assigned bytes.
+EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
+no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
 ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
 VMResult.records for the caller's C12a deferred checks (deferred.py). No
 production limits or cost coefficients are selected here.
