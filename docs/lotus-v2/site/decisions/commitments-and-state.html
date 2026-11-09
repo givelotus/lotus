@@ -367,6 +367,14 @@
 <td><code>Lotus/v2/contractstate</code></td>
 </tr>
 <tr>
+<td>headerbody</td>
+<td><code>Lotus/v2/header/body</code></td>
+</tr>
+<tr>
+<td>headerwork</td>
+<td><code>Lotus/v2/header/work</code></td>
+</tr>
+<tr>
 <td>header/history</td>
 <td><code>Lotus/v2/header/history</code></td>
 </tr>
@@ -508,58 +516,7 @@ StateRoot         = H_state(00 || ChainID || height:u64
 <p>Header ancestry supplies validated time/target context; a standalone UTXO snapshot does not. Snapshot admission must check the envelope, unique entries, canonical <code>Coin</code> encodings, root reconstruction, the <code>MonetaryState</code> record and selected chain context, and clearly state which historical transitions were actually verified. Retained undo data must restore every field of the prior <code>MonetaryState</code> envelope on disconnect.</p>
 <h2 id="header-history-merkle-tree-headerhistoryfrontier-and-history-root">Header History Merkle Tree (<code>HeaderHistoryFrontier</code> and <code>history_root</code>)</h2>
 <p>So that light clients, bridges, and FastSync / Snapshot verifiers can authenticate any historical block header at height <span class="math-inline">$h &lt; H$</span> against the current block header at height <span class="math-inline">$H$</span> in <span class="math-inline">$O(\log H)$</span> space and time, every post-genesis block (<span class="math-inline">$H \ge 1$</span>) commits to <code>history_root</code> inside <code>MonetaryState</code>: the root of an append-only binary Merkle mountain / carry-chain frontier over all prior canonical block hashes <span class="math-inline">$(0, \text{BlockID}_0), (1, \text{BlockID}_1), \dots, (H-1, \text{BlockID}_{H-1})$</span>.</p>
-<h3 id="1-leaf-and-internal-node-hashes">1. Leaf and internal node hashes</h3>
-<p>With BLAKE3 domain tag <code>&quot;Lotus/v2/header/history&quot;</code> (<code>H_header_history(x) = BLAKE3(&quot;Lotus/v2/header/history&quot; || 0x00 || x)</code>):</p>
-<pre><code class="language-text">HeaderLeafHash(ChainID, height, block_hash)
-  = H_header_history(ChainID || 0x00 || u64_le(height) || block_hash:h32)
-
-HeaderInternalHash(ChainID, level, left, right)
-  = H_header_history(ChainID || 0x01 || u8(level) || left:h32 || right:h32)
-
-NULL_HASH = 0x00^32</code></pre>
-<ul>
-<li><code>0x00</code> vs. <code>0x01</code> separates leaves from internal nodes (second-preimage resistance).</li>
-<li><code>u64_le(height)</code> binds each block hash to its exact block height.</li>
-<li><code>u8(level)</code> (<span class="math-inline">$0 \le \text{level} &lt; 64$</span>) binds each internal node to its exact height in the binary tree (<span class="math-inline">$2^{\text{level}}$</span> leaves per complete subtree).</li>
-</ul>
-<h3 id="2-incremental-frontier-headerhistoryfrontier-and-o-text-ctz-text-count-1-append">2. Incremental frontier (<code>HeaderHistoryFrontier</code>) and <span class="math-inline">$O(\text{ctz}(\text{count}+1))$</span> append</h3>
-<p><code>HeaderHistoryFrontier</code> maintains:</p>
-<ul>
-<li><code>count: u64</code> — the number of committed prior headers (at block height <span class="math-inline">$H$</span>, <code>count == H</code>).</li>
-<li><code>peaks: [Hash256; 64]</code> — for each bit <span class="math-inline">$k \in [0, 63]$</span>, if <code>((count &gt;&gt; k) &amp; 1) == 1</code>, <code>peaks[k]</code> holds the root of the complete binary subtree of <span class="math-inline">$2^k$</span> headers at level <span class="math-inline">$k$</span>; otherwise <code>peaks[k] = NULL_HASH</code>.</li>
-</ul>
-<p>Appending <code>(height = prev.count, block_hash)</code> to <code>prev</code> (<code>AppendHeaderToFrontier</code>):</p>
-<ol>
-<li>Compute <code>carry = HeaderLeafHash(ChainID, prev.count, block_hash)</code>.</li>
-<li>For <span class="math-inline">$k = 0, 1, \dots, 63$</span>:</li>
-<li>If <code>((prev.count &gt;&gt; k) &amp; 1) == 1</code>: merge <code>carry = HeaderInternalHash(ChainID, k, prev.peaks[k], carry)</code> and clear <code>next.peaks[k] = NULL_HASH</code>.</li>
-<li>Else: store <code>next.peaks[k] = carry</code>, set <code>next.count = prev.count + 1</code>, and stop.</li>
-</ol>
-<h3 id="3-root-fold-headerhistoryroot-and-monetarystate-binding">3. Root fold (<code>HeaderHistoryRoot</code>) and <code>MonetaryState</code> binding</h3>
-<p>Given <code>frontier</code> with <code>count</code> committed headers:</p>
-<ul>
-<li><strong><code>count == 0</code> (Genesis, height <span class="math-inline">$0$</span>):</strong> <code>HeaderHistoryRoot</code> is <code>NULL_HASH</code> (<code>0x00^32</code>), and <code>MonetaryStateHash</code> omits <code>history_root</code> when <code>history_root == NULL_HASH</code> so the Genesis block's <code>hashStateRoot</code> and PoW nonce remain unchanged.</li>
-<li><strong><code>count &gt; 0</code> (Every block at height <span class="math-inline">$H \ge 1$</span>):</strong> Let <span class="math-inline">$k_0 = \text{ctz}(\text{count})$</span> be the lowest set bit of <code>count</code> and <span class="math-inline">$L = \lfloor \log_2(\text{count}) \rfloor = 63 - \text{clz}(\text{count})$</span> be the highest set bit of <code>count</code>:</li>
-<li>If <span class="math-inline">$k_0 == L$</span> (<code>count</code> is an exact power of two): return <code>frontier.peaks[L]</code> directly.</li>
-<li>Otherwise (<span class="math-inline">$k_0 &lt; L$</span>):</li>
-<li>Initialize <code>acc = HeaderInternalHash(ChainID, k_0, frontier.peaks[k_0], NULL_HASH)</code>.</li>
-<li>For <span class="math-inline">$k = k_0 + 1 \dots L$</span>:</li>
-<li>If <code>((count &gt;&gt; k) &amp; 1) == 1</code>: <code>acc = HeaderInternalHash(ChainID, k, frontier.peaks[k], acc)</code>.</li>
-<li>Else: <code>acc = HeaderInternalHash(ChainID, k, acc, NULL_HASH)</code>.</li>
-<li>Return <code>acc</code> (which is cryptographically non-zero and appended to <code>MonetaryStateHash</code>).</li>
-</ul>
-<h3 id="4-o-log-h-inclusion-proofs-headerinclusionproof-and-rpc-verification">4. <span class="math-inline">$O(\log H)$</span> inclusion proofs (<code>HeaderInclusionProof</code>) and RPC verification</h3>
-<p>Full nodes maintain <code>HeaderHistoryTree</code> (persisted atomically at <code>&lt;datadir&gt;/blocks/header_history_v2.dat</code> with magic <code>&quot;LV2HHT01&quot;</code>), storing complete subtree roots <code>m_levels[k][i]</code> at every level <span class="math-inline">$k \ge 0$</span> alongside the frontier so historical inclusion proofs at any <code>target_count</code> are constructed in <span class="math-inline">$O(\log(\text{target\_count}))$</span> time and verified via <code>VerifyHeaderInclusionProof</code>:</p>
-<ul>
-<li>Reject if <code>total_count == 0</code> or <code>leaf_height &gt;= total_count</code>.</li>
-<li>Let tree depth <span class="math-inline">$D = \text{ctz}(\text{total\_count})$</span> when <code>total_count</code> is a power of two, and <span class="math-inline">$D = 64 - \text{clz}(\text{total\_count})$</span> otherwise. Reject if <code>siblings.size() != D</code>.</li>
-<li>Start with <code>cur = HeaderLeafHash(ChainID, leaf_height, block_hash)</code>.</li>
-<li>For <span class="math-inline">$k = 0 \dots D - 1$</span>:</li>
-<li>If <code>((leaf_height &gt;&gt; k) &amp; 1) == 0</code> (left child): if the right child subtree does not exist (<code>(((leaf_height &gt;&gt; k) + 1) &lt;&lt; k) &gt;= total_count</code>) and <code>siblings[k] != NULL_HASH</code>, reject (canonical null-sibling check); then set <code>cur = HeaderInternalHash(ChainID, k, cur, siblings[k])</code>.</li>
-<li>Else (right child): set <code>cur = HeaderInternalHash(ChainID, k, siblings[k], cur)</code>.</li>
-<li>Accept iff <code>cur == expected_root</code>.</li>
-<li>Exposed via RPCs <code>getheaderhistoryproof(height, [anchor_height_or_hash])</code> and <code>verifyheaderhistoryproof(proof_hex, [expected_root_or_anchor])</code>.</li>
-</ul>
+<p><a href="../header-history-tree.html">The header history tree specification</a> defines the leaf, internal-node and count-binding hashes, the frontier and its append, the root fold and the inclusion-proof check (its §3). It is the only definition; this section does not restate it. In particular, <code>history_root = HeaderCountBinding(ChainID, count, tree_root)</code> binds the leaf count, and genesis (<code>count == 0</code>) has the null root, which <code>MonetaryStateHash</code> omits.</p>
 <h2 id="genesis-and-monetary-indexing">Genesis and monetary indexing</h2>
 <p>Monetary equations use <strong>issuance-step index <code>n &gt;= 0</code></strong>, not header height: step <code>n</code> is block height <code>n + 1</code>. Genesis (height 0) initializes and commits <code>(R_0, T_0, W_-1, E_0)</code> unchanged. Here <code>W_-1</code> is genesis target work. Genesis does not run bootstrap decay, tail adjustment, EMA update or recurring fee deduction. Its coinbase has zero total native value; no genesis endowment or treasury allocation exists. Its exact output/commitment bytes remain a genesis-manifest input. Ordinary C17 output insertion/pruning still applies, including for zero-valued outputs.</p>
 <p>Height 1 executes step 0 using the genesis state: <code>B_0 = max(1, R_0 &gt;&gt; k_boot)</code> when <code>R_0 &gt; 0</code>, <code>S_0 = B_0 + T_0</code>, then commits <code>(R_1, T_1, W_0, E_1)</code> with height 1 in <code>StateRoot</code>. Height 2 executes step 1. In general the header at height <code>h</code> commits <code>(R_h, T_h, W_(h-1), E_h)</code> after initialization/transition. Thus the bootstrap conservation identity sums over steps <code>n &gt;= 0</code> (heights 1 onward), and the initial 500,000 XPI is height 1's gross entitlement, before coinbase resource deductions. Disconnecting height 1 restores the exact genesis state. All target/lock/header-height rules continue to use actual height; this notation changes none of those fields.</p>
