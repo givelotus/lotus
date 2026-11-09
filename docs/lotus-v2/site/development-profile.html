@@ -396,8 +396,8 @@
 <td><code>1000 atoms / 1000 bytes</code></td>
 </tr>
 <tr>
-<td>Token dust parameter</td>
-<td><code>DUST_LIMIT = 546</code>, hence mandatory burn minimum <code>1092 atoms</code> per token-bearing output</td>
+<td>Dust parameter</td>
+<td><code>DUST_LIMIT = 546</code>: the minimum spendable native output (C14c) and, doubled, the mandatory burn of <code>1092 atoms</code> per token-bearing output (C14a)</td>
 </tr>
 <tr>
 <td>Genesis native issuance</td>
@@ -408,7 +408,7 @@
 <td>Individual values u64; checked asset/fee sums u128; tail numerator checked u384, as in the existing models</td>
 </tr>
 </tbody></table></div>
-<p>No additional native-output dust threshold is proposed. C14a token burn and the ordinary byte-fee floor apply independently to the same fee; they are not added as two minimum fees. Existing 50% remaining-fee burn, underclaim, explicit-burn accounting and token conservation remain in force.</p>
+<p>C14a token burn and the ordinary byte-fee floor apply independently to the same fee; they are not added as two minimum fees. Existing 50% remaining-fee burn, underclaim, explicit-burn accounting and token conservation remain in force.</p>
 <p>The bootstrap and tail each contribute 1,000,000 atoms to height 1, so its gross entitlement is <strong>2,000,000 atoms</strong>. This is computed from the selected state, never supplied as a caller override. The initial reserve is fully telescoping under the existing recurrence. With target work 2 at both genesis and the first block, the next tail stays 1,000,000.</p>
 <p>The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives <code>L=5,437</code>, envelope cost <code>993</code>, and <code>C_block=6,655</code>. At initial EMA 65,536:</p>
 <pre><code class="language-text">R = ((6,655 * 65,536) &gt;&gt; 64) + ((6,655^2) &gt;&gt; 32) = 0

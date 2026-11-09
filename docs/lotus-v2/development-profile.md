@@ -40,11 +40,11 @@ All values below are atoms unless specified; `1 XPI = 1,000,000 atoms`. These ar
 | Transaction knee / EMA shift | `S_tx_knee = 17`, `w = 10` |
 | Block burn shifts | `S_linear = 64`, `S_quad = 32` |
 | Minimum byte fee | `1000 atoms / 1000 bytes` |
-| Token dust parameter | `DUST_LIMIT = 546`, hence mandatory burn minimum `1092 atoms` per token-bearing output |
+| Dust parameter | `DUST_LIMIT = 546`: the minimum spendable native output (C14c) and, doubled, the mandatory burn of `1092 atoms` per token-bearing output (C14a) |
 | Genesis native issuance | Exactly zero; recurrence and recurring fee/EMA deductions do not run at genesis |
 | Amount / aggregate widths | Individual values u64; checked asset/fee sums u128; tail numerator checked u384, as in the existing models |
 
-No additional native-output dust threshold is proposed. C14a token burn and the ordinary byte-fee floor apply independently to the same fee; they are not added as two minimum fees. Existing 50% remaining-fee burn, underclaim, explicit-burn accounting and token conservation remain in force.
+C14a token burn and the ordinary byte-fee floor apply independently to the same fee; they are not added as two minimum fees. Existing 50% remaining-fee burn, underclaim, explicit-burn accounting and token conservation remain in force.
 
 The bootstrap and tail each contribute 1,000,000 atoms to height 1, so its gross entitlement is **2,000,000 atoms**. This is computed from the selected state, never supplied as a caller override. The initial reserve is fully telescoping under the existing recurrence. With target work 2 at both genesis and the first block, the next tail stays 1,000,000.
 
