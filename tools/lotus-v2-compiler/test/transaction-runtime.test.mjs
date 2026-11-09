@@ -417,3 +417,12 @@ test("C06 caps inputs and outputs at 256", () => {
     /C06 cap of 256/,
   );
 });
+
+test("C14c rejects a spendable native output below the dust limit", () => {
+  // dustLimitAtoms is 500: 499 rejects, 500 is the minimum accepted.
+  assert.throws(
+    () => prepareTransactionCall({ ...intent, outputs: [token(1000n), native(499n)] }),
+    /native output below dust limit/,
+  );
+  prepareTransactionCall({ ...intent, outputs: [token(1000n), native(500n)] });
+});

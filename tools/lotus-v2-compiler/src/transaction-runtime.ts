@@ -384,6 +384,9 @@ export function prepareTransactionCall(
   )
     throw Error("input/output count exceeds the C06 cap of 256");
   intent.outputs.forEach(encodeAssetOutput);
+  // C14c: a spendable native output holds at least the dust limit.
+  if (intent.outputs.some((o) => (o.flags & 3) === 0 && o.value < intent.dustLimitAtoms))
+    throw Error("native output below dust limit");
   const seen = new Set<string>(),
     mintIds: string[] = [];
   let spends = 0;
