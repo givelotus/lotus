@@ -372,7 +372,7 @@ window.postMessage(
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
 <td>Regtest / Devnet</td>
-<td><code>bip122:7b76718e1f49d8bbad83cc6db172d99c</code> <em>(alias <code>bip122:xpi-regtest</code>)</em></td>
+<td><code>bip122:b585aa892e1c53863bcb5810074a187f</code> <em>(alias <code>bip122:xpi-regtest</code>)</em></td>
 <td><code>0000000000000000000000000000000000000000000000000000000000000000</code> (<code>hrp = rxpi</code>)</td>
 </tr>
 <tr>
@@ -435,7 +435,7 @@ window.postMessage(
     | BitcoinUtxoIntentPayload;
 };</code></pre>
 <h3 id="lotus-v2-native-integration-with-lotus-v2-payment-compiler-transaction-runtime-and-psbt-md">Lotus V2 native integration with <code>@lotus/v2-payment-compiler/transaction-runtime</code> and <code>psbt.md</code></h3>
-<p>On Lotus V2 (<code>bip122:000000000abc0cde58ee7e919d3d4de1</code>, <code>bip122:00000000080a6c9633aae9d24b9acda1</code>, <code>bip122:7b76718e1f49d8bbad83cc6db172d99c</code>), a dApp submits either a structured <strong>Partial <code>TransactionIntent</code></strong> compatible with <code>@lotus/v2-payment-compiler/transaction-runtime</code> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>) or a binary <strong><a href="psbt.html">Lotus V2 PSBT Profile 1 (<code>0x4c560001</code>)</a></strong> document (<code>Uint8Array</code>).</p>
+<p>On Lotus V2 (<code>bip122:000000000abc0cde58ee7e919d3d4de1</code>, <code>bip122:00000000080a6c9633aae9d24b9acda1</code>, <code>bip122:b585aa892e1c53863bcb5810074a187f</code>), a dApp submits either a structured <strong>Partial <code>TransactionIntent</code></strong> compatible with <code>@lotus/v2-payment-compiler/transaction-runtime</code> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>) or a binary <strong><a href="psbt.html">Lotus V2 PSBT Profile 1 (<code>0x4c560001</code>)</a></strong> document (<code>Uint8Array</code>).</p>
 <h4 id="mode-a-partial-transactionintent-with-symbolic-wallet-slots">Mode A: Partial <code>TransactionIntent</code> with symbolic wallet slots</h4>
 <p>When interacting with compiled Lotus V2 contracts (<code>lotus-v2/contract-artifact/2</code>) and policies (<code>lotus-v2/policy-artifact/1</code>), the dApp knows the protocol outpoints (e.g., an AMM pool UTXO, vault singleton, or orderbook covenant) and the required contract outputs, but does <strong>not</strong> know the user's funding UTXOs or destination policy. The dApp supplies a <code>LotusV2TransactionIntentPayload</code>:</p>
 <pre><code class="language-ts">export type WalletPolicyPlaceholder =
