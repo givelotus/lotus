@@ -92,7 +92,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 
 #### Under the Hood
 - **Single-Leaf-Collapsed Sparse UTXO Tree ([`P02`](decisions/commitments-and-state.md)):** Collapsing single-leaf subtrees reduces UTXO Merkle depth from 256 levels to $\sim \log_2(|U|) \approx 27$ levels at $10^8$ coins (~9.5× fewer BLAKE3 hashes per update/proof), while `IS_BURN` (`flags & 0x02`) outputs are pruned immediately (`C17`).
-- **Binary Carry-Chain Header History Tree ([`header-history-tree.md`](header-history-tree.md)):** `HeaderHistoryFrontier` maintains 64 level peaks (`peaks[k]` for each set bit of `count = H`) updated in $O(\text{ctz}(H))$ tagged hashes per block and folded into `MonetaryState::history_root`, providing $O(\log H)$ inclusion proofs via `getheaderhistoryproof` / `verifyheaderhistoryproof`.
+- **Binary Carry-Chain Header History Tree ([`header-history-tree.md`](header-history-tree.md)):** `HeaderHistoryFrontier` maintains 64 level peaks (`peaks[k]` for each set bit of `count = H`) updated in $O(\text{ctz}(H))$ tagged hashes per block and folded into `MonetaryState::history_root`, supporting $O(\log H)$ inclusion proofs (no proof RPC is defined yet).
 
 </div>
 </div>
@@ -157,7 +157,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 <div class="lens-card lens-engineer">
 
 #### Under the Hood
-- **Single Hash Primitive Across the Stack ([`P04`](decisions/header-and-mining.md)):** The 134-byte header uses 48-bit timestamps (`time:u48`) and three domain-tagged BLAKE3 stages (`H_headerbody` $\to$ `H_headerwork` $\to$ `H_blockid`), allowing miners to grind an 18-byte work suffix (`nonce1:u64 || nonce2:u64 || extra_work:u16`) within a single 64-byte BLAKE3 compression block.
+- **Single Hash Primitive Across the Stack ([`P04`](decisions/header-and-mining.md)):** The 134-byte header uses 48-bit timestamps (`time:u48`) and three domain-tagged BLAKE3 stages (`H_headerbody` $\to$ `H_headerwork` $\to$ `H_blockid`), with miners grinding the 64-bit `nonce` in the 18-byte work fields (`bits:u32 || time:u48 || nonce:u64`) at four BLAKE3 compressions per attempt.
 - **Snowstorm Multi-Peer Rateless $\text{GF}(2^{64})$ BCH Fountain Codes ([`snowstorm.md`](snowstorm.md), [`peering.md`](peering.md), [`mempool-reconciliation.md`](mempool-reconciliation.md)):** Nodes synchronize mempool epochs across multiple divergent peers simultaneously using 913-byte `RatelessMiniblock` streams (`32` cells $\times$ `(count, s1, s3, s5)` in $\text{GF}(2^{64})$ with geometric decimation $1/2^L$), coupled multi-peer Berlekamp-Massey/Chien peeling (~30% cell overhead), symmetric `BatchId(E)` conflict quarantine, and Type 1/2/3 algebraic fraud proofs.
 
 </div>

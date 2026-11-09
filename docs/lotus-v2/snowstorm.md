@@ -41,7 +41,7 @@ A foundational architectural principle of Lotus V2 is the strict boundary betwee
 ### 2.1 Hard Consensus Invariance (`consensus.md` C01–C28)
 
 Hard consensus validity is a pure, deterministic state-transition function of a block's bytes and its parent state commitment:
-1. Valid Proof-of-Work (`BlockID <= Target`) under P04's two-stage BLAKE3 header specification (`134-byte` native V2 header with 18-byte `nonce` field `nonce1:u64 || nonce2:u64 || extra_work:u16`).
+1. Valid Proof-of-Work (`BlockID <= Target`) under P04's two-stage BLAKE3 header specification (`134-byte` native V2 header with a 64-bit `nonce`).
 2. Valid transaction encodings, two-phase outputs-then-inputs CTOR UTXO resolution (`C12`), multi-branch MAST scripts, deferred `ENFORCEOUTPUT` / `HAS_STATE` checks (`C12a`), BIP340 Schnorr signatures, bounded VM cost (`cu`), and token conservation (`C01`–`C24`).
 3. Exact match of `Header.tx_root` (`H_txroot(0x03 || CoinbaseLeaf || SubtreeA)`) and `Header.state_root` (`H_state(0x00 || ChainID || u64(height) || UtxoRoot || Bytes(MonetaryState))`, where `Bytes(MonetaryState)` is 56 bytes at genesis $h=0$ and 88 bytes including the 32-byte `history_root` at $h \ge 1$ per `C03` and `P02`).
 
