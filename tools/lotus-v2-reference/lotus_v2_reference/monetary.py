@@ -12,6 +12,9 @@ U128 = (1 << 128) - 1
 U256 = (1 << 256) - 1
 U384 = (1 << 384) - 1
 ABSOLUTE_TAIL_FORMULA_VERSION = 1
+# C16a (recommended, awaiting owner sign-off): no native amount and no total of
+# existing native coins exceeds 2^62 atoms, half the signed 64-bit range.
+MAX_MONEY = 1 << 62
 
 
 def uint(value: int, maximum: int, name: str) -> int:
@@ -115,6 +118,18 @@ def absolute_tail(profile: Profile, work: int) -> int:
         raise ValueError("work must be positive")
     numerator = uint(profile.genesis_tail**2 * work, U384, "tail numerator")
     return min(profile.tail_max, max(profile.tail_min, isqrt(numerator // profile.genesis_work)))
+
+
+def money_limited_subsidy(native_supply: int, bootstrap: int, tail: int) -> int:
+    """C16a: pay B_n + T_n, but never more than the headroom below MAX_MONEY.
+
+    `native_supply` is every native coin that exists after the parent block.
+    The proposed MonetaryState field that carries it awaits sign-off, so
+    `advance` does not take it yet; this is the rule it will apply.
+    """
+    native_supply = uint(native_supply, MAX_MONEY, "native supply")
+    owed = uint(bootstrap, U64, "bootstrap") + uint(tail, U64, "tail")
+    return min(owed, MAX_MONEY - native_supply)
 
 
 def transaction_cost(linear_cost: int, profile: Profile) -> int:

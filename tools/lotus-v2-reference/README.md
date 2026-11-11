@@ -60,3 +60,24 @@ individual transaction/output framing and per-input `u64` amounts must be
 verified by the caller. The canonical subsidy and state fields retain `u64`.
 
 Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained.
+
+The proposed money limit (C16a, awaiting owner sign-off) is `MAX_MONEY = 2^62`
+atoms. `money_limited_subsidy` applies its rule: a block pays `B_n + T_n`, but
+never more than the room left below `MAX_MONEY`. The spec proposes carrying the
+native supply in the `MonetaryState` slot that now holds the cached tail; until
+that is signed off, `MonetaryState` and `advance` keep the current fields, and
+the byte-fee check still pins the pre-rescale `min_fee_per_kb = 1000`.
+
+## D10 issuance calibration
+
+`lotus_v2_reference.calibration` computes every table in
+[the issuance calibration note](../../docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md)
+with this package's exact bootstrap recurrence, absolute tail and compact-target
+codec. Its dollar inputs are labelled estimates. Run:
+
+```sh
+PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
+```
+
+`tests/test_calibration.py` pins the recommended genesis target, anchors,
+reserve, the about-one-billion supply at year 4 and the money-limit clamp.
