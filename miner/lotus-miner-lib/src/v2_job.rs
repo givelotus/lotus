@@ -545,7 +545,7 @@ mod tests {
         json["target"] = serde_json::Value::String(hex::encode(target));
         let mut job = V2Job::from_json(&json.to_string()).unwrap();
         let before = *job.header();
-        assert_eq!(job.mine_local(0, 4).unwrap(), false);
+        assert!(!job.mine_local(0, 4).unwrap());
         assert_eq!(job.header(), &before);
     }
 
