@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus V2 issuance calibration — Lotus V2 Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="lotus-v2-issuance-calibration">Lotus V2 issuance calibration</h1>
+<p>Status: <strong>recommended, awaiting owner sign-off</strong> (2026-11-11). This note picks numbers for D10 (P06). It is not a genesis freeze. Every number can be reproduced with one command (see the end). The spec now carries these values marked "recommended, awaiting owner sign-off".</p>
+<h2 id="what-the-owner-decided">What the owner decided</h2>
+<p>On 2026-11-11 the owner set five goals:</p>
+<ol>
+<li><strong>1 XPI = 10^9 atoms</strong> (9 decimals instead of 6), so XPI never needs a smaller unit even if its price rises 1000×. Wallets still show 2 decimals by default.</li>
+<li>About <strong>1 billion XPI in circulation after about 4 years</strong>, aimed at roughly <strong>$2 per XPI</strong>.</li>
+<li>A <strong>hard money limit of 2^62 atoms</strong> (4,611,686,018.427387904 XPI), half the signed 64-bit range. It replaces the <code>MAX_MONEY = 21000000 * COIN</code> that V2 inherited from ABC. In <code>daemon/lotusd</code> branch <code>phase6-legacy</code>, <code>COIN</code> is still 10^8, so that old limit is 2.1 × 10^15 atoms. <code>MoneyRange</code> applies it to outputs, fees and stake. At the old candidate scale (500,000 XPI per block at 10^6 atoms) the chain would pass it after 4,200 blocks, about 6 days. That is a launch bug.</li>
+<li>Early miners should earn more, as in Bitcoin: a large bootstrap that decays, then the work-coupled tail. The money should be practical for everyday use.</li>
+<li>The tail is calibrated with the paper's own method, so that at launch-era energy costs and GPU hash rates a miner breaks even at about $2/XPI. The protocol cannot enforce a dollar price. The calibration sets a starting point, and the tail then pushes back against drift relative to the cost of energy.</li>
+</ol>
+<h2 id="the-recommended-numbers">The recommended numbers</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Recommended value</th>
+</tr></thead><tbody>
+<tr>
+<td>Denomination</td>
+<td><code>1 XPI = 1,000,000,000 atoms</code></td>
+</tr>
+<tr>
+<td>Money limit <code>MAX_MONEY</code></td>
+<td><code>2^62 = 4,611,686,018,427,387,904</code> atoms</td>
+</tr>
+<tr>
+<td>Bootstrap shift <code>k_boot</code></td>
+<td><code>20</code> (unchanged; half-life 2.76 years)</td>
+</tr>
+<tr>
+<td>First bootstrap payment <code>B_0</code></td>
+<td>1,500 XPI = <code>1,500,000,000,000</code> atoms</td>
+</tr>
+<tr>
+<td>Bootstrap reserve <code>R_0 = B_0 × 2^20</code></td>
+<td>1,572,864,000 XPI = <code>1,572,864,000,000,000,000</code> atoms</td>
+</tr>
+<tr>
+<td>Genesis target (compact bits)</td>
+<td><code>0x1a280830</code></td>
+</tr>
+<tr>
+<td>Genesis work <code>W_g</code></td>
+<td><code>1,800,000,641,450,944</code> (expected hashes per block)</td>
+</tr>
+<tr>
+<td>Genesis tail <code>T_g</code></td>
+<td>3.78 XPI = <code>3,780,000,000</code> atoms</td>
+</tr>
+<tr>
+<td>Tail floor <code>T_min = T_g / 4</code></td>
+<td>0.945 XPI = <code>945,000,000</code> atoms</td>
+</tr>
+<tr>
+<td>Tail cap <code>T_max = 32 × T_g</code></td>
+<td>120.96 XPI = <code>120,960,000,000</code> atoms</td>
+</tr>
+<tr>
+<td>Block 1 gross subsidy <code>B_0 + T_g</code></td>
+<td>1,503.78 XPI</td>
+</tr>
+<tr>
+<td>Supply after 4 years, flat work, no burns</td>
+<td>1,000.1 million XPI</td>
+</tr>
+</tbody></table></div>
+<p>The genesis target is the work 1,000 GPUs do in 120 seconds. At that work the tail alone pays a miner exactly enough, at <span class="math-inline">$2/XPI, to cover power and hardware. On top of that, block 1 pays 1,500 XPI of bootstrap. At launch a miner therefore breaks even at about half a cent per XPI; at $</span>2 a launch miner is paid about 400 times their cost. That is the early-adopter reward. As the bootstrap runs out, the tail takes over.</p>
+<h2 id="inputs-and-where-they-come-from">Inputs and where they come from</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Input</th>
+<th>Value</th>
+<th>Source</th>
+</tr></thead><tbody>
+<tr>
+<td>Block spacing</td>
+<td>120 s; 262,980 blocks per 365.25-day year</td>
+<td>P04 working value</td>
+</tr>
+<tr>
+<td>Bootstrap and tail rules</td>
+<td><code>B_n = max(1, R_n &gt;&gt; k_boot)</code>; <code>T_n = clip(isqrt(T_g² W_(n-1) / W_g))</code></td>
+<td>P06; exact code in <code>tools/lotus-v2-reference</code></td>
+</tr>
+<tr>
+<td>Calibration method</td>
+<td>"Reference equilibrium" and "Initializing and bounding the tail state"</td>
+<td>Paper <code>main.tex</code>, SHA-256 <code>60f845adc6b3645722e97cad3b7f8e315cc557d4ab4b27f851eba0770ef4dacd</code> (read, not modified)</td>
+</tr>
+<tr>
+<td>GPU hash rate</td>
+<td><strong>15 GH/s per GPU (estimate, not measured)</strong></td>
+<td>See below</td>
+</tr>
+<tr>
+<td>GPU power at the wall</td>
+<td>450 W (estimate)</td>
+<td>RTX 4090/5090-class card</td>
+</tr>
+<tr>
+<td>GPU cost</td>
+<td>$1,800, written off over 3 years (estimate)</td>
+<td>Retail price</td>
+</tr>
+<tr>
+<td>Electricity</td>
+<td>$0.10/kWh (estimate)</td>
+<td>Between typical industrial and home rates</td>
+</tr>
+<tr>
+<td>All-in mining cost</td>
+<td><span class="math-inline">$0.1134 per GPU-hour, $</span>2.10 per 10^15 hashes</td>
+<td>Derived from the four lines above</td>
+</tr>
+<tr>
+<td>Miner share of the coinbase</td>
+<td>50%</td>
+<td>D11 policy: about 50% miner, 25% staker, 25% treasury</td>
+</tr>
+<tr>
+<td>Fees at launch</td>
+<td>about zero</td>
+<td>Minimum fees are tiny next to the subsidy (see burns)</td>
+</tr>
+<tr>
+<td>Launch fleet</td>
+<td>1,000 GPUs, about 15 TH/s and 450 kW (assumption)</td>
+<td>No V2 network exists yet</td>
+</tr>
+<tr>
+<td>Proof-of-work limit</td>
+<td><code>2^224 - 1</code></td>
+<td>Placeholder V2 chain params in <code>phase6-legacy</code>; used only to encode the genesis target</td>
+</tr>
+</tbody></table></div>
+<p><strong>No V2 hash rate has been measured.</strong> The miner's V2 OpenCL kernel (<code>miner/kernels/lotus_v2.cl</code>) has passed CPU/GPU parity tests on an Apple M5 Max, but <code>miner/V2-MINING.md</code> records that as "GPU kernel execution evidence, not network mining or a measured hash rate". The estimate scales public Alephium GPU rates, which also use BLAKE3. An Alephium hash costs about seven BLAKE3 compressions; a P04 nonce costs four (two for <code>WorkHash</code>, two for <code>BlockID</code>; <code>BodyHash</code> is computed once per batch). That gives roughly 15 GH/s on a high-end card. Treat it as good to a factor of two. Measuring the kernel on real cards is the first thing to do before freezing.</p>
+<p>The dollar figures matter only through one number, the cost of a hash. If that cost is twice the estimate, <code>T_g</code> doubles for the same $2 break-even; if it is half, <code>T_g</code> halves.</p>
+<h2 id="how-the-paper-s-method-is-applied">How the paper's method is applied</h2>
+<p>The paper sets the miner's revenue equal to the miner's cost at a reference point:</p>
+<pre><code class="language-text">P* × (R* + (1 − β) F*) ≈ W* × k_e*
+R_tail* ≈ R* − R_boot*</code></pre>
+<p>Here <code>P*</code> is the target price ($2), <code>W*</code> the reference work per block, <code>k_e*</code> the cost of one unit of work, <code>F*</code> fees and <code>R_boot*</code> the bootstrap paid at that point. V2 makes two adjustments:</p>
+<ul>
+<li>Only the miner's 50% share pays for mining, so the left side is multiplied by 0.5.</li>
+<li>At launch the bootstrap alone is far larger than any plausible launch fleet costs, so <code>R* − R_boot*</code> would be negative. The tail therefore cannot be calibrated at the launch block with the bootstrap included. It is calibrated at the point the tail is built for: after the bootstrap, with <code>R_boot* = 0</code> and fees near zero. Then <code>T* = W* × k_e* / (0.5 × P*)</code>.</li>
+</ul>
+<p>With the absolute tail, the tail is a fixed curve of work: <code>T(W) = T_g × sqrt(W / W_g)</code>. At a price <code>P</code>, the tail alone pays for exactly the work at which revenue equals cost, which is</p>
+<pre><code class="language-text">W_eq = W* × (P / P*)²</code></pre>
+<p>So if XPI trades at <span class="math-inline">$2, the tail alone sustains the reference fleet. At $</span>4 it sustains four times that work, and pays twice as much XPI per block. If hashing gets cheaper (better GPUs, ASICs, cheaper power), the tail sustains more work at the same price and so pays more XPI per block. The extra supply pushes the price back toward the cost of energy. That is the "resists drift against energy cost" the paper describes. Clipping (<code>T_min</code>, <code>T_max</code>) stops the response outside a range of work.</p>
+<p>For the recommended set, the reference work <code>W*</code> is the genesis work: the owner asked that a miner break even at $2 "at launch-era energy costs and miner hash rates". The genesis target is the launch fleet's expected work, so the genesis difficulty is realistic on day one.</p>
+<p><strong>Tail bounds</strong> follow the paper's suggestion <code>R_min = η R_tail*</code>. With <code>η = 1/4</code>, <code>T_min = T_g / 4</code>, and the floor binds only if work falls below 1/16 of the launch fleet (about 62 GPUs). <code>T_max = 32 × T_g</code> binds only above 1,024 times the launch work (about a million GPUs, or a modest ASIC fleet). The cap keeps a sudden ASIC jump from turning into runaway issuance, and keeps the money limit decades away (see below).</p>
+<h2 id="choosing-b-0-r-0-and-the-bootstrap-shift">Choosing B_0, R_0 and the bootstrap shift</h2>
+<p>Any shift can reach 1 billion XPI at year 4 by sizing <code>R_0</code>. What the shift changes is how fast supply keeps growing after year 4. Flat work, recommended tail, no burns, million XPI at year end:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Shift</th>
+<th>B_0 (XPI)</th>
+<th>Half-life</th>
+<th>Year 1</th>
+<th>Year 2</th>
+<th>Year 4</th>
+<th>Year 6</th>
+<th>Year 10</th>
+<th>Total bootstrap R_0</th>
+</tr></thead><tbody>
+<tr>
+<td>19</td>
+<td>2,200</td>
+<td>1.38 y</td>
+<td>455.9</td>
+<td>732.4</td>
+<td>1,002.3</td>
+<td>1,102.5</td>
+<td>1,155.7</td>
+<td>1,153.4</td>
+</tr>
+<tr>
+<td><strong>20</strong></td>
+<td><strong>1,500</strong></td>
+<td><strong>2.76 y</strong></td>
+<td><strong>349.9</strong></td>
+<td><strong>622.4</strong></td>
+<td><strong>1,000.1</strong></td>
+<td><strong>1,229.6</strong></td>
+<td><strong>1,454.7</strong></td>
+<td><strong>1,572.9</strong></td>
+</tr>
+<tr>
+<td>21</td>
+<td>1,200</td>
+<td>5.53 y</td>
+<td>297.6</td>
+<td>560.2</td>
+<td>996.6</td>
+<td>1,336.6</td>
+<td>1,808.4</td>
+<td>2,516.6</td>
+</tr>
+</tbody></table></div>
+<p><strong>Keep the shift at 20.</strong> It already front-loads more than Bitcoin (Bitcoin issued half its coins in 4 years; shift 20 issues 63% of the bootstrap in 4 years). It still pays miners well through the first decade (supply grows about 45% between years 4 and 10, falling each year), so security does not collapse onto the small tail all at once. Shift 19 pays 40% of its bootstrap in year one (shift 20 pays 22%) and leaves miners mostly on the tail by year 6. Shift 21 keeps growing to 2.5 times its year-4 supply and puts <code>R_0</code> at 55% of the money limit.</p>
+<p><code>B_0 = 1,500 XPI</code> is a round number that lands on 1,000.1 million at year 4. The bootstrap pays <code>R_0</code> to the atom over its life, so its whole contribution is 1,572,864,000 XPI.</p>
+<h2 id="the-recommended-set-and-two-alternatives">The recommended set and two alternatives</h2>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>A: recommended</th>
+<th>B: larger tail</th>
+<th>C: faster bootstrap</th>
+</tr></thead><tbody>
+<tr>
+<td>Shift <code>k_boot</code></td>
+<td>20</td>
+<td>20</td>
+<td>19</td>
+</tr>
+<tr>
+<td><code>B_0</code></td>
+<td>1,500 XPI</td>
+<td>1,490 XPI</td>
+<td>2,200 XPI</td>
+</tr>
+<tr>
+<td><code>R_0</code></td>
+<td>1,572,864,000 XPI</td>
+<td>1,562,378,240 XPI</td>
+<td>1,153,433,600 XPI</td>
+</tr>
+<tr>
+<td>Genesis target / <code>W_g</code></td>
+<td><code>0x1a280830</code> / 1.8 × 10^15</td>
+<td>same</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Tail breaks even at $2 at</td>
+<td>1,000 GPUs (launch)</td>
+<td>10,000 GPUs</td>
+<td>1,000 GPUs</td>
+</tr>
+<tr>
+<td><code>T_g</code></td>
+<td>3.78 XPI</td>
+<td>11.95 XPI</td>
+<td>3.78 XPI</td>
+</tr>
+<tr>
+<td><code>T_min</code> / <code>T_max</code></td>
+<td>0.945 / 120.96 XPI</td>
+<td>2.9875 / 382.40 XPI</td>
+<td>0.945 / 120.96 XPI</td>
+</tr>
+<tr>
+<td>Launch break-even, tail only</td>
+<td>$2.00</td>
+<td>$0.63</td>
+<td>$2.00</td>
+</tr>
+<tr>
+<td>Launch break-even, bootstrap + tail</td>
+<td>$0.0050</td>
+<td>$0.0050</td>
+<td>$0.0034</td>
+</tr>
+<tr>
+<td>Fleet the subsidy pays for at $2: launch / year 4 / tail alone</td>
+<td>397,663 / 146,459 / 1,000 GPUs</td>
+<td>397,179 / 147,650 / 3,160 GPUs</td>
+<td>582,773 / 79,233 / 1,000 GPUs</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>A</strong> follows the owner's instruction literally: the tail breaks even at $2 on the launch fleet.</li>
+<li><strong>B</strong> keeps the same genesis difficulty but draws the tail curve through <span class="math-inline">$2 break-even at ten times the launch fleet. Its tail is <code>sqrt(10) ≈ 3.16</code> times larger at every work level. It buys more long-run security: after the bootstrap, at $</span>2, the tail alone keeps 10,000 GPUs mining instead of 1,000. It issues about 2.1 million more XPI a year at launch work, and about 21 million more at 100× work.</li>
+<li><strong>C</strong> keeps A's tail and uses shift 19: more XPI to the first miners, less later.</li>
+</ul>
+<p>The miners' pay falls a long way as the bootstrap ends. At <span class="math-inline">$2, A pays the miner $</span>2,722 a day from the tail alone, against about $1.08 million a day at launch. Whether the tail-only security of 1,000 GPUs (A) or 10,000 GPUs (B) is enough for a billion-XPI money supply is the main judgement this note leaves to the owner. The formula is the same either way; only the reference fleet changes.</p>
+<h2 id="supply-year-by-year-before-burns">Supply year by year, before burns</h2>
+<p>Million XPI at the end of each year. "Work" is per-block work as a multiple of the genesis work. In the 10× and 100× cases it rises smoothly (by the same factor each day) over the first 4 years, then stays level.</p>
+<p><strong>A (recommended)</strong></p>
+<div class="table-wrap"><table><thead><tr>
+<th>Work</th>
+<th>Y1</th>
+<th>Y2</th>
+<th>Y3</th>
+<th>Y4</th>
+<th>Y5</th>
+<th>Y6</th>
+<th>Y7</th>
+<th>Y8</th>
+<th>Y9</th>
+<th>Y10</th>
+</tr></thead><tbody>
+<tr>
+<td>flat</td>
+<td>349.9</td>
+<td>622.4</td>
+<td>834.7</td>
+<td>1,000.1</td>
+<td>1,129.0</td>
+<td>1,229.6</td>
+<td>1,308.0</td>
+<td>1,369.3</td>
+<td>1,417.2</td>
+<td>1,454.7</td>
+</tr>
+<tr>
+<td>10×</td>
+<td>350.0</td>
+<td>623.1</td>
+<td>836.4</td>
+<td>1,003.5</td>
+<td>1,134.6</td>
+<td>1,237.3</td>
+<td>1,318.0</td>
+<td>1,381.4</td>
+<td>1,431.5</td>
+<td>1,471.1</td>
+</tr>
+<tr>
+<td>100×</td>
+<td>350.2</td>
+<td>624.1</td>
+<td>839.6</td>
+<td>1,011.6</td>
+<td>1,149.5</td>
+<td>1,259.0</td>
+<td>1,346.4</td>
+<td>1,416.6</td>
+<td>1,473.5</td>
+<td>1,520.0</td>
+</tr>
+</tbody></table></div>
+<p><strong>B (larger tail)</strong></p>
+<div class="table-wrap"><table><thead><tr>
+<th>Work</th>
+<th>Y1</th>
+<th>Y2</th>
+<th>Y3</th>
+<th>Y4</th>
+<th>Y5</th>
+<th>Y6</th>
+<th>Y7</th>
+<th>Y8</th>
+<th>Y9</th>
+<th>Y10</th>
+</tr></thead><tbody>
+<tr>
+<td>flat</td>
+<td>349.7</td>
+<td>622.5</td>
+<td>835.6</td>
+<td>1,002.0</td>
+<td>1,132.2</td>
+<td>1,234.3</td>
+<td>1,314.4</td>
+<td>1,377.4</td>
+<td>1,427.2</td>
+<td>1,466.6</td>
+</tr>
+<tr>
+<td>10×</td>
+<td>350.2</td>
+<td>624.8</td>
+<td>841.1</td>
+<td>1,013.0</td>
+<td>1,150.1</td>
+<td>1,258.9</td>
+<td>1,345.8</td>
+<td>1,415.6</td>
+<td>1,472.2</td>
+<td>1,518.4</td>
+</tr>
+<tr>
+<td>100×</td>
+<td>350.8</td>
+<td>628.1</td>
+<td>851.3</td>
+<td>1,038.5</td>
+<td>1,197.1</td>
+<td>1,327.4</td>
+<td>1,435.8</td>
+<td>1,527.1</td>
+<td>1,605.1</td>
+<td>1,672.8</td>
+</tr>
+</tbody></table></div>
+<p><strong>C (faster bootstrap)</strong></p>
+<div class="table-wrap"><table><thead><tr>
+<th>Work</th>
+<th>Y1</th>
+<th>Y2</th>
+<th>Y3</th>
+<th>Y4</th>
+<th>Y5</th>
+<th>Y6</th>
+<th>Y7</th>
+<th>Y8</th>
+<th>Y9</th>
+<th>Y10</th>
+</tr></thead><tbody>
+<tr>
+<td>flat</td>
+<td>455.9</td>
+<td>732.4</td>
+<td>900.3</td>
+<td>1,002.3</td>
+<td>1,064.5</td>
+<td>1,102.5</td>
+<td>1,125.9</td>
+<td>1,140.5</td>
+<td>1,149.7</td>
+<td>1,155.7</td>
+</tr>
+<tr>
+<td>10×</td>
+<td>456.1</td>
+<td>733.1</td>
+<td>902.0</td>
+<td>1,005.8</td>
+<td>1,070.1</td>
+<td>1,110.3</td>
+<td>1,135.9</td>
+<td>1,152.6</td>
+<td>1,164.0</td>
+<td>1,172.1</td>
+</tr>
+<tr>
+<td>100×</td>
+<td>456.3</td>
+<td>734.2</td>
+<td>905.3</td>
+<td>1,013.9</td>
+<td>1,085.0</td>
+<td>1,132.0</td>
+<td>1,164.3</td>
+<td>1,187.9</td>
+<td>1,206.0</td>
+<td>1,221.0</td>
+</tr>
+</tbody></table></div>
+<p>In the first decade the bootstrap dominates, so more mining changes supply only a little: 100× work raises A's year-10 supply by 4.5%. The tail matters after the bootstrap. At 100× work A's tail is 37.8 XPI per block, about 9.9 million XPI a year.</p>
+<p>If XPI really traded at <span class="math-inline">$2 from launch, the bootstrap would pay for about 400 times the launch fleet. The 100× row is therefore closer to what a $</span>2 price would bring than the flat row. At 400× work A's tail is 75.6 XPI per block, still below <code>T_max</code>.</p>
+<p>Two effects are left out of these tables. Blocks are assumed to arrive exactly every 120 seconds. When mining grows fast, ASERT lags and blocks come early, and because the bootstrap is paid by height, it then runs ahead of the calendar. Second, the genesis difficulty can be wrong. Roughly: if the real launch fleet is 10 times larger than assumed, ASERT (two-day half-life) takes about 1.7 days and 4,565 blocks to come within 2× of the right difficulty, paying 0.43% of <code>R_0</code> (about 6.8 million XPI) in that time instead of over the 6.3 days those blocks should take. If the fleet is 10 times smaller, blocks start 10 times slow, and the first 1,221 blocks take about 6.3 days instead of 1.7.</p>
+<h2 id="burn-sensitivity">Burn sensitivity</h2>
+<p>Burns reduce circulating supply one for one. Recommended set, steady external burn budget at $2/XPI, net million XPI:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Work</th>
+<th>Burn budget per year</th>
+<th>XPI burned per year</th>
+<th>Year 4</th>
+<th>Year 10</th>
+</tr></thead><tbody>
+<tr>
+<td>flat</td>
+<td>$0</td>
+<td>0</td>
+<td>1,000.1</td>
+<td>1,454.7</td>
+</tr>
+<tr>
+<td>flat</td>
+<td>$1 million</td>
+<td>0.5 million</td>
+<td>998.1</td>
+<td>1,449.7</td>
+</tr>
+<tr>
+<td>flat</td>
+<td>$10 million</td>
+<td>5 million</td>
+<td>980.1</td>
+<td>1,404.7</td>
+</tr>
+<tr>
+<td>flat</td>
+<td>$100 million</td>
+<td>50 million</td>
+<td>800.1</td>
+<td>954.7</td>
+</tr>
+<tr>
+<td>100×</td>
+<td>$0</td>
+<td>0</td>
+<td>1,011.6</td>
+<td>1,520.0</td>
+</tr>
+<tr>
+<td>100×</td>
+<td>$1 million</td>
+<td>0.5 million</td>
+<td>1,009.6</td>
+<td>1,515.0</td>
+</tr>
+<tr>
+<td>100×</td>
+<td>$10 million</td>
+<td>5 million</td>
+<td>991.6</td>
+<td>1,470.0</td>
+</tr>
+<tr>
+<td>100×</td>
+<td>$100 million</td>
+<td>50 million</td>
+<td>811.6</td>
+<td>1,020.0</td>
+</tr>
+</tbody></table></div>
+<p>After the bootstrap, supply stays level when burns match the tail. At <span class="math-inline">$2 that takes $</span>1.99 million a year of burns at launch work, <span class="math-inline">$6.29 million at 10× work and $</span>19.88 million at 100× work.</p>
+<p>Everyday fees burn very little. At the rescaled minimum fee (1,000 atoms per byte), half of which is burned, 250-byte payments burn 4,566 XPI a year at 100,000 a day, 45,656 at a million a day and 456,562 at ten million a day. Supply is set by the subsidy and by deliberate burns (<code>IS_BURN</code> outputs, burn-to-speak, the parabolic block burn floor under load), not by ordinary fees.</p>
+<h2 id="the-money-limit">The money limit</h2>
+<p><strong>No amount comes near 2^62.</strong> For the recommended set:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Quantity</th>
+<th>Largest value</th>
+<th>Share of 2^62</th>
+</tr></thead><tbody>
+<tr>
+<td><code>R_0</code> (the largest stored amount)</td>
+<td>1,572,864,000 XPI</td>
+<td>34.1%</td>
+</tr>
+<tr>
+<td>Largest subsidy in one block (<code>B_0 + T_max</code>)</td>
+<td>1,620.96 XPI</td>
+<td>about 3.5 × 10^-7</td>
+</tr>
+<tr>
+<td>Worst case for 10 years: the whole reserve plus the tail at <code>T_max</code> throughout, no burns</td>
+<td>1.89 billion XPI</td>
+<td>41.0%</td>
+</tr>
+<tr>
+<td>Supply after 10 years, 100× work, no burns</td>
+<td>1.52 billion XPI</td>
+<td>33.0%</td>
+</tr>
+<tr>
+<td>Tail numerator <code>T_g² × W</code> at <code>W = 2^256 − 1</code></td>
+<td>320 bits</td>
+<td>inside P06's <code>u384</code></td>
+</tr>
+</tbody></table></div>
+<p>Every subsidy fits <code>u64</code> with large room to spare. For B the 10-year worst case is 55.7% and for C 31.9%.</p>
+<p><strong>The tail can still reach the limit in the long run.</strong> <code>T_min &gt; 0</code>, so the tail pays something forever, and no fixed <code>T_max</code> bounds the sum over unlimited time. With nothing burned and the tail at <code>T_max</code>, A reaches 2^62 about 96 years after the bootstrap ends; B about 30 years; C about 109 years. A per-amount check alone cannot stop this. The limit therefore needs an authenticated running total.</p>
+<p><strong>Recommended enforcement (C16a).</strong> Put the native supply in <code>MonetaryState</code> and clamp the subsidy:</p>
+<ul>
+<li><code>MonetaryState</code> replaces its 8-byte <code>tail_subsidy</code> field with <code>native_supply:u64</code>, called <code>M_n</code>. The record stays 56 bytes at genesis and 88 bytes after. The old field was only a checked copy of <code>F(parent_work)</code>: P06 already recomputes the tail from the authenticated parent work and rejects a mismatch. <code>prev_work</code> stays.</li>
+<li><code>M_n</code> is the native value of every coin that exists after the parent block, including the parent's coinbase outputs that enter the UTXO set one block later. Genesis sets it to the native value of the genesis block's spendable outputs: zero for V2 mainnet, or the imported total in a V1-to-V2 migration profile.</li>
+<li>Issuance step <code>n</code> pays <code>S_n = min(B_n + T_n, MAX_MONEY − M_n)</code>. The bootstrap reserve still falls by <code>B_n</code>; any part the clamp removes is never issued.</li>
+<li>After the block, <code>M_(n+1) = M_n + S_n − B − U − Burn_explicit</code>, the net change C16 already defines (minus any other destruction a rule adds, such as the daemon's expired-coin sweep). It can never exceed <code>MAX_MONEY</code>, because everything after <code>S_n</code> is subtracted.</li>
+<li>A spendable native output above <code>MAX_MONEY</code> is invalid on sight, before any input is looked up. This replaces ABC's <code>MoneyRange</code> for V2.</li>
+</ul>
+<p>Because ordinary transactions only move coins that exist, every sum of real coins is at most <code>M_n</code>, which is at most 2^62. The clamp demonstration in the reference shows the last steps exactly: with the tail at <code>T_max</code>, a block with 60,480,000,000 atoms of room pays exactly that, and the next pays zero.</p>
+<p>When the clamp binds, the chain behaves like the paper's long-run equilibrium: new issuance only replaces what is burned. Mining is still paid by fees and by the room each block's burns open up.</p>
+<p><strong>Why count net supply, not total ever issued.</strong> A cap on total issuance would end the tail for good once reached. For A at flat work that is about 3,060 years away, but at <code>T_max</code> only 96. Counting coins that still exist protects 64-bit arithmetic just as well (burned coins cannot be added to anything) and keeps paying for security. The owner should confirm this reading of "lifetime money limit".</p>
+<p><strong>Alternative enforcement.</strong> Append <code>native_supply</code> instead of replacing the cached tail: the record becomes 64 and 96 bytes, and every size and preimage length that mentions 56, 88, 130 or 162 bytes changes. Replacing the redundant field touches fewer documents and no wire sizes.</p>
+<h2 id="constants-denominated-in-atoms-10-6-to-10-9">Constants denominated in atoms (10^6 to 10^9)</h2>
+<p>Each is multiplied by 1,000, so its value in XPI is unchanged.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Where</th>
+<th>Old (10^6 atoms/XPI)</th>
+<th>New (10^9 atoms/XPI)</th>
+<th>XPI</th>
+<th>At $2</th>
+<th>At $2,000</th>
+</tr></thead><tbody>
+<tr>
+<td><code>MIN_FEE_PER_KB</code></td>
+<td>C14b, P05</td>
+<td>1,000 atoms/kB (1 atom/byte)</td>
+<td>1,000,000 atoms/kB (1,000 atoms/byte)</td>
+<td>0.000001/byte</td>
+<td>$0.0005 per 250-byte payment</td>
+<td>$0.50 per 250-byte payment</td>
+</tr>
+<tr>
+<td>Fee examples, 200–2,000-byte transactions</td>
+<td>P06, rationale, script ABI</td>
+<td>200–2,000 atoms</td>
+<td>200,000–2,000,000 atoms</td>
+<td>0.0002–0.002</td>
+<td><span class="math-inline">$0.0004–$</span>0.004</td>
+<td><span class="math-inline">$0.40–$</span>4</td>
+</tr>
+<tr>
+<td>Coinbase byte charge <code>K</code> (about 250 bytes)</td>
+<td>P05</td>
+<td>about 250 atoms</td>
+<td>about 250,000 atoms</td>
+<td>0.00025</td>
+<td>$0.0005</td>
+<td>$0.50</td>
+</tr>
+<tr>
+<td><code>DUST_LIMIT</code> (working value; no mainnet value is in the spec)</td>
+<td>C14c, P05</td>
+<td>546 atoms</td>
+<td>546,000 atoms</td>
+<td>0.000546</td>
+<td>$0.0011</td>
+<td>$1.09</td>
+</tr>
+<tr>
+<td>Token output burn <code>2 × DUST_LIMIT</code> per token output</td>
+<td>C14a</td>
+<td>1,092 atoms</td>
+<td>1,092,000 atoms</td>
+<td>0.001092</td>
+<td>$0.0022</td>
+<td>$2.18</td>
+</tr>
+<tr>
+<td>Block burn floor shifts <code>S_linear</code>, <code>S_quad</code></td>
+<td>C25, P05</td>
+<td>not chosen</td>
+<td>not chosen; calibrate in 10^9 atoms (an existing value moves down by 10, which is ×1,024)</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Avalanche stake dust (<code>PROOF_DUST_THRESHOLD</code>)</td>
+<td>daemon policy</td>
+<td>10,000,000,000 atoms</td>
+<td>10,000,000,000,000 atoms</td>
+<td>10,000</td>
+<td>$20,000</td>
+<td>$20 million</td>
+</tr>
+<tr>
+<td>Avalanche minimum quorum stake</td>
+<td>daemon policy</td>
+<td>1,000,000,000,000 atoms</td>
+<td>1,000,000,000,000,000 atoms</td>
+<td>1,000,000</td>
+<td>$2 million</td>
+<td>$2 billion</td>
+</tr>
+<tr>
+<td>Cleaning-crew bounty per swept coin (<code>CLEANING_CREW_BASE_REWARD_ATOMS</code>)</td>
+<td>daemon only</td>
+<td>2,000 atoms</td>
+<td>2,000,000 atoms</td>
+<td>0.002</td>
+<td>$0.004</td>
+<td>$4</td>
+</tr>
+<tr>
+<td>Visible wallet decimals</td>
+<td>P06, script ABI</td>
+<td>2 shown, 4 hidden</td>
+<td>2 shown, 7 hidden</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Atoms per displayed cent (0.01 XPI)</td>
+<td>P06</td>
+<td>10,000</td>
+<td>10,000,000</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p><strong>A question for the owner.</strong> <code>MIN_FEE_PER_KB</code> and <code>DUST_LIMIT</code> are consensus <em>minimums</em>, frozen at genesis: a later policy can raise the working value but nothing can lower it without a hard fork. Rescaled, they cost <span class="math-inline">$0.50 per payment and $</span>1.09 per output if XPI reaches <span class="math-inline">$2,000. Keeping their old atom counts (1 atom per byte, 546 atoms) would make them 1,000 times cheaper in XPI: negligible at $</span>2, with policy carrying the working value, and still reasonable at $2,000. That matches the reason for 9 decimals. This note rescales them as instructed and leaves the choice open.</p>
+<p>The stake dust and quorum values are Avalanche policy, not consensus, and can change in any release. The old values were ABC's defaults read as atoms (ABC's comment gives the quorum as 10 billion XEC); the rescale keeps them at 10,000 and 1,000,000 XPI.</p>
+<p>The development profile and the private-testnet fixtures keep their atom values; only the XPI equivalents in their text change.</p>
+<h2 id="daemon-code-changes-not-made-here">Daemon code changes (not made here)</h2>
+<p>Another lane owns <code>daemon/lotusd</code>. These changes follow from this note, against <code>phase6-legacy</code>:</p>
+<ol>
+<li><strong><code>src/consensus/amount.h</code></strong>: set <code>COIN = 1,000,000,000 * SATOSHI</code> for V2 and <code>MAX_MONEY = (int64_t{1} &lt;&lt; 62) * SATOSHI</code>. Today <code>COIN</code> is 10^8 while the XPI display unit is 10^6 (<code>src/consensus/amount.cpp</code>), so every <code>COIN</code>-scaled constant is already wrong for XPI. Update <code>Currency XPI</code> to <code>{10^9, 1, 9, &quot;XPI&quot;}</code> and its comment.</li>
+<li><strong>Overflow at 2^62</strong>: <code>MAX_MONEY + MAX_MONEY</code> is 2^63, one past <code>INT64_MAX</code>. <code>avalanche/proof.cpp</code> has <code>static_assert(MAX_MONEY &lt;= INT64_MAX / 2)</code>, which fails at exactly 2^62 (<code>INT64_MAX / 2 = 2^62 − 1</code>), so the build will stop there. Use checked addition (<code>Amount::CheckedAdd</code>) or compare against <code>MAX_MONEY − sum</code> before adding in <code>consensus/tx_check.cpp</code>, <code>consensus/tx_verify.cpp</code>, <code>avalanche/proof.cpp</code> and <code>avalanche/treasury.cpp</code>.</li>
+<li><strong><code>Proof::amountToScore</code></strong>: <code>100 * amount / COIN</code> must fit <code>uint32_t</code>; at 2^62 it is 4.6 × 10^11 and <code>100 * MAX_MONEY</code> overflows <code>int64_t</code>. Choose a new score scale (for example <code>amount / COIN</code>, which still exceeds <code>uint32_t</code> above 4.29 billion XPI, so clamp or widen) and update <code>avalanche/test/proof_tests.cpp</code>.</li>
+<li><strong><code>PROOF_DUST_THRESHOLD = 100 * COIN</code></strong> and <strong><code>AVALANCHE_DEFAULT_MIN_QUORUM_STAKE</code></strong>: set to 10,000 XPI and 1,000,000 XPI in atoms explicitly, so they no longer depend on <code>COIN</code>.</li>
+<li><strong><code>src/lotus_v2/monetary.{h,cpp}</code></strong>: replace the <code>tail_subsidy</code> cache with <code>native_supply</code>; derive the paid tail from <code>prev_work</code> only; clamp <code>subsidy = min(bootstrap + tail, MAX_MONEY − native_supply)</code>; update <code>native_supply</code> by <code>spendable_supply_delta</code>; reject a parent with <code>native_supply &gt; MAX_MONEY</code>; change <code>ValidateProfile</code>'s <code>min_fee_per_kb == 1000</code> to the rescaled 1,000,000 (or the owner's alternative). <code>CLEANING_CREW_BASE_REWARD_ATOMS</code> in <code>src/lotus_v2/sparse_state.h</code> becomes 2,000,000.</li>
+<li><strong>State encoding and checks</strong>: <code>EncodeMonetaryState</code>/<code>DecodeMonetaryState</code>, the tail-cache checks in <code>src/lotus_v2/block.cpp</code> and <code>block_transition.cpp</code>, genesis initialization (<code>InitializeMonetaryGenesis</code> sets <code>native_supply</code> to the genesis spendable total), fast-sync/snapshot admission, and undo restoration.</li>
+<li><strong>Chain params</strong> (<code>src/kernel/chainparams.cpp</code>): give each V2 network an explicit monetary profile with the signed-off <code>k_boot</code>, <code>R_0</code>, <code>T_g</code>, <code>W_g</code>, <code>T_min</code>, <code>T_max</code>; set the mainnet genesis target to the signed-off bits (recommended <code>0x1a280830</code>); remove the placeholder genesis's <code>50 * COIN</code> output (P02 requires zero native issuance) and the legacy <code>GetBlockSubsidy</code> halving path for V2.</li>
+<li><strong>Policy and wallet</strong>: <code>DUST_RELAY_TX_FEE</code>, default relay/min fee rates and wallet fee defaults expressed in <code>COIN</code> or atoms; RPC amount formatting (9 decimals).</li>
+<li><strong>Tests and fixtures</strong>: <code>src/test/lotus_v2_tests.cpp</code>, <code>src/lotus_v2/test_*.cpp</code>, wallet fixtures, development-profile manifests and their digests, and the reference package's <code>MonetaryState</code> and vectors once the field change is signed off.</li>
+</ol>
+<h2 id="what-this-does-not-establish">What this does not establish</h2>
+<ul>
+<li>No price. $2 is a calibration point; the market sets the price.</li>
+<li>No measured hash rate, power or cost. All four are estimates; measure the kernel first.</li>
+<li>No launch fleet size. 1,000 GPUs is an assumption. It sets the genesis difficulty, and in A the long-run tail.</li>
+<li>No simulation of price, demand, mining response or timestamp behaviour. P06's incentive and timestamp analysis, and the paper's simulation checklist, are still required before freeze.</li>
+<li>No decision on the burn-floor shifts, <code>E_min</code>, coinbase maturity or the other P05 constants.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<p>From the repository root, with the standard library only (about two seconds):</p>
+<pre><code class="language-sh">PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
+PYTHONPATH=tools/lotus-v2-reference python3 -m unittest tools/lotus-v2-reference/tests/test_calibration.py</code></pre>
+<p>The module is <code>tools/lotus-v2-reference/lotus_v2_reference/calibration.py</code>. It uses the reference package's exact bootstrap recurrence, absolute tail and compact-target codec. Change <code>CostModel</code> or a <code>Candidate</code> to try other inputs.</p>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>
