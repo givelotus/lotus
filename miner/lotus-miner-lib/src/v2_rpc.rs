@@ -429,6 +429,14 @@ mod tests {
         assert!(
             matches!(&job.source, JobSource::Pool { job_id, nonce_prefix: 1, .. } if job_id == "3")
         );
+        // Vardiff past the network target: mine at the share target.
+        let mut hard = pool_job();
+        let mut target = [0u8; 32];
+        target[30] = 1;
+        hard["share_target"] = json!(target_to_rpc_hex(&target));
+        hard["target"] = hard["share_target"].clone();
+        let job = NetworkJob::from_pool_job(&hard, &profile()).unwrap();
+        assert_eq!(job.search.target, target);
     }
 
     #[test]
