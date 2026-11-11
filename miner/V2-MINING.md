@@ -1,16 +1,18 @@
 # V2 miner integration path
 
-The maintained CLI/GUI retain the Lotus V1 and Dogecoin modes. The V2 CPU
-header/job primitives and bounded OpenCL batches are available as library modules;
-they are not wired into the network miner. Existing V1 and Dogecoin regression
-coverage is retained.
+`lotus-miner-cli --protocol v2` mines Lotus V2 against a `phase6-legacy` lotusd,
+either through its built-in pool (`getminingjob`/`submitminingshare`, the default)
+or solo (`getrawunsolvedblock`/`submitblock`). It uses the OpenCL search kernel
+`kernels/lotus_v2_search.cl` or a CPU fallback (`--v2-device cpu`). The GUI and
+the V1 and Dogecoin modes are unchanged. Usage is in
+`docs/lotus-v2/guides/mining.md`. On 2026-11-11 the daemon accepted regtest blocks
+from both GPU and CPU in both modes, and an Apple M5 Max measured 2.2 GH/s
+(`daemon/docs/evidence/miner-v2-hashrate.md`).
 
-The earlier specification branch's proposed `--protocol=v1|v2` CLI/GUI changes
-are preserved outside this repository at
-`~/repos/archive/evidence/earlier-integration/miner/candidates/specifications-v2-integration.diff`.
-They overlapped
-newer multi-chain miner fixes and remain an explicit integration candidate.
-Historical test results below describe their original source revisions.
+Target strings from the daemon are big-endian integers (`getchainconfig`
+`targetbyteorder: "big"`). The miner reverses them into raw little-endian bytes
+and requires the network target to equal the header's decoded compact bits.
+The local `V2Job` fixture format below still holds raw little-endian target bytes.
 
 ## Protocol contract
 
@@ -30,7 +32,7 @@ submits serialized V1 blocks through `submitblock`. Neither this job shape nor
 the kernel is suitable for V2. A name-only kernel switch would leave V1 nonce,
 hash, target, and block-framing behavior active.
 
-## Next integration slices
+## Integration slices (written before the network path existed)
 
 1. Pin a versioned P04 candidate profile and explicit development ChainID for
    integration tests. Final consensus and production ChainID freeze is a launch
