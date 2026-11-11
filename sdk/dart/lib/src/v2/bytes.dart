@@ -24,7 +24,13 @@ class V2Writer {
   void u32(int v) => _uint(v, 4);
 
   void _uint(int v, int width) {
-    if (v < 0 || (width < 8 && v >= (1 << (8 * width)))) {
+    // Literal bounds: `1 << 32` is 1 under dart2js's 32-bit shifts.
+    final limit = switch (width) {
+      1 => 0x100,
+      2 => 0x10000,
+      _ => 0x100000000,
+    };
+    if (v < 0 || v >= limit) {
       throw ArgumentError.value(v, 'value', 'u${8 * width} range');
     }
     final out = Uint8List(width);
