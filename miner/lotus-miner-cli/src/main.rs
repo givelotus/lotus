@@ -29,6 +29,12 @@ async fn run_v2(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>
     }
     let mut searcher = v2_searcher(&config)?;
     if config.v2.bench_seconds > 0 {
+        if config.v2.device == "gpu" {
+            println!(
+                "V2 bench device: {}",
+                lotus_miner_lib::v2_gpu::device_info(config.gpu_index as usize)?
+            );
+        }
         let result = tokio::task::spawn_blocking(move || {
             v2_mine::bench(
                 searcher.as_mut(),

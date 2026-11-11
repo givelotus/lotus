@@ -171,6 +171,27 @@ pub fn list_devices() -> Vec<String> {
     names
 }
 
+/// Vendor, version, driver, compute units and clock of an OpenCL device.
+pub fn device_info(device_index: usize) -> Result<String> {
+    use ocl::enums::{DeviceInfo, DeviceInfoResult};
+    let (platform, device) = find_device(device_index)?;
+    let info = |kind| {
+        device
+            .info(kind)
+            .map(|r: DeviceInfoResult| r.to_string())
+            .unwrap_or_else(|_| "?".to_string())
+    };
+    Ok(format!(
+        "{} | platform {} | {} | driver {} | {} compute units | max clock {} MHz",
+        device.name()?,
+        platform.version().unwrap_or_default(),
+        info(DeviceInfo::Version),
+        info(DeviceInfo::DriverVersion),
+        info(DeviceInfo::MaxComputeUnits),
+        info(DeviceInfo::MaxClockFrequency),
+    ))
+}
+
 const MAX_HITS: usize = 64;
 
 /// Mining searcher using `kernels/lotus_v2_search.cl`. Only hit nonces are
