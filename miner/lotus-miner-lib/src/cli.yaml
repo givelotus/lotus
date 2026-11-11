@@ -45,3 +45,42 @@ args:
                   long: gpu-index
                   help: GPU index
                   takes_value: true
+        - protocol:
+                  long: protocol
+                  help: Lotus header protocol (v1 = 160-byte SHA-256, v2 = 134-byte BLAKE3)
+                  possible_values: [v1, v2]
+                  takes_value: true
+        - v2_mode:
+                  long: v2-mode
+                  help: "V2 work source: pool (getminingjob/submitminingshare) or solo (getrawunsolvedblock/submitblock)"
+                  possible_values: [pool, solo]
+                  takes_value: true
+        - worker_id:
+                  long: worker-id
+                  help: V2 pool worker id (default mine_to_address)
+                  takes_value: true
+        - v2_device:
+                  long: v2-device
+                  help: V2 hasher (gpu = OpenCL, cpu = portable fallback)
+                  possible_values: [gpu, cpu]
+                  takes_value: true
+        - cpu_threads:
+                  long: cpu-threads
+                  help: V2 CPU hasher threads (0 = all cores)
+                  takes_value: true
+        - v2_global_size:
+                  long: v2-global-size
+                  help: V2 OpenCL work items per batch
+                  takes_value: true
+        - v2_iters:
+                  long: v2-iters
+                  help: V2 nonces per OpenCL work item per batch
+                  takes_value: true
+        - max_blocks:
+                  long: max-blocks
+                  help: Stop after this many accepted V2 blocks (0 = run forever)
+                  takes_value: true
+        - bench:
+                  long: bench
+                  help: Benchmark the V2 hasher for this many seconds instead of mining
+                  takes_value: true

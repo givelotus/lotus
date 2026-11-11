@@ -24,6 +24,55 @@ pub struct ConfigSettings {
     pub mine_to_address: String,
     pub kernel_size: i64,
     pub gpu_index: i64,
+    /// `v1` (160-byte SHA-256 header) or `v2` (134-byte BLAKE3 header).
+    #[serde(default)]
+    pub protocol: Protocol,
+    #[serde(default)]
+    pub v2: V2Settings,
+}
+
+/// Lotus V2 options; ignored unless `protocol = "v2"`.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct V2Settings {
+    /// `pool` (getminingjob/submitminingshare) or `solo`
+    /// (getrawunsolvedblock/submitblock).
+    pub mode: String,
+    /// Pool worker id; empty means `mine_to_address`.
+    pub worker_id: String,
+    /// `gpu` or `cpu`.
+    pub device: String,
+    pub cpu_threads: i64,
+    /// OpenCL work items per batch and nonces per work item.
+    pub global_size: i64,
+    pub iters: i64,
+    /// Stop after this many accepted blocks; 0 runs forever.
+    pub max_blocks: i64,
+    /// Seconds to benchmark the searcher instead of mining; 0 mines.
+    pub bench_seconds: i64,
+}
+
+impl Default for V2Settings {
+    fn default() -> Self {
+        Self {
+            mode: "pool".to_string(),
+            worker_id: String::new(),
+            device: "gpu".to_string(),
+            cpu_threads: 0,
+            global_size: 1 << 20,
+            iters: 16,
+            max_blocks: 0,
+            bench_seconds: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    #[default]
+    V1,
+    V2,
 }
 
 const DEFAULT_CONFIG_FILE_CONTENT: &str = r#"mine_to_address = ""
@@ -58,6 +107,7 @@ impl ConfigSettings {
         s.set_default("rpc_password", DEFAULT_PASSWORD)?;
         s.set_default("kernel_size", DEFAULT_KERNEL_SIZE)?;
         s.set_default("gpu_index", DEFAULT_GPU_INDEX)?;
+        s.set_default("protocol", "v1")?;
 
         // Load config from file
         let default_config = home_dir;
@@ -132,7 +182,11 @@ impl ConfigSettings {
         if let Some(mine_to_address) = matches.value_of("mine_to_address") {
             s.set("mine_to_address", mine_to_address)?;
         }
+        let benchmarking = matches
+            .value_of("bench")
+            .is_some_and(|seconds| seconds != "0");
         if expect_mine_to_address
+            && !benchmarking
             && s.get_str("mine_to_address")
                 .map(|mine_to_address| mine_to_address.is_empty())
                 .unwrap_or(true)
@@ -153,6 +207,33 @@ impl ConfigSettings {
         // Set the GPU index
         if let Some(gpu_index) = matches.value_of("gpu_index") {
             s.set("gpu_index", gpu_index.parse::<i64>().unwrap())?;
+        }
+
+        if let Some(protocol) = matches.value_of("protocol") {
+            s.set("protocol", protocol)?;
+        }
+        for (arg, key) in [
+            ("v2_mode", "v2.mode"),
+            ("worker_id", "v2.worker_id"),
+            ("v2_device", "v2.device"),
+        ] {
+            if let Some(value) = matches.value_of(arg) {
+                s.set(key, value)?;
+            }
+        }
+        for (arg, key) in [
+            ("cpu_threads", "v2.cpu_threads"),
+            ("v2_global_size", "v2.global_size"),
+            ("v2_iters", "v2.iters"),
+            ("max_blocks", "v2.max_blocks"),
+            ("bench", "v2.bench_seconds"),
+        ] {
+            if let Some(value) = matches.value_of(arg) {
+                let value = value
+                    .parse::<i64>()
+                    .map_err(|_| ConfigError::Message(format!("--{arg} must be an integer")))?;
+                s.set(key, value)?;
+            }
         }
 
         s.try_into()
