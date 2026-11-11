@@ -89,7 +89,8 @@ pub enum JobSource {
 }
 
 /// A validated daemon job. `search.target` is the share target for pool jobs
-/// and the network target for solo jobs.
+/// (which may be harder than the network target) and the network target for
+/// solo jobs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkJob {
     pub search: SearchJob,
@@ -162,9 +163,10 @@ impl NetworkJob {
                 bail!("mining job target and share_target disagree");
             }
         }
-        if !meets_target(&network_target, &share_target) {
-            bail!("mining job share target is harder than the network target");
-        }
+        // The daemon's vardiff can tighten a share target past the network
+        // target (seen on regtest). submitminingshare checks the share target
+        // first, so a block that misses it is rejected: search at the share
+        // target, the only nonces the daemon will take.
         let nonce_prefix = job["nonce_prefix"]
             .as_u64()
             .filter(|p| *p > 0 && *p < 1 << 24)
