@@ -221,3 +221,165 @@ pub fn bench(searcher: &mut dyn NonceSearcher, duration: Duration) -> Result<Ben
         batches,
     })
 }
+
+/// End-to-end tests against a running phase6-legacy regtest daemon started
+/// with `-regtest -pooladdress=<native regtest address>`. Configure with
+/// LOTUS_V2_REGTEST_RPC_URL, _RPC_USER, _RPC_PASSWORD and _ADDRESS.
+#[cfg(test)]
+mod regtest {
+    use std::convert::TryInto;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::v2_header::{meets_target, NONCE_OFFSET};
+    use crate::v2_search::CpuSearcher;
+
+    fn env(name: &str) -> String {
+        std::env::var(format!("LOTUS_V2_REGTEST_{name}"))
+            .unwrap_or_else(|_| panic!("set LOTUS_V2_REGTEST_{}", name))
+    }
+
+    fn config(mode: V2Mode, max_blocks: u64) -> V2MinerConfig {
+        V2MinerConfig {
+            rpc_url: env("RPC_URL"),
+            rpc_user: env("RPC_USER"),
+            rpc_password: env("RPC_PASSWORD"),
+            mode,
+            poll_interval: Duration::from_secs(3),
+            max_blocks: Some(max_blocks),
+            max_shares_per_batch: 8,
+            report_interval: Duration::from_secs(10),
+        }
+    }
+
+    async fn setup() -> (RpcClient, ChainProfile) {
+        let rpc = RpcClient::new(&env("RPC_URL"), &env("RPC_USER"), &env("RPC_PASSWORD"));
+        let profile = rpc.chain_profile().await.unwrap();
+        assert_eq!(
+            profile.network, "regtest",
+            "refusing to test outside regtest"
+        );
+        (rpc, profile)
+    }
+
+    async fn height(rpc: &RpcClient) -> u64 {
+        rpc.call("getblockcount", json!([]))
+            .await
+            .unwrap()
+            .as_u64()
+            .unwrap()
+    }
+
+    /// The first nonce from `start` for which `wrong` accepts and `right` does not.
+    fn find(
+        start: u64,
+        mut wrong: impl FnMut(u64) -> bool,
+        mut right: impl FnMut(u64) -> bool,
+    ) -> u64 {
+        (start..start + 100_000)
+            .find(|n| wrong(*n) && !right(*n))
+            .expect("no distinguishing nonce in 100k tries")
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a phase6-legacy regtest daemon; see module docs"]
+    async fn wrong_byte_order_is_rejected() {
+        let (rpc, profile) = setup().await;
+        let before = height(&rpc).await;
+        let worker = format!("bo{}", rand::random::<u32>());
+
+        // 1. Pool share target read as raw bytes (the pre-V2 miner's reading).
+        let raw = rpc.call("getminingjob", json!([worker])).await.unwrap();
+        let job = NetworkJob::from_pool_job(&raw, &profile).unwrap();
+        let misread: [u8; 32] = hex::decode(raw["share_target"].as_str().unwrap())
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let (base, _) = job.nonce_space();
+        let nonce = find(
+            base,
+            |n| meets_target(&job.search.block_id(n), &misread),
+            |n| meets_target(&job.search.block_id(n), &job.search.target),
+        );
+        let reply = rpc.submit(&job, nonce).await.unwrap();
+        println!(
+            "share target {} misread as raw bytes; nonce {nonce:#018x}: accepted={} reason={}",
+            raw["share_target"], reply.accepted, reply.reason
+        );
+        assert!(!reply.accepted);
+        assert_eq!(reply.reason, "high-hash");
+
+        // 2. The same misreading of a solo template's target is refused by the
+        //    miner before hashing, because it disagrees with the header bits.
+        let address = env("ADDRESS");
+        let mut block = rpc
+            .call("getrawunsolvedblock", json!([address]))
+            .await
+            .unwrap();
+        let mut reversed = hex::decode(block["target"].as_str().unwrap()).unwrap();
+        reversed.reverse();
+        let good = NetworkJob::from_unsolved_block(&block, &profile).unwrap();
+        block["target"] = json!(hex::encode(reversed));
+        let err = NetworkJob::from_unsolved_block(&block, &profile).unwrap_err();
+        println!("solo target in raw byte order: miner refuses job: {err}");
+
+        // 3. Nonce written big endian into the header: the daemon recomputes
+        //    BlockID from the bytes it gets and rejects the block.
+        let nonce = find(0, |n| good.is_block(n), |n| good.is_block(n.swap_bytes()));
+        let mut header = good.search.header;
+        header[NONCE_OFFSET..NONCE_OFFSET + 8].copy_from_slice(&nonce.to_be_bytes());
+        let mut bytes = header.to_vec();
+        let JobSource::Solo { body } = &good.source else {
+            unreachable!()
+        };
+        bytes.extend_from_slice(body);
+        let reply = rpc
+            .call("submitblock", json!([hex::encode(bytes)]))
+            .await
+            .unwrap();
+        println!("nonce {nonce:#018x} written big endian: submitblock -> {reply}");
+        assert!(!reply.is_null(), "big-endian nonce must not be accepted");
+
+        assert_eq!(height(&rpc).await, before, "no block may be accepted");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a phase6-legacy regtest daemon; see module docs"]
+    async fn mines_accepted_blocks_in_pool_and_solo_modes() {
+        let (rpc, _) = setup().await;
+        let log = Log::new();
+        let device = std::env::var("LOTUS_V2_REGTEST_DEVICE").unwrap_or_default();
+        let searcher = || -> Box<dyn NonceSearcher> {
+            if device == "gpu" {
+                Box::new(crate::v2_gpu::V2GpuSearcher::setup(0, 1 << 16, 4).unwrap())
+            } else {
+                Box::new(CpuSearcher::new(4))
+            }
+        };
+        for mode in [
+            V2Mode::Pool {
+                worker_id: format!("e2e{}", rand::random::<u32>()),
+            },
+            V2Mode::Pool {
+                worker_id: env("ADDRESS"),
+            },
+            V2Mode::Solo {
+                address: env("ADDRESS"),
+            },
+        ] {
+            let before = height(&rpc).await;
+            let stats = run(config(mode.clone(), 3), searcher(), &log)
+                .await
+                .unwrap();
+            let after = height(&rpc).await;
+            let tip = rpc.call("getbestblockhash", json!([])).await.unwrap();
+            println!("{mode:?}: height {before} -> {after}, tip {tip}, {stats:?}");
+            assert_eq!(stats.blocks, 3);
+            assert_eq!(after, before + 3);
+        }
+        for entry in log.get_logs_and_clear() {
+            println!("{entry}");
+        }
+    }
+}
