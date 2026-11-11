@@ -449,7 +449,7 @@ No source answers this. A cut's set is dependency-closed (P-core L38), but major
 
 ## 9. Contract v5.37 walkthrough
 
-This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5.37 span, SHA256 `32bad603aa4952aa289fc9900b02e4aaec0fe051e23a90ec96109a8c6066df36`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
+This re-walks the protocol walkthrough table of `contract-v2-review.md` against the v5.37 span, SHA256 `fa983d1f21e1755645da676f232048a1ae7bbe249a9ea94f312467a41b955419`. **These are hand traces of the text. Nothing was executed, and no node exists.** A toy model in that review supports only the direction of the idle rules, and a separate simulation lane is testing them under load, so rows that depend on [SIM] rules are provisional.
 
 | Scenario | v2 result | v5.37 result | Rules |
 |---|---|---|---|
