@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:vase/chronik-client/client.dart';
+import 'package:lotus_dart/chronik_v2.dart';
 import 'package:vase/features/numpad/key_widget.dart';
 import 'package:vase/features/numpad/numpad.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -13,7 +13,7 @@ import 'package:vase/utils/currency.dart';
 import 'package:vase/wallet/wallet.dart';
 
 class CalculatorWallet extends WalletModel {
-  CalculatorWallet() : super(ChronikClient('http://127.0.0.1:1'));
+  CalculatorWallet() : super(ChronikV2Client('http://127.0.0.1:1'));
   @override
   Future<void> initializeModel() async {}
 }
