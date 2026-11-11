@@ -174,7 +174,7 @@ pub fn list_devices() -> Vec<String> {
 const MAX_HITS: usize = 64;
 
 /// Mining searcher using `kernels/lotus_v2_search.cl`. Only hit nonces are
-/// read back; each is re-verified on the CPU.
+/// read back, at most 64 per batch; each is re-verified on the CPU.
 pub struct V2GpuSearcher {
     device_name: String,
     queue: Queue,
@@ -273,10 +273,9 @@ impl NonceSearcher for V2GpuSearcher {
         unsafe { self.kernel.enq()? };
         let mut count_out = [0u32];
         self.hit_count.read(&mut count_out[..]).enq()?;
-        let found = count_out[0] as usize;
-        if found > MAX_HITS {
-            bail!("V2 GPU batch found {found} hits (> {MAX_HITS}); the target is too easy for this batch size");
-        }
+        // An easy target (regtest shares) can exceed the hit buffer; the
+        // first MAX_HITS recorded hits are still valid and are returned.
+        let found = (count_out[0] as usize).min(MAX_HITS);
         let mut hits = vec![0u64; found];
         if found > 0 {
             self.hits.read(&mut hits[..]).len(found).enq()?;
@@ -502,5 +501,9 @@ mod tests {
             assert_ne!(gpu.search(&changed, 0, 1024).unwrap(), base);
         }
         assert!(gpu.search(&job, 0, 512).is_err());
+        // Every nonce meets an all-ones target; the buffer caps the hits.
+        job.target = [0xff; 32];
+        let capped = gpu.search(&job, 0, 1024).unwrap();
+        assert_eq!(capped.len(), MAX_HITS);
     }
 }
