@@ -6,6 +6,7 @@ mod sha256;
 pub mod v2_gpu;
 pub mod v2_header;
 pub mod v2_job;
+pub mod v2_rpc;
 pub mod v2_search;
 
 use eyre::Result;
