@@ -141,6 +141,12 @@ impl NetworkJob {
         if chain_id != profile.chain_id {
             bail!("mining job chain_id differs from getchainconfig");
         }
+        if let Some(body_hash) = job.get("body_hash") {
+            let (computed, _, _) = crate::v2_header::hashes(&header, &chain_id)?;
+            if hex32(body_hash, "body_hash")? != computed {
+                bail!("mining job body_hash differs from BodyHash(chain_id, header)");
+            }
+        }
         let bits_text = text(&job["bits"], "bits")?;
         let bits = u32::from_str_radix(bits_text, 16)
             .ok()
@@ -390,7 +396,9 @@ mod tests {
     /// Shape of a phase6-legacy `getminingjob` reply on regtest.
     fn pool_job() -> Value {
         let bits = 0x207f_ffffu32;
-        let header = hex::encode(header(bits, 1, 5, 400));
+        let header_bytes = header(bits, 1, 5, 400);
+        let body_hash = crate::v2_header::hashes(&header_bytes, &[0; 32]).unwrap().0;
+        let header = hex::encode(header_bytes);
         let network = target_to_rpc_hex(&decode_compact(bits).unwrap());
         let mut share = [0xff; 32];
         share[31] = 0xbf;
@@ -399,7 +407,7 @@ mod tests {
             "job_id": "3", "job_id_num": 3, "protocol": "v2", "worker_id": "rig1",
             "height": 5, "prev_block_hash": "ab".repeat(32),
             "header_hex": header, "header": header,
-            "body_hash": "00".repeat(32), "chain_id": "00".repeat(32),
+            "body_hash": hex::encode(body_hash), "chain_id": "00".repeat(32),
             "bits": "207fffff", "time": 1_800_000_000u64,
             "nonce_prefix": 1, "nonce_prefix_hex": "000001",
             "share_target": share, "network_target": network, "target": share,
@@ -456,6 +464,7 @@ mod tests {
             ("nonce_prefix", json!(1 << 24)),
             ("height", json!(6)),
             ("target", json!("ff".repeat(32))),
+            ("body_hash", json!("00".repeat(32))),
         ];
         for (field, value) in cases {
             let mut job = pool_job();
