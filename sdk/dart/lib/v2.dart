@@ -13,3 +13,4 @@ export 'src/v2/network.dart';
 export 'src/v2/units.dart';
 export 'src/v2/sighash.dart';
 export 'src/v2/transaction.dart';
+export 'src/v2/wallet.dart';
