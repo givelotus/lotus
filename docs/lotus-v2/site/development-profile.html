@@ -354,7 +354,7 @@
 <p>The easy target has about a one-half success probability per nonce. This tests the real header hash/PoW path without needing a mining farm; it provides no production attack resistance. ASERT still runs normally. Reproducible fixture children use <code>genesis_time + 120*height</code>; a running development node uses actual time and the same target algorithm. It may mine faster only while its timestamp remains eligible. Fast long tests should inject a shared test clock, not weaken consensus or silently turn off ASERT.</p>
 <p>The future window is a proposed development eligibility policy with a named clock dependency, not a pure function of chain history. Use local UTC or an explicit test clock, not a peer-adjusted time source; a backward clock jump defers eligibility and never rewrites committed state. Keep future headers/bodies in bounded retry queues. The existing contextual-header module deliberately does not enforce this external-clock rule: networking integration must add and test it. Genesis itself is the manifest-pinned initialization block, not subject to post-genesis recurrence or a rolling clock test.</p>
 <h2 id="2-monetary-parameters-and-actual-affordability">2. Monetary parameters and actual affordability</h2>
-<p>All values below are atoms unless specified; <code>1 XPI = 1,000,000 atoms</code>. These are proposed development constants, not economic recommendations. P06 uses absolute formula version 1: derive the paid tail from authenticated parent work with immutable anchors 1000000/2, and the next cache from current work. Cached tail/work must match this derivation.</p>
+<p>All values below are atoms unless specified; <code>1 XPI = 1,000,000,000 atoms</code>. These are proposed development constants, not economic recommendations. They keep the atom counts chosen before the 10^9 rescale, so their fee and dust values are 1,000 times smaller in XPI than the recommended mainnet constants in P05. P06 uses absolute formula version 1: derive the paid tail from authenticated parent work with immutable anchors 1000000/2, and the next cache from current work. Cached tail/work must match this derivation.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Parameter</th>
 <th>Exact proposed value</th>
@@ -365,15 +365,15 @@
 </tr>
 <tr>
 <td>Initial reserve</td>
-<td><code>R0 = 1,048,576,000,000 = 2^20 * 1,000,000</code> atoms, or 1,048,576 test XPI</td>
+<td><code>R0 = 1,048,576,000,000 = 2^20 * 1,000,000</code> atoms, or 1,048.576 test XPI</td>
 </tr>
 <tr>
 <td>Initial tail / minimum tail</td>
-<td><code>T0 = Tmin = 1,000,000</code> atoms, or 1 test XPI</td>
+<td><code>T0 = Tmin = 1,000,000</code> atoms, or 0.001 test XPI</td>
 </tr>
 <tr>
 <td>Maximum tail</td>
-<td><code>Tmax = 1,000,000,000</code> atoms, or 1000 test XPI</td>
+<td><code>Tmax = 1,000,000,000</code> atoms, or 1 test XPI</td>
 </tr>
 <tr>
 <td>Initial previous work</td>

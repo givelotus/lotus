@@ -27,14 +27,14 @@ The future window is a proposed development eligibility policy with a named cloc
 
 ## 2. Monetary parameters and actual affordability
 
-All values below are atoms unless specified; `1 XPI = 1,000,000 atoms`. These are proposed development constants, not economic recommendations. P06 uses absolute formula version 1: derive the paid tail from authenticated parent work with immutable anchors 1000000/2, and the next cache from current work. Cached tail/work must match this derivation.
+All values below are atoms unless specified; `1 XPI = 1,000,000,000 atoms`. These are proposed development constants, not economic recommendations. They keep the atom counts chosen before the 10^9 rescale, so their fee and dust values are 1,000 times smaller in XPI than the recommended mainnet constants in P05. P06 uses absolute formula version 1: derive the paid tail from authenticated parent work with immutable anchors 1000000/2, and the next cache from current work. Cached tail/work must match this derivation.
 
 | Parameter | Exact proposed value |
 | --- | --- |
 | Bootstrap shift | `k_boot = 20` |
-| Initial reserve | `R0 = 1,048,576,000,000 = 2^20 * 1,000,000` atoms, or 1,048,576 test XPI |
-| Initial tail / minimum tail | `T0 = Tmin = 1,000,000` atoms, or 1 test XPI |
-| Maximum tail | `Tmax = 1,000,000,000` atoms, or 1000 test XPI |
+| Initial reserve | `R0 = 1,048,576,000,000 = 2^20 * 1,000,000` atoms, or 1,048.576 test XPI |
+| Initial tail / minimum tail | `T0 = Tmin = 1,000,000` atoms, or 0.001 test XPI |
+| Maximum tail | `Tmax = 1,000,000,000` atoms, or 1 test XPI |
 | Initial previous work | `W_-1 = 2`, derived from genesis target |
 | Initial / minimum EMA | `E0 = Emin = 65,536 cu` |
 | Transaction knee / EMA shift | `S_tx_knee = 17`, `w = 10` |

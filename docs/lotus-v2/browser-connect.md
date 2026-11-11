@@ -193,7 +193,7 @@ export type WalletPolicyPlaceholder =
 
 export type IntentAssetOutput = {
   flags: 0 | 1 | 2 | 3; // 0=native spendable, 1=token spendable, 2=native burn, 3=token burn
-  value: bigint;        // u64 atoms (1 XPI = 10^6 atoms) or token units
+  value: bigint;        // u64 atoms (1 XPI = 10^9 atoms) or token units
   tokenId?: string;     // 32-byte hex for flags 1 or 3
   branches: string[] | WalletPolicyPlaceholder;
   paths: number[][] | WalletPolicyPlaceholder;
@@ -311,8 +311,8 @@ before rendering the user approval prompt:
    Side Panel, Firefox Sidebar, Safari extension sheet, or PWA modal):
    - **Native XPI formatting**: Display native XPI amounts and net balance
      changes formatted to **2 decimal places (`1.00 XPI`, like dollars and cents)**
-     by default, hiding the lower 4 sub-cent decimal places (`0.00_0000`) while
-     exposing exact 6-decimal atom counts (`1 XPI = 10^6 atoms`, e.g. `feeAtoms = 420 atoms = 0.000420 XPI`)
+     by default, hiding the lower 7 decimal places (`0.00_0000000`) while
+     exposing exact 9-decimal atom counts (`1 XPI = 10^9 atoms`, e.g. `feeAtoms = 420000 atoms = 0.000420000 XPI`)
      in the expandable detail/hardware-wallet inspection view (per [`script-abi.md`](script-abi.md#signing-and-addresses)).
    - **Asset deltas, mints, and burns**: Display per-token net user debits/credits,
      positive `tokenDeltas` (minting), and `tokenBurns` (implicit input-minus-output

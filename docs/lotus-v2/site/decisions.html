@@ -347,7 +347,7 @@
 <tr>
 <td>D08 Resources</td>
 <td>CANDIDATE / constant calibration OPEN</td>
-<td>P05: unified Cost Units (<code>cu</code>, 1 wire byte = 1 <code>cu</code>), parabolic tx cost <span class="math-inline">$C_{\text{tx}} = L + ((L^2) \gg S_{\text{tx\_knee}})$</span>, rolling integer <code>ema_block_cost</code> <span class="math-inline">$E_n$</span> (<code>w = 10</code>), parabolic block burn floor funded by fee burn and reward underclaim, plus 1000 atoms/kB minimum fees and charged coinbase/envelope work (<code>MAX_TX_BYTES</code> and <code>MAX_BLOCK_BYTES</code> removed), bounded <code>Coin</code> size (<span class="math-inline">$\le 900\text{ B}$</span> with <code>HAS_STATE</code>, 868 B without), <span class="math-inline">$O(1)$</span> sighash preimages</td>
+<td>P05: unified Cost Units (<code>cu</code>, 1 wire byte = 1 <code>cu</code>), parabolic tx cost <span class="math-inline">$C_{\text{tx}} = L + ((L^2) \gg S_{\text{tx\_knee}})$</span>, rolling integer <code>ema_block_cost</code> <span class="math-inline">$E_n$</span> (<code>w = 10</code>), parabolic block burn floor funded by fee burn and reward underclaim, plus 1,000,000 atoms/kB minimum fees (recommended; <code>0.000001 XPI</code> per byte) and charged coinbase/envelope work (<code>MAX_TX_BYTES</code> and <code>MAX_BLOCK_BYTES</code> removed), bounded <code>Coin</code> size (<span class="math-inline">$\le 900\text{ B}$</span> with <code>HAS_STATE</code>, 868 B without), <span class="math-inline">$O(1)$</span> sighash preimages</td>
 <td>Measured primitive <code>cu</code> schedule, supported hardware envelope, simulation of shift constants (<span class="math-inline">$S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$</span>)</td>
 </tr>
 <tr>
@@ -359,7 +359,7 @@
 <tr>
 <td>D10 Monetary policy</td>
 <td>CANDIDATE / constant calibration OPEN</td>
-<td>P06: <code>1 XPI = 10^6 atoms</code> (2-decimal UI display, 4 hidden sub-cent decimals); additive block subsidy <span class="math-inline">$S_n = B_n + T_n$</span> from Block 1; telescoping bootstrap reserve <span class="math-inline">$B_n = \max(1, R_n \gg 20), R_{n+1} = R_n - B_n$</span> (<span class="math-inline">$\sum B_n = R_0$</span> exact; candidate <span class="math-inline">$B_0 = T_0 = 250{,}000\text{ XPI/block} = 2.5 \times 10^{11}\text{ atoms}$</span>, <span class="math-inline">$R_0 = 2^{20} B_0 = 262{,}144{,}000{,}000\text{ XPI}$</span>); integer work-responsive tail <span class="math-inline">$T_{n+1} = \min(T_{\max}, \max(T_{\min}, \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)))$</span></td>
+<td>P06: <code>1 XPI = 10^9 atoms</code> (2-decimal UI display, 7 hidden sub-cent decimals); additive block subsidy <span class="math-inline">$S_n = B_n + T_n$</span> from Block 1; telescoping bootstrap reserve <span class="math-inline">$B_n = \max(1, R_n \gg 20), R_{n+1} = R_n - B_n$</span> (<span class="math-inline">$\sum B_n = R_0$</span> exact; candidate <span class="math-inline">$B_0 = T_0 = 250{,}000\text{ XPI/block} = 2.5 \times 10^{11}\text{ atoms}$</span>, <span class="math-inline">$R_0 = 2^{20} B_0 = 262{,}144{,}000{,}000\text{ XPI}$</span>); integer work-responsive tail <span class="math-inline">$T_{n+1} = \min(T_{\max}, \max(T_{\min}, \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)))$</span></td>
 <td>Economic/integer simulation confirming <span class="math-inline">$k_{\text{boot}} = 20$</span> and initial constants (<span class="math-inline">$R_0 = M_{\text{boot}}, T_0, T_{\min}, T_{\max}, W_{-1}$</span>)</td>
 </tr>
 <tr>
