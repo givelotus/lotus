@@ -4,24 +4,34 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:lotus_dart/nakamoto.dart' as chain;
+import 'package:lotus_dart/v2.dart';
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/storage/secure_storage.dart';
 
-const contactsStorageKey = 'vase_contacts_v1';
+/// V2 contacts. V1 contacts under 'vase_contacts_v1' hold `lotus_` addresses
+/// that cannot be paid on V2; they are left in storage untouched.
+const contactsStorageKey = 'vase_contacts_v2';
 
-String contactAddress(String text) {
+/// The canonical `xpi1` address for a contact: a bare address or an `xpi:`
+/// URI without parameters. Amounts are never stored with a contact.
+String contactAddress(String text, {V2Network network = constants.v2Network}) {
   final value = text.trim();
-  // Store destinations only, never an amount carried by an imported payment URI.
-  final uri = Uri.tryParse(value);
-  if (uri == null || uri.hasQuery || uri.hasFragment) {
-    throw const FormatException(
-      'Enter a Lotus mainnet address without an amount',
-    );
+  final colon = value.indexOf(':');
+  var address = value;
+  if (colon >= 0) {
+    if (value.substring(0, colon).toLowerCase() != 'xpi') {
+      throw const FormatException('Enter a Lotus V2 address');
+    }
+    address = value.substring(colon + 1);
   }
-  return chain.Address.parse(
-    value,
-    chain: chain.getChain('xpi-mainnet'),
-  ).encode();
+  if (address.contains('?') || address.contains('#')) {
+    throw const FormatException('Enter a Lotus address without an amount');
+  }
+  try {
+    return V2Address.decode(address, network: network).encode();
+  } on V2AddressException catch (e) {
+    throw FormatException('Invalid Lotus V2 address: ${e.reason}');
+  }
 }
 
 class WalletContact {

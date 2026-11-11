@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vase/chronik-client/client.dart';
+import 'package:lotus_dart/chronik_v2.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
 
@@ -79,7 +79,7 @@ void main() {
         final storage = MemoryStorage({}, failKey: key);
         var calls = 0;
         final model = WalletModel(
-          ChronikClient('http://unused.invalid'),
+          ChronikV2Client('http://unused.invalid'),
           storage: storage,
           initialize: false,
           walletFactory: (seed, password) async {
@@ -112,7 +112,7 @@ void main() {
         });
         var calls = 0;
         final model = WalletModel(
-          ChronikClient('http://unused.invalid'),
+          ChronikV2Client('http://unused.invalid'),
           storage: storage,
           initialize: false,
           walletFactory: (seed, password) async {
@@ -137,7 +137,7 @@ void main() {
     });
     final seen = <String?>[];
     final model = WalletModel(
-      ChronikClient('http://unused.invalid'),
+      ChronikV2Client('http://unused.invalid'),
       storage: storage,
       initialize: false,
       walletFactory: (seed, password) async {
@@ -154,7 +154,7 @@ void main() {
     final storage = MemoryStorage({});
     String? createdSeed;
     final model = WalletModel(
-      ChronikClient('http://unused.invalid'),
+      ChronikV2Client('http://unused.invalid'),
       storage: storage,
       initialize: false,
       walletFactory: (seed, password) async {
