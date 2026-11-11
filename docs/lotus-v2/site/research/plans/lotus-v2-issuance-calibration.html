@@ -304,10 +304,10 @@
 <p>On 2026-11-11 the owner set five goals:</p>
 <ol>
 <li><strong>1 XPI = 10^9 atoms</strong> (9 decimals instead of 6), so XPI never needs a smaller unit even if its price rises 1000×. Wallets still show 2 decimals by default.</li>
-<li>About <strong>1 billion XPI in circulation after about 4 years</strong>, aimed at roughly <strong>$2 per XPI</strong>.</li>
+<li>About <strong>1 billion XPI in circulation after about 4 years</strong>, aimed at roughly <strong>2 dollars per XPI</strong>.</li>
 <li>A <strong>hard money limit of 2^62 atoms</strong> (4,611,686,018.427387904 XPI), half the signed 64-bit range. It replaces the <code>MAX_MONEY = 21000000 * COIN</code> that V2 inherited from ABC. In <code>daemon/lotusd</code> branch <code>phase6-legacy</code>, <code>COIN</code> is still 10^8, so that old limit is 2.1 × 10^15 atoms. <code>MoneyRange</code> applies it to outputs, fees and stake. At the old candidate scale (500,000 XPI per block at 10^6 atoms) the chain would pass it after 4,200 blocks, about 6 days. That is a launch bug.</li>
 <li>Early miners should earn more, as in Bitcoin: a large bootstrap that decays, then the work-coupled tail. The money should be practical for everyday use.</li>
-<li>The tail is calibrated with the paper's own method, so that at launch-era energy costs and GPU hash rates a miner breaks even at about $2/XPI. The protocol cannot enforce a dollar price. The calibration sets a starting point, and the tail then pushes back against drift relative to the cost of energy.</li>
+<li>The tail is calibrated with the paper's own method, so that at launch-era energy costs and GPU hash rates a miner breaks even at about 2 dollars per XPI. The protocol cannot enforce a dollar price. The calibration sets a starting point, and the tail then pushes back against drift relative to the cost of energy.</li>
 </ol>
 <h2 id="the-recommended-numbers">The recommended numbers</h2>
 <div class="table-wrap"><table><thead><tr>
@@ -363,7 +363,7 @@
 <td>1,000.1 million XPI</td>
 </tr>
 </tbody></table></div>
-<p>The genesis target is the work 1,000 GPUs do in 120 seconds. At that work the tail alone pays a miner exactly enough, at <span class="math-inline">$2/XPI, to cover power and hardware. On top of that, block 1 pays 1,500 XPI of bootstrap. At launch a miner therefore breaks even at about half a cent per XPI; at $</span>2 a launch miner is paid about 400 times their cost. That is the early-adopter reward. As the bootstrap runs out, the tail takes over.</p>
+<p>The genesis target is the work 1,000 GPUs do in 120 seconds. At that work the tail alone pays a miner exactly enough, at 2 dollars per XPI, to cover power and hardware. On top of that, block 1 pays 1,500 XPI of bootstrap. At launch a miner therefore breaks even at about half a cent per XPI; at 2 dollars a launch miner is paid about 400 times their cost. That is the early-adopter reward. As the bootstrap runs out, the tail takes over.</p>
 <h2 id="inputs-and-where-they-come-from">Inputs and where they come from</h2>
 <div class="table-wrap"><table><thead><tr>
 <th>Input</th>
@@ -397,17 +397,17 @@
 </tr>
 <tr>
 <td>GPU cost</td>
-<td>$1,800, written off over 3 years (estimate)</td>
+<td>1,800 dollars, written off over 3 years (estimate)</td>
 <td>Retail price</td>
 </tr>
 <tr>
 <td>Electricity</td>
-<td>$0.10/kWh (estimate)</td>
+<td>0.10 dollars per kWh (estimate)</td>
 <td>Between typical industrial and home rates</td>
 </tr>
 <tr>
 <td>All-in mining cost</td>
-<td><span class="math-inline">$0.1134 per GPU-hour, $</span>2.10 per 10^15 hashes</td>
+<td>0.1134 dollars per GPU-hour, 2.10 dollars per 10^15 hashes</td>
 <td>Derived from the four lines above</td>
 </tr>
 <tr>
@@ -432,20 +432,20 @@
 </tr>
 </tbody></table></div>
 <p><strong>No V2 hash rate has been measured.</strong> The miner's V2 OpenCL kernel (<code>miner/kernels/lotus_v2.cl</code>) has passed CPU/GPU parity tests on an Apple M5 Max, but <code>miner/V2-MINING.md</code> records that as "GPU kernel execution evidence, not network mining or a measured hash rate". The estimate scales public Alephium GPU rates, which also use BLAKE3. An Alephium hash costs about seven BLAKE3 compressions; a P04 nonce costs four (two for <code>WorkHash</code>, two for <code>BlockID</code>; <code>BodyHash</code> is computed once per batch). That gives roughly 15 GH/s on a high-end card. Treat it as good to a factor of two. Measuring the kernel on real cards is the first thing to do before freezing.</p>
-<p>The dollar figures matter only through one number, the cost of a hash. If that cost is twice the estimate, <code>T_g</code> doubles for the same $2 break-even; if it is half, <code>T_g</code> halves.</p>
+<p>The dollar figures matter only through one number, the cost of a hash. If that cost is twice the estimate, <code>T_g</code> doubles for the same 2-dollar break-even; if it is half, <code>T_g</code> halves.</p>
 <h2 id="how-the-paper-s-method-is-applied">How the paper's method is applied</h2>
 <p>The paper sets the miner's revenue equal to the miner's cost at a reference point:</p>
 <pre><code class="language-text">P* × (R* + (1 − β) F*) ≈ W* × k_e*
 R_tail* ≈ R* − R_boot*</code></pre>
-<p>Here <code>P*</code> is the target price ($2), <code>W*</code> the reference work per block, <code>k_e*</code> the cost of one unit of work, <code>F*</code> fees and <code>R_boot*</code> the bootstrap paid at that point. V2 makes two adjustments:</p>
+<p>Here <code>P*</code> is the target price (2 dollars), <code>W*</code> the reference work per block, <code>k_e*</code> the cost of one unit of work, <code>F*</code> fees and <code>R_boot*</code> the bootstrap paid at that point. V2 makes two adjustments:</p>
 <ul>
 <li>Only the miner's 50% share pays for mining, so the left side is multiplied by 0.5.</li>
 <li>At launch the bootstrap alone is far larger than any plausible launch fleet costs, so <code>R* − R_boot*</code> would be negative. The tail therefore cannot be calibrated at the launch block with the bootstrap included. It is calibrated at the point the tail is built for: after the bootstrap, with <code>R_boot* = 0</code> and fees near zero. Then <code>T* = W* × k_e* / (0.5 × P*)</code>.</li>
 </ul>
 <p>With the absolute tail, the tail is a fixed curve of work: <code>T(W) = T_g × sqrt(W / W_g)</code>. At a price <code>P</code>, the tail alone pays for exactly the work at which revenue equals cost, which is</p>
 <pre><code class="language-text">W_eq = W* × (P / P*)²</code></pre>
-<p>So if XPI trades at <span class="math-inline">$2, the tail alone sustains the reference fleet. At $</span>4 it sustains four times that work, and pays twice as much XPI per block. If hashing gets cheaper (better GPUs, ASICs, cheaper power), the tail sustains more work at the same price and so pays more XPI per block. The extra supply pushes the price back toward the cost of energy. That is the "resists drift against energy cost" the paper describes. Clipping (<code>T_min</code>, <code>T_max</code>) stops the response outside a range of work.</p>
-<p>For the recommended set, the reference work <code>W*</code> is the genesis work: the owner asked that a miner break even at $2 "at launch-era energy costs and miner hash rates". The genesis target is the launch fleet's expected work, so the genesis difficulty is realistic on day one.</p>
+<p>So if XPI trades at 2 dollars, the tail alone sustains the reference fleet. At 4 dollars it sustains four times that work, and pays twice as much XPI per block. If hashing gets cheaper (better GPUs, ASICs, cheaper power), the tail sustains more work at the same price and so pays more XPI per block. The extra supply pushes the price back toward the cost of energy. That is the "resists drift against energy cost" the paper describes. Clipping (<code>T_min</code>, <code>T_max</code>) stops the response outside a range of work.</p>
+<p>For the recommended set, the reference work <code>W*</code> is the genesis work: the owner asked that a miner break even at 2 dollars "at launch-era energy costs and miner hash rates". The genesis target is the launch fleet's expected work, so the genesis difficulty is realistic on day one.</p>
 <p><strong>Tail bounds</strong> follow the paper's suggestion <code>R_min = η R_tail*</code>. With <code>η = 1/4</code>, <code>T_min = T_g / 4</code>, and the floor binds only if work falls below 1/16 of the launch fleet (about 62 GPUs). <code>T_max = 32 × T_g</code> binds only above 1,024 times the launch work (about a million GPUs, or a modest ASIC fleet). The cap keeps a sudden ASIC jump from turning into runaway issuance, and keeps the money limit decades away (see below).</p>
 <h2 id="choosing-b-0-r-0-and-the-bootstrap-shift">Choosing B_0, R_0 and the bootstrap shift</h2>
 <p>Any shift can reach 1 billion XPI at year 4 by sizing <code>R_0</code>. What the shift changes is how fast supply keeps growing after year 4. Flat work, recommended tail, no burns, million XPI at year end:</p>
@@ -528,7 +528,7 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>same</td>
 </tr>
 <tr>
-<td>Tail breaks even at $2 at</td>
+<td>Tail breaks even at 2 dollars at</td>
 <td>1,000 GPUs (launch)</td>
 <td>10,000 GPUs</td>
 <td>1,000 GPUs</td>
@@ -547,29 +547,29 @@ R_tail* ≈ R* − R_boot*</code></pre>
 </tr>
 <tr>
 <td>Launch break-even, tail only</td>
-<td>$2.00</td>
-<td>$0.63</td>
-<td>$2.00</td>
+<td>2.00 dollars</td>
+<td>0.63 dollars</td>
+<td>2.00 dollars</td>
 </tr>
 <tr>
 <td>Launch break-even, bootstrap + tail</td>
-<td>$0.0050</td>
-<td>$0.0050</td>
-<td>$0.0034</td>
+<td>0.0050 dollars</td>
+<td>0.0050 dollars</td>
+<td>0.0034 dollars</td>
 </tr>
 <tr>
-<td>Fleet the subsidy pays for at $2: launch / year 4 / tail alone</td>
+<td>Fleet the subsidy pays for at 2 dollars: launch / year 4 / tail alone</td>
 <td>397,663 / 146,459 / 1,000 GPUs</td>
 <td>397,179 / 147,650 / 3,160 GPUs</td>
 <td>582,773 / 79,233 / 1,000 GPUs</td>
 </tr>
 </tbody></table></div>
 <ul>
-<li><strong>A</strong> follows the owner's instruction literally: the tail breaks even at $2 on the launch fleet.</li>
-<li><strong>B</strong> keeps the same genesis difficulty but draws the tail curve through <span class="math-inline">$2 break-even at ten times the launch fleet. Its tail is <code>sqrt(10) ≈ 3.16</code> times larger at every work level. It buys more long-run security: after the bootstrap, at $</span>2, the tail alone keeps 10,000 GPUs mining instead of 1,000. It issues about 2.1 million more XPI a year at launch work, and about 21 million more at 100× work.</li>
+<li><strong>A</strong> follows the owner's instruction literally: the tail breaks even at 2 dollars on the launch fleet.</li>
+<li><strong>B</strong> keeps the same genesis difficulty but draws the tail curve through 2-dollar break-even at ten times the launch fleet. Its tail is <code>sqrt(10) ≈ 3.16</code> times larger at every work level. It buys more long-run security: after the bootstrap, at 2 dollars, the tail alone keeps 10,000 GPUs mining instead of 1,000. It issues about 2.1 million more XPI a year at launch work, and about 21 million more at 100× work.</li>
 <li><strong>C</strong> keeps A's tail and uses shift 19: more XPI to the first miners, less later.</li>
 </ul>
-<p>The miners' pay falls a long way as the bootstrap ends. At <span class="math-inline">$2, A pays the miner $</span>2,722 a day from the tail alone, against about $1.08 million a day at launch. Whether the tail-only security of 1,000 GPUs (A) or 10,000 GPUs (B) is enough for a billion-XPI money supply is the main judgement this note leaves to the owner. The formula is the same either way; only the reference fleet changes.</p>
+<p>The miners' pay falls a long way as the bootstrap ends. At 2 dollars, A pays the miner 2,722 dollars a day from the tail alone, against about 1.08 million dollars a day at launch. Whether the tail-only security of 1,000 GPUs (A) or 10,000 GPUs (B) is enough for a billion-XPI money supply is the main judgement this note leaves to the owner. The formula is the same either way; only the reference fleet changes.</p>
 <h2 id="supply-year-by-year-before-burns">Supply year by year, before burns</h2>
 <p>Million XPI at the end of each year. "Work" is per-block work as a multiple of the genesis work. In the 10× and 100× cases it rises smoothly (by the same factor each day) over the first 4 years, then stays level.</p>
 <p><strong>A (recommended)</strong></p>
@@ -735,10 +735,10 @@ R_tail* ≈ R* − R_boot*</code></pre>
 </tr>
 </tbody></table></div>
 <p>In the first decade the bootstrap dominates, so more mining changes supply only a little: 100× work raises A's year-10 supply by 4.5%. The tail matters after the bootstrap. At 100× work A's tail is 37.8 XPI per block, about 9.9 million XPI a year.</p>
-<p>If XPI really traded at <span class="math-inline">$2 from launch, the bootstrap would pay for about 400 times the launch fleet. The 100× row is therefore closer to what a $</span>2 price would bring than the flat row. At 400× work A's tail is 75.6 XPI per block, still below <code>T_max</code>.</p>
+<p>If XPI really traded at 2 dollars from launch, the bootstrap would pay for about 400 times the launch fleet. The 100× row is therefore closer to what a 2-dollar price would bring than the flat row. At 400× work A's tail is 75.6 XPI per block, still below <code>T_max</code>.</p>
 <p>Two effects are left out of these tables. Blocks are assumed to arrive exactly every 120 seconds. When mining grows fast, ASERT lags and blocks come early, and because the bootstrap is paid by height, it then runs ahead of the calendar. Second, the genesis difficulty can be wrong. Roughly: if the real launch fleet is 10 times larger than assumed, ASERT (two-day half-life) takes about 1.7 days and 4,565 blocks to come within 2× of the right difficulty, paying 0.43% of <code>R_0</code> (about 6.8 million XPI) in that time instead of over the 6.3 days those blocks should take. If the fleet is 10 times smaller, blocks start 10 times slow, and the first 1,221 blocks take about 6.3 days instead of 1.7.</p>
 <h2 id="burn-sensitivity">Burn sensitivity</h2>
-<p>Burns reduce circulating supply one for one. Recommended set, steady external burn budget at $2/XPI, net million XPI:</p>
+<p>Burns reduce circulating supply one for one. Recommended set, steady external burn budget at 2 dollars per XPI, net million XPI:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Work</th>
 <th>Burn budget per year</th>
@@ -748,62 +748,62 @@ R_tail* ≈ R* − R_boot*</code></pre>
 </tr></thead><tbody>
 <tr>
 <td>flat</td>
-<td>$0</td>
+<td>0 dollars</td>
 <td>0</td>
 <td>1,000.1</td>
 <td>1,454.7</td>
 </tr>
 <tr>
 <td>flat</td>
-<td>$1 million</td>
+<td>1 million dollars</td>
 <td>0.5 million</td>
 <td>998.1</td>
 <td>1,449.7</td>
 </tr>
 <tr>
 <td>flat</td>
-<td>$10 million</td>
+<td>10 million dollars</td>
 <td>5 million</td>
 <td>980.1</td>
 <td>1,404.7</td>
 </tr>
 <tr>
 <td>flat</td>
-<td>$100 million</td>
+<td>100 million dollars</td>
 <td>50 million</td>
 <td>800.1</td>
 <td>954.7</td>
 </tr>
 <tr>
 <td>100×</td>
-<td>$0</td>
+<td>0 dollars</td>
 <td>0</td>
 <td>1,011.6</td>
 <td>1,520.0</td>
 </tr>
 <tr>
 <td>100×</td>
-<td>$1 million</td>
+<td>1 million dollars</td>
 <td>0.5 million</td>
 <td>1,009.6</td>
 <td>1,515.0</td>
 </tr>
 <tr>
 <td>100×</td>
-<td>$10 million</td>
+<td>10 million dollars</td>
 <td>5 million</td>
 <td>991.6</td>
 <td>1,470.0</td>
 </tr>
 <tr>
 <td>100×</td>
-<td>$100 million</td>
+<td>100 million dollars</td>
 <td>50 million</td>
 <td>811.6</td>
 <td>1,020.0</td>
 </tr>
 </tbody></table></div>
-<p>After the bootstrap, supply stays level when burns match the tail. At <span class="math-inline">$2 that takes $</span>1.99 million a year of burns at launch work, <span class="math-inline">$6.29 million at 10× work and $</span>19.88 million at 100× work.</p>
+<p>After the bootstrap, supply stays level when burns match the tail. At 2 dollars that takes 1.99 million dollars a year of burns at launch work, 6.29 million dollars at 10× work and 19.88 million dollars at 100× work.</p>
 <p>Everyday fees burn very little. At the rescaled minimum fee (1,000 atoms per byte), half of which is burned, 250-byte payments burn 4,566 XPI a year at 100,000 a day, 45,656 at a million a day and 456,562 at ten million a day. Supply is set by the subsidy and by deliberate burns (<code>IS_BURN</code> outputs, burn-to-speak, the parabolic block burn floor under load), not by ordinary fees.</p>
 <h2 id="the-money-limit">The money limit</h2>
 <p><strong>No amount comes near 2^62.</strong> For the recommended set:</p>
@@ -857,11 +857,11 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <div class="table-wrap"><table><thead><tr>
 <th>Constant</th>
 <th>Where</th>
-<th>Old (10^6 atoms/XPI)</th>
-<th>New (10^9 atoms/XPI)</th>
+<th>Old (10^6 atoms per XPI)</th>
+<th>New (10^9 atoms per XPI)</th>
 <th>XPI</th>
-<th>At $2</th>
-<th>At $2,000</th>
+<th>At 2 dollars</th>
+<th>At 2,000 dollars</th>
 </tr></thead><tbody>
 <tr>
 <td><code>MIN_FEE_PER_KB</code></td>
@@ -869,8 +869,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>1,000 atoms/kB (1 atom/byte)</td>
 <td>1,000,000 atoms/kB (1,000 atoms/byte)</td>
 <td>0.000001/byte</td>
-<td>$0.0005 per 250-byte payment</td>
-<td>$0.50 per 250-byte payment</td>
+<td>0.0005 dollars per 250-byte payment</td>
+<td>0.50 dollars per 250-byte payment</td>
 </tr>
 <tr>
 <td>Fee examples, 200–2,000-byte transactions</td>
@@ -878,8 +878,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>200–2,000 atoms</td>
 <td>200,000–2,000,000 atoms</td>
 <td>0.0002–0.002</td>
-<td><span class="math-inline">$0.0004–$</span>0.004</td>
-<td><span class="math-inline">$0.40–$</span>4</td>
+<td>0.0004–0.004 dollars</td>
+<td>0.40–4 dollars</td>
 </tr>
 <tr>
 <td>Coinbase byte charge <code>K</code> (about 250 bytes)</td>
@@ -887,8 +887,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>about 250 atoms</td>
 <td>about 250,000 atoms</td>
 <td>0.00025</td>
-<td>$0.0005</td>
-<td>$0.50</td>
+<td>0.0005 dollars</td>
+<td>0.50 dollars</td>
 </tr>
 <tr>
 <td><code>DUST_LIMIT</code> (working value; no mainnet value is in the spec)</td>
@@ -896,8 +896,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>546 atoms</td>
 <td>546,000 atoms</td>
 <td>0.000546</td>
-<td>$0.0011</td>
-<td>$1.09</td>
+<td>0.0011 dollars</td>
+<td>1.09 dollars</td>
 </tr>
 <tr>
 <td>Token output burn <code>2 × DUST_LIMIT</code> per token output</td>
@@ -905,8 +905,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>1,092 atoms</td>
 <td>1,092,000 atoms</td>
 <td>0.001092</td>
-<td>$0.0022</td>
-<td>$2.18</td>
+<td>0.0022 dollars</td>
+<td>2.18 dollars</td>
 </tr>
 <tr>
 <td>Block burn floor shifts <code>S_linear</code>, <code>S_quad</code></td>
@@ -923,8 +923,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>10,000,000,000 atoms</td>
 <td>10,000,000,000,000 atoms</td>
 <td>10,000</td>
-<td>$20,000</td>
-<td>$20 million</td>
+<td>20,000 dollars</td>
+<td>20 million dollars</td>
 </tr>
 <tr>
 <td>Avalanche minimum quorum stake</td>
@@ -932,8 +932,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>1,000,000,000,000 atoms</td>
 <td>1,000,000,000,000,000 atoms</td>
 <td>1,000,000</td>
-<td>$2 million</td>
-<td>$2 billion</td>
+<td>2 million dollars</td>
+<td>2 billion dollars</td>
 </tr>
 <tr>
 <td>Cleaning-crew bounty per swept coin (<code>CLEANING_CREW_BASE_REWARD_ATOMS</code>)</td>
@@ -941,8 +941,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>2,000 atoms</td>
 <td>2,000,000 atoms</td>
 <td>0.002</td>
-<td>$0.004</td>
-<td>$4</td>
+<td>0.004 dollars</td>
+<td>4 dollars</td>
 </tr>
 <tr>
 <td>Visible wallet decimals</td>
@@ -963,7 +963,7 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td></td>
 </tr>
 </tbody></table></div>
-<p><strong>A question for the owner.</strong> <code>MIN_FEE_PER_KB</code> and <code>DUST_LIMIT</code> are consensus <em>minimums</em>, frozen at genesis: a later policy can raise the working value but nothing can lower it without a hard fork. Rescaled, they cost <span class="math-inline">$0.50 per payment and $</span>1.09 per output if XPI reaches <span class="math-inline">$2,000. Keeping their old atom counts (1 atom per byte, 546 atoms) would make them 1,000 times cheaper in XPI: negligible at $</span>2, with policy carrying the working value, and still reasonable at $2,000. That matches the reason for 9 decimals. This note rescales them as instructed and leaves the choice open.</p>
+<p><strong>A question for the owner.</strong> <code>MIN_FEE_PER_KB</code> and <code>DUST_LIMIT</code> are consensus <em>minimums</em>, frozen at genesis: a later policy can raise the working value but nothing can lower it without a hard fork. Rescaled, they cost 0.50 dollars per payment and 1.09 dollars per output if XPI reaches 2,000 dollars. Keeping their old atom counts (1 atom per byte, 546 atoms) would make them 1,000 times cheaper in XPI: negligible at 2 dollars, with policy carrying the working value, and still reasonable at 2,000 dollars. That matches the reason for 9 decimals. This note rescales them as instructed and leaves the choice open.</p>
 <p>The stake dust and quorum values are Avalanche policy, not consensus, and can change in any release. The old values were ABC's defaults read as atoms (ABC's comment gives the quorum as 10 billion XEC); the rescale keeps them at 10,000 and 1,000,000 XPI.</p>
 <p>The development profile and the private-testnet fixtures keep their atom values; only the XPI equivalents in their text change.</p>
 <h2 id="daemon-code-changes-not-made-here">Daemon code changes (not made here)</h2>
@@ -981,7 +981,7 @@ R_tail* ≈ R* − R_boot*</code></pre>
 </ol>
 <h2 id="what-this-does-not-establish">What this does not establish</h2>
 <ul>
-<li>No price. $2 is a calibration point; the market sets the price.</li>
+<li>No price. 2 dollars is a calibration point; the market sets the price.</li>
 <li>No measured hash rate, power or cost. All four are estimates; measure the kernel first.</li>
 <li>No launch fleet size. 1,000 GPUs is an assumption. It sets the genesis difficulty, and in A the long-run tail.</li>
 <li>No simulation of price, demand, mining response or timestamp behaviour. P06's incentive and timestamp analysis, and the paper's simulation checklist, are still required before freeze.</li>
