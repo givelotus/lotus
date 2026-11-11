@@ -1,7 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:lotus_dart/networks.dart';
+import 'package:lotus_dart/v2.dart' show V2Network;
 
 const network = NetworkType.MAIN;
+
+/// The Lotus V2 network this build uses: `--dart-define=LOTUS_NETWORK=`
+/// `mainnet` (default), `testnet` or `regtest`.
+const v2Network = String.fromEnvironment('LOTUS_NETWORK') == 'regtest'
+    ? V2Network.regtest
+    : String.fromEnvironment('LOTUS_NETWORK') == 'testnet'
+    ? V2Network.testnet
+    : V2Network.mainnet;
+
+/// Chronik V2 base URL: `--dart-define=CHRONIK_URL=`. There is no public V2
+/// Chronik yet, so there is no default; an empty value leaves the balance
+/// unavailable rather than falling back to the V1 endpoint.
+const chronikUrl = String.fromEnvironment('CHRONIK_URL');
 
 final networkMainUrls = ['https://fulcrum.cashweb.io'];
 

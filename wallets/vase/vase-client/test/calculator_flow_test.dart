@@ -5,8 +5,7 @@ import 'package:vase/utils/currency.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:lotus_dart/lotus.dart';
-import 'package:vase/chronik-client/client.dart';
+import 'package:lotus_dart/chronik_v2.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/numpad/key_widget.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -16,23 +15,20 @@ import 'package:vase/features/send/send_page.dart';
 import 'package:vase/features/request/request_page.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/keys.dart';
+
+import 'support/v2_fixture.dart';
 import 'package:vase/wallet/wallet.dart';
 
 class _FixtureWallet implements Wallet {
   @override
-  final Keys keys = Keys(
-    null,
-    null,
-    HDPrivateKey.fromSeed('000102030405060708090a0b0c0d0e0f', NetworkType.MAIN),
-    [KeyInfo(key: BCHPrivateKey.fromBigInt(BigInt.one), keyIndex: 0)],
-  );
+  final Keys keys = fixtureKeys();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _WalletModel extends WalletModel {
   _WalletModel()
-    : super(ChronikClient('http://unused.invalid'), initialize: false);
+    : super(ChronikV2Client('http://unused.invalid'), initialize: false);
   final fixture = _FixtureWallet();
   @override
   Wallet get wallet => fixture;
@@ -173,8 +169,9 @@ void main() {
       await tester.tap(find.byIcon(Icons.copy));
       await tester.pump();
       final uri = Uri.parse(copied!);
-      expect(uri.queryParameters['amount'], lotusToSats('3').toString());
-      expect(uri.toString(), startsWith('lotus_'));
+      expect(uri.scheme, 'xpi');
+      expect(uri.path, fixtureKeys().receiveKey.address.encode());
+      expect(uri.queryParameters['amount'], '3');
     },
   );
 
@@ -204,12 +201,12 @@ void main() {
       send.setPayment('old-address', BigInt.from(99));
       var events = 0;
       send.addListener(() => events++);
-      copied = '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=249';
+      copied = fixtureUri(249);
       await tester.pumpWidget(app(const SendPage()));
       await tester.tap(find.byIcon(Icons.paste));
       await tester.pumpAndSettle();
       expect(send.amount, BigInt.from(249));
-      expect(send.address, '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi');
+      expect(send.address, fixtureAddress);
       expect(events, 1);
       await tester.tap(
         find
@@ -283,9 +280,7 @@ void main() {
           child: MaterialApp.router(routerConfig: router),
         ),
       );
-      scan(
-        '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=${lotusToSats('1.000001')}',
-      );
+      scan('xpi:$fixtureAddress?amount=1.000001');
       await tester.pumpAndSettle();
       expect(send.amount, lotusToSats('1.000001'));
       await tester.tap(

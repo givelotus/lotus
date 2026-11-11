@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hex/hex.dart';
 import 'package:provider/provider.dart';
 import 'package:slide_to_confirm/slide_to_confirm.dart';
 import 'package:vase/config/colors.dart';
@@ -10,9 +9,10 @@ import 'package:vase/config/theme.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
-import 'package:lotus_dart/lotus.dart';
+import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception;
+import 'package:lotus_dart/v2.dart';
 import 'package:vase/utils/currency.dart';
-import 'package:lotus_dart/utils/parse_uri.dart';
+import 'package:vase/utils/payment.dart';
 
 class SendPage extends HookWidget {
   const SendPage({Key? key}) : super(key: key);
@@ -143,9 +143,8 @@ class SendPage extends HookWidget {
                             final data = await Clipboard.getData('text/plain');
                             if (!context.mounted) return;
                             try {
-                              final payment = parseSendURI(data?.text ?? '');
-                              if (payment.address.isEmpty ||
-                                  payment.amount < BigInt.zero) {
+                              final payment = parsePayment(data?.text ?? '');
+                              if (payment.amount < BigInt.zero) {
                                 throw const FormatException('Invalid payment');
                               }
                               sendModel.setPayment(
@@ -202,7 +201,7 @@ class SendPage extends HookWidget {
 class TransactionModal extends HookWidget {
   const TransactionModal({Key? key}) : super(key: key);
 
-  Future<Transaction?> _sendTransaction(
+  Future<V2BuiltTransaction?> _sendTransaction(
     BuildContext context,
     String address,
     BigInt amount,
@@ -210,13 +209,18 @@ class TransactionModal extends HookWidget {
     try {
       final walletModel = context.read<WalletModel>();
       return await walletModel.wallet?.sendTransaction(
-        Address(address),
+        parseRecipient(address),
         amount,
       );
-    } on AppException catch (e) {
-      if (context.mounted) _showSnackBar(context, e.message);
+    } on V2PaymentException catch (e) {
+      if (context.mounted) _showSnackBar(context, e.reason);
+    } on V2AddressException catch (e) {
+      if (context.mounted)
+        _showSnackBar(context, 'Invalid address: ${e.reason}');
+    } on ChronikV2Exception catch (e) {
+      if (context.mounted) _showSnackBar(context, 'Rejected: ${e.message}');
     } catch (error) {
-      if (context.mounted) _showSnackBar(context, error.toString());
+      if (context.mounted) _showSnackBar(context, 'Payment failed');
     }
     return null;
   }
@@ -327,9 +331,8 @@ class TransactionModal extends HookWidget {
 
                               if (!context.mounted) return;
                               if (transaction != null) {
-                                txIdCtrl.text = lotusTxId(
-                                  HEX.decode(transaction.serialize()),
-                                );
+                                // Display order, as lotus-cli and explorers show it.
+                                txIdCtrl.text = txidToRpcHex(transaction.txid);
                                 success.value = true;
                               } else {
                                 error.value = true;

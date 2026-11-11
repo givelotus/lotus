@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
-import 'package:vase/chronik-client/client.dart';
+import 'package:lotus_dart/chronik_v2.dart';
+import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -25,12 +26,8 @@ void main() async {
       options.environment = kReleaseMode ? 'production' : 'development';
     },
     appRunner: () async {
-      final chronik = ChronikClient(
-        const String.fromEnvironment(
-          'CHRONIK_URL',
-          defaultValue: 'https://chronik.be.cash/xpi',
-        ),
-      );
+      // No default server: without CHRONIK_URL the wallet fails closed.
+      final chronik = chronikUrl.isEmpty ? null : ChronikV2Client(chronikUrl);
       return runApp(
         MultiProvider(
           providers: [

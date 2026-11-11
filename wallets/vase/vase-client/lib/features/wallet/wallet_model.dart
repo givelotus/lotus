@@ -4,9 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:vase/chronik-client/client.dart';
-import 'package:vase/config/constants.dart';
-import 'package:lotus_dart/lotus.dart';
+import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/lotus.dart' show Mnemonic;
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
@@ -18,18 +17,19 @@ const CURRENT_SCHEMA_VERSION = '3';
 const STORAGE_SEED_KEY = 'seed';
 const STORAGE_PASSWORD_KEY = 'password';
 const STORAGE_XPUB_KEY = 'rootKey';
-const storageBalanceKey = 'balance';
+
+/// The cached V2 balance. V1 used 'balance'; a V1 figure must not be shown
+/// as a V2 balance, so the key changed with the chain.
+const storageBalanceKey = 'balance_v2';
 
 /// Generate a fresh wallet.
 Future<Wallet> generateNewWallet(
   String? seed,
-  ChronikClient chronik, {
-  NetworkType network = network,
+  ChronikV2Client? chronik, {
   String? password = '',
 }) async {
   final keys = await Keys.construct(seed, password);
-
-  return Wallet(keys, network: network, chronik: chronik);
+  return Wallet(keys, chronik: chronik);
 }
 
 class WalletModel with ChangeNotifier {
@@ -42,7 +42,7 @@ class WalletModel with ChangeNotifier {
   // We should probably introduce a secondary model of some sort.
   WalletBalance? balance;
   final FlutterSecureStorage _storage;
-  final ChronikClient chronik;
+  final ChronikV2Client? chronik;
 
   final Future<Wallet> Function(String?, String?) _walletFactory;
 
@@ -140,6 +140,9 @@ class WalletModel with ChangeNotifier {
     balance = null;
     _initialized = false;
     notifyListeners();
+    final previous = _wallet;
+    _wallet = null;
+    unawaited(previous?.close());
     generateNewWallet(_seed, chronik, password: _password).then((newWallet) {
       _wallet = newWallet;
       wallet!.balanceUpdateHandler = (balance) {
@@ -210,7 +213,11 @@ class WalletModel with ChangeNotifier {
 
       // TODO: Write metadata
     } catch (err) {
-      print(err);
+      // Never print the error: platform storage errors can echo the value.
+      assert(() {
+        debugPrint('Key storage write failed: ${err.runtimeType}');
+        return true;
+      }());
     }
   }
 
