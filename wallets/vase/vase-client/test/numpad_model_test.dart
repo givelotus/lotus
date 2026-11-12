@@ -1,13 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vase/utils/currency.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
+
+/// The smallest base unit as decimal fraction digits, e.g. '000001'.
+final atomDigits = '${'0' * (lotusFractionDigits - 1)}1';
 
 void main() {
   test('smallest base unit can be entered one key at a time', () {
     final model = NumpadModel();
-    for (final key in '.000001'.split('')) {
+    for (final key in '.$atomDigits'.split('')) {
       model.addValue(key);
     }
-    expect(model.value, '0.000001');
+    expect(model.value, '0.$atomDigits');
   });
 
   test('clearing then entering a decimal has one leading zero', () {

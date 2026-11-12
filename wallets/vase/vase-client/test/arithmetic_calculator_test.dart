@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vase/utils/currency.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
+
+/// The smallest base unit as decimal fraction digits, e.g. '000001'.
+final atomDigits = '${'0' * (lotusFractionDigits - 1)}1';
 
 void main() {
   NumpadModel calculator() {
@@ -12,7 +16,7 @@ void main() {
     'historical subtraction button evaluates instead of dropping operand',
     () {
       final model = calculator()..setExpression('8➖2');
-      expect(model.amount, BigInt.from(6000000));
+      expect(model.amount, lotusToSats('6'));
       expect(model.value, '6');
     },
   );
@@ -22,7 +26,7 @@ void main() {
     () {
       final model = calculator()..setExpression('8-2+3*4');
       expect(model.value, '36');
-      expect(model.amount, BigInt.from(36000000));
+      expect(model.amount, lotusToSats('36'));
       model.evaluate();
       expect(model.expression, '36');
       expect(model.value, '36');
@@ -34,31 +38,31 @@ void main() {
     () {
       final model = calculator()..setExpression('1/3*3');
       expect(model.value, '1');
-      expect(model.amount, BigInt.from(1000000));
+      expect(model.amount, lotusToSats('1'));
       expect(model.error, isNull);
     },
   );
 
   test('decimal arithmetic preserves single base units', () {
-    final model = calculator()..setExpression('1.000001-1');
-    expect(model.value, '0.000001');
+    final model = calculator()..setExpression('1.$atomDigits-1');
+    expect(model.value, '0.$atomDigits');
     expect(model.amount, BigInt.one);
     model.setExpression('0.000249+0.000001');
     expect(model.value, '0.00025');
-    expect(model.amount, BigInt.from(250));
+    expect(model.amount, lotusToSats('0.00025'));
   });
 
   test('large values do not pass through floating point', () {
     final model = calculator()
-      ..setExpression('9007199254740993.000001-9007199254740993');
-    expect(model.value, '0.000001');
+      ..setExpression('9007199254740993.$atomDigits-9007199254740993');
+    expect(model.value, '0.$atomDigits');
     expect(model.amount, BigInt.one);
   });
 
-  for (final expression in ['8/0', '1/3', '0.000001/2', '2-8', '8+']) {
+  for (final expression in ['8/0', '1/3', '0.$atomDigits/2', '2-8', '8+']) {
     test('unpayable expression cannot expose a stale amount: $expression', () {
       final model = calculator()..setValue('25');
-      expect(model.amount, BigInt.from(25000000));
+      expect(model.amount, lotusToSats('25'));
       model.setExpression(expression);
       expect(model.amount, isNull);
       expect(model.error, isNotNull);
@@ -69,8 +73,8 @@ void main() {
     'invalid intermediate payment can recover in a completed expression',
     () {
       final model = calculator()..setExpression('2-8+10');
-      expect(model.amount, BigInt.from(4000000));
-      model.setExpression('0.000001/2*2');
+      expect(model.amount, lotusToSats('4'));
+      model.setExpression('0.$atomDigits/2*2');
       expect(model.amount, BigInt.one);
     },
   );
@@ -83,16 +87,16 @@ void main() {
       model.addListener(() => notifications++);
       model.setExpression('6/2');
       expect(model.expression, '6/2');
-      expect(model.amount, BigInt.from(3000000));
+      expect(model.amount, lotusToSats('3'));
       expect(notifications, 1);
     },
   );
 
   test('external amount resets pending expression and units stay decimal', () {
     final model = calculator()..setExpression('4+');
-    model.setValue('1.000001');
-    expect(model.expression, '1.000001');
-    expect(model.amount, BigInt.from(1000001));
+    model.setValue('1.$atomDigits');
+    expect(model.expression, '1.$atomDigits');
+    expect(model.amount, lotusToSats('1') + BigInt.one);
     expect(model.error, isNull);
   });
 
@@ -101,7 +105,7 @@ void main() {
     expect(model.addValue('+'), isTrue);
     expect(model.addValue('*'), isTrue);
     expect(model.addValue('2'), isTrue);
-    expect(model.amount, BigInt.from(16000000));
+    expect(model.amount, lotusToSats('16'));
   });
 
   test('clear and backspace keep expression and computed amount in sync', () {
@@ -111,7 +115,7 @@ void main() {
     expect(model.amount, isNull);
     model.removeLast();
     expect(model.expression, '12');
-    expect(model.amount, BigInt.from(12000000));
+    expect(model.amount, lotusToSats('12'));
     model.clear();
     expect(model.expression, '0');
     expect(model.amount, BigInt.zero);
@@ -124,7 +128,7 @@ void main() {
     model.addListener(() => notifications++);
     expect(model.addValue('NaN'), isFalse);
     expect(model.expression, '2+3');
-    expect(model.amount, BigInt.from(5000000));
+    expect(model.amount, lotusToSats('5'));
     expect(notifications, 0);
   });
 
@@ -140,7 +144,7 @@ void main() {
     model.addValue('3');
     expect(model.evaluate(), isTrue);
     expect(model.expression, '1');
-    expect(model.amount, BigInt.from(1000000));
+    expect(model.amount, lotusToSats('1'));
   });
 
   test(
@@ -155,25 +159,25 @@ void main() {
         '1++2',
         '1,000',
         '(2+3)',
-        '1.0000001',
+        '1.${atomDigits}1',
       ]) {
         expect(() => model.setExpression(input), throwsFormatException);
         expect(model.expression, '3+4');
-        expect(model.amount, BigInt.from(7000000));
+        expect(model.amount, lotusToSats('7'));
       }
       expect(notifications, 0);
     },
   );
 
   test('decimal precision and duplicate points are checked per operand', () {
-    final model = calculator()..setExpression('1.000001+');
-    for (final key in '.000001'.split('')) {
+    final model = calculator()..setExpression('1.$atomDigits+');
+    for (final key in '.$atomDigits'.split('')) {
       expect(model.addValue(key), isTrue);
     }
-    expect(model.expression, '1.000001+0.000001');
-    expect(model.amount, BigInt.from(1000002));
+    expect(model.expression, '1.$atomDigits+0.$atomDigits');
+    expect(model.amount, lotusToSats('1') + BigInt.two);
     expect(model.addValue('.'), isFalse);
     expect(model.addValue('2'), isFalse);
-    expect(model.amount, BigInt.from(1000002));
+    expect(model.amount, lotusToSats('1') + BigInt.two);
   });
 }
