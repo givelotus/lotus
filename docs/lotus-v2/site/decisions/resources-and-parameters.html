@@ -485,7 +485,7 @@ U = S + floor(G/2) - C</code></pre>
 </tr>
 <tr>
 <td>Money</td>
-<td>56-byte <code>MonetaryState</code> initial values (<span class="math-inline">$R_0 = M_{\text{boot}}$</span>, <span class="math-inline">$T_0$</span>, <span class="math-inline">$W_{-1}$</span>, <span class="math-inline">$E_0$</span>), bootstrap shift (<span class="math-inline">$k_{\text{boot}} = 20$</span>), tail bounds (<span class="math-inline">$T_{\min}, T_{\max}$</span>), with recommended values except <span class="math-inline">$E_0$</span> in the <a href="../research/plans/lotus-v2-issuance-calibration.html">issuance calibration</a>, <code>DUST_LIMIT</code> and the token-output burn multiple (<code>C14a</code>), zero genesis issuance; Avalanche payout profile (P06)</td>
+<td>56-byte <code>MonetaryState</code> initial values (<span class="math-inline">$R_0 = M_{\text{boot}}$</span>, <span class="math-inline">$T_0$</span>, <span class="math-inline">$W_{-1}$</span>, <span class="math-inline">$E_0$</span>), bootstrap shift (<span class="math-inline">$k_{\text{boot}} = 20$</span>), tail bounds (<span class="math-inline">$T_{\min}, T_{\max}$</span>), per-amount limit (<code>MAX_MONEY = 2^62</code> atoms, C16a) and the 1,000-year worst-case bound it imposes on <span class="math-inline">$R_0$</span> and <span class="math-inline">$T_{\max}$</span>, with recommended values except <span class="math-inline">$E_0$</span> in the <a href="../research/plans/lotus-v2-issuance-calibration.html">issuance calibration</a>, <code>DUST_LIMIT</code> and the token-output burn multiple (<code>C14a</code>), zero genesis issuance; Avalanche payout profile (P06)</td>
 </tr>
 <tr>
 <td>Identity</td>

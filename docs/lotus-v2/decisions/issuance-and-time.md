@@ -21,7 +21,7 @@ A supply cap requires an authenticated cumulative state or an exclusively consum
   - **Genesis work ($W_g = W_{-1}$):** genesis target bits `0x1a280830`, giving $W_g = 1{,}800{,}000{,}641{,}450{,}944$, the expected work of an assumed launch fleet of 1,000 high-end GPUs (about 15 TH/s) in one 120-second block.
   - **Genesis tail ($T_g = T_0$):** $T_g = 378\text{ XPI/block} = 378{,}000{,}000\text{ atoms/block}$. At $W_g$ the tail alone pays the miner's 50% share (D11) just enough to cover the estimated power and hardware cost of that fleet at 2 cents per XPI. The bootstrap is paid on top, so at launch a miner breaks even at about 0.005 cents per XPI.
   - **Tail bounds:** $T_{\min} = T_g / 4 = 94{,}500{,}000\text{ atoms}$ (binds below $W_g / 16$) and $T_{\max} = 32\,T_g = 12{,}096{,}000{,}000\text{ atoms}$ (binds above $1024\,W_g$).
-  - Block 1 has gross entitlement $S_0 = B_0 + T_g = 150{,}378\text{ XPI}$ before resource deductions. The finite bootstrap reserve does not bound cumulative tail issuance or guarantee a long-run aggregate supply range; `u64` bounds each amount/state field, not the aggregate supply across blocks.
+  - Block 1 has gross entitlement $S_0 = B_0 + T_g = 150{,}378\text{ XPI}$ before resource deductions. The finite bootstrap reserve does not bound cumulative tail issuance, and no consensus rule caps supply. `T_max` bounds it over any finite time; see [the worst-case bound](#per-amount-limit-and-the-worst-case-issuance-bound-c16a) below.
 
 ## Additive block subsidy from Block 1: $S_n = B_n + T_n$
 
@@ -44,7 +44,7 @@ This integer recurrence satisfies four foundational properties:
    $$\sum_{n=0}^{\infty} B_n = \sum_{n=0}^{\infty} (R_n - R_{n+1}) = R_0 = M_{\text{boot}}$$
    No fractional fixed-point state is required and no rounding dust is ever lost or created; once $R_n = 0$, $B_n = 0$ permanently.
 3. **Homomorphic scale invariance:** In the interior regime ($R_n \ge 2^{k_{\text{boot}}}$, $T_{\min} \le T_n \le T_{\max}$), both the bootstrap recurrence $B_n = R_n \gg k_{\text{boot}}$ and the absolute tail $T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)$ are **homogeneous of degree 1 in currency units** (scaling initial parameters $R_0, T_0, T_{\min}, T_{\max} \mapsto \lambda R_0, \lambda T_0, \lambda T_{\min}, \lambda T_{\max}$ scales all block rewards by $\lambda$ up to integer floor rounding) and **homogeneous of degree 0 in work units** (rescaling $W_n \mapsto c W_n$ cancels identically in $W_n / W_g$).
-4. **Long-run supply equilibrium:** Because $\sum_{n=0}^{\infty} B_n = R_0$ is strictly finite, long-run net issuance per block is governed by $\Delta M_n = T_n - \text{Burn}_n$ (where $\text{Burn}_n$ is the sum of mandatory native fee burns `B`, any coinbase underclaim `U`, and explicit `IS_BURN` outputs under `C16`), so total circulating supply stabilizes smoothly where per-block burns match the adaptive tail $T_n$.
+4. **Long-run supply equilibrium:** Because $\sum_{n=0}^{\infty} B_n = R_0$ is strictly finite, long-run net issuance per block is governed by $\Delta M_n = T_n - \text{Burn}_n$ (where $\text{Burn}_n$ is the sum of mandatory native fee burns `B`, any coinbase underclaim `U`, and explicit `IS_BURN` outputs under `C16`), so total circulating supply stabilizes smoothly where per-block burns match the adaptive tail $T_n$. If burns never catch up, supply keeps growing by at most $T_{\max}$ per block; nothing in consensus stops issuance, and the parameters bound the total (C16a, below).
 
 ### Absolute adaptive tail
 
@@ -61,13 +61,24 @@ T_(n+1) = F(W_n)
 
 For issuance step `n` (height `n+1`), derive `W_(n-1)` from the authenticated parent header target. The current candidate's validated target gives `W_n`; it affects the next payment. A cached parent tail is never the formula input, and the parent is never substituted for a missing genesis anchor. At height 1, `F(W_g)=T_g` exactly.
 
-Calculate the numerator as a checked mathematical `u384` integer, divide with floor rounding, then apply exact integer square root. Clamp the possibly wider-than-u64 result before narrowing to `u64`. Require `0 < W_g <= 2^256-1`, positive input work, and `T_min <= T_g <= T_max`, with `T_max + max(1, R_0 >> k_boot) <= 2^64-1` so that the `u64` subsidy $S_n = B_n + T_n$ (C16) cannot overflow. Zero work/anchors are invalid. Bind anchors and formula version 1 into the validation profile digest and manifest identity. Changing either anchor or formula requires explicit profile migration; incompatible existing homes fail closed and are not reset automatically.
+Calculate the numerator as a checked mathematical `u384` integer, divide with floor rounding, then apply exact integer square root. Clamp the possibly wider-than-u64 result before narrowing to `u64`. Require `0 < W_g <= 2^256-1`, positive input work, and `T_min <= T_g <= T_max`, with `T_max + max(1, R_0 >> k_boot) <= MAX_MONEY = 2^62` (C16a), so that the `u64` subsidy $S_n = B_n + T_n$ (C16) cannot overflow and is always in `MoneyRange`, and with the 1,000-year worst case `R_0 + 262,980,000 * T_max < MAX_MONEY`. Zero work/anchors are invalid. Bind anchors and formula version 1 into the validation profile digest and manifest identity. Changing either anchor or formula requires explicit profile migration; incompatible existing homes fail closed and are not reset automatically.
 
 Retain the 56-byte monetary envelope for this adoption. `tail_subsidy` and `prev_work` are checked redundancy: accepted parent state must have `prev_work` equal to authenticated parent work and `tail_subsidy == F(parent_work)`. Post-state stores `F(W_n)` and `W_n`. Reserve, EMA and UTXO transitions still require exact branch restoration on reorg; tail can be recomputed from the new authenticated parent. Schema removal is a separate decision.
 
 Rounding and clipping differ from the superseded recurrence. With anchors 100/10, works 11 then 10 yield absolute tails 104 then 100, while the recurrence yields 104 then 99. With upper bound 150, works 40 then 10 yield absolute 150 then 100 versus recurrent 150 then75. With anchors 100/4 and lower bound 80, works 1 then 4 yield absolute 80 then 100 versus recurrent 80 then 160. Absolute evaluation removes terminal-tail history dependence; cumulative issuance still depends on work history.
 
 The toy development fixture explicitly uses anchors 200/9. The independently tested private manifest uses 1000000/2. These are separate profiles and neither selects a mainnet anchor. Native manifest schema 2 explicitly records formula version 1 and both anchors; schema 1 is rejected. Simulation must use these exact integer rules with P04 ASERT and P05 accounting before constants are frozen.
+
+## Per-amount limit and the worst-case issuance bound (C16a)
+
+Recommended, awaiting owner sign-off (owner decision 2026-11-11). `MAX_MONEY = 2^62` atoms, about 4.61 trillion XPI and half the signed 64-bit range, replaces the `MAX_MONEY = 21000000 * COIN` inherited from Bitcoin ABC. With ABC's `COIN = 10^8` that old limit is $2.1 \times 10^{15}$ atoms (2.1 billion XPI), which the recommended issuance would pass in under 20 days.
+
+- **Amounts, not supply.** `MoneyRange` bounds each native output value, fee and stake amount. A spendable native output above `MAX_MONEY` is invalid on sight, before any input is resolved. `MonetaryState` keeps no supply total, and no rule caps or clips the subsidy: nothing can stop issuance.
+- **Checked sums.** Two amounts of `MAX_MONEY` add to $2^{63}$, one past `INT64_MAX`. Every sum of native amounts uses checked arithmetic and rejects on overflow, as defence in depth.
+- **The parameters bound the total.** $\sum B_n = R_0$ exactly and $T_n \le T_{\max}$, so whatever the work, gross issuance after $Y$ years is at most $R_0 + 262{,}980 \cdot Y \cdot T_{\max}$. A valid profile keeps this below `MAX_MONEY` for $Y = 1{,}000$. For the recommended values ($R_0 = 157{,}286{,}400{,}000$ XPI, $T_{\max} = 12{,}096$ XPI) the 1,000-year worst case is 3.34 trillion XPI, 72% of $2^{62}$; it crosses $2^{62}$ after 1,400 years and `INT64_MAX` (9.22 trillion XPI) after 2,850 years, and only with mining above 1,024 times the genesis work in every block and nothing burned. At genesis work the tail would take about 45,000 years to issue $2^{62}$ atoms.
+- **Beyond that.** With $T_{\min} > 0$ the tail pays something forever, so no fixed parameters keep the sum inside 64 bits for all time. Non-consensus supply totals (UTXO-set statistics, indexers) should saturate or use 128-bit integers.
+
+The [issuance calibration](../research/plans/lotus-v2-issuance-calibration.md) gives the bound for every candidate set and the levers that move it.
 
 ## Bootstrap clock comparison and why height-based telescoping was selected
 
@@ -87,7 +98,7 @@ A narrow information limitation is already clear: chain bytes alone do not revea
 
 Do not optimize reward/work over arbitrary independent difficulties. Difficulty is a function of permitted ancestor timestamps and the exact ASERT algorithm. Compare feasible timestamp histories and complete discounted outcomes. Current reward may depend on current/parent state while future work/reward effects accrue partly to other miners. A mobile miner's incentives cannot be inferred from a permanent 100%-share miner or a fixed-hashrate Jensen bound.
 
-The analysis deliverable is: model/assumptions, feasible controls, honest baseline, best-response computation or a proved bound, sensitivity across miner share/discount/cost/fee regimes, and a narrowly stated conclusion. Simulations must use the exact integer ASERT and bootstrap/EMA recurrences and absolute tail with checked `MonetaryState` ($R_n, T_n, W_{n-1}, E_n$) specified in P04–P06, not a continuous approximation substituted at the last step.
+The analysis deliverable is: model/assumptions, feasible controls, honest baseline, best-response computation or a proved bound, sensitivity across miner share/discount/cost/fee regimes, and a narrowly stated conclusion. Simulations must use the exact integer ASERT and bootstrap/EMA recurrences, absolute tail and per-amount limit with checked `MonetaryState` ($R_n, T_n, W_{n-1}, E_n$) specified in P04–P06, not a continuous approximation substituted at the last step.
 
 ## Avalanche-controlled payouts (D11)
 
@@ -106,7 +117,7 @@ Reward and voting weights remain linear in admitted stake. Use a bounded active-
 
 ## Decisions to confirm before genesis freeze
 
-Confirm token lifecycle/identity (`D05`), the Avalanche payout integration/network profile, the recommended bootstrap shift, initial monetary parameters ([issuance calibration](../research/plans/lotus-v2-issuance-calibration.md)), a measured discrete-GPU V2 hash rate, exact integer economic simulations, and independent genesis/first-block/undo vectors. Treasury contracts are not an open architecture alternative.
+Confirm token lifecycle/identity (`D05`), the Avalanche payout integration/network profile, the recommended bootstrap shift, initial monetary parameters and per-amount limit ([issuance calibration](../research/plans/lotus-v2-issuance-calibration.md)), a measured discrete-GPU V2 hash rate, exact integer economic simulations, and independent genesis/first-block/undo vectors. Treasury contracts are not an open architecture alternative.
 
 ---
 
