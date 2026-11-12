@@ -18,6 +18,9 @@ class CalculatorWallet extends WalletModel {
   Future<void> initializeModel() async {}
 }
 
+/// The smallest base unit as decimal fraction digits, e.g. '000001'.
+final atomDigits = '${'0' * (lotusFractionDigits - 1)}1';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
@@ -62,31 +65,31 @@ void main() {
         ),
       ),
     );
-    for (final key in '.000001'.split('')) {
+    for (final key in '.$atomDigits'.split('')) {
       await tester.tap(find.widgetWithText(KeyWidget, key));
       await tester.pump();
     }
-    expect(model.value, '0.000001');
+    expect(model.value, '0.$atomDigits');
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('amount'))).data,
-      '0.000001',
+      '0.$atomDigits',
     );
     await tester.tap(find.widgetWithText(KeyWidget, '.'));
     await tester.pumpAndSettle();
-    expect(model.value, '0.000001');
-    for (var i = 0; i < 8; i++) {
+    expect(model.value, '0.$atomDigits');
+    for (var i = 0; i < lotusFractionDigits + 2; i++) {
       await tester.tap(find.widgetWithText(KeyWidget, '<'));
       await tester.pumpAndSettle();
     }
     expect(model.value, '0');
   });
 
-  for (final input in ['1.000001', '0']) {
+  for (final input in ['1.$atomDigits', '0']) {
     testWidgets(
       'Done transfers exact positive units and rejects zero: $input',
       (tester) async {
         final wallet = CalculatorWallet()
-          ..balance = WalletBalance(balance: BigInt.from(20000000));
+          ..balance = WalletBalance(balance: lotusToSats('20'));
         final model = NumpadModel()..setValue(input);
         final send = SendModel()..setAmount(BigInt.from(7));
         var completed = 0;
@@ -110,7 +113,7 @@ void main() {
         expect(completed, input == '0' ? 0 : 1);
         expect(
           send.amount,
-          input == '0' ? BigInt.from(7) : BigInt.from(1000001),
+          input == '0' ? BigInt.from(7) : lotusToSats('1') + BigInt.one,
         );
       },
     );

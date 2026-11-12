@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vase/utils/currency.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -44,7 +45,7 @@ void main() {
   String? copied;
   setUp(() {
     wallet = _WalletModel()
-      ..balance = WalletBalance(balance: BigInt.from(20000000));
+      ..balance = WalletBalance(balance: lotusToSats('20'));
     send = SendModel();
     copied = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -82,7 +83,7 @@ void main() {
   testWidgets(
     'draft survives rebuild, cancellation does not commit, reopen uses committed amount',
     (tester) async {
-      send.setAmount(BigInt.from(1000001));
+      send.setAmount(lotusToSats('1.000001'));
       await tester.pumpWidget(app(const SendPage()));
       await tester.tap(
         find
@@ -101,10 +102,10 @@ void main() {
       wallet.notifyListeners();
       await tester.pump();
       expect(find.text('1.000001+2'), findsOneWidget);
-      expect(send.amount, BigInt.from(1000001));
+      expect(send.amount, lotusToSats('1.000001'));
       Navigator.of(tester.element(find.byType(NumpadView))).pop();
       await tester.pumpAndSettle();
-      expect(send.amount, BigInt.from(1000001));
+      expect(send.amount, lotusToSats('1.000001'));
       await tester.tap(
         find
             .ancestor(
@@ -119,7 +120,7 @@ void main() {
       await key(tester, '2');
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(send.amount, BigInt.from(3000001));
+      expect(send.amount, lotusToSats('3.000001'));
       expect(find.byType(NumpadView), findsNothing);
     },
   );
@@ -148,7 +149,7 @@ void main() {
       await key(tester, '+');
       await key(tester, '1');
       expect(events, 3);
-      expect(draft.amount, BigInt.from(3000000));
+      expect(draft.amount, lotusToSats('3'));
     },
   );
 
@@ -172,7 +173,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.copy));
       await tester.pump();
       final uri = Uri.parse(copied!);
-      expect(uri.queryParameters['amount'], '3000000');
+      expect(uri.queryParameters['amount'], lotusToSats('3').toString());
       expect(uri.toString(), startsWith('lotus_'));
     },
   );
@@ -213,7 +214,7 @@ void main() {
       await tester.tap(
         find
             .ancestor(
-              of: find.text('0.000249 XPI'),
+              of: find.text('${satsToLotus(BigInt.from(249))} XPI'),
               matching: find.byType(InkWell),
             )
             .first,
@@ -223,7 +224,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('calculator-expression')))
             .data,
-        '0.000249',
+        satsToLotus(BigInt.from(249)),
       );
     },
   );
@@ -282,9 +283,11 @@ void main() {
           child: MaterialApp.router(routerConfig: router),
         ),
       );
-      scan('15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=1000001');
+      scan(
+        '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=${lotusToSats('1.000001')}',
+      );
       await tester.pumpAndSettle();
-      expect(send.amount, BigInt.from(1000001));
+      expect(send.amount, lotusToSats('1.000001'));
       await tester.tap(
         find
             .ancestor(

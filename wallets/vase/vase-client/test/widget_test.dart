@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vase/utils/currency.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/chronik-client/client.dart';
@@ -122,7 +123,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    wallet.balance = WalletBalance(balance: BigInt.from(123000000));
+    wallet.balance = WalletBalance(balance: lotusToSats('123'));
     await launch(tester);
     expect(find.byKey(const ValueKey('scanner')), findsOneWidget);
     expect(find.text('123 XPI'), findsOneWidget);

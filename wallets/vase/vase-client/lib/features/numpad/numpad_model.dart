@@ -6,7 +6,7 @@ const maxIntegerDigits = 19;
 const maxLength = maxIntegerDigits + 1 + lotusFractionDigits;
 
 /// Model-owned left-to-right arithmetic. Intermediate fractions stay exact;
-/// only completed nonnegative six-decimal results can become payment amounts.
+/// only completed nonnegative results exact to an atom can become payment amounts.
 class NumpadModel extends ChangeNotifier {
   String _expression = '0';
   String get expression => _expression;
@@ -32,7 +32,9 @@ class NumpadModel extends ChangeNotifier {
     final result = _calculate(_expression);
     if (result == null) return 'Cannot divide by zero';
     if (result.numerator < BigInt.zero) return 'Amount cannot be negative';
-    if (result.units == null) return 'Result must be exact to six decimals';
+    if (result.units == null) {
+      return 'Result must be exact to $lotusFractionDigits decimals';
+    }
     return null;
   }
 
@@ -149,7 +151,7 @@ class _Fraction {
   final BigInt numerator;
   final BigInt denominator;
   BigInt? get units {
-    final scaled = numerator * BigInt.from(1000000);
+    final scaled = numerator * lotusUnit;
     return scaled.remainder(denominator) == BigInt.zero
         ? scaled ~/ denominator
         : null;
