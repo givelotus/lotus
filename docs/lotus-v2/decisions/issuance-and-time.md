@@ -1,6 +1,6 @@
 # Issuance, clocks and Avalanche-controlled payouts
 
-Decision packet P06. **Candidate structural formulas specified for D10** (additive continuous bootstrap $B_n$ + adaptive work-responsive tail $T_n$ from Block 1, backed by the canonical 56-byte `MonetaryState` record in [P02](commitments-and-state.md)); **initial monetary constants ($R_0, T_0, T_{\min}, T_{\max}, k_{\text{boot}}$) and economic simulation calibration remain open before genesis freeze**. D05's identity model is selected: a token ID equals the root of its mint scripts; the lifecycle requirements below still need acceptance. D11 selects Avalanche-controlled payouts using Bitcoin ABC machinery; treasury contracts and protocol faucet state are excluded. This packet does not amend the monetary paper; it defines the exact integer candidate mechanics and the simulation evidence needed to freeze their constants.
+Decision packet P06. **Candidate structural formulas specified for D10** (additive continuous bootstrap $B_n$ + adaptive work-responsive tail $T_n$ from Block 1, backed by the canonical 56-byte `MonetaryState` record in [P02](commitments-and-state.md)); **initial monetary constants ($R_0, T_g, W_g, T_{\min}, T_{\max}, k_{\text{boot}}$) have recommended values awaiting owner sign-off ([issuance calibration](../research/plans/lotus-v2-issuance-calibration.md)); economic simulation remains open before genesis freeze**. D05's identity model is selected: a token ID equals the root of its mint scripts; the lifecycle requirements below still need acceptance. D11 selects Avalanche-controlled payouts using Bitcoin ABC machinery; treasury contracts and protocol faucet state are excluded. This packet does not amend the monetary paper; it defines the exact integer candidate mechanics and the simulation evidence needed to freeze their constants.
 
 Monetary index convention: issuance step `n >= 0` means block height `n + 1`; genesis commits the initial state without advancing any recurrence. See P02's genesis/indexing rule.
 
@@ -12,13 +12,16 @@ What the chain shows of a mint policy is only the leaves that have been used; C1
 
 A supply cap requires an authenticated cumulative state or an exclusively consumed initial allocation/authority; a stateless repeated signature check does not remember past issuance. A one-time mint requires consumption of its unique anchor, and checks the asset-specific delta. New certificates do not revoke old ones. Accept this identity model only after reviewing these lifecycle requirements; the historical outpoint-derived design must then be marked superseded rather than left as another valid interpretation.
 
-## Denomination and candidate genesis scale (`1 XPI = 10^6 atoms`)
+## Denomination and recommended genesis scale (`1 XPI = 10^6 atoms`)
 
 - **Denomination (`1 XPI = 10^6 atoms`, 6 decimal places):** Consensus amounts (`value:u64`, `bootstrap_reserve:u64`, `tail_subsidy:u64`) are integer **atoms** where $\text{1 XPI} = 1{,}000{,}000\text{ atoms}$ ($10^6$). Standard wallet UIs display **2 decimal places (`1.00 XPI`, like dollars and cents)** and hide the lower 4 sub-cent decimal places (`0.00_0000`) by default. Ordinary transaction fees ($\sim 200\text{--}2{,}000\text{ atoms} = 0.0002\text{--}0.0020\text{ XPI}$) therefore sit entirely inside the hidden sub-cent precision as invisible rounding dust to human users, while consensus still has $10{,}000$ integer ticks per `0.01 XPI` for smooth parabolic fee-burn accounting ([P05](resources-and-parameters.md)) and micro-stamps.
-- **Candidate genesis scale ($B_0, R_0, T_0$):**
-  - **Initial bootstrap subsidy ($B_0$):** $B_0 = 250{,}000\text{ XPI/block} = 250{,}000{,}000{,}000\text{ atoms/block}$ ($2.5 \times 10^{11}\text{ atoms/block}$).
-  - **Total bootstrap reserve ($R_0 = M_{\text{boot}}$):** $R_0 = 2^{20} \cdot B_0 = 262{,}144{,}000{,}000\text{ XPI} = 262{,}144{,}000{,}000{,}000{,}000\text{ atoms}$ ($\approx 2.62144 \times 10^{17}\text{ atoms}$).
-  - **Initial adaptive tail subsidy ($T_0$ at genesis work $W_{-1}$):** $T_0 = 250{,}000\text{ XPI/block} = 250{,}000{,}000{,}000\text{ atoms/block}$ ($2.5 \times 10^{11}\text{ atoms/block}$), so Block 1 has gross entitlement $S_0 = B_0 + T_0 = 500{,}000\text{ XPI} = 5 \times 10^{11}\text{ atoms}$ before resource deductions. The finite bootstrap reserve does not bound cumulative tail issuance or guarantee a long-run aggregate supply range; `u64` bounds each amount/state field, not the aggregate supply across blocks.
+- **Recommended genesis scale (awaiting owner sign-off):** the [issuance calibration](../research/plans/lotus-v2-issuance-calibration.md) derives these values from the owner's goals of about 100 billion XPI after 4 years and a miner breaking even at about 2 cents per XPI, using the paper's reference-equilibrium method. Its inputs (discrete-GPU hash rate, power, hardware cost, electricity, launch fleet) are labelled estimates; the only measured input is a V2 hash rate of 2.24 GH/s on an Apple M5 Max GPU.
+  - **Initial bootstrap subsidy ($B_0$):** $B_0 = 150{,}000\text{ XPI/block} = 150{,}000{,}000{,}000\text{ atoms/block}$.
+  - **Total bootstrap reserve ($R_0 = M_{\text{boot}}$):** $R_0 = 2^{20} \cdot B_0 = 157{,}286{,}400{,}000\text{ XPI} = 157{,}286{,}400{,}000{,}000{,}000\text{ atoms}$. With flat work and no burns, about 100 billion XPI exist after 4 years and 145 billion after 10.
+  - **Genesis work ($W_g = W_{-1}$):** genesis target bits `0x1a280830`, giving $W_g = 1{,}800{,}000{,}641{,}450{,}944$, the expected work of an assumed launch fleet of 1,000 high-end GPUs (about 15 TH/s) in one 120-second block.
+  - **Genesis tail ($T_g = T_0$):** $T_g = 378\text{ XPI/block} = 378{,}000{,}000\text{ atoms/block}$. At $W_g$ the tail alone pays the miner's 50% share (D11) just enough to cover the estimated power and hardware cost of that fleet at 2 cents per XPI. The bootstrap is paid on top, so at launch a miner breaks even at about 0.005 cents per XPI.
+  - **Tail bounds:** $T_{\min} = T_g / 4 = 94{,}500{,}000\text{ atoms}$ (binds below $W_g / 16$) and $T_{\max} = 32\,T_g = 12{,}096{,}000{,}000\text{ atoms}$ (binds above $1024\,W_g$).
+  - Block 1 has gross entitlement $S_0 = B_0 + T_g = 150{,}378\text{ XPI}$ before resource deductions. The finite bootstrap reserve does not bound cumulative tail issuance or guarantee a long-run aggregate supply range; `u64` bounds each amount/state field, not the aggregate supply across blocks.
 
 ## Additive block subsidy from Block 1: $S_n = B_n + T_n$
 
@@ -30,7 +33,7 @@ where $B_n$ (`u64` atoms) is the height-decaying bootstrap issuance drawn from t
 
 ### Telescoping bootstrap reserve recurrence ($R_n$, `u64` atoms)
 
-Instead of evaluating a floating-point exponential or storing a separate fractional fixed-point accumulator, `MonetaryState` tracks the remaining unissued bootstrap reserve $R_n$ (`u64` atoms), initialized at genesis to $R_0 = M_{\text{boot}} = 2^{20} \cdot B_0 = 262{,}144{,}000{,}000{,}000{,}000\text{ atoms}$. At each issuance step $n$, with candidate decay shift $k_{\text{boot}} = 20$ ($2^{20} = 1{,}048{,}576$ blocks $\approx 4.00$ years exponential mean lifetime $\tau$ at 2-minute blocks, about half Bitcoin's $\tau = 21\text{M}/50 = 420{,}000$ ten-minute blocks $\approx 7.99$ years; continuous half-life $\tau \ln 2 \approx 2.76$ years against Bitcoin's 4-year halving interval; $k_{\text{boot}} = 21$ would match Bitcoin within 0.3%):
+Instead of evaluating a floating-point exponential or storing a separate fractional fixed-point accumulator, `MonetaryState` tracks the remaining unissued bootstrap reserve $R_n$ (`u64` atoms), initialized at genesis to $R_0 = M_{\text{boot}} = 2^{20} \cdot B_0$ (recommended $157{,}286{,}400{,}000{,}000{,}000\text{ atoms}$). At each issuance step $n$, with decay shift $k_{\text{boot}} = 20$ ($2^{20} = 1{,}048{,}576$ blocks $\approx 4.00$ years exponential mean lifetime $\tau$ at 2-minute blocks, about half Bitcoin's $\tau = 21\text{M}/50 = 420{,}000$ ten-minute blocks $\approx 7.99$ years; continuous half-life $\tau \ln 2 \approx 2.76$ years against Bitcoin's 4-year halving interval; $k_{\text{boot}} = 21$ would match Bitcoin within 0.3%):
 
 $$B_n = \begin{cases} 0 & \text{if } R_n = 0 \\ \max\!\big(1,\, R_n \gg 20\big) & \text{if } R_n > 0 \end{cases}, \qquad R_{n+1} = R_n - B_n$$
 
@@ -103,7 +106,7 @@ Reward and voting weights remain linear in admitted stake. Use a bounded active-
 
 ## Decisions to confirm before genesis freeze
 
-Confirm token lifecycle/identity (`D05`), the Avalanche payout integration/network profile, bootstrap shift and initial monetary parameters, exact integer economic simulations, and independent genesis/first-block/undo vectors. Treasury contracts are not an open architecture alternative.
+Confirm token lifecycle/identity (`D05`), the Avalanche payout integration/network profile, the recommended bootstrap shift, initial monetary parameters ([issuance calibration](../research/plans/lotus-v2-issuance-calibration.md)), a measured discrete-GPU V2 hash rate, exact integer economic simulations, and independent genesis/first-block/undo vectors. Treasury contracts are not an open architecture alternative.
 
 ---
 
