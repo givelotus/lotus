@@ -87,7 +87,7 @@ Block  = Header || transaction_count:u32 || Bytes(Tx)[transaction_count]
 | `MSG_CMPCT_BLOCK = 4` | P04 BlockID | `cmpctblock` profile 2, or full-block fallback |
 | `MSG_AVA_PROOF = 0x20000001` | Avalanche `ProofId` | `avaproof` |
 | `MSG_AVA_STAKE_CONTENDER = 0x20000004` | `StakeContenderId = H(prevblockhash, proofid)` (~25% staker share) | Derived locally in `StakeContenderCache` |
-| `MSG_AVA_TREASURY_CONTENDER = 0x20000005` | `TreasuryContenderId = H(prevblockhash, script_hash)` (~25% treasury share) | `avatreasury` (`prevblockhash \|\| CScript`) |
+| `MSG_AVA_TREASURY_CONTENDER = 0x20000005` | `TreasuryContenderId = H(prevblockhash, CS(count) \|\| outputs)`, one per treasury slate (~25% treasury share) | Derived locally in `TreasuryContenderCache` by tallying the treasury votes in the stakers' proofs; there is no announcement message |
 | `MSG_AVA_MEMPOOL_BATCH = 0x20000006` | `MempoolBatchId` (pre-consensus epoch/bucket Merklix root) | `merklixsync` (`ReconScope::PRECONSENSUS_EPOCH`) |
 
 `inv`, `getdata` and `notfound` retain `CS(count) || (type:u32 || hash:h32)[count]` and the upstream maximum 50,000 entries, also subject to the negotiated message cap. Split inventory announcements/requests into smaller complete batches when needed; never send a count whose payload exceeds that cap. A full-TxHash response must match the requested hash exactly. `MSG_TX` gets this changed meaning only after V2 identity negotiation; there is no legacy peer fallback or ambiguous TxID interpretation.

@@ -419,8 +419,8 @@ Block  = Header || transaction_count:u32 || Bytes(Tx)[transaction_count]</code><
 </tr>
 <tr>
 <td><code>MSG_AVA_TREASURY_CONTENDER = 0x20000005</code></td>
-<td><code>TreasuryContenderId = H(prevblockhash, script_hash)</code> (~25% treasury share)</td>
-<td><code>avatreasury</code> (<code>prevblockhash || CScript</code>)</td>
+<td><code>TreasuryContenderId = H(prevblockhash, CS(count) || outputs)</code>, one per treasury slate (~25% treasury share)</td>
+<td>Derived locally in <code>TreasuryContenderCache</code> by tallying the treasury votes in the stakers' proofs; there is no announcement message</td>
 </tr>
 <tr>
 <td><code>MSG_AVA_MEMPOOL_BATCH = 0x20000006</code></td>
