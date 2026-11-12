@@ -1,0 +1,423 @@
+"""D10 issuance calibration: the tables in
+docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md.
+
+Run from the monorepo root (standard library only, a few seconds):
+
+    PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
+
+Consensus quantities (atoms, work, targets) are exact integers and use the
+reference's own bootstrap shift, absolute tail and compact-target codec. The
+dollar inputs are labelled estimates and are floats. Nothing here is a
+consensus rule or a launch freeze.
+
+Model limits, stated once: blocks arrive exactly every 120 seconds; per-block
+work changes once a day along the chosen path instead of every block; the tail
+uses the parent's work, as P06 requires, so the first block of each day still
+pays the previous day's tail. Burns are a constant amount per year.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from math import isqrt
+
+from .asert import compact_decode, compact_encode
+from .monetary import INT64_MAX, MAX_MONEY, U64, Profile, absolute_tail
+
+ATOMS_PER_XPI = 10**6
+BLOCK_SECONDS = 120
+BLOCKS_PER_DAY = 86_400 // BLOCK_SECONDS  # 720
+BLOCKS_PER_YEAR = 31_557_600 // BLOCK_SECONDS  # 262,980 (365.25 days)
+YEARS = 10
+# Placeholder V2 mainnet POW_LIMIT in daemon/lotusd phase6-legacy chainparams
+# (00000000ffff...ff). Used only to canonicalise the genesis compact target.
+POW_LIMIT = (1 << 224) - 1
+
+
+@dataclass(frozen=True)
+class CostModel:
+    """Launch-era mining cost. Every number except the M5 Max hash rate is an
+    estimate, not a measurement.
+
+    The discrete-GPU hash rate is not measured. It is scaled from the one
+    measured V2 rate, 2.24 GH/s on an Apple M5 Max 40-core GPU
+    (daemon/docs/evidence/miner-v2-hashrate.md), by integer-lane throughput: an
+    RTX 4090 has 16,384 32-bit lanes at about 2.5 GHz against the M5 Max's
+    5,120, and NVIDIA's three-input logic and funnel-shift rotates suit
+    BLAKE3's add-xor-rotate rounds. That suggests roughly 11-20 GH/s.
+    """
+
+    name: str = "discrete GPU (estimate)"
+    gpu_hashes_per_second: float = 15e9  # RTX 4090/5090 class, estimate
+    gpu_watts_at_wall: float = 450.0
+    gpu_price_usd: float = 1800.0
+    gpu_life_years: float = 3.0
+    electricity_usd_per_kwh: float = 0.10
+    miner_share: float = 0.5  # D11: ~50% miner, ~25% staker, ~25% treasury
+    # Break-even price of the tail at the reference fleet. The owner first set
+    # 2 dollars, then scaled every issuance amount by 100, which divides the
+    # break-even price by 100.
+    target_price_usd: float = 0.02
+
+    def gpu_hour_usd(self) -> float:
+        power = self.gpu_watts_at_wall / 1000 * self.electricity_usd_per_kwh
+        hardware = self.gpu_price_usd / (self.gpu_life_years * 365.25 * 24)
+        return power + hardware
+
+    def usd_per_hash(self) -> float:
+        return self.gpu_hour_usd() / (self.gpu_hashes_per_second * 3600)
+
+    def breakeven_price(self, work: int, subsidy_atoms: int) -> float:
+        """USD/XPI at which the miner's share of `subsidy_atoms` pays for `work`."""
+        return work * self.usd_per_hash() / (self.miner_share * subsidy_atoms / ATOMS_PER_XPI)
+
+
+COST = CostModel()
+# Measured hash rate (5 x 30 s mean); power and price are estimates: about
+# 120 W at the wall for a GPU-bound Mac Studio-class machine, 2,500 dollars.
+# The power draw has not been measured.
+M5_MAX = CostModel(name="Apple M5 Max, measured 2.24 GH/s", gpu_hashes_per_second=2.24e9,
+                   gpu_watts_at_wall=120.0, gpu_price_usd=2500.0)
+SLOW_GPU = replace(COST, name="discrete GPU at 10 GH/s", gpu_hashes_per_second=10e9)
+FAST_GPU = replace(COST, name="discrete GPU at 20 GH/s", gpu_hashes_per_second=20e9)
+
+
+def genesis_target_for(gpus: int, cost: CostModel = COST) -> tuple[int, int]:
+    """(compact bits, exact per-block work) for a launch fleet of `gpus` GPUs.
+
+    The compact mantissa rounds the target down, so the exact work is at
+    least the fleet's expected hashes per 120-second block.
+    """
+    hashes = int(gpus * cost.gpu_hashes_per_second * BLOCK_SECONDS)
+    bits = compact_encode((1 << 256) // hashes - 1)
+    target = compact_decode(bits, POW_LIMIT)
+    return bits, (1 << 256) // (target + 1)
+
+
+def breakeven_tail(work: int, cost: CostModel = COST) -> int:
+    """Paper "Reference equilibrium" with zero fees and no bootstrap at the
+    reference point: P* x share x T = W x k_e. Rounded down to 1 XPI."""
+    xpi = work * cost.usd_per_hash() / (cost.miner_share * cost.target_price_usd)
+    return int(xpi) * ATOMS_PER_XPI
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """One parameter set. `launch_gpus` fixes the genesis target and so W_g.
+    `reference_gpus` is the fleet at which the tail alone breaks even at the
+    target price; T_g follows from the square-root curve through that point.
+    `tail_scale` multiplies T_g (a lever: it divides the break-even price)."""
+
+    name: str
+    boot_shift: int
+    bootstrap0_xpi: int  # B_0 in whole XPI; R_0 = B_0 << boot_shift
+    launch_gpus: int
+    reference_gpus: int
+    tail_min_divisor: int = 4  # T_min = T_g / 4: floor binds below W_g / 16
+    tail_max_multiple: int = 32  # T_max = 32 T_g: cap binds above 1024 W_g
+    tail_scale_num: int = 1
+    tail_scale_den: int = 1
+
+    @property
+    def reserve0(self) -> int:
+        return (self.bootstrap0_xpi * ATOMS_PER_XPI) << self.boot_shift
+
+    def genesis(self) -> tuple[int, int, int]:
+        """(genesis bits, W_g, T_g)."""
+        bits, work = genesis_target_for(self.launch_gpus)
+        _, reference_work = genesis_target_for(self.reference_gpus)
+        reference_tail = breakeven_tail(reference_work)
+        tail = isqrt(reference_tail * reference_tail * work // reference_work)
+        tail = tail // ATOMS_PER_XPI * ATOMS_PER_XPI
+        return bits, work, tail * self.tail_scale_num // self.tail_scale_den
+
+    def profile(self) -> Profile:
+        _, work, tail = self.genesis()
+        # Resource fields do not affect issuance. The reference Profile pins
+        # the spec's P05 byte-fee constant (1,000 atoms/kB), so it is passed
+        # here; RECOMMENDED_FEES below holds the proposed replacement.
+        return Profile(boot_shift=self.boot_shift, tx_knee_shift=17, ema_shift=10,
+                       ema_min=0, linear_shift=64, quad_shift=64,
+                       tail_min=tail // self.tail_min_divisor,
+                       tail_max=tail * self.tail_max_multiple,
+                       dust_limit=SPEC_DUST_LIMIT, min_fee_per_kb=1000,
+                       genesis_tail=tail, genesis_work=work)
+
+
+# Atom constants as the spec states them today (1 XPI = 10^6 atoms).
+SPEC_MIN_FEE_PER_KB = 1_000
+SPEC_DUST_LIMIT = 546
+
+RECOMMENDED = Candidate("A (working default)", 20, 150_000, 1_000, 1_000)
+ALT_BIG_TAIL = Candidate("B (larger tail)", 20, 149_000, 1_000, 10_000)
+ALT_FAST_BOOT = Candidate("C (faster bootstrap)", 19, 220_000, 1_000, 1_000)
+CANDIDATES = (RECOMMENDED, ALT_BIG_TAIL, ALT_FAST_BOOT)
+SHIFT_STUDY = (Candidate("k=19", 19, 220_000, 1_000, 1_000), RECOMMENDED,
+               Candidate("k=21", 21, 120_000, 1_000, 1_000))
+
+
+@dataclass(frozen=True)
+class AtomConstant:
+    name: str
+    where: str
+    spec_atoms: int
+    recommended_atoms: int
+    unit: str = ""
+
+
+# Recommended (awaiting owner sign-off): 100 times the spec's atom counts, so a
+# 250-byte payment pays 25,000 atoms, 0.025 XPI, a twentieth of a cent at the
+# 0.02-dollar break-even price. These are frozen minimums: policy can raise the
+# working value, nothing can lower it, so the low end of "a fraction of a cent"
+# leaves room for the price to rise.
+FEE_SCALE = 100
+RECOMMENDED_MIN_FEE_PER_KB = SPEC_MIN_FEE_PER_KB * FEE_SCALE
+ATOM_CONSTANTS = (
+    AtomConstant("MIN_FEE_PER_KB", "C14b, P05", SPEC_MIN_FEE_PER_KB, RECOMMENDED_MIN_FEE_PER_KB, "per kB"),
+    AtomConstant("minimum fee, 250-byte payment", "C14b", 250, 250 * FEE_SCALE),
+    AtomConstant("minimum fee, 2,000-byte transaction", "C14b", 2_000, 2_000 * FEE_SCALE),
+    AtomConstant("coinbase byte charge K (about 250 bytes)", "P05", 250, 250 * FEE_SCALE),
+    AtomConstant("DUST_LIMIT", "C14c, P05", SPEC_DUST_LIMIT, SPEC_DUST_LIMIT * FEE_SCALE),
+    AtomConstant("token-output burn 2 x DUST_LIMIT", "C14a", 2 * SPEC_DUST_LIMIT, 2 * SPEC_DUST_LIMIT * FEE_SCALE),
+    AtomConstant("cleaning-crew bounty per swept coin", "daemon", 2_000, 2_000 * FEE_SCALE),
+    # Stake thresholds follow issuance (x100) so their dollar value is kept.
+    AtomConstant("Avalanche stake dust (PROOF_DUST_THRESHOLD)", "daemon policy", 10**10, 10**12),
+    AtomConstant("Avalanche minimum quorum stake", "daemon policy", 10**12, 10**14),
+)
+
+
+@lru_cache(maxsize=None)
+def bootstrap_by_year(reserve0: int, shift: int, years: int = YEARS) -> tuple[int, ...]:
+    """Exact cumulative B_n at each year end (P06 recurrence, every block)."""
+    reserve, out = reserve0, []
+    for _ in range(years):
+        for _ in range(BLOCKS_PER_YEAR):
+            if reserve == 0:
+                break
+            reserve -= max(1, reserve >> shift)
+        out.append(reserve0 - reserve)
+    return tuple(out)
+
+
+def work_multiple(day: int, final: float, ramp_years: float = 4.0) -> float:
+    """Geometric ramp from 1x to `final` x genesis work over `ramp_years`, then flat."""
+    ramp_days = ramp_years * 365.25
+    return final ** min(1.0, day / ramp_days)
+
+
+def tail_by_year(profile: Profile, final_multiple: float, years: int = YEARS) -> tuple[int, ...]:
+    """Cumulative tail at each year end for a daily work path, exact per block.
+
+    Every block of day d has work W(d). A block pays F(parent work), so the
+    first block of a day pays the previous day's tail (one-block lag)."""
+    year_ends = {y * BLOCKS_PER_YEAR: y for y in range(1, years + 1)}
+    last = years * BLOCKS_PER_YEAR
+    total, out, block, day = 0, [], 0, 0
+    prev_work = profile.genesis_work
+    while block < last:
+        work = max(1, int(profile.genesis_work * work_multiple(day, final_multiple)))
+        paid = (absolute_tail(profile, prev_work), absolute_tail(profile, work))
+        for i in range(BLOCKS_PER_DAY):
+            total += paid[0] if i == 0 else paid[1]
+            block += 1
+            if block in year_ends:
+                out.append(total)
+            if block == last:
+                break
+        prev_work, day = work, day + 1
+    return tuple(out)
+
+
+def bootstrap_at_year(c: Candidate, year: int) -> int:
+    """B_n for the first block after `year` years."""
+    remaining = c.reserve0 - bootstrap_by_year(c.reserve0, c.boot_shift)[year - 1]
+    return max(1, remaining >> c.boot_shift) if remaining else 0
+
+
+def supply_by_year(c: Candidate, final_multiple: float) -> tuple[int, ...]:
+    """Gross supply before burns: bootstrap plus tail, atoms, years 1..10."""
+    boot = bootstrap_by_year(c.reserve0, c.boot_shift)
+    tail = tail_by_year(c.profile(), final_multiple)
+    return tuple(b + t for b, t in zip(boot, tail))
+
+
+def xpi(atoms: int) -> float:
+    return atoms / ATOMS_PER_XPI
+
+
+def billions(atoms: int) -> str:
+    return f"{xpi(atoms) / 1e9:,.2f}"
+
+
+def worst_case_total(c: Candidate, years: int) -> int:
+    """Upper bound on gross issuance after `years`, nothing burned: the whole
+    bootstrap reserve plus the tail at T_max in every block. No work path can
+    issue more, because B_n sums to R_0 exactly and T_n <= T_max."""
+    return c.reserve0 + c.profile().tail_max * years * BLOCKS_PER_YEAR
+
+
+def worst_case_crossing_year(c: Candidate, limit: int) -> float:
+    """Years until the worst case passes `limit` atoms."""
+    return (limit - c.reserve0) / (c.profile().tail_max * BLOCKS_PER_YEAR)
+
+
+def range_checks(c: Candidate) -> dict[str, int | float | bool]:
+    p = c.profile()
+    largest = (c.reserve0 >> c.boot_shift) + p.tail_max
+    numerator_bits = (p.genesis_tail ** 2 * ((1 << 256) - 1)).bit_length()
+    return {
+        "R_0 / 2^62": c.reserve0 / MAX_MONEY,
+        "largest subsidy B_0 + T_max (XPI)": xpi(largest),
+        "largest subsidy within MoneyRange and u64": largest <= min(U64, MAX_MONEY),
+        "tail numerator bits at work 2^256-1": numerator_bits,
+    }
+
+
+def equilibrium_gpus(subsidy_atoms: int, cost: CostModel = COST) -> float:
+    """GPUs whose cost equals the miner's share of `subsidy_atoms` at the target price."""
+    revenue = cost.miner_share * subsidy_atoms / ATOMS_PER_XPI * cost.target_price_usd
+    return revenue / (cost.gpu_hour_usd() * BLOCK_SECONDS / 3600)
+
+
+def hash_rate_sensitivity(c: Candidate = RECOMMENDED):
+    """Tail-only break-even price under other cost models, A's anchors fixed.
+
+    Rows: (cost model, break-even at W_g, launch fleet of 1,000 such machines:
+    its work, the tail paid at that work, break-even price at that work)."""
+    p = c.profile()
+    rows = []
+    for cost in (COST, SLOW_GPU, FAST_GPU, M5_MAX):
+        _, fleet_work = genesis_target_for(c.launch_gpus, cost)
+        tail = absolute_tail(p, fleet_work)
+        rows.append((cost, cost.breakeven_price(p.genesis_work, p.genesis_tail),
+                     fleet_work, tail, cost.breakeven_price(fleet_work, tail)))
+    return rows
+
+
+def burn_rows(c: Candidate, final_multiple: float, usd_per_year: tuple[float, ...]):
+    """Net supply at years 4 and 10 with a steady external burn budget at the
+    break-even price."""
+    gross = supply_by_year(c, final_multiple)
+    rows = []
+    for usd in usd_per_year:
+        burned_per_year = int(usd / COST.target_price_usd * ATOMS_PER_XPI)
+        rows.append((usd, gross[3] - 4 * burned_per_year, gross[9] - 10 * burned_per_year))
+    return rows
+
+
+def everyday_fee_burn_xpi_per_year(tx_per_day: int, fee_per_kb: int, bytes_per_tx: int = 250) -> float:
+    fee = (bytes_per_tx * fee_per_kb + 999) // 1000
+    burned = fee - fee // 2
+    return xpi(burned * tx_per_day) * 365.25
+
+
+# Ratio levers (owner discussion). Each varies one ratio of A.
+TAIL_SCALE_LEVER = tuple(
+    replace(RECOMMENDED, name=f"T_g x {num}/{den}", tail_scale_num=num, tail_scale_den=den)
+    for num, den in ((1, 10), (1, 1), (10, 1)))
+TAIL_MAX_LEVER = tuple(replace(RECOMMENDED, name=f"T_max = {m} T_g", tail_max_multiple=m)
+                       for m in (8, 16, 32, 64, 128))
+
+
+def report() -> str:
+    lines = []
+    out = lines.append
+    usd = COST.target_price_usd
+    out(f"Cost model (estimates): {COST.gpu_hashes_per_second / 1e9:.0f} GH/s, "
+        f"{COST.gpu_watts_at_wall:.0f} W, ${COST.gpu_price_usd:,.0f} over "
+        f"{COST.gpu_life_years:.0f} y, ${COST.electricity_usd_per_kwh:.2f}/kWh -> "
+        f"${COST.gpu_hour_usd():.4f} per GPU-hour, ${COST.usd_per_hash() * 1e15:.3f} per 10^15 hashes; "
+        f"miner share {COST.miner_share:.0%}, break-even target ${usd:.2f}/XPI")
+    out("")
+    out("Candidate parameters")
+    for c in CANDIDATES:
+        bits, work, tail = c.genesis()
+        p = c.profile()
+        b0 = c.reserve0 >> c.boot_shift
+        out(f"  {c.name}: k_boot={c.boot_shift}, B_0={xpi(b0):,.0f} XPI ({b0} atoms), "
+            f"R_0={xpi(c.reserve0):,.0f} XPI ({c.reserve0} atoms)")
+        out(f"    launch fleet {c.launch_gpus:,} GPUs, tail breaks even at ${usd:.2f} with "
+            f"{c.reference_gpus:,} GPUs, genesis bits 0x{bits:08x}, W_g={work} "
+            f"({work:.4e} hashes/block)")
+        out(f"    T_g={xpi(tail):,.2f} XPI ({tail} atoms), T_min={xpi(p.tail_min):,.2f} XPI "
+            f"({p.tail_min}), T_max={xpi(p.tail_max):,.2f} XPI ({p.tail_max})")
+        out(f"    break-even at W_g: tail only ${COST.breakeven_price(work, tail):.5f}/XPI, "
+            f"bootstrap+tail ${COST.breakeven_price(work, b0 + tail):.7f}/XPI")
+        out(f"    fleet the subsidy pays for at ${usd:.2f}: launch {equilibrium_gpus(b0 + tail):,.0f} GPUs, "
+            f"after 4 y {equilibrium_gpus(bootstrap_at_year(c, 4) + tail):,.0f}, "
+            f"tail alone {equilibrium_gpus(tail):,.0f}")
+    out("")
+    out("Hash-rate sensitivity, A's anchors fixed: tail-only break-even $/XPI")
+    for cost, at_wg, fleet_work, tail, at_fleet in hash_rate_sensitivity():
+        out(f"  {cost.name:34} ${cost.usd_per_hash() * 1e15:6.2f}/10^15 hashes; at W_g ${at_wg:.4f}; "
+            f"1,000-machine fleet work {fleet_work:.3e}, tail {xpi(tail):,.0f} XPI, ${at_fleet:.4f}")
+    out("")
+    out("Gross supply before burns, billion XPI, end of each year (365.25-day years)")
+    for c in CANDIDATES:
+        for mult, label in ((1, "flat"), (10, "10x"), (100, "100x")):
+            row = supply_by_year(c, mult)
+            out(f"  {c.name:22} {label:>4}: " + " ".join(f"{billions(v):>7}" for v in row))
+    out("")
+    out("Bootstrap shift study (flat work, A's tail): year 1, 2, 4, 6, 10, eventual R_0 (billion XPI)")
+    for c in SHIFT_STUDY:
+        row = supply_by_year(c, 1)
+        half_life = (1 << c.boot_shift) * BLOCK_SECONDS * 0.6931471805599453 / 31_557_600
+        out(f"  {c.name:22} B_0={c.bootstrap0_xpi:>7,} half-life {half_life:4.2f} y: "
+            + " ".join(billions(row[i]) for i in (0, 1, 3, 5, 9)) + f"  R_0={billions(c.reserve0)}")
+    out("")
+    out(f"Burn sensitivity, A, flat and 100x work: net billion XPI at years 4 and 10 (burns bought at ${usd:.2f})")
+    budgets = (0.0, 1e6, 1e7, 1e8)
+    for mult in (1, 100):
+        for budget, y4, y10 in burn_rows(RECOMMENDED, mult, budgets):
+            out(f"  work {mult:>3}x, burns ${budget / 1e6:>5,.0f}M/yr ({budget / usd / 1e9:>4,.2f}B XPI): "
+                f"year 4 {billions(y4)}, year 10 {billions(y10)}")
+    p = RECOMMENDED.profile()
+    for mult in (1, 10, 100):
+        tail = absolute_tail(p, p.genesis_work * mult)
+        out(f"  burn that holds supply flat after bootstrap, work {mult:>3}x: "
+            f"{xpi(tail) * BLOCKS_PER_YEAR / 1e6:,.1f}M XPI/yr = "
+            f"${xpi(tail) * BLOCKS_PER_YEAR * usd / 1e6:,.2f}M/yr")
+    for txs in (100_000, 1_000_000, 10_000_000):
+        out(f"  minimum-fee burn from {txs:>10,} 250-byte tx/day: spec fee "
+            f"{everyday_fee_burn_xpi_per_year(txs, SPEC_MIN_FEE_PER_KB):,.0f} XPI/yr, recommended "
+            f"{everyday_fee_burn_xpi_per_year(txs, RECOMMENDED_MIN_FEE_PER_KB):,.0f} XPI/yr")
+    out("")
+    out(f"Worst case (whole R_0 + T_max every block, no burns); 2^62 = {xpi(MAX_MONEY) / 1e12:.3f}T XPI, "
+        f"INT64_MAX = {xpi(INT64_MAX) / 1e12:.3f}T XPI")
+    for c in CANDIDATES:
+        w1k, w100k = worst_case_total(c, 1_000), worst_case_total(c, 100_000)
+        out(f"  {c.name:22} 1,000 y {xpi(w1k) / 1e12:7.3f}T XPI ({w1k / MAX_MONEY:6.1%} of 2^62); "
+            f"100,000 y {xpi(w100k) / 1e12:8.1f}T XPI ({w100k / INT64_MAX:5.1f}x INT64_MAX); "
+            f"crosses 2^62 at {worst_case_crossing_year(c, MAX_MONEY):,.0f} y, "
+            f"INT64_MAX at {worst_case_crossing_year(c, INT64_MAX):,.0f} y")
+        for key, value in range_checks(c).items():
+            out(f"    {key}: {value:.4f}" if isinstance(value, float) else f"    {key}: {value}")
+    out("")
+    out("Lever: tail size (sets the bootstrap/tail split and the break-even price), A otherwise")
+    for c in TAIL_SCALE_LEVER:
+        _, work, tail = c.genesis()
+        row = supply_by_year(c, 1)
+        out(f"  {c.name:14} T_g={xpi(tail):>6,.1f} XPI  B_0/T_g={c.bootstrap0_xpi * ATOMS_PER_XPI / tail:>6,.1f}  "
+            f"break-even ${COST.breakeven_price(work, tail):.4f}  year 4 {billions(row[3])}B, "
+            f"year 10 {billions(row[9])}B, tail share of year-10 supply {1 - bootstrap_by_year(c.reserve0, c.boot_shift)[9] / row[9]:.1%}, "
+            f"worst case 1,000 y {worst_case_total(c, 1_000) / MAX_MONEY:.1%} of 2^62, "
+            f"crosses 2^62 at {worst_case_crossing_year(c, MAX_MONEY):,.0f} y")
+    out("Lever: T_max / T_g, A otherwise (the cap binds above (T_max/T_g)^2 W_g)")
+    for c in TAIL_MAX_LEVER:
+        m = c.tail_max_multiple
+        out(f"  {c.name:16} binds above {m * m:>6,} W_g; worst case 1,000 y "
+            f"{xpi(worst_case_total(c, 1_000)) / 1e12:.2f}T XPI ({worst_case_total(c, 1_000) / MAX_MONEY:.1%}); "
+            f"crosses 2^62 at {worst_case_crossing_year(c, MAX_MONEY):,.0f} y, "
+            f"INT64_MAX at {worst_case_crossing_year(c, INT64_MAX):,.0f} y")
+    out("")
+    out(f"Atom constants (1 XPI = 10^6 atoms); dollars at ${usd:.2f}/XPI")
+    for k in ATOM_CONSTANTS:
+        out(f"  {k.name:46} spec {k.spec_atoms:>17,} atoms {k.unit} = {xpi(k.spec_atoms):,.6g} XPI = "
+            f"${xpi(k.spec_atoms) * usd:,.6g}; recommended {k.recommended_atoms:>19,} = "
+            f"{xpi(k.recommended_atoms):,.6g} XPI = ${xpi(k.recommended_atoms) * usd:,.6g}")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    print(report())

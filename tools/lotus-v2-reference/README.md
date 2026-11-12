@@ -60,3 +60,26 @@ individual transaction/output framing and per-input `u64` amounts must be
 verified by the caller. The canonical subsidy and state fields retain `u64`.
 
 Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained.
+
+The proposed per-amount limit (C16a, awaiting owner sign-off) is `MAX_MONEY = 2^62`
+atoms, checked by `money_range` for each output, fee and stake amount. It limits
+amounts, not total supply: nothing caps or clips issuance, and `MonetaryState`
+keeps its fields. Two maximal amounts add to one past `INT64_MAX`, so sums of
+amounts need checked additions. The byte-fee check still pins the spec's
+`min_fee_per_kb = 1000`.
+
+## D10 issuance calibration
+
+`lotus_v2_reference.calibration` computes every table in
+[the issuance calibration note](../../docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md)
+with this package's exact bootstrap recurrence, absolute tail and compact-target
+codec. Its dollar inputs are labelled estimates. Run:
+
+```sh
+PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
+```
+
+`tests/test_calibration.py` pins the working-default genesis target, anchors,
+reserve and the about-100-billion supply at year 4. It also asserts that the
+worst case, the whole bootstrap reserve plus the tail at `T_max` in every
+block with nothing burned, stays below 2^62 atoms for 1,000 years.

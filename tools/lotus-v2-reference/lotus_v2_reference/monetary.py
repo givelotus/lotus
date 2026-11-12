@@ -12,6 +12,12 @@ U128 = (1 << 128) - 1
 U256 = (1 << 256) - 1
 U384 = (1 << 384) - 1
 ABSOLUTE_TAIL_FORMULA_VERSION = 1
+# C16a (recommended, awaiting owner sign-off): no single native amount (an
+# output value, a fee, a stake) may exceed 2^62 atoms. This bounds amounts, not
+# total supply: nothing caps or clips issuance. 2^62 + 2^62 is one past the
+# signed 64-bit range, so sums of amounts still need checked additions.
+MAX_MONEY = 1 << 62
+INT64_MAX = (1 << 63) - 1
 
 
 def uint(value: int, maximum: int, name: str) -> int:
@@ -115,6 +121,11 @@ def absolute_tail(profile: Profile, work: int) -> int:
         raise ValueError("work must be positive")
     numerator = uint(profile.genesis_tail**2 * work, U384, "tail numerator")
     return min(profile.tail_max, max(profile.tail_min, isqrt(numerator // profile.genesis_work)))
+
+
+def money_range(value: int) -> bool:
+    """C16a per-amount check, the V2 `MoneyRange`: 0 <= value <= 2^62 atoms."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_MONEY
 
 
 def transaction_cost(linear_cost: int, profile: Profile) -> int:
