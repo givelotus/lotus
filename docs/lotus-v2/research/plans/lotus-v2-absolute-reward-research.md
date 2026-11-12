@@ -10,6 +10,10 @@ The absolute formula is practical and preserves the intended square-root respons
 
 After this research was completed, the maintainer explicitly authorized implementation of the absolute tail across the paper, P06 specification, Python reference and native candidate. The review below remains the historical analysis at its recorded baseline; its statements that adoption is pending describe that baseline. P06 now selects formula version 1, immutable genesis tail/work anchors and the same one-block lag. The 56-byte envelope retains checked tail/work redundancy. Profile/manifest identity changes explicitly; incompatible homes fail closed. Bootstrap, zero native genesis issuance and open mainnet constant calibration retain their existing scope. Arithmetic and native verification evidence accompany the implementation; this note does not imply economic calibration or private-testnet acceptance.
 
+## Later change (2026-11-11)
+
+The [issuance calibration](lotus-v2-issuance-calibration.md) recommends a new genesis scale ($B_0 = 150{,}000$ XPI, $T_g = 378$ XPI) and a $2^{62}$-atom per-amount limit (C16a), awaiting owner sign-off. The 250,000-XPI scale below is this review's baseline. The denomination, the 56-byte envelope and the absolute tail formula are unchanged.
+
 ## Evidence and terminology
 
 The full issue body and comments were fetched read-only with `gh issue view 22 --repo givelotus/lotus --json number,title,body,comments,url,state,updatedAt`. At retrieval the ticket was OPEN, updated `2026-10-15T14:59:03Z`, with zero comments. Its requested comparison is between the paper's recurrence and an absolute evaluation from genesis; bootstrap is outside its requested change. It expressly requests analysis without a patch or launch-constant selection. [Issue 22](https://github.com/givelotus/lotus/issues/22)

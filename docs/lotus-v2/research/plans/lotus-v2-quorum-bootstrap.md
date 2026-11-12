@@ -21,7 +21,7 @@ Name: `lotus-v2-quorum-development-20261015-v1`. Start from the schema-2 local-t
 
 All values pass the existing reference profile/state width checks. Bootstrap remains the existing reserve schedule, and tail remains the existing absolute genesis-anchored formula. Genesis contains only its zero-valued burn coinbase and issues nothing. No genesis funding exemption or consensus rule is added.
 
-Retain actual upstream proof defaults: stake dust `10,000,000,000`, quorum stake `1,000,000,000,000`, 2,016 stake confirmations, eight connected neighbors and eight proof-inventory neighbors. The adapter maps one V2 base unit to one ABC satoshi. Inherited amount/score limits still apply; this proposal's funded stake is far below the inherited per-proof `MAX_MONEY = 2,100,000,000,000,000`. Preserve the connected-stake ratio and other proof defaults too. Public proof payout metadata does not choose a V2 coinbase destination.
+Retain actual upstream proof defaults: stake dust `10,000,000,000`, quorum stake `1,000,000,000,000`, 2,016 stake confirmations, eight connected neighbors and eight proof-inventory neighbors. The adapter maps one V2 base unit to one ABC satoshi. Inherited amount/score limits still apply; this proposal's funded stake is far below the inherited per-proof `MAX_MONEY = 2,100,000,000,000,000`. (2026-11-11: C16a proposes `MAX_MONEY = 2^62` atoms for V2; the [issuance calibration](lotus-v2-issuance-calibration.md) recommends stake dust of 1,000,000 XPI and a quorum of 100,000,000 XPI for mainnet and lists the proof-score change the new limit needs.) Preserve the connected-stake ratio and other proof defaults too. Public proof payout metadata does not choose a V2 coinbase destination.
 
 ## Reproducible participant sequence
 
