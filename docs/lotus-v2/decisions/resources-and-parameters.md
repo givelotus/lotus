@@ -160,6 +160,8 @@ Feasibility constraints matter as much as maxima: a standard payment must sit co
 
 Before freezing the numerical mainnet shift constants ($S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$) and primitive `cu` schedule, define supported hardware and a target full-block verification/recovery envelope. Measure scalar worst permitted operands, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying, proof handling, sparse-tree updates, large spent coins and asset aggregation. Fit conservative integer `cu` coefficients (normalized to 1 wire byte = 1 `cu`) with documented margin, and validate the parabolic transaction and block burn floor shifts against economic and hardware stress simulations.
 
+A recommended calibration, awaiting sign-off, is in [Lotus V2 resource calibration](../research/plans/lotus-v2-resource-calibration.md).
+
 A separate named development profile may choose smaller values for fixtures. Its name and ChainID must differ from production, and passing it must not be represented as mainnet capacity qualification. No development value is adopted by this packet merely to make the checklist green.
 
 Implementation can begin on the parameterized parser/evaluator, unified `cu` cost algebra, and parabolic fee-burn checks before final constant calibration. Mainnet readiness cannot. This separates a real implementation dependency from a launch dependency without pretending either is complete.
