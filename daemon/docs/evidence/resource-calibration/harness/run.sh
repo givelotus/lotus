@@ -1,5 +1,6 @@
 #!/bin/sh
-# Writes bench_cu.tsv and bench_mdbx.tsv next to this directory. OUT is the
+# Writes bench_cu.tsv, bench_ctx.tsv, bench_disk.tsv and bench_mdbx.tsv next
+# to this directory. OUT is the
 # build.sh output directory. Run under the shared heavy lock, with nothing
 # else heavy running.
 E=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,3 +14,6 @@ hdr() {
 { hdr bench_cu; "$OUT/bench_cu" all; echo "# load after: $(uptime | sed 's/.*load/load/')"; } > $E/bench_cu.tsv 2>&1
 D=$OUT/mdbx-data; mkdir -p $D
 { hdr bench_mdbx; for n in 1000000 10000000; do rm -f $D/db $D/db-lck; "$OUT/bench_mdbx" $D/db $n; done; rm -rf $D; echo "# load after: $(uptime | sed 's/.*load/load/')"; } > $E/bench_mdbx.tsv 2>&1
+{ hdr bench_ctx; "$OUT/bench_ctx"; echo "# load after: $(uptime | sed 's/.*load/load/')"; } > $E/bench_ctx.tsv 2>&1
+D=$OUT/disk-data
+{ hdr bench_disk; for n in 1000000; do rm -rf $D; mkdir -p $D; "$OUT/bench_disk" $D/home $n 100000; done; rm -rf $D; echo "# load after: $(uptime | sed 's/.*load/load/')"; } > $E/bench_disk.tsv 2>&1
