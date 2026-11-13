@@ -149,12 +149,68 @@ class IntegerSafety(unittest.TestCase):
                 e = burn.next_ema(e, c)
             self.assertLessEqual(e, bound, k)
 
+    def test_transaction_cost_above_u64_is_rejected(self):
+        with self.assertRaises(ValueError):
+            r.REC_100K.tx_cost(1 << 41)
+
+    def test_burn_budget_is_the_issuance_over_the_horizon(self):
+        self.assertGreater(r.BURN_BUDGET, 1 << 65)
+        self.assertLess(r.BURN_BUDGET, 1 << 66)
+        self.assertLess(r.ema_reachable_bound(r.REC_100K), 1 << 44)
+
     def test_ema_stays_in_u64_after_any_payable_block(self):
         b = r.REC_100K
         self.assertLessEqual(b.next_ema(U64, (1 << 64) - 1), U64)
 
 
+class ResourceBudgets(unittest.TestCase):
+    def test_design_load_fits_only_with_a_parallel_tree(self):
+        parallel = r.design_check()
+        self.assertLess(max(parallel.values()), 1.0)
+        serial = r.design_check(parallel_tree=False)
+        self.assertGreater(serial["tree"], 2.5)  # one thread: about 3 block intervals
+        self.assertLess(r.max_tps(parallel_tree=False), r.DESIGN_TPS / 2)
+        # Uncached tree levels push storage reads over budget.
+        self.assertGreater(r.design_check(uncached_levels=3)["reads"], 1.0)
+
+    def test_design_block_is_about_three_single_budgets(self):
+        design = r.block_cost_at(r.DESIGN_TPS, r.REC_100K)
+        per_block = r.ENVELOPE.cu_per_second * r.BLOCK_SECONDS
+        self.assertAlmostEqual(design / per_block, 2.98, places=2)
+
+    def test_single_resource_worst_cases(self):
+        c = r.max_block_for_budget(r.REC_100K, r.SET_A.launch)
+        worst = r.worst_block_seconds(c)
+        self.assertGreater(worst["bandwidth"][0], 3 * r.BLOCK_SECONDS)
+        self.assertGreater(worst["cpu"][0], 2 * r.BLOCK_SECONDS)
+        # Pricing Ed25519 at the target while the verifier is unchanged is far worse.
+        mis = r.worst_per_cu(shapes=r.attack_shapes(r.SIG_ED25519_TARGET))["cpu"][0]
+        self.assertGreater(mis * c, 50 * r.BLOCK_SECONDS)
+
+    def test_margin_options(self):
+        rows = {o.name: r.margin_row(o) for o in r.margin_options()}
+        base = rows["as recommended: 1 cu per byte, (32, 32), E_min 2^34"]
+        m2 = rows["byte margin 2, E_min 2^34"]
+        self.assertEqual(m2["fee_design"], base["fee_design"])  # no fee cost at the design load
+        self.assertLess(m2["bandwidth_s"], base["bandwidth_s"] / 1.9)
+        cap = rows["separate byte budget, 4.8 GB per block"]
+        self.assertEqual(cap["bandwidth_s"], r.BLOCK_SECONDS)
+
+    def test_cpu_saturation_burn_includes_both_terms(self):
+        d = r.cpu_saturation(r.REC_100K, 100_000)
+        linear_only = (d["block_cost"] * r.REC_100K.e_min) >> r.REC_100K.s_lin
+        self.assertGreater(d["burn_first_block"], linear_only)
+        self.assertEqual(d["burn_first_block"], r.REC_100K.required(d["block_cost"], r.REC_100K.e_min))
+
+    def test_per_key_charge_headroom(self):
+        self.assertGreater(r.key_charge_headroom()["keys_margin"], 10**9)
+
+
 class Scenarios(unittest.TestCase):
+    def test_ema_term_is_inactive_for_the_first_day_of_a_2x_attack(self):
+        self.assertGreater(r.crossing_hours(r.REC_100K, 2), 24)
+        self.assertLess(r.crossing_hours(r.REC_100K, 4), 24)
+
     def test_design_load_converges(self):
         loads = r.scenarios(r.REC_100K, days=10)["100,000 tx/s target from genesis"]
         e = r.run_ema(r.REC_100K, loads)

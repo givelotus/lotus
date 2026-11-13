@@ -28,7 +28,7 @@ blocks arrive every 120 seconds.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from math import isqrt
+from math import isqrt, log2
 
 from .monetary import U64, U128, MAX_MONEY
 
@@ -120,6 +120,28 @@ MEASURED_NS = {
     "merkle_step_alg2": 8089.3 / 64, "merkle_step_alg3": 15281.2 / 64,
     "loop_iteration_drop": 1125318.9 / 65536,
     "loop_iteration_dup_add_drop": 6952722.2 / 65536,
+    "loop_checkdatasig_iteration": 866176.1 / 64,  # vm/loop_64_checkdatasig_bip340
+    "loop_blake3_8192_iteration": 848571.7 / 256,  # vm/loop_256_blake3_8192
+    "checkdatasig_empty": 2493.8,  # vm/checkdatasig_0_empty (key parse only)
+    "div_16_by_16": 474.7, "mod_16_by_16": 474.4, "mod_1024_by_16": 3576.2,
+    "div_128_by_128": 930.9, "mul128wide_16": 494.3, "addcarry_16": 485.1,
+    "bin2num_16": 381.4, "lessthan_16": 429.6,
+    "split_8192": 573.6, "invert_8192": 556.0, "lessswap_8192": 574.3,
+    "drop_8192": 432.3, "drop_32": 336.1,
+    # bench_ctx.tsv: EvaluateVmWithContext on a prepared transaction.
+    "ctx_baseline": 335.3,  # ctx/baseline_drop_one
+    "checksig_type1": 13949.9,  # ctx/checksig_type1_out2 (PUSH32 CHECKSIG, sighash mode 0)
+    "sighash_op": 532.8,  # ctx/sighash_mode0_out2 (N(0) SIGHASH DROP ONE)
+    "prepare_1in_2out": 2756.8,  # ctx/prepare_1in_2out (identities, roots, field sizes)
+    "prepare_1in_256out": 76884.4,
+    "intro64_outputrecord": 6075.9, "intro64_utxooutput": 6166.1,
+    "intro64_outputvalue": 4577.7, "intro64_txtokenbalance": 6327.6,
+    "enforceoutput_out1": 532.1, "enforceoutput_out256": 1234.1,
+    "success_scan_8192": 25048.3,  # 8,190 DROP bytes then ff00
+    # bench_disk.tsv: DiskStateStore (MDBX), one thread, 1M coins, page cache
+    # warm, heavy machine load during the run (repeat before freeze).
+    "disk_update_1m": 24965.9,
+    "disk_reads_per_key_1m": 7.07,
 }
 
 # --------------------------------------------------------------------------
@@ -149,7 +171,7 @@ class OpCharge:
         return self.base + (sized + 1023) // 1024
 
 
-DEFAULT_OP = OpCharge(1, 0, 1)  # dispatch plus copying the result
+DEFAULT_OP = OpCharge(1, 1, 1)  # dispatch, releasing operands, copying the result
 # Recommended overrides, by opcode byte. Values are fitted in fit_opcodes().
 NUMERIC_ADDITIVE = (0x98, 0x99, 0x9a, 0x9b, 0x9e, 0x9f, 0xad, 0xae)
 NUMERIC_COMPARE = (0x9c, 0x9d, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xac, 0xaf)
@@ -162,6 +184,7 @@ def recommended_opcodes() -> dict[int, OpCharge]:
     for op in NUMERIC_COMPARE:
         ops[op] = OpCharge(2, 25, 1)
     ops.update({
+        0xeb: OpCharge(2, 0, 0),  # ENFORCEOUTPUT, plus ENFORCE_PER_OUTPUT per tx output
         0x88: OpCharge(1, 0, 1),  # CAT
         0x8a: OpCharge(2, 25, 4),  # NUM2BIN
         0x8b: OpCharge(2, 17, 17),  # BIN2NUM
@@ -171,13 +194,13 @@ def recommended_opcodes() -> dict[int, OpCharge]:
         0x93: OpCharge(1, 1, 1),  # LESSSWAP
         0x94: OpCharge(1, 11, 1),  # RAWLEFTBITSHIFT
         0xa0: OpCharge(2, 7, 7),  # MUL (operand includes limb surcharge)
-        0xa1: OpCharge(2, 22, 22),  # DIV
-        0xa2: OpCharge(2, 22, 22),  # MOD
+        0xa1: OpCharge(2, 24, 24),  # DIV
+        0xa2: OpCharge(2, 24, 24),  # MOD (result bounded by the divisor)
         0xa3: OpCharge(2, 25, 25),  # MULPOW2 (not measured; numeric decode rate)
         0xb0: OpCharge(2, 9, 9), 0xb1: OpCharge(2, 9, 9),  # ADDCARRY, SUBCARRY
         0xb2: OpCharge(2, 8, 8),  # MUL128_WIDE
         0xb3: OpCharge(3, 175, 1),  # LOG (64 rounds, quadratic in limbs)
-        0xb4: OpCharge(3, 34, 1),  # SQRT
+        0xb4: OpCharge(4, 34, 1),  # SQRT (base 4: 16-byte SQRT needs 5)
         0xb8: OpCharge(3, 5, 0),  # SHA256
         0xb9: OpCharge(4, 5, 0),  # HASH256
         0xba: OpCharge(2, 11, 0),  # BLAKE3
@@ -198,7 +221,8 @@ SIG_ED25519_AS_BUILT = 49_200  # profile 2, the BIGNUM verifier at 080ad66f2c
 SIG_ECDSA_K1 = 210  # profile 3
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
-INVOCATION_BASE = 6  # per invocation: scan, decode, stack setup (~337 ns)
+INVOCATION_BASE = 6  # per invocation: scan, decode, stack setup (~337 ns); counts toward MAX_INVOCATION_COST
+ENFORCE_PER_OUTPUT = 1  # ENFORCEOUTPUT template scan, per transaction output (~3 ns measured)
 STRUCTURAL_BYTE = 1  # P05 structural scan, per script byte (unchanged)
 
 
@@ -229,7 +253,7 @@ def fit_opcodes(env: Envelope = ENVELOPE) -> list[tuple[str, int, int, bool]]:
         scheduled = ops.get(op, DEFAULT_OP).charge(operands, results)
         rows.append((name, need(key), scheduled, scheduled >= need(key)))
 
-    for w in (128, 1024):
+    for w in (16, 128, 1024):
         row(f"ADD {w}+{w}", f"add_{w}", 0x9e, (w, w), (w,))
         row(f"MUL {w}x{w}", f"mul_{w}", 0xa0, (w, w, limb_surcharge(w, w)), (2 * w,))
         row(f"LOG {w}", f"log_{w}", 0xb3, (w, limb_surcharge(w)), (16,))
@@ -238,8 +262,12 @@ def fit_opcodes(env: Envelope = ENVELOPE) -> list[tuple[str, int, int, bool]]:
         row(f"ADDCARRY {w}", f"addcarry_{w}", 0xb0, (w, w, 16), (w, 16))
         row(f"BIN2NUM {w}", f"bin2num_{w}", 0x8b, (w,), (w,))
         row(f"LESSTHAN {w}", f"lessthan_{w}", 0xa9, (w, w), (16,))
+    row("DIV 16/16", "div_16_by_16", 0xa1, (16, 16, limb_surcharge(16, 16)), (16,))
+    row("MOD 16/16", "mod_16_by_16", 0xa2, (16, 16, limb_surcharge(16, 16)), (16,))
     row("DIV 128/16", "div_128_by_16", 0xa1, (128, 16, limb_surcharge(128, 16)), (128,))
+    row("DIV 128/128", "div_128_by_128", 0xa1, (128, 128, limb_surcharge(128, 128)), (128,))
     row("DIV 1024/16", "div_1024_by_16", 0xa1, (1024, 16, limb_surcharge(1024, 16)), (1024,))
+    row("MOD 1024/16", "mod_1024_by_16", 0xa2, (1024, 16, limb_surcharge(1024, 16)), (16,))
     row("DIV 1024/1024", "div_1024_by_1024", 0xa1, (1024, 1024, limb_surcharge(1024, 1024)), (1024,))
     for n in (32, 1024, 8192):
         row(f"BLAKE3 {n}", f"blake3_op_{n}", 0xba, (n,), (32,))
@@ -253,12 +281,50 @@ def fit_opcodes(env: Envelope = ENVELOPE) -> list[tuple[str, int, int, bool]]:
     row("EQUAL 8192", "equal_8192", 0x91, (8192, 8192), (16,))
     row("RAWLEFTBITSHIFT 8192", "rawleftbitshift_8192", 0x94, (8192, 16), (8192,))
     row("NUM2BIN to 8192", "num2bin_8192", 0x8a, (16, 16), (8192,))
+    row("SPLIT 8192", "split_8192", 0x89, (8192, 16), (8192,))
+    row("INVERT 8192", "invert_8192", 0x8d, (8192,), (8192,))
+    row("LESSSWAP 8192", "lessswap_8192", 0x93, (8192, 8192), (8192, 8192))
+    row("DROP 8192", "drop_8192", 0x79, (8192,), ())
     sigs = [("CHECKDATASIG BIP340", "bip340_verify_vm", SIG_BIP340),
             ("CHECKDATASIG ECDSA secp256k1", "ecdsa_k1_verify_vm", SIG_ECDSA_K1),
             ("CHECKDATASIG ECDSA P-256", "p256_verify_vm", SIG_P256),
             ("CHECKDATASIG Ed25519 (as built)", "ed25519_verify_vm", SIG_ED25519_AS_BUILT)]
     for name, key, cu in sigs:
         rows.append((name, need(key), cu, cu >= need(key)))
+    rows.append(("CHECKDATASIG BIP340, empty signature", need("checkdatasig_empty"), SIG_BIP340,
+                 SIG_BIP340 >= need("checkdatasig_empty")))
+    # Under a prepared transaction context (bench_ctx.tsv).
+    cb = m["ctx_baseline"]
+    ctx_need = lambda key, reps=1: env.weight((m[key] - cb) / reps)  # noqa: E731
+    push32 = DEFAULT_OP.charge((), (32,))
+    rows.append(("CHECKSIG type-1 with signing preimage", ctx_need("checksig_type1"), push32 + SIG_BIP340,
+                 push32 + SIG_BIP340 >= ctx_need("checksig_type1")))
+    sighash = DEFAULT_OP.charge((), (16,)) + ops[0xc2].charge((), (32,))
+    rows.append(("N(0) SIGHASH", ctx_need("sighash_op"), sighash, sighash >= ctx_need("sighash_op")))
+    intro = DEFAULT_OP.charge((), (16,)) + DEFAULT_OP.charge((), (900,)) + DEFAULT_OP.charge()
+    for key in ("intro64_outputrecord", "intro64_utxooutput", "intro64_outputvalue", "intro64_txtokenbalance"):
+        rows.append((f"{key[8:].upper()} (with its push and DROP)", ctx_need(key, 64), intro,
+                     intro >= ctx_need(key, 64)))
+    per_out = env.weight((m["enforceoutput_out256"] - m["enforceoutput_out1"]) / 255)
+    rows.append(("ENFORCEOUTPUT, per transaction output", per_out, ENFORCE_PER_OUTPUT, ENFORCE_PER_OUTPUT >= per_out))
+    scan = env.weight((m["success_scan_8192"] - cb) / 8190)
+    rows.append(("OP_SUCCESS scan, per script byte", scan, STRUCTURAL_BYTE, STRUCTURAL_BYTE >= scan))
+    # Loops: each iteration pays its body plus the index push.
+    index = DEFAULT_OP.charge((), (16,))
+    loops = [("loop iteration, DROP", "loop_iteration_drop", index + 1),
+             ("loop iteration, DUP ADD DROP", "loop_iteration_dup_add_drop",
+              index + DEFAULT_OP.charge((), (16,)) + ops[0x9e].charge((16, 16), (16,)) + 1),
+             ("loop iteration, CHECKDATASIG BIP340", "loop_checkdatasig_iteration",
+              index + 1 + DEFAULT_OP.charge((), (1024,)) + DEFAULT_OP.charge((), (16,)) + SIG_BIP340 + 1),
+             ("loop iteration, BLAKE3 of 8 KiB", "loop_blake3_8192_iteration",
+              index + 1 + DEFAULT_OP.charge((), (8192,)) + ops[0xba].charge((8192,), (32,)) + 1)]
+    for name, key, cu in loops:
+        rows.append((name, env.weight(m[key]), cu, cu >= env.weight(m[key])))
+    # Per-transaction preparation (identities, roots) against the outer hash charges.
+    for name, key, tx in (("transaction preparation, 1-in/2-out", "prepare_1in_2out", payment()),
+                          ("transaction preparation, 1-in/256-out", "prepare_1in_256out", payment(1, 256))):
+        cu = outer_hash_charge(tx)
+        rows.append((name, env.weight(m[key]), cu, cu >= env.weight(m[key])))
     for alg in range(4):
         n = env.weight(m[f"merkle_step_alg{alg}"])
         rows.append((f"MERKLEROOT step, hash_alg {alg}", n, MERKLE_STEP[alg], MERKLE_STEP[alg] >= n))
@@ -281,6 +347,7 @@ class WitnessShape:
     siblings: int = 0
     arguments: tuple[int, ...] = ()
     invocation: int = 0  # static VM charge of this invocation, cu
+    vm_ns: float | None = None  # measured M5 time of the invocation; None: at the schedule's rate
 
     @property
     def core(self) -> int:
@@ -367,7 +434,7 @@ def type1_invocation(ops: dict[int, OpCharge] | None = None) -> int:
 
 def type1_spend(coin: OutputShape = NATIVE, invocation: int | None = None) -> InputShape:
     inv = type1_invocation() if invocation is None else invocation
-    return InputShape(1, (WitnessShape(TYPE1_SCRIPT, 0, (64,), inv),), coin)
+    return InputShape(1, (WitnessShape(TYPE1_SCRIPT, 0, (64,), inv, MEASURED_NS["checksig_type1"]),), coin)
 
 
 def payment(inputs: int = 1, outputs: int = 2, name: str | None = None) -> TxShape:
@@ -400,11 +467,11 @@ def cpu_dense_spend() -> TxShape:
     running 256 CHECKDATASIG (BIP340) on reused arguments in a loop."""
     body = 1 + 2 + 2 + SIG_BIP340 + 1 + 1  # DROP 3DUP ZERO CHECKDATASIG VERIFY, loop control
     inv = STRUCTURAL_BYTE * 27 + 2 + 256 * body + 4
-    w = WitnessShape(27, 0, (64, 32, 32), inv)
+    ns = MEASURED_NS["vm_baseline"] + 256 * MEASURED_NS["loop_checkdatasig_iteration"]
+    w = WitnessShape(27, 0, (64, 32, 32), inv, ns)
     return TxShape("CPU-dense spend (256 signature checks)", (InputShape(1, (w,), NATIVE),), (NATIVE,))
 
 
-CPU_DENSE_M5_NS = 256 * (MEASURED_NS["bip340_verify_vm"] - MEASURED_NS["vm_baseline"])
 INVOCATION_CAP = 1 << 22  # suggested MAX_INVOCATION_COST (open question)
 DEV_INVOCATION_CAP = 100_000_000
 
@@ -436,13 +503,15 @@ class Schedule:
     asset_record: int = 1  # per input/output asset record, sorted model
     mint_lookup: int = 2
     envelope_tx: int = 1  # per transaction: CTOR order and duplicate-ID check
+    wire_byte: int = 1  # cu per wire byte; P05 fixes 1 (options other than 1 are studies)
+    key_cpu_extra: int = 0  # added to each state key's CPU charge (as-built serial pricing)
 
     def h(self, n: int) -> int:
         return self.hash_block * ((n + 64 + 63) // 64)
 
     def state_key(self, coin_len: int) -> int:
         cpu = self.h(36) + self.h(33 + cs(coin_len) + coin_len) + self.key_levels * self.h(67)
-        return cpu + self.key_read
+        return cpu + self.key_cpu_extra + self.key_read
 
 
 RECOMMENDED = Schedule("mainnet candidate (this note)")
@@ -454,7 +523,7 @@ def linear_cost(tx: TxShape, s: Schedule = RECOMMENDED) -> int:
     """L(tx) under the recommended recipe. Same structure as the development
     recipe (conservative-block-cost-1) with calibrated weights, block-granular
     hashing, priced storage reads, and a linear asset model."""
-    total = tx.wire + tx.invocation + 2 * s.h(112)
+    total = s.wire_byte * tx.wire + tx.invocation + 2 * s.h(112)
     spends = 0
     coinbase_tx = tx.inputs[0].kind == 2
     for inp in tx.inputs:
@@ -479,6 +548,24 @@ def linear_cost(tx: TxShape, s: Schedule = RECOMMENDED) -> int:
     if total > U64:
         raise ValueError("transaction linear cost exceeds u64")
     return total
+
+
+def outer_hash_charge(tx: TxShape, s: "Schedule | None" = None) -> int:
+    """The hashing part of L(tx) outside the state tree and the VM: the
+    transaction's identities, input and output hashes and its trees. This is
+    the work PreparedVmTransaction does once per transaction."""
+    s = RECOMMENDED if s is None else s
+    total = 2 * s.h(112)
+    for inp in tx.inputs:
+        total += s.h(inp.core) + s.h(inp.full)
+        for w in inp.witnesses:
+            total += s.h(1 + cs(w.script) + w.script) + w.siblings * s.h(65)
+        if inp.kind == 1:
+            out = inp.coin
+            total += s.h(cs(out.length) + out.length) + s.h(inp.core + cs(out.length) + out.length)
+    trees = 4 if tx.inputs[0].kind == 2 else 6
+    total += (trees * max(len(tx.inputs), 1) + 2 * max(len(tx.outputs), 1)) * s.h(66)
+    return total + sum(s.h(cs(o.length) + o.length) for o in tx.outputs)
 
 
 def envelope_cost(tx_count: int, frame_bytes: int, s: Schedule = RECOMMENDED) -> int:
@@ -701,7 +788,15 @@ def scenarios(burn: Burn, days: int = 10) -> dict[str, list[int]]:
 # --------------------------------------------------------------------------
 
 
-def ema_reachable_bound(burn: Burn, budget: int = MAX_MONEY, blocks: int = 1 << 32) -> int:
+# Everything that can ever be burned within 2^32 blocks (about 16,000 years):
+# the whole bootstrap reserve plus the tail at T_max in every block (Set A).
+from .calibration import RECOMMENDED as _ISSUANCE_A  # noqa: E402
+
+EMA_HORIZON_BLOCKS = 1 << 32
+BURN_BUDGET = _ISSUANCE_A.reserve0 + EMA_HORIZON_BLOCKS * _ISSUANCE_A.profile().tail_max
+
+
+def ema_reachable_bound(burn: Burn, budget: int = BURN_BUDGET, blocks: int = EMA_HORIZON_BLOCKS) -> int:
     """Upper bound on E after at most `blocks` blocks that burn at most
     `budget` atoms in total, from E_0.
 
@@ -721,7 +816,7 @@ def ema_reachable_bound(burn: Burn, budget: int = MAX_MONEY, blocks: int = 1 << 
 def liveness(burn: Burn, issuance: Issuance = SET_A, fee_per_kb: int = 100_000,
              cb: TxShape | None = None, s: Schedule = RECOMMENDED) -> dict[str, int | bool]:
     """A coinbase-only block stays affordable from the tail floor at every
-    EMA reachable with all the money there can ever be (2^62 atoms)."""
+    EMA reachable within 2^32 blocks by burning everything issued in them."""
     cb = coinbase(4) if cb is None else cb
     cost = envelope_cost(1, cs(cb.wire), s) + burn.tx_cost(linear_cost(cb, s))
     e_max = ema_reachable_bound(burn)
@@ -760,8 +855,247 @@ def integer_bounds(burn: Burn) -> dict[str, int]:
     }
 
 
+
 # --------------------------------------------------------------------------
-# 7. Report
+# 7. Resource use: the design load and the worst block per resource
+# --------------------------------------------------------------------------
+#
+# A cu is one scalar, but a validator spends four separate budgets: CPU on 8
+# cores, the state tree's path updates (one thread in the code as built),
+# bandwidth and storage reads. The functions below give each transaction
+# shape's use of each budget in M5 Max time, so that a block of any cost can
+# be turned into reference-validator seconds per budget.
+
+_PER_DOUBLING = (MEASURED_NS["state_update_4m"] - MEASURED_NS["state_update_1m"]) / 2
+KEY_NS_MEMORY = MEASURED_NS["state_update_4m"] + 5 * _PER_DOUBLING  # in-memory tree, 2^27 keys (extrapolated)
+KEY_NS_DISK = MEASURED_NS["disk_update_1m"]  # DiskStateStore as built, 1M coins (a lower bound at 10^8)
+# Measured ns per scheduled cu of transaction preparation (the larger of the two shapes).
+HASH_NS_PER_CU = max(MEASURED_NS["prepare_1in_2out"] / outer_hash_charge(payment()),
+                     MEASURED_NS["prepare_1in_256out"] / outer_hash_charge(payment(1, 256)))
+
+
+def key_count(tx: TxShape) -> int:
+    spends = sum(1 for i in tx.inputs if i.kind == 1)
+    return spends + sum(1 for o in tx.outputs if not o.burn)
+
+
+@dataclass(frozen=True)
+class Use:
+    """One transaction's use of each budget (M5 Max nanoseconds, bytes, reads)."""
+
+    cpu_ns: float  # VM and preparation hashing: spreads over cores
+    tree_ns: float  # state-tree path updates
+    bytes: int
+    reads: int
+
+
+def resource_use(tx: TxShape, key_ns: float = KEY_NS_MEMORY, uncached_levels: int = 0,
+                 env: "Envelope | None" = None) -> Use:
+    """Reads count one per resolved coin and one per state key (the leaf),
+    plus one per uncached tree level per key: the recommended 64 cu per read
+    assumes every branch node of the tree is in RAM."""
+    env = ENVELOPE if env is None else env
+    vm = 0.0
+    for inp in tx.inputs:
+        for w in inp.witnesses:
+            vm += w.vm_ns if w.vm_ns is not None else w.invocation * env.ns_per_cu * env.margin_den / env.margin_num
+    keys = key_count(tx)
+    spends = sum(1 for i in tx.inputs if i.kind == 1)
+    return Use(vm + HASH_NS_PER_CU * outer_hash_charge(tx), keys * key_ns, tx.wire,
+               spends + keys * (1 + uncached_levels))
+
+
+def block_seconds(use: Use, count: float, parallel_tree: bool = True,
+                  env: "Envelope | None" = None) -> dict[str, float]:
+    """Reference-validator seconds per budget for `count` copies of `use`."""
+    env = ENVELOPE if env is None else env
+    slow = env.ref_core_slowdown
+    cpu = count * use.cpu_ns * slow / env.ref_cores / 1e9
+    tree = count * use.tree_ns * slow / (env.ref_cores if parallel_tree else 1) / 1e9
+    return {"cpu": cpu + (tree if parallel_tree else 0.0), "tree": 0.0 if parallel_tree else tree,
+            "bandwidth": count * use.bytes / env.ref_bytes_per_second,
+            "reads": count * use.reads / env.ref_reads_per_second}
+
+
+def design_check(tps: float = DESIGN_TPS, parallel_tree: bool = True, key_ns: float = KEY_NS_MEMORY,
+                 uncached_levels: int = 0) -> dict[str, float]:
+    """Share of each budget a block of payments at `tps` uses (1.0 = 120 s)."""
+    secs = block_seconds(resource_use(payment(), key_ns, uncached_levels), tps * BLOCK_SECONDS, parallel_tree)
+    return {k: v / BLOCK_SECONDS for k, v in secs.items()}
+
+
+def max_tps(parallel_tree: bool = True, key_ns: float = KEY_NS_MEMORY, uncached_levels: int = 0) -> float:
+    """The payment load at which the busiest budget is exactly full."""
+    worst = max(design_check(1, parallel_tree, key_ns, uncached_levels).values())
+    return 1 / worst
+
+
+# Attack shapes: each puts as much of its cost as possible on one budget.
+
+def sig_dense(sig_cu: int, sig_vm_ns: float, iterations: int, witnesses: int = 1,
+              outputs: int = 0, key: int = 32) -> TxShape:
+    """One spend whose witnesses each loop `iterations` signature checks on
+    reused arguments (DROP 3DUP N(sel) CHECKDATASIG VERIFY)."""
+    index = DEFAULT_OP.charge((), (16,))
+    body = index + 1 + DEFAULT_OP.charge((128,), (128,)) + DEFAULT_OP.charge((), (16,)) + sig_cu + 1
+    inv = STRUCTURAL_BYTE * 27 + 2 + iterations * body + 4
+    per = sig_vm_ns - MEASURED_NS["vm_baseline"] + (MEASURED_NS["loop_checkdatasig_iteration"]
+                                                   - MEASURED_NS["bip340_verify_vm"] + MEASURED_NS["vm_baseline"])
+    w = WitnessShape(27, 0, (64, 32, key), inv, MEASURED_NS["vm_baseline"] + iterations * per)
+    return TxShape("signature loop", (InputShape(1, (w,) * witnesses, NATIVE),), (NATIVE,) * outputs)
+
+
+def hash_dense(iterations: int, outputs: int = 0) -> TxShape:
+    ops = recommended_opcodes()
+    body = DEFAULT_OP.charge((), (16,)) + 1 + DEFAULT_OP.charge((8192,), (8192,)) + ops[0xba].charge((8192,), (32,)) + 1
+    inv = STRUCTURAL_BYTE * 8 + 2 + iterations * body + 4
+    ns = MEASURED_NS["vm_baseline"] + iterations * MEASURED_NS["loop_blake3_8192_iteration"]
+    w = WitnessShape(8, 0, (8192,), inv, ns)
+    return TxShape("BLAKE3 loop", (InputShape(1, (w,), NATIVE),), (NATIVE,) * outputs)
+
+
+def log_dense(iterations: int, outputs: int = 0) -> TxShape:
+    ops = recommended_opcodes()
+    body = (DEFAULT_OP.charge((), (16,)) + 1 + DEFAULT_OP.charge((1024,), (1024,))
+            + ops[0xb3].charge((1024, limb_surcharge(1024)), (16,)) + 1)
+    inv = STRUCTURAL_BYTE * 8 + 2 + iterations * body + 4
+    ns = MEASURED_NS["vm_baseline"] + iterations * (MEASURED_NS["log_1024"] - MEASURED_NS["vm_baseline"])
+    w = WitnessShape(8, 0, (1024,), inv, ns)
+    return TxShape("LOG loop", (InputShape(1, (w,), NATIVE),), (NATIVE,) * outputs)
+
+
+def byte_dense(arguments: int, witnesses: int = 1, outputs: int = 0) -> TxShape:
+    """One spend carrying `arguments` 8,192-byte arguments per witness that
+    the script drops two at a time."""
+    script = arguments // 2 + 2
+    inv = STRUCTURAL_BYTE * script + (arguments // 2) * DEFAULT_OP.charge((8192, 8192), ()) + 2
+    ns = MEASURED_NS["vm_baseline"] + arguments * (MEASURED_NS["drop_8192"] - MEASURED_NS["drop_32"])
+    w = WitnessShape(script, 0, (8192,) * arguments, inv, ns)
+    return TxShape("argument bytes", (InputShape(1, (w,) * witnesses, NATIVE),), (NATIVE,) * outputs)
+
+
+def attack_shapes(ed25519: int = SIG_ED25519_AS_BUILT, ed25519_ns: float | None = None):
+    """(budget, label, shape) candidates; worst_per_cu picks the best of each."""
+    m = MEASURED_NS
+    sigs = [("BIP340", SIG_BIP340, m["bip340_verify_vm"], 32), ("ECDSA secp256k1", SIG_ECDSA_K1, m["ecdsa_k1_verify_vm"], 33),
+            ("P-256", SIG_P256, m["p256_verify_vm"], 33),
+            ("Ed25519", ed25519, m["ed25519_verify_vm"] if ed25519_ns is None else ed25519_ns, 32)]
+    out = []
+    for label, cu, ns, key in sigs:
+        for k in (1, 2, 4, 7, 10, 14, 20, 28, 40, 60, 80, 128, 256):
+            for wit in (1, 2, 4):
+                for o in (0, 1):
+                    out.append(("cpu", f"{label} loop, {k} checks x {wit} witness(es), {o} outputs",
+                                sig_dense(cu, ns, k, wit, o, key)))
+    for k in (1, 4, 16, 64, 128, 256):
+        out.append(("cpu", f"BLAKE3 8 KiB loop, {k}", hash_dense(k)))
+        out.append(("cpu", f"LOG 1 KiB loop, {k}", log_dense(k)))
+    for a in (1, 2, 4, 8, 16, 32, 64):
+        for wit in (1, 2, 4, 16):
+            out.append(("bandwidth", f"{a} x 8 KiB arguments x {wit} witness(es)", byte_dense(a, wit)))
+    for n in (1, 2, 16, 64, 256):
+        out.append(("tree", f"1 input, {n} outputs", payment(1, n)))
+        out.append(("reads", f"{n} inputs, 0 outputs", payment(n, 0)))
+        out.append(("reads", f"1 input, {n} outputs", payment(1, n)))
+    return out
+
+
+def worst_per_cu(burn: "Burn | None" = None, parallel_tree: bool = True, key_ns: float = KEY_NS_MEMORY,
+                 uncached_levels: int = 0, s: "Schedule | None" = None, shapes=None):
+    """For each budget, the shape with the most reference seconds per cu of
+    C_tx: {budget: (seconds per cu, label, C_tx)}."""
+    burn = REC_100K if burn is None else burn
+    s = RECOMMENDED if s is None else s
+    best: dict[str, tuple[float, str, int]] = {}
+    for budget, label, tx in (attack_shapes() if shapes is None else shapes):
+        c = burn.tx_cost(linear_cost(tx, s))
+        secs = block_seconds(resource_use(tx, key_ns, uncached_levels), 1, parallel_tree)
+        for b, v in secs.items():
+            if v / c > best.get(b, (0.0, "", 0))[0]:
+                best[b] = (v / c, label, c)
+    return best
+
+
+def worst_block_seconds(block_cost: int, **kw) -> dict[str, tuple[float, str]]:
+    return {b: (block_cost * v, label) for b, (v, label, _) in worst_per_cu(**kw).items()}
+
+
+# Options for the single-resource margin (H2): each changes one lever and is
+# judged by the fee at the design load and the worst block a launch subsidy buys.
+
+@dataclass(frozen=True)
+class MarginOption:
+    name: str
+    burn: "Burn"
+    schedule: "Schedule"
+    byte_cap: int | None = None  # bytes per block, if a separate byte budget is added
+
+
+def margin_options() -> tuple[MarginOption, ...]:
+    e34, e35 = (replace(REC_100K, e_min=1 << e, e0=1 << e) for e in (34, 35))
+    return (
+        MarginOption("as recommended: 1 cu per byte, (32, 32), E_min 2^34", REC_100K, RECOMMENDED),
+        MarginOption("byte margin 2, E_min 2^34", e34, replace(RECOMMENDED, wire_byte=2)),
+        MarginOption("byte margin 2, E_min 2^35", e35, replace(RECOMMENDED, wire_byte=2)),
+        MarginOption("byte margin 3, E_min 2^35", e35, replace(RECOMMENDED, wire_byte=3)),
+        MarginOption("shifts (31, 31), E_min 2^33", replace(REC_100K, s_lin=31, s_quad=31, e_min=1 << 33, e0=1 << 33), RECOMMENDED),
+        MarginOption("shifts (30, 30), E_min 2^32", replace(REC_100K, s_lin=30, s_quad=30, e_min=1 << 32, e0=1 << 32), RECOMMENDED),
+        MarginOption("separate byte budget, 4.8 GB per block", REC_100K, RECOMMENDED,
+                     ENVELOPE.ref_bytes_per_second * BLOCK_SECONDS),
+    )
+
+
+def margin_row(o: MarginOption, subsidy: int | None = None) -> dict[str, float]:
+    subsidy = SET_A.launch if subsidy is None else subsidy
+    design = block_outcome(DESIGN_TPS, o.burn, 100_000, SET_A.tail, s=o.schedule)
+    c = max_block_for_budget(o.burn, subsidy)
+    worst = worst_block_seconds(c, burn=o.burn, s=o.schedule)
+    bw = worst["bandwidth"][0]
+    if o.byte_cap is not None:
+        bw = min(bw, o.byte_cap / ENVELOPE.ref_bytes_per_second)
+    return {"payment_c": o.burn.tx_cost(linear_cost(payment(), o.schedule)), "design_c": design.block_cost,
+            "e_min": o.burn.e_min, "fee_design": design.fee_needed, "min_fee": design.min_fee,
+            "launch_block_c": c, "launch_multiple": c / design.block_cost,
+            "cpu_s": worst["cpu"][0], "bandwidth_s": bw, "reads_s": worst["reads"][0]}
+
+
+# The as-built option: price what the code at 080ad66f2c can do today.
+
+def as_built_schedule(key_ns: float = KEY_NS_DISK) -> "Schedule":
+    """State keys priced as serial work: one thread holds the whole block, so
+    each key's CPU charge covers margin x key_ns x ref_cores."""
+    env = ENVELOPE
+    serial = env.weight(key_ns * env.ref_cores)
+    return replace(RECOMMENDED, name="as built (serial tree)", key_cpu_extra=serial - (RECOMMENDED.state_key(99) - RECOMMENDED.key_read))
+
+
+def as_built_option(key_ns: float = KEY_NS_DISK) -> dict[str, float]:
+    s = as_built_schedule(key_ns)
+    tps = max_tps(parallel_tree=False, key_ns=key_ns)
+    design = block_outcome(tps, REC_100K, 100_000, 0, ema=0, s=s).block_cost
+    e = 1 << (6 * design // 5 - 1).bit_length()
+    burn = replace(REC_100K, name="as built", e_min=e, e0=e)
+    o = block_outcome(tps, burn, 100_000, SET_A.tail, s=s)
+    c = max_block_for_budget(burn, SET_A.launch)
+    return {"key_ns": key_ns, "payment_l": linear_cost(payment(), s), "design_tps": tps, "design_c": design,
+            "e_min": e, "fee_design": o.fee_needed, "launch_multiple": c / design,
+            "launch_tree_s": c / design * BLOCK_SECONDS}
+
+
+def key_charge_headroom(env: "Envelope | None" = None) -> dict[str, float]:
+    """Keys at which the fixed 27-level CPU charge stops covering margin x the
+    measured in-memory update (growing ~_PER_DOUBLING per doubling), and at
+    which it stops covering the unmargined time."""
+    env = ENVELOPE if env is None else env
+    cpu = RECOMMENDED.state_key(99) - RECOMMENDED.key_read
+    budget_margin = cpu * env.ns_per_cu * env.margin_den / env.margin_num
+    budget_plain = cpu * env.ns_per_cu
+    base_keys, base_ns = 1 << 22, MEASURED_NS["state_update_4m"]
+    return {"cpu_cu": cpu, "keys_margin": base_keys * 2 ** ((budget_margin - base_ns) / _PER_DOUBLING),
+            "keys_plain": base_keys * 2 ** ((budget_plain - base_ns) / _PER_DOUBLING)}
+
+# --------------------------------------------------------------------------
+# 8. Report
 # --------------------------------------------------------------------------
 
 
@@ -825,18 +1159,26 @@ def attack_day(burn: Burn, multiple: int = 2, background_tps: float = 1) -> dict
             "honest_payment_marginal_burn": marginal}
 
 
-def cpu_dense_row(burn: Burn, fee_per_kb: int) -> dict[str, int]:
-    t = cpu_dense_spend()
-    lin = linear_cost(t)
-    c = burn.tx_cost(lin)
-    fee_min = byte_fee(t.wire, fee_per_kb)
-    floor_burn = (c * burn.e_min) >> burn.s_lin  # its share at a quiet chain
-    fee_needed = max(fee_min, 2 * floor_burn)
-    txs_to_saturate = int(ENVELOPE.ref_cores * 10**9 * BLOCK_SECONDS
-                          / (ENVELOPE.ref_core_slowdown * CPU_DENSE_M5_NS))
-    return {"wire": t.wire, "L": lin, "C_tx": c, "fee_min": fee_min,
-            "fee_needed": fee_needed, "txs_per_block_to_saturate": txs_to_saturate,
-            "fees_per_day": fee_needed * txs_to_saturate * BLOCKS_PER_DAY}
+def cpu_saturation(burn: Burn, fee_per_kb: int) -> dict[str, float]:
+    """A day of blocks that each fill the reference validator's CPU for 120 s
+    with the most CPU per cu found (worst_per_cu), starting from a quiet
+    chain. R includes both terms; the EMA follows the attack."""
+    _, label, c_tx = worst_per_cu(burn)["cpu"]
+    tx = next(t for b, l, t in attack_shapes() if b == "cpu" and l == label)
+    per_tx = block_seconds(resource_use(tx), 1)["cpu"]
+    n = int(BLOCK_SECONDS / per_tx)
+    c = envelope_cost(n + 1, n * cs(tx.wire)) + n * c_tx
+    e = max(burn.e0, block_cost_at(1, burn))
+    for _ in range(20 * BLOCKS_PER_DAY):
+        e = burn.next_ema(e, block_cost_at(1, burn))
+    first, burned = burn.required(c, e), 0
+    for _ in range(BLOCKS_PER_DAY):
+        burned += burn.required(c, e)
+        e = burn.next_ema(e, c)
+    fee_min = byte_fee(tx.wire, fee_per_kb)
+    return {"shape": label, "wire": tx.wire, "C_tx": c_tx, "txs_per_block": n, "block_cost": c,
+            "burn_first_block": first, "burn_per_day": burned, "fee_min": fee_min,
+            "fee_needed_first": max(fee_min, -(-2 * first // n)), "byte_fees_per_day": fee_min * n * BLOCKS_PER_DAY}
 
 
 def max_block_for_budget(burn: Burn, budget: int, ema: int = 0) -> int:
@@ -851,21 +1193,31 @@ def max_block_for_budget(burn: Burn, budget: int, ema: int = 0) -> int:
     return lo
 
 
-def worst_verify_seconds(block_cost: int) -> float:
-    """Reference-validator seconds for a block made entirely of CPU-dense
-    spends (the most CPU per cu found), all 8 cores busy."""
-    ns_per_cu = CPU_DENSE_M5_NS / REC_100K.tx_cost(linear_cost(cpu_dense_spend()))
-    return block_cost * ns_per_cu * ENVELOPE.ref_core_slowdown / ENVELOPE.ref_cores / 1e9
-
-
 def w_rows(ws=(8, 10, 12)):
     rows = []
     for w in ws:
         b = replace(REC_100K, w=w)
         a = attack_day(b)
         rows.append((w, (1 << w) * BLOCK_SECONDS / 3600, a["e_end"], a["burned_per_day"],
-                     ema_reachable_bound(b)))
+                     ema_reachable_bound(b), crossing_hours(b, 2), crossing_hours(b, 4)))
     return rows
+
+
+def crossing_hours(burn: Burn, multiple: int) -> float:
+    """Hours of blocks at `multiple` x the design load, from a quiet chain,
+    before E rises above E_min and the linear term starts to follow load."""
+    quiet = block_cost_at(1, burn)
+    att = multiple * block_cost_at(DESIGN_TPS, burn)
+    e = max(burn.e0, quiet)
+    for _ in range(20 * BLOCKS_PER_DAY):
+        e = burn.next_ema(e, quiet)
+    k = 0
+    while e <= burn.e_min:
+        if att <= burn.e_min or k > 100 * BLOCKS_PER_DAY:
+            return float("inf")
+        e = burn.next_ema(e, att)
+        k += 1
+    return k * BLOCK_SECONDS / 3600
 
 
 def report() -> str:
@@ -910,21 +1262,54 @@ def report() -> str:
             cells.append(f"{mult}x: {_fmt(xpi(o.required))}")
         p(f"  {burn.name:44s} " + "; ".join(cells))
     design = block_cost_at(DESIGN_TPS, REC_100K)
-    p(f"Design block (100,000 tx/s): {design:.4e} cu; all-CPU-dense verification on the reference "
-      f"validator {worst_verify_seconds(design):.0f} s")
-    for label, budget in (("launch subsidy", SET_A.launch), ("tail subsidy", SET_A.tail)):
+    p(f"\nDesign block (100,000 tx/s): {design:.4e} cu = {design / (env.cu_per_second * BLOCK_SECONDS):.2f} x "
+      f"each single budget per {BLOCK_SECONDS} s ({env.cu_per_second * BLOCK_SECONDS:.2e} cu)")
+    p("Design-load check: share of each budget used by 100,000 tx/s of payments")
+    for label, kw in (("tree on 8 cores, branch nodes in RAM", {}),
+                      ("tree on one thread (code as built), in-memory tree", {"parallel_tree": False}),
+                      ("tree on one thread, DiskStateStore as built (1M coins)", {"parallel_tree": False, "key_ns": KEY_NS_DISK}),
+                      ("tree on 8 cores, 3 uncached tree levels", {"uncached_levels": 3})):
+        d = design_check(**kw)
+        p(f"  {label:56s} " + ", ".join(f"{k} {100 * v:.0f}%" for k, v in d.items() if v)
+          + f"; full at {max_tps(**kw):,.0f} tx/s")
+    p("Worst shape per budget: reference-validator ns per cu of C_tx (tree on one thread), shape")
+    for b, (v, label, c) in worst_per_cu(parallel_tree=False).items():
+        p(f"  {b:9s} {v * 1e9:6.2f} ns ({label}, C_tx {c:,})")
+    for label, budget in (("launch subsidy", SET_A.launch), ("year-4 subsidy", SET_A.year4), ("tail subsidy", SET_A.tail)):
         c = max_block_for_budget(REC_100K, budget)
-        p(f"  one {label} burned buys C {c:.3e} ({c / design:.2f} x design), worst verification "
-          f"{worst_verify_seconds(c):.0f} s")
+        w = worst_block_seconds(c)
+        ws = worst_block_seconds(c, parallel_tree=False)
+        p(f"  one {label} burned buys C {c:.3e} ({c / design:.2f} x design): worst CPU {w['cpu'][0]:.0f} s, "
+          f"bandwidth {w['bandwidth'][0]:.0f} s ({w['bandwidth'][0] * env.ref_bytes_per_second / 1e9:.1f} GB), "
+          f"reads {w['reads'][0]:.0f} s, one-thread tree {ws['tree'][0]:.0f} s")
+    w = worst_block_seconds(design)
+    p(f"  a design-size block: worst CPU {w['cpu'][0]:.0f} s, bandwidth {w['bandwidth'][0]:.0f} s, reads {w['reads'][0]:.0f} s, "
+      f"one-thread tree {worst_block_seconds(design, parallel_tree=False)['tree'][0]:.0f} s")
+    mis = worst_per_cu(shapes=attack_shapes(SIG_ED25519_TARGET))["cpu"]
+    p(f"  Ed25519 priced at {SIG_ED25519_TARGET:,} cu with the verifier as built: {mis[0] * design:,.0f} s for a design-size block")
+    p("\nSingle-resource margin options: fee per payment at 100,000 tx/s (min 25,100), block one launch subsidy buys, worst seconds")
+    for o in margin_options():
+        r = margin_row(o)
+        p(f"  {o.name:44s} payment C {r['payment_c']:,}, fee {r['fee_design']:,}, launch block {r['launch_multiple']:.2f} x design: "
+          f"CPU {r['cpu_s']:.0f} s, bandwidth {r['bandwidth_s']:.0f} s, reads {r['reads_s']:.0f} s")
+    p("\nAs-built option (state keys priced as one-thread work, design load the one-thread tree can carry)")
+    for key_ns in (KEY_NS_DISK, KEY_NS_MEMORY):
+        a = as_built_option(key_ns)
+        p(f"  key {key_ns / 1000:.1f} us: payment L {a['payment_l']:,}, design {a['design_tps']:,.0f} tx/s, C {a['design_c']:.3e}, "
+          f"E_min 2^{a['e_min'].bit_length() - 1}, fee at design {a['fee_design']:,}, launch subsidy buys {a['launch_multiple']:.2f} x design "
+          f"({a['launch_tree_s']:.0f} s of tree)")
+    h = key_charge_headroom()
+    p(f"State-key CPU charge {h['cpu_cu']} cu covers margin x the in-memory update up to {h['keys_margin']:.1e} keys, "
+      f"the unmargined time up to {h['keys_plain']:.1e}")
     p("\nEMA scenarios (recommended): E after day 1, 2, 3, 5, 10 (cu)")
     for name, loads in scenarios(REC_100K).items():
         e = run_ema(REC_100K, loads)
         pts = [e[d * BLOCKS_PER_DAY - 1] for d in (1, 2, 3, 5, 10)]
         p(f"  {name:36s} " + ", ".join(f"{v:.3e}" for v in pts))
-    p("\nLiveness (coinbase with 4 outputs, every EMA reachable with 2^62 atoms):")
+    p(f"\nLiveness (coinbase with 4 outputs, every EMA reachable in 2^32 blocks burning all {_fmt(xpi(BURN_BUDGET))} XPI issued in them):")
     for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
         lv = liveness(burn)
-        p(f"  {burn.name:44s} E_max 2^{lv['e_max'].bit_length()}, R {lv['required']:,} atoms, "
+        p(f"  {burn.name:44s} E_max 2^{log2(lv['e_max']):.2f}, R {lv['required']:,} atoms, "
           f"payout from T_min {_fmt(xpi(lv['payout']))} XPI, ok {lv['ok']}")
     p("\nFee per payment and coinbase payout, users paying what the floor needs")
     for label, burn, fkb in cases():
@@ -940,13 +1325,15 @@ def report() -> str:
           + " / ".join(f"${usd(a['burned_per_day'], pr):,.0f}" for pr in PRICES)
           + f"; honest payment marginal burn {a['honest_payment_marginal_burn']:,} atoms")
     for label, burn, fkb in cases():
-        d = cpu_dense_row(burn, fkb)
-        p(f"CPU-dense spam ({label}): wire {d['wire']}, L {d['L']:,}, C_tx {d['C_tx']:,}, "
-          f"fee min {d['fee_min']:,} needed {d['fee_needed']:,} atoms; saturating the reference CPU "
-          f"needs {d['txs_per_block_to_saturate']:,} tx/block, {_fmt(xpi(d['fees_per_day']))} XPI/day")
-    p("\nEMA shift: w | window hours | E after a 2x-design attack day | burned that day XPI | E_max")
-    for w, hours, e_end, burned, e_max in w_rows():
-        p(f"  w={w}: {hours:.1f} h, E {e_end:.3e}, burned {_fmt(xpi(burned))}, E_max 2^{e_max.bit_length()}")
+        d = cpu_saturation(burn, fkb)
+        p(f"CPU saturation ({label}): {d['shape']}, wire {d['wire']}, C_tx {d['C_tx']:,}; {d['txs_per_block']:,} tx/block, "
+          f"C {d['block_cost']:.3e}; burn first block {_fmt(xpi(d['burn_first_block']))} XPI, per day "
+          f"{_fmt(xpi(d['burn_per_day']))} XPI; byte fees alone {_fmt(xpi(d['byte_fees_per_day']))} XPI/day; "
+          f"fee per tx if the attacker does not mine {d['fee_needed_first']:,} atoms")
+    p("\nEMA shift: w | window hours | E after a 2x-design attack day | burned that day XPI | E_max | hours until E > E_min at 2x, 4x")
+    for w, hours, e_end, burned, e_max, x2, x4 in w_rows():
+        p(f"  w={w}: {hours:.1f} h, E {e_end:.3e}, burned {_fmt(xpi(burned))}, E_max 2^{e_max.bit_length()}, "
+          f"crossing {x2:.1f} h / {x4:.1f} h")
     for cap in (INVOCATION_CAP, DEV_INVOCATION_CAP):
         t = max_transaction(cap)
         lin = linear_cost(t)

@@ -1,10 +1,18 @@
 Envelope: reference validator (8 cores, 1 Gbit/s, local NVMe); 1 cu = 100 ns of M5 Max core time, margin 3/2; reference CPU 40,000,000 cu/s; one storage read = 64 cu
 
 Opcode fit: case | cu needed (margin x measured) | scheduled | covered
+  ADD 16+16                                 2        3 yes
+  MUL 16x16                                 2        3 yes
+  LOG 16                                    3        6 yes
+  SQRT 16                                   5        5 yes
+  MUL128_WIDE 16                            3        3 yes
+  ADDCARRY 16                               3        3 yes
+  BIN2NUM 16                                1        3 yes
+  LESSTHAN 16                               2        3 yes
   ADD 128+128                               8       10 yes
   MUL 128x128                              11       13 yes
   LOG 128                                 192      198 yes
-  SQRT 128                                 38       41 yes
+  SQRT 128                                 38       42 yes
   MUL128_WIDE 128                          11       14 yes
   ADDCARRY 128                              4        6 yes
   BIN2NUM 128                               5        7 yes
@@ -12,14 +20,18 @@ Opcode fit: case | cu needed (margin x measured) | scheduled | covered
   ADD 1024+1024                            56       62 yes
   MUL 1024x1024                           223      478 yes
   LOG 1024                             10,629   11,376 yes
-  SQRT 1024                               927    2,214 yes
+  SQRT 1024                               927    2,215 yes
   MUL128_WIDE 1024                        224      546 yes
   ADDCARRY 1024                            14       30 yes
   BIN2NUM 1024                             30       36 yes
   LESSTHAN 1024                            49       53 yes
+  DIV 16/16                                 3        4 yes
+  MOD 16/16                                 3        4 yes
   DIV 128/16                                8       11 yes
-  DIV 1024/16                              50       68 yes
-  DIV 1024/1024                            62    1,476 yes
+  DIV 128/128                               9       35 yes
+  DIV 1024/16                              50       74 yes
+  MOD 1024/16                              49       51 yes
+  DIV 1024/1024                            62    1,610 yes
   BLAKE3 32                                 2        3 yes
   SHA256 32                                 2        4 yes
   HASH256 32                                4        5 yes
@@ -33,16 +45,35 @@ Opcode fit: case | cu needed (margin x measured) | scheduled | covered
   HASH256 8192                             40       44 yes
   LEAFHASH 8192                            76      114 yes
   NODEHASH                                  3        3 yes
-  DUP 8192 (copy)                           4       17 yes
+  DUP 8192 (copy)                           4       25 yes
   CAT 4096+4096                             4        9 yes
   XOR 8192                                  7       25 yes
   EQUAL 8192                                6       18 yes
   RAWLEFTBITSHIFT 8192                     86       98 yes
   NUM2BIN to 8192                          30       35 yes
+  SPLIT 8192                                4       18 yes
+  INVERT 8192                               4       17 yes
+  LESSSWAP 8192                             4       33 yes
+  DROP 8192                                 2        9 yes
   CHECKDATASIG BIP340                     203      210 yes
   CHECKDATASIG ECDSA secp256k1            200      210 yes
   CHECKDATASIG ECDSA P-256                614      620 yes
   CHECKDATASIG Ed25519 (as built)      49,130   49,200 yes
+  CHECKDATASIG BIP340, empty signature       33      210 yes
+  CHECKSIG type-1 with signing preimage      205      212 yes
+  N(0) SIGHASH                              3        7 yes
+  OUTPUTRECORD (with its push and DROP)        2        5 yes
+  UTXOOUTPUT (with its push and DROP)        2        5 yes
+  OUTPUTVALUE (with its push and DROP)        1        5 yes
+  TXTOKENBALANCE (with its push and DROP)        2        5 yes
+  ENFORCEOUTPUT, per transaction output        1        1 yes
+  OP_SUCCESS scan, per script byte          1        1 yes
+  loop iteration, DROP                      1        3 yes
+  loop iteration, DUP ADD DROP              2        8 yes
+  loop iteration, CHECKDATASIG BIP340      204      218 yes
+  loop iteration, BLAKE3 of 8 KiB          50      103 yes
+  transaction preparation, 1-in/2-out       42       54 yes
+  transaction preparation, 1-in/256-out    1,154    2,086 yes
   MERKLEROOT step, hash_alg 0               2        2 yes
   MERKLEROOT step, hash_alg 1               2        2 yes
   MERKLEROOT step, hash_alg 2               2        2 yes
@@ -105,9 +136,37 @@ Spike cost from a quiet chain (E at E_min), R in XPI
   elastic bursts (31, 34)                      1x: 69,126; 2x: 162,070; 10x: 1,763,114
   development-profile shifts (64, 32), E_min 65,536 1x: 48,039; 2x: 192,155; 10x: 4,803,867
   lotusd toy values (32, 60), w 2, E_min 4     1x: 0.00019; 2x: 0.00076; 10x: 0.018
-Design block (100,000 tx/s): 1.4304e+10 cu; all-CPU-dense verification on the reference validator 181 s
-  one launch subsidy burned buys C 1.824e+10 (1.27 x design), worst verification 230 s
-  one tail subsidy burned buys C 9.399e+07 (0.01 x design), worst verification 1 s
+
+Design block (100,000 tx/s): 1.4304e+10 cu = 2.98 x each single budget per 120 s (4.80e+09 cu)
+Design-load check: share of each budget used by 100,000 tx/s of payments
+  tree on 8 cores, branch nodes in RAM                     cpu 79%, bandwidth 63%, reads 64%; full at 126,926 tx/s
+  tree on one thread (code as built), in-memory tree       cpu 42%, tree 296%, bandwidth 63%, reads 64%; full at 33,766 tx/s
+  tree on one thread, DiskStateStore as built (1M coins)   cpu 42%, tree 1498%, bandwidth 63%, reads 64%; full at 6,676 tx/s
+  tree on 8 cores, 3 uncached tree levels                  cpu 79%, bandwidth 63%, reads 208%; full at 48,077 tx/s
+Worst shape per budget: reference-validator ns per cu of C_tx (tree on one thread), shape
+  cpu        14.83 ns (P-256 loop, 20 checks x 1 witness(es), 0 outputs, C_tx 13,845)
+  tree       43.88 ns (1 input, 64 outputs, C_tx 14,624)
+  bandwidth  22.82 ns (1 x 8 KiB arguments x 1 witness(es), C_tx 9,048)
+  reads       7.22 ns (1 input, 64 outputs, C_tx 14,624)
+  one launch subsidy burned buys C 1.824e+10 (1.27 x design): worst CPU 272 s, bandwidth 416 s (16.6 GB), reads 132 s, one-thread tree 800 s
+  one year-4 subsidy burned buys C 9.064e+09 (0.63 x design): worst CPU 135 s, bandwidth 207 s (8.3 GB), reads 65 s, one-thread tree 398 s
+  one tail subsidy burned buys C 9.399e+07 (0.01 x design): worst CPU 1 s, bandwidth 2 s (0.1 GB), reads 1 s, one-thread tree 4 s
+  a design-size block: worst CPU 213 s, bandwidth 326 s, reads 103 s, one-thread tree 628 s
+  Ed25519 priced at 1,700 cu with the verifier as built: 6,222 s for a design-size block
+
+Single-resource margin options: fee per payment at 100,000 tx/s (min 25,100), block one launch subsidy buys, worst seconds
+  as recommended: 1 cu per byte, (32, 32), E_min 2^34 payment C 1,184, fee 25,100, launch block 1.27 x design: CPU 272 s, bandwidth 416 s, reads 132 s
+  byte margin 2, E_min 2^34                    payment C 1,437, fee 25,100, launch block 1.05 x design: CPU 267 s, bandwidth 208 s, reads 107 s
+  byte margin 2, E_min 2^35                    payment C 1,437, fee 34,788, launch block 0.78 x design: CPU 198 s, bandwidth 154 s, reads 79 s
+  byte margin 3, E_min 2^35                    payment C 1,691, fee 43,315, launch block 0.66 x design: CPU 195 s, bandwidth 101 s, reads 66 s
+  shifts (31, 31), E_min 2^33                  payment C 1,184, fee 31,759, launch block 0.99 x design: CPU 212 s, bandwidth 324 s, reads 102 s
+  shifts (30, 30), E_min 2^32                  payment C 1,184, fee 63,518, launch block 0.75 x design: CPU 160 s, bandwidth 245 s, reads 78 s
+  separate byte budget, 4.8 GB per block       payment C 1,184, fee 25,100, launch block 1.27 x design: CPU 272 s, bandwidth 120 s, reads 132 s
+
+As-built option (state keys priced as one-thread work, design load the one-thread tree can carry)
+  key 25.0 us: payment L 9,906, design 6,676 tx/s, C 8.242e+09, E_min 2^34, fee at design 121,788, launch subsidy buys 2.21 x design (266 s of tree)
+  key 4.9 us: payment L 2,697, design 33,766 tx/s, C 1.107e+10, E_min 2^34, fee at design 35,940, launch subsidy buys 1.65 x design (198 s of tree)
+State-key CPU charge 87 cu covers margin x the in-memory update up to 1.2e+09 keys, the unmargined time up to 1.9e+12
 
 EMA scenarios (recommended): E after day 1, 2, 3, 5, 10 (cu)
   empty chain (coinbase only)          8.502e+09, 4.207e+09, 2.082e+09, 5.099e+08, 1.513e+07
@@ -117,14 +176,14 @@ EMA scenarios (recommended): E after day 1, 2, 3, 5, 10 (cu)
   one 10x-design block on day 2        8.502e+09, 4.277e+09, 2.116e+09, 5.184e+08, 1.552e+07
   attacker at 2x design for day 2      8.502e+09, 1.866e+10, 9.233e+09, 2.261e+09, 6.725e+07
 
-Liveness (coinbase with 4 outputs, every EMA reachable with 2^62 atoms):
-  recommended                                  E_max 2^43, R 1,089,680 atoms, payout from T_min 93.41 XPI, ok True
-  case C: E_min 2^28 for the 1,000 atoms/kB floor E_max 2^43, R 1,085,506 atoms, payout from T_min 93.41 XPI, ok True
-  stronger spike guard (30, 30)                E_max 2^42, R 2,175,120 atoms, payout from T_min 92.32 XPI, ok True
-  softer (33, 34)                              E_max 2^44, R 1,089,680 atoms, payout from T_min 93.41 XPI, ok True
-  elastic bursts (31, 34)                      E_max 2^44, R 4,346,000 atoms, payout from T_min 90.15 XPI, ok True
-  development-profile shifts (64, 32), E_min 65,536 E_max 2^43, R 0 atoms, payout from T_min 94.46 XPI, ok True
-  lotusd toy values (32, 60), w 2, E_min 4     E_max 2^61, R 286,957,502,597 atoms, payout from T_min -286,863 XPI, ok False
+Liveness (coinbase with 4 outputs, every EMA reachable in 2^32 blocks burning all 52,109,210,812,416 XPI issued in them):
+  recommended                                  E_max 2^43.75, R 3,652,898 atoms, payout from T_min 90.85 XPI, ok True
+  case C: E_min 2^28 for the 1,000 atoms/kB floor E_max 2^43.75, R 3,648,724 atoms, payout from T_min 90.85 XPI, ok True
+  stronger spike guard (30, 30)                E_max 2^42.75, R 7,301,556 atoms, payout from T_min 87.20 XPI, ok True
+  softer (33, 34)                              E_max 2^44.75, R 3,652,898 atoms, payout from T_min 90.85 XPI, ok True
+  elastic bursts (31, 34)                      E_max 2^44.75, R 14,598,873 atoms, payout from T_min 79.90 XPI, ok True
+  development-profile shifts (64, 32), E_min 65,536 E_max 2^43.75, R 0 atoms, payout from T_min 94.46 XPI, ok True
+  lotusd toy values (32, 60), w 2, E_min 4     E_max 2^61.75, R 964,594,910,620 atoms, payout from T_min -964,500 XPI, ok False
 
 Fee per payment and coinbase payout, users paying what the floor needs
   A: recommended, MIN_FEE_PER_KB 100,000
@@ -149,15 +208,15 @@ Fee per payment and coinbase payout, users paying what the floor needs
 Attack, 2x design for one day (recommended): E 1.572e+05 -> 1.445e+10, burned 219,589,019 XPI/day = $439,178 / $4,391,780 / $43,917,804; honest payment marginal burn 20,508 atoms
 
 Attack, 2x design for one day (case C: E_min 2^28 for the 1,000 atoms/kB floor): E 1.444e+05 -> 1.445e+10, burned 175,841,154 XPI/day = $351,682 / $3,516,823 / $35,168,231; honest payment marginal burn 19,755 atoms
-CPU-dense spam (A: recommended, MIN_FEE_PER_KB 100,000): wire 265, L 56,373, C_tx 68,495, fee min 26,500 needed 547,960 atoms; saturating the reference CPU needs 138,680 tx/block, 54,713,587 XPI/day
-CPU-dense spam (B: recommended shifts, MIN_FEE_PER_KB 1,000): wire 265, L 56,373, C_tx 68,495, fee min 265 needed 547,960 atoms; saturating the reference CPU needs 138,680 tx/block, 54,713,587 XPI/day
-CPU-dense spam (C: E_min 2^28, MIN_FEE_PER_KB 1,000): wire 265, L 56,373, C_tx 68,495, fee min 265 needed 8,560 atoms; saturating the reference CPU needs 138,680 tx/block, 854,713 XPI/day
+CPU saturation (A: recommended, MIN_FEE_PER_KB 100,000): P-256 loop, 20 checks x 1 witness(es), 0 outputs, wire 221, C_tx 13,845; 580,954 tx/block, C 8.048e+09; burn first block 47,272 XPI, per day 34,035,962 XPI; byte fees alone 9,244,140 XPI/day; fee per tx if the attacker does not mine 162,740 atoms
+CPU saturation (B: recommended shifts, MIN_FEE_PER_KB 1,000): P-256 loop, 20 checks x 1 witness(es), 0 outputs, wire 221, C_tx 13,845; 580,954 tx/block, C 8.048e+09; burn first block 47,272 XPI, per day 34,035,962 XPI; byte fees alone 92,441 XPI/day; fee per tx if the attacker does not mine 162,740 atoms
+CPU saturation (C: E_min 2^28, MIN_FEE_PER_KB 1,000): P-256 loop, 20 checks x 1 witness(es), 0 outputs, wire 221, C_tx 13,845; 580,954 tx/block, C 8.048e+09; burn first block 15,583 XPI, per day 13,924,345 XPI; byte fees alone 92,441 XPI/day; fee per tx if the attacker does not mine 53,648 atoms
 
-EMA shift: w | window hours | E after a 2x-design attack day | burned that day XPI | E_max
-  w=8: 8.5 h, E 2.690e+10, burned 239,976,223, E_max 2^44
-  w=10: 34.1 h, E 1.445e+10, burned 219,589,019, E_max 2^43
-  w=12: 136.5 h, E 5.040e+09, burned 219,589,019, E_max 2^42
+EMA shift: w | window hours | E after a 2x-design attack day | burned that day XPI | E_max | hours until E > E_min at 2x, 4x
+  w=8: 8.5 h, E 2.690e+10, burned 239,976,223, E_max 2^45, crossing 7.8 h / 3.1 h
+  w=10: 34.1 h, E 1.445e+10, burned 219,589,019, E_max 2^44, crossing 31.3 h / 12.2 h
+  w=12: 136.5 h, E 5.040e+09, burned 219,589,019, E_max 2^43, crossing 122.8 h / 47.5 h
 Largest transaction, invocation cap 4,194,304: wire 2,190,460,688 B, L 2^35, C_tx 2^51
 Largest transaction, invocation cap 100,000,000: wire 2,190,460,688 B, L 2^39, C_tx 2^60
 
-Integer bounds (recommended): c_precheck 18446744073709551616, product_lin_bits 128, product_quad_bits 128, r_at_precheck_bits 97, max_payable_bits 95, ema_next_max_bits 64, ema_reachable_bits 43
+Integer bounds (recommended): c_precheck 18446744073709551616, product_lin_bits 128, product_quad_bits 128, r_at_precheck_bits 97, max_payable_bits 95, ema_next_max_bits 64, ema_reachable_bits 44
