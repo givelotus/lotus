@@ -1,0 +1,129 @@
+# bench_cu repeat run 2026-11-13T03:42:31Z (same binary; reproducibility check)
+# load before: load averages: 3.30 5.56 6.46
+# name	ns_median	ns_min	reps	note
+blake3/0	54.8	54.6	2725290	
+sha256/0	102.2	100.8	1537331	
+memcpy/0	0.6	0.6	191650327	vector copy incl. allocation
+blake3/32	56.7	56.4	2654986	
+sha256/32	103.0	100.8	1565126	
+memcpy/32	0.7	0.7	219328132	vector copy incl. allocation
+blake3/64	57.7	57.2	2544857	
+sha256/64	106.5	105.9	1414996	
+memcpy/64	0.7	0.7	219806651	vector copy incl. allocation
+blake3/65	98.0	97.8	1527346	
+sha256/65	108.4	106.5	1419312	
+memcpy/65	0.7	0.6	217979497	vector copy incl. allocation
+blake3/67	99.3	97.9	1529595	
+sha256/67	107.5	106.6	1399906	
+memcpy/67	0.7	0.6	218424892	vector copy incl. allocation
+blake3/112	99.7	99.5	1510330	
+sha256/112	107.0	106.0	1413709	
+memcpy/112	0.7	0.6	220110649	vector copy incl. allocation
+blake3/128	98.3	98.1	1497280	
+sha256/128	123.7	122.3	1245229	
+memcpy/128	0.7	0.6	220440836	vector copy incl. allocation
+blake3/256	187.3	187.1	797677	
+sha256/256	157.9	156.6	960728	
+memcpy/256	0.7	0.7	220540446	vector copy incl. allocation
+blake3/1024	721.9	719.6	207403	
+sha256/1024	378.3	377.6	397133	
+memcpy/1024	0.6	0.6	228198917	vector copy incl. allocation
+blake3/8192	3248.0	3238.2	45831	
+sha256/8192	2413.9	2408.7	62220	
+memcpy/8192	0.7	0.6	237962504	vector copy incl. allocation
+blake3/65536	25564.6	25515.9	5824	
+sha256/65536	18669.3	18641.4	8045	
+memcpy/65536	0.6	0.6	249499037	vector copy incl. allocation
+tagged/0	58.8	58.7	2556463	TaggedHash(UtxoNode,...)
+tagged/36	61.1	60.8	2453612	TaggedHash(UtxoNode,...)
+tagged/67	101.8	101.6	1471903	TaggedHash(UtxoNode,...)
+tagged/130	146.2	145.9	1028691	TaggedHash(UtxoNode,...)
+# sink 137642374302181
+# name	ns_median	ns_min	reps	note
+raw/bip340_verify	11634.3	11604.5	12908	libsecp256k1, parsed key
+raw/bip340_parse_verify	13650.6	13609.3	10943	libsecp256k1 incl. key parse
+raw/ecdsa_k1_verify	13610.0	13424.8	11152	libsecp256k1 incl. parse
+raw/ed25519_openssl_verify	36805.5	36746.4	4080	OpenSSL EVP pure Ed25519 (cofactorless, no subgroup check)
+vm/checkdatasig_0_bip340	14224.3	14174.9	10468	
+vm/checkdatasig_1_p256	41912.7	41793.2	3563	
+vm/checkdatasig_2_ed25519	3416667.7	3377905.0	43	
+vm/checkdatasig_3_ecdsa_k1	13973.5	13929.8	10728	
+vm/checkdatasig_0_empty	2497.0	2488.9	59755	
+vm/loop_64_checkdatasig_bip340	886507.4	883586.3	168	64 verifications in one invocation
+raw/bip340_batch_per_sig_64	10872.6	10856.5	64	BatchSigCollector::VerifyAll(1), one thread
+raw/bip340_batch_per_sig_1024	7810.1	7778.0	1024	BatchSigCollector::VerifyAll(1), one thread
+raw/bip340_batch_per_sig_8192	6743.9	6726.9	8192	BatchSigCollector::VerifyAll(1), one thread
+# sink 920570
+# name	ns_median	ns_min	reps	note
+vm/baseline_one	309.8	307.2	484612	script ONE: evaluate overhead
+vm/baseline_drop_one	332.2	330.6	453088	one arg, DROP ONE
+vm/blake3_32	415.7	411.6	362387	
+vm/sha256_32	466.9	464.0	320629	
+vm/hash256_32	580.8	572.3	258376	
+vm/leafhash_32	428.8	425.6	351860	
+vm/drop_32	338.8	333.6	435266	
+vm/dup2drop_32	394.4	391.5	386541	DUP 2DROP: one copy
+vm/blake3_1024	1089.5	1087.0	137558	
+vm/sha256_1024	758.3	756.0	198149	
+vm/hash256_1024	867.6	862.1	173433	
+vm/leafhash_1024	1299.4	1277.9	117449	
+vm/drop_1024	362.4	362.1	410592	
+vm/dup2drop_1024	432.8	430.3	346860	DUP 2DROP: one copy
+vm/blake3_8192	3640.8	3628.2	40809	
+vm/sha256_8192	2863.8	2845.8	52430	
+vm/hash256_8192	2971.1	2964.3	50538	
+vm/leafhash_8192	5365.7	5352.2	27967	
+vm/drop_8192	439.8	427.0	333566	
+vm/dup2drop_8192	580.2	558.7	260505	DUP 2DROP: one copy
+vm/nodehash	508.4	502.6	295000	
+vm/cat_4096_4096	609.1	583.2	257068	
+vm/split_8192	584.5	574.7	258822	
+vm/xor_8192	801.3	796.9	187561	
+vm/invert_8192	557.9	554.2	263356	
+vm/equal_8192	712.7	706.8	211591	
+vm/lessswap_8192	577.0	573.2	258409	
+vm/rawleftbitshift_8192	6192.6	6150.6	24430	
+vm/num2bin_8192	2313.2	2301.9	60743	
+vm/add_16	453.7	449.2	333193	
+vm/mul_16	457.5	448.7	329899	
+vm/div_16_by_16	483.9	482.3	307626	
+vm/div_16_by_16	487.9	485.3	306499	
+vm/mod_16_by_16	481.4	477.0	302141	
+vm/log_16	529.3	522.3	284400	
+vm/sqrt_16	665.1	664.0	224772	
+vm/mul128wide_16	499.1	495.4	299426	
+vm/addcarry_16	491.7	488.0	304529	
+vm/bin2num_16	393.3	383.0	391002	
+vm/lessthan_16	438.7	434.5	340987	
+vm/add_128	817.9	815.1	183716	
+vm/mul_128	1023.0	1017.8	147523	
+vm/div_128_by_128	940.1	931.7	160835	
+vm/div_128_by_16	850.0	846.3	177842	
+vm/mod_128_by_16	837.8	832.0	178696	
+vm/log_128	13372.8	13337.9	11186	
+vm/sqrt_128	2875.0	2852.7	52220	
+vm/mul128wide_128	1041.6	1036.9	144492	
+vm/addcarry_128	571.4	570.0	260239	
+vm/bin2num_128	610.2	608.7	245962	
+vm/lessthan_128	753.1	751.9	202017	
+vm/add_1024	4068.1	4025.9	37206	
+vm/mul_1024	15214.7	15174.4	9731	
+vm/div_1024_by_1024	4585.5	4460.4	33507	
+vm/div_1024_by_16	3659.1	3649.0	41130	
+vm/mod_1024_by_16	3625.7	3577.6	41821	
+vm/log_1024	719187.1	714734.8	206	
+vm/sqrt_1024	62681.0	62198.5	2393	
+vm/mul128wide_1024	15266.6	15220.5	9579	
+vm/addcarry_1024	1235.4	1227.4	121549	
+vm/bin2num_1024	2299.3	2297.5	65281	
+vm/lessthan_1024	3609.0	3590.0	41697	
+vm/merkleroot_sorted_64_alg0	7339.8	7274.1	20217	
+vm/merkleroot_sorted_64_alg1	4722.8	4690.4	31895	
+vm/merkleroot_sorted_64_alg2	8220.8	8086.9	18386	
+vm/merkleroot_sorted_64_alg3	15628.3	15600.3	9504	
+vm/loop_256x256_drop	1136172.0	1126541.7	132	65,536 inner iterations (ENUMERATE index + DROP)
+vm/loop_256x256_dup_2drop	2363754.0	2350144.2	63	65,536 inner iterations of DUP 2DROP
+vm/loop_256x256_dup_add_drop	6981083.3	6925765.9	21	65,536 inner iterations of DUP ADD DROP
+vm/loop_256_blake3_8192	861833.8	852621.9	175	256 x BLAKE3(8192) on a DUP
+# sink 99362346
+# load after: load averages: 3.15 4.72 5.98
