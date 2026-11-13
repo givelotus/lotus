@@ -299,7 +299,7 @@
 
     <article>
       <h1 id="lotus-v2-resource-calibration">Lotus V2 resource calibration</h1>
-<p>Status: <strong>recommended, awaiting owner sign-off</strong> (2026-11-12). This note proposes numbers for D08 (P05): the primitive cost-unit (cu) schedule, the transaction cost L(tx), the block envelope cost, the EMA and the block burn floor. It does not freeze them, and it changes no normative file. Every number below can be rebuilt with one command (see <a href="#reproduce">Reproduce</a>). The measurements come from one machine, an Apple M5 Max. Before freeze, the same harness should be run on a real x86 server of the reference class.</p>
+<p>Status: <strong>recommended, awaiting owner sign-off; not yet freezable</strong> (2026-11-12, revised after independent review). This note proposes numbers for D08 (P05): the primitive cost-unit (cu) schedule, the transaction cost L(tx), the block envelope cost, the EMA and the block burn floor. It does not freeze them, and it changes no normative file. The shifts, the EMA and the integer rules are ready for sign-off. The cu schedule is not: four <a href="#freeze-gates">freeze gates</a> must be closed or explicitly waived first, and <a href="#11-what-to-freeze-if-the-gates-do-not-close">section 11</a> gives the fallback. Every number below can be rebuilt with one command (see <a href="#reproduce">Reproduce</a>). All measurements come from one machine, an Apple M5 Max.</p>
 <h2 id="the-recommendation">The recommendation</h2>
 <div class="table-wrap"><table><thead><tr>
 <th>Constant</th>
@@ -310,14 +310,14 @@
 </tr></thead><tbody>
 <tr>
 <td>What 1 cu is worth</td>
-<td>1 wire byte = 100 ns of one M5 Max core; every weight is ⌈1.5 × measured time ÷ 100 ns⌉</td>
+<td>1 wire byte = 100 ns of one M5 Max core; every CPU weight is ⌈1.5 × measured time ÷ 100 ns⌉</td>
 <td>uncalibrated test weights</td>
 <td>none</td>
 <td><a href="#1-what-one-cu-is-worth">1</a></td>
 </tr>
 <tr>
 <td><code>CHECKSIG</code>, <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG</code> BIP340 (0) and ECDSA secp256k1 (3)</td>
-<td><strong>210 cu</strong></td>
+<td><strong>210 cu</strong>, signing preimage included</td>
 <td>50,000</td>
 <td></td>
 <td><a href="#3-the-primitive-schedule">3</a></td>
@@ -331,10 +331,10 @@
 </tr>
 <tr>
 <td><code>CHECKDATASIG</code> Ed25519 (2)</td>
-<td><strong>1,700 cu</strong>, if the verifier is replaced before genesis; 49,200 cu for the verifier as built</td>
+<td><strong>49,200 cu</strong>, the verifier as built; lower only after an equivalent verifier is measured (gate 2)</td>
 <td>50,000</td>
 <td></td>
-<td>3</td>
+<td><a href="#ed25519">2</a></td>
 </tr>
 <tr>
 <td>Hash opcodes</td>
@@ -345,14 +345,21 @@
 </tr>
 <tr>
 <td>Other VM opcodes</td>
-<td>per-opcode table in <code>resources.py</code>; default 1 + 1 per KiB of result; size terms per KiB, not per byte</td>
+<td>per-opcode table in <code>resources.py</code>; default 1 + 1 per KiB of operands and of result; size terms per KiB, not per byte</td>
 <td>1 + 1/byte</td>
 <td></td>
 <td>3</td>
 </tr>
 <tr>
+<td><code>ENFORCEOUTPUT</code></td>
+<td>2 cu + <strong>1 cu per transaction output</strong></td>
+<td>1 + 1/byte, 5 per output (test value)</td>
+<td></td>
+<td>3</td>
+</tr>
+<tr>
 <td>Per invocation</td>
-<td><strong>6 cu</strong> setup, plus the unchanged 1 cu per script byte</td>
+<td><strong>6 cu</strong> setup, counted toward <code>MAX_INVOCATION_COST</code>, plus the unchanged 1 cu per script byte</td>
 <td>1 cu per script byte</td>
 <td></td>
 <td>3</td>
@@ -372,6 +379,13 @@
 <td>4</td>
 </tr>
 <tr>
+<td>State-key CPU</td>
+<td><strong>87 cu</strong> per key (27 levels); covers the in-memory tree only (gate 3)</td>
+<td>27 hashes per byte</td>
+<td></td>
+<td>4</td>
+</tr>
+<tr>
 <td>L(tx) of a 1-in/2-out payment</td>
 <td><strong>1,179 cu</strong> (251 wire bytes)</td>
 <td>65,029 cu</td>
@@ -381,7 +395,7 @@
 <tr>
 <td><code>C_envelope</code> for N transactions</td>
 <td><strong>148 + F + 7N cu</strong> (F = frame-prefix bytes)</td>
-<td>138 + F + N² + N + 131(2N−1) + 702</td>
+<td>138 + F + N² + N + 130(2N−1) + 722</td>
 <td>138 + 64N</td>
 <td>4</td>
 </tr>
@@ -434,8 +448,28 @@
 <td></td>
 <td><a href="#8-integer-safety">8</a></td>
 </tr>
+<tr>
+<td>Byte margin (proposed P05 change)</td>
+<td><strong>2 cu per wire byte</strong>, if the owner accepts changing C24's "1 wire byte = 1 cu"; otherwise 1</td>
+<td>1</td>
+<td>1</td>
+<td><a href="#6b-the-worst-block-for-each-budget">6b</a></td>
+</tr>
 </tbody></table></div>
-<p>What these numbers do, in one paragraph. A payment costs 1,179 cu, about 4.7 cu per byte. At the recommended fee floor of 100,000 atoms/kB, users pay only the byte fee (25,100 atoms, a twentieth of a cent at 2 cents per XPI) at every load up to the 100,000 tx/s design target; the burn floor then reaches about 70% of the burned half of those fees. Above the target, fees rise linearly with load. A single block twice the design size, made on a quiet chain, has to burn 305,000 XPI, two launch block subsidies. Sustaining that for a day burns 220 million XPI. A miner who gives up a whole launch subsidy can make one block 1.27 times the design size, no more. A coinbase-only block stays affordable from the smallest tail subsidy at every EMA that could be reached by burning all the money that can exist. Every product fits in u128 once blocks of 2^64 cu or more are rejected; such blocks cannot be paid for anyway.</p>
+<p>What these numbers do. A payment costs 1,179 cu, about 4.7 cu per byte. At the recommended fee floor of 100,000 atoms/kB, users pay only the byte fee (25,100 atoms, a twentieth of a cent at 2 cents per XPI) at every load up to the 100,000 tx/s design target. Above it, fees rise with load. On a quiet chain, a single block twice the design size must burn 305,000 XPI, two launch block subsidies. A coinbase-only block stays affordable from the smallest tail subsidy at every EMA that can be reached by burning everything that can be issued in 16,000 years. Every product fits in u128 once blocks of 2^64 cu or more are rejected; such blocks cannot be paid for anyway.</p>
+<p>What they do not do, and why the schedule is not yet freezable:</p>
+<ul>
+<li><strong>One cu is one number, but a validator has four budgets:</strong> CPU, state-tree updates, bandwidth and storage reads. A design-size block's cu is 2.98 times any single budget's 120-second capacity, because an ordinary payment uses all of them at once. A block that spends the same cu on one resource overloads that resource. The worst block a miner can buy by giving up one launch subsidy takes the reference validator 272 s of CPU or 416 s of bandwidth (section 6b).</li>
+<li><strong>The 100,000 tx/s design load is reachable only with code that does not exist yet.</strong> It needs the state tree updated on several cores, and its branch nodes in RAM. lotusd's state store updates the tree on one thread, at 25 µs per key in this measurement. It carries about 6,700 tx/s on the reference validator. A launch-subsidy block made of many-output transactions would take it over an hour to validate under the recommended weights (section 1).</li>
+</ul>
+<h2 id="freeze-gates">Freeze gates</h2>
+<p>The cu schedule should not be frozen until each of these is done, or the owner explicitly waives it.</p>
+<ol>
+<li><strong>An x86 server run of the harness.</strong> The factor of 2 between an M5 Max core and a reference-server core is an estimate. Every CPU weight depends on it.</li>
+<li><strong>A measured Ed25519 verifier that is equivalent to the strict verifier</strong>, with the vector set in <a href="#ed25519">Ed25519</a>, before profile 2 is priced below 49,200 cu.</li>
+<li><strong>A demonstration of design-load state validation:</strong> a block's state-tree updates done in parallel (or fast enough on one thread), with branch nodes in RAM or the cold reads measured, at 10^8 coins. Until then the 87 cu per-key CPU charge covers the in-memory tree, not the store lotusd ships.</li>
+<li><strong>A decision on the bandwidth margin</strong> (section 6b): a byte margin, a separate byte budget, or accepting a 416-second worst block.</li>
+</ol>
 <h2 id="inputs">Inputs</h2>
 <div class="table-wrap"><table><thead><tr>
 <th>Input</th>
@@ -445,16 +479,16 @@
 <tr>
 <td>Measurement machine</td>
 <td>Apple M5 Max, 18 cores (6 super, 12 performance), 48 GiB, macOS 26.6; one core per measurement</td>
-<td><code>daemon/docs/evidence/resource-calibration/bench_cu.tsv</code></td>
+<td><code>daemon/docs/evidence/resource-calibration/</code></td>
 </tr>
 <tr>
 <td>Code measured</td>
-<td><code>src/lotus_v2</code> of lotusd <strong>080ad66f2c</strong>, exported read-only, built <code>-O2 -DNDEBUG</code> as the daemon's RelWithDebInfo build; libsecp256k1 and the Bitcoin crypto libraries from <code>daemon/.build/v2</code>; OpenSSL 4.0.3</td>
+<td><code>src/lotus_v2</code> of lotusd <strong>080ad66f2c</strong>, exported read-only, built <code>-O2 -DNDEBUG</code> as the daemon's RelWithDebInfo build; libsecp256k1, the Bitcoin crypto libraries and LevelDB from <code>daemon/.build/v2</code>; OpenSSL 4.0.3</td>
 <td><code>harness/</code> in the evidence directory</td>
 </tr>
 <tr>
 <td>Issuance</td>
-<td>Set A: block 1 pays 150,378 XPI; the end of year 4 about 55,384 XPI; the genesis tail 378 XPI; the tail floor 94.5 XPI</td>
+<td>Set A: block 1 pays 150,378 XPI; the end of year 4 about 55,384 XPI; the genesis tail 378 XPI; the tail floor 94.5 XPI; reserve R_0 157.3 billion XPI; T_max 12,096 XPI</td>
 <td><a href="lotus-v2-issuance-calibration.html">issuance calibration</a></td>
 </tr>
 <tr>
@@ -479,8 +513,8 @@
 </tr>
 </tbody></table></div>
 <h2 id="1-what-one-cu-is-worth">1. What one cu is worth</h2>
-<p>P05 fixes <strong>1 wire byte = 1 cu</strong> and leaves open how much computation a cu buys. That exchange rate is the anchor for every other weight, so it must come from a stated machine, not from the measurements alone.</p>
-<p><strong>The reference validator</strong> is a modest server: 8 cores, a 1 Gbit/s link and local NVMe storage. Its cores are assumed to run these kernels at half the speed of an M5 Max super core (an estimate: libsecp256k1 verifies in about 11 µs here and roughly 20–25 µs on current x86 server cores; not measured). Each of its three budgets is turned into cu per second the same way, so that a block which fills any one of them has the same cu:</p>
+<p>P05 fixes <strong>1 wire byte = 1 cu</strong> and leaves open how much computation a cu buys. That exchange rate is the anchor for every other weight, so it must come from a stated machine.</p>
+<p><strong>The reference validator</strong> is a modest server: 8 cores, a 1 Gbit/s link and local NVMe storage. Its cores are assumed to run these kernels at half the speed of an M5 Max super core. That factor is an estimate (gate 1): libsecp256k1 verifies in about 11 µs here and is reported at roughly 20–25 µs on current x86 server cores, but this was not measured. Each of its three budgets is turned into cu per second the same way, so that a block which fills any one of them has the same cu:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Resource</th>
 <th>Reference budget</th>
@@ -506,11 +540,68 @@
 <td>1 read = <strong>64 cu</strong></td>
 </tr>
 </tbody></table></div>
-<p>Every CPU weight is then <code>⌈1.5 × measured M5 time ÷ 100 ns⌉</code>. The factor 1.5 is the margin P05 asks for. It covers measurement noise (the gap between median and fastest trial is under 2% here), differences between ARM and x86 in individual kernels, and operands the benchmark did not hit.</p>
-<p><strong>Check: the design load fits the reference validator.</strong> A payment takes about 30 µs of M5 time: 13.5 µs for its signature, 14.4 µs for three state-tree updates, and about 2 µs for the rest. On the reference validator that is 60 µs. At 100,000 tx/s the reference validator would be about 75% busy on CPU (6 of 8 cores), 64% on storage (four reads per payment) and 63% on bandwidth (25 MB/s). The weights are balanced: no one resource is priced far below the others at the design load. Schnorr batch verification (6.7 µs per signature in batches of 8,192, measured) is extra headroom. It is not priced in, because a failed batch falls back to single checks.</p>
+<p>Every CPU weight is then <code>⌈1.5 × measured M5 time ÷ 100 ns⌉</code>. The factor 1.5 is the margin P05 asks for. It covers measurement noise (a repeat run moved the median row by 1.6% and the largest by 7.6%), differences between ARM and x86 in individual kernels, and operands the benchmark did not hit. Bytes carry no margin: 1 byte is 1 cu by definition.</p>
+<h3 id="the-design-load-and-what-it-requires">The design load, and what it requires</h3>
+<p>A payment takes about 31.5 µs of M5 time: 13.9 µs for its <code>CHECKSIG</code> (with the signing preimage), 2.8 µs to prepare the transaction (identities and roots), and 14.8 µs for three state-tree updates at 4.9 µs each. 4.9 µs is the in-memory tree extrapolated to 10^8 keys. The previous version of this note counted all of that as CPU spread over 8 cores and priced storage at one read per key. Those two assumptions do not match the code, and they do not match each other: the CPU figure treats the tree as in memory, while the read figure treats each key as one cold read.</p>
+<p>Stated plainly, <strong>100,000 tx/s needs all of the following:</strong></p>
+<ol>
+<li><strong>The state tree updated on about 3 or more cores.</strong> lotusd's <code>IncrementalUtxoSet</code> and <code>DiskStateStore</code> update the tree on one thread. <code>DiskStateStore</code> only prepares keys and leaf hashes in parallel. 36 million key updates per block at 4.9 µs, on a reference core twice as slow, take 355 s: 296% of the block interval.</li>
+<li><strong>The tree's branch nodes in RAM</strong>, so that each key update costs one storage read (the leaf). At 10^8 coins that is on the order of 10^8 branch nodes, likely 10–20 GB with index overhead (an estimate; not measured). Each uncached level adds one read per key. With three uncached levels a payment needs 13 reads instead of 4, and storage runs at 208% of its budget.</li>
+<li><strong>A store whose per-key cost is close to the in-memory tree.</strong> <code>DiskStateStore</code> as built took 25 µs per key at 1 million coins, with 7.1 database reads per key, all from the page cache. That is five times the in-memory tree. The run was made with the machine heavily loaded by other work, so it should be repeated, but the gap is too large to be noise.</li>
+</ol>
+<div class="table-wrap"><table><thead><tr>
+<th>Design-load check (100,000 tx/s of payments)</th>
+<th>CPU</th>
+<th>Tree (one thread)</th>
+<th>Bandwidth</th>
+<th>Reads</th>
+<th>Load at which the busiest budget is full</th>
+</tr></thead><tbody>
+<tr>
+<td>Tree on 8 cores, branch nodes in RAM</td>
+<td>79%</td>
+<td></td>
+<td>63%</td>
+<td>64%</td>
+<td>126,900 tx/s</td>
+</tr>
+<tr>
+<td>Tree on one thread (the code as built), in-memory tree</td>
+<td>42%</td>
+<td>296%</td>
+<td>63%</td>
+<td>64%</td>
+<td>33,800 tx/s</td>
+</tr>
+<tr>
+<td>Tree on one thread, <code>DiskStateStore</code> as built</td>
+<td>42%</td>
+<td>1,498%</td>
+<td>63%</td>
+<td>64%</td>
+<td>6,700 tx/s</td>
+</tr>
+<tr>
+<td><code>DiskStateStore</code> as built, on 8 threads</td>
+<td></td>
+<td></td>
+<td>63%</td>
+<td>64%</td>
+<td>43,700 tx/s</td>
+</tr>
+<tr>
+<td>Tree on 8 cores, three uncached tree levels</td>
+<td>79%</td>
+<td></td>
+<td>63%</td>
+<td>208%</td>
+<td>48,100 tx/s</td>
+</tr>
+</tbody></table></div>
+<p><strong>Without those changes the design load is about 6,700 tx/s</strong> on the reference validator with the store lotusd ships, or 33,800 tx/s with the in-memory tree on one thread. Schnorr batch verification (6.7 µs per signature in batches of 8,192, measured) is extra CPU headroom. It is not priced in, because a failed batch falls back to single checks.</p>
 <p><strong>Alternatives.</strong> At 50 ns per cu every CPU weight doubles, and CPU-heavy scripts pay twice as much relative to bytes. At 200 ns they halve. Either choice moves only the CPU weights; the shifts in section 6 are set against block cost in cu and would be refitted in the same way.</p>
 <h2 id="2-what-was-measured">2. What was measured</h2>
-<p>All times are medians of seven trials on one M5 Max core. The full rows are in <code>bench_cu.tsv</code> and <code>bench_mdbx.tsv</code>. A second run of the hash, signature and VM rows was queued behind the shared build lock; if it finishes it lands in <code>bench_cu-repeat.tsv</code> beside them.</p>
+<p>All times are medians of seven trials on one M5 Max core. The full rows are in <code>bench_cu.tsv</code>, <code>bench_ctx.tsv</code>, <code>bench_disk.tsv</code> and <code>bench_mdbx.tsv</code>; <code>bench_cu-repeat.tsv</code> repeats the hash, signature and VM rows.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Operation</th>
 <th>Time</th>
@@ -527,19 +618,19 @@
 <td>the whole <code>EvaluateVm</code> call</td>
 </tr>
 <tr>
-<td><code>CHECKDATASIG</code> ECDSA secp256k1</td>
-<td>13.6 µs</td>
-<td></td>
+<td><code>CHECKSIG</code> of a type-1 spend, with its signing preimage, on a prepared transaction</td>
+<td>13.9 µs</td>
+<td><code>EvaluateVmWithContext</code>; 256 outputs make no difference</td>
 </tr>
 <tr>
-<td><code>CHECKDATASIG</code> ECDSA P-256 (OpenSSL EVP, as the VM calls it)</td>
-<td>41.3 µs</td>
-<td></td>
+<td><code>CHECKDATASIG</code> ECDSA secp256k1 / P-256</td>
+<td>13.6 / 41.3 µs</td>
+<td>P-256 through OpenSSL EVP, as the VM calls it</td>
 </tr>
 <tr>
 <td><code>CHECKDATASIG</code> Ed25519 (the VM's strict verifier)</td>
 <td><strong>3,276 µs</strong></td>
-<td>OpenSSL's plain Ed25519 verify takes 36 µs</td>
+<td>see <a href="#ed25519">Ed25519</a></td>
 </tr>
 <tr>
 <td>BIP340 batch, per signature</td>
@@ -547,9 +638,29 @@
 <td>batches of 64 / 1,024 / 8,192, one thread</td>
 </tr>
 <tr>
+<td>Transaction preparation, 1-in/2-out / 1-in/256-out</td>
+<td>2.8 / 76.9 µs</td>
+<td>identities, roots and field sizes, once per transaction</td>
+</tr>
+<tr>
 <td><code>EvaluateVm</code>, one argument, <code>DROP ONE</code></td>
 <td>337 ns</td>
 <td>the fixed cost of an invocation</td>
+</tr>
+<tr>
+<td>Introspection read with its push and <code>DROP</code></td>
+<td>66–94 ns</td>
+<td><code>OUTPUTVALUE</code>, <code>OUTPUTRECORD</code>, <code>UTXOOUTPUT</code>, <code>UTXOVALUE</code>, <code>TXTOKENBALANCE</code></td>
+</tr>
+<tr>
+<td><code>ENFORCEOUTPUT</code> template scan</td>
+<td>about 3 ns per transaction output</td>
+<td>default template, 1 to 256 outputs</td>
+</tr>
+<tr>
+<td><code>OP_SUCCESS</code> scan</td>
+<td>about 3 ns per script byte</td>
+<td>8,190 <code>DROP</code> bytes, then a success pair</td>
 </tr>
 <tr>
 <td>Loop iteration (<code>ENUMERATE</code> index and <code>DROP</code>)</td>
@@ -567,14 +678,19 @@
 <td>2.6 and 3.4 GB/s</td>
 </tr>
 <tr>
-<td>Sparse UTXO tree, one insert or erase with its share of the root</td>
+<td>In-memory sparse tree (<code>IncrementalUtxoSet</code>), one insert or erase with its share of the root</td>
 <td>3.0 µs at 1M keys, 3.6 µs at 4M</td>
-<td><code>IncrementalUtxoSet</code>, in memory; about 4.8 µs extrapolated to 10^8</td>
+<td>about 4.9 µs extrapolated to 2^27 keys</td>
+</tr>
+<tr>
+<td><code>DiskStateStore</code>, one insert or erase in a 200,000-key block, with commit</td>
+<td><strong>25.0 µs at 1M coins</strong></td>
+<td>one thread; 7.1 database reads per key; commit is 14.6 µs of it; heavy machine load during the run</td>
 </tr>
 <tr>
 <td>MDBX point read, file in page cache</td>
 <td>0.40 µs at 1M coins, 0.64 µs at 10M</td>
-<td>the vendored libmdbx; not a cold read</td>
+<td>the vendored libmdbx that <code>DiskStateStore</code> uses; not a cold read</td>
 </tr>
 <tr>
 <td><code>MUL</code> 1024 × 1024 bytes</td>
@@ -591,29 +707,35 @@
 <td>62 µs</td>
 <td></td>
 </tr>
-<tr>
-<td><code>RAWLEFTBITSHIFT</code> 8 KiB</td>
-<td>6.0 µs</td>
-<td></td>
-</tr>
 </tbody></table></div>
-<p>Two results need the owner's attention.</p>
-<p><strong>Ed25519 is 91 times slower than it needs to be.</strong> The VM's strict Ed25519 verifier (P03 profile 2) builds every field operation on OpenSSL <code>BIGNUM</code>, with heap allocation and generic modular arithmetic, and runs three scalar multiplications for the two subgroup checks. It takes 3.3 ms, 237 times a BIP340 check. Priced honestly, one Ed25519 check costs 49,200 cu, as much as 49 KB of data. The schedule is frozen at genesis, so that price would stay forever, long after the code is replaced. A verifier built on a dedicated curve25519 field implementation should take about 100 µs: OpenSSL's cofactorless verify takes 36 µs, and each of the two <code>[L]P</code> subgroup checks costs about one more scalar multiplication. <strong>Recommendation: replace the verifier before genesis and price profile 2 at 1,700 cu</strong> (a budget of 113 µs on the M5 Max). If it is not replaced, the price must be 49,200 cu.</p>
-<p><strong><code>LOG</code> on large operands is expensive but correctly bounded.</strong> 709 µs for a 1,024-byte operand is about 10,600 cu. P05's limb surcharge already makes the static charge quadratic, so the schedule covers it with 175 cu per KiB of surcharged operand. No change is needed beyond the coefficient.</p>
-<p>Cold storage was not measured. macOS cannot drop the page cache without root, and the 40-million-coin MDBX run hit the 12 GiB memory guard. The 64 cu per read comes from the NVMe budget above, not from this machine.</p>
+<p>Cold storage was not measured. macOS cannot drop the page cache without root. The 40-million-coin MDBX run and the 4-million-coin <code>DiskStateStore</code> run both hit the 12 GiB memory guard. The 64 cu per read comes from the NVMe budget in section 1, not from this machine.</p>
+<h3 id="ed25519">Ed25519</h3>
+<p>The VM's profile 2 verifier (<code>vm.cpp</code> lines 906–1126 at 080ad66f2c) does every field operation with OpenSSL <code>BIGNUM</code>, and runs four scalar multiplications: <code>[S]B</code>, <code>[h]A</code>, and <code>[L]A</code> and <code>[L]R</code> for the subgroup checks. It takes 3.3 ms, 237 times a BIP340 check, so the price that covers it is <strong>49,200 cu</strong> (49,130 needed). That is the recommendation until gate 2 closes.</p>
+<p>A faster verifier is likely possible, but it is only acceptable if it accepts and rejects exactly what this one does. It must reproduce P03 profile 2 as <code>vm.cpp</code> implements it:</p>
+<ul>
+<li>the encodings of A and R decode only when y &lt; p;</li>
+<li>an encoding with x = 0 and the sign bit set is rejected;</li>
+<li>S &lt; L;</li>
+<li>A and R are not the identity, and both lie in the prime-order subgroup (<code>[L]P</code> is the identity);</li>
+<li>the equation is the uncofactored <code>[S]B = R + [h]A</code>, with h = SHA512(R ‖ A ‖ message) mod L;</li>
+<li>a malformed public key is an error; a malformed R, an out-of-range S, a failed subgroup check or a failed equation gives false. (lotusd then raises NULLFAIL for a nonempty signature; see <a href="#10-where-p05-and-p03-needed-reading">section 10</a>.)</li>
+</ul>
+<p><strong>Vector set:</strong> the "Taming the many EdDSAs" vectors (Chalkias, Garillot, Nikolaenko, 2020), plus all 19 non-canonical y values (p to 2^255 − 1) with both sign bits, used for A and, separately, for R. Each case must give the same result, error or false, as the <code>BIGNUM</code> verifier.</p>
+<p>Library verifiers are not a reference for either the result or the time. OpenSSL's Ed25519 verify (36 µs here) runs neither subgroup check and accepts a different set. A dedicated curve25519 implementation of the strict profile has been estimated at about 100 µs. <strong>Neither that figure nor the 1,700 cu price in the earlier version of this note is measured.</strong> 1,700 cu is a budget of 113 µs at margin 1.5, only 1.13 times the estimate. If 1,700 cu were frozen with the current verifier, a design-size block of Ed25519 checks would take the reference validator about 6,200 seconds.</p>
+<p><strong><code>LOG</code> on large operands is expensive but correctly bounded.</strong> 709 µs for a 1,024-byte operand is about 10,600 cu. P05's limb surcharge already makes the static charge quadratic, so the schedule covers it with 175 cu per KiB of surcharged operand.</p>
 <h2 id="3-the-primitive-schedule">3. The primitive schedule</h2>
 <h3 id="signatures">Signatures</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>Check</th>
-<th>Measured</th>
+<th>Measured (VM call less its 337 ns setup)</th>
 <th>⌈1.5 × t ÷ 100 ns⌉</th>
 <th>Recommended</th>
 </tr></thead><tbody>
 <tr>
-<td>BIP340 (<code>CHECKSIG</code>, <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG</code> 0)</td>
-<td>13.5 µs</td>
-<td>203</td>
-<td><strong>210</strong>, including the signing preimage (at most four BLAKE3 blocks)</td>
+<td>BIP340 (<code>CHECKSIG</code> with its preimage, <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG</code> 0)</td>
+<td>13.6 µs</td>
+<td>205</td>
+<td><strong>210</strong></td>
 </tr>
 <tr>
 <td>ECDSA secp256k1 (<code>CHECKDATASIG</code> 3)</td>
@@ -629,13 +751,12 @@
 </tr>
 <tr>
 <td>Ed25519 (<code>CHECKDATASIG</code> 2)</td>
-<td>3,275 µs as built; about 100 µs possible</td>
+<td>3,275 µs as built</td>
 <td>49,130</td>
-<td><strong>1,700</strong> after replacement; 49,200 as built</td>
+<td><strong>49,200</strong> until gate 2</td>
 </tr>
 </tbody></table></div>
-<p>The VM rows subtract the 337 ns invocation overhead, which is charged separately.</p>
-<p><code>CHECKDATASIG</code> should be charged by its selector when the instruction just before it pushes a constant 0..3, and at the most expensive profile otherwise. P03 already says a nonconstant selector pays the maximum. The size pass already reads the preceding constant for <code>NUM2BIN</code>, <code>PICK</code> and loop bounds, so this is the same mechanism. Without it, every BIP340 <code>CHECKDATASIG</code> would pay the Ed25519 price.</p>
+<p><code>CHECKDATASIG</code> should be charged by its selector when the instruction just before it pushes a constant 0..3, and at the most expensive profile otherwise. P03 already says a nonconstant selector pays the maximum. The size pass already reads the preceding constant for <code>NUM2BIN</code>, <code>PICK</code> and loop bounds, so this uses the same mechanism. Without it, every BIP340 <code>CHECKDATASIG</code> would pay the Ed25519 price.</p>
 <h3 id="vm-opcodes">VM opcodes</h3>
 <p>Size-dependent charges are counted <strong>per KiB</strong>, not per byte:</p>
 <pre><code class="language-text">charge = base + ceil((operand_kib × Σ operand bounds + result_kib × Σ result bounds) / 1024)</code></pre>
@@ -651,16 +772,16 @@
 <tr>
 <td>Default (stack moves, pushes, introspection, control)</td>
 <td>1</td>
-<td>0</td>
 <td>1</td>
-<td>dispatch 8–17 ns; DUP of 8 KiB 230 ns</td>
+<td>1</td>
+<td>dispatch 8–17 ns; <code>DUP</code> of 8 KiB 230 ns; <code>DROP</code> of 8 KiB 96 ns</td>
 </tr>
 <tr>
 <td><code>CAT</code>; <code>INVERT AND OR XOR</code>; <code>EQUAL(VERIFY)</code>; <code>LESSSWAP</code></td>
 <td>1</td>
 <td>0 / 1</td>
 <td>1</td>
-<td>XOR 8 KiB 450 ns</td>
+<td><code>XOR</code> 8 KiB 450 ns</td>
 </tr>
 <tr>
 <td><code>RAWLEFTBITSHIFT</code></td>
@@ -681,14 +802,14 @@
 <td>2</td>
 <td>20</td>
 <td>20</td>
-<td>ADD 1 KiB 3.7 µs</td>
+<td><code>ADD</code> 1 KiB 3.7 µs</td>
 </tr>
 <tr>
 <td>Comparisons and Boolean numerics (<code>NOT</code> … <code>WITHIN</code>)</td>
 <td>2</td>
 <td>25</td>
 <td>1</td>
-<td>LESSTHAN 1 KiB 3.3 µs</td>
+<td><code>LESSTHAN</code> 1 KiB 3.3 µs</td>
 </tr>
 <tr>
 <td><code>MUL</code></td>
@@ -700,9 +821,9 @@
 <tr>
 <td><code>DIV</code>, <code>MOD</code></td>
 <td>2</td>
-<td>22</td>
-<td>22</td>
-<td>3.3 µs for 1 KiB ÷ 16 B</td>
+<td>24</td>
+<td>24</td>
+<td><code>MOD</code> 1 KiB by 16 B 3.2 µs</td>
 </tr>
 <tr>
 <td><code>MULPOW2</code></td>
@@ -727,10 +848,10 @@
 </tr>
 <tr>
 <td><code>SQRT</code></td>
-<td>3</td>
+<td>4</td>
 <td>34</td>
 <td>1</td>
-<td>62 µs at 1 KiB, 2.5 µs at 128 B</td>
+<td>62 µs at 1 KiB; 0.32 µs at 16 B</td>
 </tr>
 <tr>
 <td><code>SHA256</code> / <code>HASH256</code></td>
@@ -758,7 +879,14 @@
 <td>4</td>
 <td>0</td>
 <td>1</td>
-<td>four BLAKE3 blocks</td>
+<td>0.2 µs on a prepared transaction</td>
+</tr>
+<tr>
+<td><code>ENFORCEOUTPUT</code></td>
+<td>2, + 1 per transaction output</td>
+<td>0</td>
+<td>0</td>
+<td>3 ns per output scanned</td>
 </tr>
 <tr>
 <td><code>MERKLEROOT_SORTED</code>, <code>_INDEXED</code></td>
@@ -768,10 +896,17 @@
 <td>68–234 ns per step</td>
 </tr>
 </tbody></table></div>
-<p><code>fit_opcodes()</code> in <code>resources.py</code> checks 46 measured cases against this table. Every one is covered; the tightest are BIP340 (203 needed, 210 charged), P-256 (614, 620), <code>LOG</code> at 128 bytes (192, 198) and <code>HASH256</code> at 1 KiB (9, 9). Some are overcharged by design: <code>DIV</code> of 1 KiB by 1 KiB costs 62 cu and is charged 1,476, because P05's quadratic surcharge assumes the worst divisor shape.</p>
-<p><strong>Not measured, flagged for later:</strong> <code>ENFORCEOUTPUT</code>'s per-output charge, <code>TXTOKENBALANCE</code>, <code>STATEVERIFY</code>, the introspection reads and the success-scan path. They keep the default (1 + 1 per KiB of result) with the development profile's per-output field for <code>ENFORCEOUTPUT</code>, and should be timed before freeze.</p>
+<p><code>fit_opcodes()</code> in <code>resources.py</code> checks <strong>77 measured cases</strong> against this table, and every one of them is covered. That is a statement about the cases measured, not about every operand. The review found one case the first version missed, <code>SQRT</code> of 16 bytes (5 cu needed, 4 charged). That led to adding the 16-byte rows for every numeric opcode, <code>MOD</code>, <code>SPLIT</code>, <code>INVERT</code>, <code>LESSSWAP</code>, <code>DROP</code>, loop iterations, <code>CHECKSIG</code> with its preimage, <code>SIGHASH</code>, introspection, <code>ENFORCEOUTPUT</code>, the success scan and transaction preparation. Three coefficients rose as a result: <code>SQRT</code>'s base (3 to 4), <code>DIV</code>/<code>MOD</code> (22 to 24 per KiB) and the default operand term (0 to 1 per KiB). The tightest fits are <code>CHECKSIG</code> with its preimage (205 needed, 212 charged with its key push), P-256 (614, 620), <code>SQRT</code> at 16 bytes (5, 5) and <code>HASH256</code> at 1 KiB (9, 9). Some cases are overcharged by design: <code>DIV</code> of 1 KiB by 1 KiB costs 62 cu and is charged about 1,600, because P05's quadratic surcharge assumes the worst divisor shape.</p>
+<p><strong>Still not measured:</strong></p>
+<ul>
+<li>the phase-2 assignment of <code>ENFORCEOUTPUT</code> claims (deferred checks);</li>
+<li><code>STATEVERIFY</code>, <code>STATEHASH</code>, <code>MULPOW2</code> and <code>MERKLEROOT_INDEXED</code>;</li>
+<li>the branch and path introspection reads (<code>UTXOBRANCH</code>, <code>OUTPUTREQUIRESBRANCH</code>, <code>OUTPUTEXCLUSIVEBRANCH</code>, <code>OUTPUTCONTINUESBRANCH</code>);</li>
+<li>cold storage reads;</li>
+<li>any of the above on x86.</li>
+</ul>
 <h3 id="per-invocation">Per invocation</h3>
-<p>Each invocation pays <strong>6 cu</strong> of setup (the 337 ns of <code>EvaluateVm</code> overhead), plus P05's structural charge of 1 cu per script byte, unchanged. Script bytes are therefore paid twice, once as wire bytes and once as the structural scan. That is conservative and matches the P05 text.</p>
+<p>Each invocation pays <strong>6 cu</strong> of setup (the 337 ns of <code>EvaluateVm</code> overhead), plus P05's structural charge of 1 cu per script byte, unchanged. The 6 cu belongs to the invocation's charge and counts toward <code>MAX_INVOCATION_COST</code>, like the structural bytes. The success scan measured about 3 ns per byte, well inside 1 cu per byte. Script bytes are therefore paid twice, once as wire bytes and once as the structural scan. That is conservative, and it matches the P05 text.</p>
 <h2 id="4-l-tx-and-c-envelope">4. L(tx) and C_envelope</h2>
 <p>The recipe keeps the structure of the development profile's <code>conservative-block-cost-1</code>, which both the reference (<code>block_cost.py</code>) and lotusd (<code>block_cost.cpp</code>) already implement, and changes its weights. Writing <code>h(n) = ⌈(n + 64) / 64⌉</code> for a hash of <code>n</code> payload bytes (one cu per 64-byte block, 64 bytes reserved for the domain tag), and <code>CS(n)</code> for a CompactSize width:</p>
 <pre><code class="language-text">L = wire bytes + Σ invocation charges + 2·h(112)
@@ -786,6 +921,7 @@ key(n) = h(36) + h(33 + CS(n) + n) + 27·h(67) + 64
 
 C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(50) + h(64)
            = 148 + F + 7N</code></pre>
+<p>The transaction's own hashing (everything but the tree and the VM) charges 54 cu for a payment and 2,086 cu for a 1-in/256-out transaction. Measured preparation needs 42 and 1,154.</p>
 <p>What changed from the development recipe, and why:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Item</th>
@@ -809,7 +945,7 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <td>State key</td>
 <td>27 hashes, 1 cu per byte</td>
 <td>27 hashes per block + 64</td>
-<td>The CPU part (87 cu) covers the 4.8 µs extrapolated update; the 64 is one storage read for the cold tree path.</td>
+<td>The CPU part (87 cu) covers the in-memory update; the 64 is one storage read for the leaf, with branch nodes in RAM (section 1).</td>
 </tr>
 <tr>
 <td>Path matching per spend</td>
@@ -830,6 +966,7 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <td>P02 orders transactions by TxID (CTOR), so duplicates are adjacent: one comparison per transaction. With N² a 12,000,000-transaction block would cost 1.44 × 10^14 cu and need a burn of about 4.8 × 10^12 XPI, so the design load could never be mined.</td>
 </tr>
 </tbody></table></div>
+<p><strong>The per-key charge is frozen at 27 levels.</strong> P05 sizes it at "~27 hashes per key at 10^8 coins". The in-memory update grows by about 0.27 µs per doubling of the key count. The 87 cu CPU charge (8.7 µs) covers 1.5 times the measured update up to about 1.2 × 10^9 keys, and the unmargined update up to about 1.9 × 10^12. Beyond about 10^9 keys the margin erodes. The tree's real depth then exceeds the 27 hashes charged, and the branch nodes that must stay in RAM grow with the set. Long before that, storage becomes the limit unless validator RAM grows with the UTXO set. The charge cannot be lowered later without a hard fork, but policy could raise it (section 11). <strong>The charge does not cover <code>DiskStateStore</code> as built:</strong> 25 µs per key at 1M coins needs 375 cu with margin, against 87 charged. Gate 3 is about this gap.</p>
 <p>Resulting costs. The quadratic column uses the recommended knee, 18.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Transaction</th>
@@ -896,14 +1033,6 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <td></td>
 </tr>
 <tr>
-<td>CPU-dense spend (256 signature checks in a loop)</td>
-<td>265</td>
-<td>56,373</td>
-<td>68,495</td>
-<td>393</td>
-<td></td>
-</tr>
-<tr>
 <td>Coinbase, 1 / 4 outputs</td>
 <td>103 / 238</td>
 <td>286 / 901</td>
@@ -912,11 +1041,20 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <td>5,437 /</td>
 </tr>
 </tbody></table></div>
-<p>Where a payment's 1,179 cu go: 251 wire bytes, 252 for the script and signature (with the 6 cu setup), 256 for four storage reads (one coin, three tree keys), 99 for the resolved coin's bytes, 261 for the 81 tree hashes of three keys, and about 60 for the transaction's own hashes. The stand-in undercounts it by 2.7 times, mainly by missing the signature and the state tree.</p>
-<p>With the UTXO set in RAM (no storage reads) a payment would cost 923 cu; with four times the reads, 1,947 cu.</p>
-<p><code>C_envelope</code> for one transaction is 158 cu, against 993 in the development profile and 202 for the stand-in; for 12,000,000 transactions it is 1.2 × 10^8 cu, under 1% of the block.</p>
+<p>Where a payment's 1,179 cu go:</p>
+<ul>
+<li>251 for its wire bytes;</li>
+<li>252 for the script and signature, including the 6 cu setup;</li>
+<li>256 for four storage reads (one coin, three tree keys);</li>
+<li>99 for the resolved coin's bytes;</li>
+<li>261 for the 81 tree hashes of three keys;</li>
+<li>54 for the transaction's own hashes;</li>
+<li>about 6 for path matching and asset records.</li>
+</ul>
+<p>The stand-in undercounts it 2.7 times, mainly by missing the signature and the state tree. With the UTXO set in RAM (no storage reads) a payment would cost 923 cu; with four times the reads, 1,947 cu.</p>
+<p><code>C_envelope</code> for one transaction is 158 cu, against 993 in the development profile and 202 for the stand-in; for 12,000,000 transactions it is 1.2 × 10^8 cu, under 1% of the block. A coinbase-only block with four outputs costs <strong>1,060 cu</strong> (904 for the coinbase, 156 for the envelope). Its floor at E_0 is 1,060 × 2^34 &gt;&gt; 32 = <strong>4,240 atoms</strong>.</p>
 <h2 id="5-the-transaction-knee">5. The transaction knee</h2>
-<p><code>C_tx = L + (L² &gt;&gt; S_tx_knee)</code>. P05 sized the candidate knee of 17 for a payment of about 500 cu and a 100-input consolidation of about 32,000 cu, aiming at a surcharge of about 1.24 times for the latter. With measured weights both are about 2.3 times larger, so the knee moves up by one.</p>
+<p><code>C_tx = L + (L² &gt;&gt; S_tx_knee)</code>. P05 (and C24 in the consensus summary) states the candidate knee of 17, sized for a payment of about 500 cu and a 100-input consolidation of about 32,000 cu. P05 aimed at a surcharge of about 1.24 times for the latter. With measured weights both are about 2.3 times larger, so the knee moves up by one.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Knee</th>
 <th>Payment</th>
@@ -953,13 +1091,13 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <td>37%</td>
 </tr>
 </tbody></table></div>
-<p><strong>Recommend 18.</strong> It restores P05's intended shape: payments flat, a 100-input consolidation about 1.29 times its linear cost, and a mega-transaction strongly super-additive (L = 2^22, about 4 million cu, pays 17 times its linear cost). 17 would make ordinary wallet consolidations pay 57% extra. 19 makes the knee too weak to discourage merging batches.</p>
+<p><strong>Recommend 18.</strong> It restores P05's intended shape: payments flat, a 100-input consolidation about 1.29 times its linear cost, and a mega-transaction strongly super-additive (L = 2^22, about 4 million cu, pays 17 times its linear cost). 17 would make ordinary wallet consolidations pay 57% extra. 19 makes the knee too weak to discourage merging batches. If 18 is adopted, P05's table and C24's "candidate knee shift 17" change with it. A <code>C_tx</code> above 2^64 − 1 (L above 2^41) is rejected rather than wrapped.</p>
 <h2 id="6-the-block-burn-floor">6. The block burn floor</h2>
 <pre><code class="language-text">R = (C_block · max(E_n, E_min)) &gt;&gt; S_linear  +  (C_block²) &gt;&gt; S_quad</code></pre>
 <p>Two observations shape the choice.</p>
 <ol>
 <li><strong><code>E_min / 2^S_linear</code> is a minimum price per cu.</strong> On a quiet chain every block must burn at least that many atoms per cu. Recommended: 2^34 / 2^32 = <strong>4 atoms per cu</strong>. A payment's share is 1,184 × 4 = 4,736 atoms, below the 12,550 atoms the 100,000 atoms/kB byte fee already burns. So payments pay only the byte fee, while a CPU-heavy transaction, which has few bytes, pays per cu as a payment does.</li>
-<li><strong>At steady load, E ≈ C_block</strong>, so the floor is C² (2^−S_linear + 2^−S_quad): quadratic in sustained load, with the quadratic term alone guarding a sudden block on a quiet chain.</li>
+<li><strong>At steady load above E_min, E ≈ C_block</strong>, so the floor is C² (2^−S_linear + 2^−S_quad): quadratic in sustained load. Below E_min, the linear term is fixed at 4 atoms per cu, and the quadratic term alone prices sudden blocks.</li>
 </ol>
 <p>The shifts were chosen against four goals:</p>
 <ul>
@@ -968,7 +1106,7 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <li><strong>G3, honest miners are never pushed below zero.</strong> A coinbase-only block remains affordable from <code>T_min</code> at every EMA that can ever be reached (section 8).</li>
 <li><strong>G4, integer safety</strong> (section 8).</li>
 </ul>
-<p>With <code>E_min = 2^34</code> sitting about 1.2 times above the design block (1.43 × 10^10 cu), the EMA term stays at its floor up to the design load and only rises above it. <strong><code>S_linear = S_quad = 32</code></strong> meets G1 with 30% to spare and G2 twice over. <code>S_quad = 32</code> is also the largest shift for which the u64 precheck of section 8 holds.</p>
+<p>With <code>E_min = 2^34</code> about 1.2 times above the design block (1.43 × 10^10 cu), the EMA term stays at its floor up to the design load and only rises above it. <strong><code>S_linear = S_quad = 32</code></strong> meets G1 with 30% to spare and G2 twice over. The precheck of section 8 holds for any <code>S_quad ≤ 33</code>. 32 is chosen for G1 and G2, not for the precheck.</p>
 <h3 id="fees-and-revenue-under-load">Fees and revenue under load</h3>
 <p>Three cases are shown, because the owner has not chosen the fee floor:</p>
 <ul>
@@ -1100,13 +1238,13 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 </tbody></table></div>
 <p>What the table shows:</p>
 <ul>
-<li><strong>In case A, users pay exactly the byte fee up to the design load.</strong> Above it, the floor takes over and fees rise in proportion to load, 27% more at twice the design load. Even then a payment costs well under a cent at 20 cents per XPI.</li>
+<li><strong>In case A, users pay exactly the byte fee up to the design load.</strong> Above it the floor takes over and fees rise with load: 27% more at twice the design load. Even then a payment costs well under a cent at 20 cents per XPI.</li>
 <li><strong>At the design load the three cases converge</strong> on 16,000–25,000 atoms per payment. Near capacity the burn floor, not the byte fee, sets the price.</li>
 <li><strong>In case B the byte fee is decorative.</strong> With 1,000 atoms/kB and the recommended <code>E_min</code>, the cu floor sets every payment's fee at about 9,600 atoms, 38 times the byte fee. Wallets would have to price by cu.</li>
-<li><strong>Case C makes payments nearly free on a quiet chain</strong> but cuts the cost of CPU-heavy spam 64 times (below).</li>
+<li><strong>Case C makes payments nearly free on a quiet chain</strong> but makes CPU-heavy spam about 2.4 times cheaper (below).</li>
 <li><strong>The payout never goes below zero</strong> when users pay what the floor needs (<code>test_honest_payout_is_positive</code>). In case A this holds even if every payment pays only the minimum, up to twice the design load. In cases B and C a block of minimum-fee payments can need more burn than the coinbase can give. Consensus rejects such a block rather than letting the payout go negative, so an honest miner includes only transactions whose fee covers their share of R. Mempool and wallet policy has to price by cu for that, as the daemon's per-kcu fee code already does.</li>
 </ul>
-<h3 id="spam-spikes-and-self-dealing">Spam, spikes and self-dealing</h3>
+<h3 id="spikes-spam-and-self-dealing">Spikes, spam and self-dealing</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>Attack</th>
 <th>Recommended (A)</th>
@@ -1120,21 +1258,20 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <tr>
 <td>A day at 2× the design size, from a quiet chain</td>
 <td>burns 219.6 million XPI: <span class="math-inline">$0.44M / $</span>4.4M / <span class="math-inline">$44M at $</span>0.002 / <span class="math-inline">$0.02 / $</span>0.2</td>
-<td>E rises from 1.6 × 10^5 to 1.4 × 10^10; an honest payment's marginal burn reaches 20,508 atoms by the end of the day</td>
+<td>E stays below E_min all day (section 7); the burn is the 4 atoms/cu floor plus the quadratic term</td>
 </tr>
 <tr>
 <td>A miner giving up one launch subsidy (150,378 XPI)</td>
 <td>can make one block of at most 1.82 × 10^10 cu, 1.27× the design size</td>
-<td>On the tail (378 XPI) the limit is 9.4 × 10^7 cu, 0.7% of design</td>
+<td>year 4 (55,384 XPI): 0.63×; on the tail (378 XPI): 0.7%</td>
 </tr>
 <tr>
-<td>CPU-dense spends filling the reference validator's CPU</td>
-<td>138,680 transactions per block at 547,960 atoms each: 54.7 million XPI a day</td>
-<td>Case C: 8,560 atoms each, 0.85 million XPI a day, 64 times cheaper</td>
+<td>Blocks that fill the reference validator's CPU with P-256 loops (the most CPU per cu found)</td>
+<td>580,954 transactions per block, 8.05 × 10^9 cu: R is 47,272 XPI for the first block and 34.0 million XPI over a day</td>
+<td>Case C: 13.9 million XPI a day. Byte fees alone would be 9.2 million XPI a day in case A, 92,441 in B and C</td>
 </tr>
 </tbody></table></div>
-<p>Without the burn floor, CPU-dense spam would cost only the byte fee: 26,500 atoms each at 100,000 atoms/kB, or 265 at 1,000. The cu floor is what prices CPU and storage work that has few bytes.</p>
-<p><strong>A known limit.</strong> A design-size block made entirely of CPU-dense spends would take the reference validator about 181 seconds, one and a half block intervals. A 1.27× block, the most one launch subsidy can buy, would take about 230 seconds. This is the price of balancing all resources in one unit: a block that spends its whole cu budget on the most CPU-intensive work overloads CPU by about the 1.5 margin. Such a block costs more than a block reward on a quiet chain, and the cost rises quickly as the EMA follows it. Lowering both shifts to 30 (the "stronger" alternative below) would cut the affordable block to about 0.67 times the design size, but would double fees at the design load.</p>
+<p>The CPU row now counts the burn floor with both terms. The first version mixed fees with burn and left out the quadratic term. An attacker who is not a miner pays the burn twice over in fees: 162,740 atoms per transaction in case A. Without the burn floor, CPU spam would pay only the byte fee, 22,100 atoms per transaction at 100,000 atoms/kB or 221 at 1,000. The cu floor is what prices CPU and storage work that has few bytes.</p>
 <h3 id="alternatives-considered">Alternatives considered</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>Shifts (S_linear, S_quad), E_min</th>
@@ -1147,9 +1284,14 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <td>meets G1–G4</td>
 </tr>
 <tr>
+<td>(31, 31), 2^33</td>
+<td>152,492 / 495,537 / 10,099,796</td>
+<td>at the design load users pay 27% above the byte fee; a launch subsidy buys 0.99× design</td>
+</tr>
+<tr>
 <td>(30, 30), 2^32</td>
 <td>247,769 / 876,643 / 19,627,431</td>
-<td>stronger spike guard; at the design load users pay about 3 times the byte fee</td>
+<td>stronger spike guard; at the design load users pay about 2.5 times the byte fee</td>
 </tr>
 <tr>
 <td>(33, 34), 2^35</td>
@@ -1172,6 +1314,132 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 <td>no spike guard at all; fails liveness</td>
 </tr>
 </tbody></table></div>
+<h2 id="6b-the-worst-block-for-each-budget">6b. The worst block for each budget</h2>
+<p>The cu of a block is a sum over resources, while each resource has its own budget of 4.8 × 10^9 cu per 120 seconds. A design-size block, 1.43 × 10^10 cu, is <strong>2.98 times</strong> any single budget. A payment uses CPU, tree updates, bytes and reads at once; a transaction built to load one resource puts nearly all of its cost on it. <code>worst_per_cu()</code> searches such shapes and reports the most reference-validator time per cu of <code>C_tx</code> for each budget:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Budget</th>
+<th>Worst shape found</th>
+<th>Reference time per cu</th>
+<th>Design-size block</th>
+<th>Block one launch subsidy buys (1.27×)</th>
+</tr></thead><tbody>
+<tr>
+<td>CPU (8 cores)</td>
+<td>a spend looping 20 P-256 checks, no outputs (C_tx 13,845)</td>
+<td>14.8 ns</td>
+<td>213 s</td>
+<td><strong>272 s</strong></td>
+</tr>
+<tr>
+<td>Bandwidth (40 MB/s)</td>
+<td>one 8 KiB witness argument per transaction (1.10 cu per byte)</td>
+<td>22.8 ns</td>
+<td>326 s (13.1 GB)</td>
+<td><strong>416 s (16.6 GB)</strong>, archived permanently</td>
+</tr>
+<tr>
+<td>Reads (625,000/s)</td>
+<td>1 input, 64 outputs</td>
+<td>7.2 ns</td>
+<td>103 s</td>
+<td>132 s</td>
+</tr>
+<tr>
+<td>Tree, one thread, in-memory tree</td>
+<td>1 input, 64 outputs</td>
+<td>43.9 ns</td>
+<td>628 s</td>
+<td>800 s</td>
+</tr>
+<tr>
+<td>Tree, one thread, <code>DiskStateStore</code> as built</td>
+<td>1 input, 64 outputs</td>
+<td>222 ns</td>
+<td>3,175 s</td>
+<td><strong>4,047 s</strong> (519 s on 8 threads)</td>
+</tr>
+</tbody></table></div>
+<p>The reviewer found 1.03 cu per byte and 17.7 GB for the launch-subsidy block. This search's best is 1.10 cu per byte: in the recommended recipe, larger argument-heavy transactions pay the knee and smaller ones pay more per-spend overhead. Either way the block takes 7 block intervals of bandwidth, and bytes carry no margin.</p>
+<p>With one launch subsidy, a miner can therefore stall the reference validator for 2.3 block intervals of CPU, 3.5 of bandwidth, or, with lotusd's store as built, more than half an hour of tree updates. A year-4 subsidy buys half that, and a tail subsidy almost nothing (under 5 s on every budget). Gate 3 handles the tree. For CPU and bandwidth there are four levers, compared here by the fee per payment at the design load (the byte fee is 25,100 atoms) and by the worst block one launch subsidy buys:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Option</th>
+<th>Payment C</th>
+<th>Fee at 100,000 tx/s</th>
+<th>Launch block</th>
+<th>CPU</th>
+<th>Bandwidth</th>
+<th>Reads</th>
+</tr></thead><tbody>
+<tr>
+<td>As recommended: 1 cu per byte, (32, 32), E_min 2^34</td>
+<td>1,184</td>
+<td>25,100</td>
+<td>1.27×</td>
+<td>272 s</td>
+<td>416 s</td>
+<td>132 s</td>
+</tr>
+<tr>
+<td><strong>Byte margin 2, E_min 2^34</strong></td>
+<td>1,437</td>
+<td><strong>25,100</strong></td>
+<td>1.05×</td>
+<td>267 s</td>
+<td><strong>208 s</strong></td>
+<td>107 s</td>
+</tr>
+<tr>
+<td>Byte margin 2, E_min 2^35</td>
+<td>1,437</td>
+<td>34,788</td>
+<td>0.78×</td>
+<td>198 s</td>
+<td>154 s</td>
+<td>79 s</td>
+</tr>
+<tr>
+<td>Byte margin 3, E_min 2^35</td>
+<td>1,691</td>
+<td>43,315</td>
+<td>0.66×</td>
+<td>195 s</td>
+<td>101 s</td>
+<td>66 s</td>
+</tr>
+<tr>
+<td>Shifts (31, 31), E_min 2^33</td>
+<td>1,184</td>
+<td>31,759</td>
+<td>0.99×</td>
+<td>212 s</td>
+<td>324 s</td>
+<td>102 s</td>
+</tr>
+<tr>
+<td>Shifts (30, 30), E_min 2^32</td>
+<td>1,184</td>
+<td>63,518</td>
+<td>0.75×</td>
+<td>160 s</td>
+<td>245 s</td>
+<td>78 s</td>
+</tr>
+<tr>
+<td>Separate byte budget of 4.8 GB per block</td>
+<td>1,184</td>
+<td>25,100</td>
+<td>1.27×</td>
+<td>272 s</td>
+<td>120 s</td>
+<td>132 s</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>A byte margin</strong> charges each wire byte b cu instead of 1. It is the same as keeping 1 byte = 1 cu and dividing every other weight by b, with the shifts and <code>E_min</code> moved by log2 b. The multiplier form keeps every fitted integer. Either form changes C24's and P05's "1 wire byte = 1 cu". With b = 2 and <code>E_min</code> unchanged, fees at the design load do not change: payments still pay only the byte fee up to 100,000 tx/s, with the floor binding from about 107,000 tx/s. The bandwidth-bound block halves. CPU is unchanged, because the CPU weights are unchanged and the launch subsidy still buys about a design-size block.</li>
+<li><strong>Raising <code>E_min</code> or lowering the shifts</strong> shrinks the block a subsidy buys, which helps every budget at once, but it raises fees at the design load: by 39% (byte margin 2, <code>E_min</code> 2^35) up to 153% (shifts 30).</li>
+<li><strong>A separate byte budget</strong> (a per-block byte cap) bounds bandwidth at one block interval for free at the design load. But it is a new hard limit of the kind P05 avoids, and it would refuse honest blocks above 1.6 times the design load.</li>
+</ul>
+<p><strong>Recommend byte margin 2 with <code>E_min = 2^34</code>.</strong> It halves the worst bandwidth block at no fee cost at the design load, and needs one sentence in P05 and C24. Accept the CPU figure: a 2.2-interval stall for one launch subsidy, falling to 1.1 intervals by year 4. If the owner wants every budget under about 1.7 intervals at launch, take byte margin 2 with <code>E_min = 2^35</code> and accept 39% higher fees at the design load. The remaining tables in this note use the schedule as P05 states it (1 cu per byte), so that they stay comparable with the development profile. Under byte margin 2 with <code>E_min</code> 2^34, a payment is 1,437 cu and the knee still adds under 1%. G1 holds up to the design load, a 2× spike from a quiet chain burns 418,746 XPI, and a coinbase-only block (1,299 cu) still pays 90.0 XPI from <code>T_min</code> at the highest reachable EMA.</p>
 <h2 id="7-the-ema-w-and-e-0">7. The EMA: w and E_0</h2>
 <p><code>E_{n+1} = E_n − (E_n &gt;&gt; w) + (C_block &gt;&gt; w)</code>. Exact integer simulation of the recommended profile, with E in cu at the end of days 1, 2, 3, 5 and 10:</p>
 <div class="table-wrap"><table><thead><tr>
@@ -1232,48 +1500,52 @@ C_envelope = 134 + 4 + F + N + (2N − 1)·h(65) + h(37) + h(130) + h(116) + h(5
 </tr>
 </tbody></table></div>
 <ul>
-<li><strong>E_0 = E_min is safe at genesis.</strong> The floor uses <code>max(E, E_min)</code>, so any <code>E_0 ≤ E_min</code> prices the first blocks identically. On an empty chain E decays from E_0 (half-life 710 blocks, 24 hours) and the floor stays at 4 atoms/cu. The first block's floor is 4,252 atoms against a 150,378 XPI entitlement. A larger E_0 would only make launch blocks dearer, and a zero E_0 changes nothing, so <code>E_0 = E_min</code> keeps one number and matches the development profile.</li>
+<li><strong>E_0 = E_min is safe at genesis.</strong> The floor uses <code>max(E, E_min)</code>, so any <code>E_0 ≤ E_min</code> prices the first blocks identically. On an empty chain E decays from E_0 (half-life 710 blocks, 24 hours) and the floor stays at 4 atoms/cu. The first block's floor is 4,240 atoms against a 150,378 XPI entitlement. A larger E_0 would only make launch blocks dearer, and a zero E_0 changes nothing, so <code>E_0 = E_min</code> keeps one number and matches the development profile.</li>
 <li><strong>A single spike barely moves E.</strong> A 10× block adds C/1024 = 1.4 × 10^8 to E, under 1% of <code>E_min</code>. The quadratic term prices spikes; the EMA prices only sustained load.</li>
-<li><strong>Sustained load is tracked within a day or two.</strong> A day of attack at twice the design size raises E above <code>E_min</code>. The linear term then grows with it, and the effect fades with a 24-hour half-life once the attack stops.</li>
+<li><strong>Because E_min sits above the design block, the EMA term does nothing until load has stayed above about 1.2 times the design for many hours.</strong> Starting from a quiet chain, a 2× attack keeps E below E_min for <strong>31.3 hours</strong>, and a 4× attack for 12.2 hours. The first version of this note said that a day at 2× raises E above E_min. It does not: E ends the day at 1.4 × 10^10, below 1.7 × 10^10. That day's 219.6 million XPI of burn comes from the 4 atoms/cu floor and the quadratic term alone. The EMA matters only for attacks, or honest growth, that last beyond those times.</li>
 </ul>
 <div class="table-wrap"><table><thead><tr>
 <th>w</th>
 <th>Window</th>
-<th>E after a 2× design attack day</th>
+<th>Hours until E &gt; E_min at 2× / 4× design</th>
+<th>E after a 2× attack day</th>
 <th>Burned that day (XPI)</th>
 <th>Reachable E bound</th>
 </tr></thead><tbody>
 <tr>
 <td>8</td>
 <td>8.5 h</td>
+<td>7.8 / 3.1</td>
 <td>2.7 × 10^10</td>
 <td>240.0 million</td>
-<td>2^44</td>
+<td>2^44.75</td>
 </tr>
 <tr>
 <td><strong>10</strong></td>
 <td><strong>34.1 h</strong></td>
+<td><strong>31.3 / 12.2</strong></td>
 <td><strong>1.4 × 10^10</strong></td>
 <td><strong>219.6 million</strong></td>
-<td><strong>2^43</strong></td>
+<td><strong>2^43.75</strong></td>
 </tr>
 <tr>
 <td>12</td>
 <td>136.5 h</td>
+<td>122.8 / 47.5</td>
 <td>5.0 × 10^9</td>
 <td>219.6 million</td>
-<td>2^42</td>
+<td>2^42.75</td>
 </tr>
 </tbody></table></div>
-<p><strong>Recommend w = 10,</strong> P05's candidate. With w = 8, eight hours of honest heavy use would raise everyone's price. With w = 12, an attacker can fill blocks for most of a week before the linear term notices. The u64 bounds hold for all three.</p>
+<p><strong>Recommend w = 10,</strong> P05's candidate. Since <code>E_min</code> already covers the first day of any attack up to 2×, w decides what happens after it. With w = 10, a sustained 2× load is followed by the linear term from the second day, and a 4× load within half a day. With w = 12, a 2× attacker gets five days at the floor price before the linear term follows. With w = 8, an honest surge above 1.2 times the design load reprices everyone within eight hours, and the attack-day burn rises only 9%. The u64 bounds hold for all three.</p>
 <h2 id="8-integer-safety">8. Integer safety</h2>
 <p>All quantities are exact integers. The bounds below are checked in <code>tests/test_resources.py</code>.</p>
-<p><strong>L and C_tx fit u64.</strong> The largest transaction P05's framing allows has 256 spends, each with 16 witnesses of an 8,192-byte script, 64 siblings and 64 arguments of 8,192 bytes, and 256 maximal outputs (844 bytes each). That is 2.19 GB of wire. With <code>MAX_INVOCATION_COST = 2^22</code> its L is under 2^35 and its <code>C_tx</code> under 2^51. With the development cap of 10^8, L is under 2^39 and <code>C_tx</code> under 2^60. Both fit u64; the u128 square in <code>C_tx</code> has room to spare. A smaller invocation cap matters for verification time, not for overflow: 10^8 cu is about 6.7 seconds of M5 time in one invocation, while 2^22 is about 0.28 seconds and still covers 65,536 loop iterations of 64 cu each.</p>
+<p><strong>L and C_tx fit u64, and anything above is rejected.</strong> The largest transaction P05's framing allows has 256 spends, each with 16 witnesses of an 8,192-byte script, 64 siblings and 64 arguments of 8,192 bytes, and 256 maximal outputs (844 bytes each). That is 2.19 GB of wire. With <code>MAX_INVOCATION_COST = 2^22</code> its L is under 2^35 and its <code>C_tx</code> under 2^51. With the development cap of 10^8, L is under 2^39 and <code>C_tx</code> under 2^60. Both fit u64; the u128 square in <code>C_tx</code> has room to spare. A transaction whose <code>C_tx</code> would exceed 2^64 − 1 (L above 2^41 at knee 18) is invalid. A smaller invocation cap matters for verification time, not for overflow: 10^8 cu is about 6.7 seconds of M5 time in one invocation, while 2^22 is about 0.28 seconds and still covers 65,536 loop iterations of 64 cu each.</p>
 <p><strong>A block of 2^64 cu or more can never be paid for.</strong> The floor needs <code>BurnedFees + U ≥ R</code>, and both are bounded by what the block can hold:</p>
 <pre><code class="language-text">BurnedFees + U ≤ S + G ≤ (2^64 − 1) + 2^62 · (2^32 − 1) &lt; 2^95
     (u64 subsidy; at most 2^32 − 1 transactions, each fee ≤ MAX_MONEY = 2^62, C16a)
 C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pre>
-<p>So a validator may reject any block with <code>C_block ≥ 2^64</code> before computing R. For every other block, <code>C_block · max(E, E_min) ≤ (2^64 − 1)² &lt; 2^128</code> and <code>C_block² &lt; 2^128</code>: the whole floor fits u128. P05 says to compute the products "exactly (at least 256-bit intermediates)". The precheck gives the same answer for every block, so 256-bit arithmetic stays correct but is not needed. This needs <code>S_quad ≤ 33</code>.</p>
+<p>So a validator may reject any block with <code>C_block ≥ 2^64</code> before computing R. For every other block, <code>C_block · max(E, E_min) ≤ (2^64 − 1)² &lt; 2^128</code> and <code>C_block² &lt; 2^128</code>: the whole floor fits u128. P05 says to compute the products "exactly (at least 256-bit intermediates)". The precheck gives the same answer for every block, so 256-bit arithmetic stays correct but is not needed. This needs <code>S_quad ≤ 33</code> (at 33, R ≥ 2^95 still exceeds what a block can pay).</p>
 <p><strong>The EMA never overflows u64.</strong> With <code>E ≤ 2^64 − 1</code> and <code>C &lt; 2^64</code>, <code>E − (E &gt;&gt; 10) + (C &gt;&gt; 10) ≤ 2^64 − 1</code> exactly. P05's rule that "a block whose E_{n+1} would exceed 2^64−1 is invalid" can therefore never fire after the precheck. It stays as defence in depth.</p>
 <p><strong>The EMA cannot get far.</strong> Let <code>a = 2^−w</code>. The integer update gives <code>E&#x27; ≤ (1 − a)E + aC + 1</code>, so after n blocks</p>
 <pre><code class="language-text">E_n ≤ E_0 + a · Σ d_k C_k + 2^w,            d_k = (1 − a)^(n−1−k)
@@ -1281,8 +1553,8 @@ C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pr
 Σ d_k² ≤ 1 / (a(2 − a)) ≤ 1/a
 Σ C_k² ≤ 2^S_quad · (B + n)                  (each block burns ≥ C_k² &gt;&gt; S_quad ≥ C_k²/2^S_quad − 1)
 ⇒  E_n ≤ E_0 + sqrt(2^(S_quad − w) · (B + n)) + 2^w</code></pre>
-<p>where B is the total ever burned. With B = 2^62 (more than all the money that can exist for 1,400 years, by the issuance note's worst-case bound) and n = 2^32 blocks (about 16,000 years), <strong>E ≤ 2^43</strong> for the recommended profile. The test checks this bound against greedy attackers that spend a budget over 1, 64, 1,024 and 4,000 blocks.</p>
-<p><strong>Liveness at every reachable EMA (G3).</strong> A coinbase-only block with four outputs costs 1,062 cu. At E = 2^43 its floor is 1,089,680 atoms (about 1.09 XPI). The tail floor <code>T_min</code> is 94.5 XPI, so the coinbase can still pay 93.4 XPI after the byte charge, enough for four outputs above the recommended 54,600-atom <code>DUST_LIMIT</code>. This is weaker than the development profile's "every representable u64 EMA" bound. That stronger bound needs <code>S_linear ≥ 48</code>, which would switch the EMA term off at any realistic load. The money-bounded statement is the one that matters: no amount of burning that can actually happen can stall coinbase-only blocks. The lotusd toy values fail this test: their reachable E is 2^61, and the floor of a coinbase-only block is then 287,000 XPI.</p>
+<p>where B is the total burned over the n blocks. The horizon is n = 2^32 blocks (about 16,000 years). B cannot exceed everything issued in that time: the whole bootstrap reserve plus <code>T_max</code> in every block, R_0 + 2^32 · T_max ≈ 5.2 × 10^19 atoms ≈ 2^65.5. The first version used 2^62 with the same 2^32 blocks, which is not consistent. With the consistent budget, <strong>E &lt; 2^43.75</strong> for the recommended profile. The test checks this bound against greedy attackers that spend a budget over 1, 64, 1,024 and 4,000 blocks.</p>
+<p><strong>Liveness at every reachable EMA (G3).</strong> A coinbase-only block with four outputs costs 1,060 cu. At E = 2^43.75 its floor is 3,652,898 atoms (about 3.65 XPI). The tail floor <code>T_min</code> is 94.5 XPI, so the coinbase can still pay 90.85 XPI after the byte charge, enough for four outputs above the recommended 54,600-atom <code>DUST_LIMIT</code>. This is weaker than the development profile's "every representable u64 EMA" bound. That stronger bound needs <code>S_linear ≥ 48</code>, which would switch the EMA term off at any realistic load. The issuance-bounded statement is the one that matters: no amount of burning that can actually happen can stall coinbase-only blocks. The lotusd toy values fail it. Their reachable E is 2^62, where a coinbase-only block's floor is about 965,000 XPI.</p>
 <h2 id="9-differences-from-the-development-profile-and-the-lotusd-toy-values">9. Differences from the development profile and the lotusd toy values</h2>
 <p>The <a href="../../development-profile.html">development profile</a> sets <code>E_0 = E_min = 65,536 cu</code>, <code>S_tx_knee = 17</code>, <code>w = 10</code>, <code>S_linear = 64</code>, <code>S_quad = 32</code>, and the exact <code>conservative-block-cost-1</code> schedule. Those are fixture values for a separate network. Where the mainnet recommendation differs:</p>
 <div class="table-wrap"><table><thead><tr>
@@ -1294,8 +1566,8 @@ C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pr
 <tr>
 <td>Signature charge</td>
 <td>50,000 cu</td>
-<td>210 cu (BIP340)</td>
-<td>measured: 50,000 is 240 times the cost at 100 ns per cu</td>
+<td>210 cu (BIP340); 49,200 (Ed25519 as built)</td>
+<td>measured: 50,000 is 240 times a BIP340 check at 100 ns per cu</td>
 </tr>
 <tr>
 <td>Hash charge</td>
@@ -1307,7 +1579,7 @@ C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pr
 <td>Storage</td>
 <td>coin bytes only</td>
 <td>64 cu per coin and per key</td>
-<td>storage reads are the scarcest resource at the design load</td>
+<td>storage reads are a scarce resource at the design load</td>
 </tr>
 <tr>
 <td>Path matching, assets, duplicates</td>
@@ -1325,7 +1597,7 @@ C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pr
 <td><code>S_linear</code></td>
 <td>64</td>
 <td>32</td>
-<td>64 switches the EMA term off. The development profile chose it to prove affordability at every u64 EMA; the mainnet proof uses the money bound instead (section 8).</td>
+<td>64 switches the EMA term off. The development profile chose it to prove affordability at every u64 EMA; the mainnet proof uses the issuance bound instead (section 8).</td>
 </tr>
 <tr>
 <td><code>E_min</code>, <code>E_0</code></td>
@@ -1340,42 +1612,101 @@ C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pr
 <td>unchanged</td>
 </tr>
 </tbody></table></div>
-<p>The lotusd constants at 080ad66f2c (<code>kDefaultMonetaryProfile</code> in <code>mempool_overlay.cpp</code>, and <code>DEFAULT_BURN_*</code> in <code>fee_hysteresis.h</code>) are knee 16, w 2, <code>E_min</code> 4, <code>S_linear</code> 32, <code>S_quad</code> 60, <code>E_0</code> 4. They are placeholders: w = 2 averages four blocks, so a spike reprices the next blocks at once; <code>S_quad = 60</code> charges nothing for spikes; <code>E_min = 4</code> gives no cu floor. They should be replaced by the profile's values, not tuned. The daemon's L stand-in, <code>bytes + 64·(in+out)</code>, undercounts a payment 2.7 times and a CPU-dense spend 143 times. Its envelope stand-in, <code>138 + 64·N</code>, overcounts by about 9 times. This lane did not edit lotusd.</p>
-<h2 id="10-where-p05-needed-reading">10. Where P05 needed reading</h2>
+<p>The lotusd constants at 080ad66f2c (<code>kDefaultMonetaryProfile</code> in <code>mempool_overlay.cpp</code>, and <code>DEFAULT_BURN_*</code> in <code>fee_hysteresis.h</code>) are knee 16, w 2, <code>E_min</code> 4, <code>S_linear</code> 32, <code>S_quad</code> 60, <code>E_0</code> 4. They are placeholders:</p>
+<ul>
+<li>w = 2 averages four blocks, so a spike reprices the next blocks at once;</li>
+<li><code>S_quad = 60</code> charges nothing for spikes;</li>
+<li><code>E_min = 4</code> gives no cu floor.</li>
+</ul>
+<p>They should be replaced by the profile's values, not tuned. The daemon's L stand-in, <code>bytes + 64·(in+out)</code>, undercounts a payment 2.7 times. Its envelope stand-in, <code>138 + 64·N</code>, overcounts by about 9 times. This lane did not edit lotusd.</p>
+<h2 id="10-where-p05-and-p03-needed-reading">10. Where P05 and P03 needed reading</h2>
 <ul>
 <li><strong>Rounding of size-dependent charges.</strong> P05: <em>"A charge that grows with operand size is a nondecreasing function of a per-operand size bound."</em> It does not require a per-byte linear form. I read that as allowing <code>base + ⌈(a·Σ + b·Σ)/1024⌉</code>. The C++ and Python schedules use per-byte coefficients today, so the meaning of those two fields changes.</li>
 <li><strong><code>CHECKDATASIG</code> by selector.</strong> P03: <em>"CHECKDATASIG with a nonconstant selector is charged at the most expensive defined profile."</em> I read this as allowing a constant selector to be charged at its own profile, found the same way the size pass finds a constant <code>NUM2BIN</code> width: from the instruction immediately before. A sentence in P05's transfer rules would make it explicit.</li>
+<li><strong>A failing signature: false or an error.</strong> P03: <em>"Any correctly sized signature that fails the selected profile, including scalar/point canonicality, subgroup or verification checks, produces false."</em> lotusd raises <code>CHECKDATASIG NULLFAIL</code> for every nonempty signature that fails (<code>vm.cpp</code> about line 1886), and <code>CHECKSIG NULLFAIL</code> likewise; only an empty signature yields false. The spec and the code disagree, and one of them must change. The cost is the same either way, since the whole check runs before the result is known. The choice decides what a script can observe, and it must be settled before the Ed25519 vectors (gate 2) can state expected results.</li>
 <li><strong>Exact 256-bit floor arithmetic.</strong> P05: <em>"The burn-floor terms below are computed exactly (at least 256-bit intermediates)."</em> The precheck in section 8 shows u128 gives the same result for every block. This is an implementation equivalence, not a rule change.</li>
-<li><strong>Storage in consensus cost.</strong> P05: <em>"Storage I/O and peer submission limits remain operational obligations; consensus does not require the entire UTXO set in RAM."</em> I still price one storage read per resolved coin and per state key. The schedule is frozen and storage is the scarcest resource at the design load, so leaving it out would underprice spends and outputs for good. This is a pricing choice, not a requirement that nodes keep anything in RAM or on disk.</li>
+<li><strong>Storage in consensus cost.</strong> P05: <em>"Storage I/O and peer submission limits remain operational obligations; consensus does not require the entire UTXO set in RAM."</em> I still price one storage read per resolved coin and per state key. The schedule is frozen and storage is a scarce resource at the design load, so leaving it out would underprice spends and outputs for good. This is a pricing choice, not a requirement that nodes keep anything in RAM or on disk. The design load, though, does need the tree's branch nodes in RAM (section 1).</li>
 <li><strong>The duplicate-transaction check in <code>C_envelope</code>.</strong> P05 lists <em>"block transaction-tree hashing and other block-only work"</em>. I read the CTOR order (P02) as making the duplicate check linear.</li>
+<li><strong><code>S_tx_knee</code>.</strong> P05's table and C24 state 17 as the candidate. This note recommends 18.</li>
+<li><strong>"1 wire byte = 1 cu".</strong> C24 and P05 state it as the normalisation. The recommended byte margin (section 6b) changes it to 2 cu per byte.</li>
 <li><strong><code>MIN_FEE_PER_KB</code>.</strong> P05 and C14b state 1,000 atoms/kB; the issuance note recommends 100,000. Both are simulated. The recommended <code>E_min</code> depends on which is chosen.</li>
 </ul>
-<h2 id="11-open-questions-for-the-owner">11. Open questions for the owner</h2>
+<h2 id="11-what-to-freeze-if-the-gates-do-not-close">11. What to freeze if the gates do not close</h2>
+<p>The launch is fixed for 2026-12-21. Gates 1 and 4 are days of work. Gates 2 and 3 are engineering: a new Ed25519 verifier with its vectors, and a parallel or faster state store. They may not land in time.</p>
+<p><strong>Can a later parameter vote fix the schedule after launch?</strong> The spec mentions such a vote only for scalar economic parameters. C14c: <em>"A way to vote on scalar parameters such as this is still to be designed."</em> C14a describes how it would work: a frozen consensus <strong>minimum</strong>, with a higher working value chosen by a non-consensus process and enforced as policy, <em>"Such policy can only tighten this rule, never loosen it."</em> Applied to the cu schedule, that process could raise a weight in policy, for example to price state keys higher. It could never lower a frozen weight, since a lower weight accepts blocks the frozen one rejects. <strong>Lowering any cu weight after genesis is a hard fork.</strong> Nothing in <code>docs/lotus-v2/</code> plans a vote over cu weights, and the vote it does mention is not designed.</p>
+<p>That makes the two possible errors unequal:</p>
+<ul>
+<li><strong>An underpriced weight is a standing security hole.</strong> Ed25519 at 1,700 cu with the current verifier gives a 6,200-second design-size block. The 87 cu per-key charge with the store as built allows a launch-subsidy block that takes 4,047 s. A policy layer could tighten these on the live network, but nothing fixes them for a node validating history, except checkpoints and finality.</li>
+<li><strong>An overpriced weight costs capacity and fees until a hard fork lowers it.</strong></li>
+</ul>
+<p><strong>The as-built option</strong> freezes weights that the code at 080ad66f2c can actually meet:</p>
+<ul>
+<li>Ed25519 at 49,200 cu;</li>
+<li>state keys priced as one-thread work: CPU weight ⌈1.5 × 25 µs × 8 ÷ 100 ns⌉ = 2,996 cu per key;</li>
+<li>a design load that the one-thread tree can carry.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>As-built option (state keys as one-thread work)</th>
+<th>Per-key time</th>
+<th>Payment L</th>
+<th>Design load</th>
+<th>Fee per payment at that load</th>
+<th>Block one launch subsidy buys</th>
+</tr></thead><tbody>
+<tr>
+<td><code>DiskStateStore</code> as built</td>
+<td>25.0 µs</td>
+<td>9,906 cu</td>
+<td>6,700 tx/s</td>
+<td>121,788 atoms (<span class="math-inline">$0.0024 at $</span>0.02)</td>
+<td>2.2× that design (266 s of tree)</td>
+</tr>
+<tr>
+<td>In-memory tree, one thread</td>
+<td>4.9 µs</td>
+<td>2,697 cu</td>
+<td>33,800 tx/s</td>
+<td>35,940 atoms</td>
+<td>1.6× (198 s)</td>
+</tr>
+</tbody></table></div>
+<p>With <code>E_min</code> 2^34 and shifts (32, 32) unchanged, the launch-subsidy stall stays near two block intervals, the same order as the target schedule's CPU figure. Later improvements would need a hard fork to pass on as lower prices. Before real usage, such a fork is cheap.</p>
+<p><strong>Recommendation: wait for the gates, but set a freeze date (for example 2026-12-07). Freeze the as-built value for every gate still open on that date.</strong> Concretely:</p>
+<ul>
+<li>If gate 2 is open, Ed25519 is 49,200 cu. Profile 2 is a niche profile, so overpricing it costs little.</li>
+<li>If gate 3 is open, state keys are priced from the measured one-thread store and the design load is stated as what that store carries. A design figure the code cannot meet would leave a security hole that no vote can close.</li>
+<li>Gates 1 and 4 should simply be done: run the harness on an x86 server, and decide the byte margin.</li>
+</ul>
+<p>The design target of 100,000 tx/s is not given up. It becomes the case for the hard fork that lowers the prices once the faster code exists and is measured.</p>
+<h2 id="12-open-questions-for-the-owner">12. Open questions for the owner</h2>
 <ol>
-<li><strong>Fee floor.</strong> <em>Recommend 100,000 atoms/kB (case A).</em> At 1,000 atoms/kB, keep <code>E_min = 2^34</code> (case B) rather than lowering it to 2^28 (case C): case C makes CPU-heavy spam 64 times cheaper, and case B already makes the byte fee irrelevant.</li>
-<li><strong>Ed25519.</strong> <em>Recommend replacing the <code>BIGNUM</code> verifier before genesis and pricing profile 2 at 1,700 cu.</em> The alternative is to freeze 49,200 cu.</li>
-<li><strong>The reference validator and the 100 ns anchor.</strong> <em>Recommend accepting the 8-core, 1 Gbit/s, local-NVMe reference and running this harness on such a machine before freeze.</em> The factor of 2 between an M5 Max core and a server core is an estimate.</li>
-<li><strong>Pricing storage reads (64 cu per coin and per key).</strong> <em>Recommend keeping them.</em> Without them a payment costs 923 cu instead of 1,179, and outputs that bloat the UTXO set are underpriced forever.</li>
+<li><strong>Fee floor.</strong> <em>Recommend 100,000 atoms/kB (case A).</em> At 1,000 atoms/kB, keep <code>E_min = 2^34</code> (case B) rather than lowering it to 2^28 (case C): case C makes CPU-heavy spam 2.4 times cheaper, and case B already makes the byte fee irrelevant.</li>
+<li><strong>Freeze strategy.</strong> <em>Recommend the gate-by-gate freeze date of section 11.</em></li>
+<li><strong>Bandwidth margin.</strong> <em>Recommend byte margin 2 with <code>E_min = 2^34</code></em> (no fee cost at the design load). The alternative with every budget under about 1.7 intervals is <code>E_min = 2^35</code>, at 39% higher fees at the design load.</li>
+<li><strong>Ed25519.</strong> <em>Recommend 49,200 cu</em> unless an equivalent verifier passes the vector set and is measured before the freeze date. Also settle false versus NULLFAIL for failing signatures (section 10).</li>
+<li><strong>The reference validator and the 100 ns anchor.</strong> <em>Recommend accepting the 8-core, 1 Gbit/s, local-NVMe reference</em>, with the x86 run as gate 1.</li>
+<li><strong>Pricing storage reads (64 cu per coin and per key).</strong> <em>Recommend keeping them.</em></li>
 <li><strong>Per-KiB VM coefficients and selector-priced <code>CHECKDATASIG</code>.</strong> <em>Recommend both.</em> Each needs a small change to the C++ cost structure and a sentence in P05.</li>
 <li><strong><code>S_tx_knee = 18</code> instead of P05's 17.</strong> <em>Recommend 18.</em></li>
-<li><strong><code>MAX_INVOCATION_COST</code>.</strong> <em>Suggest 2^22 cu</em> (about 0.28 s of M5 time), down from the development value of 10^8 (about 6.7 s). It was not in this lane's brief.</li>
-<li><strong>The DoS margin.</strong> At the lowest price (<span class="math-inline">$0.002 per XPI), giving up one launch subsidy ($</span>300) buys one valid block that keeps the reference validator busy for up to 230 seconds. <em>Recommend accepting this.</em> The alternative, shifts (30, 30), roughly halves that block but triples fees at the design load.</li>
-<li><strong>Linear asset and duplicate charges in place of the development profile's quadratic ones.</strong> <em>Recommend linear.</em> The development schedule would have to be revised for mainnet anyway.</li>
+<li><strong><code>MAX_INVOCATION_COST</code>.</strong> <em>Suggest 2^22 cu</em> (about 0.28 s of M5 time), with the 6 cu setup counted inside it, down from the development value of 10^8 (about 6.7 s). It was not in this lane's brief.</li>
+<li><strong>Linear asset and duplicate charges in place of the development profile's quadratic ones.</strong> <em>Recommend linear.</em></li>
 </ol>
-<h2 id="12-what-this-does-not-establish">12. What this does not establish</h2>
+<h2 id="13-what-this-does-not-establish">13. What this does not establish</h2>
 <ul>
-<li>No x86 measurement. The reference validator's speed is the M5 Max's divided by an estimated factor of 2.</li>
-<li>No cold-storage measurement. 64 cu per read is derived from an assumed NVMe budget of 625,000 reads per second.</li>
-<li>No timing for <code>ENFORCEOUTPUT</code>, <code>TXTOKENBALANCE</code>, <code>STATEVERIFY</code>, the introspection reads or the success scan. They keep default charges.</li>
+<li>No x86 measurement (gate 1). The reference validator's speed is the M5 Max's divided by an estimated factor of 2.</li>
+<li>No cold-storage measurement, and no state-tree measurement at 10^8 coins. 64 cu per read is derived from an assumed NVMe budget of 625,000 reads per second. The 4.9 µs in-memory figure is extrapolated from 1M and 4M keys. The 25 µs store figure is from 1M coins on a loaded machine.</li>
+<li>No RAM measurement for keeping branch nodes resident.</li>
+<li>The unmeasured opcodes listed in section 3 keep default charges.</li>
 <li>No measurement of a full block's validation in lotusd. The design-load check adds up per-primitive timings.</li>
+<li>The worst-case search covers the shapes listed in <code>attack_shapes()</code>. It is a search, not a proof that nothing worse exists.</li>
 <li>No price, demand or mempool model. Fees are what the floor requires at steady load; real fees depend on wallet and miner policy.</li>
 <li>Nothing here changes lotusd or a normative spec file.</li>
 </ul>
 <h2 id="reproduce">Reproduce</h2>
-<p>From the repository root, with the standard library only (well under a second):</p>
+<p>From the repository root, with the standard library only (about a second):</p>
 <pre><code class="language-sh">PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.resources
 PYTHONPATH=tools/lotus-v2-reference python3 -m unittest tools/lotus-v2-reference/tests/test_resources.py</code></pre>
-<p>The module is <code>tools/lotus-v2-reference/lotus_v2_reference/resources.py</code>; its output is saved as <code>daemon/docs/evidence/resource-calibration/resources-report.txt</code>. The timings it uses are copied from <code>bench_cu.tsv</code> into <code>MEASURED_NS</code>. To remeasure, build the harness in <code>daemon/docs/evidence/resource-calibration/harness/</code> (<code>build.sh</code> gives the <code>git archive</code> command for the lotusd sources) and run <code>run.sh</code> under the shared heavy-build lock while nothing else heavy runs.</p>
+<p>The module is <code>tools/lotus-v2-reference/lotus_v2_reference/resources.py</code>; its output is saved as <code>daemon/docs/evidence/resource-calibration/resources-report.txt</code>. The timings it uses are copied from the <code>.tsv</code> files into <code>MEASURED_NS</code>. To remeasure, build the harness in <code>daemon/docs/evidence/resource-calibration/harness/</code> (<code>build.sh</code> gives the <code>git archive</code> command for the lotusd sources) and run <code>run.sh</code> under the shared heavy-build lock while nothing else heavy runs.</p>
     </article>
   </main>
   <script>
