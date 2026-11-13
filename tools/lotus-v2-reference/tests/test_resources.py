@@ -1,0 +1,174 @@
+"""Checks for the D08 resource calibration (lotus_v2_reference.resources).
+
+Standard library only:
+
+    PYTHONPATH=tools/lotus-v2-reference python3 -m unittest tools/lotus-v2-reference/tests/test_resources.py
+"""
+
+import unittest
+from dataclasses import replace
+
+from lotus_v2_reference import resources as r
+from lotus_v2_reference.monetary import MAX_MONEY, U64, U128, Profile, required_block_burn, transaction_cost
+
+
+class ShapeArithmetic(unittest.TestCase):
+    def test_development_profile_numbers_are_reproduced(self):
+        # development-profile.md section 2: the 103-byte coinbase has L = 5,437,
+        # envelope 993 and C_block = 6,655 under conservative-block-cost-1.
+        cb = r.coinbase(1)
+        self.assertEqual(cb.wire, 103)
+        self.assertEqual(r.dev_linear_cost(cb), 5_437)
+        self.assertEqual(r.dev_envelope_cost(1, r.cs(cb.wire)), 993)
+        self.assertEqual(r.DEV.tx_cost(5_437) + 993, 6_655)
+        self.assertEqual(r.DEV.required(6_655, 65_536), 0)
+
+    def test_wire_sizes_match_the_grammar(self):
+        self.assertEqual(r.NATIVE.length, 45)
+        self.assertEqual(r.TOKEN.length, 77)
+        self.assertEqual(r.NATIVE.coin_length, 99)
+        spend = r.type1_spend()
+        self.assertEqual((spend.core, spend.full), (79, 145))
+        self.assertEqual(r.payment().wire, 251)
+        big = r.max_transaction(1)
+        self.assertEqual(big.outputs[0].length, 844)  # MAX_OUTPUT_BYTES with state
+        self.assertEqual(big.outputs[0].coin_length, 900)  # MAX_COIN_BYTES with state
+
+    def test_burn_formulas_agree_with_monetary_module(self):
+        profile = Profile(20, 18, 10, 1 << 34, 32, 32, 1, 1, 546, 1000, 1, 1)
+        for lin in (0, 1, 1_183, 74_827, 1 << 40):
+            self.assertEqual(r.REC_100K.tx_cost(lin), transaction_cost(lin, profile))
+        for c, e in ((1_060, 0), (14_290_000_000, 1 << 34), ((1 << 64) - 1, U64)):
+            self.assertEqual(r.REC_100K.required(c, e), required_block_burn(c, e, profile))
+
+
+class Schedule(unittest.TestCase):
+    def test_every_measured_case_is_covered_with_margin(self):
+        for name, need, scheduled, ok in r.fit_opcodes():
+            with self.subTest(name):
+                self.assertTrue(ok, f"{name}: needs {need}, scheduled {scheduled}")
+
+    def test_charges_are_nondecreasing_in_operand_bounds(self):
+        for op, charge in r.recommended_opcodes().items():
+            last = -1
+            for n in (0, 1, 16, 17, 1023, 1024, 1025, 8192):
+                value = charge.charge((n,), (n,))
+                self.assertGreaterEqual(value, last, hex(op))
+                last = value
+
+    def test_outer_weights_cover_measurements(self):
+        env, s, m = r.ENVELOPE, r.RECOMMENDED, r.MEASURED_NS
+        self.assertGreaterEqual(s.h(67), env.weight(m["tagged_blake3_67"]))
+        self.assertGreaterEqual(s.h(0), env.weight(m["tagged_blake3_0"]))
+        # The 4M-key update, extended by its measured growth per doubling to 2^27 keys.
+        per_doubling = (m["state_update_4m"] - m["state_update_1m"]) / 2
+        at_1e8 = m["state_update_4m"] + 5 * per_doubling
+        cpu = s.state_key(99) - s.key_read
+        self.assertGreaterEqual(cpu, env.weight(at_1e8))
+        self.assertGreaterEqual(s.coin_read, env.weight(m["mdbx_get_warm_10m"]))
+        self.assertEqual(s.key_read, env.cu_per_read)
+        self.assertGreaterEqual(r.INVOCATION_BASE, env.weight(m["vm_baseline"]))
+
+    def test_checkdatasig_selector(self):
+        self.assertEqual(r.checkdatasig_charge(0), r.SIG_BIP340)
+        self.assertEqual(r.checkdatasig_charge(1), r.SIG_P256)
+        self.assertEqual(r.checkdatasig_charge(None), r.SIG_ED25519_TARGET)
+        self.assertEqual(r.checkdatasig_charge(None, r.SIG_ED25519_AS_BUILT), r.SIG_ED25519_AS_BUILT)
+
+
+class Recommendation(unittest.TestCase):
+    def test_payments_sit_in_the_flat_region(self):
+        burn = r.REC_100K
+        for tx, limit in ((r.payment(), 0.01), (r.payment(10, 1), 0.05), (r.payment(100, 1), 0.30)):
+            lin = r.linear_cost(tx)
+            self.assertLess((burn.tx_cost(lin) - lin) / lin, limit, tx.name)
+
+    def test_ordinary_use_pays_only_the_byte_floor_up_to_the_design_load(self):
+        for tps in (1, 1_000, 10_000, 100_000):
+            o = r.block_outcome(tps, r.REC_100K, 100_000, r.SET_A.tail)
+            self.assertLessEqual(o.required, o.burned_min, tps)
+            self.assertEqual(o.fee_needed, o.min_fee)
+
+    def test_a_spike_from_a_quiet_chain_costs_more_than_a_launch_block(self):
+        o = r.block_outcome(2 * r.DESIGN_TPS, r.REC_100K, 100_000, r.SET_A.launch, ema=0)
+        self.assertGreater(o.required, 2 * r.SET_A.launch)
+
+    def test_honest_payout_is_positive(self):
+        for burn, fee in ((r.REC_100K, 100_000), (r.REC_1K, 1_000)):
+            for tps in (0, 1, 1_000, 100_000, 200_000):
+                for subsidy in (r.SET_A.launch, r.SET_A.tail, r.SET_A.tail_min):
+                    o = r.block_outcome(tps, burn, fee, subsidy)
+                    self.assertGreater(o.payout_users_pay, 0)
+                    if fee == 100_000:
+                        # At the recommended fee floor even minimum-fee
+                        # payments fund the floor up to twice the design load.
+                        self.assertGreater(o.payout_min_fees, 0)
+
+    def test_coinbase_block_affordable_at_every_reachable_ema(self):
+        for burn in (r.REC_100K, r.REC_1K, *r.ALTERNATIVES):
+            with self.subTest(burn.name):
+                self.assertTrue(r.liveness(burn)["ok"])
+
+    def test_development_shifts_would_fail_the_spike_guard_only_by_design(self):
+        # S_linear 64 turns the EMA term off; the development profile is not a mainnet candidate.
+        o = r.block_outcome(r.DESIGN_TPS, r.DEV, 1_000, r.SET_A.tail, ema=1 << 34)
+        self.assertEqual((o.block_cost * (1 << 34)) >> 64, 13)
+
+
+class IntegerSafety(unittest.TestCase):
+    def test_precheck_makes_u128_sufficient(self):
+        for burn in (r.REC_100K, r.REC_1K, r.ALTERNATIVES[0], r.DEV):
+            self.assertEqual(r.precheck_threshold(burn), 1 << 64)
+            b = r.integer_bounds(burn)
+            self.assertLessEqual(b["product_lin_bits"], 128)
+            self.assertLessEqual(b["product_quad_bits"], 128)
+            self.assertGreater(b["r_at_precheck_bits"], b["max_payable_bits"])
+            self.assertLessEqual(b["ema_next_max_bits"], 64)
+
+    def test_unpayable_above_threshold(self):
+        c = r.precheck_threshold(r.REC_100K)
+        self.assertGreater(r.REC_100K.required(c, 0), r.MAX_PAYABLE)
+        self.assertLessEqual((c - 1) * U64, U128)
+
+    def test_largest_transaction_fits(self):
+        for cap in (r.INVOCATION_CAP, r.DEV_INVOCATION_CAP):
+            lin = r.linear_cost(r.max_transaction(cap))
+            self.assertLessEqual(r.REC_100K.tx_cost(lin), U64)
+
+    def test_ema_bound_holds_for_greedy_attacks(self):
+        burn = r.REC_100K
+        bound = r.ema_reachable_bound(burn, budget=10**15, blocks=4_000)
+        # Spend the budget evenly over the last k blocks, for several k.
+        for k in (1, 64, 1024, 4000):
+            per = 10**15 // k
+            c = r.isqrt(per << burn.s_quad)
+            while burn.required(c, burn.e_min) > per:
+                c -= 1 << 20
+            e = burn.e0
+            for _ in range(k):
+                e = burn.next_ema(e, c)
+            self.assertLessEqual(e, bound, k)
+
+    def test_ema_stays_in_u64_after_any_payable_block(self):
+        b = r.REC_100K
+        self.assertLessEqual(b.next_ema(U64, (1 << 64) - 1), U64)
+
+
+class Scenarios(unittest.TestCase):
+    def test_design_load_converges(self):
+        loads = r.scenarios(r.REC_100K, days=10)["100,000 tx/s target from genesis"]
+        e = r.run_ema(r.REC_100K, loads)
+        design = loads[0]
+        self.assertLess(abs(e[-1] - design) / design, 0.01)
+
+    def test_one_spike_moves_the_ema_by_about_c_over_2_to_the_w(self):
+        loads = r.scenarios(r.REC_100K, days=3)["one 10x-design block on day 2"]
+        e = r.run_ema(r.REC_100K, loads)
+        i = r.BLOCKS_PER_DAY
+        self.assertEqual(e[i] - (e[i - 1] - (e[i - 1] >> 10)), loads[i] >> 10)
+        # One block at ten times the design load lifts E by under 1% of E_min.
+        self.assertLess(loads[i] >> 10, r.REC_100K.e_min // 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -83,3 +83,22 @@ PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
 reserve and the about-100-billion supply at year 4. It also asserts that the
 worst case, the whole bootstrap reserve plus the tail at `T_max` in every
 block with nothing burned, stays below 2^62 atoms for 1,000 years.
+
+## D08 resource calibration
+
+`lotus_v2_reference.resources` computes every table in
+[the resource calibration note](../../docs/lotus-v2/research/plans/lotus-v2-resource-calibration.md):
+the primitive `cu` schedule fitted to the measured timings in
+`daemon/docs/evidence/resource-calibration/`, `L(tx)` and `C_envelope` for
+typical transaction shapes, the burn floor under load, spikes and attacks, EMA
+simulations and the integer bounds. Run:
+
+```sh
+PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.resources
+```
+
+`tests/test_resources.py` checks that every measured case is covered by the
+schedule, that ordinary payments pay only the byte fee up to 100,000 tx/s, that
+a coinbase-only block stays affordable at every EMA reachable with all the
+money that can exist, and that the burn floor fits u128 once blocks of 2^64 cu
+or more are rejected.
