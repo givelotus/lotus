@@ -650,7 +650,17 @@ def connect_ordinary_block(
     )
 
 
-def write_snapshot(coins: dict[tuple[bytes, int], Coin], monetary: MonetaryState) -> bytes:
+def write_snapshot(coins: dict[tuple[bytes, int], Coin], monetary: MonetaryState,
+                   history_root: bytes | None = None) -> bytes:
+    """Test image of a state: sorted canonical coins, then ``MonetaryState(h)``.
+
+    The record is what ``StateRoot`` commits (P02, C03): 56 bytes at genesis
+    (``history_root`` omitted) and 88 bytes, ending in the non-null history
+    root, at every later height. The image does not carry the height, the
+    header frontier or the tip's pending coinbase coins; admission takes those
+    from authenticated chain context (the tip header and block), then checks
+    the image against the tip's ``state_root``.
+    """
     ordered = [coins[key] for key in sorted(coins)]
     if len(ordered) > 65535:
         raise ValueError("snapshot coin cap")
@@ -660,7 +670,7 @@ def write_snapshot(coins: dict[tuple[bytes, int], Coin], monetary: MonetaryState
         raw = coin.encode()
         body += len(raw).to_bytes(4, "little")
         body += raw
-    body += monetary.to_bytes()
+    body += monetary_record(0 if history_root is None else 1, monetary, history_root)
     return bytes(body)
 
 
@@ -685,8 +695,10 @@ def _decode_coin(raw: bytes) -> Coin:
     )
 
 
-def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryState]:
-    if len(blob) < 8 + 56 or blob[:4] != b"LV2S":
+def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryState,
+                                         bytes | None]:
+    """Inverse of ``write_snapshot``: coins, core record, history root or None."""
+    if len(blob) < 8 + 56 or blob[:4] != b"LV2S":  # the genesis record is the shortest
         raise ValueError("snapshot header")
     count = int.from_bytes(blob[4:8], "little")
     if count > 65535:
@@ -707,9 +719,11 @@ def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryS
             raise ValueError("snapshot coin rejected")
         coins[coin.key()] = coin
     record = blob[offset:]
-    if len(record) != 56:
+    if len(record) == 56:
+        return coins, MonetaryState.from_bytes(record), None
+    if len(record) != 88 or record[56:] == bytes(32):
         raise ValueError("snapshot monetary frame")
-    return coins, MonetaryState.from_bytes(record)
+    return coins, MonetaryState.from_bytes(record[:56]), record[56:]
 
 
 def _expired(coin: Coin, height: int) -> bool:

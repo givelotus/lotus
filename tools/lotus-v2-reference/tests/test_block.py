@@ -52,9 +52,9 @@ def reference_report() -> dict[str, str]:
         (first, second), parent, coins, MONEY, MONETARY,
         candidate_height=100, parent_mtp=50000, block_cap=cap,
     )
-    image = write_snapshot(coins, connected.transition.state)
+    image = write_snapshot(coins, connected.transition.state, connected.history_root)
     restored = disconnect(connected.undo, coins)
-    reloaded, reloaded_money = load_snapshot(image)
+    reloaded, reloaded_money, reloaded_history = load_snapshot(image)
     over_coins, over_parent, over_root = _world()
     over_first, over_second, over_third, _, _, _, _ = _chain(over_parent)
     over_error = ""
@@ -122,7 +122,9 @@ def reference_report() -> dict[str, str]:
         "undo_monetary": restored.to_bytes().hex(),
         "snapshot_utxo": utxo_root(reloaded).hex(),
         "snapshot_state": state_root(CHAIN, 100, utxo_root(reloaded), reloaded_money,
-                                     connected.history_root).hex(),
+                                     reloaded_history).hex(),
+        "snapshot_record": str(len(image) - 8
+                               - sum(4 + len(c.encode()) for c in reloaded.values())),
         "over_cap": over_error,
         "over_cap_utxo": utxo_root(over_coins).hex(),
         "over_cap_monetary": MONEY.to_bytes().hex(),
@@ -161,6 +163,7 @@ class OrdinaryBlockTests(unittest.TestCase):
         self.assertEqual(report["undo_monetary"], report["parent_monetary"])
         self.assertEqual(report["snapshot_utxo"], report["connected_utxo"])
         self.assertEqual(report["snapshot_state"], report["connected_state"])
+        self.assertEqual(report["snapshot_record"], "88")
         self.assertNotEqual(report["connected_utxo"], report["parent_utxo"])
         self.assertEqual(report["over_cap"], "block invocation cost over cap")
         self.assertEqual(report["over_cap_utxo"], report["parent_utxo"])
@@ -173,6 +176,25 @@ class OrdinaryBlockTests(unittest.TestCase):
         self.assertEqual(report["bad_root_unchanged"], "True")
         self.assertEqual(len(report["txid1"]), 64)
         self.assertNotEqual(report["txid1"], report["txid2"])
+
+    def test_snapshot_holds_the_state_root_record(self):
+        coins, _, _ = _world()
+        money = MONEY
+        history = bytes([0x44]) * 32
+        # Genesis: 56-byte record, no history root.
+        genesis = write_snapshot(coins, money)
+        self.assertEqual(load_snapshot(genesis), (coins, money, None))
+        self.assertEqual(genesis[-56:], money.to_bytes())
+        # Later heights: 88 bytes, core then history root, as StateRoot commits.
+        later = write_snapshot(coins, money, history)
+        self.assertEqual(later[-88:], money.to_bytes() + history)
+        self.assertEqual(load_snapshot(later), (coins, money, history))
+        self.assertEqual(len(later) - len(genesis), 32)
+        for bad in (later[:-1], later + b"\x00", later[:-32] + bytes(32)):
+            with self.assertRaisesRegex(ValueError, "snapshot monetary frame"):
+                load_snapshot(bad)
+        with self.assertRaises(ValueError):
+            write_snapshot(coins, money, bytes(32))
 
     def test_second_payment_is_unspendable_before_the_first(self):
         coins, parent, root = _world()

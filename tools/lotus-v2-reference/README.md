@@ -97,7 +97,9 @@ payments in order rather than in C12's two phases.
 
 `complete_transaction_root` and `complete_block_state` require `vtx[1..]` in
 strict ascending lexicographic `TxID` order (CTOR, C07/C12); the coinbase stays
-first.
+first. `write_snapshot` ends with `MonetaryState(h)` as `StateRoot` commits it:
+56 bytes at genesis, 88 bytes with the history root after it. The image holds
+no height, frontier or pending coinbase coins; those come from the tip.
 
 ## D10 issuance calibration
 
