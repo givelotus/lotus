@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from .encoding import Reader, encode_compact_size
 from .block_seal import Header, HEADER_SIZE, parse_header, serialize_header
 from .signing import Transaction, TxProfile, decode_transaction, encode_transaction, identity_digests
-from .block import transaction_root
+from .block import check_ctor_order, transaction_root
 
 @dataclass(frozen=True)
 class FramedBlock:
@@ -25,6 +25,7 @@ def complete_transaction_root(txs, profile, chain_id):
             raise ValueError("duplicate transaction id")
         ids.add(d.txid)
         pairs.append((d.txhash, d.txid))
+    check_ctor_order([txid for _, txid in pairs[1:]])
     return transaction_root(tuple(pairs))
 
 

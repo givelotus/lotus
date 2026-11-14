@@ -457,6 +457,20 @@ def _seal_header(raw):
     )
 
 
+def check_ctor_order(txids) -> None:
+    """C07/C12 CTOR: ``vtx[1..]`` in strict ascending lexicographic TxID order.
+
+    ``txids`` are the ordinary transactions' TxIDs in body order (the
+    coinbase excluded). Bytes compare lexicographically, byte 0 first.
+    """
+    previous = None
+    for txid in txids:
+        if previous is not None and not previous < txid:
+            raise ValueError("duplicate transaction id" if previous == txid
+                             else "transactions not in CTOR order")
+        previous = txid
+
+
 def _parent_id(parent: Parent) -> bytes | None:
     from .block_seal import block_id
     derived = (block_id(parent.chain_id, _seal_header(parent.header))
@@ -855,6 +869,7 @@ def complete_block_state(transactions, frame_prefix_bytes, bits: int, parent: Pa
     identities = [identity_digests(tx, tx_profile, parent.chain_id) for tx in transactions]
     if len({identity.txid for identity in identities}) != len(identities):
         raise ValueError('duplicate transaction id')
+    check_ctor_order([identity.txid for identity in identities[1:]])
     coinbase = transactions[0]
     inp = coinbase.inputs[0]
     if inp.flags != 2 or inp.prev_txid != parent_id or inp.prev_index != height:

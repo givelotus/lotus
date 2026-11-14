@@ -125,7 +125,13 @@ def child_bits(tip):
     return target
 
 
-def preview(tip, txs, *, pending=None, maturity=2):
+def ctor(txs):
+    """Coinbase first, then the ordinary transactions in CTOR order (C07)."""
+    return (txs[0], *sorted(txs[1:], key=txid))
+
+
+def preview(tip, txs, *, pending=None, maturity=2, sort=True):
+    txs = ctor(txs) if sort else tuple(txs)
     return complete_block_state(
         txs, frames(txs), child_bits(tip), tip.parent(), tip.history, HP, tip.coins,
         tip.money, PROFILE, COST, block_cap=10**6, coinbase_maturity=maturity,
@@ -134,6 +140,7 @@ def preview(tip, txs, *, pending=None, maturity=2):
 
 def mine(tip, txs, *, time=None, pending=None, maturity=2):
     """Seal ``txs`` on ``tip`` and connect them; returns the new tip and result."""
+    txs = ctor(txs)
     expected, _ = preview(tip, txs, pending=pending, maturity=maturity)
     size = 138 + sum(len(encode_transaction(t, TX)) + f for t, f in zip(txs, frames(txs)))
     header = Header(block_id(CHAIN, tip.header), child_bits(tip),
@@ -293,7 +300,7 @@ class TwoPhaseResolutionTests(unittest.TestCase):
             a = spend(FUNDING, 0, native(FUNDING_VALUE - FEE - extra))
             b = spend(txid(a), 0, native(FUNDING_VALUE - 2 * FEE - extra))
             c = spend(txid(b), 0, native(FUNDING_VALUE - 3 * FEE - extra))
-            if txid(c)[::-1] < txid(b)[::-1] < txid(a)[::-1] and txid(c) < txid(b) < txid(a):
+            if txid(c) < txid(b) < txid(a):
                 return a, b, c
         raise AssertionError("no reverse-ordered chain found")
 
@@ -305,13 +312,35 @@ class TwoPhaseResolutionTests(unittest.TestCase):
         # Only C's output survives; A's and B's were created and consumed in-block.
         self.assertEqual(sorted(b1.coins), [(txid(c), 0)])
         self.assertEqual(b1.coins[(txid(c), 0)].creation_height, 1)
-        # The result does not depend on the order the body lists them.
+        self.assertEqual(ctor((cb, a, b, c)), (cb, c, b, a))
+        # CTOR fixes the body order; every other order rejects.
         for order in permutations((a, b, c)):
-            self.assertEqual(preview(g, (cb, *order))[0].state_root, r1.state_root)
+            if order == (c, b, a):
+                self.assertEqual(preview(g, (cb, *order), sort=False)[0].state_root,
+                                 r1.state_root)
+            else:
+                with self.assertRaisesRegex(ValueError, "transactions not in CTOR order"):
+                    preview(g, (cb, *order), sort=False)
         # Undo restores the funding coin.
         coins = dict(b1.coins)
         disconnect(r1.undo, coins)
         self.assertEqual(coins, g.coins)
+
+    def test_ctor_order_is_strict_and_lexicographic(self):
+        g = genesis_tip()
+        a = spend(FUNDING, 0, native(FUNDING_VALUE - FEE))
+        b = spend(FUNDING, 0, native(FUNDING_VALUE - 2 * FEE))
+        low, high = sorted((a, b), key=txid)
+        # Lexicographic over the 32 bytes, byte 0 first.
+        self.assertLess(txid(low), txid(high))
+        with self.assertRaisesRegex(ValueError, "transactions not in CTOR order"):
+            preview(g, (coinbase(g), high, low), sort=False)
+        with self.assertRaisesRegex(ValueError, "transactions not in CTOR order"):
+            complete_transaction_root((coinbase(g), high, low), TX, CHAIN)
+        complete_transaction_root((coinbase(g), low, high), TX, CHAIN)
+        # The coinbase is outside the ordering: it is always first.
+        self.assertEqual(preview(g, (coinbase(g), pay(g)), sort=False)[0].utxo_root,
+                         preview(g, (coinbase(g), pay(g)))[0].utxo_root)
 
     def test_missing_and_duplicate_spends(self):
         g = genesis_tip()

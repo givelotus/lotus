@@ -93,8 +93,11 @@ The reference `Coin` is the version-1 record and has no lifespan
 (`expiration_height` is 0); a `Coin-v2` model overrides that property. The
 payment-model `connect_ordinary_block` pipelines its coinbase and commits the
 history root, but it derives each output from its spent coin, so it applies
-payments in order rather than in C12's two phases. CTOR order of `vtx[1..]` on
-the wire is not checked.
+payments in order rather than in C12's two phases.
+
+`complete_transaction_root` and `complete_block_state` require `vtx[1..]` in
+strict ascending lexicographic `TxID` order (CTOR, C07/C12); the coinbase stays
+first.
 
 ## D10 issuance calibration
 
