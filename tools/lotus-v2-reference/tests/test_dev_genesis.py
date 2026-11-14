@@ -3,6 +3,8 @@
 import unittest
 
 from lotus_v2_reference.block import empty_utxo_root, state_root
+from lotus_v2_reference.block_seal import block_id
+from lotus_v2_reference.header_history import frontier_from_ids
 from lotus_v2_reference.dev_genesis import (
     DEVELOPMENT_CHAIN_ID, DEVELOPMENT_GENESIS, HEADER_BITS, HEADER_SIZE,
     HEADER_TIME, HEADER_VERSION, MAX_TIME, DevelopmentGenesisFixture, Header,
@@ -121,8 +123,10 @@ class DevelopmentGenesisTests(unittest.TestCase):
         self.assertEqual(first.state.tail_subsidy, 200)
         self.assertEqual(second.state.tail_subsidy, 200)
         self.assertEqual(fixture.state.bootstrap_reserve, 9)
-        transition_a = state_root(fixture.chain_id, 1, utxo, first.state)
-        transition_b = state_root(fixture.chain_id, 1, utxo, second.state)
+        # Height 1 commits the history root over block 0, the genesis header.
+        history = frontier_from_ids(fixture.chain_id, [block_id(fixture.chain_id, header)]).root()
+        transition_a = state_root(fixture.chain_id, 1, utxo, first.state, history)
+        transition_b = state_root(fixture.chain_id, 1, utxo, second.state, history)
         self.assertEqual(transition_a, transition_b)
         self.assertNotEqual(transition_a, header.state_root)
 

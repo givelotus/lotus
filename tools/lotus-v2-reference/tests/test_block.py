@@ -8,11 +8,13 @@ from lotus_v2_reference.block import (
     transaction_id, utxo_root, write_snapshot, branch_leaf,
 )
 from lotus_v2_reference.monetary import MonetaryState, Profile
+from _history import synthetic_history
 
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(b"\x4e")
 MONEY = MonetaryState(9, 200, 9, 4)
 MONETARY = Profile(2, 3, 2, 4, 3, 5, 2, 2000, 3, 1000, 200, 9)
+FRONTIER, PARENT_ID = synthetic_history(CHAIN, 99)
 
 
 def _coin(tag: int, index: int, value: int) -> Coin:
@@ -24,7 +26,8 @@ def _world():
     for coin in (_coin(0x71, 3, 20000), _coin(0x72, 1, 8000)):
         coins[coin.key()] = coin
     root = utxo_root(coins)
-    parent = Parent(CHAIN, 99, 50000, state_root(CHAIN, 99, root, MONEY), MONEY)
+    parent = Parent(CHAIN, 99, 50000, state_root(CHAIN, 99, root, MONEY, FRONTIER.root()),
+                    MONEY, frontier=FRONTIER, block_id=PARENT_ID)
     return coins, parent, root
 
 
@@ -114,10 +117,12 @@ def reference_report() -> dict[str, str]:
         "connected_state": connected.state_root.hex(),
         "connected_monetary": connected.monetary_bytes.hex(),
         "undo_utxo": utxo_root(coins).hex(),
-        "undo_state": state_root(CHAIN, 99, utxo_root(coins), restored).hex(),
+        "undo_state": state_root(CHAIN, 99, utxo_root(coins), restored,
+                                 connected.undo.prior_frontier.root()).hex(),
         "undo_monetary": restored.to_bytes().hex(),
         "snapshot_utxo": utxo_root(reloaded).hex(),
-        "snapshot_state": state_root(CHAIN, 100, utxo_root(reloaded), reloaded_money).hex(),
+        "snapshot_state": state_root(CHAIN, 100, utxo_root(reloaded), reloaded_money,
+                                     connected.history_root).hex(),
         "over_cap": over_error,
         "over_cap_utxo": utxo_root(over_coins).hex(),
         "over_cap_monetary": MONEY.to_bytes().hex(),

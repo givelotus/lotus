@@ -11,6 +11,7 @@ from lotus_v2_reference.block import (
 )
 from lotus_v2_reference.encoding import Output
 from lotus_v2_reference.monetary import MonetaryState, Profile
+from _history import synthetic_history
 from lotus_v2_reference.signing import Input, Transaction, Witness, identity_digests, signing_message
 from lotus_v2_reference.vm import UnsupportedFeature, VMError, branch_leaf_hash, evaluate
 
@@ -19,6 +20,7 @@ BRANCH = branch_leaf(OP_TRUE)
 MONEY = MonetaryState(9, 200, 9, 4)
 MONETARY = Profile(2, 3, 2, 4, 3, 5, 2, 2000, 3, 1000, 200, 9)
 FUNDING = bytes([0x71]) + bytes(31)
+FRONTIER, PARENT_ID = synthetic_history(CHAIN, 99)
 
 
 def _world():
@@ -30,7 +32,8 @@ def _world():
         )
     }
     root = utxo_root(coins)
-    parent = Parent(CHAIN, 99, 50000, state_root(CHAIN, 99, root, MONEY), MONEY)
+    parent = Parent(CHAIN, 99, 50000, state_root(CHAIN, 99, root, MONEY, FRONTIER.root()),
+                    MONEY, frontier=FRONTIER, block_id=PARENT_ID)
     return coins, parent, root
 
 
@@ -149,7 +152,8 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
             )
         }
         root = utxo_root(coins)
-        parent = Parent(CHAIN, 99, 50000, state_root(CHAIN, 99, root, MONEY), MONEY)
+        parent = Parent(CHAIN, 99, 50000, state_root(CHAIN, 99, root, MONEY, FRONTIER.root()),
+                    MONEY, frontier=FRONTIER, block_id=PARENT_ID)
         parent_money = MONEY.to_bytes()
         parent_coins = tuple(coins[key].encode() for key in sorted(coins))
         created = Output(0, 15000, None, (branch,), ((0,),))

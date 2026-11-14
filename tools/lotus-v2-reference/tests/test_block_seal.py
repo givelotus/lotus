@@ -11,11 +11,13 @@ from lotus_v2_reference.monetary import MonetaryState
 
 # lotus_v2_block_seal_test serialization for this same parent, connect result,
 # tx root, version, time, size, and bits. state_root is StateRoot, not utxo_root.
+# StateRoot at height 100 now carries the 32-byte history root (C26), so the
+# final 32 bytes were recomputed here and are not the native test's bytes.
 NATIVE_HEADER = (
     "097e8dc58f4a3e803318cb94ba94b61e9aeeb1ccf25dd480e70c9c260d201729"
     "ffff001dc8c30000000000000000000000000200000090010000000000006400000000000000"
     "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
-    "446219abb2c014b44d72ed377c0e3453e7d8099e2b039c2075a4958248f78b7f"
+    "a585b89437bec28362c9bf2b8be57b3d5b7180f4485a797523aa6b04a9e73f39"
 )
 
 
@@ -25,6 +27,7 @@ def _pattern(start: int) -> bytes:
 
 MONEY = MonetaryState(9, 200, 9, 4)
 POW_LIMIT = bytes(31) + bytes([0xFF])
+HISTORY = bytes([0x33]) * 32  # labelled stand-in for HeaderHistoryRoot(100)
 
 
 class Parent:
@@ -40,8 +43,8 @@ def _sample():
     ), chain_id)
     utxo = _pattern(192)
     connected = Connected(
-        utxo, state_root(chain_id, 100, utxo, MONEY), MONEY.to_bytes(),
-        type("Transition", (), {"state": MONEY})(), Undo(), 0,
+        utxo, state_root(chain_id, 100, utxo, MONEY, HISTORY), MONEY.to_bytes(),
+        type("Transition", (), {"state": MONEY})(), Undo(), 0, HISTORY,
     )
     return parent, connected, _pattern(128)
 
@@ -67,7 +70,8 @@ class BlockSealTests(unittest.TestCase):
         self.assertNotEqual(sealed.tx_root, connected.utxo_root)
         self.assertEqual(sealed.state_root, connected.state_root)
         self.assertEqual(
-            sealed.state_root, state_root(parent.chain_id, 100, connected.utxo_root, MONEY),
+            sealed.state_root,
+            state_root(parent.chain_id, 100, connected.utxo_root, MONEY, HISTORY),
         )
         self.assertNotEqual(sealed.state_root, connected.utxo_root)
         self.assertEqual(raw[36:42], (50120).to_bytes(6, "little"))
@@ -128,7 +132,7 @@ class BlockSealTests(unittest.TestCase):
             int.from_bytes(sample_txid[28:32], "little") ^ 1,
         )
         committed_state = state_root(
-            parent.chain_id, 100, connected.utxo_root, MONEY,
+            parent.chain_id, 100, connected.utxo_root, MONEY, HISTORY,
         )
         for root in (empty, one, two, three):
             sealed = seal_child_header(
@@ -159,8 +163,8 @@ class BlockSealTests(unittest.TestCase):
             )
         wrong = Connected(
             connected.utxo_root,
-            state_root(parent.chain_id, 101, connected.utxo_root, MONEY),
-            connected.monetary_bytes, connected.transition, Undo(), 0,
+            state_root(parent.chain_id, 101, connected.utxo_root, MONEY, HISTORY),
+            connected.monetary_bytes, connected.transition, Undo(), 0, HISTORY,
         )
         with self.assertRaisesRegex(ValueError, "connect result height"):
             seal_child_header(parent, wrong, tx_root, 2, 50120, 400, 0x1D00FFFF, POW_LIMIT)
@@ -168,7 +172,7 @@ class BlockSealTests(unittest.TestCase):
         bad_bytes[0] ^= 0xFF
         mismatched = Connected(
             connected.utxo_root, connected.state_root, bytes(bad_bytes),
-            connected.transition, Undo(), 0,
+            connected.transition, Undo(), 0, HISTORY,
         )
         with self.assertRaisesRegex(ValueError, "connect result monetary bytes"):
             seal_child_header(parent, mismatched, tx_root, 2, 50120, 400, 0x1D00FFFF, POW_LIMIT)

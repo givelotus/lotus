@@ -9,7 +9,7 @@ from lotus_v2_reference.block import (
     transaction_root, utxo_root,
 )
 from lotus_v2_reference.block_seal import (
-    HEADER_SIZE, Header, seal_child_header, serialize_header,
+    HEADER_SIZE, Header, block_id, seal_child_header, serialize_header,
 )
 from lotus_v2_reference.dev_genesis import (
     DEVELOPMENT_CHAIN_ID, DEVELOPMENT_GENESIS, DevelopmentGenesisFixture,
@@ -61,8 +61,16 @@ class DevelopmentChainPaymentTests(unittest.TestCase):
         )
         self.assertEqual(empty_state, genesis.state_root)
         self.assertNotEqual(parent_state, genesis.state_root)
+        # The genesis header re-sealed with this funded parent state. Its
+        # BlockID is the one leaf of the child's history root (C26).
+        seal_header = Header(
+            genesis.prev_id, genesis.bits, genesis.time, genesis.nonce,
+            genesis.version, genesis.size, genesis.height, genesis.tx_root,
+            parent_state,
+        )
         parent = Parent(
             DEVELOPMENT_CHAIN_ID, 0, parent_time, parent_state, monetary,
+            block_id=block_id(DEVELOPMENT_CHAIN_ID, seal_header),
         )
         self.assertEqual(parent.height, 0)
         self.assertEqual(parent.time, genesis.time)
@@ -125,11 +133,6 @@ class DevelopmentChainPaymentTests(unittest.TestCase):
         self.assertNotEqual(tx_root, transaction_root(()))
         self.assertNotEqual(tx_root, empty_transaction_root())
 
-        seal_header = Header(
-            genesis.prev_id, genesis.bits, genesis.time, genesis.nonce,
-            genesis.version, genesis.size, genesis.height, genesis.tx_root,
-            parent_state,
-        )
         self.assertEqual(seal_header.height, 0)
         self.assertEqual(seal_header.time, genesis.time)
         self.assertNotEqual(seal_header.state_root, genesis.state_root)

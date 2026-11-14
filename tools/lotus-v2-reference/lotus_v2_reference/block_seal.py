@@ -5,8 +5,9 @@ claim that lotusd accepted the header.
 
 ``header.state_root`` is the connect result's ``state_root``. That value is
 ``state_root()`` in ``block.py`` (the ``StateRoot`` commitment: chain id, child
-height, UTXO root, and the 56-byte monetary record). The UTXO root is not the
-header state commitment. The connect result has no transaction root; the caller
+height, UTXO root, and ``MonetaryState(h)``: the 56-byte core record followed,
+from height 1, by the connect result's 32-byte ``history_root``). The UTXO root
+is not the header state commitment. The connect result has no transaction root; the caller
 passes that commitment and it is copied unchanged.
 """
 
@@ -204,7 +205,8 @@ def seal_child_header(parent, connected, tx_root: bytes, version: int, time: int
     supplied = connected.monetary_bytes
     if not isinstance(supplied, bytes) or supplied != monetary_bytes:
         raise ValueError("connect result monetary bytes")
-    committed = state_root(parent.chain_id, height, _hash(connected.utxo_root, "utxo_root"), monetary)
+    committed = state_root(parent.chain_id, height, _hash(connected.utxo_root, "utxo_root"),
+                           monetary, getattr(connected, "history_root", None))
     if _hash(connected.state_root, "state_root") != committed:
         raise ValueError("connect result height")
     sealed = Header(

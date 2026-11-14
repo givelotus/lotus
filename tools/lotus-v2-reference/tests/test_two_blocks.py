@@ -76,8 +76,14 @@ class TwoBlockUndoTests(unittest.TestCase):
         self.assertEqual(empty_state, genesis.state_root)
         self.assertNotEqual(parent_state, empty_state)
         self.assertNotEqual(parent_state, genesis.state_root)
+        seal_header = Header(
+            genesis.prev_id, genesis.bits, genesis.time, genesis.nonce,
+            genesis.version, genesis.size, genesis.height, genesis.tx_root,
+            parent_state,
+        )
         parent = Parent(
             DEVELOPMENT_CHAIN_ID, 0, parent_time, parent_state, monetary,
+            block_id=block_id(DEVELOPMENT_CHAIN_ID, seal_header),
         )
         self.assertEqual(parent.height, 0)
         self.assertEqual(parent.monetary, monetary)
@@ -105,11 +111,6 @@ class TwoBlockUndoTests(unittest.TestCase):
         )
         self.assertEqual(created.tx_id, tx_id)
 
-        seal_header = Header(
-            genesis.prev_id, genesis.bits, genesis.time, genesis.nonce,
-            genesis.version, genesis.size, genesis.height, genesis.tx_root,
-            parent_state,
-        )
         self.assertEqual(seal_header.height, 0)
         self.assertNotEqual(seal_header.state_root, genesis.state_root)
         sealed = seal_child_header(
@@ -130,8 +131,10 @@ class TwoBlockUndoTests(unittest.TestCase):
         block1_money = first.monetary_bytes
         block1_state = first.transition.state
         self.assertEqual(block1_state.to_bytes(), block1_money)
+        self.assertEqual(first.frontier.count, 1)
         parent2 = Parent(
             DEVELOPMENT_CHAIN_ID, 1, sealed.time, first.state_root, block1_state,
+            frontier=first.frontier, block_id=block_id(DEVELOPMENT_CHAIN_ID, sealed),
         )
         self.assertEqual(parent2.height, 1)
         self.assertEqual(parent2.state_root, first.state_root)
@@ -194,7 +197,8 @@ class TwoBlockUndoTests(unittest.TestCase):
         self.assertNotIn(coin.key(), coins)
         self.assertNotIn(spent_child.key(), coins)
         self.assertEqual(
-            state_root(DEVELOPMENT_CHAIN_ID, 1, utxo_root(coins), restored),
+            state_root(DEVELOPMENT_CHAIN_ID, 1, utxo_root(coins), restored,
+                       second.undo.prior_frontier.root()),
             first.state_root,
         )
 

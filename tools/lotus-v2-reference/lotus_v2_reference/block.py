@@ -131,6 +131,15 @@ class Coin:
     def key(self) -> tuple[bytes, int]:
         return (self.tx_id, self.index)
 
+    @property
+    def expiration_height(self) -> int:
+        """C03/C12 lifespan. This Coin-v1 record carries none, so it is 0.
+
+        A ``Coin-v2`` record overrides this; it counts from ``creation_height``,
+        which for a pipelined coinbase coin is its own block ``h - 1``.
+        """
+        return 0
+
     def encode(self) -> bytes:
         output = (encode_output(self.output, OUTPUT_PROFILE) if self.output is not None
                   else encode_native_output(self.value, self.branch))
@@ -178,11 +187,33 @@ def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
     return fold(entries, 0)
 
 
-def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState) -> bytes:
+def monetary_record(height: int, monetary: MonetaryState,
+                    history_root: bytes | None = None) -> bytes:
+    """``MonetaryState(h)`` (P02, C03): 56 bytes at genesis, 88 from height 1.
+
+    Genesis has ``count == 0`` and the null history root, which is omitted.
+    Every later height appends the non-null ``HeaderHistoryRoot`` over blocks
+    ``0 .. h - 1`` (C26). A null root is only valid at height 0.
+    """
     record = monetary.to_bytes()
+    if height == 0:
+        if history_root not in (None, bytes(32)):
+            raise ValueError("genesis history root must be null")
+        return record
+    if not isinstance(history_root, bytes) or len(history_root) != 32:
+        raise ValueError("history root required after genesis")
+    if history_root == bytes(32):
+        raise ValueError("null history root after genesis")
+    return record + history_root
+
+
+def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState,
+               history_root: bytes | None = None) -> bytes:
+    """``H_state(00 || ChainID || height:u64 || UtxoRoot || Bytes(MonetaryState(h)))``."""
+    record = monetary_record(height, monetary, history_root)
     payload = bytes([0]) + chain_id + height.to_bytes(8, "little") + root
     payload += bytes([len(record)]) + record
-    if len(payload) != 130:
+    if len(payload) != (130 if height == 0 else 162):
         raise ValueError("state root preimage width")
     return tagged("Lotus/v2/state", payload)
 
@@ -248,8 +279,14 @@ class Parent:
     time: int
     state_root: bytes
     monetary: MonetaryState
-    # Sealer header. Required only for a development coinbase block id.
+    # Sealer header. Required for a development coinbase block id and for the
+    # history root unless ``block_id`` is given.
     header: object | None = None
+    # Header history frontier the parent committed: block IDs 0 .. height-1.
+    # ``None`` is accepted only for a genesis parent (count 0).
+    frontier: object | None = None
+    # Parent BlockID when ``header`` is absent (the ordinary payment model).
+    block_id: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -264,6 +301,7 @@ class Undo:
     prior_monetary: MonetaryState | None = None
     prior_utxo_root: bytes = b""
     prior_monetary_bytes: bytes = b""
+    prior_frontier: object | None = None
 
 
 @dataclass
@@ -274,6 +312,12 @@ class Connected:
     transition: object
     undo: Undo
     invocation_cost: int
+    # HeaderHistoryRoot over blocks 0 .. h-1, committed in state_root (C26).
+    history_root: bytes | None = None
+    # Frontier after appending the parent: count == h. The child's parent frontier.
+    frontier: object | None = None
+    # This block's spendable coinbase coins, inserted by block h+1 (C17).
+    pending_coinbase: tuple = ()
 
 
 # Ordinary payment bounds. The sighash profile does not select a fee or locktime rule.
@@ -378,6 +422,8 @@ def _apply_one(
     delay = coinbase_maturity if spent.coinbase else 0
     if spent.creation_height > candidate_height or candidate_height < spent.creation_height + delay:
         raise ValueError("coinbase maturity or future coin")
+    if _expired(spent, candidate_height):
+        raise ValueError("expired coin")
     # Fee, locktime, and field-size checks are still the existing block.py rules.
     witness_cost = _witness_charge(tx, parent, spent)
     output = encode_native_output(tx.value, spent.branch)
@@ -402,32 +448,90 @@ def _apply_one(
     return witness_cost
 
 
-def _apply_coinbase(
-    tx: Payment,
-    parent: Parent,
-    coins: dict[tuple[bytes, int], Coin],
-    undo: Undo,
-    *,
-    candidate_height: int,
-    parent_mtp: int,
-) -> int:
-    """Create one coinbase coin. Returns the encoded transaction length.
-
-    No witness VM and no spent coin. Callers without a parent header keep the
-    ordinary-transaction rejection; the block id is not invented.
-    """
-    if parent.header is None:
-        raise ValueError("coinbase is not an ordinary transaction")
-    from .block_seal import Header, block_id
-    if type(candidate_height) is not int or not 0 <= candidate_height <= 0xFFFFFFFF:
-        raise ValueError("coinbase parent/height")
-    raw = parent.header
-    seal_header = raw if isinstance(raw, Header) else Header(
+def _seal_header(raw):
+    from .block_seal import Header
+    return raw if isinstance(raw, Header) else Header(
         getattr(raw, "prev_id"), getattr(raw, "bits"), getattr(raw, "time"),
         getattr(raw, "nonce"), getattr(raw, "version"), getattr(raw, "size"),
         getattr(raw, "height"), getattr(raw, "tx_root"), getattr(raw, "state_root"),
     )
-    prev_txid = block_id(parent.chain_id, seal_header)
+
+
+def _parent_id(parent: Parent) -> bytes | None:
+    from .block_seal import block_id
+    derived = (block_id(parent.chain_id, _seal_header(parent.header))
+               if parent.header is not None else None)
+    if parent.block_id is not None:
+        if not isinstance(parent.block_id, bytes) or len(parent.block_id) != 32:
+            raise ValueError("parent block id")
+        if derived is not None and derived != parent.block_id:
+            raise ValueError("parent block id does not match header")
+        return parent.block_id
+    return derived
+
+
+def _parent_frontier(parent: Parent, frontier=None):
+    """The parent's committed frontier: exactly ``parent.height`` block IDs."""
+    from .header_history import HeaderHistoryFrontier
+    chosen = frontier if frontier is not None else parent.frontier
+    if chosen is None:
+        if parent.height != 0:
+            raise ValueError("parent history frontier required")
+        chosen = HeaderHistoryFrontier(parent.chain_id)
+    if not isinstance(chosen, HeaderHistoryFrontier) or chosen.chain_id != parent.chain_id:
+        raise ValueError("parent history frontier")
+    if chosen.count != parent.height:
+        raise ValueError("parent history frontier count")
+    return chosen
+
+
+def _history_or_none(height: int, frontier) -> bytes | None:
+    return None if height == 0 else frontier.root()
+
+
+def _insert_parent_coinbase(pending, parent_height: int, coins, undo: Undo) -> None:
+    """C12 phase 1 / C17: block h inserts block h-1's spendable coinbase coins.
+
+    Genesis outputs are already in the genesis UtxoRoot (C17), so a genesis
+    parent hands over none. Each coin keeps ``creation_height = h - 1`` and
+    ``coinbase = 1``; burn outputs never reach this set.
+    """
+    pending = tuple(pending)
+    if parent_height == 0 and pending:
+        raise ValueError("genesis coinbase outputs are in the genesis UtxoRoot")
+    txids = {coin.tx_id for coin in pending}
+    if len(txids) > 1:
+        raise ValueError("parent coinbase coins from more than one transaction")
+    for coin in pending:
+        if not coin.coinbase or coin.creation_height != parent_height:
+            raise ValueError("parent coinbase coin metadata")
+        if coin.output is not None and coin.output.flags & 2:
+            raise ValueError("burn output cannot enter UtxoRoot")
+        if coin.key() in coins:
+            raise ValueError("created outpoint already occupied")
+        coins[coin.key()] = coin
+        undo.steps.append(UndoStep(True, coin))
+
+
+def _apply_coinbase(
+    tx: Payment,
+    parent: Parent,
+    *,
+    candidate_height: int,
+    parent_mtp: int,
+) -> tuple[int, Coin]:
+    """Build one coinbase coin. Returns the encoded length and the coin.
+
+    The coin is not inserted here: block h's coinbase enters UtxoRoot at h+1
+    (C17). No witness VM and no spent coin. Callers without a parent header
+    keep the ordinary-transaction rejection; the block id is not invented.
+    """
+    if parent.header is None:
+        raise ValueError("coinbase is not an ordinary transaction")
+    from .block_seal import block_id
+    if type(candidate_height) is not int or not 0 <= candidate_height <= 0xFFFFFFFF:
+        raise ValueError("coinbase parent/height")
+    prev_txid = block_id(parent.chain_id, _seal_header(parent.header))
     transaction = Transaction(
         0,
         (Input(prev_txid, candidate_height, 0xFFFFFFFF, 2, 0, (), None),),
@@ -435,12 +539,8 @@ def _apply_coinbase(
     )
     wire = encode_transaction(transaction, PAYMENT_TX_PROFILE)
     txid = identity_digests(transaction, PAYMENT_TX_PROFILE, parent.chain_id).txid
-    if (txid, 0) in coins:
-        raise ValueError("created outpoint already occupied")
     created = Coin(txid, 0, tx.value, tx.script, candidate_height, parent_mtp, True)
-    coins[created.key()] = created
-    undo.steps.append(UndoStep(True, created))
-    return len(wire)
+    return len(wire), created
 
 
 def connect_ordinary_block(
@@ -454,35 +554,54 @@ def connect_ordinary_block(
     parent_mtp: int,
     block_cap: int,
     coinbase_maturity: int = 2,
+    parent_coinbase: tuple = (),
 ) -> Connected:
     """Apply ``transactions`` or leave ``coins`` unchanged.
+
+    ``parent_mtp`` is the parent's median time past, supplied by the caller;
+    it is not the parent header's time. ``parent_coinbase`` is the parent's
+    ``Connected.pending_coinbase``: those coins enter UtxoRoot first (C17).
+    This block's own coinbase coin is returned in ``pending_coinbase``.
+
+    This payment model derives each output from its spent coin, so it cannot
+    register outputs before resolving inputs and applies payments in order;
+    ``connect_complete_block`` implements C12's two phases.
 
     The returned undo restores both roots. A cost-cap failure is raised only
     after the ordered payments have been validated, then the undo is applied.
     """
     if (parent.height == 2**64 - 1 or candidate_height != parent.height + 1
-            or parent_mtp != parent.time or parent.time > (1 << 48) - 1):
+            or isinstance(parent_mtp, bool) or not isinstance(parent_mtp, int)
+            or not 0 <= parent_mtp <= (1 << 48) - 1 or parent.time > (1 << 48) - 1):
         raise ValueError("parent header context")
     if monetary != parent.monetary:
         raise ValueError("parent monetary context")
+    frontier = _parent_frontier(parent)
     root = utxo_root(coins)
-    if state_root(parent.chain_id, parent.height, root, monetary) != parent.state_root:
+    if (state_root(parent.chain_id, parent.height, root, monetary,
+                   _history_or_none(parent.height, frontier)) != parent.state_root):
         raise ValueError("parent state root")
+    parent_id = _parent_id(parent)
+    if parent_id is None:
+        raise ValueError("parent block id required for the history root")
+    child_frontier = frontier.append(parent_id)
     undo = Undo(prior_monetary=monetary, prior_utxo_root=root,
-                prior_monetary_bytes=monetary.to_bytes())
+                prior_monetary_bytes=monetary.to_bytes(), prior_frontier=frontier)
     accounted: list[OrdinaryTx] = []
     total_cost = 0
     coinbase_outputs = 0
     coinbase_bytes = 0
+    pending: tuple[Coin, ...] = ()
     try:
+        _insert_parent_coinbase(parent_coinbase, parent.height, coins, undo)
         for index, tx in enumerate(transactions):
             if tx.kind == "coinbase":
                 if index != 0:
                     raise ValueError("coinbase is not an ordinary transaction")
-                coinbase_bytes = _apply_coinbase(
-                    tx, parent, coins, undo,
-                    candidate_height=candidate_height, parent_mtp=parent_mtp,
+                coinbase_bytes, coin = _apply_coinbase(
+                    tx, parent, candidate_height=candidate_height, parent_mtp=parent_mtp,
                 )
+                pending = (coin,)
                 coinbase_outputs = tx.value
                 cost = 0
             else:
@@ -508,10 +627,12 @@ def connect_ordinary_block(
         disconnect(undo, coins)
         raise
     new_root = utxo_root(coins)
+    history = child_frontier.root()
     return Connected(
         new_root,
-        state_root(parent.chain_id, candidate_height, new_root, transition.state),
+        state_root(parent.chain_id, candidate_height, new_root, transition.state, history),
         transition.state.to_bytes(), transition, undo, total_cost,
+        history, child_frontier, pending,
     )
 
 
@@ -577,6 +698,12 @@ def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryS
     return coins, MonetaryState.from_bytes(record)
 
 
+def _expired(coin: Coin, height: int) -> bool:
+    # C12 phase 2: expiration_height != 0 && expiration_height <= h.
+    expiry = coin.expiration_height
+    return expiry != 0 and expiry <= height
+
+
 def _coin_output(coin: Coin) -> Output:
     return coin.output or _payment_output(coin.value, coin.branch)
 
@@ -605,6 +732,8 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
             coin.encode()
             if height < coin.creation_height + (maturity if coin.coinbase else 0):
                 raise ValueError('coinbase maturity or future coin')
+            if _expired(coin, height):
+                raise ValueError('expired coin')
             if inp.sequence != 0xffffffff:
                 delay = inp.sequence & 65535
                 if inp.sequence & 0x400000:
@@ -667,23 +796,161 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     return OrdinaryTx(native_inputs, native_outputs, len(raw), token_count, explicit_burn), cost, spent
 
 
+def complete_block_state(transactions, frame_prefix_bytes, bits: int, parent: Parent,
+                         history, header_profile, coins: dict, monetary: MonetaryState,
+                         monetary_profile: MonetaryProfile, cost_profile, *,
+                         tx_profile=PAYMENT_TX_PROFILE, vm_profile=PAYMENT_VM,
+                         block_cap: int, coinbase_maturity: int = 2,
+                         parent_coinbase: tuple = (), frontier=None):
+    """Validate a block body and derive its post-state; touch nothing.
+
+    Returns ``(Connected, coins_after)``. ``connect_complete_block`` calls this
+    and then checks the header's commitments. A block assembler may call it to
+    learn the state root it must seal. ``bits`` is the child's target, whose
+    work enters ``prev_work``; ``frame_prefix_bytes`` are the CompactSize
+    frame widths of ``transactions``.
+
+    Dependency order (P02, C12, C17, C26): insert the parent's spendable
+    coinbase coins, register every spendable output of ``vtx[1..]`` (phase 1),
+    then resolve and consume every spending input against the pre-block set
+    plus the block-created outputs (phase 2). This block's own coinbase coins
+    are returned in ``pending_coinbase`` and enter UtxoRoot at ``h + 1``.
+    """
+    from .block_cost import authenticated_transaction_costs, authenticated_envelope_cost
+    from .header_context import parent_median_time
+    from .asert import compact_decode
+    from .monetary import U128, block_cost, uint
+    from .block_seal import block_id
+    if parent.header is None:
+        raise ValueError('parent header required')
+    header = parent.header
+    if (header_profile.chain_id != parent.chain_id or header.height != parent.height
+            or parent.state_root != header.state_root or monetary != parent.monetary):
+        raise ValueError('complete parent context')
+    parent_frontier = _parent_frontier(parent, frontier)
+    # The parent's median time past comes from the caller's authenticated
+    # window; it is not the parent header's time.
+    mtp = parent_median_time(header_profile, header, history)
+    parent_work = (1 << 256)//(compact_decode(header.bits, header_profile.pow_limit)+1)
+    if monetary.prev_work != parent_work:
+        raise ValueError('parent monetary work does not match target')
+    height = header.height+1
+    if height > 0xffffffff:
+        raise ValueError('coinbase parent/height')
+    child_work = (1 << 256)//(compact_decode(bits, header_profile.pow_limit)+1)
+    before = utxo_root(coins)
+    if (state_root(parent.chain_id, parent.height, before, monetary,
+                   _history_or_none(parent.height, parent_frontier)) != parent.state_root):
+        raise ValueError('parent state root')
+    transactions = tuple(transactions)
+    if not transactions:
+        raise ValueError('missing coinbase or count')
+    parent_id = block_id(parent.chain_id, header)
+    child_frontier = parent_frontier.append(parent_id)
+    undo = Undo(prior_monetary=monetary, prior_utxo_root=before,
+                prior_monetary_bytes=monetary.to_bytes(), prior_frontier=parent_frontier)
+    staged = dict(coins)
+    # Phase 1a: the parent's coinbase coins join the pre-block set.
+    _insert_parent_coinbase(parent_coinbase, parent.height, staged, undo)
+    identities = [identity_digests(tx, tx_profile, parent.chain_id) for tx in transactions]
+    if len({identity.txid for identity in identities}) != len(identities):
+        raise ValueError('duplicate transaction id')
+    coinbase = transactions[0]
+    inp = coinbase.inputs[0]
+    if inp.flags != 2 or inp.prev_txid != parent_id or inp.prev_index != height:
+        raise ValueError('coinbase parent/height')
+    _check_native_minimum(coinbase.outputs, monetary_profile.dust_limit)
+    # Phase 1b: register every spendable ordinary output. The coinbase's own
+    # spendable outputs are held for h + 1 and never resolve in this block.
+    created: dict = {}
+    pending = []
+    for n, tx in enumerate(transactions):
+        for j, output in enumerate(tx.outputs):
+            if output.flags & 2:
+                continue  # IS_BURN never enters UtxoRoot (C17).
+            coin = Coin(identities[n].txid, j, output.value, output.branches[0], height,
+                        mtp, n == 0, output)
+            if n == 0:
+                pending.append(coin)
+                continue
+            if coin.key() in staged or coin.key() in created:
+                raise ValueError('created outpoint already occupied')
+            created[coin.key()] = coin
+    view = {**staged, **created}
+    # Phase 2: resolve every spend against PreBlockUTXOSet | BlockCreatedOutputs.
+    spent_keys: set = set()
+    spent_coins = []
+    accounted, account_linear, enforce_linear = [], [], []
+    total_vm = coinbase_outputs = coinbase_burn = coinbase_bytes = 0
+    for n, tx in enumerate(transactions):
+        invocation = 0
+        if n == 0:
+            coinbase_bytes = len(encode_transaction(tx, tx_profile))
+            coinbase_outputs = sum(out.value for out in tx.outputs)
+            coinbase_burn = sum(out.value for out in tx.outputs if out.flags & 2)
+        else:
+            record, invocation, spent = _complete_ordinary(tx, parent, view,
+                monetary_profile, height=height, mtp=mtp, maturity=coinbase_maturity,
+                vm_profile=vm_profile, tx_profile=tx_profile, block_cap=block_cap)
+            accounted.append(record)
+            for coin in spent:
+                if coin.key() in spent_keys:
+                    raise ValueError('duplicate spend')
+                spent_keys.add(coin.key())
+                spent_coins.append(coin)
+        charges = authenticated_transaction_costs(tx, tx_profile, view, height,
+                                                  mtp, invocation, cost_profile)
+        account_linear.append(charges.account_linear)
+        enforce_linear.append(charges.enforce_linear)
+        total_vm = uint(total_vm+invocation, U128, 'invocation cost')
+        if total_vm > block_cap:
+            raise ValueError('block invocation cost over cap')
+    for coin in spent_coins:
+        if coin.key() in created:
+            continue  # created and consumed inside this block: never in UtxoRoot
+        del staged[coin.key()]
+        undo.steps.append(UndoStep(False, coin))
+    for key, coin in created.items():
+        if key not in spent_keys:
+            staged[key] = coin
+            undo.steps.append(UndoStep(True, coin))
+    frames = sum(frame_prefix_bytes)
+    envelope = authenticated_envelope_cost(frames, len(transactions), cost_profile)
+    transition = advance(monetary_profile, monetary, work=child_work,
+        transactions=tuple(accounted), coinbase_native_outputs=coinbase_outputs,
+        coinbase_native_burn=coinbase_burn, coinbase_bytes=coinbase_bytes,
+        tx_frame_prefix_bytes=frames,
+        account_block_cost=block_cost(envelope, tuple(account_linear), monetary_profile),
+        enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile))
+    root = utxo_root(staged)
+    history_root = child_frontier.root()
+    state = state_root(parent.chain_id, height, root, transition.state, history_root)
+    connected = Connected(root, state, transition.state.to_bytes(), transition, undo,
+                          total_vm, history_root, child_frontier, tuple(pending))
+    return connected, staged
+
+
 def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
                            coins: dict, monetary: MonetaryState,
                            monetary_profile: MonetaryProfile, cost_profile, *,
                            tx_profile=PAYMENT_TX_PROFILE, vm_profile=PAYMENT_VM,
-                           block_cap: int, coinbase_maturity: int = 2) -> Connected:
+                           block_cap: int, coinbase_maturity: int = 2,
+                           parent_coinbase: tuple = (), frontier=None) -> Connected:
     """Atomic full framed-block candidate validation, genesis opcode allocation.
+
+    ``history`` is the caller's authenticated header window; the parent's
+    median time past is taken from it. ``frontier`` is the parent's committed
+    header history frontier (``parent.frontier`` when omitted; empty only for
+    a genesis parent) and is authenticated by the parent's state root.
+    ``parent_coinbase`` is the parent's ``Connected.pending_coinbase``. The
+    state transition is ``complete_block_state``.
 
     Authenticated oldest history is the caller's responsibility. Development
     copying is an oracle implementation, not a storage-I/O resource proof.
     No persistent state is touched and this is not lotusd acceptance.
     """
     from .block_wire import decode_block_wire
-    from .block_cost import authenticated_transaction_costs, authenticated_envelope_cost
     from .header_context import parent_median_time, validate_child_header
-    from .asert import compact_decode
-    from .monetary import U128, block_cost, uint
-    from .block_seal import block_id
     if parent.header is None:
         raise ValueError('parent header required')
     from .block_seal import parse_header
@@ -692,79 +959,39 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
     if (header_profile.chain_id != parent.chain_id or header.height != parent.height
             or parent.state_root != header.state_root or monetary != parent.monetary):
         raise ValueError('complete parent context')
-    mtp = parent_median_time(header_profile, header, history)
+    parent_median_time(header_profile, header, history)
     # Claimed roots pass the cheap header gate; their correctness follows from
     # full frame decoding and the final state transition before committing.
     validate_child_header(header_profile, header, history, claimed,
         expected_tx_root=claimed.tx_root, expected_state_root=claimed.state_root,
         expected_size=len(wire))
     block = decode_block_wire(wire, tx_profile, parent.chain_id)
-    parent_work = (1 << 256)//(compact_decode(header.bits, header_profile.pow_limit)+1)
-    if monetary.prev_work != parent_work:
-        raise ValueError('parent monetary work does not match target')
-    height = header.height+1
-    if height > 0xffffffff:
-        raise ValueError('coinbase parent/height')
-    child_work = (1 << 256)//(compact_decode(block.header.bits, header_profile.pow_limit)+1)
-    before = utxo_root(coins)
-    if state_root(parent.chain_id, parent.height, before, monetary) != parent.state_root:
-        raise ValueError('parent state root')
-    undo = Undo(prior_monetary=monetary, prior_utxo_root=before,
-                prior_monetary_bytes=monetary.to_bytes())
-    staged = dict(coins)
-    accounted, account_linear, enforce_linear = [], [], []
-    total_vm = coinbase_outputs = coinbase_burn = coinbase_bytes = 0
-    for n, tx in enumerate(block.transactions):
-        spent, invocation = [], 0
-        if n == 0:
-            inp = tx.inputs[0]
-            if inp.prev_txid != block_id(parent.chain_id, header) or inp.prev_index != height:
-                raise ValueError('coinbase parent/height')
-            _check_native_minimum(tx.outputs, monetary_profile.dust_limit)
-            coinbase_bytes = len(encode_transaction(tx, tx_profile))
-            coinbase_outputs = sum(out.value for out in tx.outputs)
-            coinbase_burn = sum(out.value for out in tx.outputs if out.flags & 2)
-        else:
-            record, invocation, spent = _complete_ordinary(tx, parent, staged,
-                monetary_profile, height=height, mtp=mtp, maturity=coinbase_maturity,
-                vm_profile=vm_profile, tx_profile=tx_profile, block_cap=block_cap)
-            accounted.append(record)
-        charges = authenticated_transaction_costs(tx, tx_profile, staged, height,
-                                                  mtp, invocation, cost_profile)
-        account_linear.append(charges.account_linear)
-        enforce_linear.append(charges.enforce_linear)
-        total_vm = uint(total_vm+invocation, U128, 'invocation cost')
-        if total_vm > block_cap:
-            raise ValueError('block invocation cost over cap')
-        identity = identity_digests(tx, tx_profile, parent.chain_id)
-        created = []
-        for j, output in enumerate(tx.outputs):
-            if output.flags & 2:
-                continue
-            coin = Coin(identity.txid, j, output.value, output.branches[0], height,
-                        mtp, n == 0, output)
-            if coin.key() in staged:
-                raise ValueError('created outpoint already occupied')
-            created.append(coin)
-        for coin in spent:
-            del staged[coin.key()]
-            undo.steps.append(UndoStep(False, coin))
-        for coin in created:
-            staged[coin.key()] = coin
-            undo.steps.append(UndoStep(True, coin))
-    frames = sum(block.frame_prefix_bytes)
-    envelope = authenticated_envelope_cost(frames, len(block.transactions), cost_profile)
-    transition = advance(monetary_profile, monetary, work=child_work,
-        transactions=tuple(accounted), coinbase_native_outputs=coinbase_outputs,
-        coinbase_native_burn=coinbase_burn, coinbase_bytes=coinbase_bytes,
-        tx_frame_prefix_bytes=frames,
-        account_block_cost=block_cost(envelope, tuple(account_linear), monetary_profile),
-        enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile))
-    root = utxo_root(staged)
-    state = state_root(parent.chain_id, height, root, transition.state)
+    connected, staged = complete_block_state(
+        block.transactions, block.frame_prefix_bytes, block.header.bits, parent,
+        history, header_profile, coins, monetary, monetary_profile, cost_profile,
+        tx_profile=tx_profile, vm_profile=vm_profile, block_cap=block_cap,
+        coinbase_maturity=coinbase_maturity, parent_coinbase=parent_coinbase,
+        frontier=frontier)
     validate_child_header(header_profile, header, history, block.header,
-        expected_tx_root=block.header.tx_root, expected_state_root=state,
+        expected_tx_root=block.header.tx_root, expected_state_root=connected.state_root,
         expected_size=len(wire))
     coins.clear()
     coins.update(staged)
-    return Connected(root, state, transition.state.to_bytes(), transition, undo, total_vm)
+    return connected
+
+
+def genesis_coins(coinbase, chain_id: bytes, tx_profile=PAYMENT_TX_PROFILE) -> dict:
+    """C17 genesis insertion: every spendable output of block 0's coinbase.
+
+    ``creation_height = 0``, ``creation_parent_mtp = 0``, ``coinbase = 1``.
+    ``IS_BURN`` outputs (the headline) are excluded. A burn-only genesis
+    creates no coins, so its UtxoRoot is the empty root.
+    """
+    txid = identity_digests(coinbase, tx_profile, chain_id).txid
+    coins = {}
+    for j, output in enumerate(coinbase.outputs):
+        if output.flags & 2:
+            continue
+        coin = Coin(txid, j, output.value, output.branches[0], 0, 0, True, output)
+        coins[coin.key()] = coin
+    return coins

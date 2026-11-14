@@ -159,7 +159,9 @@ class DevelopmentCoinbaseTests(unittest.TestCase):
                 parent, coins, parent.monetary, DEVELOPMENT_GENESIS,
                 candidate_height=1, parent_mtp=parent.time, block_cap=OP_TRUE_COST,
             )
-        self.assertEqual(str(caught.exception), "coinbase maturity or future coin")
+        # C17: block h's coinbase enters UtxoRoot at h + 1, so a same-block
+        # spend finds no coin at all.
+        self.assertEqual(str(caught.exception), "unresolved spend")
         self.assertEqual(coins, {})
         self.assertEqual(parent.monetary.to_bytes(), genesis_money)
 
@@ -219,10 +221,18 @@ class DevelopmentCoinbaseTests(unittest.TestCase):
         connected = connect(
             (Payment(bytes(32), 0, allowed, "coinbase", BRANCH), payment), live,
         )
-        created = [coin for coin in live.values() if coin.coinbase]
+        # C17: the coinbase coin is held for block 2, not inserted at 1.
+        self.assertEqual([coin for coin in live.values() if coin.coinbase], [])
+        created = list(connected.pending_coinbase)
         self.assertEqual(len(created), 1)
         self.assertTrue(created[0].coinbase)
         self.assertEqual(created[0].value, allowed)
+        self.assertEqual(created[0].creation_height, 1)
+        self.assertEqual(created[0].creation_parent_mtp, parent.time)
+        # UtxoRoot at height 1 does not depend on the coinbase payout.
+        self.assertEqual(connected.utxo_root, connect(
+            (Payment(bytes(32), 0, allowed - 1, "coinbase", BRANCH), payment),
+            {funding.key(): funding}).utxo_root)
         self.assertEqual(connected.monetary_bytes, direct.state.to_bytes())
         self.assertEqual(connected.transition, direct)
         self.assertEqual(connected.invocation_cost, OP_TRUE_COST)
@@ -250,8 +260,41 @@ class DevelopmentCoinbaseTests(unittest.TestCase):
                  Payment(txid, 0, PAYMENT_VALUE)),
                 immature,
             )
-        self.assertEqual(str(caught.exception), "coinbase maturity or future coin")
+        self.assertEqual(str(caught.exception), "unresolved spend")
         assert_parent(immature)
+        self._next_block_inserts_coinbase(parent, connected, live, funding, payment)
+
+    def _next_block_inserts_coinbase(self, parent, first, coins, funding, payment):
+        """Block 2 inserts block 1's coinbase coin with height 1 (C12 phase 1)."""
+        coins = dict(coins)
+        first = connect_ordinary_block(
+            (Payment(bytes(32), 0, first.pending_coinbase[0].value, "coinbase", BRANCH),
+             payment), parent, coins, parent.monetary, DEVELOPMENT_GENESIS,
+            candidate_height=1, parent_mtp=parent.time, block_cap=OP_TRUE_COST,
+        )
+        pending = first.pending_coinbase
+        block1 = replace(parent.header, height=1, prev_id=block_id(parent.chain_id, parent.header),
+                         state_root=first.state_root)
+        parent2 = Parent(DEVELOPMENT_CHAIN_ID, 1, parent.time + 1, first.state_root,
+                         first.transition.state, frontier=first.frontier,
+                         block_id=block_id(DEVELOPMENT_CHAIN_ID, block1))
+        after1 = dict(coins)
+        # parent_mtp is the caller's median time past, not parent2.time.
+        mtp = parent.time
+        with self.assertRaises(ValueError) as caught:
+            connect_ordinary_block(
+                (Payment(pending[0].tx_id, 0, 1),), parent2, coins,
+                parent2.monetary, DEVELOPMENT_GENESIS, candidate_height=2,
+                parent_mtp=mtp, block_cap=OP_TRUE_COST, parent_coinbase=pending)
+        self.assertEqual(str(caught.exception), "coinbase maturity or future coin")
+        self.assertEqual(coins, after1)
+        second = connect_ordinary_block(
+            (), parent2, coins, parent2.monetary, DEVELOPMENT_GENESIS,
+            candidate_height=2, parent_mtp=mtp, block_cap=0, parent_coinbase=pending)
+        self.assertEqual(coins[pending[0].key()], pending[0])
+        self.assertEqual(second.pending_coinbase, ())
+        disconnect(second.undo, coins)
+        self.assertEqual(coins, after1)
 
 
 if __name__ == "__main__":

@@ -13,9 +13,15 @@ from lotus_v2_reference.block import PAYMENT_TX_PROFILE as TX
 from lotus_v2_reference.dev_genesis import make_development_genesis, DEVELOPMENT_GENESIS
 from lotus_v2_reference.header_context import HeaderChainProfile
 from lotus_v2_reference.monetary import advance, block_cost
+from lotus_v2_reference.header_history import frontier_from_ids
 
 COST = BlockCostProfile(1, 1, 1, 1)  # explicit unit schedule, not launch values
 CHAIN = bytes(32)
+
+
+def PF(*headers):
+    """History frontier over these headers' BlockIDs, oldest first (C26)."""
+    return frontier_from_ids(CHAIN, [block_id(CHAIN, h) for h in headers])
 
 def cb(parent=bytes(32), height=1, *, burn=True, data=None):
     output = Output(2 if burn else 0, 0, None, (bytes(32),), () if burn else ((0,),))
@@ -118,8 +124,8 @@ class BlockWireTests(unittest.TestCase):
             funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(script),0,1000)
             coins = {funding.key(): funding}
             parent_header = replace(genesis, height=1, time=1120, prev_id=block_id(CHAIN,genesis),
-                state_root=state_root(CHAIN,1,utxo_root(coins),money))
-            parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+                state_root=state_root(CHAIN,1,utxo_root(coins),money,PF(genesis).root()))
+            parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header,PF(genesis))
             spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
                 (Witness(script,(),()),)),),outputs)
             return _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,height=2,
@@ -148,8 +154,8 @@ class BlockWireTests(unittest.TestCase):
         funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(OP_TRUE),0,1000)
         coins = {funding.key(): funding}
         parent_header = replace(genesis, height=1, time=1120, prev_id=block_id(CHAIN,genesis),
-            state_root=state_root(CHAIN,1,utxo_root(coins),money))
-        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+            state_root=state_root(CHAIN,1,utxo_root(coins),money,PF(genesis).root()))
+        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header,PF(genesis))
 
         def complete(*outputs):
             spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
@@ -177,8 +183,8 @@ class BlockWireTests(unittest.TestCase):
         coins = {funding.key():funding}
         genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
         parent_header = replace(genesis, height=1,time=1120,prev_id=block_id(CHAIN,genesis),
-            state_root=state_root(CHAIN,1,utxo_root(coins),money))
-        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+            state_root=state_root(CHAIN,1,utxo_root(coins),money,PF(genesis).root()))
+        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header,PF(genesis))
         hp = HeaderChainProfile(CHAIN,2,1000,0x207fffff,(1<<256)-1,172800,120)
         coinbase = cb(block_id(CHAIN,parent_header),2)
         output = Output(0,1000,None,(funding.branch,),((0,),))
@@ -198,7 +204,8 @@ class BlockWireTests(unittest.TestCase):
         created = Coin(txid,0,1000,funding.branch,2,1120,False,output)
         root = utxo_root({created.key():created})
         header = Header(block_id(CHAIN,parent_header),0x207fffff,1121,0,2,0,2,
-            complete_transaction_root((coinbase,spend),TX,CHAIN),state_root(CHAIN,2,root,trans.state))
+            complete_transaction_root((coinbase,spend),TX,CHAIN),
+            state_root(CHAIN,2,root,trans.state,PF(genesis,parent_header).root()))
         size = 138 + sum(len(encode_transaction(t,TX))+1 for t in (coinbase,spend))
         header = replace(header,size=size)
         while int.from_bytes(block_id(CHAIN,header),'little') > 0x7fffff << (8*29):

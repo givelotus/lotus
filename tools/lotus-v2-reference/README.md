@@ -68,6 +68,34 @@ keeps its fields. Two maximal amounts add to one past `INT64_MAX`, so sums of
 amounts need checked additions. The byte-fee check still pins the spec's
 `min_fee_per_kb = 1000`.
 
+## Coinbase pipeline, two-phase resolution and history root
+
+`block.complete_block_state` and `connect_complete_block` follow P02's
+dependency order. Block `h >= 1` first inserts block `h - 1`'s spendable
+coinbase coins (`creation_height = h - 1`, `coinbase = 1`), which the caller
+passes as the parent's `Connected.pending_coinbase` (C17). C12 phase 1 then
+registers every spendable output of `vtx[1..]`; phase 2 resolves every spend
+against the pre-block set plus those outputs, so a transaction may spend a
+later transaction's output. It rejects missing outpoints, duplicate spends,
+immature coinbase spends and coins whose `expiration_height` is nonzero and at
+most `h`. Block `h`'s own coinbase coins are returned for `h + 1`; burn outputs
+never enter `UtxoRoot`. `genesis_coins` inserts genesis's spendable outputs
+directly at height 0, so a genesis parent hands over none.
+
+`StateRoot` at `h >= 1` commits the 88-byte `MonetaryState(h)`: the 56-byte core
+record and the `HeaderHistoryRoot` over blocks `0 .. h - 1`
+(`header_history.py`). The caller supplies the parent's frontier, which the
+parent's state root authenticates, and the authenticated header window from
+which the parent's median time past is taken. That MTP, not the parent
+header's time, becomes each created coin's `creation_parent_mtp`.
+
+The reference `Coin` is the version-1 record and has no lifespan
+(`expiration_height` is 0); a `Coin-v2` model overrides that property. The
+payment-model `connect_ordinary_block` pipelines its coinbase and commits the
+history root, but it derives each output from its spent coin, so it applies
+payments in order rather than in C12's two phases. CTOR order of `vtx[1..]` on
+the wire is not checked.
+
 ## D10 issuance calibration
 
 `lotus_v2_reference.calibration` computes every table in
