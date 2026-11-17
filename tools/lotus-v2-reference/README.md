@@ -4,11 +4,28 @@ This is an independent Python reference for candidate C04/P01 fixed-width intege
 
 It does not decode transactions, coinbase or input authorization, calculate commitments, run scripts, verify signatures, check asset accounting, or decide whether an output is valid in block context. Burn outputs are syntactically valid; state pruning happens elsewhere. This is validation support for future ABC daemon changes and is not an ABC patch.
 
-Run from the monorepo root:
+Run from the monorepo root. The tests need Python 3.13 (coincurve 21.0.0 has no
+wheel for 3.14 yet) and the
+`blake3` (1.0.11) and `coincurve` (21.0.0) packages pinned in `requirements.txt`, in a virtual
+environment of their own:
 
 ```sh
-PYTHONPATH=tools/lotus-v2-reference python3 -m unittest discover -s tools/lotus-v2-reference/tests -v
+python3.13 -m venv tools/lotus-v2-reference/.venv
+tools/lotus-v2-reference/.venv/bin/pip install -r tools/lotus-v2-reference/requirements.txt
+PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
+    -m unittest discover -s tools/lotus-v2-reference/tests -v
 ```
+
+## UTXO map slice
+
+`lotus_v2_reference.coin` is the canonical P02 `Coin` record, version byte and
+lifespan provenance included, and `lotus_v2_reference.utxo_tree` is the
+prefix-compressed `UtxoRoot`, its proofs and their wire frame. Tests:
+`test_coin_record.py` (the shared 116-byte Coin vector), `test_utxo_tree.py`
+(tree structure and fixed root vectors) and `test_utxo_proof.py` (wire frames
+and every verifier rule, each checked against the root the malformed proof
+folds to). The C++ unit tests in `src/lotus_v2/test_sparse_state.cpp` pin the
+same vectors.
 
 `fixtures/outputs-v1.json` is a versioned, hand-reviewed wire corpus. Tests compare both encoder and decoder to those fixed bytes; they never regenerate fixture expectations.
 
@@ -89,8 +106,10 @@ parent's state root authenticates, and the authenticated header window from
 which the parent's median time past is taken. That MTP, not the parent
 header's time, becomes each created coin's `creation_parent_mtp`.
 
-The reference `Coin` is the version-1 record and has no lifespan
-(`expiration_height` is 0); a `Coin-v2` model overrides that property. The
+The reference `Coin` encodes as the canonical P02 record (`coin.py`), lifespan
+provenance included: its `expiration_height` follows from its creation height,
+whether it is a coinbase coin, and its share of the creating transaction's fee,
+which `complete_block_state` assigns once that transaction's inputs resolve. The
 payment-model `connect_ordinary_block` pipelines its coinbase and commits the
 history root, but it derives each output from its spent coin, so it applies
 payments in order rather than in C12's two phases.

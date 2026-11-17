@@ -71,7 +71,8 @@ def txid(tx):
 
 @dataclass(frozen=True)
 class LifespanCoin(Coin):
-    """Test stand-in for a Coin-v2 lifespan: expiry counts from creation_height."""
+    """A coin whose lifespan is set directly rather than from its fee, so the
+    expiry boundary is a few blocks away. Expiry counts from creation_height."""
 
     lifespan: int = 0
 
@@ -82,7 +83,8 @@ class LifespanCoin(Coin):
 
 def with_lifespan(coin, lifespan):
     return LifespanCoin(coin.tx_id, coin.index, coin.value, coin.branch, coin.creation_height,
-                        coin.creation_parent_mtp, coin.coinbase, coin.output, lifespan)
+                        coin.creation_parent_mtp, coin.coinbase, coin.output,
+                        coin.fee_per_output, lifespan=lifespan)
 
 
 @dataclass
@@ -268,7 +270,8 @@ class CoinbasePipelineTests(unittest.TestCase):
     def test_expiry_boundary(self):
         # expiration_height == h rejects; h + 1 is still spendable.
         for lifespan, ok in ((1, False), (2, True)):
-            funding = LifespanCoin(FUNDING, 0, FUNDING_VALUE, BRANCH, 0, 0, False, None, lifespan)
+            funding = LifespanCoin(FUNDING, 0, FUNDING_VALUE, BRANCH, 0, 0, False, None,
+                                   lifespan=lifespan)
             g = genesis_tip(funding)
             txs = (coinbase(g), spend(FUNDING, 0, native(FUNDING_VALUE - FEE)))
             if ok:
