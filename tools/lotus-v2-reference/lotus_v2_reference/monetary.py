@@ -18,6 +18,8 @@ ABSOLUTE_TAIL_FORMULA_VERSION = 1
 # signed 64-bit range, so sums of amounts still need checked additions.
 MAX_MONEY = 1 << 62
 INT64_MAX = (1 << 63) - 1
+MAX_EXPIRY_SWEEPS_PER_BLOCK = 1_024
+CLEANING_CREW_REWARD_ATOMS = 2_000
 
 
 def uint(value: int, maximum: int, name: str) -> int:
@@ -272,18 +274,22 @@ class Transition:
     required_underclaim: int
     actual_underclaim: int
     spendable_supply_delta: int
+    cleaning_crew_bounty: int = 0
 
 
 def advance(profile: Profile, parent: MonetaryState, *, work: int,
             transactions: tuple[OrdinaryTx, ...], coinbase_native_outputs: int,
             coinbase_native_burn: int, coinbase_bytes: int, tx_frame_prefix_bytes: int,
             account_block_cost: int, enforce_block_cost: int, enforce_own_cost: int,
-            fee_index: FeeIndex) -> Transition:
+            fee_index: FeeIndex, expired_swept_count: int = 0,
+            expired_burned_atoms: int = 0) -> Transition:
     """One non-genesis issuance step. Caller supplies independently checked costs/bytes.
 
     `enforce_own_cost` is the enforcement cost of the coinbase-only envelope
     plus the coinbase. `fee_index` prices C14b byte fees: the index of the
-    ancestor COINBASE_MATURITY blocks back (`fee_index_ancestor_height`)."""
+    ancestor COINBASE_MATURITY blocks back (`fee_index_ancestor_height`).
+    The sweep supplies its count and the native value removed from the UTXO tree.
+    """
     if (not isinstance(profile, Profile) or not isinstance(parent, MonetaryState)
             or not isinstance(fee_index, FeeIndex)):
         raise ValueError("explicit profile, parent state and fee index required")
@@ -292,6 +298,8 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
         raise ValueError("work must be positive")
     account = uint(account_block_cost, U128, "account_block_cost")
     enforce = uint(enforce_block_cost, U128, "enforce_block_cost")
+    swept = uint(expired_swept_count, MAX_EXPIRY_SWEEPS_PER_BLOCK, "expired sweep count")
+    expired_burn = uint(expired_burned_atoms, U128, "expired native burn")
     paid_tail = absolute_tail(profile, parent.prev_work)
     if parent.tail_subsidy != paid_tail:
         raise ValueError("parent cached tail mismatch")
@@ -301,11 +309,13 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     fees = checked_sum((pair[0] for pair in fees_and_tokens), U128, "total fees")
     token_burn = checked_sum((pair[1] for pair in fees_and_tokens), U128, "token burn")
     remaining = fees - token_burn
-    burned_fees = remaining - remaining // 2
+    burned_half = remaining - remaining // 2
+    bounty = min(swept * CLEANING_CREW_REWARD_ATOMS, fees // 2, burned_half)
+    burned_fees = burned_half - bounty
     bootstrap = bootstrap_payment(parent.bootstrap_reserve, profile)
     reserve = parent.bootstrap_reserve - bootstrap
     subsidy = uint(bootstrap + paid_tail, U64, "subsidy")
-    entitlement = uint(subsidy + remaining // 2, U128, "coinbase entitlement")
+    entitlement = uint(subsidy + remaining // 2 + bounty, U128, "coinbase entitlement")
     # 134-byte header, 4-byte tx count, all CompactSize frame prefixes.
     overhead = checked_sum((134, 4, uint(tx_frame_prefix_bytes, U64, "frame prefixes")),
                            U64, "overhead bytes")
@@ -332,6 +342,6 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     explicit = checked_sum((coinbase_burn, *(tx.explicit_native_burn for tx in transactions)),
                            U128, "explicit burn")
     # Signed mathematical supply delta, not serialized state.
-    delta = subsidy - token_burn - burned_fees - underclaim - explicit
+    delta = subsidy - token_burn - burned_fees - underclaim - explicit - expired_burn
     return Transition(MonetaryState(reserve, tail, work, ema), bootstrap, subsidy,
-                      fees, token_burn, burned_fees, required, underclaim, delta)
+                      fees, token_burn, burned_fees, required, underclaim, delta, bounty)

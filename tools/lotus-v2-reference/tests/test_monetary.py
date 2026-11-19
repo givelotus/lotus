@@ -160,6 +160,42 @@ class MonetaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             step(parent, transactions=(OrdinaryTx(10, 11, 1, 0, 0),))
 
+    def test_expiry_bounty_uses_the_burned_half_after_token_burn(self):
+        parent = MonetaryState(9, 200, 9, 4)
+        tx = OrdinaryTx(100, 87, 10, 1, 2)
+        options = dict(transactions=(tx,), account_block_cost=8,
+                       enforce_block_cost=8, enforce_own_cost=8,
+                       expired_swept_count=1, expired_burned_atoms=25)
+        # Fee 13 minus token burn 6 leaves 7 atoms. The bounty may take
+        # only the 4 atoms that would otherwise be burned. The 206-atom
+        # resource floor then comes entirely from underclaim.
+        out = step(parent, coinbase_native_outputs=3, **options)
+        self.assertEqual(out.cleaning_crew_bounty, 4)
+        self.assertEqual(out.burned_fees, 0)
+        self.assertEqual(out.required_underclaim, 206)
+        self.assertEqual(out.actual_underclaim, 206)
+        self.assertEqual(out.spendable_supply_delta, -37)
+        with self.assertRaisesRegex(ValueError, "coinbase overclaims"):
+            step(parent, coinbase_native_outputs=4, **options)
+
+    def test_expiry_bounty_base_reward_and_sweep_limit(self):
+        parent = MonetaryState(9, 200, 9, 4)
+        many_fees = OrdinaryTx(100_000, 0, 1, 0, 0)
+        one = step(parent, transactions=(many_fees,), expired_swept_count=1)
+        self.assertEqual(one.cleaning_crew_bounty, 2_000)
+        self.assertEqual(one.burned_fees, 48_000)
+        odd_fee = OrdinaryTx(13, 0, 1, 0, 0)
+        half_fee = step(parent, transactions=(odd_fee,), expired_swept_count=1)
+        self.assertEqual(half_fee.cleaning_crew_bounty, 6)
+        self.assertEqual(half_fee.burned_fees, 1)
+        no_fees = step(parent, expired_swept_count=1_024, expired_burned_atoms=25)
+        self.assertEqual(no_fees.cleaning_crew_bounty, 0)
+        self.assertEqual(no_fees.spendable_supply_delta, -25)
+        with self.assertRaisesRegex(ValueError, "expired sweep count"):
+            step(parent, expired_swept_count=1_025)
+        with self.assertRaisesRegex(ValueError, "expired native burn"):
+            step(parent, expired_swept_count=1, expired_burned_atoms=U128 + 1)
+
     def test_widths_invalid_profile_and_insufficient_entitlement(self):
         with self.assertRaises(ValueError):
             Profile(2, 3, 2, 4, 3, 5, 3, 999, 200, 9)
