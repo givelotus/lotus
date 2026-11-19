@@ -58,8 +58,11 @@ test('LC04 constructor root and leaf references resolve in a typed DAG', async (
 }, 'import lib::wallet as wallet; import lib::wallet::{Wallet, Hold}; contract Main { entry spend() { require(true); } }'));
 
 test('LC04 missing, surplus, duplicate, unresolved, wrong-type and unsupported bindings reject', async () => withProject(async dir => {
+  await assert.rejects(compilePackage(dir, { ...opts, instances: { ...instances, alice: { ...instances.alice, bindings: {} } } }),
+    /missing constructor binding alice.owner/);
+  await assert.rejects(compilePackage(dir, { ...opts, instances: { ...instances, alice: { ...instances.alice, bindings: { owner: A, extra: A } } } }),
+    /unexpected constructor binding alice.extra/);
   for (const bad of [
-    { ...instances.alice, bindings: {} }, { ...instances.alice, bindings: { owner: A, extra: A } },
     { ...instances.alice, bindings: { owner: { root: 'bob' } } }, { ...instances.alice, template: 'Absent' },
     { ...instances.alice, state: {} }, { ...instances.alice, bindings: { owner: { state: 'alice' } } },
     { ...instances.alice, bindings: { owner: '00' } }

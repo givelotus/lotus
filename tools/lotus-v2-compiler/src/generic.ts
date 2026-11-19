@@ -500,14 +500,16 @@ class Compiler {
   private contract(name: string, span?: Span): Contract { const c = this.program.contracts.get(name); if (!c) this.fatal(span ? 'E0303' : 'E0605', `unknown contract ${name}`, span ?? this.program.contracts.values().next().value?.span); return c; }
   private bound(name: string): Map<string, { bytes: Uint8Array; binding: Binding }> {
     const old = this.bindingMemo.get(name); if (old) return old;
-    const c = this.contract(name); const input = this.options.bindings[name] ?? (c.params.length === 0 ? {} : undefined);
-    if (!input || Object.keys(input).length !== c.params.length) this.fatal('E0602', `constructor arity mismatch for ${name}`, c.span);
+    const c = this.contract(name); const input = this.options.bindings[name] ?? {};
+    if (typeof input !== 'object' || Array.isArray(input)) this.fatal('E0602', `constructor bindings for ${name} must be an object`, c.span);
     const out = new Map<string, { bytes: Uint8Array; binding: Binding }>();
     for (const p of c.params) {
       if (!Object.hasOwn(input, p.name)) this.fatal('E0603', `missing constructor binding ${name}.${p.name}`, p.span);
       try { out.set(p.name, literal(input[p.name]!, p.type)); }
-      catch (error) { this.fatal('E0604', (error as Error).message, p.span); }
+      catch (error) { this.fatal('E0604', `invalid constructor binding ${name}.${p.name} (${p.type}): ${(error as Error).message}`, p.span); }
     }
+    const extra = Object.keys(input).find(key => !out.has(key));
+    if (extra !== undefined) this.fatal('E0602', `unexpected constructor binding ${name}.${extra}`, c.span);
     this.bindingMemo.set(name, out); return out;
   }
   private findMethod(contract: string, method: string, span?: Span): Method {

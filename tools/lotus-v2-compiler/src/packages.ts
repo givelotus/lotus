@@ -514,7 +514,8 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
   for (const [name, c] of contracts) {
     const input = inputs[name] ?? (c.params.length === 0 ? {} : undefined);
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail(`missing binding map for ${name}`);
-    if (Object.keys(input!).some(p => !c.params.some(x => x.name === p))) fail(`surplus constructor binding for ${name}`);
+    const extra = Object.keys(input!).find(p => !c.params.some(param => param.name === p));
+    if (extra !== undefined) fail(`unexpected constructor binding ${name}.${extra}`);
     const refs: [string, { name: string; method?: string }][] = [], edges = new Set<string>();
     const values: Record<string, BoundValue> = {};
     for (const p of c.params) {

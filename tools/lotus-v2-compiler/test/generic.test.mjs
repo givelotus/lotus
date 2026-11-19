@@ -145,7 +145,7 @@ test('UTF-8 source spans, strict template types and reserved names', () => {
   const a = compileContract(source, { contract: 'Vault', bindings: { Vault: { owner: key3, expected: zero } } });
   assert(a.methods[0].sourceMap[0].source.start > make().methods[0].sourceMap[0].source.start + 8);
   assert.throws(() => compileContract(vault, { contract: 'Vault', bindings: { Vault: { owner: zero, expected: zero } } }), /x-only curve point/);
-  assert.throws(() => compileContract(vault, { contract: 'Vault', bindings: { Vault: { owner: key3 } } }), /constructor arity/);
+  assert.throws(() => compileContract(vault, { contract: 'Vault', bindings: { Vault: { owner: key3 } } }), /missing constructor binding Vault\.expected/);
   assert.throws(() => compileContract('contract class { function spend() { require(true); } }', { contract: 'class', bindings: {} }), /reserved/);
   assert.throws(() => compileContract('contract A { function m(x: Int) { require(sha256(x) == x); } }', { contract: 'A', bindings: {} }), /expects byte/);
 });
@@ -161,7 +161,7 @@ contract Verifier<root: ContractRootHash, leaf: MethodLeafHash> {
   assert(verifier.methods[0].scriptHex.includes(target.methods[0].leaf));
   const mismatched = compileContract(source, { contract: 'Verifier', bindings: { Verifier: { root: zero, leaf: target.methods[0].leaf } } });
   assert.notEqual(verifier.methods[0].scriptHex, mismatched.methods[0].scriptHex);
-  assert.throws(() => compileContract(source, { contract: 'Verifier', bindings: { Verifier: { root: target.policy.root } } }), /constructor arity/);
+  assert.throws(() => compileContract(source, { contract: 'Verifier', bindings: { Verifier: { root: target.policy.root } } }), /missing constructor binding Verifier\.leaf/);
 });
 
 test('recursive helpers and hash-dependency cycles reject', () => {

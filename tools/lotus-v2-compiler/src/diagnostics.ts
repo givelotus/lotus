@@ -98,7 +98,7 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0502: 'builtin arity or argument form',
   E0503: 'recursive helper',
   E0601: 'compile options require contract and bindings',
-  E0602: 'constructor arity mismatch',
+  E0602: 'invalid constructor binding map',
   E0603: 'missing constructor binding',
   E0604: 'invalid constructor binding value',
   E0605: 'selected contract does not exist',
