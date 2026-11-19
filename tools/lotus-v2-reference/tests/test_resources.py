@@ -14,25 +14,27 @@ from lotus_v2_reference.monetary import MAX_MONEY, U64, U128, Profile, required_
 
 class ShapeArithmetic(unittest.TestCase):
     def test_development_profile_numbers_are_reproduced(self):
-        # development-profile.md section 2: the 103-byte coinbase has L = 5,437,
-        # envelope 993 and C_block = 6,655 under conservative-block-cost-1.
+        # development-profile.md section 2: the 103-byte coinbase has L = 5,454
+        # (its output's Coin includes the 17-byte lifespan suffix), envelope 993
+        # and C_block = 6,673 under conservative-block-cost-1.
         cb = r.coinbase(1)
         self.assertEqual(cb.wire, 103)
-        self.assertEqual(r.dev_linear_cost(cb), 5_437)
+        self.assertEqual(r.dev_linear_cost(cb), 5_454)
         self.assertEqual(r.dev_envelope_cost(1, r.cs(cb.wire)), 993)
-        self.assertEqual(r.DEV.tx_cost(5_437) + 993, 6_655)
-        self.assertEqual(r.DEV.required(6_655, 65_536), 0)
+        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_673)
+        self.assertEqual(r.DEV.required(6_673, 65_536), 0)
 
     def test_wire_sizes_match_the_grammar(self):
         self.assertEqual(r.NATIVE.length, 45)
         self.assertEqual(r.TOKEN.length, 77)
-        self.assertEqual(r.NATIVE.coin_length, 99)
+        # P02: every Coin carries the 17-byte version and lifespan suffix.
+        self.assertEqual(r.NATIVE.coin_length, 116)
         spend = r.type1_spend()
         self.assertEqual((spend.core, spend.full), (79, 145))
         self.assertEqual(r.payment().wire, 251)
         big = r.max_transaction(1)
         self.assertEqual(big.outputs[0].length, 844)  # MAX_OUTPUT_BYTES with state
-        self.assertEqual(big.outputs[0].coin_length, 900)  # MAX_COIN_BYTES with state
+        self.assertEqual(big.outputs[0].coin_length, 917)  # MAX_COIN_BYTES with state
 
     def test_burn_formulas_agree_with_monetary_module(self):
         profile = Profile(20, 18, 10, 1 << 34, 32, 32, 1, 1, 546, 1000, 1, 1)
@@ -176,7 +178,8 @@ class ResourceBudgets(unittest.TestCase):
     def test_design_block_is_about_three_single_budgets(self):
         design = r.block_cost_at(r.DESIGN_TPS, r.REC_100K)
         per_block = r.ENVELOPE.cu_per_second * r.BLOCK_SECONDS
-        self.assertAlmostEqual(design / per_block, 2.98, places=2)
+        # 2.98 in the calibration note, before the Coin lifespan suffix was counted.
+        self.assertAlmostEqual(design / per_block, 3.02, places=2)
 
     def test_single_resource_worst_cases(self):
         c = r.max_block_for_budget(r.REC_100K, r.SET_A.launch)

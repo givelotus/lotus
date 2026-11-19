@@ -188,14 +188,16 @@ class BlockWireTests(unittest.TestCase):
         self.assertEqual(vm,18)
         c = authenticated_transaction_costs(coinbase,TX,coins,2,1120,0,COST)
         s = authenticated_transaction_costs(spend,TX,coins,2,1120,vm,COST)
-        self.assertEqual((c.account_linear,s.account_linear),(1570,10286))
-        cost = block_cost(authenticated_envelope_cost(2,2,COST),(1570,10286),DEVELOPMENT_GENESIS)
-        self.assertEqual(cost,13546450)
+        # The spend resolves one 116-byte canonical Coin (version and lifespan provenance included).
+        self.assertEqual((c.account_linear,s.account_linear),(1570,10337))
+        cost = block_cost(authenticated_envelope_cost(2,2,COST),(1570,10337),DEVELOPMENT_GENESIS)
+        self.assertEqual(cost,13677973)
         trans = advance(DEVELOPMENT_GENESIS,money,work=2,transactions=(record,),
             coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
             tx_frame_prefix_bytes=2,account_block_cost=cost,enforce_block_cost=cost)
         txid = identity_digests(spend,TX,CHAIN).txid
-        created = Coin(txid,0,1000,funding.branch,2,1120,False,output)
+        # The spend's whole fee is its one output's lifespan provenance.
+        created = Coin(txid,0,1000,funding.branch,2,1120,False,output,10**18-1000)
         root = utxo_root({created.key():created})
         header = Header(block_id(CHAIN,parent_header),0x207fffff,1121,0,2,0,2,
             complete_transaction_root((coinbase,spend),TX,CHAIN),state_root(CHAIN,2,root,trans.state))
