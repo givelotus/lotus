@@ -143,9 +143,14 @@ def _validate_output(output: Output, profile: Profile) -> None:
             raise ValueError("token ID must be nonzero h32")
     elif output.token_id is not None:
         raise ValueError("native output has token ID")
+    if output.flags & 6 == 6:
+        # A burn never enters UtxoRoot, so state on it would mean nothing.
+        raise ValueError("burn output cannot carry state")
     if output.flags & 4:
         if not isinstance(output.state_root, bytes) or len(output.state_root) != 32:
             raise ValueError("state root must be h32")
+        if output.state_root == bytes(32):
+            raise ValueError("state root must be nonzero")
     elif output.state_root is not None:
         raise ValueError("stateless output has state root")
     if not 1 <= len(output.branches) <= profile.max_output_branches:
