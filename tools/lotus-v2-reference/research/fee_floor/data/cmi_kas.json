@@ -1,0 +1,1 @@
+{"error":{"type":"bad_parameter","message":"Bad parameter 'metrics'. All requested metrics aren't supported for asset 'kas' and frequency '1d'."}}
