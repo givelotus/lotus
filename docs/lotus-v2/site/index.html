@@ -405,7 +405,7 @@
 <h4 id="under-the-hood">Under the Hood</h4>
 <ul>
 <li><strong>Exact Integer Recurrences (<a href="decisions/resources-and-parameters.html"><code>P05</code></a>, <a href="decisions/issuance-and-time.html"><code>P06</code></a>, <a href="consensus.html"><code>C16</code>/<code>C25</code></a>):</strong></li>
-<li>Step <span class="math-inline">$n$</span> subsidy is <span class="math-inline">$S_n = B_n + T_n$</span>, where <span class="math-inline">$B_n = \max(1, R_n \gg 20)$</span> telescopes <span class="math-inline">$\sum_{n=0}^{\infty} B_n = R_0$</span> to the exact atom, and <span class="math-inline">$T_{n+1} = \text{clamp}(\text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor), T_{\min}, T_{\max})$</span>.</li>
+<li>Step <span class="math-inline">$n$</span> subsidy is <span class="math-inline">$S_n = B_n + T_n$</span>, where <span class="math-inline">$B_n = \max(1, R_n \gg 20)$</span> telescopes <span class="math-inline">$\sum_{n=0}^{\infty} B_n = R_0$</span> to the exact atom, and <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)$</span>, with no floor or ceiling.</li>
 <li>Replaces rigid <code>MAX_TX_BYTES</code> / <code>MAX_BLOCK_BYTES</code> walls with parabolic cost curves <span class="math-inline">$C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$</span> and a mandatory fee-burn floor anchored to the rolling integer EMA <span class="math-inline">$E_n$</span> (<code>ema_block_cost:u64</code> in <code>MonetaryState</code>).</li>
 </ul>
 </div>
