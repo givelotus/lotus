@@ -368,12 +368,12 @@
 <td><code>R0 = 1,048,576,000,000 = 2^20 * 1,000,000</code> atoms, or 1,048,576 test XPI</td>
 </tr>
 <tr>
-<td>Initial tail / minimum tail</td>
-<td><code>T0 = Tmin = 1,000,000</code> atoms, or 1 test XPI</td>
+<td>Genesis tail anchor / initial tail</td>
+<td><code>T_g = T0 = 1,000,000</code> atoms, or 1 test XPI, at <code>W_g = 2</code></td>
 </tr>
 <tr>
-<td>Maximum tail</td>
-<td><code>Tmax = 1,000,000,000</code> atoms, or 1000 test XPI</td>
+<td>Tail bounds</td>
+<td>None (P06). The maximum target is the genesis target, so work never falls below <code>W_g = 2</code> and the tail never falls below 1,000,000 atoms; it rises as <code>isqrt(T_g² · W / W_g)</code> with work</td>
 </tr>
 <tr>
 <td>Initial previous work</td>
@@ -385,7 +385,7 @@
 </tr>
 <tr>
 <td>Transaction knee / EMA shift</td>
-<td><code>S_tx_knee = 17</code>, <code>w = 10</code></td>
+<td><code>S_tx_knee = 18</code>, <code>w = 10</code></td>
 </tr>
 <tr>
 <td>Block burn shifts</td>
@@ -410,13 +410,13 @@
 </tbody></table></div>
 <p>C14a token burn and the ordinary byte-fee floor apply independently to the same fee; they are not added as two minimum fees. Existing 50% remaining-fee burn, underclaim, explicit-burn accounting and token conservation remain in force.</p>
 <p>The bootstrap and tail each contribute 1,000,000 atoms to height 1, so its gross entitlement is <strong>2,000,000 atoms</strong>. This is computed from the selected state, never supplied as a caller override. The initial reserve is fully telescoping under the existing recurrence. With target work 2 at both genesis and the first block, the next tail stays 1,000,000.</p>
-<p>The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives <code>L=5,437</code>, envelope cost <code>993</code>, and <code>C_block=6,655</code>. At initial EMA 65,536:</p>
-<pre><code class="language-text">R = ((6,655 * 65,536) &gt;&gt; 64) + ((6,655^2) &gt;&gt; 32) = 0
+<p>The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives <code>L=5,454</code> (its output's Coin includes the 17-byte lifespan suffix), envelope cost <code>993</code>, and, at knee 18, <code>C_block=6,560</code>. A coinbase-only block's whole cost is its own cost, which P05 never indexes. At initial EMA 65,536:</p>
+<pre><code class="language-text">R = L_own + L_tx + Q = ((6,560 * 65,536) &gt;&gt; 64) + 0 + max((6,560^2) &gt;&gt; 32, 0) = 0
 K = 103 + 134 + 4 + 1 = 242 atoms
 U_required = max(K, R) = 242 atoms
 payout = 2,000,000 - 242 = 1,999,758 atoms</code></pre>
 <p>All transaction, state and envelope costs are computed; a zero rounded parabolic floor does not waive the real byte charge. The resulting state is <code>(reserve=1,048,575,000,000, tail=1,000,000, work=2, EMA=65,478)</code>.</p>
-<p>The choice of linear shift 64 also gives a useful liveness bound. For this fixed minimal spendable coinbase template and <strong>every representable u64 EMA</strong>, <code>R &lt;= 6,654</code>; the quadratic term is zero. Even after the bootstrap reserve is exhausted, <code>Tmin=1,000,000</code> covers <code>max(K,R)</code> and leaves a positive payout. At maximum EMA, the next EMA for this small block decreases and fits u64. This proves affordability for that template and this schedule, not for every larger coinbase, arbitrary workload or future extension. Shift 20 would not give this all-EMA bound; we do not copy that choice without its liveness analysis.</p>
+<p>The choice of linear shift 64 also gives a useful liveness bound. For this fixed minimal spendable coinbase template and <strong>every representable u64 EMA</strong>, <code>R &lt;= 6,559</code>; the concentration term is zero. Even after the bootstrap reserve is exhausted, the tail, which cannot fall below <code>T_g = 1,000,000</code> because work cannot fall below <code>W_g</code>, covers <code>max(K,R)</code> and leaves a positive payout. At maximum EMA, the next EMA for this small block decreases and fits u64. This proves affordability for that template and this schedule, not for every larger coinbase, arbitrary workload or future extension. Shift 20 would not give this all-EMA bound; we do not copy that choice without its liveness analysis.</p>
 <h2 id="3-structural-bounds-and-complete-cost-schedule">3. Structural bounds and complete cost schedule</h2>
 <p>These are exact development profile bounds. They are enforced before allocation or mutation where applicable. P01–P06 define the underlying grammar and semantics.</p>
 <div class="table-wrap"><table><thead><tr>
@@ -433,7 +433,7 @@ payout = 2,000,000 - 242 = 1,999,758 atoms</code></pre>
 </tr>
 <tr>
 <td>Encoded output / coin</td>
-<td>844 / 900 bytes (an output with a token, a state root, 16 branches and 16 full paths)</td>
+<td>844 / 917 bytes (an output with a token, a state root, 16 branches and 16 full paths)</td>
 </tr>
 <tr>
 <td>Script / element / argument bytes</td>
@@ -547,7 +547,8 @@ from lotus_v2_reference.header_context import HeaderChainProfile
 from lotus_v2_reference.asert import compact_decode
 from lotus_v2_reference.encoding import Output
 from lotus_v2_reference.signing import TxProfile, Input, Transaction, encode_transaction, identity_digests
-from lotus_v2_reference.monetary import Profile, initialize_genesis, block_cost, required_block_burn, advance
+from lotus_v2_reference.monetary import (Profile, initialize_genesis, block_cost,
+    required_block_burn, advance, subsidy_index)
 from lotus_v2_reference.vm import ASSIGNED, VMProfile
 
 def H(tag, payload):
@@ -561,13 +562,13 @@ p = dict(name=name, chain_id=chain.hex(), header_version=2, transaction_version=
     spacing_seconds=120, half_life_seconds=172800, mtp_window=11,
     coinbase_maturity=2, boot_shift=20, bootstrap_reserve=1048576000000,
     tail_formula_version=1, genesis_tail=1000000, genesis_work=2,
-    initial_tail=1000000, tail_min=1000000, tail_max=1000000000,
+    initial_tail=1000000,
     initial_work=2, initial_ema=65536, ema_min=65536, ema_shift=10,
-    tx_knee_shift=17, linear_shift=64, quad_shift=32,
+    tx_knee_shift=18, linear_shift=64, quad_shift=32,
     dust_limit=546, min_fee_per_kb=1000,
     max_inputs=256, max_outputs=256, max_mints=256,
     max_output_branches=16, max_output_paths=16, max_output_bytes=844,
-    max_coin_bytes=900, max_script_bytes=8192, max_arguments=64,
+    max_coin_bytes=917, max_script_bytes=8192, max_arguments=64,
     max_element_bytes=8192, max_branch_proof_depth=64,
     max_stack_items=256, max_altstack_items=256, max_vm_bytes=1048576,
     max_ast_depth=64, max_loop_depth=2, max_generic_iterations=256,
@@ -593,7 +594,7 @@ params = (&#x27;Lotus/v2/development-profile/1\n&#x27; + &#x27;&#x27;.join(
     f&#x27;{key}={p[key]}\n&#x27; for key in sorted(p))).encode(&#x27;ascii&#x27;)
 profile_digest = H(&#x27;Lotus/v2/p2p/profile&#x27;, params)
 TX = TxProfile(256,256,256,8192,64,8192,64)
-M = Profile(20,17,10,65536,64,32,1000000,1000000000,546,1000,1000000,2)
+M = Profile(20,18,10,65536,64,32,546,1000,1000000,2)
 COST = BlockCostProfile(1,1,1,1)
 VM = VMProfile(8192,64,8192,256,256,1048576,64,100000000,1,
     {op:(lambda operands, results, b=b: b+sum(operands)+sum(results)) for op,b in base.items()})
@@ -625,13 +626,18 @@ cb=Transaction(0,(Input(block_id(chain,genesis),1,0xffffffff,2),),
 linear=authenticated_transaction_costs(cb,TX,{},1,t0,0,COST).account_linear
 envelope=authenticated_envelope_cost(1,1,COST)
 cost=block_cost(envelope,(linear,),M)
-floor=required_block_burn(cost,initial.ema_block_cost,M)
-assert required_block_burn(cost,(1&lt;&lt;64)-1,M)&lt;M.tail_min
+# A coinbase-only block: its whole cost is own cost, never indexed (P05).
+index=subsidy_index(initial,M)
+floor=required_block_burn(cost,cost,initial.ema_block_cost,index,M)
+# Work never falls below 2 = W_g (pow_limit is the genesis target), so the
+# tail never falls below T_g; the floor stays below it at every u64 EMA.
+assert (1&lt;&lt;256)//(limit+1)==M.genesis_work
+assert max(242,required_block_burn(cost,cost,(1&lt;&lt;64)-1,index,M))&lt;M.genesis_tail
 payout=2000000-max(242,floor)
 cb=replace(cb,outputs=(replace(cb.outputs[0],value=payout),))
 tr=advance(M,initial,work=2,transactions=(),coinbase_native_outputs=payout,
     coinbase_native_burn=0,coinbase_bytes=103,tx_frame_prefix_bytes=1,
-    account_block_cost=cost,enforce_block_cost=cost)
+    account_block_cost=cost,enforce_block_cost=cost,enforce_own_cost=cost,fee_index=index)
 id1=identity_digests(cb,TX,chain)
 coin=Coin(id1.txid,0,payout,policy,1,t0,True,cb.outputs[0])
 root=utxo_root({coin.key():coin})
@@ -675,16 +681,16 @@ Path(&#x27;lotus-v2-devnet-20261015-absolute1.manifest.json&#x27;).write_text(js
 <p>Expected artifact identifiers and measurements from that run:</p>
 <ul>
 <li><code>chain_id</code>: <code>00fee6074719a08dda1bfca8e1d3c9831338af36f493626348ff935551466b80</code></li>
-<li><code>profile_digest</code>: <code>fe1036229cd0de3e8499b589528b713700667971a4dbee3afe1902b6807a6dfd</code></li>
-<li><code>parameter_bytes</code>: <code>5365</code></li>
-<li><code>parameter_sha256</code>: <code>6afaaa8002cef94cb297c53d31ed8d379ed46b83ff878f022fc4c319c7a7c68e</code></li>
+<li><code>profile_digest</code>: <code>d90a3df83a680f2f9446439cc63108222da6a96ed63fe65041746a62af316de9</code></li>
+<li><code>parameter_bytes</code>: <code>5328</code></li>
+<li><code>parameter_sha256</code>: <code>d9168d354a5ff97ff158f582956469dba011eda749efe6d7d8a06a5a2470ee08</code></li>
 <li><code>genesis_id</code>: <code>b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15</code></li>
 <li><code>genesis_nonce</code>: <code>1</code></li>
-<li><code>first_id</code>: <code>c478b2cd8b85a47e24bf4dff13dd6b66d8e82b0e83b7b2b1ebe5a899dbd09309</code></li>
-<li><code>first_nonce</code>: <code>1</code></li>
-<li><code>linear_cost</code>: <code>5437</code></li>
+<li><code>first_id</code>: <code>eb5a3d6f68c265bb4684f45b71c2805e51097be06eb947196391dba38450477b</code></li>
+<li><code>first_nonce</code>: <code>0</code></li>
+<li><code>linear_cost</code>: <code>5454</code></li>
 <li><code>envelope_cost</code>: <code>993</code></li>
-<li><code>block_cost</code>: <code>6655</code></li>
+<li><code>block_cost</code>: <code>6560</code></li>
 <li><code>burn_floor</code>: <code>0</code></li>
 <li><code>payout</code>: <code>1999758</code></li>
 <li><code>initial_state</code>: <code>00000024f400000040420f000000000002000000000000000000000000000000000000000000000000000000000000000000010000000000</code></li>
@@ -693,7 +699,8 @@ Path(&#x27;lotus-v2-devnet-20261015-absolute1.manifest.json&#x27;).write_text(js
 <p>Exact genesis block bytes (240 bytes, hexadecimal, digest order):</p>
 <pre><code class="language-text">0000000000000000000000000000000000000000000000000000000000000000ffff7f208017d06a0000010000000000000002000000f0000000000000000000000000000000fe15d31fcd48f00abdb8c0bcf71de7d4be6ca7cf7470e55945fe35f373348aa8372714a12df138b80f0d36967eb25e8649a9c5f9741fc28bdeea08ab13faf39a010000006507000000000000000000000001000100000000000000000000000000000000000000000000000000000000000000000000000000ffffffff020002000000000000000001882401d84d04d8d4bd2c90b32a5924cdc5d643c0cf7827f923cfac1506858d3400</code></pre>
 <p>Exact first block bytes (242 bytes; this is an illustrative mined child, not a checkpoint):</p>
-<pre><code class="language-text">b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15ffff7f20f817d06a0000010000000000000002000000f2000000000000000100000000000000fc62195cb72d3a8677d1cc43575bbf9ddd480fd2a02d0cc6f859e49d46a93839c0cd4c8edb61752a0d585c8b4a0e7f609ee1c0a53d8aca745cb03cb1562d82fc010000006707000000000000000000000001000100b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e1501000000ffffffff0200008e831e00000000000159128a347a29ca0178ac8ab3dd868a6a30ab185e9f51dad77c5737e4cbad0526010100</code></pre>
+<pre><code class="language-text">b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15ffff7f20f817d06a0000000000000000000002000000f2000000000000000100000000000000fc62195cb72d3a8677d1cc43575bbf9ddd480fd2a02d0cc6f859e49d46a9383980f92185658110705b300120fbfed9a62fb0b82e0c708b121bc0c20044e4bf1d010000006707000000000000000000000001000100b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e1501000000ffffffff0200008e831e00000000000159128a347a29ca0178ac8ab3dd868a6a30ab185e9f51dad77c5737e4cbad0526010100</code></pre>
+<p>Revision of 2026-11-18: no tail bounds (<code>tail_min</code> and <code>tail_max</code> removed from the parameter stream), knee 18 and <code>max_coin_bytes = 917</code>, with the Coin's lifespan suffix counted. The name, ChainID and genesis are unchanged because the proposal has not been deployed; the earlier stream had profile digest <code>fe1036229cd0de3e8499b589528b713700667971a4dbee3afe1902b6807a6dfd</code> and first block <code>c478b2cd8b85a47e24bf4dff13dd6b66d8e82b0e83b7b2b1ebe5a899dbd09309</code>.</p>
 <p>Absolute-tail migration: this renamed proposal replaces prior <code>lotus-v2-devnet-20261015-a</code>. Historical ChainID <code>63b5ddca6f75cbc64df5ff128cadd35e8658905595afc290b7698b2419b9745c</code>, profile digest <code>384bb3c6cd4f47eb84860ebb56f4ceafebaa6414ebf7f230e85682a2afe8fdd1</code> and genesis <code>9dc4d2fa9803bad48ae38ec24027bf55abff952f7e549a738986112848fab629</code> describe that earlier recurrence proposal. The actual tested controller fixture has separate migration evidence.</p>
 <hr/>
 <h2 id="references">References</h2>
