@@ -1,0 +1,181 @@
+name: Lotus V1 Guix reproducible build
+# Builds the exact daemon/lotusv1 submodule pin (branch lotusv1 of
+# givelotus/lotusd) twice in independent Guix containers and requires the
+# archives to match byte for byte. V2 (daemon/lotusd) is never built here.
+on:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      version:
+        description: Lotus V1 version built
+        value: ${{ jobs.source.outputs.version }}
+defaults:
+  run:
+    shell: bash
+permissions:
+  contents: read
+jobs:
+  source:
+    name: Resolve the pinned V1 source
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+      - name: Initialize and verify the pinned V1 source
+        run: |
+          make -C daemon setup SERIES=v1
+          python3 daemon/scripts/daemon_sources.py release-check v1
+      - name: Read the V1 version from source
+        id: version
+        run: |
+          version=$(sed -nE 's/^[[:space:]]*VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' daemon/lotusv1/CMakeLists.txt)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git -C daemon/lotusv1 rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Check the Guix build overlay applies to this source
+        run: |
+          overlay="$RUNNER_TEMP/overlay-check"
+          git clone --no-hardlinks daemon/lotusv1 "$overlay"
+          git -C "$overlay" checkout --detach "$(git -C daemon/lotusv1 rev-parse HEAD)"
+          python3 daemon/scripts/patch-series.py "$overlay" daemon/candidates/guix/series \
+            --base "$(git -C daemon/lotusv1 rev-parse HEAD)"
+
+  build:
+    needs: source
+    name: Independent Guix Linux build ${{ matrix.replica }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [a, b]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+      - name: Initialize the pinned V1 source
+        run: |
+          make -C daemon setup SERIES=v1
+          [[ "$(git -C daemon/lotusv1 rev-parse HEAD)" == '${{ needs.source.outputs.commit }}' ]]
+      - name: Install Guix on ephemeral runner
+        run: |
+          # These unused SDKs exist only on this disposable hosted Linux runner.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo apt-get update
+          sudo apt-get install -y guix
+          sudo systemctl start guix-daemon
+          guix --version
+          # Ubuntu's AppArmor policy otherwise denies unprivileged containers.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Upgrade the ephemeral bootstrap daemon
+        run: |
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          bootstrap=$(cat daemon/guix-bootstrap-version)
+          [[ "$bootstrap" =~ ^[0-9a-f]{40}$ ]]
+          upgraded=false
+          for attempt in 1 2 3; do
+            echo "Guix bootstrap upgrade attempt $attempt"
+            if sudo --login guix pull --url=https://codeberg.org/guix/guix.git \
+              --commit="$bootstrap" --cores=2 --fallback 2>&1 | tee -a "$RUNNER_TEMP/guix-bootstrap.log"; then
+              upgraded=true
+              break
+            fi
+            sleep 5
+          done
+          [[ "$upgraded" == true ]]
+          profile=/var/guix/profiles/per-user/root/current-guix
+          client=$(sudo readlink -f "$profile/bin/guix")
+          daemon=$(sudo readlink -f "$profile/bin/guix-daemon")
+          [[ -x "$client" && -x "$daemon" ]]
+          getent group _guixbuild > /dev/null
+          sudo mkdir -p /etc/systemd/system/guix-daemon.service.d
+          printf '[Service]\nExecStart=\nExecStart=%s --build-users-group=_guixbuild --discover=no\n' "$daemon" \
+            | sudo tee /etc/systemd/system/guix-daemon.service.d/lotus-bootstrap.conf > /dev/null
+          sudo systemctl daemon-reload
+          sudo systemctl restart guix-daemon
+          dirname "$client" >> "$GITHUB_PATH"
+          "$client" --version
+      - name: Build pinned Guix toolchain and dependency environment
+        run: |
+          for attempt in 1 2 3; do
+            echo "Guix environment provisioning attempt $attempt"
+            if guix time-machine --url=https://codeberg.org/guix/guix.git \
+              --commit=c5eee3336cc1d10a3cc1c97fde2809c3451624d3 \
+              --cores=2 --keep-failed --fallback -- shell \
+              --manifest="$GITHUB_WORKSPACE/daemon/lotusv1/contrib/guix/manifest.scm" \
+              --container --emulate-fhs --user=bitcoinabc --writable-root \
+              --pure --network --no-cwd \
+              --cores=2 --keep-failed --fallback -- true 2>&1 | tee -a "$RUNNER_TEMP/guix-toolchain.log"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+      - name: Build and test Lotus V1 in Guix, then smoke-test the archive
+        env:
+          JOBS: '2'
+          LOTUS_DISTNAME: lotus-v${{ needs.source.outputs.version }}
+        run: |
+          daemon/scripts/guix-build.sh daemon/lotusv1 "$RUNNER_TEMP/guix-${{ matrix.replica }}" 2>&1 | tee "$RUNNER_TEMP/guix-build.log"
+      - name: Preserve failed Guix derivation logs
+        if: failure()
+        run: |
+          if [[ -d /var/log/guix/drvs ]]; then
+            sudo tar -czf "$RUNNER_TEMP/guix-derivation-logs.tar.gz" -C /var/log/guix drvs
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guix-lotusv1-${{ matrix.replica }}
+          path: |
+            ${{ runner.temp }}/guix-${{ matrix.replica }}/output/
+            ${{ runner.temp }}/guix-build.log
+            ${{ runner.temp }}/guix-toolchain.log
+            ${{ runner.temp }}/guix-bootstrap.log
+            ${{ runner.temp }}/guix-derivation-logs.tar.gz
+          if-no-files-found: error
+
+  compare:
+    needs: [source, build]
+    name: Compare the independent Guix archives
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: guix-lotusv1-*
+          path: replicas
+      - name: Require byte-identical archives
+        env:
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          target=x86_64-linux-gnu
+          for replica in a b; do
+            out=$(find "replicas/guix-lotusv1-$replica" -type d -name output -print -quit)
+            test -n "$out"
+            test -f "$out/$target/lotus-v$VERSION-$target.tar.gz"
+            (cd "$out/$target" && sha256sum "lotus-v$VERSION-$target.tar.gz" "lotus-v$VERSION-$target-debug.tar.gz") > "sums-$replica.txt"
+            grep -F 'source_commit=${{ needs.source.outputs.commit }}' "$out/inputs.txt"
+          done
+          cat sums-a.txt
+          diff -u sums-a.txt sums-b.txt
+      - name: Stage the verified Guix archive for the release
+        env:
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          target=x86_64-linux-gnu
+          out=$(find replicas/guix-lotusv1-a -type d -name output -print -quit)
+          mkdir -p guix-dist
+          cp "$out/$target/lotus-v$VERSION-$target.tar.gz" "guix-dist/lotus-v$VERSION-$target-guix.tar.gz"
+          cp "$out/inputs.txt" "guix-dist/lotus-v$VERSION-guix-inputs.txt"
+          cd guix-dist
+          for file in *; do sha256sum "$file" > "$file.sha256"; done
+          cat ./*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lotus-guix-x86_64-linux-gnu
+          path: guix-dist/
+          if-no-files-found: error
