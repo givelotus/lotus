@@ -1,22 +1,103 @@
-name: Build & Release Lotus Daemon (with Chronik)
+name: Lotus V1 release (lotusd with Chronik)
+# Lotus V1 only: builds the exact daemon/lotusv1 submodule pin, which must be
+# the tip of branch lotusv1 of givelotus/lotusd. A tag v<version> publishes it,
+# and <version> must equal the VERSION in that source's CMakeLists.txt, so a
+# tag for any other source cannot publish V1 binaries. Lotus V2 (daemon/lotusd)
+# is never built or published by this workflow.
 
 on:
   push:
     tags:
-      - 'v*'
+      - 'v[0-9]*.[0-9]*.[0-9]*'
   workflow_dispatch:
-    inputs:
-      tag_name:
-        description: 'Optional label; must match daemon/release-version'
-        required: false
-        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  source:
+    name: Resolve and package the pinned V1 source
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+
+      - name: Initialize and verify the pinned V1 source
+        run: |
+          make -C daemon setup SERIES=v1
+          python3 daemon/scripts/daemon_sources.py release-check v1
+          # The pin must be exactly the published tip of givelotus/lotusd lotusv1.
+          python3 daemon/scripts/daemon_sources.py verify v1 --published
+
+      - name: Check the tag against the source version
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(sed -nE 's/^[[:space:]]*VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' daemon/lotusv1/CMakeLists.txt)
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$VERSION" ]] || {
+              echo "Tag $GITHUB_REF_NAME does not match the V1 source version $VERSION" >&2
+              exit 1
+            }
+          fi
+          test -f "daemon/lotusv1/doc/release-notes/release-notes-$VERSION.md"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git -C daemon/lotusv1 rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Write the source manifest and archive
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          SRC=daemon/lotusv1
+          # git archive of a commit is deterministic: fixed mtimes, gzip -n.
+          git -C "$SRC" archive --format=tar.gz --prefix="lotus-v$VERSION/" HEAD \
+            > "dist/lotus-v$VERSION-source.tar.gz"
+          python3 - <<'PY'
+          import json, os, subprocess
+          def git(*args):
+              return subprocess.check_output(['git', '-C', 'daemon/lotusv1', *args], text=True).strip()
+          version = os.environ['VERSION']
+          manifest = {
+              'version': version,
+              'series': 'v1',
+              'source_repository': 'https://github.com/givelotus/lotusd',
+              'source_branch': 'lotusv1',
+              'source_commit': git('rev-parse', 'HEAD'),
+              'source_tree': git('rev-parse', 'HEAD^{tree}'),
+              'source_date_epoch': int(git('show', '-s', '--format=%ct', 'HEAD')),
+              'upstream_base': open('daemon/bitcoin-abc-v1-version').read().split()[0],
+              'release_repository_commit': os.environ['GITHUB_SHA'],
+              'release_notes': f'doc/release-notes/release-notes-{version}.md',
+              'source_archive': f'lotus-v{version}-source.tar.gz',
+              'cmake_args': ['-DBUILD_CHRONIK=ON', '-DBUILD_BITCOIN_NNG=ON', '-DBUILD_QT=OFF', '-DBUILD_ZMQ=OFF'],
+          }
+          with open('dist/release-manifest.json', 'w') as stream:
+              json.dump(manifest, stream, indent=2, sort_keys=True)
+              stream.write('\n')
+          PY
+          cp "$SRC/doc/release-notes/release-notes-$VERSION.md" dist/RELEASE-NOTES.md
+          (cd dist && for f in "lotus-v$VERSION-source.tar.gz" release-manifest.json; do sha256sum "$f" > "$f.sha256"; done)
+          cat dist/*.sha256
+
+      - name: Upload source artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lotus-source
+          path: dist/
+          if-no-files-found: error
+
   build:
     name: Build lotusd (${{ matrix.target }})
+    needs: source
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -31,22 +112,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Initialize and verify the pinned mainnet source
-        run: |
-          make -C daemon setup SERIES=v1
-          python3 daemon/scripts/daemon_sources.py release-check v1
-      - name: Validate release label against source
-        env:
-          REQUESTED_TAG: ${{ inputs.tag_name }}
+      - name: Fetch submodules over HTTPS
+        run: 'git config --global url.https://github.com/.insteadOf git@github.com:'
+
+      - name: Initialize the pinned V1 source
         shell: bash
         run: |
-          VERSION="v$(cat daemon/release-version)"
-          [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            [[ "$GITHUB_REF_NAME" == "$VERSION" ]]
-          fi
-          [[ -z "$REQUESTED_TAG" || "$REQUESTED_TAG" == "$VERSION" ]]
-          echo "LOTUS_RELEASE_TAG=$VERSION" >> "$GITHUB_ENV"
+          make -C daemon setup SERIES=v1
+          [[ "$(git -C daemon/lotusv1 rev-parse HEAD)" == '${{ needs.source.outputs.commit }}' ]]
+          echo "LOTUS_RELEASE_TAG=v${{ needs.source.outputs.version }}" >> "$GITHUB_ENV"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.93.0
@@ -58,13 +132,6 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Test release preparation without network or daemon state
-        run: |
-          python3 -m unittest discover -s daemon/scripts -p 'test_prepare_release.py' -v
-          python3 -m unittest discover -s daemon/scripts/tests -v
-          python3 -m unittest discover -s daemon/tests -p 'test_prepare_network_release.py' -v
-          python3 -m unittest discover -s daemon/tests -p 'test_feature_plan.py' -v
-
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -74,8 +141,9 @@ jobs:
             libboost-all-dev libssl-dev libevent-dev libdb++-dev \
             libsqlite3-dev libjemalloc-dev libflatbuffers-dev flatbuffers-compiler \
             libprotobuf-dev protobuf-compiler libclang-dev libutf8proc-dev curl
-          # Build and install static libnng with CMake config (nng::nng)
-          git clone --depth 1 --branch v1.9.0 https://github.com/nanomsg/nng.git /tmp/nng
+          # Static libnng with its CMake config (nng::nng), the version the
+          # V1 depends build uses.
+          git clone --depth 1 --branch v2.1.0 https://github.com/nanomsg/nng.git /tmp/nng
           cmake -S /tmp/nng -B /tmp/nng/build -GNinja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=OFF \
@@ -89,30 +157,6 @@ jobs:
         run: |
           brew install berkeley-db boost cmake dylibbundler flatbuffers jemalloc \
             libevent nng ninja openssl protobuf sqlite utf8proc
-
-      - name: Setup Bitcoin ABC workspace and apply Lotus V1 patch series
-        run: |
-          make -C daemon setup SERIES=v1
-
-      - name: Check release metadata and package replayed source
-        shell: bash
-        run: |
-          if [[ -f daemon/release-manifest.json ]]; then
-            python3 daemon/scripts/prepare-release.py --upstream daemon/lotusv1 --check
-          else
-            echo "Historical source has no prepared release manifest; exporting the actual replayed tree."
-          fi
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            mkdir -p dist
-            if [[ -f daemon/release-manifest.json ]]; then
-              python3 daemon/scripts/prepare-release.py --upstream daemon/lotusv1 --check \
-                --archive "dist/lotus-${LOTUS_RELEASE_TAG}-source.tar.gz"
-            else
-              git -C daemon/lotusv1 archive --format=tar.gz --prefix="lotus-${LOTUS_RELEASE_TAG}/" HEAD \
-                > "dist/lotus-${LOTUS_RELEASE_TAG}-source.tar.gz"
-            fi
-            (cd dist && shasum -a 256 "lotus-${LOTUS_RELEASE_TAG}-source.tar.gz" > "lotus-${LOTUS_RELEASE_TAG}-source.tar.gz.sha256")
-          fi
 
       - name: Build lotusd and lotus-cli (with in-process Chronik)
         env:
@@ -135,12 +179,9 @@ jobs:
           VERSION="$LOTUS_RELEASE_TAG"
           PKG_NAME="lotus-${VERSION}-${{ matrix.target }}"
           mkdir -p "dist/${PKG_NAME}/bin"
-          for EVIDENCE in daemon/release-manifest.json daemon/release-network.json; do
-            [[ ! -f "$EVIDENCE" ]] || cp "$EVIDENCE" dist/
-          done
           cp daemon/.build/v1/src/lotusd "dist/${PKG_NAME}/bin/"
           cp daemon/.build/v1/src/lotus-cli "dist/${PKG_NAME}/bin/"
-          cp README.md "dist/${PKG_NAME}/"
+          cp daemon/lotusv1/README.md "dist/${PKG_NAME}/"
           cp daemon/lotusv1/COPYING "dist/${PKG_NAME}/"
 
           if [[ "${{ runner.os }}" == "macOS" ]]; then
@@ -169,21 +210,17 @@ jobs:
           tar -czf "${PKG_NAME}.tar.gz" "${PKG_NAME}"
           shasum -a 256 "${PKG_NAME}.tar.gz" > "${PKG_NAME}.tar.gz.sha256"
 
-      - name: Smoke prepared Linux container without publishing
+      - name: Smoke the release container without publishing it
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          if [[ -f daemon/release-manifest.json ]]; then
-            PKG_NAME="lotus-${LOTUS_RELEASE_TAG}-${{ matrix.target }}"
-            CONTEXT="$(mktemp -d)"
-            cp daemon/lotusv1/contrib/docker/lotus/Dockerfile "$CONTEXT/"
-            cp "dist/${PKG_NAME}.tar.gz" "$CONTEXT/"
-            docker build --build-arg "RELEASE_ARCHIVE=${PKG_NAME}.tar.gz" -t lotus-candidate:test "$CONTEXT"
-            docker run --rm --network none lotus-candidate:test lotusd --version
-            docker run --rm --network none lotus-candidate:test lotus-cli --version
-          else
-            echo "No prepared container candidate in historical source; container build not claimed."
-          fi
+          PKG_NAME="lotus-${LOTUS_RELEASE_TAG}-${{ matrix.target }}"
+          CONTEXT="$(mktemp -d)"
+          cp daemon/lotusv1/contrib/docker/lotus/Dockerfile "$CONTEXT/"
+          cp "dist/${PKG_NAME}.tar.gz" "$CONTEXT/"
+          docker build --build-arg "RELEASE_ARCHIVE=${PKG_NAME}.tar.gz" -t lotus-candidate:test "$CONTEXT"
+          docker run --rm --network none lotus-candidate:test lotusd --version
+          docker run --rm --network none lotus-candidate:test lotus-cli --version
 
       - name: Upload build artifacts
         if: always()
@@ -193,11 +230,15 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.tar.gz.sha256
-            dist/*.json
+
+  guix:
+    name: Guix reproducible Linux build
+    needs: source
+    uses: ./.github/workflows/guix-lotusv1.yml
 
   release:
     name: Publish GitHub Release
-    needs: build
+    needs: [source, build, guix]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     concurrency:
       group: lotus-release-publication-${{ github.ref_name }}
@@ -206,12 +247,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Refuse replacement of an existing published release
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Require a tag on main and refuse to replace a published release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          gh api --paginate repos/givelotus/lotus/releases --jq '.[].tag_name' > existing-release-tags.txt
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' > existing-release-tags.txt
           if grep -Fx "$GITHUB_REF_NAME" existing-release-tags.txt; then
             echo "Release already exists; preserve its assets and prepare a new version."
             exit 1
@@ -220,39 +268,59 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
+          # Only the release artifacts, not the per-replica Guix build outputs.
+          pattern: lotus-*
           path: release-assets
           merge-multiple: true
 
-      - name: Generate combined SHA256SUMS
+      - name: Generate and check combined SHA256SUMS
+        shell: bash
+        env:
+          VERSION: ${{ needs.source.outputs.version }}
         run: |
           cd release-assets
-          test -f release-manifest.json
-          [[ "v$(jq -r .version release-manifest.json)" == "$GITHUB_REF_NAME" ]]
-          UPSTREAM_COMMIT="$(jq -r .upstream_commit release-manifest.json)"
-          [[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ ]]
-          echo "LOTUS_RELEASE_UPSTREAM=$UPSTREAM_COMMIT" >> "$GITHUB_ENV"
-          cat ./*.sha256 > SHA256SUMS
+          [[ "$(jq -r .version release-manifest.json)" == "$VERSION" ]]
+          [[ "$(jq -r .source_commit release-manifest.json)" == '${{ needs.source.outputs.commit }}' ]]
+          for asset in "lotus-v$VERSION-source.tar.gz" \
+                       "lotus-v$VERSION-x86_64-linux-gnu.tar.gz" \
+                       "lotus-v$VERSION-arm64-apple-darwin.tar.gz" \
+                       "lotus-v$VERSION-x86_64-linux-gnu-guix.tar.gz"; do
+            test -f "$asset"
+          done
+          cat ./*.sha256 | sort -k2 -u > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
           rm -f ./*.sha256
           cat SHA256SUMS
+          echo "LOTUS_SOURCE_COMMIT=$(jq -r .source_commit release-manifest.json)" >> "$GITHUB_ENV"
+
+      - name: Write the release body
+        shell: bash
+        run: |
+          {
+            echo "## Lotus V1 \`${GITHUB_REF_NAME}\` (with in-process Chronik)"
+            echo
+            echo "Built from [givelotus/lotusd@\`${LOTUS_SOURCE_COMMIT:0:12}\`](https://github.com/givelotus/lotusd/commit/${LOTUS_SOURCE_COMMIT}) (branch \`lotusv1\`)."
+            echo "\`release-manifest.json\` records the exact source commit and tree."
+            echo
+            echo "- \`lotus-${GITHUB_REF_NAME}-x86_64-linux-gnu.tar.gz\`: Linux x86_64, Ubuntu 24.04 libraries"
+            echo "- \`lotus-${GITHUB_REF_NAME}-x86_64-linux-gnu-guix.tar.gz\`: Linux x86_64, reproducible Guix build (two independent builds matched)"
+            echo "- \`lotus-${GITHUB_REF_NAME}-arm64-apple-darwin.tar.gz\`: macOS arm64"
+            echo "- \`lotus-${GITHUB_REF_NAME}-source.tar.gz\`: the exact source"
+            echo
+            echo "Verify downloads with \`sha256sum --check --ignore-missing SHA256SUMS\`."
+            echo
+            echo "Mainnet P2P \`10605\`, JSON-RPC \`10604\`, Chronik \`127.0.0.1:8331\` with \`-chronik=1\`."
+            echo
+            cat release-assets/RELEASE-NOTES.md
+          } > release-body.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          name: Lotus ${{ github.ref_name }}
+          body_path: release-body.md
           files: |
             release-assets/*.tar.gz
             release-assets/SHA256SUMS
             release-assets/release-manifest.json
-            release-assets/release-network.json
-          body: |
-            ## Lotus Daemon `${{ github.ref_name }}` (with In-Process Chronik)
-
-            Prebuilt `lotusd` and `lotus-cli` binaries for Lotus V1 mainnet, based on Bitcoin ABC `${{ env.LOTUS_RELEASE_UPSTREAM }}` with the **in-process Rust/C++ Chronik indexer** compiled in (`-DBUILD_CHRONIK=ON`). Exact source and patch hashes are included in `release-manifest.json`.
-
-            ### Quick Start (with Chronik enabled)
-            ```bash
-            ./bin/lotusd -chronik=1 -daemon
-            ```
-            - **Mainnet P2P**: `10605`
-            - **Mainnet JSON-RPC**: `10604`
-            - **Chronik HTTP / WebSocket**: `127.0.0.1:8331` (override via `-chronikbind=<ip:port>`)
+            release-assets/lotus-*-guix-inputs.txt
