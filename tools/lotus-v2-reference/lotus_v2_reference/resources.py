@@ -144,6 +144,14 @@ MEASURED_NS = {
     "disk_reads_per_key_1m": 7.07,
 }
 
+# The approved unit (P05, 2026-11-18): 1 cu is one tagged BLAKE3 hash of a
+# two-compression message, H_ref (harness case tagged/67), and each weight is
+# ceil(1.5 x the worst measured ratio to H_ref). With one measured machine the
+# worst ratio is this machine's. 99.6 ns is within 0.4% of the 100 ns unit
+# above, so only Ed25519 crosses its old charge.
+REFERENCE_HASH_UNIT = replace(ENVELOPE, name="1 cu = one two-compression tagged BLAKE3 hash",
+                              ns_per_cu=MEASURED_NS["tagged_blake3_67"])
+
 # --------------------------------------------------------------------------
 # 2. VM opcode schedule
 # --------------------------------------------------------------------------
@@ -217,7 +225,8 @@ def recommended_opcodes() -> dict[int, OpCharge]:
 SIG_BIP340 = 210  # CHECKSIG, CHECKSIGVERIFY, CHECKDATASIG profile 0
 SIG_P256 = 620  # profile 1
 SIG_ED25519_TARGET = 1_700  # profile 2, for a verifier of at most ~113 us
-SIG_ED25519_AS_BUILT = 49_200  # profile 2, the BIGNUM verifier at 080ad66f2c
+SIG_ED25519_AS_BUILT = 49_200  # profile 2, the BIGNUM verifier at 080ad66f2c, in 100 ns units
+SIG_ED25519 = 49_400  # profile 2 as approved 2026-11-18: ceil(1.5 x 32,885 H_ref) = 49,328, rounded up
 SIG_ECDSA_K1 = 210  # profile 3
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3
@@ -288,7 +297,7 @@ def fit_opcodes(env: Envelope = ENVELOPE) -> list[tuple[str, int, int, bool]]:
     sigs = [("CHECKDATASIG BIP340", "bip340_verify_vm", SIG_BIP340),
             ("CHECKDATASIG ECDSA secp256k1", "ecdsa_k1_verify_vm", SIG_ECDSA_K1),
             ("CHECKDATASIG ECDSA P-256", "p256_verify_vm", SIG_P256),
-            ("CHECKDATASIG Ed25519 (as built)", "ed25519_verify_vm", SIG_ED25519_AS_BUILT)]
+            ("CHECKDATASIG Ed25519 (approved)", "ed25519_verify_vm", SIG_ED25519)]
     for name, key, cu in sigs:
         rows.append((name, need(key), cu, cu >= need(key)))
     rows.append(("CHECKDATASIG BIP340, empty signature", need("checkdatasig_empty"), SIG_BIP340,
@@ -505,7 +514,7 @@ class Schedule:
     asset_record: int = 1  # per input/output asset record, sorted model
     mint_lookup: int = 2
     envelope_tx: int = 1  # per transaction: CTOR order and duplicate-ID check
-    wire_byte: int = 1  # cu per wire byte; P05 fixes 1 (options other than 1 are studies)
+    wire_byte: int = 1  # cu per wire byte: 1 in the calibration note, 2 as approved (APPROVED below)
     key_cpu_extra: int = 0  # added to each state key's CPU charge (as-built serial pricing)
 
     def h(self, n: int) -> int:
@@ -517,6 +526,12 @@ class Schedule:
 
 
 RECOMMENDED = Schedule("mainnet candidate (this note)")
+# P05 as approved on 2026-11-18 (resource pricing research note): the same
+# weights with 2 cu per wire byte, everywhere bytes are charged, including the
+# header, count and frame bytes of C_envelope (286 + 2F + 7N). Resolved coin
+# bytes stay at 1 cu. The state key (151 cu for a 99-byte coin) is a
+# placeholder until the node's tree is measured.
+APPROVED = Schedule("approved 2026-11-18: 2 cu per wire byte", wire_byte=2)
 RAM_UTXO = replace(RECOMMENDED, name="UTXO set in RAM (no storage reads)", coin_read=0, key_read=0)
 SLOW_STORAGE = replace(RECOMMENDED, name="slow storage (4x the reads)", coin_read=256, key_read=256)
 
@@ -576,7 +591,7 @@ def envelope_cost(tx_count: int, frame_bytes: int, s: Schedule = RECOMMENDED) ->
     wrapper), the state root and the three header hashes."""
     if tx_count < 1:
         raise ValueError("a block has a coinbase")
-    total = 134 + 4 + frame_bytes + s.envelope_tx * tx_count
+    total = s.wire_byte * (134 + 4 + frame_bytes) + s.envelope_tx * tx_count
     total += (2 * tx_count - 1) * s.h(65) + s.h(37)
     total += sum(s.h(n) for n in (130, 116, 50, 64))
     return total
@@ -665,8 +680,9 @@ class Burn:
 
 
 REC_100K = Burn("recommended")
+APPROVED_BURN = REC_100K  # knee 18, w 10, E_0 = E_min = 2^34, S_linear = S_quad = 32 (approved)
 REC_1K = Burn("case C: E_min 2^28 for the 1,000 atoms/kB floor", e_min=1 << 28, e0=1 << 28)
-DEV = Burn("development-profile shifts (64, 32), E_min 65,536", 17, 10, 65_536, 65_536, 64, 32)
+DEV = Burn("development-profile shifts (64, 32), E_min 65,536", 18, 10, 65_536, 65_536, 64, 32)
 TOY = Burn("lotusd toy values (32, 60), w 2, E_min 4", 16, 2, 4, 4, 32, 60)
 CASES = (
     ("A: recommended, MIN_FEE_PER_KB 100,000", None, 100_000),
@@ -844,7 +860,7 @@ def g3_threshold(burn: Burn, tail: int, block_cost: int, k: int) -> int:
 
 
 def coinbase_only_block(burn: Burn, fee_per_kb: int = 100_000, cb: TxShape | None = None,
-                        s: Schedule = RECOMMENDED) -> tuple[int, int]:
+                        s: Schedule = APPROVED) -> tuple[int, int]:
     """(C_block, K) for a block holding only a coinbase."""
     cb = coinbase(4) if cb is None else cb
     cost = envelope_cost(1, cs(cb.wire), s) + burn.tx_cost(linear_cost(cb, s))
@@ -853,7 +869,7 @@ def coinbase_only_block(burn: Burn, fee_per_kb: int = 100_000, cb: TxShape | Non
 
 def liveness(burn: Burn, tail: int = POW_LIMIT_TAIL, decayed_burn: int = 0,
              fee_per_kb: int = 100_000, cb: TxShape | None = None,
-             s: Schedule = RECOMMENDED, issuance: Issuance = SET_A) -> dict[str, int | bool]:
+             s: Schedule = APPROVED, issuance: Issuance = SET_A) -> dict[str, int | bool]:
     """G3 relative to the tail (P05): a coinbase-only block stays affordable
     from tail T at every EMA consistent with decayed burn D, and D*(T)."""
     cost, k = coinbase_only_block(burn, fee_per_kb, cb, s)
@@ -1013,7 +1029,7 @@ def byte_dense(arguments: int, witnesses: int = 1, outputs: int = 0) -> TxShape:
     return TxShape("argument bytes", (InputShape(1, (w,) * witnesses, NATIVE),), (NATIVE,) * outputs)
 
 
-def attack_shapes(ed25519: int = SIG_ED25519_AS_BUILT, ed25519_ns: float | None = None):
+def attack_shapes(ed25519: int = SIG_ED25519, ed25519_ns: float | None = None):
     """(budget, label, shape) candidates; worst_per_cu picks the best of each."""
     m = MEASURED_NS
     sigs = [("BIP340", SIG_BIP340, m["bip340_verify_vm"], 32), ("ECDSA secp256k1", SIG_ECDSA_K1, m["ecdsa_k1_verify_vm"], 33),
@@ -1346,7 +1362,7 @@ def report() -> str:
         e = run_ema(REC_100K, loads)
         pts = [e[d * BLOCKS_PER_DAY - 1] for d in (1, 2, 3, 5, 10)]
         p(f"  {name:36s} " + ", ".join(f"{v:.3e}" for v in pts))
-    p(f"\nLiveness, G3 (coinbase with 4 outputs, tail at POW_LIMIT work {_fmt(xpi(POW_LIMIT_TAIL))} XPI):")
+    p(f"\nLiveness, G3 (coinbase with 4 outputs, approved schedule, tail at POW_LIMIT work {_fmt(xpi(POW_LIMIT_TAIL))} XPI):")
     for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
         lv = liveness(burn)
         p(f"  {burn.name:44s} C {lv['coinbase_block_cost']:,} cu, quiet-chain payout {_fmt(xpi(lv['payout']))} XPI, "
