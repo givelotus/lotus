@@ -513,6 +513,74 @@ export function prepareTransactionCall(
   return { ...prepareExact(rest), changeIndex: null };
 }
 /**
+ * The fee the intent's final shape requires under its fee policy, without checking that
+ * the intent pays it. With `intent.change`, the change output is priced in place.
+ */
+export function estimateTransactionCuAndFee(intent: TransactionIntent): FeeRequirement {
+  if (intent.change === undefined) return prepareExact(intent, -1).feeRequirement;
+  const { change, ...rest } = intent;
+  const at = change.index ?? rest.outputs.length;
+  if (!Number.isInteger(at) || at < 0 || at > rest.outputs.length)
+    throw Error(`change index ${at} is outside 0..${rest.outputs.length}`);
+  const outputs = [...rest.outputs.slice(0, at), { ...change.output, value: 0n } as AssetOutput, ...rest.outputs.slice(at)];
+  return prepareExact({ ...rest, outputs }, at).feeRequirement;
+}
+export type FeeSimulationResult = {
+  estimate: FeeRequirement;
+  changeOutputIndex: number;
+  totalNativeInputs: bigint;
+  nonChangeNativeOutputs: bigint;
+  requiredFeeAtoms: bigint;
+  feeAtoms: bigint;
+  changeValue: bigint;
+  adjustedOutputs: AssetOutput[];
+  adjustedIntent: TransactionIntent;
+};
+/**
+ * Set the value of an existing native output (by default the last native spendable one)
+ * so that the transaction pays exactly its required fee. Unlike `intent.change`, which
+ * drops change below the dust limit, this rejects it.
+ */
+export function simulateFeeAndAdjustChange(
+  intent: TransactionIntent,
+  options: { changeOutputIndex?: number } = {},
+): FeeSimulationResult {
+  if (!intent || !Array.isArray(intent.inputs) || !Array.isArray(intent.outputs))
+    throw Error("simulateFeeAndAdjustChange takes a planner TransactionIntent");
+  if (intent.change !== undefined) throw Error("intent already names a change output");
+  const native = (o: AssetOutput) => o.flags === 0 && o.tokenId === undefined;
+  let at = options.changeOutputIndex ?? -1;
+  if (options.changeOutputIndex === undefined) {
+    for (let j = intent.outputs.length - 1; j >= 0 && at < 0; j--) if (native(intent.outputs[j]!)) at = j;
+    if (at < 0) throw Error("no native spendable change output found");
+  } else if (!Number.isInteger(at) || at < 0 || at >= intent.outputs.length)
+    throw Error(`changeOutputIndex ${at} is out of range for ${intent.outputs.length} outputs`);
+  if (!native(intent.outputs[at]!)) throw Error("designated change output must be a native spendable output");
+  const others = intent.outputs.filter((_, j) => j !== at);
+  const placed = { ...intent, outputs: others, change: { output: intent.outputs[at]!, index: at } };
+  const estimate = estimateTransactionCuAndFee(placed);
+  let totalNativeInputs = 0n, nonChangeNativeOutputs = 0n;
+  for (const input of intent.inputs)
+    if (input.kind === "spend" && !(input.coin.flags & 1)) totalNativeInputs += input.coin.value;
+  for (const o of others) if (!(o.flags & 1)) nonChangeNativeOutputs += o.value;
+  const changeValue = totalNativeInputs - nonChangeNativeOutputs - estimate.requiredFeeAtoms;
+  const dust = intent.fee.parameters.dustLimitAtoms;
+  if (changeValue >= 0n && changeValue < dust)
+    throw Error(`change of ${changeValue} atoms is below the dust limit of ${dust} atoms`);
+  const plan = prepareTransactionCall(placed);
+  return {
+    estimate: plan.feeRequirement,
+    changeOutputIndex: at,
+    totalNativeInputs,
+    nonChangeNativeOutputs,
+    requiredFeeAtoms: plan.requiredFeeAtoms,
+    feeAtoms: plan.feeAtoms,
+    changeValue,
+    adjustedOutputs: plan.intent.outputs,
+    adjustedIntent: plan.intent,
+  };
+}
+/**
  * Plan a transaction whose outputs are all given. `probe` (an output index, or -1) skips
  * the fee checks and that output's dust check, to price a shape before its change is known.
  */
@@ -756,22 +824,7 @@ export {
   type FeePolicy,
   type FeeRequirement,
 } from "./fees.js";
-export {
-  DEFAULT_DUST_LIMIT_ATOMS,
-  DEFAULT_FEERATE_PER_KCU,
-  DEFAULT_SDK_PADDING_BPS,
-  DEFAULT_TX_KNEE_SHIFT,
-  estimateTransactionCuAndFee,
-  simulateFeeAndAdjustChange,
-  type FeeSimulationOptions,
-  type FeeSimulationResult,
-  type SimInput,
-  type SimOutput,
-  type SimTransactionLike,
-  type SimWitness,
-  type SimWitnessMethod,
-  type TransactionFeeEstimate,
-} from "./runtime.js";
+
 
 
 // ---------------------------------------------------------------------------
