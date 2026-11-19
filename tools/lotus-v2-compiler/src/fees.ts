@@ -15,7 +15,8 @@
  *   valid but leaves the miner to burn its share out of the subsidy.
  */
 
-export const MAX_MONEY = 1n << 62n;
+import { MAX_MONEY } from './runtime.js';
+export { MAX_MONEY };
 const U64 = (1n << 64n) - 1n;
 
 /** P05's approved cost schedule (2026-11-18), as in the reference `APPROVED` and `APPROVED_BURN`. */

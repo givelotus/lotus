@@ -1,5 +1,6 @@
 /** Offline P01 multi-input planner. Execution and chain context are outside this module. */
 import { bytes, concat, cs, hex, tagged, uint, unhex } from "./compiler.js";
+import { MAX_MONEY, assertMoneyRange } from "./runtime.js";
 import {
   assertContractArtifact,
   encodeCallValue,
@@ -14,8 +15,7 @@ import {
   type FeeRequirement,
 } from "./fees.js";
 const PROFILE = "P01-P02-P03-candidate-2026-10-14",
-  U128 = (1n << 128n) - 1n,
-  I128 = (1n << 127n) - 1n;
+  U128 = (1n << 128n) - 1n;
 export type AssetOutput = {
   flags: 0 | 1 | 2 | 3;
   value: bigint;
@@ -417,13 +417,17 @@ function accounting(intent: TransactionIntent) {
       b = outs.get(id) ?? 0n;
     if (b > a) {
       const delta = b - a;
-      if (delta > I128) throw Error("mint delta exceeds VM int128");
+      // C16a: a mint amount is an amount; 2^62 also fits the VM's int128.
+      if (delta > MAX_MONEY)
+        throw Error(`mint amount ${delta} for token ${id} is outside MoneyRange 0..2^62 (C16a)`);
       deltas[id] = delta;
     }
     const burn = (a > b ? a - b : 0n) + (explicit.get(id) ?? 0n);
     if (burn) burns[id] = burn;
   }
-  return { fee: nativeIn - nativeOut, deltas, burns, tokenOutputs };
+  const fee = nativeIn - nativeOut;
+  if (fee > MAX_MONEY) throw Error(`native fee ${fee} is outside MoneyRange 0..2^62 (C16a)`);
+  return { fee, deltas, burns, tokenOutputs };
 }
 export function prepareTransactionCall(
   intent: TransactionIntent,
@@ -454,6 +458,11 @@ export function prepareTransactionCall(
       throw Error(
         `native output ${j} holds ${o.value} atoms, below the dust limit of ${dust} (C14c)`,
       );
+  });
+  // C16a: every output and spent-coin amount, native or token, is in MoneyRange.
+  intent.outputs.forEach((o, j) => assertMoneyRange(o.value, `output ${j} value`));
+  intent.inputs.forEach((input, i) => {
+    if (input.kind === "spend") assertMoneyRange(input.coin.value, `input ${i} coin value`);
   });
   const seen = new Set<string>(),
     mintIds: string[] = [];

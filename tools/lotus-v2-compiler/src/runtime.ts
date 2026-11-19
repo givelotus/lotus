@@ -8,9 +8,14 @@ export type PaymentPlan = { artifact: PaymentArtifact; context: PaymentContext; 
 export type PaymentFinal = { wire: Uint8Array; txid: string; txhash: string; message: string; signature: string; stages: { assembly: 'passed'; framing: 'passed'; signature: 'passed'; invocation: 'unavailable'; contextual: 'unavailable'; block: 'unavailable' } };
 
 function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('u32 range'); return uint(BigInt(n), 4); }
-function validateOutput(o: PaymentOutput): void {
+/** C16a: MAX_MONEY = 2^62 atoms bounds every amount, native or token. */
+export const MAX_MONEY = 1n << 62n;
+export function assertMoneyRange(value: bigint, what: string): void {
+  if (typeof value !== 'bigint' || value < 0n || value > MAX_MONEY) throw new Error(`${what} ${value} is outside MoneyRange 0..2^62 (C16a)`);
+}
+function validateOutput(o: PaymentOutput, what = 'output value'): void {
   if (o.flags !== undefined && o.flags !== 0) throw new Error('only native spendable output supported');
-  uint(o.value, 8);
+  assertMoneyRange(o.value, what);
   if (o.branches.length < 1 || o.branches.length > 16 || o.paths.length < 1 || o.paths.length > 16) throw new Error('output branch/path count');
   const roots = o.branches.map(x => hex(unhex(x, 32)));
   if (new Set(roots).size !== roots.length) throw new Error('duplicate branches');
@@ -71,7 +76,7 @@ export function preparePayment(a: PaymentArtifact, c: PaymentContext): PaymentPl
   if ((lock & 255n) > 2n || ((lock & 255n) === 0n && lock !== 0n)) throw new Error('invalid P01 lock encoding');
   if (c.sequence !== 0xffffffff && (c.sequence & ~0x40ffff) !== 0) throw new Error('invalid P01 sequence bits');
   if (!c.outputs.length || c.outputs.length > 32) throw new Error('fixture profile output count');
-  validateOutput(c.coin); c.outputs.forEach(validateOutput);
+  validateOutput(c.coin, 'coin value'); c.outputs.forEach((o, j) => validateOutput(o, `output ${j} value`));
   if (c.coin.branches.length !== 1 || c.coin.branches[0] !== a.policy.leaf || JSON.stringify(c.coin.paths) !== '[[0]]') throw new Error('resolved coin policy mismatch');
   const sum = c.outputs.reduce((n, o) => n + o.value, 0n);
   if (sum > c.coin.value) throw new Error('negative fee');

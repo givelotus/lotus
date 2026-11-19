@@ -47,6 +47,6 @@ test('unsupported language, invalid input and amounts reject', () => {
   assert.throws(() => compilePayment(PAYMENT_SOURCE.replace('checksig', 'checkdatasig'), reference.public_key), /expected checksig/);
   assert.throws(() => compilePayment(PAYMENT_SOURCE + ' OP_SUCCESS', reference.public_key), /unsupported syntax/);
   assert.throws(() => compilePayment(PAYMENT_SOURCE.replace('owner)', 'someone)'), reference.public_key), /typed name mismatch/);
-  assert.throws(() => preparePayment(artifact, { ...context, outputs: [{ ...output, value: -1n }] }), /range/);
+  assert.throws(() => preparePayment(artifact, { ...context, outputs: [{ ...output, value: -1n }] }), /output 0 value -1 is outside MoneyRange/);
   assert.throws(() => preparePayment(artifact, { ...context, coin: { ...context.coin, value: 999n } }), /negative fee/);
 });
