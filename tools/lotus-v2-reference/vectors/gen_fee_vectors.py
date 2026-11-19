@@ -99,8 +99,6 @@ def _derived_vm_profile() -> VMProfile:
     def price(op: int):
         if op in (0xbb, 0xbc):  # CHECKSIG, CHECKSIGVERIFY
             return r.SIG_BIP340
-        if op == 0xbd:  # CHECKDATASIG: the dearest profile (none used here)
-            return r.checkdatasig_charge(None, r.SIG_ED25519)
         charge = ops.get(op, r.DEFAULT_OP)
         return lambda operands, results: charge.charge(operands, results)
 
@@ -110,7 +108,8 @@ def _derived_vm_profile() -> VMProfile:
         max_ast_depth=64, max_invocation_cost=r.INVOCATION_CAP,
         structural_byte_cost=r.STRUCTURAL_BYTE,
         opcode_costs={op: price(op) for op in ASSIGNED},
-        per_tx_output_cost=r.ENFORCE_PER_OUTPUT)
+        per_tx_output_cost=r.ENFORCE_PER_OUTPUT,
+        approved_dynamic_pricing=True)
 
 
 VM = _derived_vm_profile()
