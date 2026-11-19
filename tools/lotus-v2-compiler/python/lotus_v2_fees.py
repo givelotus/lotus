@@ -44,9 +44,9 @@ def _int(value, name: str) -> int:
 
 
 def fee_policy(policy: dict) -> dict:
-    """Validate a policy {parameters, floor?, maxFeeAtoms?} and return it with ints."""
+    """Validate a policy {parameters, rule?, maxFeeAtoms?, invocationCu?} and return it with ints."""
     if not isinstance(policy, dict) or not isinstance(policy.get("parameters"), dict):
-        raise ValueError("fee policy required: { parameters, floor?, maxFeeAtoms? }")
+        raise ValueError("fee policy required: { parameters, rule?, maxFeeAtoms?, invocationCu? }")
     raw = policy["parameters"]
     p = {name: _int(raw.get(name), name) for name in _NAMES}
     if raw.get("blockCostCu") is not None:
@@ -59,10 +59,15 @@ def fee_policy(policy: dict) -> dict:
     for name in ("txKneeShift", "linearShift", "quadShift"):
         if p[name] > 255:
             raise ValueError(f"fee parameter {name} is not a shift")
-    floor = policy.get("floor", "cu-share")
-    if floor not in ("cu-share", "consensus"):
-        raise ValueError("fee floor must be cu-share or consensus")
-    result = {"parameters": p, "floor": floor}
+    rule = policy.get("rule", "cu-share")
+    if rule not in ("cu-share", "consensus"):
+        raise ValueError("fee rule must be cu-share or consensus")
+    result = {"parameters": p, "rule": rule, "invocationCu": {}}
+    for key, value in (policy.get("invocationCu") or {}).items():
+        a, _, b = str(key).partition(":")
+        if not (a.isdigit() and b.isdigit() and str(int(a)) == a and str(int(b)) == b):
+            raise ValueError(f"invocationCu key {key} is not input:witness")
+        result["invocationCu"][key] = _int(value, f"invocationCu[{key}]")
     if policy.get("maxFeeAtoms") is not None:
         result["maxFeeAtoms"] = _int(policy["maxFeeAtoms"], "maxFeeAtoms")
     return result
@@ -268,16 +273,16 @@ def estimate_invocation_cu(script: bytes, argument_bytes: list[int], input_count
 
 def fee_requirement(shape: dict, token_outputs: int, policy: dict) -> dict:
     """`policy` must already be validated by fee_policy."""
-    p, floor = policy["parameters"], policy["floor"]
+    p, rule = policy["parameters"], policy["rule"]
     linear = linear_cost(shape, p)
     cost = transaction_cost(linear, p)
     byte, burn = indexed_byte_fee(shape["wireBytes"], p), 2 * p["dustLimitAtoms"] * token_outputs
     share = cu_share_atoms(cost, p)
     minimum = max(byte, burn)
-    required = minimum if floor == "consensus" else max(minimum, burn + share)
+    required = minimum if rule == "consensus" else max(minimum, burn + share)
     return {
         "wireBytes": shape["wireBytes"], "linearCostCu": linear, "transactionCostCu": cost,
         "byteFeeAtoms": byte, "tokenOutputBurnAtoms": burn, "cuShareAtoms": share,
         "minimumFeeAtoms": minimum, "requiredFeeAtoms": required,
-        "maxFeeAtoms": policy.get("maxFeeAtoms", DEFAULT_MAX_FEE_MULTIPLE * required), "floor": floor,
+        "maxFeeAtoms": policy.get("maxFeeAtoms", DEFAULT_MAX_FEE_MULTIPLE * required), "rule": rule,
     }

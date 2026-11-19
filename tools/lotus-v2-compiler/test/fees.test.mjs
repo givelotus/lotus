@@ -79,16 +79,16 @@ test("P05 knee 18 and the cu share at E_min", () => {
   assert.equal(cuShareAtoms(1000n, { ...p, blockCostCu: block }), 2n * (4000n + q));
 });
 
-test("the planner requires the cu share by default and the consensus floor on request", () => {
+test("the planner requires the cu share by default and the consensus rule on request", () => {
   const share = required({ parameters: SPEC_FEE_PARAMETERS });
-  const consensus = required({ parameters: SPEC_FEE_PARAMETERS, floor: "consensus" });
+  const consensus = required({ parameters: SPEC_FEE_PARAMETERS, rule: "consensus" });
   assert.ok(share > 4n * consensus, `${share} vs ${consensus}`);
   const plan = prepareTransactionCall(base({ parameters: SPEC_FEE_PARAMETERS }, [out(wallet, 1_000_000n - share)]));
   assert.equal(plan.requiredFeeAtoms, share);
-  assert.equal(plan.feeRequirement.floor, "cu-share");
+  assert.equal(plan.feeRequirement.rule, "cu-share");
   assert.ok(plan.feeRequirement.transactionCostCu > 2n * BigInt(plan.projectedFullBytes));
   // The byte floor follows MIN_FEE_PER_KB.
-  assert.equal(required({ parameters: { ...SPEC_FEE_PARAMETERS, minFeePerKb: 3000n }, floor: "consensus" }), 3n * consensus);
+  assert.equal(required({ parameters: { ...SPEC_FEE_PARAMETERS, minFeePerKb: 3000n }, rule: "consensus" }), 3n * consensus);
   const final = finalizeTransactionCall(plan, sign(plan));
   assert.equal(final.wire.length, plan.projectedFullBytes);
 });
@@ -265,4 +265,105 @@ test("the static VM estimate bounds the reference's type-1 charge", () => {
   const one = estimateInvocationCu(unhex(loop.methods[0].scriptHex), [], 1, 1);
   const ten = estimateInvocationCu(unhex(loop.methods[0].scriptHex), [], 1, 10);
   assert.ok(ten > one * 5n, `${ten} vs ${one}`);
+});
+
+// The planner computes the fee from the final shape and fills a change output.
+const change = { flags: 0, branches: [wallet.policy.root], paths: [[0]] };
+const changeIntent = (coin, outputs, fee = { parameters: SPEC_FEE_PARAMETERS }, index) => ({
+  ...base(fee, outputs), inputs: [spend(wallet, "spend", { signature: null }, coin)],
+  change: index === undefined ? { output: change } : { output: change, index },
+});
+
+test("the planner pays exactly the required fee and puts the rest in change", () => {
+  const plan = prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)]));
+  assert.equal(plan.changeIndex, 1);
+  assert.equal(plan.intent.change, undefined);
+  assert.equal(plan.intent.outputs.length, 2);
+  assert.equal(plan.feeAtoms, plan.requiredFeeAtoms);
+  assert.equal(plan.intent.outputs[1].value, 1_000_000n - 300_000n - plan.feeAtoms);
+  // The fee is the one the planner would require of the same transaction written out.
+  const explicit = prepareTransactionCall(plan.intent);
+  assert.equal(explicit.requiredFeeAtoms, plan.feeAtoms);
+  assert.equal(explicit.txid, plan.txid);
+  const final = finalizeTransactionCall(plan, sign(plan));
+  assert.equal(final.wire.length, plan.projectedFullBytes);
+  // Change can be placed anywhere.
+  assert.equal(prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], undefined, 0)).changeIndex, 0);
+  // The consensus rule needs less.
+  const cheap = prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: SPEC_FEE_PARAMETERS, rule: "consensus" }));
+  assert.ok(cheap.feeAtoms < plan.feeAtoms);
+  assert.equal(cheap.feeAtoms, cheap.requiredFeeAtoms);
+});
+
+test("change below the dust limit is dropped and paid as fee", () => {
+  const probe = prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)]));
+  const without = prepareTransactionCall({ ...base({ parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: 1_000_000n }, [out(htlc, 300_000n)]),
+    inputs: [spend(wallet, "spend", { signature: null }, 1_000_000n)] }).requiredFeeAtoms;
+  // Leave the change 545 atoms (one below dust): it is dropped and the fee absorbs it.
+  const coin = 300_000n + probe.feeAtoms + 545n;
+  const plan = prepareTransactionCall(changeIntent(coin, [out(htlc, 300_000n)]));
+  assert.equal(plan.changeIndex, null);
+  assert.equal(plan.intent.outputs.length, 1);
+  assert.equal(plan.feeAtoms, coin - 300_000n);
+  assert.ok(plan.feeAtoms >= without);
+  // Exactly the dust limit is kept.
+  const kept = prepareTransactionCall(changeIntent(coin + 1n, [out(htlc, 300_000n)]));
+  assert.equal(kept.intent.outputs[kept.changeIndex].value, 546n);
+  // Not enough for the fee even without change.
+  assert.throws(() => prepareTransactionCall(changeIntent(300_000n + without - 1n, [out(htlc, 300_000n)])),
+    /native inputs leave \d+ atoms after the outputs, but the fee needs \d+/);
+  assert.throws(() => prepareTransactionCall({ ...changeIntent(1_000_000n, []), change: { output: { ...change, flags: 1, tokenId: "11".repeat(32) } } }),
+    /change output must be native and spendable/);
+});
+
+test("a caller fee ceiling below the required fee rejects", () => {
+  const need = prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)])).feeAtoms;
+  prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: need }));
+  assert.throws(() => prepareTransactionCall(changeIntent(1_000_000n, [out(htlc, 300_000n)], { parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: need - 1n })),
+    /exceeds the ceiling/);
+});
+
+test("measured invocation costs replace the static estimate", () => {
+  const fee = { parameters: SPEC_FEE_PARAMETERS, maxFeeAtoms: 1_000_000n };
+  const estimated = prepareTransactionCall(base(fee)).feeRequirement;
+  const measured = prepareTransactionCall(base({ ...fee, invocationCu: { "0:0": 246n } })).feeRequirement;
+  assert.ok(measured.linearCostCu < estimated.linearCostCu);
+  assert.throws(() => prepareTransactionCall(base({ ...fee, invocationCu: { "0-0": 1n } })), /not input:witness/);
+});
+
+test("generated bindings compute the fee and the change", async () => {
+  const { Htlc } = await loadBinding(htlc);
+  const contract = new Htlc(htlc);
+  const plan = contract.prepareClaim({ chainId: "44".repeat(32), prevTxid: "31".repeat(32), prevIndex: 1, coin: out(htlc, 500_000n),
+    outputs: [out(wallet, 100_000n)], change: { output: change }, fee: { parameters: SPEC_FEE_PARAMETERS } },
+  { signature: null, preimage: new Uint8Array(32) });
+  assert.equal(plan.feeAtoms, plan.requiredFeeAtoms);
+  assert.equal(plan.intent.outputs[1].value, 400_000n - plan.feeAtoms);
+});
+
+test("the Python planner fills change identically", (t) => {
+  const python = pythonWith(["blake3"]);
+  if (!python) return t.skip("set LOTUS_V2_PYTHON to a Python with python/requirements.txt");
+  const cases = [changeIntent(1_000_000n, [out(htlc, 300_000n)]), changeIntent(1_000_000n, [out(htlc, 300_000n)], undefined, 0)];
+  const probe = prepareTransactionCall(cases[0]);
+  cases.push(changeIntent(300_000n + probe.feeAtoms + 545n, [out(htlc, 300_000n)]));
+  const script = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(join(here, "..", "python"))})
+from lotus_v2_transaction_runtime import prepare_transaction_call
+out = []
+for intent in json.loads(sys.stdin.read()):
+    for item in [*intent["outputs"], *[i["coin"] for i in intent["inputs"]]]:
+        item["value"] = int(item["value"])
+    plan = prepare_transaction_call(intent)
+    out.append({"fee": str(plan.fee_atoms), "change": plan.change_index, "txid": plan.txid,
+                "values": [str(o["value"]) for o in plan.intent["outputs"]]})
+print(json.dumps(out))
+`;
+  const run = spawnSync(python, ["-c", script], { input: JSON.stringify(cases, (_, v) => (typeof v === "bigint" ? v.toString() : v)), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), cases.map((c) => {
+    const plan = prepareTransactionCall(c);
+    return { fee: String(plan.feeAtoms), change: plan.changeIndex, txid: plan.txid, values: plan.intent.outputs.map((o) => String(o.value)) };
+  }));
 });

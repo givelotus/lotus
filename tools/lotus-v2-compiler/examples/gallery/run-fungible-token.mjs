@@ -71,7 +71,7 @@ if (fixture) {
       { kind: 'mint', artifact: artifacts[input.artifact], methodName: input.methodName, args: input.args } :
       { kind: 'spend', prevTxid: input.prevTxid, prevIndex: input.prevIndex, sequence: input.sequence,
         coin: fromOutput(input.coin), pathIndex: input.pathIndex, witnesses: input.witnesses.map(fromWitness) });
-    const intent = { profile: tx.profile, chainId: tx.chainId, fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, floor: 'consensus', maxFeeAtoms: MAX_MONEY },
+    const intent = { profile: tx.profile, chainId: tx.chainId, fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, rule: 'consensus', maxFeeAtoms: MAX_MONEY },
       inputs, outputs: tx.outputs.map(fromOutput) };
     const plan = prepareTransactionCall(intent);
     const signatures = Object.fromEntries(tx.requests.map(request => [request.key, Buffer.from(request.signature, 'hex')]));

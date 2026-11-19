@@ -52,6 +52,18 @@ export type TransactionIntent = {
   fee: FeePolicy;
   inputs: PlannedInput[];
   outputs: AssetOutput[];
+  /**
+   * A native change output. The planner computes the fee from the final transaction
+   * shape and gives the change the rest; change below the dust limit is dropped and
+   * paid as fee. Without it the fee is whatever the outputs leave.
+   */
+  change?: TransactionChange;
+};
+export type TransactionChange = {
+  /** The change output's policy; flags 0. Its value is computed. */
+  output: Omit<AssetOutput, "value"> & { value?: bigint };
+  /** Position among the outputs; defaults to the end. */
+  index?: number;
 };
 export type FullSignatureRequest = {
   key: string;
@@ -92,6 +104,8 @@ export type TransactionPlan = {
   tokenBurns: Record<string, bigint>;
   requests: FullSignatureRequest[];
   stages: typeof stages;
+  /** Where the planner put the change output in `intent.outputs`, or null. */
+  changeIndex: number | null;
 };
 export type TransactionFinal = {
   wire: Uint8Array;
@@ -362,7 +376,8 @@ function costShape(
         return {
           scriptBytes: script.length,
           siblings: m.proof.length,
-          vmCu: estimateInvocationCu(script, argumentBytes, inputCount, outputCount),
+          vmCu: intent.fee.invocationCu?.[`${i}:${j}`] ??
+            estimateInvocationCu(script, argumentBytes, inputCount, outputCount),
         };
       });
       return input.kind === "mint"
@@ -432,6 +447,42 @@ function accounting(intent: TransactionIntent) {
 export function prepareTransactionCall(
   intent: TransactionIntent,
 ): TransactionPlan {
+  if (intent.change === undefined) return { ...prepareExact(intent), changeIndex: null };
+  const { change, ...rest } = intent;
+  const output = change?.output;
+  if (!output || output.flags !== 0 || output.tokenId !== undefined)
+    throw Error("change output must be native and spendable (flags 0)");
+  const at = change.index ?? rest.outputs.length;
+  if (!Number.isInteger(at) || at < 0 || at > rest.outputs.length)
+    throw Error(`change index ${at} is outside 0..${rest.outputs.length}`);
+  let remainder = 0n;
+  for (const input of rest.inputs)
+    if (input.kind === "spend" && !(input.coin.flags & 1)) remainder += input.coin.value;
+  for (const o of rest.outputs) if (!(o.flags & 1)) remainder -= o.value;
+  const placed = (value: bigint): TransactionIntent => ({
+    ...rest,
+    outputs: [...rest.outputs.slice(0, at), { ...output, value }, ...rest.outputs.slice(at)],
+  });
+  const dust = rest.fee?.parameters?.dustLimitAtoms ?? 0n;
+  if (remainder >= 0n) {
+    // The change value does not change the shape (u64 on the wire), so a probe with
+    // value 0 prices the final transaction exactly.
+    const need = prepareExact(placed(0n), at).requiredFeeAtoms;
+    if (remainder - need >= dust) return { ...prepareExact(placed(remainder - need)), changeIndex: at };
+  }
+  const need = remainder >= 0n ? prepareExact(rest, -1).requiredFeeAtoms : undefined;
+  if (need === undefined || remainder < need)
+    throw Error(`native inputs leave ${remainder} atoms after the outputs, but the fee needs ${need ?? "more"} atoms`);
+  return { ...prepareExact(rest), changeIndex: null };
+}
+/**
+ * Plan a transaction whose outputs are all given. `probe` (an output index, or -1) skips
+ * the fee checks and that output's dust check, to price a shape before its change is known.
+ */
+function prepareExact(
+  intent: TransactionIntent,
+  probe?: number,
+): Omit<TransactionPlan, "changeIndex"> {
   if (intent.profile !== PROFILE) throw Error("unsupported profile");
   unhex(intent.chainId, 32);
   const lock = intent.lock ?? 0n;
@@ -440,7 +491,7 @@ export function prepareTransactionCall(
     throw Error("invalid P01 lock");
   if (!intent.fee || typeof intent.fee !== "object")
     throw Error(
-      "fee policy required: { parameters, floor?, maxFeeAtoms? } (see SPEC_FEE_PARAMETERS)",
+      "fee policy required: { parameters, rule?, maxFeeAtoms?, invocationCu? } (see SPEC_FEE_PARAMETERS)",
     );
   const dust = intent.fee.parameters?.dustLimitAtoms;
   if (
@@ -454,7 +505,7 @@ export function prepareTransactionCall(
   if (typeof dust !== "bigint" || dust < 0n)
     throw Error("fee parameter dustLimitAtoms must be a nonnegative bigint");
   intent.outputs.forEach((o, j) => {
-    if ((o.flags & 3) === 0 && o.value < dust)
+    if ((o.flags & 3) === 0 && o.value < dust && j !== probe)
       throw Error(
         `native output ${j} holds ${o.value} atoms, below the dust limit of ${dust} (C14c)`,
       );
@@ -527,13 +578,13 @@ export function prepareTransactionCall(
     totals.tokenOutputs,
     intent.fee,
   );
-  if (totals.fee < fee.requiredFeeAtoms)
+  if (probe === undefined && totals.fee < fee.requiredFeeAtoms)
     throw Error(
       `native fee ${totals.fee} is below the required ${fee.requiredFeeAtoms} atoms ` +
-        `(${fee.floor} floor: byte fee ${fee.byteFeeAtoms}, token-output burn ${fee.tokenOutputBurnAtoms}, ` +
+        `(${fee.rule} rule: byte fee ${fee.byteFeeAtoms}, token-output burn ${fee.tokenOutputBurnAtoms}, ` +
         `cu share ${fee.cuShareAtoms} for ${fee.transactionCostCu} cu)`,
     );
-  if (totals.fee > fee.maxFeeAtoms)
+  if (probe === undefined && totals.fee > fee.maxFeeAtoms)
     throw Error(
       `native fee ${totals.fee} exceeds the ceiling of ${fee.maxFeeAtoms} atoms; ` +
         "check the change output, or set fee.maxFeeAtoms to pay more",
@@ -656,7 +707,7 @@ export {
   linearCost,
   transactionCost,
   type CostSchedule,
-  type FeeFloor,
+  type FeeRule,
   type FeeParameters,
   type FeePolicy,
   type FeeRequirement,
@@ -698,6 +749,8 @@ export type ContractSpendContext = Readonly<{
   /** Position of the contract input among the inputs; defaults to 0. */
   inputIndex?: number;
   outputs: readonly AssetOutput[];
+  /** A change output; the planner then computes the fee and the change value. */
+  change?: TransactionChange;
   lock?: bigint;
   fee: FeePolicy;
 }>;
@@ -708,6 +761,7 @@ export type ContractMintContext = Readonly<{
   /** Position of the mint input; defaults to the end. */
   inputIndex?: number;
   outputs: readonly AssetOutput[];
+  change?: TransactionChange;
   lock?: bigint;
   fee: FeePolicy;
 }>;
@@ -758,6 +812,7 @@ export function contractSpendIntent(
     fee: context.fee,
     inputs: placed(context.otherInputs ?? [], input, context.inputIndex),
     outputs: [...context.outputs],
+    ...(context.change === undefined ? {} : { change: context.change }),
   };
 }
 export function contractMintIntent(
@@ -776,6 +831,7 @@ export function contractMintIntent(
     fee: context.fee,
     inputs: placed(inputs, input, context.inputIndex ?? inputs.length),
     outputs: [...context.outputs],
+    ...(context.change === undefined ? {} : { change: context.change }),
   };
 }
 /** True when the plan invokes `methodName` of `artifact` in some input. */

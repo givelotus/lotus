@@ -64,7 +64,7 @@ const intent = {
   chainId: "44".repeat(32),
   fee: {
     parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 500n },
-    floor: "consensus",
+    rule: "consensus",
   },
   inputs: [
     nativeSpend("11".repeat(32), 0, native(10000n)),
@@ -298,7 +298,7 @@ test("wrong artifact kind, malformed mint and insufficient fee reject", () => {
         ...intent,
         outputs: [token(1000n), native(9999n)],
       }),
-    /native fee 1 is below the required 1000 atoms \(consensus floor/,
+    /native fee 1 is below the required 1000 atoms \(consensus rule/,
   );
   assert.throws(
     () => prepareTransactionCall({ ...intent, inputs: [intent.inputs[0]] }),

@@ -104,7 +104,7 @@ if (existsSync(tokenFixture)) {
       if (!tokenOutput) throw new Error(`${name} token output missing`);
       const resigned = changed => {
         const intent = { profile: tx.profile, chainId: tx.chainId,
-          fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, floor: 'consensus', maxFeeAtoms: MAX_MONEY }, inputs: tx.inputs.map(asInput),
+          fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, rule: 'consensus', maxFeeAtoms: MAX_MONEY }, inputs: tx.inputs.map(asInput),
           outputs: tx.outputs.map(output => asOutput(output === tokenOutput ? { ...output, ...changed } : output)) };
         const plan = prepareTransactionCall(intent);
         const secret = unhex('00'.repeat(31) + '03');

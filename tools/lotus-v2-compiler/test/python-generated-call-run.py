@@ -14,11 +14,11 @@ from lotus_v2_fees import SPEC_FEE_PARAMETERS
 
 source = fixture['context']
 output = lambda o: dict(flags=0, value=int(o['valueAtoms']), branches=o['branches'], paths=o['paths'])
-# The fixture pays 1,000 atoms: above the consensus floor, below the cu share.
+# The fixture pays 1,000 atoms: above the consensus rule, below the cu share.
 context = {'chainId': source['chainId'], 'prevTxid': source['prevTxid'], 'prevIndex': source['prevIndex'],
            'sequence': source['sequence'], 'coin': output(source['coin']),
            'outputs': [output(o) for o in source['outputs']],
-           'fee': {'parameters': SPEC_FEE_PARAMETERS, 'floor': 'consensus'}}
+           'fee': {'parameters': SPEC_FEE_PARAMETERS, 'rule': 'consensus'}}
 client = module.Payment(fixture['artifact'])
 plan = client.prepareSpend(context, {'signature': None})
 signature = {plan.requests[0]['key']: bytes.fromhex(fixture['valid']['signature'])}
