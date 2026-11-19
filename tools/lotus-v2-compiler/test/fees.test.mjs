@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { schnorr } from "@noble/curves/secp256k1";
@@ -15,11 +15,11 @@ import {
   feeRequirement,
   indexedByteFee,
   transactionCost,
-  estimateInvocationCu,
+  staticInvocationCu,
   finalizeTransactionCall,
   prepareTransactionCall,
 } from "../dist/transaction-runtime.js";
-import { pythonWith, referencePath } from "./support.mjs";
+import { pythonWith, referencePath, referencePython } from "./support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const secret = unhex("00".repeat(31) + "05");
@@ -59,10 +59,12 @@ test("C14b byte fee is indexed and uses MIN_FEE_PER_KB from the parameters", () 
   assert.equal(byteFee(1, { ...p, minFeePerKb: 1500n }), 2n); // ceil(1.5)
   assert.equal(indexedByteFee(250, p), 250n);
   // I_sub = 4: sqrt(4) = 2.
-  assert.equal(indexedByteFee(250, { ...p, indexSubsidy: 4n }), 500n);
+  assert.equal(indexedByteFee(250, { ...p, byteIndexSubsidy: 4n }), 500n);
   // I_sub = 2: ceil(250 * sqrt 2) = ceil(353.55) = 354.
-  assert.equal(indexedByteFee(250, { ...p, indexSubsidy: 2n }), 354n);
-  assert.equal(indexedByteFee(250, { ...p, indexSubsidy: 1n, indexWork: 4n }), 125n);
+  assert.equal(indexedByteFee(250, { ...p, byteIndexSubsidy: 2n }), 354n);
+  assert.equal(indexedByteFee(250, { ...p, byteIndexSubsidy: 1n, byteIndexWork: 4n }), 125n);
+  // The byte fee does not read the block's own index.
+  assert.equal(indexedByteFee(250, { ...p, blockSubsidy: 4n }), 250n);
 });
 
 test("P05 knee 18 and the cu share at E_min", () => {
@@ -73,7 +75,11 @@ test("P05 knee 18 and the cu share at E_min", () => {
   // Q's share, ceil(1000^2 / 2^32) = 1, is rounded up to one atom of burn.
   assert.equal(cuShareAtoms(1000n, p), 2n * (4000n + 1n));
   assert.equal(cuShareAtoms(1000n, { ...p, ema: 1n << 36n }), 2n * (16000n + 1n));
-  assert.equal(cuShareAtoms(1000n, { ...p, indexSubsidy: 4n }), 2n * (8000n + 1n));
+  assert.equal(cuShareAtoms(1000n, { ...p, blockSubsidy: 4n }), 2n * (8000n + 1n));
+  // The cu share does not read the byte-fee index.
+  assert.equal(cuShareAtoms(1000n, { ...p, byteIndexSubsidy: 4n }), 2n * (4000n + 1n));
+  // Q's counted branch uses the block subsidy: 2^35 cu at E_min = 2^34 is one E_min over, S_n * 1.
+  assert.equal(cuShareAtoms(1n << 34n, { ...p, blockSubsidy: 1n << 40n }) > cuShareAtoms(1n << 34n, p), true);
   // Q grows with the rest of the block: (2^20 + 1000)^2 >> 32 - (2^20)^2 >> 32.
   const block = 1n << 20n, q = ((block + 1000n) ** 2n + (1n << 32n) - 1n) / (1n << 32n) - block ** 2n / (1n << 32n);
   assert.equal(cuShareAtoms(1000n, { ...p, blockCostCu: block }), 2n * (4000n + q));
@@ -200,7 +206,7 @@ except ValueError as e:
 test("TypeScript and Python planners compute the same fee requirement", (t) => {
   const python = pythonWith(["blake3"]);
   if (!python) return t.skip("set LOTUS_V2_PYTHON to a Python with python/requirements.txt");
-  const intent = { ...base({ parameters: { ...SPEC_FEE_PARAMETERS, ema: 1n << 35n, indexSubsidy: 3n, blockCostCu: 1n << 30n }, maxFeeAtoms: 1_000_000n }),
+  const intent = { ...base({ parameters: { ...SPEC_FEE_PARAMETERS, ema: 1n << 35n, byteIndexSubsidy: 5n, blockSubsidy: 3n, parentWork: 2n, blockCostCu: 1n << 30n }, maxFeeAtoms: 1_000_000n }),
     inputs: [spend(htlc, "claim", { signature: null, preimage: new Uint8Array(32) }, 1_000_000n), spend(wallet, "spend", { signature: null }, 5_000n, 1)],
     outputs: [out(wallet, 10_000n)] };
   const plan = prepareTransactionCall(intent);
@@ -255,16 +261,84 @@ print(json.dumps({"rows": rows, "burn": [b.knee, b.e_min, b.s_lin, b.s_quad], "w
   }
 });
 
-test("the static VM estimate bounds the reference's type-1 charge", () => {
-  // Reference type-1 invocation: 34 structural bytes, PUSH32 (1 + 1) and BIP340 (210) = 246 cu.
-  const script = unhex(wallet.methods[0].scriptHex);
-  assert.ok(estimateInvocationCu(script, [64], 1, 1) >= 246n);
+test("the static VM charge follows P05's size pass", () => {
+  // Wallet PUSH32 CHECKSIGVERIFY ONE: 35 bytes + PUSH32 2 + BIP340 210 + ONE 2.
+  assert.equal(staticInvocationCu(unhex(wallet.methods[0].scriptHex), [64], 1, 1), 35n + 2n + 210n + 2n);
+  // Key-hash spend DUP BLAKE3 PUSH32 EQUALVERIFY CHECKSIG with arguments [64, 32]:
+  // 37 bytes + DUP 2 + BLAKE3 3 + PUSH32 2 + EQUALVERIFY 2 + CHECKSIG 210 = 256.
+  const keyhash = unhex("7aba20" + "11".repeat(32) + "92bb");
+  assert.equal(staticInvocationCu(keyhash, [64, 32], 1, 1), 256n);
   // A loop over the outputs is charged once per output.
   const loop = compileContract(
     "contract L { function s() { for output in tx.outputs { require(output.value > 0); } } }", { contract: "L", bindings: {} });
-  const one = estimateInvocationCu(unhex(loop.methods[0].scriptHex), [], 1, 1);
-  const ten = estimateInvocationCu(unhex(loop.methods[0].scriptHex), [], 1, 10);
+  const one = staticInvocationCu(unhex(loop.methods[0].scriptHex), [], 1, 1);
+  const ten = staticInvocationCu(unhex(loop.methods[0].scriptHex), [], 1, 10);
   assert.ok(ten > one * 5n, `${ten} vs ${one}`);
+});
+
+test("the static VM charge matches the reference size pass", (t) => {
+  const vm = referencePython(["blake3"]);
+  if (!vm) return t.skip("set LOTUS_V2_REFERENCE and LOTUS_V2_PYTHON to check against the reference");
+  const gallery = (name) => readFileSync(new URL(`../examples/gallery/${name}.lotus`, import.meta.url), "utf8");
+  const scripts = [
+    [wallet.methods[0].scriptHex, [64]],
+    ["7aba20" + "11".repeat(32) + "92bb", [64, 32]],
+    [htlc.methods[0].scriptHex, [64, 32]],
+    ...compileContract(gallery("vault"), { contract: "Vault", bindings: { Vault: { owner, guardian: owner, recovery_height: "100" } } })
+      .methods.map((m) => [m.scriptHex, [64]]),
+    ...compileContract(gallery("counter"), { contract: "Counter", bindings: { Counter: {} } }).methods.map((m) => [m.scriptHex, [16]]),
+    ...compileContract(gallery("merge-policy"), { contract: "MergePolicy", bindings: { MergePolicy: {} } }).methods.map((m) => [m.scriptHex, m.args.map(() => 32)]),
+  ];
+  const fields = { 0xdb: [2, 3], 0xdc: [99, 140], 0xe6: [2], 0xe7: [99, 99, 60] };
+  const rows = scripts.flatMap(([script, sizes]) => [[script, sizes, 2, 3], [script, sizes, 5, 1]]);
+  const code = `
+import json, sys
+from lotus_v2_reference.vm import ASSIGNED, VMProfile, decode, static_cost
+from lotus_v2_reference.resources import DEFAULT_OP, recommended_opcodes
+ops = recommended_opcodes()
+costs = {op: 210 if op in (0xbb, 0xbc) else 49400 if op == 0xbd else (lambda c: lambda o, r: c.charge(o, r))(ops.get(op, DEFAULT_OP)) for op in ASSIGNED}
+profile = VMProfile(max_script_bytes=8192, max_arguments=64, max_element_bytes=8192, max_stack_items=1000, max_altstack_items=1000,
+                    max_vm_bytes=1 << 30, max_ast_depth=64, max_invocation_cost=1 << 60, structural_byte_cost=1,
+                    opcode_costs=costs, per_tx_output_cost=1)
+data = json.loads(sys.stdin.read())
+fields = {int(k): tuple(v) for k, v in data["fields"].items()}
+out = []
+for script, sizes, ins, outs in data["rows"]:
+    raw = bytes.fromhex(script)
+    out.append(str(len(raw) + static_cost(decode(raw, profile), profile, input_count=ins, output_count=outs,
+                                          initial_sizes=tuple(sizes), script_length=len(raw), field_sizes=fields)))
+print(json.dumps(out))
+`;
+  const run = spawnSync(vm.python, ["-c", code], { cwd: vm.reference, input: JSON.stringify({ rows, fields }), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const got = JSON.parse(run.stdout);
+  rows.forEach(([script, sizes, ins, outs], i) => assert.equal(String(staticInvocationCu(unhex(script), sizes, ins, outs, fields)), got[i], `row ${i}: ${script}`));
+  assert.deepEqual(got, rows.map(([script, sizes, ins, outs]) => String(staticInvocationCu(unhex(script), sizes, ins, outs, fields))));
+});
+
+test("the Python size pass matches the TypeScript one", (t) => {
+  const python = pythonWith(["blake3"]);
+  if (!python) return t.skip("set LOTUS_V2_PYTHON to a Python with python/requirements.txt");
+  const gallery = (name) => readFileSync(new URL(`../examples/gallery/${name}.lotus`, import.meta.url), "utf8");
+  const scripts = [
+    ...wallet.methods, ...htlc.methods,
+    ...compileContract(gallery("vault"), { contract: "Vault", bindings: { Vault: { owner, guardian: owner, recovery_height: "100" } } }).methods,
+    ...compileContract(gallery("counter"), { contract: "Counter", bindings: { Counter: {} } }).methods,
+    ...compileContract(gallery("merge-policy"), { contract: "MergePolicy", bindings: { MergePolicy: {} } }).methods,
+  ].map((m) => [m.scriptHex, m.args.map(() => 64)]);
+  const fields = { 0xdb: [2, 3], 0xdc: [99, 140], 0xe6: [2], 0xe7: [99, 99, 60] };
+  const rows = scripts.flatMap(([script, sizes]) => [[script, sizes, 2, 3], [script, sizes, 7, 1]]);
+  const code = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(join(here, "..", "python"))})
+from lotus_v2_vm_cost import static_invocation_cu
+data = json.loads(sys.stdin.read())
+fields = {int(k): v for k, v in data["fields"].items()}
+print(json.dumps([str(static_invocation_cu(bytes.fromhex(s), z, i, o, fields)) for s, z, i, o in data["rows"]]))
+`;
+  const run = spawnSync(python, ["-c", code], { input: JSON.stringify({ rows, fields }), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), rows.map(([s, z, i, o]) => String(staticInvocationCu(unhex(s), z, i, o, fields))));
 });
 
 // The planner computes the fee from the final shape and fills a change output.

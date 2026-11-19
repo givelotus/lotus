@@ -6,7 +6,9 @@ converts.
 """
 
 from __future__ import annotations
-from math import ceil, isqrt
+from math import isqrt
+
+from lotus_v2_vm_cost import static_invocation_cu  # noqa: F401  (re-exported)
 
 MAX_MONEY = 1 << 62  # C16a; the same value as lotus_v2_call_runtime.MAX_MONEY
 U64 = (1 << 64) - 1
@@ -25,13 +27,16 @@ SPEC_FEE_PARAMETERS = {
     "dustLimitAtoms": 546,
     "genesisTail": 1,
     "genesisWork": 1,
-    "indexSubsidy": 1,
-    "indexWork": 1,
+    "byteIndexSubsidy": 1,
+    "byteIndexWork": 1,
+    "blockSubsidy": 1,
+    "parentWork": 1,
     "ema": 0,
 }
 _NAMES = (
     "wireByteCu", "txKneeShift", "emaMin", "linearShift", "quadShift", "minFeePerKb",
-    "dustLimitAtoms", "genesisTail", "genesisWork", "indexSubsidy", "indexWork", "ema",
+    "dustLimitAtoms", "genesisTail", "genesisWork", "byteIndexSubsidy", "byteIndexWork", "blockSubsidy",
+    "parentWork", "ema",
 )
 
 
@@ -51,7 +56,7 @@ def fee_policy(policy: dict) -> dict:
     p = {name: _int(raw.get(name), name) for name in _NAMES}
     if raw.get("blockCostCu") is not None:
         p["blockCostCu"] = _int(raw["blockCostCu"], "blockCostCu")
-    for name in ("genesisTail", "genesisWork", "indexWork", "emaMin", "wireByteCu"):
+    for name in ("genesisTail", "genesisWork", "byteIndexWork", "parentWork", "emaMin", "wireByteCu"):
         if p[name] == 0:
             raise ValueError(f"fee parameter {name} must be positive")
     if p["dustLimitAtoms"] > MAX_MONEY:
@@ -78,8 +83,8 @@ def _ceil_sqrt(n: int) -> int:
     return r + 1 if r * r < n else r
 
 
-def _radicand(v: int, p: dict) -> int:
-    return v * v * p["indexSubsidy"] * p["genesisWork"] // p["indexWork"] // p["genesisTail"]
+def _radicand(v: int, subsidy: int, work: int, p: dict) -> int:
+    return v * v * subsidy * p["genesisWork"] // work // p["genesisTail"]
 
 
 def byte_fee(size: int, p: dict) -> int:
@@ -87,7 +92,7 @@ def byte_fee(size: int, p: dict) -> int:
 
 
 def indexed_byte_fee(size: int, p: dict) -> int:
-    return _ceil_sqrt(_radicand(byte_fee(size, p), p))
+    return _ceil_sqrt(_radicand(byte_fee(size, p), p["byteIndexSubsidy"], p["byteIndexWork"], p))
 
 
 def transaction_cost(linear: int, p: dict) -> int:
@@ -102,7 +107,7 @@ def transaction_cost(linear: int, p: dict) -> int:
 def cu_share_atoms(cost: int, p: dict) -> int:
     m = max(p["ema"], p["emaMin"])
     shift = 1 << p["linearShift"]
-    indexed = _ceil_sqrt(_radicand((cost * m + shift - 1) // shift, p))
+    indexed = _ceil_sqrt(_radicand((cost * m + shift - 1) // shift, p["blockSubsidy"], p["parentWork"], p))
     block = p.get("blockCostCu", 0)
     return 2 * (indexed + concentration(block + cost, p, True) - concentration(block, p, False))
 
@@ -112,7 +117,7 @@ def concentration(cost: int, p: dict, up: bool = False) -> int:
     def div(a: int, b: int) -> int:
         return -(-a // b) if up else a // b
     excess = max(0, cost - p["emaMin"])
-    return max(div(cost * cost, 1 << p["quadShift"]), div(p["indexSubsidy"] * excess * excess, p["emaMin"] ** 2))
+    return max(div(cost * cost, 1 << p["quadShift"]), div(p["blockSubsidy"] * excess * excess, p["emaMin"] ** 2))
 
 
 _W = {"invocationBase": 6, "coinRead": 64, "coinByte": 1, "keyRead": 64, "keyLevels": 27,
@@ -162,113 +167,6 @@ def linear_cost(shape: dict, p: dict) -> int:
         raise ValueError("transaction linear cost exceeds u64")
     return total
 
-
-_DEFAULT_OP = (1, 1, 1)
-_OPS: dict[int, tuple[int, int, int]] = {}
-for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
-    _OPS[_op] = (2, 20, 20)
-for _op in (0x9C, 0x9D, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xAF):
-    _OPS[_op] = (2, 25, 1)
-_OPS.update({
-    0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0xA0: (2, 7, 7),
-    0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
-    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
-    0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0),
-})
-_SIGNATURE = {0xBB: 210, 0xBC: 210, 0xBD: 49_400}
-_TRACKED = {0x00, 0x4D, *range(0x4E, 0x5E), 0x61, 0x62, 0x63, 0x64, 0x65, 0x69, 0x6A, 0x79, 0x7A, 0x7D, 0x7E,
-            0x80, 0x91, 0x92, 0x9A, 0x9C, 0x9E, 0x9F, 0xA0, 0xA4, 0xA5, 0xA6, 0xA7, 0xA9, 0xAA, 0xAB, 0xAC,
-            0xB8, 0xB9, 0xBA, 0xBB, 0xBC, 0xC9, 0xCA, 0xD0, 0xD1, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xDB, 0xDD,
-            0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE8, 0xE9, 0xEA, 0xF1, 0xF2, 0xF3, 0xF4}
-_MAX_ELEMENT = 8192
-
-
-def _decode(script: bytes):
-    state = {"i": 0, "max": 0, "tracked": True}
-
-    def sequence(end: set[int]):
-        nodes = []
-        while state["i"] < len(script):
-            op = script[state["i"]]
-            state["i"] += 1
-            if op in end:
-                return nodes, op
-            if 0x01 <= op <= 0x4B:
-                state["i"] += op
-                state["max"] = max(state["max"], op)
-                nodes.append(("push", op))
-                continue
-            if op == 0x4C:
-                n = script[state["i"]] if state["i"] < len(script) else 0
-                state["i"] += 1
-                if n == 0xFD:
-                    n = int.from_bytes(script[state["i"]:state["i"] + 2], "little")
-                    state["i"] += 2
-                elif n >= 0xFE:
-                    state["tracked"] = False
-                    n = _MAX_ELEMENT
-                state["i"] += n
-                state["max"] = max(state["max"], n)
-                nodes.append(("push", n))
-                continue
-            if op == 0xFF:
-                state["i"] += 1
-                state["tracked"] = False
-                nodes.append(("op", op))
-                continue
-            if op not in _TRACKED:
-                state["tracked"] = False
-            if op in (0x61, 0x62):
-                then, stop = sequence({0x63, 0x64})
-                otherwise = sequence({0x64})[0] if stop == 0x63 else []
-                nodes.append(("if", then, otherwise))
-                continue
-            if op == 0x69:
-                bound = 256
-                if nodes and nodes[-1][0] == "op":
-                    previous = nodes[-1][1]
-                    if previous == 0xC9:
-                        bound = "inputs"
-                    elif previous == 0xCA:
-                        bound = "outputs"
-                    elif previous == 0x00:
-                        bound = 0
-                    elif 0x4E <= previous <= 0x5D:
-                        bound = previous - 0x4D
-                nodes.append(("loop", sequence({0x6A})[0], bound))
-                continue
-            nodes.append(("op", op))
-        return nodes, -1
-
-    nodes = sequence(set())[0]
-    return nodes, state["max"], state["tracked"]
-
-
-def estimate_invocation_cu(script: bytes, argument_bytes: list[int], input_count: int, output_count: int) -> int:
-    nodes, max_push, tracked = _decode(script)
-    size = max(65, 32, 17, max_push, *argument_bytes) if tracked else _MAX_ELEMENT
-
-    def charge(op: int) -> int:
-        if op in _SIGNATURE:
-            return _SIGNATURE[op]
-        base, operand, result = _OPS.get(op, _DEFAULT_OP)
-        return base + ceil((operand * 3 * size + result * 2 * size) / 1024)
-
-    def cost(items) -> int:
-        total = 0
-        for node in items:
-            if node[0] == "loop":
-                bound = input_count if node[2] == "inputs" else output_count if node[2] == "outputs" else node[2]
-                total += charge(0x69) + bound * (charge(0x6A) + cost(node[1]))
-            elif node[0] == "if":
-                total += charge(0x61) + charge(0x63) + charge(0x64) + cost(node[1]) + cost(node[2])
-            elif node[0] == "push":
-                total += 1 + ceil(node[1] / 1024)
-            else:
-                total += charge(node[1])
-        return total
-
-    return len(script) + cost(nodes)
 
 
 def fee_requirement(shape: dict, token_outputs: int, policy: dict) -> dict:

@@ -1,0 +1,339 @@
+/**
+ * P05 static VM charge of one invocation: the reference's size pass
+ * (tools/lotus-v2-reference, vm_cost.static_size_cost) under the approved opcode
+ * schedule, plus 1 cu per script byte. The pass tracks an upper bound on every
+ * stack item's size and charges each instruction from its operand and result
+ * bounds; loops multiply their body by the static bound, and a conditional charges
+ * its dearer arm. Anything the pass cannot follow charges at MAX_ELEMENT_BYTES.
+ */
+
+const LIMIT = 8192; // MAX_ELEMENT_BYTES
+const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
+const STRUCTURAL_BYTE = 1n;
+const ENFORCE_PER_OUTPUT = 1n;
+
+type Formula = readonly [base: number, operandKib: number, resultKib: number] | number;
+/** The reference's recommended_opcodes(), DEFAULT_OP and signature charges. */
+const COSTS: Record<number, Formula> = (() => {
+  const ops: Record<number, Formula> = {};
+  for (const op of [0x98, 0x99, 0x9a, 0x9b, 0x9e, 0x9f, 0xad, 0xae]) ops[op] = [2, 20, 20];
+  for (const op of [0x9c, 0x9d, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab, 0xac, 0xaf]) ops[op] = [2, 25, 1];
+  Object.assign(ops, {
+    0xeb: [2, 0, 0], 0x88: [1, 0, 1], 0x8a: [2, 25, 4], 0x8b: [2, 17, 17], 0x94: [1, 11, 1], 0xa0: [2, 7, 7],
+    0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
+    0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
+    0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0],
+    // BIP340 checks; CHECKDATASIG at its dearest profile (Ed25519, 49,400) since the
+    // selector is a runtime value.
+    0xbb: 210, 0xbc: 210, 0xbd: 49_400,
+  });
+  return ops;
+})();
+function charge(op: number, operands: number[], results: number[]): bigint {
+  const f = COSTS[op] ?? [1, 1, 1];
+  if (typeof f === 'number') return BigInt(f);
+  const sized = f[1] * operands.reduce((a, b) => a + b, 0) + f[2] * results.reduce((a, b) => a + b, 0);
+  return BigInt(f[0] + Math.ceil(sized / 1024));
+}
+
+type Ins = { op: number; data?: Uint8Array };
+type Node = Ins | { cond: number; then: Node[]; otherwise: Node[]; hasElse: boolean } | { loop: Node[] };
+function decode(script: Uint8Array): Node[] {
+  const list: Ins[] = [];
+  for (let i = 0; i < script.length;) {
+    const op = script[i++]!;
+    if (op >= 1 && op <= 75) { list.push({ op, data: script.subarray(i, i + op) }); i += op; continue; }
+    if (op === 0x4c) {
+      let n = script[i++]!;
+      if (n === 0xfd) { n = script[i]! | (script[i + 1]! << 8); i += 2; }
+      else if (n >= 0xfe) throw new Error('PUSHDATA longer than an element');
+      list.push({ op, data: script.subarray(i, i + n) }); i += n; continue;
+    }
+    list.push({ op });
+  }
+  let cursor = 0;
+  const sequence = (stops: number[]): { nodes: Node[]; end?: number } => {
+    const nodes: Node[] = [];
+    while (cursor < list.length) {
+      const ins = list[cursor++]!;
+      if (ins.op === 0x63 || ins.op === 0x64 || ins.op === 0x6a) {
+        if (!stops.includes(ins.op)) throw new Error('unmatched structure delimiter');
+        return { nodes, end: ins.op };
+      }
+      if (ins.op === 0x61 || ins.op === 0x62) {
+        const then = sequence([0x63, 0x64]);
+        let otherwise: Node[] = [], end = then.end;
+        if (end === 0x63) { const e = sequence([0x64]); otherwise = e.nodes; end = e.end; }
+        if (end !== 0x64) throw new Error('unclosed IF');
+        nodes.push({ cond: ins.op, then: then.nodes, otherwise, hasElse: then.end === 0x63 });
+      } else if (ins.op === 0x69) {
+        const body = sequence([0x6a]);
+        if (body.end !== 0x6a) throw new Error('unclosed ENUMERATE');
+        nodes.push({ loop: body.nodes });
+      } else nodes.push(ins);
+    }
+    return { nodes };
+  };
+  return sequence([]).nodes;
+}
+function literal(ins: Ins | undefined): number | undefined {
+  if (!ins) return undefined;
+  if (ins.data) {
+    if (ins.data.length !== 16) return undefined;
+    let n = 0n;
+    for (let i = 15; i >= 0; i--) n = (n << 8n) | BigInt(ins.data[i]!);
+    if (n >= 1n << 127n) n -= 1n << 128n;
+    return n >= -(1n << 52n) && n <= 1n << 52n ? Number(n) : (n < 0n ? -Infinity : Infinity);
+  }
+  if (ins.op === 0) return 0;
+  if (ins.op === 0x4d) return -1;
+  if (ins.op >= 0x4e && ins.op <= 0x5d) return ins.op - 0x4d;
+  return undefined;
+}
+const cs = (n: number) => (n < 253 ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9);
+
+const NUMERIC = new Set([0x78, 0x8b, 0x8c, ...range(0x98, 0xb5), 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
+  0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6]);
+const HASHES = new Set([...range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2]);
+const FIELD_READS = new Set([0xdb, 0xdc, 0xe6, 0xe7, 0xf0]);
+function range(a: number, b: number): number[] { return Array.from({ length: b - a }, (_, i) => a + i); }
+
+type State = { main: number[]; alt: number[] } | null; // null: unknown
+type Charge = { cost: bigint; state: State | undefined; exits: Map<number, State>; worst: bigint };
+const UNKNOWN: State = null;
+function merge(a: State | undefined, b: State | undefined): State | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  if (a === null || b === null || a.main.length !== b.main.length || a.alt.length !== b.alt.length) return UNKNOWN;
+  return { main: a.main.map((x, i) => Math.max(x, b.main[i]!)), alt: a.alt.map((x, i) => Math.max(x, b.alt[i]!)) };
+}
+const sameHeight = (a: State | undefined, b: State | undefined) =>
+  !!a && !!b && a.main.length === b.main.length && a.alt.length === b.alt.length;
+
+/** Serialized sizes the field reads push (UTXOPATH, UTXOOUTPUT, OUTPUTPATH, OUTPUTRECORD). */
+export type FieldSizes = Partial<Record<0xdb | 0xdc | 0xe6 | 0xe7, number[]>>;
+
+export function staticInvocationCu(script: Uint8Array, initialSizes: number[], inputCount: number, outputCount: number,
+  fields: FieldSizes = {}): bigint {
+  const ast = decode(script);
+  const fieldSize = (op: number) => (fields as Record<number, number[] | undefined>)[op];
+  const scan = (op: number) => (op === 0xeb ? ENFORCE_PER_OUTPUT * BigInt(outputCount) : 0n);
+  const merkleStep = (selector: number | undefined): bigint => {
+    const options = [charge(0xba, [96], [32]), charge(0xba, [64], [32]), charge(0xb8, [64], [32]), charge(0xb9, [64], [32])];
+    if (selector !== undefined && selector >= 0 && selector <= 3) return options[selector]!;
+    return options.reduce((a, b) => (a > b ? a : b));
+  };
+  const merkleSteps = (op: number, proof: number | undefined): number =>
+    op === 0xc0 ? (proof === undefined ? 64 : Math.min(64, Math.floor(proof / 32)))
+      : op === 0xc1 ? (proof === undefined ? Math.min(256, LIMIT / 32) : Math.min(256, Math.floor(proof / 32))) : 0;
+  const addMerkle = (op: number, base: bigint, selector: number | undefined, proof: number | undefined) => {
+    const steps = merkleSteps(op, proof);
+    return steps ? base + merkleStep(selector) * BigInt(steps) : base;
+  };
+  const worst = (op: number): bigint => {
+    let ops: number[] = Array(6).fill(LIMIT);
+    if (op === 0xeb) ops = Array(21).fill(LIMIT);
+    if (op === 0xc3) ops = [...Array(65).fill(LIMIT), cs(64) + 64 * cs(LIMIT)];
+    if ([0xa0, 0xa1, 0xa2, 0xb2, 0xb3, 0xb4].includes(op)) {
+      const limbs = Math.max(1, Math.floor((Math.min(LIMIT, 1024) + 15) / 16)), quad = limbs * limbs;
+      if (quad > 1) ops = [...ops, (quad - 1) * 16];
+    }
+    return addMerkle(op, charge(op, ops, Array(4).fill(LIMIT)) + scan(op), undefined, undefined);
+  };
+  const clamp = (n: number) => Math.min(Math.max(n, MIN_NUMERIC), MAX_NUMERIC);
+  const limbs = (n: number) => Math.max(1, Math.floor((Math.min(n, MAX_NUMERIC) + 15) / 16));
+
+  const transfer = (ins: Ins, state: State, previous: Ins | undefined): [State, bigint] => {
+    const op = ins.op;
+    if (state === null) return [UNKNOWN, worst(op)];
+    const main = [...state.main], alt = [...state.alt], operands: number[] = [], result: number[] = [];
+    let merkle: [number, number | undefined, number] | undefined;
+    class Under extends Error {}
+    const pop = () => { if (!main.length) throw new Under(); const s = main.pop()!; operands.push(s); return s; };
+    const push = (s: number) => { const v = Math.min(s, LIMIT); main.push(v); result.push(v); };
+    const need = (n: number) => { if (main.length < n) throw new Under(); };
+    try {
+      if (ins.data) push(ins.data.length);
+      else if (op === 0 || (op >= 0x4d && op <= 0x5d)) push(16);
+      else if (op === 0x60 || op === 0x66) { /* nothing */ }
+      else if (op === 0x70) alt.push(pop());
+      else if (op === 0x71) { if (!alt.length) throw new Under(); const s = alt.pop()!; operands.push(s); push(s); }
+      else if (op === 0x72) { pop(); pop(); }
+      else if (op === 0x73 || op === 0x74 || op === 0x75) {
+        const [count, offset] = op === 0x73 ? [2, 2] : op === 0x74 ? [3, 3] : [2, 4];
+        need(offset);
+        for (const s of main.slice(main.length - offset, main.length - offset + count)) push(s);
+      } else if (op === 0x76 || op === 0x77) {
+        const count = op === 0x76 ? 6 : 4; need(count);
+        const tail = main.slice(-count); operands.push(...tail);
+        main.splice(main.length - count, count, ...tail.slice(2), ...tail.slice(0, 2));
+      } else if (op === 0x78) push(16);
+      else if (op === 0x79) pop();
+      else if (op === 0x7a) { need(1); operands.push(main.at(-1)!); push(main.at(-1)!); }
+      else if (op === 0x7b) { need(2); operands.push(main.splice(-2, 1)[0]!); }
+      else if (op === 0x7c) { need(2); operands.push(main.at(-2)!); push(main.at(-2)!); }
+      else if (op === 0x7d || op === 0x7e) {
+        pop();
+        const index = literal(previous);
+        if (index !== undefined && index >= 0 && index < main.length) {
+          const chosen = main[main.length - 1 - index]!; operands.push(chosen);
+          if (op === 0x7d) push(chosen); else push(main.splice(main.length - 1 - index, 1)[0]!);
+        } else {
+          const largest = main.length ? Math.max(...main) : LIMIT; operands.push(largest);
+          if (op === 0x7d) push(largest); else main.fill(largest);
+        }
+      } else if (op === 0x7f) { need(3); const t = main.slice(-3); operands.push(...t); main.splice(-3, 3, t[1]!, t[2]!, t[0]!); }
+      else if (op === 0x80) { need(2); const t = main.slice(-2); operands.push(...t); main.splice(-2, 2, t[1]!, t[0]!); }
+      else if (op === 0x81) { need(2); const [a, b] = main.slice(-2) as [number, number]; operands.push(a, b); main.splice(-2, 2, b, a, b); result.push(b); }
+      else if (op === 0x88) { const b = pop(), a = pop(); push(a + b); }
+      else if (op === 0x89) { pop(); const s = pop(); push(s); push(s); }
+      else if (op === 0x8a) { pop(); pop(); const w = literal(previous); push(w !== undefined && w >= 0 && w <= LIMIT ? w : LIMIT); }
+      else if (op === 0x8b) push(clamp(pop()));
+      else if (op === 0x8c) { need(1); operands.push(main.at(-1)!); push(16); }
+      else if (op === 0x8d) push(pop());
+      else if ([0x8e, 0x8f, 0x90, 0x93].includes(op)) { const b = pop(), a = pop(); push(Math.max(a, b)); if (op === 0x93) push(Math.max(a, b)); }
+      else if (op === 0x91 || op === 0x92) { pop(); pop(); if (op === 0x91) push(16); }
+      else if (op === 0x94) { pop(); push(pop()); }
+      else if ((op >= 0x98 && op < 0x9e) || op === 0xb3 || op === 0xb4) {
+        const a = pop();
+        if (op === 0xb3 || op === 0xb4) { const l = limbs(a); if (l > 1) operands.push((l * l - 1) * 16); }
+        push(op === 0x9c || op === 0x9d || op === 0xb3 ? 16 : clamp(a));
+      } else if ([0x9e, 0x9f, 0xa0, 0xa1, 0xa2, 0xa3].includes(op) || (op >= 0xa4 && op < 0xaf)) {
+        const b = pop(), a = pop(), ca = clamp(a), cb = clamp(b);
+        if (op === 0xa0 || op === 0xa1 || op === 0xa2) { const q = limbs(a) * limbs(b); if (q > 1) operands.push((q - 1) * 16); }
+        if (op === 0xa0) push(a <= 16 && b <= 16 ? 16 : Math.min(MAX_MUL, ca + cb));
+        else if (op === 0xa3) push(ca);
+        else if ([0x9e, 0x9f, 0xa1, 0xa2, 0xad, 0xae].includes(op)) push(Math.max(ca, cb));
+        else if (op !== 0xa7) push(16);
+      } else if (op === 0xaf || op === 0xb0 || op === 0xb1) {
+        pop(); const b = pop(), a = pop();
+        if (op === 0xaf) push(16); else { push(clamp(Math.max(a, b))); push(16); }
+      } else if (op === 0xb2) {
+        const b = pop(), a = pop(), q = limbs(a) * limbs(b);
+        if (q > 1) operands.push((q - 1) * 16);
+        const w = clamp(Math.max(a, b)); push(w); push(w);
+      } else if (HASHES.has(op)) {
+        const arity = ({ 0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1, 0xd9: 2, 0xe4: 2 } as Record<number, number>)[op] ?? ([0xce, 0xcf, 0xf2].includes(op) ? 0 : 1);
+        let proof = 0;
+        for (let i = 0; i < arity; i++) { const s = pop(); if ((op === 0xc0 || op === 0xc1) && i === 1) proof = s; }
+        push(32);
+        if (op === 0xc0 || op === 0xc1) merkle = [op, literal(previous), proof];
+      } else if (op === 0xeb) return [UNKNOWN, worst(op)];
+      else if (op === 0xc3) {
+        const k = literal(previous);
+        if (k === undefined || k < 0 || k > 64) return [UNKNOWN, worst(op)];
+        pop(); let framing = cs(k);
+        for (let i = 0; i < k; i++) framing += cs(pop());
+        operands.push(framing); push(32);
+      } else if (op === 0xbb || op === 0xbc) { pop(); pop(); if (op === 0xbb) push(16); }
+      else if (op === 0xbd) { pop(); pop(); pop(); pop(); push(16); }
+      else if (op === 0xdd) { pop(); pop(); push(16); }
+      else if (op === 0xec) { pop(); push(16); push(16); }
+      else if (op === 0xed) pop();
+      // CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
+      else if (op === 0xf3 || op === 0xf4) { pop(); pop(); }
+      else if (op === 0xdf) { pop(); pop(); pop(); push(LIMIT); }
+      else if (NUMERIC.has(op)) {
+        if ([0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5].includes(op)) pop();
+        if (op === 0xe8 || op === 0xe9 || op === 0xea) { pop(); pop(); }
+        push(16);
+      } else if (FIELD_READS.has(op)) {
+        const index = literal(previous);
+        for (let i = 0; i < (op === 0xdb || op === 0xe6 ? 2 : op === 0xf0 ? 0 : 1); i++) pop();
+        const sizes = fieldSize(op);
+        push(op === 0xf0 ? script.length
+          : sizes?.length && index !== undefined && index >= 0 && index < sizes.length ? sizes[index]!
+            : sizes?.length ? Math.max(...sizes) : LIMIT);
+      } else return [UNKNOWN, worst(op)];
+    } catch (e) {
+      if (e instanceof Under) return [UNKNOWN, worst(op)];
+      throw e;
+    }
+    let base = charge(op, operands, result) + scan(op);
+    if (merkle) base = addMerkle(merkle[0], base, merkle[1], merkle[2]);
+    return [{ main, alt }, base];
+  };
+
+  const sequence = (nodes: Node[], state: State, entries: State[]): Charge => {
+    let current: State | undefined = state;
+    const exits = new Map<number, State>();
+    let total = 0n, worstTotal = 0n;
+    let previous: Ins | undefined;
+    for (const node of nodes) {
+      const starting: State = current === undefined ? UNKNOWN : current;
+      let part: bigint, worstPart: bigint;
+      if ('op' in node) {
+        if (node.op === 0x6b || node.op === 0x6d) {
+          const popped = node.op === 0x6b ? 1 : 2;
+          const after: State = starting === null || starting.main.length < popped ? UNKNOWN
+            : { main: starting.main.slice(0, -popped), alt: starting.alt };
+          const lit = literal(previous);
+          const targets = lit === 1 && entries.length ? [1] : range(1, entries.length + 1);
+          for (const depth of targets) {
+            const target = entries[entries.length - depth];
+            exits.set(depth, merge(exits.get(depth), sameHeight(after, target) ? after : UNKNOWN)!);
+          }
+          const depthSize = starting !== null ? 16 : LIMIT;
+          if (node.op === 0x6b) { part = charge(node.op, [depthSize], []); current = undefined; }
+          else {
+            const condSize = starting !== null && starting.main.length >= 2 ? starting.main.at(-2)! : LIMIT;
+            part = charge(node.op, [depthSize, condSize], []);
+            current = current !== undefined ? after : undefined;
+          }
+        } else if (node.op === 0x65) {
+          const next: State = starting !== null && starting.main.length ? { main: starting.main.slice(0, -1), alt: starting.alt } : UNKNOWN;
+          part = charge(node.op, [starting?.main.length ? starting.main.at(-1)! : LIMIT], []);
+          current = current !== undefined ? next : undefined;
+        } else {
+          const [next, p] = transfer(node, starting, previous);
+          part = p; current = current !== undefined ? next : undefined;
+        }
+        worstPart = worst(node.op);
+        previous = node;
+      } else if ('cond' in node) {
+        const condSize = starting?.main.length ? starting.main.at(-1)! : LIMIT;
+        const arm: State = starting !== null && starting.main.length ? { main: starting.main.slice(0, -1), alt: starting.alt } : UNKNOWN;
+        const left = sequence(node.then, arm, entries), right = sequence(node.otherwise, arm, entries);
+        part = charge(node.cond, [condSize], []) + charge(0x64, [], []) + (node.hasElse ? charge(0x63, [], []) : 0n)
+          + (left.cost > right.cost ? left.cost : right.cost);
+        worstPart = charge(node.cond, Array(6).fill(LIMIT), Array(4).fill(LIMIT)) + charge(0x64, [], [])
+          + (node.hasElse ? charge(0x63, [], []) : 0n) + (left.worst > right.worst ? left.worst : right.worst);
+        current = current !== undefined ? merge(left.state, right.state) : undefined;
+        for (const source of [left.exits, right.exits]) for (const [d, s] of source) exits.set(d, merge(exits.get(d), s)!);
+        previous = undefined;
+      } else {
+        const entry: State = starting !== null && starting.main.length ? { main: starting.main.slice(0, -1), alt: starting.alt } : UNKNOWN;
+        const lit = previous && !previous.data && previous.op === 0xc9 ? inputCount
+          : previous && !previous.data && previous.op === 0xca ? outputCount : literal(previous);
+        const bound = lit !== undefined && lit >= 0 && lit <= 256 ? lit : 256;
+        const start: State = entry !== null ? { main: [...entry.main, 16], alt: entry.alt } : UNKNOWN;
+        const inner = [...entries, entry];
+        let body = sequence(node.loop, start, inner);
+        const localBreak = body.exits.get(1);
+        const joined = merge(body.state, localBreak);
+        let post: State | undefined;
+        const blowUp = (b: Charge): Charge => ({ cost: b.worst, state: UNKNOWN, exits: new Map([...b.exits.keys()].map(d => [d, UNKNOWN])), worst: b.worst });
+        if (joined !== undefined && sameHeight(joined, entry)) {
+          const widened = { main: joined!.main.map((x, i) => (x > entry!.main[i]! ? LIMIT : entry!.main[i]!)),
+            alt: joined!.alt.map((x, i) => (x > entry!.alt[i]! ? LIMIT : entry!.alt[i]!)) };
+          const second = sequence(node.loop, { main: [...widened.main, 16], alt: widened.alt }, inner);
+          const secondJoined = merge(second.state, second.exits.get(1));
+          if (secondJoined !== undefined && sameHeight(secondJoined, widened)
+            && [...secondJoined!.main, ...secondJoined!.alt].every((x, i) => x <= [...widened.main, ...widened.alt][i]!)) {
+            body = second; post = merge(entry, secondJoined);
+          } else { body = blowUp(second); post = UNKNOWN; }
+        } else if (joined === undefined) post = merge(entry, localBreak);
+        else { body = blowUp(body); post = UNKNOWN; }
+        part = charge(0x69, [16], []) + BigInt(bound) * (charge(0x6a, [], []) + body.cost);
+        worstPart = charge(0x69, Array(6).fill(LIMIT), Array(4).fill(LIMIT)) + BigInt(bound) * (charge(0x6a, [], []) + body.worst);
+        current = current !== undefined ? post : undefined;
+        for (const [d, s] of body.exits) if (d > 1) exits.set(d - 1, merge(exits.get(d - 1), s)!);
+        previous = undefined;
+      }
+      total += part; worstTotal += worstPart;
+    }
+    return { cost: total, state: current, exits, worst: worstTotal };
+  };
+  const sizes = initialSizes.map(s => Math.min(s, LIMIT));
+  return STRUCTURAL_BYTE * BigInt(script.length) + sequence(ast, { main: sizes, alt: [] }, []).cost;
+}
