@@ -139,6 +139,21 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(static_cost(ast, vm_profile, input_count=0, output_count=0,
                                      script_length=5), 40)
 
+    def test_lock_checks_pop_kind_and_bound(self):
+        # P03: CHECKLOCKTIMEVERIFY (f3) and CHECKSEQUENCEVERIFY (f4) take
+        # N(kind) N(bound) and push nothing. ONE (1+16), PUSH_16 (1+16), then
+        # the check on two 16-byte operands (1+32); the state stays Known.
+        bound = "10" + "e8030000000000000000000000000000"
+        for op in ("f3", "f4"):
+            charge = sized("4e" + bound + op)
+            self.assertEqual(charge.state.main, ())
+            self.assertEqual(charge.cost, 17 + 17 + 33)
+        # The script after a lock check keeps exact bounds: the HTLC refund
+        # shape, ONE PUSH_16 CLTV DUP PUSH_32 CHECKSIGVERIFY DROP ONE.
+        refund = sized("4e" + bound + "f37a20" + "11" * 32 + "bc794e", initial=(64,))
+        self.assertEqual(refund.state.main, (16,))
+        self.assertEqual(refund.cost, 67 + (1 + 64 + 64) + 33 + (1 + 32 + 64) + 65 + 17)
+
     def test_zero_bound_body_above_cap_and_positive_bound(self):
         # TXINPUTCOUNT ENUMERATE DROP N(1) DROP ENDENUMERATE N(1). Zero inputs:
         # 7 script bytes + TXINPUTCOUNT 17 + ENUMERATE 17 + N(1) 17 = 58.
