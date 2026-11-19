@@ -1,6 +1,7 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
+import { verifyArtifactSource, type ContractArtifact as GenericArtifact } from './generic.js';
 
 export type ContractArtifact = {
   schema: 'lotus-v2/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string;
@@ -74,6 +75,17 @@ export function assertContractArtifact(a: ContractArtifact): void {
     return node(tree(items.slice(0, k)), tree(items.slice(k)));
   }
   if (hex(tree(ordered)) !== a.policy.root) throw new Error('method tree recipe mismatch');
+  authenticated(a);
+}
+// Recompiling is the only check that ties the ABI and the displayed bindings to the
+// scripts. Results are cached by the artifact's exact JSON, so a later edit is re-checked.
+const verified = new Set<string>();
+function authenticated(a: ContractArtifact): void {
+  const text = JSON.stringify(a);
+  if (verified.has(text)) return;
+  verifyArtifactSource(a as unknown as GenericArtifact);
+  if (verified.size >= 256) verified.clear();
+  verified.add(text);
 }
 function methodOf(a: ContractArtifact, name: string): ContractArtifact['methods'][number] {
   assertContractArtifact(a);

@@ -4,22 +4,25 @@ import { spawnSync } from 'node:child_process';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, hex, tagged, unhex } from '../dist/compiler.js';
 import { encodeCallValue, finalizeContractCall, methodRoot, prepareContractCall } from '../dist/call-runtime.js';
+import { compileContract } from '../dist/generic.js';
 
 const key3 = schnorr.getPublicKey(unhex('00'.repeat(31) + '03'));
 const key4 = schnorr.getPublicKey(unhex('00'.repeat(31) + '04'));
-const scripts = [key3, key4].map(k => `20${hex(k)}bb`);
+// Artifacts carry their source, and the runtime recompiles it, so the test compiles one.
+const source = `contract TwoKeys<a: PublicKey, b: PublicKey> {
+  function spend0(signature: Signature) { require(checksig(signature, a)); }
+  function spend1(signature: Signature) { require(checksig(signature, b)); } }`;
+const artifact = compileContract(source, { contract: 'TwoKeys', bindings: { TwoKeys: { a: hex(key3), b: hex(key4) } } });
+const scripts = artifact.methods.map(m => m.scriptHex);
 const leaves = scripts.map(s => hex(tagged('branch', concat(Uint8Array.of(0), bytes(unhex(s))))));
 const root = methodRoot(scripts[0], [leaves[1]]);
-const artifact = { schema: 'lotus-v2/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: 'TwoKeys',
-  constructor: [], bindings: [],
-  methods: scripts.map((scriptHex, i) => ({ name: `spend${i}`, args: [{ name: 'signature', type: 'Signature' }], scriptHex,
-    leaf: leaves[i], proof: [leaves[1-i]], root })),
-  policy: { branches: [root], paths: [[0]], root, treeRecipe: 'sorted-leaves-largest-power-split-v1' } };
 const output = { value: 1000n, branches: [root], paths: [[0]] };
 const context = { profile: artifact.target, chainId: '44'.repeat(32), prevTxid: '11'.repeat(32), prevIndex: 0,
   sequence: 0xffffffff, coin: { ...output, value: 2000n }, outputs: [output] };
 
 test('two methods select distinct P02 leaves and P01 signing messages', () => {
+  assert.equal(artifact.policy.root, root);
+  assert.deepEqual(scripts, [key3, key4].map(k => `20${hex(k)}bc4e`));
   const plans = [0, 1].map(i => prepareContractCall(artifact, `spend${i}`, context, { signature: null }));
   assert.notEqual(plans[0].txid, plans[1].txid);
   assert.notEqual(plans[0].requests[0].digest, plans[1].requests[0].digest);
