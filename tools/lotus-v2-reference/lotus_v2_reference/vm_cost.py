@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 from .encoding import Output, encode_output
+from .resources import MERKLE_BASE, MERKLE_STEP, SIG_ED25519, checkdatasig_charge
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
                  VMError, VMProfile, U128_MAX, MIN_NUMERIC_BYTES,
                  MAX_NUMERIC_BYTES, MAX_MUL_BYTES, _checked_cost)
@@ -196,21 +197,26 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             raise ValueError("invalid field-size vector")
 
     def charge(op: int, operands: tuple[int, ...], results: tuple[int, ...], *,
-               enforce: bool = True) -> int:
-        try:
-            formula = profile.opcode_costs[op]
-        except KeyError as exc:
-            raise UnsupportedFeature(f"missing static charge for assigned opcode {op:02x}") from exc
-        amount = formula(operands, results) if callable(formula) else formula
-        if type(amount) is not int or amount <= 0:
-            raise ValueError(f"invalid cost formula for {op:02x}")
+               enforce: bool = True, selector: int | None = None) -> int:
+        if profile.approved_dynamic_pricing and op == 0xbd:
+            amount = checkdatasig_charge(selector, SIG_ED25519)
+        elif profile.approved_dynamic_pricing and op in (0xc0, 0xc1):
+            amount = MERKLE_BASE
+        else:
+            try:
+                formula = profile.opcode_costs[op]
+            except KeyError as exc:
+                raise UnsupportedFeature(f"missing static charge for assigned opcode {op:02x}") from exc
+            amount = formula(operands, results) if callable(formula) else formula
+            if type(amount) is not int or amount <= 0:
+                raise ValueError(f"invalid cost formula for {op:02x}")
         return _checked_cost(amount, U128_MAX) if enforce else amount
 
     def merkle_step(selector: int | None) -> int:
-        # resources-and-parameters.md charges max(C_blake3, C_hash256). That
-        # sentence under-charges algorithm 0, whose tagged preimage is 96
-        # bytes rather than a 64-byte pair, and it ignores a schedule where
-        # SHA256 is the dearest of the four. Use the max of all four.
+        if profile.approved_dynamic_pricing:
+            return MERKLE_STEP.get(selector, max(MERKLE_STEP.values()))
+        # Custom schedules derive step prices from their hash charges. A
+        # tagged step uses 96 bytes, and an unknown selector can use any hash.
         tagged, pair, digest = (96,), (64,), (32,)
         options = (
             charge(0xba, tagged, digest),
@@ -223,15 +229,14 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         return max(options)
 
     def merkle_steps(op: int, proof_bound: int | None) -> int:
-        if op == 0xc0:
-            return 64 if proof_bound is None else min(64, proof_bound // 32)
-        if op == 0xc1:
-            # Unknown proofs are bounded by the element-size limit. A known
-            # proof uses its own bound, capped at 256 indexed steps.
-            if proof_bound is None:
-                return min(256, limit // 32)
-            return min(256, proof_bound // 32)
-        return 0
+        if op not in (0xc0, 0xc1):
+            return 0
+        cap = 64 if op == 0xc0 else 256
+        if proof_bound is None:
+            if op == 0xc0 and not profile.approved_dynamic_pricing:
+                return cap
+            proof_bound = limit
+        return min(cap, proof_bound // 32)
 
     def add_merkle(op: int, base: int, selector: int | None,
                    proof_bound: int | None, *, enforce: bool) -> int:
@@ -247,7 +252,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         # ENFORCEOUTPUT: a flat charge per transaction output, also when exact.
         return profile.per_tx_output_cost * output_count if op == 0xeb else 0
 
-    def worst_charge(op: int, *, enforce: bool) -> int:
+    def worst_charge(op: int, *, enforce: bool, previous: Instruction | None = None) -> int:
         ops: tuple[int, ...] = (limit,) * 6
         if op == 0xeb:
             # Claim, template, value, 16 roots, state root and output index.
@@ -260,16 +265,17 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             quad = max_limbs * max_limbs
             if quad > 1:
                 ops = ops + ((quad - 1) * 16,)
-        base = charge(op, ops, (limit,) * 4, enforce=enforce) + scan_cost(op)
+        selector = _literal(previous) if profile.approved_dynamic_pricing else None
+        base = charge(op, ops, (limit,) * 4, enforce=enforce, selector=selector) + scan_cost(op)
         if enforce:
             base = _checked_cost(base, U128_MAX)
-        return add_merkle(op, base, None, None, enforce=enforce)
+        return add_merkle(op, base, selector, None, enforce=enforce)
 
     def transfer(ins: Instruction, state: SizeState, previous: Instruction | None,
                  before: Instruction | None = None) -> tuple[SizeState, int]:
         op = ins.opcode
         if state.main is None:
-            return UNKNOWN, worst_charge(op, enforce=True)
+            return UNKNOWN, worst_charge(op, enforce=True, previous=previous)
         main, alt = list(state.main), list(state.alt)
         operands: list[int] = []
         result: list[int] = []
@@ -510,8 +516,10 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             else:
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
-            return UNKNOWN, worst_charge(op, enforce=True)
-        base = _checked_cost(charge(op, tuple(operands), tuple(result)) + scan_cost(op), U128_MAX)
+            return UNKNOWN, worst_charge(op, enforce=True, previous=previous)
+        selector = _literal(previous) if op == 0xbd and profile.approved_dynamic_pricing else None
+        base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
+                             scan_cost(op), U128_MAX)
         if merkle_op is not None:
             base = add_merkle(merkle_op[0], base, merkle_op[1], merkle_op[2], enforce=True)
         return SizeState(tuple(main), tuple(alt)), base
@@ -557,7 +565,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 else:
                     next_state, part = transfer(node, starting, previous, before)
                     current = next_state if current is not None else None
-                worst_part = worst_charge(node.opcode, enforce=False)
+                worst_part = worst_charge(node.opcode, enforce=False, previous=previous)
                 before, previous = previous, node
             elif isinstance(node, Conditional):
                 condition_size = starting.main[-1] if starting.main else limit
