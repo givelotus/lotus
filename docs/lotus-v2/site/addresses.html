@@ -439,6 +439,7 @@ K[&quot;rxpi&quot;] = 0x8172b45d63</code></pre>
 <li><code>unknown version</code>: body symbol 0 must be 0, or 1 with the type-1 candidate.</li>
 <li><code>nonzero padding</code>: the low 4 bits of the 260-bit payload integer must be zero.</li>
 </ol>
+<p>The step-2 <code>wrong network</code> check is a caller-side check. The decoder resolves the network from the string's own prefix and completes steps 1–7 against it. Only after a successful decode does a caller that knows its network compare the result and report <code>wrong network</code>. Implementations MUST report the decoder's reason strings in the order of steps 1–7: a string that fails several checks reports the first one it fails. <code>wrong network</code> comes only after all of them pass.</p>
 <p>Output: (network, 32-byte root). Decoders MUST NOT attempt error correction or suggest corrected strings. Callers strip whitespace and URI framing before decoding.</p>
 <h2 id="uri-and-qr">URI and QR</h2>
 <p>Payment request: <code>xpi:&lt;address&gt;[?amount=&lt;decimal XPI&gt;...]</code>, BIP21 style; scheme matching is case-insensitive, parameter names are case-sensitive. QR encoders SHOULD emit <code>XPI:</code> + the uppercase address when there are no parameters (fits QR alphanumeric mode) and the lowercase URI otherwise.</p>
