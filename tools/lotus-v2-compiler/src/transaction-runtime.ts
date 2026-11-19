@@ -8,8 +8,9 @@ import {
   type ContractArtifact,
 } from "./call-runtime.js";
 import {
-  estimateInvocationCu,
   feeRequirement,
+  staticInvocationCu,
+  type FieldSizes,
   type CostShape,
   type FeePolicy,
   type FeeRequirement,
@@ -364,20 +365,33 @@ function costShape(
 ): CostShape {
   const inputCount = intent.inputs.length,
     outputCount = intent.outputs.length;
+  // Serialized sizes the field reads push, from the transaction itself (P05).
+  const pathSizes = (outputs: AssetOutput[]) => {
+    const widths: number[] = [];
+    for (const o of outputs) o.paths.forEach((path, slot) => { widths[slot] = Math.max(widths[slot] ?? 0, 1 + path.length); });
+    return widths;
+  };
+  const coins = intent.inputs.flatMap((x) => (x.kind === "spend" ? [x.coin] : []));
+  const fields: FieldSizes = {
+    0xdb: pathSizes(coins),
+    0xdc: intent.inputs.map((x) => (x.kind === "spend" ? encodeAssetOutput(x.coin).length : 0)),
+    0xe6: pathSizes(intent.outputs),
+    0xe7: parts.outputs.map((o) => o.length),
+  };
   return {
     wireBytes: parts.wire.length,
     inputs: intent.inputs.map((input, i) => {
       const ws = witnesses(input).map((w, j) => {
         const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
         const script = unhex(m.scriptHex);
-        // A mint invocation also starts with the 16-byte delta on its stack.
+        // Arguments are pushed in order; a mint's 16-byte delta goes on top.
         const argumentBytes = values[i]![j]!.map((v) => v.length);
         if (input.kind === "mint") argumentBytes.push(16);
         return {
           scriptBytes: script.length,
           siblings: m.proof.length,
           vmCu: intent.fee.invocationCu?.[`${i}:${j}`] ??
-            estimateInvocationCu(script, argumentBytes, inputCount, outputCount),
+            staticInvocationCu(script, argumentBytes, inputCount, outputCount, fields),
         };
       });
       return input.kind === "mint"
@@ -701,9 +715,10 @@ export {
   SPEC_FEE_PARAMETERS,
   byteFee,
   cuShareAtoms,
-  estimateInvocationCu,
   feeRequirement,
   indexedByteFee,
+  staticInvocationCu,
+  type FieldSizes,
   linearCost,
   transactionCost,
   type CostSchedule,
