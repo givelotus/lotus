@@ -12,7 +12,7 @@ from dataclasses import replace
 import blake3
 from coincurve import PrivateKey
 
-from lotus_v2_reference.encoding import DecodeError, Output, Profile, decode_output
+from lotus_v2_reference.encoding import DecodeError, Output, Profile, decode_output, encode_output
 from lotus_v2_reference.legacy import (
     MAX_LEGACY_COIN_SCRIPT_BYTES, BridgeError, LegacyOutput, check_bridge_input,
     decode_coin_output, encode_coin_output, legacy_bridge_leaf,
@@ -250,6 +250,19 @@ class BridgeRuleTests(unittest.TestCase):
             with self.subTest(reason=reason):
                 with self.assertRaisesRegex(SigningError, reason):
                     signing_message(tx, PROFILE, CHAIN, resolved, 0, 0, 0)
+
+
+class OutputFlagRuleTests(unittest.TestCase):
+    def test_burn_with_state_and_zero_state_root_reject(self):
+        branch = branch_leaf_hash(b"\x4e")
+        with self.assertRaises(DecodeError):
+            decode_output(b"\x06" + bytes(8) + b"\x55" * 32 + b"\x01" + branch + b"\x00", OUTPUTS)
+        with self.assertRaises(DecodeError):
+            decode_output(b"\x04" + bytes(8) + bytes(32) + b"\x01" + branch + b"\x01\x01\x00", OUTPUTS)
+        self.assertEqual(
+            decode_output(b"\x02" + bytes(8) + b"\x01" + branch + b"\x00", OUTPUTS).flags, 2)
+        with self.assertRaises(ValueError):
+            encode_output(Output(6, 0, None, (branch,), (), b"\x55" * 32), OUTPUTS)
 
 
 if __name__ == "__main__":
