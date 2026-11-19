@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 import blake3
 
+from . import coin as coin_record
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
 from .monetary import MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance
 from .signing import (
@@ -127,26 +128,27 @@ class Coin:
     creation_parent_mtp: int
     coinbase: bool = False
     output: Output | None = None
+    # Lifespan provenance (C03): the creating transaction's fee divided
+    # evenly among its spendable outputs; zero for a coinbase coin.
+    fee_per_output: int = 0
 
     def key(self) -> tuple[bytes, int]:
         return (self.tx_id, self.index)
 
+    def record(self) -> coin_record.CoinRecord:
+        output = (self.output if self.output is not None
+                  else Output(0, self.value, None, (self.branch,), ((0,),)))
+        return coin_record.CoinRecord(self.tx_id, self.index, output, self.creation_height,
+                                      self.creation_parent_mtp, self.coinbase, self.fee_per_output)
+
+    @property
+    def expiration_height(self) -> int:
+        """The first height at which the coin can no longer be spent."""
+        return self.record().expiration_height
+
     def encode(self) -> bytes:
-        output = (encode_output(self.output, OUTPUT_PROFILE) if self.output is not None
-                  else encode_native_output(self.value, self.branch))
-        body = (
-            self.tx_id
-            + self.index.to_bytes(4, "little")
-            + encode_compact_size(len(output))
-            + output
-            + self.creation_height.to_bytes(8, "little")
-            + self.creation_parent_mtp.to_bytes(8, "little")
-            + bytes([1 if self.coinbase else 0])
-        )
-        # MAX_COIN_BYTES: 868, or 900 with a HAS_STATE state root.
-        if len(body) > (900 if self.output is not None and self.output.flags & 4 else 868):
-            raise ValueError("coin encoding exceeds MAX_COIN_BYTES")
-        return body
+        """The canonical P02 Coin record (see ``coin.py``)."""
+        return self.record().encode()
 
 
 def empty_utxo_root() -> bytes:
@@ -393,7 +395,8 @@ def _apply_one(
     txid = transaction_id(parent.chain_id, core, output)
     if (txid, 0) in coins:
         raise ValueError("created outpoint already occupied")
-    created = Coin(txid, 0, tx.value, spent.branch, candidate_height, parent_mtp, False)
+    created = Coin(txid, 0, tx.value, spent.branch, candidate_height, parent_mtp, False,
+                   fee_per_output=spent.value - tx.value)
     del coins[spent.key()]
     coins[created.key()] = created
     undo.steps.append(UndoStep(False, spent))
@@ -530,24 +533,27 @@ def write_snapshot(coins: dict[tuple[bytes, int], Coin], monetary: MonetaryState
 
 
 def _decode_coin(raw: bytes) -> Coin:
-    if len(raw) < 36 + 17:
+    if len(raw) < 36 + 34:
         raise ValueError("snapshot coin rejected")
     tx_id = raw[:32]
     index = int.from_bytes(raw[32:36], "little")
     output_len = raw[36]
-    if output_len >= 253 or 37 + output_len + 17 != len(raw):
+    if output_len >= 253 or 37 + output_len + 34 != len(raw):
         raise ValueError("snapshot coin rejected")
     decoded = decode_output(raw[37:37 + output_len], OUTPUT_PROFILE)
     tail = raw[37 + output_len:]
     if decoded.flags != 0 or decoded.token_id is not None or len(decoded.branches) != 1:
         raise ValueError("snapshot coin rejected")
-    if tail[16] > 1:
+    if tail[16] > 1 or tail[17] != coin_record.COIN_ENCODING_VERSION:
         raise ValueError("snapshot coin rejected")
-    return Coin(
+    coin = Coin(
         tx_id, index, decoded.value, decoded.branches[0],
         int.from_bytes(tail[:8], "little"), int.from_bytes(tail[8:16], "little"),
-        tail[16] == 1,
+        tail[16] == 1, fee_per_output=int.from_bytes(tail[18:26], "little"),
     )
+    if coin.encode() != raw:  # The expiry must be the one the coin's fields give.
+        raise ValueError("snapshot coin rejected")
+    return coin
 
 
 def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryState]:
@@ -738,11 +744,14 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             raise ValueError('block invocation cost over cap')
         identity = identity_digests(tx, tx_profile, parent.chain_id)
         created = []
+        spendable = sum(1 for output in tx.outputs if not output.flags & 2)
+        fee_share = 0 if n == 0 else coin_record.fee_per_output(
+            record.native_inputs - record.native_outputs, spendable)
         for j, output in enumerate(tx.outputs):
             if output.flags & 2:
                 continue
             coin = Coin(identity.txid, j, output.value, output.branches[0], height,
-                        mtp, n == 0, output)
+                        mtp, n == 0, output, fee_share)
             if coin.key() in staged:
                 raise ValueError('created outpoint already occupied')
             created.append(coin)

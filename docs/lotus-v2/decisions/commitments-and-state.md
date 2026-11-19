@@ -145,9 +145,19 @@ OutpointKey(txid, output_index) = txid[0..28] || u32_le(u32_le(txid[28..32]) ^ o
 key = OutpointKey(txid, output_index)
 Coin = Outpoint || Bytes(Output) || creation_height:u64
        || creation_parent_mtp:u64 || coinbase:u8
+       || encoding_version:u8 || fee_per_output:u64 || expiration_height:u64
 UtxoLeaf(key,coin) = H_utxo(00 || key || Bytes(Coin))
 UtxoNode(d,l,r) = H_utxo(01 || u16(d) || l || r)       # d=0..255
 EmptyRoot = H_utxo(02)
+```
+
+`Bytes(x)` is the shortest CompactSize of `len(x)` followed by `x`, so the leaf hashes the Coin record's own length prefix, and the record holds its Output's. There is one Coin encoding, and every field is always present: `encoding_version` is `2`; `fee_per_output` is the creating transaction's native fee (native inputs less native outputs, burns included) divided by its number of spendable outputs, rounded down, and `0` for a coinbase coin; `expiration_height` is `creation_height + lifespan`, saturating at $2^{64} - 1$, where `lifespan` is `UTXO_MAX_LIFESPAN_BLOCKS = 21,024,000` for a coinbase coin and otherwise `min(21,024,000, UTXO_MIN_LIFESPAN_BLOCKS + fee_per_output / UTXO_RENT_ATOMS_PER_BLOCK)` with `UTXO_MIN_LIFESPAN_BLOCKS = 131,400` and `UTXO_RENT_ATOMS_PER_BLOCK = 1`. Block connection computes `fee_per_output` and `expiration_height` when it creates the coin, and they never change. A record is canonical only if it decodes completely, `coinbase` is `0` or `1`, `encoding_version` is `2`, `expiration_height` is nonzero, and it re-encodes to the same bytes. A decoder does not recompute `expiration_height` (the minimum lifespan is a network parameter); a record received with a proof is authenticated by its leaf. This is the encoding `EncodeCoin` produces and `DecodeCoinBytes` accepts (`src/lotus_v2/sparse_state.cpp`), and the reference model's `coin.py`. The shared vector in both test suites is the 116-byte Coin for outpoint `00..1f:5`, value 1000 on one branch of `11` bytes, height 7, parent MTP 1234, not a coinbase, `fee_per_output = 250,000` (so `expiration_height = 381,407`):
+
+```text
+000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 05000000
+2d 00e803000000000000 01 1111111111111111111111111111111111111111111111111111111111111111 01 01 00
+0700000000000000 d204000000000000 00 02 90d0030000000000 dfd1050000000000
+UtxoLeaf = 2fd68aeaeea74d4a0be91d2efc702dcf69e0a008e358c04a635ca19115f144b3
 ```
 
 Preserving the first 28 bytes (224 bits) of `txid` and XORing the trailing 32-bit little-endian word `txid[28..32]` with `output_index` keeps all outputs of a single transaction co-located under the same 224-bit prefix in `UtxoRoot`, on the same horizontal shard as `txid` in `Subtree A`, and adjacent in B+Tree storage (`dbi_coins` and `dbi_smt_nodes`), while guaranteeing distinct 256-bit keys for distinct `output_index` values of the same `txid`.
@@ -158,7 +168,7 @@ Key bit `d` is `bit(key, d) = (key[d//8] >> (d%8)) & 1`: bit `d` of the key read
 - **Single-leaf subtree (`|entries| == 1`):** `UtxoLeaf(key, coin)` directly, regardless of depth `d` (all single-child levels from `d` to `256` are collapsed).
 - **Multi-entry subtree (`|entries| >= 2`, `0 <= d < 256`):** Partition `entries` by `bit(key, d)` into `left` (bit `0`) and `right` (bit `1`), and return `UtxoNode(d, smt(left, d + 1), smt(right, d + 1))`.
 
-`UtxoRoot` is `smt(all_entries, 0)`. Only spendable outputs (`(flags & 0x02) == 0`) are inserted into `UtxoRoot`; burn/commitment outputs (`(flags & 0x02) != 0`, which have `path_count == 0`) are pruned at transaction application and never enter `UtxoRoot` (`C17`). Coin's outpoint must derive its key, coinbase must be `0` or `1`, flags must be `0x00` or `0x01`, and its output must satisfy spendable output well-formedness (including `MAX_OUTPUT_BRANCHES = 16` and `MAX_OUTPUT_PATHS = 16`, which bounds every `Coin` record to $\le 868\text{ bytes}$, or 900 with `HAS_STATE`). Height/time and coinbase flag are consensus metadata, not database hints. Inserting a different outpoint at an occupied key rejects; never overwrite or merge such entries.
+`UtxoRoot` is `smt(all_entries, 0)`. Only spendable outputs (`(flags & 0x02) == 0`) are inserted into `UtxoRoot`; burn/commitment outputs (`(flags & 0x02) != 0`, which have `path_count == 0`) are pruned at transaction application and never enter `UtxoRoot` (`C17`). Coin's outpoint must derive its key, coinbase must be `0` or `1`, flags must be `0x00` or `0x01`, and its output must satisfy spendable output well-formedness (including `MAX_OUTPUT_BRANCHES = 16` and `MAX_OUTPUT_PATHS = 16`, which bounds every native `Coin` record to $\le 885\text{ bytes}$, or 917 with `HAS_STATE`). A coin carried over from a legacy output instead holds `Bytes(LegacyCoinOutput)` with `LegacyCoinOutput = 80 || value:u64 || Bytes(scriptPubKey)` and a script of at most 10,000 bytes: 1 + 8 + 3 + 10,000 = 10,012 output bytes, so `36 + 3 + 10,012 + 34 = 10,085` bytes, which is `MAX_COIN_BYTES`. A record is told apart by the first byte of its output: `80` is a `LegacyCoinOutput`, any other byte a V2 `Output`. [P01](encoding-and-signatures.md) "Spending a legacy coin" gives that encoding's canonical form, its role in `CoinEntry` and `OwnInputHash`, and the only scripts and witnesses that spend it. Height/time and coinbase flag are consensus metadata, not database hints. Inserting a different outpoint at an occupied key rejects; never overwrite or merge such entries.
 
 The map root is independent of insertion order. Deletion removes the entry, which automatically collapses any ancestor node whose remaining subtree drops to a single entry. Duplicate-key snapshot entries reject even when identical. Pre/post roots alone do not establish that the intervening transaction set was valid.
 
