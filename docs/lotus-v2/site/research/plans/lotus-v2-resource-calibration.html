@@ -508,7 +508,7 @@
 </tr>
 <tr>
 <td>Typical transaction</td>
-<td>1-in/2-out native payment from a type-1 address: script <code>PUSH32(key) CHECKSIG</code>, one 64-byte signature, two 45-byte outputs; 251 bytes</td>
+<td>1-in/2-out native payment from a bare-key script <code>PUSH32(key) CHECKSIG</code> (not an address type), one 64-byte signature, two 45-byte outputs; 251 bytes. The standard payment uses the type-1 keyhash address (<a href="../../addresses.html">addresses</a>, 37-byte program, arguments signature and key): 287 bytes, L = 1,529, C_tx = 1,537 under the approved schedule</td>
 <td>P01 grammar; matches the issuance note's 250-byte payment</td>
 </tr>
 </tbody></table></div>
@@ -618,7 +618,7 @@
 <td>the whole <code>EvaluateVm</code> call</td>
 </tr>
 <tr>
-<td><code>CHECKSIG</code> of a type-1 spend, with its signing preimage, on a prepared transaction</td>
+<td><code>CHECKSIG</code> of a bare-key spend (<code>PUSH32(key) CHECKSIG</code>), with its signing preimage, on a prepared transaction</td>
 <td>13.9 µs</td>
 <td><code>EvaluateVmWithContext</code>; 256 outputs make no difference</td>
 </tr>
