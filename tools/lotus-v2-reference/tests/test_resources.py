@@ -9,7 +9,9 @@ import unittest
 from dataclasses import replace
 
 from lotus_v2_reference import resources as r
-from lotus_v2_reference.monetary import MAX_MONEY, U64, U128, Profile, required_block_burn, transaction_cost
+from lotus_v2_reference.monetary import (
+    MAX_MONEY, U64, U128, FeeIndex, Profile, required_block_burn, transaction_cost,
+)
 
 
 class ShapeArithmetic(unittest.TestCase):
@@ -42,8 +44,15 @@ class ShapeArithmetic(unittest.TestCase):
         profile = Profile(20, 18, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
         for lin in (0, 1, 1_183, 74_827, 1 << 40):
             self.assertEqual(r.REC_100K.tx_cost(lin), transaction_cost(lin, profile))
-        for c, e in ((1_060, 0), (14_290_000_000, 1 << 34), ((1 << 64) - 1, U64)):
-            self.assertEqual(r.REC_100K.required(c, e), required_block_burn(c, e, profile))
+        # The calibration model is the approved fixed rule: the P05 rule at the
+        # calibration point (S = T_g, W = W_g) for blocks up to E_min, where the
+        # subsidy branch of Q is zero.
+        calibration = FeeIndex(subsidy=1, work=1)
+        for c, e in ((1_060, 0), (14_290_000_000, 1 << 34), (1 << 34, U64)):
+            self.assertEqual(r.REC_100K.required(c, e),
+                             required_block_burn(0, c, e, calibration, profile))
+            self.assertEqual(r.REC_100K.required(c, e),
+                             required_block_burn(c, c, e, FeeIndex(U64, 1), profile))
 
 
 class Schedule(unittest.TestCase):

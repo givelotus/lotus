@@ -1,6 +1,6 @@
 # Resource soundness and parameter selection
 
-Decision packet P05. **Candidate cost algebra and parabolic fee-burn curves specified for D08** (unified Cost Units `cu`, parabolic transaction cost $C_{\text{tx}}$, rolling integer `ema_block_cost` $E_n$, and parabolic block burn floor, eliminating hard step-function walls `MAX_TX_BYTES` and `MAX_BLOCK_BYTES`); **primitive `cu` coefficients and shift constants ($S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$) remain to be confirmed by hardware benchmark and economic simulation before genesis freeze**. A resource rule is consensus, even when its motivation is protection of a daemon. No post-genesis vote or hardware benchmark may change it implicitly.
+Decision packet P05. **Candidate cost algebra and parabolic fee-burn curves specified for D08** (unified Cost Units `cu`, parabolic transaction cost $C_{\text{tx}}$, rolling integer `ema_block_cost` $E_n$, and parabolic block burn floor, eliminating hard step-function walls `MAX_TX_BYTES` and `MAX_BLOCK_BYTES`); **the `cu` unit, primitive weights and shift constants ($S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$) are approved ([approved cost schedule](#approved-cost-schedule)); the burn floor and the byte fee are indexed by the square root of the subsidy per unit of work ([subsidy index](#3-the-subsidy-index)); the state-key price is a placeholder until it is measured, and the weights still need a ratio cross-check on a second machine before genesis freeze**. A resource rule is consensus, even when its motivation is protection of a daemon. No post-genesis vote or hardware benchmark may change it implicitly.
 
 Monetary index convention: issuance step `n >= 0` means block height `n + 1`; genesis commits the initial state without advancing any recurrence. See P02's genesis/indexing rule.
 
@@ -120,11 +120,21 @@ Before freeze: measure the state-key update and the cold storage read on the nod
 
 ## Minimum byte fees and coinbase reward deduction
 
-`MIN_FEE_PER_KB = 1000` native atoms per **1,000 bytes** (decimal kB). Here a “sat” means one native atom, `10^-6 XPI`; it does not mean `10^-8 XPI`. For `b` bytes define `ByteFee(b) = ceil(1000*b/1000) = b` atoms using checked integer arithmetic. This is a consensus floor, not merely the upstream default relay policy. Relay may require more.
+`MIN_FEE_PER_KB = 1000` native atoms per **1,000 bytes** (decimal kB). Here a “sat” means one native atom, `10^-6 XPI`; it does not mean `10^-8 XPI`. For `b` bytes define `ByteFee(b) = ceil(MIN_FEE_PER_KB*b/1000) = b` atoms using checked integer arithmetic. This is a consensus floor, not merely the upstream default relay policy. Relay may require more.
 
-Every ordinary transaction requires `F_tx >= ByteFee(len(Tx))`, counting its complete serialized bytes, including scripts and witness arguments. C14a's token-output burn remains a separate lower bound on the same fee, so both must hold; this does not add the two minima together. The parabolic block requirement below is additional and can require more burn than the byte floor.
+Ordinary transactions pay it indexed. For an ordinary transaction in the block at height `h`, let `a = max(1, h - COINBASE_MATURITY)` and let $I_a = S_a W_g / (T_g W_{a-1})$ be block `a`'s subsidy index ([below](#3-the-subsidy-index)). Then
 
-Coinbase has no fee-paying inputs. Its byte charge is deducted from the reward. Define `overhead_bytes = 134 + 4 + sum(len(CS(len(Tx))))` for the header, transaction count and all transaction-frame prefixes. Set `K = ByteFee(len(coinbase) + overhead_bytes)`. No bytes are exempt and ordinary transaction payload bytes are not counted twice. Coinbase hashing, output validation and state insertion are included in `L(coinbase)`; only nonexistent script execution, coin resolution and signing work are omitted. `C_envelope` charges envelope bytes, block transaction-tree hashing and other block-only work under the frozen schedule; per-transaction work is not charged twice.
+```text
+v      = ByteFee(b)
+N      = floor( floor(v² · S_a · W_g / W_(a-1)) / T_g )      exact, u384
+IndexedByteFee_h(b) = r + (r² < N ? 1 : 0),   r = isqrt(N)
+```
+
+This is the ceiling integer square root of the integer radicand, approximately $v \sqrt{I_a}$ and exactly `v` at $I_a = 1$. It can be one atom below $\lceil v \sqrt{I_a} \rceil$, because the radicand is floored first; that rounding is the rule. Reading the index `COINBASE_MATURITY` blocks back makes it the same on both branches of every reorg shallower than coinbase maturity, so a transaction valid on one branch is not made invalid by the other branch's index. The lag stays even though payments priced by `cu` clear the byte fee many times over: a transaction paying exactly the floor must not become invalid in a reorg, and the lag costs nothing. Every block up to height `COINBASE_MATURITY + 1` reads block 1's index, whose parent is genesis ($W_0 = W_g$). **Open:** `COINBASE_MATURITY` has no V2 value yet (the manifest's Time/chain row); the lag is that constant.
+
+Every ordinary transaction requires `F_tx >= IndexedByteFee_h(len(Tx))`, counting its complete serialized bytes, including scripts and witness arguments. C14a's token-output burn remains a separate lower bound on the same fee, so both must hold; this does not add the two minima together. The parabolic block requirement below is additional and can require more burn than the byte floor.
+
+Coinbase has no fee-paying inputs. Its byte charge is deducted from the reward. Define `overhead_bytes = 134 + 4 + sum(len(CS(len(Tx))))` for the header, transaction count and all transaction-frame prefixes. Set `K = ByteFee(len(coinbase) + overhead_bytes)`, never indexed (liveness, below). No bytes are exempt and ordinary transaction payload bytes are not counted twice. Coinbase hashing, output validation and state insertion are included in `L(coinbase)`; only nonexistent script execution, coin resolution and signing work are omitted. `C_envelope` charges envelope bytes, block transaction-tree hashing and other block-only work under the frozen schedule; per-transaction work is not charged twice.
 
 Let `R = RequiredBlockBurnFloor(C_block, E_n)` be the parabolic expression below. With `G = F - T_tok`, `BurnedFees = ceil(G/2)`, and actual coinbase output sum `C`, require:
 
@@ -161,17 +171,72 @@ The canonical 56-byte `MonetaryState` record ([P02](commitments-and-state.md)) m
 
 $$E_{n+1} = E_n - (E_n \gg 10) + (C_{\text{block}} \gg 10)$$
 
-A block whose $E_{n+1}$ would exceed $2^{64}-1$ is invalid. The burn-floor terms below are computed exactly (at least 256-bit intermediates: $C_{\text{block}} \cdot E$ needs up to 192 bits and $C_{\text{block}}^2$ up to 256).
+A block whose $E_{n+1}$ would exceed $2^{64}-1$ is invalid. The burn-floor terms below are computed exactly. A block with $C_{\text{block}} \ge 2^{64}$ is invalid before any of them is evaluated: then $Q \ge C_{\text{block}}^2 \gg 32 \ge 2^{96}$, while $\text{BurnedFees}_n + U \le S_n + G_n < 2^{64} + 2^{62}(2^{32} - 1) < 2^{95}$ (`u64` subsidy, at most $2^{32} - 1$ transactions, each fee at most `MAX_MONEY`, C16a), so such a block could never pay. For every other block $X < 2^{96}$, the $L_{\text{tx}}$ radicand is below $2^{192} \cdot 2^{64} \cdot W_g < 2^{384}$ for any $W_g < 2^{128}$ (a P06 profile requirement), and $Q$'s second branch is below $2^{192}$.
 
-Let $F_n$ be total native transaction fees of issuance step $n$'s ordinary transactions, $T_{\text{tok},n}$ the mandatory token-output burn (`C14a`), $G_n = F_n - T_{\text{tok},n}$ the remaining native fees, and $\text{BurnedFees}_n = G_n - \lfloor G_n / 2 \rfloor = \lceil G_n / 2 \rceil$ the mandatory 50% burned share of remaining native fees under `C16`. Consensus requires $\text{BurnedFees}_n + U$ to be at least the **Required Block Burn Floor**:
+Let $F_n$ be total native transaction fees of issuance step $n$'s ordinary transactions, $T_{\text{tok},n}$ the mandatory token-output burn (`C14a`), $G_n = F_n - T_{\text{tok},n}$ the remaining native fees, and $\text{BurnedFees}_n = G_n - \lfloor G_n / 2 \rfloor = \lceil G_n / 2 \rceil$ the mandatory 50% burned share of remaining native fees under `C16`. Consensus requires $\text{BurnedFees}_n + U$ to be at least the **Required Block Burn Floor** $R_n$:
 
-$$\text{BurnedFees}_n + U \ge \left(\big(C_{\text{block}} \cdot \max(E_n,\, E_{\min})\big) \gg S_{\text{linear}}\right) + \left(\big(C_{\text{block}} \cdot C_{\text{block}}\big) \gg S_{\text{quad}}\right)$$
+```text
+M      = max(E_n, E_min)
+C_own  = C_envelope(N = 1, F = len(CS(len(coinbase)))) + C_tx(coinbase)
+C_txs  = C_block − C_own                   includes every other transaction's framing (2F + 7 each)
+L_own  = (C_own · M) >> S_linear           not indexed
+X      = (C_txs · M) >> S_linear
+L_tx   = isqrt( floor( floor(X² · S_n · W_g / W_(n−1)) / T_g ) )      = floor(X · √I_n)
+Q      = max( (C_block · C_block) >> S_quad ,  floor( S_n · e² / E_min² ) ),   e = max(0, C_block − E_min)
+R_n    = L_own + L_tx + Q
+```
+
+$S_n = B_n + T_n$ is the block's subsidy (C16) and $W_{n-1}$ its parent's per-block work, both already in the parent `MonetaryState`; $I_n = S_n W_g / (T_g W_{n-1})$ is the block's own [subsidy index](#3-the-subsidy-index). After an opcode extension the same split is applied to `C_enforce`, with `C_own` evaluated under the enforcement schedule; the EMA still uses the frozen `C_account`. Write $Q$'s second branch as a division by $E_{\min}^2$, not as a shift.
 
 Why this synergy with `C16`'s 50% fee burn replaces `MAX_BLOCK_BYTES`:
 
 - **Miner self-dealing immunity:** In a chain where miners keep 100% of transaction fees, a fee floor does not constrain block size because a miner can include their own dummy transactions paying high fees to themselves at zero net cost. Because `C16` permanently burns $\text{BurnedFees}_n = G_n - \lfloor G_n / 2 \rfloor$, **not even a miner mining their own transactions can stuff a block for free**: the byte floor and parabolic resource floor apply to ordinary transactions and reward-funded coinbase work. Integer rounding can leave adjacent cost values at the same parabolic floor; the byte charge remains exact.
-- **Sustained-load congestion pricing (`ema_block_cost` linear term):** When sustained demand (whether byte-heavy or VM/crypto-heavy, since all opcodes and hashes bill into $L(\text{tx})$) pushes $E_n$ above $E_{\min}$, the linear term $\big(C_{\text{block}} \cdot \max(E_n, E_{\min})\big) \gg S_{\text{linear}}$ automatically raises the marginal burn required per `cu` across subsequent blocks.
-- **Single-block spike protection (quadratic term):** The quadratic surcharge $(C_{\text{block}} \cdot C_{\text{block}}) \gg S_{\text{quad}}$ makes sudden single-block stuffing spikes quadratically expensive in burned XPI even when $E_n$ is low, while allowing elastic burst capacity during genuine demand spikes without a hard `MAX_BLOCK_BYTES` ceiling.
+- **Sustained-load congestion pricing (linear terms):** When sustained demand (whether byte-heavy or VM/crypto-heavy, since all opcodes and hashes bill into $L(\text{tx})$) pushes $E_n$ above $E_{\min}$, $M$ rises and automatically raises the marginal burn required per `cu` across subsequent blocks. The transactions' share is scaled by $\sqrt{I_n}$; the coinbase-only share is not.
+- **Single-block spike protection (concentration term $Q$):** The fixed branch $(C_{\text{block}} \cdot C_{\text{block}}) \gg S_{\text{quad}}$ makes sudden single-block stuffing spikes quadratically expensive in burned XPI even when $E_n$ is low, and never falls with the index. Above $E_{\min}$ the second branch counts in subsidies: a block of $k$ times $E_{\min}$ burns at least $(k-1)^2$ subsidies, however large work grows. Elastic burst capacity remains without a hard `MAX_BLOCK_BYTES` ceiling.
+
+### 3. The subsidy index
+
+$$I_n = \frac{S_n \cdot W_g}{T_g \cdot W_{n-1}}$$
+
+is the subsidy a block pays per unit of parent work, relative to the genesis calibration ($T_g$ per $W_g$). It needs no new constant and no new `MonetaryState` field: $S_n$ and $W_{n-1}$ are already in the parent record. After the bootstrap, $T_n = \text{isqrt}(\lfloor T_g^2 W_{n-1} / W_g \rfloor)$ (P06), so $I_n$ lies within $1/T_n$ below $\sqrt{W_g / W_{n-1}}$. $I_n = 1$ whenever a unit of subsidy buys as much hashing as the genesis calibration assumed; during the bootstrap it is larger (about 398 at genesis work in block 1, so $\sqrt{I} \approx 20$), and it falls as work arrives. Fees miners keep are not counted: there is no fee EMA and no clamp.
+
+| Item | Indexed |
+| --- | --- |
+| Transactions' linear burn $L_{\text{tx}}$, including the congestion premium | by $\sqrt{I_n}$, the block's own index |
+| C14b byte fee of ordinary transactions | by $\sqrt{I_a}$, `COINBASE_MATURITY` blocks back |
+| $L_{\text{own}}$, `K`, the coinbase-output dust limit | no (liveness) |
+| $Q$'s fixed branch $C_{\text{block}}^2 \gg S_{\text{quad}}$ | no |
+| $Q$'s second branch | by the subsidy $S_n$ |
+| $E_{\min}$, $E_n$, the knee, the shifts, the `cu` schedule | no (they measure capacity, not price) |
+| Ordinary-output dust (C14c), the token burn (C14a), lifespan rent, the cleaning-crew bounty | no; **open (stage two)** |
+
+**Open (stage two).** Whether ordinary-output dust (as $\lceil 546\sqrt{I}\rceil$, with the token burn at twice that), lifespan rent and the cleaning-crew bounty also follow $\sqrt{I}$ is not decided; coinbase outputs would keep the fixed 546. Until it is, they stay in fixed atoms.
+
+**Design goals.** With these rules:
+
+- **G1, ordinary use stays cheap, stated in `cu`.** At 1,000 atoms/kB the byte fee never binds: a payment is charged 2 `cu` per byte against a byte fee of about $\sqrt{I}$ atoms per byte, so every transaction's real price is its `cu` share of $R$. G1 is that the fee at the design load stays about twice the quiet-chain fee. For the standard 1-in/2-out keyhash payment ($C_{\text{tx}} = 1{,}537$, 287 bytes) the fee is about $12{,}296\sqrt{I} + 13$ atoms on a quiet chain (12,309 atoms at $I = 1$; 245,264 at launch) and $13{,}200\sqrt{I} + 13{,}202$ atoms at the design load (26,402 atoms at $I = 1$, about 0.053 cent at 2 cents per XPI); the design-load excess is $Q$'s unindexed fixed branch. Twelve million such payments per block are $1.84 \times 10^{10}$ `cu`, just above $E_{\min}$. A bare-key payment ($C_{\text{tx}} = 1{,}454$, 251 bytes) pays about $11{,}633\sqrt{I} + 12$ quiet (11,645 at $I = 1$) and $11{,}816\sqrt{I} + 11{,}812$ at the design load (23,628). The method is the [fee-floor note](../research/plans/lotus-v2-work-indexed-fee-floor.md)'s, section 9.1 (`scripts/final_rule.py`, block of 1,000 payments quiet, 12,000,000 at the design load). A single transaction alone in a block pays the wallet fee below: 12,298 atoms for the keyhash payment at $I = 1$, $E = E_{\min}$ (`fee_vectors.json`).
+- **G2, a large block costs more than it is worth.** A block twice the design size (24,000,000 keyhash payments) on a quiet chain burns 464,370 XPI at $I = 1$, about 3.1 launch subsidies (423,109 XPI, 2.8 subsidies, with bare-key payments). A block of $k$ times $E_{\min}$ burns at least $(k-1)^2$ subsidies, and never less than $C_{\text{block}}^2 \gg 32$. The fixed branch binds at today's work (a 2× block's subsidy branch is 378 XPI at $W_g$ against the fixed branch's 274,878 XPI); the subsidy branch binds only above about $5 \times 10^5\,W_g$.
+- **G3, honest miners are never pushed below zero.** A coinbase-only block has $C_{\text{txs}} = 0$ and $C_{\text{own}} = C_{\text{block}} < E_{\min}$, so its floor is exactly the unindexed $\max(K, (C_{\text{cb}} \cdot M) \gg S_{\text{linear}})$ and the [relative G3 below](#calibration-procedure) applies unchanged: at the `POW_LIMIT` tail of 583,895 atoms its floor is 5,752 atoms (`K = 377`), and $D^* = 4.5\,R_0$. Its EMA bound needs every block to burn at least $C_k^2 \gg S_{\text{quad}}$, which $Q$'s fixed branch guarantees. Indexing $L_{\text{own}}$, `K` or the coinbase dust limit would break liveness at low work, which is why they stay fixed.
+
+**Relay and wallet fee policy (not consensus).** $R$ is block-level, so a transaction paying only its byte fee is valid but leaves the miner to burn its share of $R$ out of the subsidy by underclaim. Relay policy and wallet fee estimation therefore price each transaction by its `cu` share, $2 \cdot ((C_{\text{tx}} \cdot \max(E_n, E_{\min})) \gg 32) \cdot \sqrt{I}$ plus its share of $Q$, not by the byte fee. This adds no constant and does not change validity.
+
+The fee a wallet computes, and relay requires, is exactly the following, in exact integers. $C_{\text{tx}}$ is the transaction's parabolic cost under the frozen schedule and the size pass above. The share uses the block's own index ($S_n$ and $W_{n-1}$ of the block the transaction is priced for, as in $L_{\text{tx}}$); only the byte fee reads the index `COINBASE_MATURITY` blocks back. `base` is the cost of the block already selected ahead of the transaction, $0$ when none is. Rounding is up on the transaction's side and down on the base:
+
+```text
+M        = max(E_n, E_min)
+X        = ceil(C_tx · M / 2^S_linear)
+N        = floor( floor(X² · S_n · W_g / W_(n−1)) / T_g )
+linear   = r + (r² < N ? 1 : 0),   r = isqrt(N)
+e(C)     = max(0, C − E_min)
+Q_up(C)    = max( ceil(C² / 2^S_quad),  ceil(S_n · e(C)² / E_min²) )
+Q_floor(C) = max( floor(C² / 2^S_quad), floor(S_n · e(C)² / E_min²) )
+cuShare  = 2 · linear + 2 · (Q_up(base + C_tx) − Q_floor(base))
+fee      = max( IndexedByteFee_h(len(Tx)),  T_tok + cuShare )
+```
+
+`T_tok = 2 × DUST_LIMIT × n` is the C14a token burn of the transaction's `n` token outputs. It is burned in full, outside C16's 50% split, so the `cu` share is paid from the rest of the fee: hence the sum $T_{\text{tok}} + \text{cuShare}$, and the factor 2, which makes the burned half of `cuShare` cover the transaction's share. The shared vectors in `tools/lotus-v2-reference/vectors/fee_vectors.json` follow this formula.
+
+**Residuals.** While $\sqrt{I} > 1$, coinbase bytes (unindexed `K`) are cheaper than transaction bytes, by up to about 20 times at launch; $Q$'s fixed branch still prices the block, and the gap closes once $\sqrt{I} \le 1$. A step in mining efficiency lowers $I$ and so the price in real terms, permanently; nothing in this rule re-anchors it.
 
 ## Parameter manifest to freeze
 
@@ -180,7 +245,7 @@ Why this synergy with `C16`'s 50% fee burn replaces `MAX_BLOCK_BYTES`:
 | Wire framing | `MAX_INPUTS = MAX_OUTPUTS = 256` (frozen in C06; equal to the loop bound, carried in `u16` count fields), `MAX_BLOCK_TXS`, `MAX_MINTS` (`MAX_TX_BYTES` and `MAX_BLOCK_BYTES` removed in favor of parabolic $C_{\text{tx}}$ and block burn floor) |
 | Output/authorization | `MAX_OUTPUT_BRANCHES = 16`, `MAX_OUTPUT_PATHS = 16` (implied `MAX_PATH_BRANCHES = 16`, `MAX_OUTPUT_BYTES = 844`, `MAX_NATIVE_COIN_BYTES = 917`, both for a `HAS_STATE` output; 812 and 885 without state. `MAX_COIN_BYTES = 10,085` is P02's bound over all coins, including those holding a legacy output), `MAX_BRANCH_PROOF_DEPTH = 64` |
 | VM | `MAX_SCRIPT_BYTES`, `MAX_ARGUMENTS`, `MAX_ELEMENT_BYTES` (working value 8192), `MAX_STACK_ITEMS`, `MAX_ALTSTACK_ITEMS`, `MAX_VM_BYTES`, `MAX_AST_DEPTH`; loop depth=2 and generic bound=256 |
-| Cost & parabolic curves | Frozen accounting schedule and extension enforcement schedule (1 wire byte = 1 `cu`), `MIN_FEE_PER_KB = 1000` atoms per 1000 bytes, `MAX_INVOCATION_COST`, candidate shift parameters ($S_{\text{tx\_knee}} = 17$, $w = 10$, $E_{\min}$, $S_{\text{linear}}$, $S_{\text{quad}}$) and initial $E_0$ |
+| Cost & parabolic curves | Frozen accounting schedule and extension enforcement schedule ([approved cost schedule](#approved-cost-schedule): 1 `cu` = one reference hash, 2 `cu` per wire byte, state-key price pending), `MIN_FEE_PER_KB = 1000` atoms per 1000 bytes (indexed by $\sqrt{I}$ for ordinary transactions, read `COINBASE_MATURITY` blocks back), `MAX_INVOCATION_COST`, shift parameters ($S_{\text{tx\_knee}} = 18$, $w = 10$, $E_{\min} = 2^{34}$, $S_{\text{linear}} = 32$, $S_{\text{quad}} = 32$) and initial $E_0 = 2^{34}$ |
 | Time/chain | `COINBASE_MATURITY`, `POW_LIMIT`, ASERT anchor and half-life (working value 172800 s), timestamp/future-eligibility rules |
 | Money | 56-byte `MonetaryState` initial values ($R_0 = M_{\text{boot}}$, $T_0$, $W_{-1}$, $E_0$), bootstrap shift ($k_{\text{boot}} = 20$), tail bounds ($T_{\min}, T_{\max}$), per-amount limit (`MAX_MONEY = 2^62` atoms, C16a) and the 1,000-year worst-case bound it imposes on $R_0$ and $T_{\max}$, with recommended values except $E_0$ in the [issuance calibration](../research/plans/lotus-v2-issuance-calibration.md), `DUST_LIMIT` and the token-output burn multiple (`C14a`), zero genesis issuance; Avalanche payout profile (P06) |
 | Identity | `ChainID`, header/transaction versions, exact genesis bytes/hash, network/address/seed/directory configuration |
