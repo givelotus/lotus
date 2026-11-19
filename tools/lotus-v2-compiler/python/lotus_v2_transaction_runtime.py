@@ -16,7 +16,7 @@ from lotus_v2_call_runtime import (
     ui,
 )
 from lotus_v2_call_runtime import MAX_MONEY, money_range
-from lotus_v2_fees import estimate_invocation_cu, fee_policy, fee_requirement
+from lotus_v2_fees import fee_policy, fee_requirement, static_invocation_cu
 
 U128_MAX = (1 << 128) - 1
 
@@ -241,6 +241,20 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]]) -> dict:
 
 def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]], policy: dict) -> dict:
     inputs, outputs = intent["inputs"], intent["outputs"]
+    # Serialized sizes the field reads push, from the transaction itself (P05).
+    def path_sizes(items):
+        widths: list[int] = []
+        for item in items:
+            for slot, path in enumerate(item["paths"]):
+                widths.extend([0] * (slot + 1 - len(widths)))
+                widths[slot] = max(widths[slot], 1 + len(path))
+        return widths
+    fields = {
+        0xDB: path_sizes([item["coin"] for item in inputs if item["kind"] == "spend"]),
+        0xDC: [len(encode_asset_output(item["coin"])) if item["kind"] == "spend" else 0 for item in inputs],
+        0xE6: path_sizes(outputs),
+        0xE7: [len(b) for b in parts["outputs"]],
+    }
     shaped = []
     for i, item in enumerate(inputs):
         witnesses = []
@@ -253,7 +267,7 @@ def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]], poli
                 "siblings": len(method["proof"]),
                 "vmCu": policy["invocationCu"].get(f"{i}:{j}")
                 if f"{i}:{j}" in policy["invocationCu"]
-                else estimate_invocation_cu(script, sizes, len(inputs), len(outputs)),
+                else static_invocation_cu(script, sizes, len(inputs), len(outputs), fields),
             })
         entry = {"kind": item["kind"], "coreBytes": len(parts["core"][i]), "fullBytes": len(parts["full"][i]),
                  "witnesses": witnesses}
