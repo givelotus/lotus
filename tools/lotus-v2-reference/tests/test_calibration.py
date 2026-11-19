@@ -21,6 +21,10 @@ class WorkingDefaultTests(unittest.TestCase):
         self.assertEqual(absolute_tail(p, work), tail)
         self.assertEqual(absolute_tail(p, 100 * work), 10 * tail)
 
+    def test_profile_uses_the_approved_knee(self):
+        # C24/P05: S_tx_knee = 18 (approved 2026-11-18).
+        self.assertEqual(cal.RECOMMENDED.profile().tx_knee_shift, 18)
+
     def test_reserve_and_first_block(self):
         c = cal.RECOMMENDED
         self.assertEqual(c.reserve0, 157_286_400_000_000_000)

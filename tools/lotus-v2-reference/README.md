@@ -51,9 +51,9 @@ bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost 
 coinbase underclaim, explicit native burns (including coinbase burn outputs),
 and post-block EMA. It accepts an explicit frozen `Profile`;
 the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
-not production constants. P05's primitive cost weights, several shift constants,
-`E_min`, the initial EMA/work/tail bounds, and the genesis output/commitment
-manifest remain open. No profile is supplied by the library. Shift values are explicit nonnegative
+not production constants. The genesis output/commitment manifest remains open;
+the approved P05 values are pinned in `tests/test_resources.py` instead (see
+below). No profile is supplied by the library. Shift values are explicit nonnegative
 integers; the reference does not impose a launch shift range.
 
 The transition takes independently computed `C_account` and `C_enforce`.
@@ -131,6 +131,16 @@ PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.resources
 
 `tests/test_resources.py` checks that every measured case is covered by the
 schedule, that ordinary payments pay only the byte fee up to 100,000 tx/s, that
-a coinbase-only block stays affordable at every EMA reachable with all the
-money that can exist, and that the burn floor fits u128 once blocks of 2^64 cu
-or more are rejected.
+a coinbase-only block stays affordable at the smallest tail while the decayed
+burn is below P05's `D*` (G3, relative to the tail), and that the burn floor
+fits u128 once blocks of 2^64 cu or more are rejected.
+
+The P05 values approved on 2026-11-18 are `APPROVED` (2 cu per wire byte,
+`C_envelope = 286 + 2F + 7N`), `APPROVED_BURN` (knee 18, `w` 10,
+`E_0 = E_min = 2^34`, `S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and
+`REFERENCE_HASH_UNIT` (1 cu = one two-compression tagged BLAKE3 hash, weights
+⌈1.5 × ratio⌉). `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration
+note's 1-cu-per-byte figures so most of its tables still reproduce. Three
+outputs moved: the liveness table is now the relative G3, the byte-margin
+rows also charge the envelope's bytes at the margin, and the Ed25519 attack
+shape uses 49,400. The 151 cu state key is a placeholder pending measurement.

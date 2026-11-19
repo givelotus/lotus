@@ -16,13 +16,15 @@ class ShapeArithmetic(unittest.TestCase):
     def test_development_profile_numbers_are_reproduced(self):
         # development-profile.md section 2: the 103-byte coinbase has L = 5,454
         # (its output's Coin includes the 17-byte lifespan suffix), envelope 993
-        # and C_block = 6,673 under conservative-block-cost-1.
+        # and, at knee 18, C_block = 6,560 under conservative-block-cost-1.
         cb = r.coinbase(1)
         self.assertEqual(cb.wire, 103)
         self.assertEqual(r.dev_linear_cost(cb), 5_454)
         self.assertEqual(r.dev_envelope_cost(1, r.cs(cb.wire)), 993)
-        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_673)
-        self.assertEqual(r.DEV.required(6_673, 65_536), 0)
+        self.assertEqual(r.DEV.knee, 18)
+        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_560)
+        self.assertEqual(r.DEV.required(6_560, 65_536), 0)
+        self.assertEqual(r.DEV.required(6_560, U64), 6_559)
 
     def test_wire_sizes_match_the_grammar(self):
         self.assertEqual(r.NATIVE.length, 45)
@@ -122,6 +124,64 @@ class Recommendation(unittest.TestCase):
         # S_linear 64 turns the EMA term off; the development profile is not a mainnet candidate.
         o = r.block_outcome(r.DESIGN_TPS, r.DEV, 1_000, r.SET_A.tail, ema=1 << 34)
         self.assertEqual((o.block_cost * (1 << 34)) >> 64, 13)
+
+
+class ApprovedPrices(unittest.TestCase):
+    """P05 as approved on 2026-11-18 (resource pricing research note)."""
+
+    def test_unit_is_one_two_compression_tagged_hash(self):
+        unit = r.REFERENCE_HASH_UNIT
+        self.assertEqual(unit.ns_per_cu, r.MEASURED_NS["tagged_blake3_67"])
+        self.assertEqual(unit.weight(r.MEASURED_NS["tagged_blake3_67"]), 2)  # ceil(1.5 x 1)
+        self.assertEqual((unit.margin_num, unit.margin_den), (3, 2))
+        for name, need, scheduled, ok in r.fit_opcodes(unit):
+            with self.subTest(name):
+                self.assertTrue(ok, f"{name}: needs {need}, scheduled {scheduled}")
+        rows = {name: need for name, need, _, _ in r.fit_opcodes(unit)}
+        self.assertEqual(rows["CHECKDATASIG Ed25519 (approved)"], 49_328)
+
+    def test_approved_weights(self):
+        self.assertEqual((r.SIG_BIP340, r.SIG_ECDSA_K1, r.SIG_P256), (210, 210, 620))
+        self.assertEqual(r.SIG_ED25519, 49_400)
+        self.assertEqual(r.checkdatasig_charge(2, r.SIG_ED25519), 49_400)
+        self.assertEqual(r.INVOCATION_BASE, 6)
+        s = r.APPROVED
+        self.assertEqual((s.coin_read, s.key_read), (64, 64))
+        # The state key stays at the 151 cu placeholder until it is measured.
+        self.assertEqual(s.state_key(116), 151)
+
+    def test_two_cu_per_wire_byte(self):
+        tx = r.payment()
+        self.assertEqual(r.APPROVED.wire_byte, 2)
+        self.assertEqual(r.linear_cost(tx, r.APPROVED) - r.linear_cost(tx), tx.wire)
+        self.assertEqual(r.linear_cost(tx, r.APPROVED), 1_447)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(1_447), 1_454)
+        # P05's knee examples: a 2-in/2-out payment and a 100-input consolidation.
+        self.assertEqual(r.APPROVED_BURN.tx_cost(r.linear_cost(r.payment(2, 2), r.APPROVED)), 2_377)
+        consolidation = r.linear_cost(r.payment(100, 1), r.APPROVED)
+        self.assertEqual(consolidation, 91_188)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 122_908)
+        self.assertEqual(r.coinbase_only_block(r.APPROVED_BURN), (1_438, 37_700))
+
+    def test_envelope_is_286_plus_2f_plus_7n(self):
+        for n, f in ((1, 1), (2, 6), (1_000, 3_000), (12_000_000, 36_000_000)):
+            self.assertEqual(r.envelope_cost(n, f, r.APPROVED), 286 + 2 * f + 7 * n)
+
+    def test_approved_shifts(self):
+        b = r.APPROVED_BURN
+        self.assertEqual((b.knee, b.w, b.e_min, b.e0, b.s_lin, b.s_quad),
+                         (18, 10, 1 << 34, 1 << 34, 32, 32))
+
+    def test_g3_threshold_at_the_pow_limit_tail(self):
+        # Pricing note section 2: tail 583,895 atoms at POW_LIMIT work;
+        # D* is about 4.85 R_0 for a 1,299 cu coinbase-only block and about
+        # 3.9 R_0 for the approved 1,438 cu one (K = 37,700 atoms).
+        self.assertEqual(r.POW_LIMIT_TAIL, 583_895)
+        r0 = r.SET_A.reserve
+        d1 = r.g3_threshold(r.APPROVED_BURN, r.POW_LIMIT_TAIL, 1_299, 37_700)
+        self.assertAlmostEqual(d1 / r0, 4.85, places=2)
+        d2 = r.g3_threshold(r.APPROVED_BURN, r.POW_LIMIT_TAIL, 1_438, 37_700)
+        self.assertAlmostEqual(d2 / r0, 3.9, places=1)
 
 
 class IntegerSafety(unittest.TestCase):

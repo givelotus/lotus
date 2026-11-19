@@ -8,7 +8,7 @@ Monetary index convention: issuance step `n >= 0` means block height `n + 1`; ge
 
 Apply P03's bounded instruction-boundary success scan first. An invocation containing an unassigned OP_SUCCESS_N pays a structural charge covering its complete script bytes and scan, plus all outer witness/proof/transaction charges; its suffix need not form an AST and no ordinary VM instructions run. The algebra and size pass below apply only when the scan finds no unassigned success opcode. Future assignments preserve the frozen accounting view and add execution restrictions as specified below.
 
-Assign every primitive a positive integer upper-bound charge in **Cost Units (`cu`)** (normalized so **1 wire byte = 1 `cu`**) covering its operands and memory behavior. A charge that grows with operand size is a nondecreasing function of a per-operand size bound; the bound comes from the size pass below, and is MAX_ELEMENT_BYTES wherever that pass has no better answer. Let `cost(node)` be:
+Assign every primitive a positive integer upper-bound charge in **Cost Units (`cu`)** (1 `cu` is one reference hash and each wire byte is charged **2 `cu`**; see the [approved cost schedule](#approved-cost-schedule)) covering its operands and memory behavior. A charge that grows with operand size is a nondecreasing function of a per-operand size bound; the bound comes from the size pass below, and is MAX_ELEMENT_BYTES wherever that pass has no better answer. Let `cost(node)` be:
 
 ```text
 ordinary instruction: scheduled upper bound
@@ -72,9 +72,9 @@ The pass **never rejects a script and adds no validity rule**. It only chooses c
 
 ## Unified Cost Units (`cu`) and transaction linear base cost $L(\text{tx})$
 
-All wire bytes, BLAKE3/SHA256 hashing, signature verifications, state-tree updates, and static VM opcode charges are unified into a single integer unit: **Cost Units (`cu`)**, where **1 wire byte = 1 `cu`** and every cryptographic, commitment, state, and VM operation has a deterministic static `cu` charge. Each transaction's linear base cost $L(\text{tx})$ (`u64`) is the checked sum of:
+All wire bytes, BLAKE3/SHA256 hashing, signature verifications, state-tree updates, and static VM opcode charges are unified into a single integer unit: **Cost Units (`cu`)**, where **1 `cu` is one tagged BLAKE3 hash of a two-compression message**, each wire byte is charged **2 `cu`**, and every cryptographic, commitment, state, and VM operation has a deterministic static `cu` charge ([approved cost schedule](#approved-cost-schedule)). Each transaction's linear base cost $L(\text{tx})$ (`u64`) is the checked sum of:
 
-1. Wire parsing and canonicalization by bytes/counts (1 `cu` per serialized wire byte) and all script structural scans. For coinbase, the zero-cost absence of witnesses does not exempt its bytes or outputs.
+1. Wire parsing and canonicalization by bytes/counts (2 `cu` per serialized wire byte) and all script structural scans. For coinbase, the zero-cost absence of witnesses does not exempt its bytes or outputs.
 2. Coin resolution, resolved output bytes and metadata; path/witness matching.
 3. Script/mint commitment hashing and every supplied membership sibling.
 4. `InputCoreLeaf(i)`, `InputsRoot`, `InputFullLeaf(i)`, `FullInputsRoot`, `OutputLeaf(j)`, `OutputsRoot`, `CoinLeaf(i)`, `CoinsRoot`, `TxID`, `TxHash`, and `OwnInputHash(i)` construction and hashing, charged linearly in $O(\text{tx bytes} + \text{resolved coin bytes})$ even if lazily cached. Both `TxID` and `TxHash` top-level digests hash a fixed 112-byte preimage, and every `CHECKSIG` or `SIGHASH` execution in any mode (`00`, `01`, `02`) hashes a fixed-size preimage of 138, 150 or 178 bytes ($\le 4$ BLAKE3 64-byte compression blocks including the domain prefix) in $O(1)$ time, preventing quadratic sighash hashing.
@@ -85,6 +85,38 @@ All wire bytes, BLAKE3/SHA256 hashing, signature verifications, state-tree updat
 Input resolution never loads parent transactions into memory, and outputs carry no inline scripts or state blobs. With the hard consensus caps `MAX_OUTPUT_BRANCHES = 16` and `MAX_OUTPUT_PATHS = 16` ([P01](encoding-and-signatures.md)), every serialized `Output` is at most **812 bytes** (**844** with `HAS_STATE`; 45B native / 77B token for single-branch outputs) and every UTXO `Coin` record is at most **885 bytes** (**917** with `HAS_STATE`), including the 17-byte version and lifespan suffix every Coin carries (P02); `Bytes(Coin)` as a leaf hashes it adds a 3-byte `CS` length. Spending a transaction's maximum 256 inputs (C06) therefore needs at most 234,752 bytes (about 229 KiB) of `Coin` memory, eliminating Bitcoin's PrevTx and oversized-UTXO out-of-memory vectors by construction. Furthermore, each path is a subset of `0..15` stored in RAM as a single `uint16_t` bitmask (`uint16_t paths[16]`, 32 bytes per coin), making `UTXOREQUIRESBRANCH`, `OUTPUTREQUIRESBRANCH`, `OUTPUTEXCLUSIVEBRANCH` and `OUTPUTCONTINUESBRANCH` $O(1)$ bitmask operations.
 
 The sorted/hashed algorithm chosen for asset accumulation must have a bounded worst-case schedule; expected O(1) hash-table lookup is not a worst-case consensus argument. Model at most I+O asset records with a deterministic sort or another explicitly bounded procedure. Storage I/O and peer submission limits remain operational obligations; consensus does not require the entire UTXO set in RAM.
+
+## Approved cost schedule
+
+**The unit.** One `cu` is one reference hash, $H_{\text{ref}}$: one tagged BLAKE3 hash (`BLAKE3(tag || 00 || x)`, C08) of a message that takes two compressions. That is the shape of every `UtxoRoot` node hash (P02's 99-byte node preimage) and of the 67-byte tagged preimages charged below. The unit names an operation, not a machine. Every measured weight is
+
+```text
+weight(op) = ceil(1.5 * max over measured machines of t(op) / t(H_ref))
+```
+
+A machine that is uniformly faster or slower changes no weight. Measuring another machine can only raise the weight of an operation whose ratio to $H_{\text{ref}}$ is worse on it. The margin 1.5 covers the ratio variance between machines and measurement noise. A wire byte is not measured: it is charged at a fixed design ratio of 2 `cu`. How many atoms a `cu` costs comes from the burn floor below, not from this schedule.
+
+| Item | Charge (`cu`) |
+| --- | --- |
+| Wire byte | **2** per serialized byte, everywhere bytes are charged: every transaction byte, including the coinbase, and the header, transaction-count and frame-prefix bytes in `C_envelope` |
+| Resolved coin byte | 1 |
+| Hash `h(n)` of an `n`-byte message | 1 per 64-byte BLAKE3 block, with 64 bytes reserved for the tag: `h(n) = ceil((n + 64) / 64)` |
+| BIP340 Schnorr and ECDSA secp256k1 verification (`CHECKSIG`, `CHECKSIGVERIFY`, `CHECKDATASIG` profiles 0 and 3) | **210**, which also covers `CHECKSIG`'s fixed signing preimage |
+| ECDSA P-256 verification (`CHECKDATASIG` profile 1) | **620** |
+| Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
+| Invocation setup | **6** per spend or mint invocation, plus the structural charge of 1 per script byte |
+| Storage read | **64** per resolved coin and per state key |
+| State key | **151** per created or consumed key of a coin up to 158 bytes: 87 for its hashes (27 levels of `h(67)` plus `h(36)` and the leaf hash `h(33 + CS(n) + n)`, which grows with the coin's length `n`, to 163 in all for the largest coin) and one 64 `cu` read. **This is a placeholder**: the price must be measured on the node's prefix-compressed tree (see the open note under calibration) |
+| VM opcodes | The per-operand-byte table in [the resource calibration](../research/plans/lotus-v2-resource-calibration.md#vm-opcodes); unmeasured opcodes keep its conservative defaults |
+| `C_envelope` for `N` block transactions with `F` frame-prefix bytes | **286 + 2F + 7N** |
+| $S_{\text{tx\_knee}}$ | **18** |
+| $w$ | **10** |
+| $E_0 = E_{\min}$ | **$2^{34}$** (17,179,869,184 `cu`) |
+| $S_{\text{linear}}$, $S_{\text{quad}}$ | **32**, **32** |
+
+With these values the standard 1-in/2-out payment, spending and paying the type-1 keyhash address ([addresses](../addresses.md): `DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`, arguments signature and x-only key, 256 `cu` of invocation), is 287 bytes with $L = 1{,}529$ `cu` and $C_{\text{tx}} = 1{,}537$ (counting the full 116-byte Coin it spends), and a coinbase-only block costs about 1,438 `cu`. A bare-key script (`PUSH32(key) CHECKSIG`, not an address type) gives 251 bytes, $L = 1{,}447$ and $C_{\text{tx}} = 1{,}454$. On a quiet chain the linear term prices a `cu` at $E_{\min} \gg S_{\text{linear}} = 4$ atoms.
+
+Before freeze: measure the state-key update and the cold storage read on the node's tree as ratios to $H_{\text{ref}}$, and repeat the ratio measurements on a second machine of any architecture.
 
 ## Minimum byte fees and coinbase reward deduction
 
@@ -114,10 +146,10 @@ Given a transaction's linear base cost $L = L(\text{tx})$ (`u64` Cost Units), it
 
 $$C_{\text{tx}} = L(\text{tx}) + \big((L(\text{tx}) \cdot L(\text{tx})) \gg S_{\text{tx\_knee}}\big)$$
 
-with candidate knee shift $S_{\text{tx\_knee}} = 17$ ($2^{17} = 131{,}072\text{ cu}$):
+with knee shift $S_{\text{tx\_knee}} = 18$ ($2^{18} = 262{,}144\text{ cu}$):
 
-- **Flat linear regime for normal payments and consolidations ($L \ll 2^{17}$):** A standard 1-in/2-out native payment ($L \approx 500\text{ cu}$) pays a quadratic surcharge of $(500^2) \gg 17 = 1\text{ cu}$ ($< 0.2\%$), and a 100-input Frank consolidation ($L \approx 32{,}000\text{ cu}$) pays $(32{,}000^2) \gg 17 = 7{,}812\text{ cu}$ ($\approx 1.24\times$ linear), so ordinary users and wallet consolidations never hit a cliff.
-- **Super-additive quadratic deterrent against mega-transactions ($L \gg 2^{17}$):** Because $(L_1 + L_2)^2 > L_1^2 + L_2^2$ for positive $L_1, L_2$, combining two large batches into one mega-transaction is strictly more expensive than splitting them into normal-sized transactions. Wallets and exchanges are naturally incentivized to keep individual transactions below the knee, and the mempool ranks and filters all transactions uniformly by $\text{fee} / C_{\text{tx}}$ without needing an arbitrary `MAX_TX_BYTES` cutoff.
+- **Flat linear regime for normal payments and consolidations ($L \ll 2^{18}$):** Under the approved schedule the standard 1-in/2-out keyhash payment ($L = 1{,}529\text{ cu}$) pays a quadratic surcharge of $(1{,}529^2) \gg 18 = 8\text{ cu}$ ($0.5\%$; $C_{\text{tx}} = 1{,}537$), a 2-in/2-out keyhash payment has $C_{\text{tx}} = 2{,}544$, and a 100-input keyhash consolidation ($L = 99{,}388\text{ cu}$) pays $(99{,}388^2) \gg 18 = 37{,}681\text{ cu}$ ($\approx 1.38\times$ linear), so ordinary users and wallet consolidations never hit a cliff. With bare-key scripts the same three are $C_{\text{tx}} = 1{,}454$, $2{,}377$ and $122{,}908$ ($L = 91{,}188$).
+- **Super-additive quadratic deterrent against mega-transactions ($L \gg 2^{18}$):** Because $(L_1 + L_2)^2 > L_1^2 + L_2^2$ for positive $L_1, L_2$, combining two large batches into one mega-transaction is strictly more expensive than splitting them into normal-sized transactions. Wallets and exchanges are naturally incentivized to keep individual transactions below the knee, and the mempool ranks and filters all transactions uniformly by $\text{fee} / C_{\text{tx}}$ without needing an arbitrary `MAX_TX_BYTES` cutoff.
 
 ### 2. Rolling integer `ema_block_cost` ($E_n$) and parabolic block burn floor
 
@@ -125,7 +157,7 @@ Let $C_{\text{block}}$ be the sum of $C_{\text{tx}}$ over **all transactions, in
 
 $$C_{\text{block}} = C_{\text{envelope}} + \sum_{\text{tx} \in \text{block}} C_{\text{tx}}$$
 
-The canonical 56-byte `MonetaryState` record ([P02](commitments-and-state.md)) maintains a rolling integer exponential moving average $E_n$ (`ema_block_cost:u64`) of block cost units with candidate smoothing shift $w = 10$ ($2^{10} = 1024\text{ blocks} \approx 34.1\text{ hours}$ at 2-minute blocks), updated after accepting issuance step $n$:
+The canonical 56-byte `MonetaryState` record ([P02](commitments-and-state.md)) maintains a rolling integer exponential moving average $E_n$ (`ema_block_cost:u64`) of block cost units with smoothing shift $w = 10$ ($2^{10} = 1024\text{ blocks} \approx 34.1\text{ hours}$ at 2-minute blocks), updated after accepting issuance step $n$:
 
 $$E_{n+1} = E_n - (E_n \gg 10) + (C_{\text{block}} \gg 10)$$
 
@@ -159,7 +191,9 @@ Feasibility constraints matter as much as maxima: a standard payment must sit co
 
 ## Calibration procedure
 
-Before freezing the numerical mainnet shift constants ($S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$) and primitive `cu` schedule, define supported hardware and a target full-block verification/recovery envelope. Measure scalar worst permitted operands, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying, proof handling, sparse-tree updates, large spent coins and asset aggregation. Fit conservative integer `cu` coefficients (normalized to 1 wire byte = 1 `cu`) with documented margin, and validate the parabolic transaction and block burn floor shifts against economic and hardware stress simulations.
+Before freezing the numerical mainnet shift constants ($S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$) and primitive `cu` schedule, measure scalar worst permitted operands, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying, proof handling, sparse-tree updates, large spent coins and asset aggregation, as ratios to the reference hash. Fit integer weights by the rule in the [approved cost schedule](#approved-cost-schedule), and validate the parabolic transaction and block burn floor shifts against economic and hardware stress simulations. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
+
+The measurements are in [Lotus V2 resource calibration](../research/plans/lotus-v2-resource-calibration.md); the approved values, restated in the reference-hash unit, are in [Lotus V2 resource pricing](../research/plans/lotus-v2-resource-pricing-research.md).
 
 Open (2026-11-16): the per-key state charge in the reference cost model and that calibration assumes the earlier UTXO tree, 27 node hashes of a 67-byte preimage. Under the prefix-compressed `UtxoRoot` (P02) a node preimage is 99 bytes, still two BLAKE3 compressions, and a path holds about 28 nodes on average and at most 256 nodes plus the leaf, 257 hashes in all. The charge needs recalibrating on that worst case alongside the fee schedule.
 
@@ -167,7 +201,11 @@ A separate named development profile may choose smaller values for fixtures. Its
 
 Implementation can begin on the parameterized parser/evaluator, unified `cu` cost algebra, and parabolic fee-burn checks before final constant calibration. Mainnet readiness cannot. This separates a real implementation dependency from a launch dependency without pretending either is complete.
 
-A minimally populated block, including its coinbase byte charge and envelope work, must remain affordable at the selected tail minimum and reachable EMA values. Test that liveness condition during calibration; underclaim may consume subsidy but cannot make a negative payout valid. Coinbase output amounts use fixed-width encoding, so reducing the claim does not change its serialized length; constructors finalize output count/policies before computing the deduction.
+**Liveness (G3), relative to the tail.** There is no tail minimum (P06), so liveness is stated against the current tail and recent burn, not as a fixed guarantee. A coinbase-only block at step $n$, with cost $C_{\text{cb}}$ and byte charge $K$, is affordable from the tail alone when $T_n \ge K + ((C_{\text{cb}} \cdot \max(E_n, E_{\min})) \gg S_{\text{linear}}) + (C_{\text{cb}}^2 \gg S_{\text{quad}})$. The EMA update gives $E_{n+1} \le \max(E_n, C_{\text{block}})$, so $E_n \le \max(E_0, \text{largest accepted } C_{\text{block}}) < 2^{64}$ whatever is issued. Bounding $E_n$ by recent burn instead: with $D_n = \sum_k (1 - 2^{-w})^{\text{age}_k} P_k$ the decayed sum of past block burns $P_k$, Cauchy–Schwarz and $P_k \ge C_k^2 \gg S_{\text{quad}}$ give $E_n \le E_0 + \sqrt{2^{S_{\text{quad}} - w}(D_n + 2^w)} + 2^w$. So the coinbase-only block is affordable whenever
+
+$$D_n < D^*(T_n) = \left(\frac{\big(T_n - K - (C_{\text{cb}}^2 \gg S_{\text{quad}})\big) \cdot 2^{S_{\text{linear}}}}{C_{\text{cb}}} - E_0 - 2^w\right)^2 \cdot 2^{w - S_{\text{quad}}}$$
+
+With the approved values a coinbase-only block costs about 1,438 `cu`. The smallest tail is at `POW_LIMIT` work: with the placeholder `POW_LIMIT = 2^224 - 1` the work per block is $2^{32}$ and $T \ge 583{,}895$ atoms (0.584 XPI). There the coinbase-only floor is 5,752 atoms (`K = 377`) and $D^*$ is about $4.5\,R_0$, and the cheapest constant-cost attack found needs about $13.7\,R_0$. Everything issued in the first 4 years is about $0.64\,R_0$, so during the bootstrap G3 holds at any hash rate. Later it can fail only if supply has grown past several $R_0$, hash rate then falls to near `POW_LIMIT`, and several $R_0$ are burned within the EMA's memory (about a day); even then one transaction paying about 2.3 XPI in fees funds the next block. No finite parameter makes G3 unconditional while issuance is unbounded. These figures depend on the placeholder `POW_LIMIT` and the pending state-key price, and must be rechecked when either changes. Underclaim may consume subsidy but cannot make a negative payout valid. Coinbase output amounts use fixed-width encoding, so reducing the claim does not change its serialized length; constructors finalize output count/policies before computing the deduction.
 
 ---
 

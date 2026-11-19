@@ -132,12 +132,12 @@ class Candidate:
 
     def profile(self) -> Profile:
         _, work, tail = self.genesis()
-        # Resource fields do not affect issuance. The reference Profile pins
-        # the spec's P05 byte-fee constant (1,000 atoms/kB), so it is passed
-        # here; RECOMMENDED_FEES below holds the proposed replacement. There
-        # are no tail bounds (P06).
-        return Profile(boot_shift=self.boot_shift, tx_knee_shift=17, ema_shift=10,
-                       ema_min=0, linear_shift=64, quad_shift=64,
+        # Resource fields do not affect issuance; they are the approved P05 values.
+        # The reference Profile pins the spec's P05 byte-fee constant (1,000
+        # atoms/kB), so it is passed here; RECOMMENDED_FEES below holds the
+        # proposed replacement. There are no tail bounds (P06).
+        return Profile(boot_shift=self.boot_shift, tx_knee_shift=18, ema_shift=10,
+                       ema_min=1 << 34, linear_shift=32, quad_shift=32,
                        dust_limit=SPEC_DUST_LIMIT, min_fee_per_kb=1000,
                        genesis_tail=tail, genesis_work=work)
 
