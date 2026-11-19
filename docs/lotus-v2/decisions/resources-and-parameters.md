@@ -136,12 +136,12 @@ Every ordinary transaction requires `F_tx >= IndexedByteFee_h(len(Tx))`, countin
 
 Coinbase has no fee-paying inputs. Its byte charge is deducted from the reward. Define `overhead_bytes = 134 + 4 + sum(len(CS(len(Tx))))` for the header, transaction count and all transaction-frame prefixes. Set `K = ByteFee(len(coinbase) + overhead_bytes)`, never indexed (liveness, below). No bytes are exempt and ordinary transaction payload bytes are not counted twice. Coinbase hashing, output validation and state insertion are included in `L(coinbase)`; only nonexistent script execution, coin resolution and signing work are omitted. `C_envelope` charges envelope bytes, block transaction-tree hashing and other block-only work under the frozen schedule; per-transaction work is not charged twice.
 
-Let `R = RequiredBlockBurnFloor(C_block, E_n)` be the parabolic expression below. With `G = F - T_tok`, `BurnedFees = ceil(G/2)`, and actual coinbase output sum `C`, require:
+Let `R = RequiredBlockBurnFloor(C_block, E_n)` be the parabolic expression below. With `G = F - T_tok`, expiry bounty `Bounty` from [C16](../consensus.md#expiry-sweep), `BurnedFees = ceil(G/2) - Bounty`, and actual coinbase output sum `C`, require:
 
 ```text
 U_required = max(K, max(0, R - BurnedFees))
-C <= S + floor(G/2) - U_required
-U = S + floor(G/2) - C
+C <= S + floor(G/2) + Bounty - U_required
+U = S + floor(G/2) + Bounty - C
 ```
 
 If the available entitlement is less than `U_required`, the block is invalid; subtraction never wraps. Equivalently require `U >= K` and `BurnedFees + U >= R`. The unclaimed amount is burned, including when paid from subsidy in a coinbase-only block. Explicit burn outputs do not count as this underclaim. Coinbase payout distribution, including Avalanche-selected payouts, occurs **after** the required deduction. Genesis is a fixed manifest block with zero native issuance and is exempt from recurring fee/EMA rules; P02 defines that initialization boundary.
@@ -173,7 +173,7 @@ $$E_{n+1} = E_n - (E_n \gg 10) + (C_{\text{block}} \gg 10)$$
 
 A block whose $E_{n+1}$ would exceed $2^{64}-1$ is invalid. The burn-floor terms below are computed exactly. A block with $C_{\text{block}} \ge 2^{64}$ is invalid before any of them is evaluated: then $Q \ge C_{\text{block}}^2 \gg 32 \ge 2^{96}$, while $\text{BurnedFees}_n + U \le S_n + G_n < 2^{64} + 2^{62}(2^{32} - 1) < 2^{95}$ (`u64` subsidy, at most $2^{32} - 1$ transactions, each fee at most `MAX_MONEY`, C16a), so such a block could never pay. For every other block $X < 2^{96}$, the $L_{\text{tx}}$ radicand is below $2^{192} \cdot 2^{64} \cdot W_g < 2^{384}$ for any $W_g < 2^{128}$ (a P06 profile requirement), and $Q$'s second branch is below $2^{192}$.
 
-Let $F_n$ be total native transaction fees of issuance step $n$'s ordinary transactions, $T_{\text{tok},n}$ the mandatory token-output burn (`C14a`), $G_n = F_n - T_{\text{tok},n}$ the remaining native fees, and $\text{BurnedFees}_n = G_n - \lfloor G_n / 2 \rfloor = \lceil G_n / 2 \rceil$ the mandatory 50% burned share of remaining native fees under `C16`. Consensus requires $\text{BurnedFees}_n + U$ to be at least the **Required Block Burn Floor** $R_n$:
+Let $F_n$ be total native transaction fees of issuance step $n$'s ordinary transactions, $T_{\text{tok},n}$ the mandatory token-output burn (`C14a`), and $G_n = F_n - T_{\text{tok},n}$ the remaining native fees. Subtract the expiry bounty from the burned half, so $\text{BurnedFees}_n = \lceil G_n / 2 \rceil - \text{Bounty}_n$ as in `C16`. Consensus requires $\text{BurnedFees}_n + U$ to be at least the **Required Block Burn Floor** $R_n$:
 
 ```text
 M      = max(E_n, E_min)
@@ -208,9 +208,15 @@ is the subsidy a block pays per unit of parent work, relative to the genesis cal
 | $Q$'s fixed branch $C_{\text{block}}^2 \gg S_{\text{quad}}$ | no |
 | $Q$'s second branch | by the subsidy $S_n$ |
 | $E_{\min}$, $E_n$, the knee, the shifts, the `cu` schedule | no (they measure capacity, not price) |
-| Ordinary-output dust (C14c), the token burn (C14a), lifespan rent, the cleaning-crew bounty | no; **open (stage two)** |
+| Ordinary-output dust (C14c) | Indexing is approved. The formula remains open. |
+| Token burn (C14a), lifespan rent, the cleaning-crew bounty | Fixed atoms in the current schedule. |
 
-**Open (stage two).** Whether ordinary-output dust (as $\lceil 546\sqrt{I}\rceil$, with the token burn at twice that), lifespan rent and the cleaning-crew bounty also follow $\sqrt{I}$ is not decided; coinbase outputs would keep the fixed 546. Until it is, they stay in fixed atoms.
+**Ordinary-output dust.** The minimum must follow the cost to spend a coin.
+The [sweep pricing study](../research/plans/lotus-v2-dust-and-sweep-pricing.md)
+models one derivation using the indexed fee for a standard spend. The current
+output rule stays at its fixed threshold until a derivation is specified and
+implemented. Coinbase dust stays fixed. Indexing token burn, lifespan rent or
+the cleaning-crew bounty remains open.
 
 **Design goals.** With these rules:
 
