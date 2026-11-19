@@ -484,6 +484,12 @@
 </tr>
 <tr>
 <td>2026-11-19</td>
+<td>D01, C04</td>
+<td>Hash display (coordinator decision under the owner's delegation): every V2 interface (JSON-RPC, REST, Chronik, wallets, explorers) displays <code>h32</code> values, including TxIDs, block IDs and token IDs, in digest order with no byte reversal. lotusd's JSON-RPC currently reverses them, as inherited <code>uint256</code> display does, and is being changed to match. No compatibility mode or alias is kept, because unreleased tiers carry no compatibility for their own old behaviour.</td>
+<td><a href="../consensus.html">C04</a>, <a href="encoding-and-signatures.html">P01</a></td>
+</tr>
+<tr>
+<td>2026-11-19</td>
 <td>D01, D03</td>
 <td>Gaps closed from lotusd <code>38cfb7d273</code> after an independent implementer's review. <code>HAS_STATE</code> with <code>IS_BURN</code> rejects; a present state root is nonzero; coinbase outputs carry no token and no state. The v7 legacy-bridge spend of an imported legacy P2PKH/P2SH coin (<code>LegacyCoinOutput</code>, <code>LegacyBridgeLeaf</code>, witness shape, signature rules) is now specified, with a worked vector cross-checked against lotusd's bridge vectors.</td>
 <td><a href="encoding-and-signatures.html">P01</a>, <a href="commitments-and-state.html">P02</a>, <a href="../consensus.html">C05</a></td>
