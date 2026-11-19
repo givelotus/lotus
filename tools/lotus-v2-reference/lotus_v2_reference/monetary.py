@@ -58,9 +58,12 @@ class Profile:
         for name in ("ema_min", "dust_limit", "min_fee_per_kb"):
             uint(getattr(self, name), U64, name)
         uint(self.genesis_tail, U64, "genesis_tail")
-        uint(self.genesis_work, U256, "genesis_work")
+        # W_g < 2^128 keeps the P05 fee-index radicands inside u384.
+        uint(self.genesis_work, U128, "genesis_work")
         if self.genesis_work == 0 or self.genesis_tail == 0:
             raise ValueError("invalid absolute tail anchors")
+        if self.ema_min == 0:
+            raise ValueError("E_min must be positive")
         if self.min_fee_per_kb != 1000:
             raise ValueError("invalid P05 byte-fee constant")
 
@@ -125,6 +128,74 @@ def absolute_tail(profile: Profile, work: int) -> int:
     return isqrt(numerator // profile.genesis_work)
 
 
+@dataclass(frozen=True)
+class FeeIndex:
+    """P05 subsidy index of one block: I_sub = subsidy * W_g / (T_g * work).
+
+    `subsidy` is the block's S = B + T and `work` its parent's per-block work.
+    """
+
+    subsidy: int
+    work: int
+
+    def __post_init__(self):
+        uint(self.subsidy, U64, "index subsidy")
+        uint(self.work, U256, "index work")
+        if self.work == 0:
+            raise ValueError("index work must be positive")
+
+
+def bootstrap_payment(reserve: int, profile: Profile) -> int:
+    return max(1, reserve >> profile.boot_shift) if reserve else 0
+
+
+def subsidy_index(parent: MonetaryState, profile: Profile) -> FeeIndex:
+    """Index of the block built on `parent`: the subsidy it pays and the parent's work."""
+    if parent.tail_subsidy != absolute_tail(profile, parent.prev_work):
+        raise ValueError("parent cached tail mismatch")
+    return FeeIndex(uint(bootstrap_payment(parent.bootstrap_reserve, profile)
+                         + parent.tail_subsidy, U64, "subsidy"), parent.prev_work)
+
+
+def fee_index_ancestor_height(height: int, coinbase_maturity: int) -> int:
+    """Height of the MonetaryState that prices block `height`'s byte fees.
+
+    Block h reads the index of block max(1, h - COINBASE_MATURITY), which is
+    computed from the state committed one block earlier. Any reorg shallower
+    than the maturity sees the same index on both branches."""
+    uint(height, U64, "height")
+    uint(coinbase_maturity, U64, "coinbase maturity")
+    if height == 0:
+        raise ValueError("genesis has no ordinary transactions")
+    return max(0, height - coinbase_maturity - 1)
+
+
+def _index_radicand(value: int, index: FeeIndex, profile: Profile) -> int:
+    # floor(floor(value^2 * S * W_g / W) / T_g) = floor(value^2 * I_sub), u384.
+    numerator = uint(value * value * index.subsidy * profile.genesis_work, U384,
+                     "index numerator")
+    return numerator // index.work // profile.genesis_tail
+
+
+def indexed_linear(value: int, index: FeeIndex, profile: Profile) -> int:
+    """floor(value * sqrt(I_sub)), exactly."""
+    return isqrt(_index_radicand(value, index, profile))
+
+
+def indexed_byte_fee(size: int, index: FeeIndex, profile: Profile) -> int:
+    """C14b: the ceiling square root of the integer radicand floor(v^2 * I_sub)."""
+    radicand = _index_radicand(byte_fee(size, profile), index, profile)
+    root = isqrt(radicand)
+    return uint(root + (root * root < radicand), U64, "byte fee")
+
+
+def concentration(cost: int, subsidy: int, profile: Profile) -> int:
+    """Q = max(C^2 >> S_quad, floor(S * (C - E_min)_+^2 / E_min^2))."""
+    excess = max(0, cost - profile.ema_min)
+    return max((cost * cost) >> profile.quad_shift,
+               subsidy * excess * excess // (profile.ema_min * profile.ema_min))
+
+
 def money_range(value: int) -> bool:
     """C16a per-amount check, the V2 `MoneyRange`: 0 <= value <= 2^62 atoms."""
     return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_MONEY
@@ -142,12 +213,25 @@ def block_cost(envelope_cost: int, tx_linear_costs: tuple[int, ...], profile: Pr
                        U128, "block_cost")
 
 
-def required_block_burn(cost: int, ema: int, profile: Profile) -> int:
+def required_block_burn(own_cost: int, cost: int, ema: int, index: FeeIndex,
+                        profile: Profile) -> int:
+    """P05 floor R = L_own + L_tx + Q for the block priced by its own `index`.
+
+    `own_cost` is the coinbase-only envelope plus the coinbase's C_tx; it is
+    never indexed. A block of 2^64 cu or more is invalid: Q alone is at least
+    2^96, above anything a block can burn (P05 precheck), so it is rejected
+    before the u384 square root."""
     cost = uint(cost, U128, "block_cost")
+    own_cost = uint(own_cost, U128, "own_cost")
     ema = uint(ema, U64, "ema_block_cost")
-    # Products are mathematical integers; no modular truncation. Cost itself is u128.
-    return ((cost * max(ema, profile.ema_min)) >> profile.linear_shift) + \
-           ((cost * cost) >> profile.quad_shift)
+    if own_cost > cost:
+        raise ValueError("own cost exceeds block cost")
+    if cost > U64:
+        raise ValueError("block cost of 2^64 cu or more cannot be paid")
+    price = max(ema, profile.ema_min)
+    own = (own_cost * price) >> profile.linear_shift
+    txs = indexed_linear(((cost - own_cost) * price) >> profile.linear_shift, index, profile)
+    return own + txs + concentration(cost, index.subsidy, profile)
 
 
 def byte_fee(size: int, profile: Profile) -> int:
@@ -163,7 +247,7 @@ class OrdinaryTx:
     token_outputs: int  # includes token IS_BURN outputs
     explicit_native_burn: int  # subset of native_outputs
 
-    def accounting(self, profile: Profile) -> tuple[int, int]:
+    def accounting(self, profile: Profile, fee_index: FeeIndex) -> tuple[int, int]:
         incoming = uint(self.native_inputs, U128, "native_inputs")
         outgoing = uint(self.native_outputs, U128, "native_outputs")
         burned = uint(self.explicit_native_burn, U128, "explicit_native_burn")
@@ -172,7 +256,7 @@ class OrdinaryTx:
         fee = incoming - outgoing
         tokens = uint(self.token_outputs, 65535, "token_outputs")
         token_burn = uint(2 * profile.dust_limit * tokens, U128, "token burn")
-        if fee < byte_fee(self.serialized_bytes, profile) or fee < token_burn:
+        if fee < indexed_byte_fee(self.serialized_bytes, fee_index, profile) or fee < token_burn:
             raise ValueError("ordinary fee below independent floor")
         return fee, token_burn
 
@@ -193,10 +277,16 @@ class Transition:
 def advance(profile: Profile, parent: MonetaryState, *, work: int,
             transactions: tuple[OrdinaryTx, ...], coinbase_native_outputs: int,
             coinbase_native_burn: int, coinbase_bytes: int, tx_frame_prefix_bytes: int,
-            account_block_cost: int, enforce_block_cost: int) -> Transition:
-    """One non-genesis issuance step. Caller supplies independently checked costs/bytes."""
-    if not isinstance(profile, Profile) or not isinstance(parent, MonetaryState):
-        raise ValueError("explicit profile and parent state required")
+            account_block_cost: int, enforce_block_cost: int, enforce_own_cost: int,
+            fee_index: FeeIndex) -> Transition:
+    """One non-genesis issuance step. Caller supplies independently checked costs/bytes.
+
+    `enforce_own_cost` is the enforcement cost of the coinbase-only envelope
+    plus the coinbase. `fee_index` prices C14b byte fees: the index of the
+    ancestor COINBASE_MATURITY blocks back (`fee_index_ancestor_height`)."""
+    if (not isinstance(profile, Profile) or not isinstance(parent, MonetaryState)
+            or not isinstance(fee_index, FeeIndex)):
+        raise ValueError("explicit profile, parent state and fee index required")
     work = uint(work, U256, "work")
     if work == 0:
         raise ValueError("work must be positive")
@@ -207,12 +297,12 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
         raise ValueError("parent cached tail mismatch")
     if enforce < account:
         raise ValueError("enforcement charge below frozen accounting charge")
-    fees_and_tokens = tuple(tx.accounting(profile) for tx in transactions)
+    fees_and_tokens = tuple(tx.accounting(profile, fee_index) for tx in transactions)
     fees = checked_sum((pair[0] for pair in fees_and_tokens), U128, "total fees")
     token_burn = checked_sum((pair[1] for pair in fees_and_tokens), U128, "token burn")
     remaining = fees - token_burn
     burned_fees = remaining - remaining // 2
-    bootstrap = max(1, parent.bootstrap_reserve >> profile.boot_shift) if parent.bootstrap_reserve else 0
+    bootstrap = bootstrap_payment(parent.bootstrap_reserve, profile)
     reserve = parent.bootstrap_reserve - bootstrap
     subsidy = uint(bootstrap + paid_tail, U64, "subsidy")
     entitlement = uint(subsidy + remaining // 2, U128, "coinbase entitlement")
@@ -222,7 +312,8 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     charged_bytes = checked_sum((uint(coinbase_bytes, U64, "coinbase bytes"), overhead),
                                 U64, "coinbase charged bytes")
     k = byte_fee(charged_bytes, profile)
-    floor = required_block_burn(enforce, parent.ema_block_cost, profile)
+    floor = required_block_burn(enforce_own_cost, enforce, parent.ema_block_cost,
+                                FeeIndex(subsidy, parent.prev_work), profile)
     required = max(k, max(0, floor - burned_fees))
     if required > entitlement:
         raise ValueError("insufficient coinbase entitlement for mandatory deduction")
