@@ -22,6 +22,8 @@ import {
   SUPPORTED_OPTIMIZER_VERSIONS,
   compileContract,
   compileLinkedProgramAsync,
+  linkedProgramSource,
+  sourceBindings,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
   parseModuleSource,
@@ -51,7 +53,8 @@ import { PromiseScheduler } from './scheduler.js';
 import { parseTomlSubset, type TomlValue } from './toml-subset.js';
 
 export const COMPILER_NAME = '@lotus/v2-payment-compiler';
-export const COMPILER_VERSION = '0.1.0';
+export { COMPILER_VERSION } from './version.js';
+import { COMPILER_VERSION } from './version.js';
 export const MANIFEST_FILE = 'lotus.toml';
 export const LOCK_FILE = 'lotus.lock';
 export const LOCK_SCHEMA = 'lotus-v2/package-lock/1';
@@ -859,7 +862,9 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       imports: [...new Set(node.imports.map(x => x.target.id))].sort() })).sort((a, b) => a.id < b.id ? -1 : 1),
   };
   const build: BuildGraph = { ...graph, digest: hex(tagged('build-graph', utf8(JSON.stringify(graph)))) };
-  return { artifact: links.length ? { ...artifact, links, build } : { ...artifact, build }, trace, parses };
+  const linked = { ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), helpers, contracts, imports: [] };
+  const source = { program: linkedProgramSource(linked), bindings: sourceBindings(effectiveOptions.bindings) };
+  return { artifact: links.length ? { ...artifact, links, build, source } : { ...artifact, build, source }, trace, parses };
 }
 
 // ---------------------------------------------------------------------------

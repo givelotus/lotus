@@ -98,6 +98,21 @@
       ],
       "root": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
       "treeRecipe": "sorted-leaves-largest-power-split-v1"
+    },
+    "compiler": {
+      "name": "@lotus/v2-payment-compiler",
+      "version": "0.1.0",
+      "edition": "2026.1",
+      "optimizerVersion": "v1"
+    },
+    "source": {
+      "text": "contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }",
+      "file": "<source>",
+      "bindings": {
+        "Payment": {
+          "owner": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        }
+      }
     }
   },
   "publicTestKey": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
