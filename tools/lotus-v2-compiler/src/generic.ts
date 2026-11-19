@@ -3,6 +3,7 @@ import { artifactSpan, bytes, concat, cs, hex, tagged, unhex, uint, type Span } 
 import { schnorr } from '@noble/curves/secp256k1';
 import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
 import { lintProgram } from './lints.js';
+import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
 import { assertPortableName } from './names.js';
 import { resolveTarget, type TargetId } from './targets.js';
 import {
@@ -71,7 +72,31 @@ export type ContractArtifact = { languageVersion?: LanguageVersion; schema: 'lot
   /** Present only for package builds (CABI-07); see packages.ts. */
   build?: import('./packages.js').BuildGraph;
   /** Library contracts this artifact commits to (CABI-08). Omitted when empty so single-file artifacts stay unchanged. */
-  links?: LinkedContract[]; }
+  links?: LinkedContract[];
+  /** The compiler that produced the scripts; roots depend on its version, edition and optimizer. */
+  compiler: ArtifactCompiler;
+  /** Single-file builds: the exact source and options, so a reader can recompile and compare. */
+  source?: ArtifactSource; }
+export type ArtifactCompiler = { name: string; version: string; edition: CompilerEdition; optimizerVersion: OptimizerVersion };
+/**
+ * How to reproduce an artifact: the single source file, or for package builds the linked
+ * program (every helper and contract after import resolution, with source spans) together
+ * with the constructor values of every tree.
+ */
+export type ArtifactSource =
+  | { text: string; file: string; bindings: Record<string, Record<string, string | boolean>> }
+  | { program: LinkedProgramSource; bindings: Record<string, Record<string, string | boolean>> };
+export type LinkedProgramSource = { languageVersion?: LanguageVersion; helpers: Helper[]; contracts: Contract[] };
+/** @internal Package builds: the linked program in the artifact's `source.program` form. */
+export function linkedProgramSource(program: Program): LinkedProgramSource {
+  return JSON.parse(JSON.stringify({ ...(program.languageVersion === 1 ? { languageVersion: 1 } : {}),
+    helpers: [...program.helpers.values()], contracts: [...program.contracts.values()] }));
+}
+/** @internal Constructor values in the artifact's string form. */
+export function sourceBindings(bindings: CompileOptions['bindings']): Record<string, Record<string, string | boolean>> {
+  return Object.fromEntries(Object.entries(bindings).map(([tree, values]) =>
+    [tree, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'bigint' ? value.toString() : value]))]));
+}
 export type CompileOptions = {
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
@@ -1084,7 +1109,8 @@ class Compiler {
     });
     return { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus-v2/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
-      methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' } };
+      methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
+      compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: resolveCompilerEdition(this.options.edition), optimizerVersion: resolveOptimizerVersion(this.options) } };
   }
   /** Roots actually compiled for this program, including dependencies of the selected contract. */
   computedRoots(): { name: string; root: string; methods: { name: string; leaf: string }[] }[] {
@@ -1134,12 +1160,58 @@ function singleModule(source: string, file: string, bag: DiagnosticBag, language
 }
 export function compileContract(source: string, options: CompileOptions, file = '<source>'): ContractArtifact {
   const bag = openSource(source, file); requireOptions(options, bag);
-  return new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compile();
+  return withSource(new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compile(), source, options, file);
+}
+function withSource(artifact: ContractArtifact, text: string, options: CompileOptions, file: string): ContractArtifact {
+  return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
+}
+/**
+ * Recompile a single-file artifact from its embedded source and options and require the
+ * result to equal it, so the ABI, bindings and every other field a reader relies on match
+ * the scripts. Package artifacts carry no single-file source and are rejected here.
+ */
+export function verifyArtifactSource(artifact: ContractArtifact): void {
+  const s = artifact.source;
+  const text = s && 'text' in s && typeof s.text === 'string' && typeof s.file === 'string';
+  const linked = s && 'program' in s && s.program && Array.isArray(s.program.helpers) && Array.isArray(s.program.contracts);
+  if (!s || (!text && !linked) || !s.bindings || typeof s.bindings !== 'object')
+    throw new Error('artifact has no source; recompile it with this compiler');
+  const c = artifact.compiler;
+  if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
+    throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
+  const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
+    ...(artifact.languageVersion === undefined ? {} : { languageVersion: artifact.languageVersion }) };
+  let fresh: ContractArtifact, roots: ReturnType<Compiler['computedRoots']> = [];
+  try {
+    if ('text' in s) fresh = compileContract(s.text, options, s.file);
+    else {
+      const program: Program = { ...(s.program.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
+        helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [] };
+      const bag = new DiagnosticBag(new SourceManager(), '<source>'); requireOptions(options, bag);
+      const compiler = new Compiler(program, options, bag);
+      fresh = { ...compiler.compile(), source: s };
+      roots = compiler.computedRoots();
+    }
+  } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
+  if ('program' in s) {
+    // Links name roots this program computed; their package digests are build metadata.
+    for (const link of artifact.links ?? []) {
+      const root = roots.find(r => r.name === link.name);
+      if (!root || root.root !== link.root || JSON.stringify(root.methods) !== JSON.stringify(link.methods))
+        throw new Error(`artifact does not match its source: links ${link.name}`);
+    }
+    fresh = { ...fresh, ...(artifact.links ? { links: artifact.links } : {}), ...(artifact.build ? { build: artifact.build } : {}) };
+  }
+  const keys = new Set([...Object.keys(fresh), ...Object.keys(artifact)]);
+  for (const key of keys) {
+    if (JSON.stringify((fresh as Record<string, unknown>)[key]) !== JSON.stringify((artifact as Record<string, unknown>)[key]))
+      throw new Error(`artifact does not match its source: ${key}`);
+  }
 }
 export const compileGenericContract = compileContract;
 export async function compileContractAsync(source: string, options: CompileOptions, onEvent?: (event: SchedulerEvent) => void, file = '<source>'): Promise<ContractArtifact> {
   const bag = openSource(source, file); requireOptions(options, bag);
-  return new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compileAsync(onEvent);
+  return withSource(await new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compileAsync(onEvent), source, options, file);
 }
 export const compileGenericContractAsync = compileContractAsync;
 /** @internal Package linker entry: parse one module (declaration-only modules may omit contracts). */
