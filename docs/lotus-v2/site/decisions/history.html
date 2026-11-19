@@ -454,6 +454,12 @@
 </tr>
 <tr>
 <td>2026-11-18</td>
+<td>D08</td>
+<td>Resource prices approved (owner decision): 1 <code>cu</code> = one two-compression tagged BLAKE3 hash, weights <span class="math-inline">$\lceil 1.5 \times$</span> worst measured ratio<span class="math-inline">$\rceil$</span>; 2 <code>cu</code> per wire byte; BIP340/ECDSA-k1 210, P-256 620, Ed25519 49,400, storage read 64, invocation setup 6; <span class="math-inline">$C_{\text{envelope}} = 286 + 2F + 7N$</span>; <span class="math-inline">$S_{\text{tx\_knee}} = 18$</span>, <span class="math-inline">$w = 10$</span>, <span class="math-inline">$E_0 = E_{\min} = 2^{34}$</span>, <span class="math-inline">$S_{\text{linear}} = S_{\text{quad}} = 32$</span>. The 151 <code>cu</code> state-key price is a placeholder pending measurement. G3 (liveness) restated relative to the tail.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C24</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
 <td>D07, D08</td>
 <td>Corrections: 30 generic success bytes, not 31 (226 assigned of 256); maximum <code>Coin</code> 885 bytes, 917 with <code>HAS_STATE</code>, since every Coin carries the 17-byte lifespan suffix.</td>
 <td><a href="vm-semantics.html">P03</a>, <a href="resources-and-parameters.html">P05</a></td>
