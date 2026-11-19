@@ -54,7 +54,7 @@ The cu schedule should not be frozen until each of these is done, or the owner e
 | Fee floors simulated | 100,000 atoms/kB (recommended by the issuance note) and 1,000 atoms/kB (the spec today); 1 XPI = 10^6 atoms | owner has not chosen |
 | Prices | 0.002, 0.02 and 0.2 dollars per XPI | brief |
 | Design load | 100,000 tx/s of 1-in/2-out payments: 12,000,000 per 120-second block | brief, D11 |
-| Typical transaction | 1-in/2-out native payment from a type-1 address: script `PUSH32(key) CHECKSIG`, one 64-byte signature, two 45-byte outputs; 251 bytes | P01 grammar; matches the issuance note's 250-byte payment |
+| Typical transaction | 1-in/2-out native payment from a bare-key script `PUSH32(key) CHECKSIG` (not an address type), one 64-byte signature, two 45-byte outputs; 251 bytes. The standard payment uses the type-1 keyhash address ([addresses](../../addresses.md), 37-byte program, arguments signature and key): 287 bytes, L = 1,529, C_tx = 1,537 under the approved schedule | P01 grammar; matches the issuance note's 250-byte payment |
 
 ## 1. What one cu is worth
 
@@ -100,7 +100,7 @@ All times are medians of seven trials on one M5 Max core. The full rows are in `
 | --- | --- | --- |
 | BIP340 verify, libsecp256k1, parsed key | 11.3 µs | 13.3 µs with key parsing |
 | `CHECKDATASIG` BIP340 through the VM | 13.9 µs | the whole `EvaluateVm` call |
-| `CHECKSIG` of a type-1 spend, with its signing preimage, on a prepared transaction | 13.9 µs | `EvaluateVmWithContext`; 256 outputs make no difference |
+| `CHECKSIG` of a bare-key spend (`PUSH32(key) CHECKSIG`), with its signing preimage, on a prepared transaction | 13.9 µs | `EvaluateVmWithContext`; 256 outputs make no difference |
 | `CHECKDATASIG` ECDSA secp256k1 / P-256 | 13.6 / 41.3 µs | P-256 through OpenSSL EVP, as the VM calls it |
 | `CHECKDATASIG` Ed25519 (the VM's strict verifier) | **3,276 µs** | see [Ed25519](#ed25519) |
 | BIP340 batch, per signature | 10.7 / 7.7 / 6.7 µs | batches of 64 / 1,024 / 8,192, one thread |
