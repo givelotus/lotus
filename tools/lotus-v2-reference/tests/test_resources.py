@@ -33,7 +33,7 @@ class ShapeArithmetic(unittest.TestCase):
         self.assertEqual(r.TOKEN.length, 77)
         # P02: every Coin carries the 17-byte version and lifespan suffix.
         self.assertEqual(r.NATIVE.coin_length, 116)
-        spend = r.type1_spend()
+        spend = r.bare_key_spend()
         self.assertEqual((spend.core, spend.full), (79, 145))
         self.assertEqual(r.payment().wire, 251)
         big = r.max_transaction(1)
@@ -171,6 +171,29 @@ class ApprovedPrices(unittest.TestCase):
         self.assertEqual(consolidation, 91_188)
         self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 122_908)
         self.assertEqual(r.coinbase_only_block(r.APPROVED_BURN), (1_438, 37_700))
+
+    def test_bare_key_is_not_an_address_type(self):
+        # PUSH32(key) CHECKSIG is a bare-key script; addresses.md type 1 is
+        # the keyhash program. No "type 1" name remains for the bare key.
+        self.assertEqual(r.BARE_KEY_SCRIPT, 34)
+        self.assertEqual(r.bare_key_invocation(), 34 + 2 + r.SIG_BIP340)
+        for name in ("TYPE1_SCRIPT", "type1_spend", "dev_invocation_type1"):
+            self.assertFalse(hasattr(r, name), name)
+        # The one alias left, for the compiler's cross-check test only.
+        self.assertIs(r.type1_invocation, r.bare_key_invocation)
+
+    def test_keyhash_payment_is_the_standard_payment(self):
+        # addresses.md type 1: DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG,
+        # arguments [signature, x-only key]; 256 cu under the size pass.
+        self.assertEqual(r.KEYHASH_SCRIPT, 37)
+        self.assertEqual(r.keyhash_invocation(), 256)
+        spend = r.keyhash_spend()
+        self.assertEqual((spend.core, spend.full), (82, 181))
+        tx = r.payment(template="keyhash")
+        self.assertEqual(tx.wire, 287)
+        self.assertEqual(r.linear_cost(tx, r.APPROVED), 1_529)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(1_529), 1_537)
+        self.assertEqual(r.payment().wire, 251)  # the default stays the bare key
 
     def test_envelope_is_286_plus_2f_plus_7n(self):
         for n, f in ((1, 1), (2, 6), (1_000, 3_000), (12_000_000, 36_000_000)):

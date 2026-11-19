@@ -306,7 +306,7 @@ def fit_opcodes(env: Envelope = ENVELOPE) -> list[tuple[str, int, int, bool]]:
     cb = m["ctx_baseline"]
     ctx_need = lambda key, reps=1: env.weight((m[key] - cb) / reps)  # noqa: E731
     push32 = DEFAULT_OP.charge((), (32,))
-    rows.append(("CHECKSIG type-1 with signing preimage", ctx_need("checksig_type1"), push32 + SIG_BIP340,
+    rows.append(("CHECKSIG bare key with signing preimage", ctx_need("checksig_type1"), push32 + SIG_BIP340,
                  push32 + SIG_BIP340 >= ctx_need("checksig_type1")))
     sighash = DEFAULT_OP.charge((), (16,)) + ops[0xc2].charge((), (32,))
     rows.append(("N(0) SIGHASH", ctx_need("sighash_op"), sighash, sighash >= ctx_need("sighash_op")))
@@ -433,24 +433,60 @@ class TxShape:
         return sum(w.invocation for i in self.inputs for w in i.witnesses)
 
 
-# Type-1 address spend: script PUSH32(key) CHECKSIG, one 64-byte signature.
-TYPE1_SCRIPT = 34
+# Bare-key spend: script PUSH32(key) CHECKSIG, one 64-byte signature. This is
+# not an address type; addresses.md type 1 is the keyhash program below. The
+# calibration tables keep the bare key, the shape that was measured
+# (bench ctx/checksig_type1_out2).
+BARE_KEY_SCRIPT = 34
 
 
-def type1_invocation(ops: dict[int, OpCharge] | None = None) -> int:
+def bare_key_invocation(ops: dict[int, OpCharge] | None = None) -> int:
     ops = recommended_opcodes() if ops is None else ops
     push = DEFAULT_OP.charge((), (32,))
-    return STRUCTURAL_BYTE * TYPE1_SCRIPT + push + SIG_BIP340
+    return STRUCTURAL_BYTE * BARE_KEY_SCRIPT + push + SIG_BIP340
 
 
-def type1_spend(coin: OutputShape = NATIVE, invocation: int | None = None) -> InputShape:
-    inv = type1_invocation() if invocation is None else invocation
-    return InputShape(1, (WitnessShape(TYPE1_SCRIPT, 0, (64,), inv, MEASURED_NS["checksig_type1"]),), coin)
+def bare_key_spend(coin: OutputShape = NATIVE, invocation: int | None = None) -> InputShape:
+    inv = bare_key_invocation() if invocation is None else invocation
+    return InputShape(1, (WitnessShape(BARE_KEY_SCRIPT, 0, (64,), inv, MEASURED_NS["checksig_type1"]),), coin)
 
 
-def payment(inputs: int = 1, outputs: int = 2, name: str | None = None) -> TxShape:
-    return TxShape(name or f"{inputs}-in/{outputs}-out payment",
-                   tuple(type1_spend() for _ in range(inputs)), (NATIVE,) * outputs)
+# Test-only alias: tools/lotus-v2-compiler/test/fees.test.mjs still reads it.
+# It is the bare key, not address type 1; do not use it in new code.
+type1_invocation = bare_key_invocation
+
+
+# Address type 1 (addresses.md): DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG,
+# arguments [signature, x-only key]. The standard payment.
+KEYHASH_SCRIPT = 37
+
+
+def keyhash_invocation(ops: dict[int, OpCharge] | None = None) -> int:
+    """Size-pass charge: the key and keyhash are 32 bytes, the signature 64."""
+    ops = recommended_opcodes() if ops is None else ops
+    op = lambda code: ops.get(code, DEFAULT_OP)  # noqa: E731
+    dup = op(0x7a).charge((32,), (32, 32))
+    blake3 = op(0xba).charge((32,), (32,))
+    push = DEFAULT_OP.charge((), (32,))
+    equalverify = op(0x92).charge((32, 32), ())
+    return STRUCTURAL_BYTE * KEYHASH_SCRIPT + dup + blake3 + push + equalverify + SIG_BIP340
+
+
+def keyhash_spend(coin: OutputShape = NATIVE, invocation: int | None = None) -> InputShape:
+    inv = keyhash_invocation() if invocation is None else invocation
+    return InputShape(1, (WitnessShape(KEYHASH_SCRIPT, 0, (64, 32), inv),), coin)
+
+
+SPENDS = {"bare-key": bare_key_spend, "keyhash": keyhash_spend}
+
+
+def payment(inputs: int = 1, outputs: int = 2, name: str | None = None,
+            template: str = "bare-key") -> TxShape:
+    """A payment from `template` spends; "keyhash" is the type-1 address."""
+    spend = SPENDS[template]
+    suffix = "" if template == "bare-key" else f" ({template})"
+    return TxShape(name or f"{inputs}-in/{outputs}-out payment{suffix}",
+                   tuple(spend() for _ in range(inputs)), (NATIVE,) * outputs)
 
 
 def coinbase(outputs: int = 1, data: int = 0) -> TxShape:
@@ -460,7 +496,7 @@ def coinbase(outputs: int = 1, data: int = 0) -> TxShape:
 
 def token_transfer() -> TxShape:
     return TxShape("token transfer (1 token + 1 fee in, 2 token + 1 change out)",
-                   (type1_spend(TOKEN), type1_spend()), (TOKEN, TOKEN, NATIVE))
+                   (bare_key_spend(TOKEN), bare_key_spend()), (TOKEN, TOKEN, NATIVE))
 
 
 def covenant_spend() -> TxShape:
@@ -470,7 +506,7 @@ def covenant_spend() -> TxShape:
     w = WitnessShape(300, 4, (64, 32, 80), inv)
     state = OutputShape(state=True, branches=2, path_entries=(1, 2))
     return TxShape("covenant spend (state coin, 2 branches)",
-                   (InputShape(1, (w,), state), type1_spend()), (state, NATIVE))
+                   (InputShape(1, (w,), state), bare_key_spend()), (state, NATIVE))
 
 
 def cpu_dense_spend() -> TxShape:
@@ -640,8 +676,8 @@ def standin_envelope_cost(tx_count: int) -> int:
     return 138 + 64 * tx_count
 
 
-def dev_invocation_type1() -> int:
-    """The development schedule's charge for the type-1 script: 34 structural
+def dev_invocation_bare_key() -> int:
+    """The development schedule's charge for the bare-key script: 34 structural
     bytes, PUSH32 (base 1 + 32 result bytes), CHECKSIG (50,000 + 64 + 32 + 16)."""
     return 34 + (1 + 32) + (50_000 + 64 + 32 + 16)
 
@@ -1291,7 +1327,7 @@ def report() -> str:
         p(f"  {row[0]:44s} {row[1]:>7,} {row[2]:>10,} {row[3]:>12,} {row[4]:>9,}")
     pay = payment()
     p(f"\nPayment L by storage model: recommended {linear_cost(pay):,}, RAM {linear_cost(pay, RAM_UTXO):,}, "
-      f"slow {linear_cost(pay, SLOW_STORAGE):,}; development recipe {dev_linear_cost(replace_inv(pay, dev_invocation_type1())):,}")
+      f"slow {linear_cost(pay, SLOW_STORAGE):,}; development recipe {dev_linear_cost(replace_inv(pay, dev_invocation_bare_key())):,}")
     for n in (1, 120, 12_000_000):
         p(f"  envelope N={n:,}: recommended {envelope_cost(n, 3 * n):,}, development "
           f"{dev_envelope_cost(n, 3 * n):,}, stand-in {standin_envelope_cost(n):,}")

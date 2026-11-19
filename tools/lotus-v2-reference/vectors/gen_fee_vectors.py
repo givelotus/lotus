@@ -128,9 +128,9 @@ def xonly(k: int) -> bytes:
 
 
 def type1(k: int) -> bytes:
-    """Type-1 address script, PUSH32(key) CHECKSIG (resources.TYPE1_SCRIPT)."""
+    """Bare-key script, PUSH32(key) CHECKSIG (resources.BARE_KEY_SCRIPT)."""
     script = b"\x20" + xonly(k) + b"\xbb"
-    assert len(script) == r.TYPE1_SCRIPT
+    assert len(script) == r.BARE_KEY_SCRIPT
     return script
 
 
