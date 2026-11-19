@@ -41,7 +41,7 @@ class FeeVectors(unittest.TestCase):
                          "vectors/gen_fee_vectors.py and review the diff")
 
     def test_spec_worked_examples(self):
-        # P05's approved-schedule figures for the type-1 payments.
+        # P05's secondary figures: the bare-key (PUSH32 key CHECKSIG) payments.
         vectors = {v["name"]: v for v in json.loads(self.text)["vectors"]}
         cost = lambda name: (vectors[name]["cost"]["linear_cost_cu"],  # noqa: E731
                              vectors[name]["cost"]["transaction_cost_cu"])
@@ -49,6 +49,25 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(cost("payment-2in-2out")[1], 2_377)
         self.assertEqual(cost("consolidation-100in-1out"), (91_188, 122_908))
         self.assertEqual(vectors["payment-1in-2out"]["size_bytes"], 251)
+        self.assertEqual(vectors["payment-1in-2out"]["template"], "bare-key")
+
+    def test_keyhash_standard_payment(self):
+        # addresses.md type 1, P05's headline payment: 287 bytes, L 1,529,
+        # C_tx 1,537 and 12,298 atoms at I = 1, E = E_min.
+        vectors = {v["name"]: v for v in json.loads(self.text)["vectors"]}
+        pay = vectors["keyhash-payment-1in-2out"]
+        self.assertEqual(pay["template"], "keyhash")
+        self.assertEqual((pay["size_bytes"], pay["cost"]["linear_cost_cu"],
+                          pay["cost"]["transaction_cost_cu"]), (287, 1_529, 1_537))
+        self.assertEqual(pay["cost"]["invocation_charges_cu"], [256])
+        self.assertEqual(pay["recommended_fee_atoms"], "12298")
+        for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
+                     "keyhash-consolidation-100in-1out",
+                     "keyhash-payment-1in-2out@I=1/4,E=E_min",
+                     "keyhash-payment-1in-2out@I=launch,E=E_min",
+                     "keyhash-payment-1in-2out@I=1,E=E_min/2",
+                     "keyhash-payment-1in-2out@I=1,E=4E_min"):
+            self.assertIn(name, vectors)
 
 
 if __name__ == "__main__":

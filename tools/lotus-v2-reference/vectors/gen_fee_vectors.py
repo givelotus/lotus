@@ -33,8 +33,8 @@ Derived here, because the reference has no function for them (each is marked
 - The VM schedule binding. `resources` gives the approved opcode charges
   (`recommended_opcodes`, `SIG_BIP340`, ...) and `vm.evaluate` takes a
   `VMProfile`; no `VMProfile` carrying the approved charges exists. It is
-  built below, and is checked to give resources.type1_invocation() for the
-  type-1 script.
+  built below, and is checked to give resources.bare_key_invocation() and
+  resources.keyhash_invocation() for those two scripts.
 - The legacy-bridge P2PKH invocation charge. P05 prices no legacy-bridge
   verification; it is taken as one BIP340 check (`SIG_BIP340`).
 - The wallet fee. P05's relay and wallet fee policy states it in integers
@@ -56,6 +56,7 @@ from fractions import Fraction
 from math import isqrt
 from pathlib import Path
 
+import blake3
 from coincurve import PrivateKey
 
 HERE = Path(__file__).resolve().parent
@@ -127,11 +128,23 @@ def xonly(k: int) -> bytes:
     return _secret(k).public_key_xonly.format()
 
 
-def type1(k: int) -> bytes:
-    """Bare-key script, PUSH32(key) CHECKSIG (resources.BARE_KEY_SCRIPT)."""
+def bare_key(k: int) -> bytes:
+    """Bare-key script, PUSH32(key) CHECKSIG (resources.BARE_KEY_SCRIPT); not an address type."""
     script = b"\x20" + xonly(k) + b"\xbb"
     assert len(script) == r.BARE_KEY_SCRIPT
     return script
+
+
+def keyhash(k: int) -> bytes:
+    """Address type 1 (addresses.md): DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG."""
+    script = b"\x7a\xba\x20" + blake3.blake3(xonly(k)).digest() + b"\x92\xbb"
+    assert len(script) == r.KEYHASH_SCRIPT
+    return script
+
+
+# addresses.md's type-1 reference vector (public scalar 1).
+assert keyhash(1)[3:35].hex() == "f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7"
+assert _branch_leaf(keyhash(1)).hex() == "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
 
 
 HTLC_PREIMAGE = b"\x42" * 32
@@ -201,7 +214,7 @@ def outpoint(label: str) -> bytes:
 
 
 class Spend:
-    def __init__(self, label, coin, key, kind="type1", script=None, siblings=(), extra=()):
+    def __init__(self, label, coin, key, kind="bare-key", script=None, siblings=(), extra=()):
         self.label, self.coin, self.key, self.kind = label, coin, key, kind
         self.script, self.siblings, self.extra = script, siblings, extra
 
@@ -212,49 +225,71 @@ class Mint:
 
 
 class Plan:
-    def __init__(self, name, description, spends, outputs, *, mints=(), lock=0, mint_at=None):
-        self.name, self.description = name, description
+    def __init__(self, name, description, spends, outputs, *, mints=(), lock=0, mint_at=None,
+                 template="bare-key"):
+        self.name, self.description, self.template = name, description, template
         self.spends, self.outputs, self.mints = spends, outputs, mints
         self.lock, self.mint_at = lock, mint_at
 
 
-def _type1_spends(prefix: str, count: int, value: int, key: int) -> list[Spend]:
-    return [Spend(f"{prefix}/{i}", native(value, type1(key)), key) for i in range(count)]
+def _bare_key_spends(prefix: str, count: int, value: int, key: int) -> list[Spend]:
+    return [Spend(f"{prefix}/{i}", native(value, bare_key(key)), key) for i in range(count)]
+
+
+def _keyhash_spends(prefix: str, count: int, value: int, key: int) -> list[Spend]:
+    return [Spend(f"{prefix}/{i}", native(value, keyhash(key)), key, "keyhash") for i in range(count)]
 
 
 def plans() -> dict[str, Plan]:
-    k1, k2, k3 = type1(1), type1(2), type1(3)
+    k1, k2, k3 = bare_key(1), bare_key(2), bare_key(3)
+    h1, h2 = keyhash(1), keyhash(2)
     result = [
-        Plan("payment-1in-2out", "Type-1 payment: one 10 XPI coin, 3 XPI paid, change back.",
-             _type1_spends("pay12", 1, 10 * XPI, 1), [native(3 * XPI, k2), native(0, k1)]),
-        Plan("payment-2in-2out", "Type-1 payment from two 10 XPI coins: 15 XPI paid, change back.",
-             _type1_spends("pay22", 2, 10 * XPI, 1), [native(15 * XPI, k2), native(0, k1)]),
-        Plan("consolidation-100in-1out", "Wallet consolidation: one hundred 1 XPI type-1 coins into one.",
-             _type1_spends("cons", 100, XPI, 1), [native(0, k1)]),
+        Plan("keyhash-payment-1in-2out", "Standard payment (address type 1, keyhash): one 10 XPI "
+             "coin, 3 XPI paid, change back.", _keyhash_spends("kh12", 1, 10 * XPI, 1),
+             [native(3 * XPI, h2), native(0, h1)], template="keyhash"),
+        Plan("keyhash-payment-2in-2out", "Keyhash payment from two 10 XPI coins: 15 XPI paid, "
+             "change back.", _keyhash_spends("kh22", 2, 10 * XPI, 1),
+             [native(15 * XPI, h2), native(0, h1)], template="keyhash"),
+        Plan("keyhash-consolidation-10in-1out", "Keyhash consolidation: ten 1 XPI coins into one.",
+             _keyhash_spends("khcons10", 10, XPI, 1), [native(0, h1)], template="keyhash"),
+        Plan("keyhash-consolidation-100in-1out", "Keyhash consolidation: one hundred 1 XPI coins "
+             "into one.", _keyhash_spends("khcons100", 100, XPI, 1), [native(0, h1)],
+             template="keyhash"),
+        Plan("payment-1in-2out", "Bare-key payment (PUSH32 key CHECKSIG, not an address type): "
+             "one 10 XPI coin, 3 XPI paid, change back.",
+             _bare_key_spends("pay12", 1, 10 * XPI, 1), [native(3 * XPI, k2), native(0, k1)]),
+        Plan("payment-2in-2out", "Bare-key payment from two 10 XPI coins: 15 XPI paid, change back.",
+             _bare_key_spends("pay22", 2, 10 * XPI, 1), [native(15 * XPI, k2), native(0, k1)]),
+        Plan("consolidation-100in-1out", "Bare-key consolidation: one hundred 1 XPI coins into one.",
+             _bare_key_spends("cons", 100, XPI, 1), [native(0, k1)]),
         Plan("token-transfer", "Token transfer: a 1,000-unit token coin and a 10 XPI fee coin in; "
-             "600 units paid, 400 units and the native change back (resources.token_transfer shape).",
+             "600 units paid, 400 units and the native change back (resources.token_transfer "
+             "shape, bare-key coins and outputs).",
              [Spend("tok/token", token(1_000, k1), 1), Spend("tok/fee", native(10 * XPI, k1), 1)],
              [token(600, k2), token(400, k1), native(0, k1)]),
         Plan("token-mint", "Token mint: the issuer (key 3) spends a 10 XPI coin and mints "
-             "1,000,000 units of the token whose ID is the `Issued` mint root to key 1.",
+             "1,000,000 units of the token whose ID is the `Issued` mint root to key 1 "
+             "(bare-key coins and outputs).",
              [Spend("mint/fee", native(10 * XPI, k3), 3)], [token(1_000_000, k1), native(0, k3)],
              mints=(Mint(MINT_ISSUE, 3, 1_000_000),), mint_at=1),
         Plan("htlc-claim", "HTLC claim: the recipient (key 1) reveals the preimage and signs; "
-             "a 5 XPI HTLC coin paid to key 1.",
+             "a 5 XPI HTLC coin paid to key 1's bare-key script.",
              [Spend("htlc", htlc_coin(5 * XPI), 1, "htlc", HTLC_CLAIM,
-                    (bytes.fromhex(HTLC_REFUND_LEAF),), (HTLC_PREIMAGE,))], [native(0, k1)]),
+                    (bytes.fromhex(HTLC_REFUND_LEAF),), (HTLC_PREIMAGE,))], [native(0, k1)],
+             template="htlc"),
         Plan("htlc-refund", "HTLC refund: after height 1,000 the sender (key 2) signs; the "
              "transaction lock is (1000 << 8) | 1; the 5 XPI HTLC coin returns to key 2.",
              [Spend("htlc", htlc_coin(5 * XPI), 2, "htlc", HTLC_REFUND,
                     (bytes.fromhex(HTLC_CLAIM_LEAF),))], [native(0, k2)],
-             lock=(HTLC_REFUND_HEIGHT << 8) | 1),
+             lock=(HTLC_REFUND_HEIGHT << 8) | 1, template="htlc"),
         Plan("legacy-p2pkh-1in-2out", "Legacy-bridge spend of a 10 XPI V1 P2PKH coin (key 4, "
              "compressed): witness script empty, arguments (BIP340 signature, 33-byte key); "
-             "3 XPI paid to key 2, change to key 4's type-1 address.",
-             [Spend("legacy", None, 4, "legacy")], [native(3 * XPI, k2), native(0, type1(4))]),
-        Plan("batch-256in-256out", "Past the knee: 256 type-1 coins of 10 XPI into 255 payments "
+             "3 XPI paid to key 2, change to key 4 (bare-key scripts).",
+             [Spend("legacy", None, 4, "legacy")], [native(3 * XPI, k2), native(0, bare_key(4))],
+             template="legacy-p2pkh"),
+        Plan("batch-256in-256out", "Past the knee: 256 bare-key coins of 10 XPI into 255 payments "
              "of 1 XPI and change, the C06 maximum counts (L > 2^18).",
-             _type1_spends("batch", 256, 10 * XPI, 1),
+             _bare_key_spends("batch", 256, 10 * XPI, 1),
              [native(XPI, k2)] * 255 + [native(0, k1)]),
     ]
     legacy = p2pkh(4)
@@ -275,14 +310,18 @@ def _spend_input(spend: Spend, arguments: tuple[bytes, ...]) -> Input:
         witness = Witness(b"", (), arguments)
     elif spend.kind == "htlc":
         witness = Witness(spend.script, spend.siblings, arguments)
+    elif spend.kind == "keyhash":
+        witness = Witness(keyhash(spend.key), (), arguments)
     else:
-        witness = Witness(type1(spend.key), (), arguments)
+        witness = Witness(bare_key(spend.key), (), arguments)
     return Input(outpoint(spend.label), 0, FINAL, 1, 0, (witness,))
 
 
 def _arguments(spend: Spend, signature: bytes) -> tuple[bytes, ...]:
     if spend.kind == "legacy":
         return (signature, _secret(spend.key).public_key.format(compressed=True))
+    if spend.kind == "keyhash":
+        return (signature, xonly(spend.key))
     return (signature,) + tuple(spend.extra)
 
 
@@ -402,7 +441,7 @@ def shape(tx: Transaction, resolved: tuple, charges: list[int]) -> r.TxShape:
 
 def coinbase(value: int) -> Transaction:
     return Transaction(0, (Input(PARENT_BLOCK_ID, BLOCK_HEIGHT, FINAL, 2),),
-                       (native(value, type1(4)),))
+                       (native(value, bare_key(4)),))
 
 
 def coinbase_linear_cost(cb: Transaction) -> int:
@@ -457,6 +496,16 @@ assert W_G % 4 == 0
 DESIGN_BASE = E_MIN  # a block of E_min cu already selected
 VECTORS = (
     # (transaction, scenario[, base]); base is the block cost already selected, default 0.
+    ("keyhash-payment-1in-2out", "I=1,E=E_min"),
+    ("keyhash-payment-2in-2out", "I=1,E=E_min"),
+    ("keyhash-consolidation-10in-1out", "I=1,E=E_min"),
+    ("keyhash-consolidation-100in-1out", "I=1,E=E_min"),
+    ("keyhash-payment-1in-2out", "I=1/4,E=E_min"),
+    ("keyhash-payment-1in-2out", "I=1/2,E=E_min"),
+    ("keyhash-payment-1in-2out", "I=2,E=E_min"),
+    ("keyhash-payment-1in-2out", "I=launch,E=E_min"),
+    ("keyhash-payment-1in-2out", "I=1,E=E_min/2"),
+    ("keyhash-payment-1in-2out", "I=1,E=4E_min"),
     ("payment-1in-2out", "I=1,E=E_min"),
     ("payment-2in-2out", "I=1,E=E_min"),
     ("consolidation-100in-1out", "I=1,E=E_min"),
@@ -559,6 +608,10 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
     draft = build_signed(plan, plan.outputs)
     resolved = _resolved(plan)
     charges = run_scripts(plan, draft)
+    expected = {"bare-key": r.bare_key_invocation(), "keyhash": r.keyhash_invocation()}
+    for (kind, item), charge in zip(_layout(plan), charges):
+        if kind == "spend" and item.kind in expected:
+            assert charge == expected[item.kind], (plan.name, charge)
     tx_shape = shape(draft, resolved, charges)
     size = tx_shape.wire
     linear = r.linear_cost(tx_shape, SCHEDULE)
@@ -649,6 +702,7 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
         "name": plan.name + ("" if scenario == "I=1,E=E_min" else f"@{scenario}")
                 + (f"+base={base}" if base else ""),
         "transaction_kind": plan.name,
+        "template": plan.template,
         "scenario": scenario,
         "base_cost_cu": _s(base),
         "description": plan.description,
