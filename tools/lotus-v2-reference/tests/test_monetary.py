@@ -9,7 +9,7 @@ from lotus_v2_reference.monetary import (
 
 # Small illustrative values make every rounding boundary auditable by hand.
 P = Profile(boot_shift=2, tx_knee_shift=3, ema_shift=2, ema_min=4,
-            linear_shift=3, quad_shift=5, tail_min=2, tail_max=2000,
+            linear_shift=3, quad_shift=5,
             dust_limit=3, min_fee_per_kb=1000, genesis_tail=200, genesis_work=9)
 
 
@@ -54,31 +54,37 @@ class MonetaryTests(unittest.TestCase):
                          (0, 200, 0))
         self.assertEqual(step(MonetaryState(1, 200, 9, 4)).bootstrap_issued, 1)
 
-    def test_work_ratio_rounding_clamps_and_lag(self):
+    def test_work_ratio_rounding_and_lag(self):
         parent = MonetaryState(9, 200, 9, 4)
         low = step(parent, work=1)
         self.assertEqual((low.subsidy, low.state.tail_subsidy), (202, 66))
-        high = step(parent, work=U256)
-        self.assertEqual((high.subsidy, high.state.tail_subsidy), (202, 2000))
+        # P06: no floor and no ceiling, so 10,000 times the work pays 100 times the tail.
+        high = step(parent, work=9 * 10_000)
+        self.assertEqual((high.subsidy, high.state.tail_subsidy), (202, 20_000))
         same = step(parent, work=9)
         self.assertEqual(same.state.tail_subsidy, 200)
         self.assertEqual(step(parent, work=18).state.tail_subsidy, 282)  # isqrt(80000)
         self.assertEqual(step(MonetaryState(9, 282, 18, 4), work=36).state.tail_subsidy, 400)
 
-    def test_absolute_anchor_return_clamp_and_cache(self):
-        from dataclasses import replace
+    def test_absolute_anchor_no_clip_and_cache(self):
+        from dataclasses import fields, replace
+        # P06 version 1 with T_min and T_max removed: F(work) = isqrt(T_g^2 * work // W_g).
+        self.assertNotIn("tail_min", {f.name for f in fields(Profile)})
+        self.assertNotIn("tail_max", {f.name for f in fields(Profile)})
         self.assertEqual([absolute_tail(P, w) for w in (9, 10, 9)], [200, 210, 200])
-        upper = replace(P, tail_max=300)
-        self.assertEqual([absolute_tail(upper, w) for w in (36, 9)], [300, 200])
-        lower = replace(P, tail_min=180)
-        self.assertEqual([absolute_tail(lower, w) for w in (1, 9)], [180, 200])
-        smallest = replace(P, tail_min=1, genesis_tail=1, genesis_work=1)
+        self.assertEqual([absolute_tail(P, w) for w in (36, 9 * 400)], [400, 4000])
+        low_work = replace(P, genesis_work=40_000)
+        self.assertEqual([absolute_tail(low_work, w) for w in (1, 3, 40_000)], [1, 1, 200])
+        self.assertEqual(absolute_tail(replace(P, genesis_work=(1 << 128) - 1), 1), 0)
+        smallest = replace(P, genesis_tail=1, genesis_work=1)
         self.assertEqual(absolute_tail(smallest, 1), 1)
-        wide = replace(P, genesis_tail=U64, genesis_work=1, tail_max=U64)
-        self.assertEqual(absolute_tail(wide, U256), U64)
+        # The exact tail is returned even past u64; storing it is the open item (X16).
+        wide = replace(P, genesis_tail=U64, genesis_work=1)
+        self.assertEqual(absolute_tail(wide, 1), U64)
+        self.assertEqual(absolute_tail(wide, 4), 2 * U64)
+        self.assertEqual(replace(P, genesis_tail=2001).genesis_tail, 2001)
         for changes in ({"genesis_work": 0}, {"genesis_work": U256+1},
-                        {"genesis_tail": 2001}, {"genesis_tail": 0},
-                        {"tail_min": 0}, {"tail_min": 0, "genesis_tail": 0}):
+                        {"genesis_tail": 0}, {"genesis_tail": U64 + 1}):
             with self.assertRaises(ValueError):
                 replace(P, **changes)
         with self.assertRaises(ValueError):
@@ -86,10 +92,16 @@ class MonetaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             initialize_genesis(P, bootstrap_reserve=9, tail_subsidy=201,
                                genesis_work=9, ema_block_cost=4)
-        # Returning from saturation uses the original anchor, never the clamped cache.
-        saturated = step(MonetaryState(9, 200, 9, 4), work=U256)
-        returned = step(saturated.state, work=9)
-        self.assertEqual((returned.subsidy, returned.state.tail_subsidy), (2001, 200))
+        # Returning from high work uses the original anchor, never the cache.
+        high = step(MonetaryState(9, 200, 9, 4), work=9 * 10_000)
+        returned = step(high.state, work=9)
+        self.assertEqual((returned.subsidy, returned.state.tail_subsidy), (20_001, 200))
+
+    def test_tail_beyond_u64_is_unresolved_and_fails_closed(self):
+        # P06/C16a open item (constants audit X16): a tail past u64 has no
+        # specified encoding. The reference refuses it rather than choosing one.
+        with self.assertRaises(ValueError):
+            step(MonetaryState(9, 200, 9, 4), work=U256)
 
     def test_costs_ema_and_extension_state_invariance(self):
         self.assertEqual(transaction_cost(3, P), 4)
@@ -139,9 +151,9 @@ class MonetaryTests(unittest.TestCase):
 
     def test_widths_invalid_profile_and_insufficient_entitlement(self):
         with self.assertRaises(ValueError):
-            Profile(2, 3, 2, 4, 3, 5, 20, 2, 3, 1000, 200, 9)
+            Profile(2, 3, 2, 4, 3, 5, 3, 999, 200, 9)
         with self.assertRaises(ValueError):
-            Profile(2, 3, 2, 4, 3, 5, 2, 20, 3, 999, 2, 9)
+            Profile(2, 3, 2, 4, 3, 5, 3, 1000, 200, 0)  # zero genesis work
         with self.assertRaises(ValueError):
             MonetaryState(0, 2, 0, 0)
         with self.assertRaises(ValueError):
@@ -164,7 +176,7 @@ class MonetaryTests(unittest.TestCase):
                  transactions=(OrdinaryTx(U128, 0, 1, 0, 0),
                                OrdinaryTx(U128, 0, 1, 0, 0)))
         self.assertEqual(transaction_cost(1, Profile(2, 10000, 2, 4, 3,
-                                                    10000, 2, 2000, 3, 1000, 200, 9)), 1)
+                                                    10000, 3, 1000, 200, 9)), 1)
         with self.assertRaises(ValueError):
             step(MonetaryState(0, 4, 1, 0), work=0)
 

@@ -44,8 +44,6 @@ class Profile:
     ema_min: int
     linear_shift: int
     quad_shift: int
-    tail_min: int
-    tail_max: int
     dust_limit: int
     min_fee_per_kb: int
     genesis_tail: int
@@ -57,14 +55,14 @@ class Profile:
             shift = getattr(self, name)
             if isinstance(shift, bool) or not isinstance(shift, int) or shift < 0:
                 raise ValueError(f"{name} must be a nonnegative integer")
-        for name in ("ema_min", "tail_min", "tail_max", "dust_limit", "min_fee_per_kb"):
+        for name in ("ema_min", "dust_limit", "min_fee_per_kb"):
             uint(getattr(self, name), U64, name)
         uint(self.genesis_tail, U64, "genesis_tail")
         uint(self.genesis_work, U256, "genesis_work")
-        if self.genesis_work == 0 or not 0 < self.tail_min <= self.genesis_tail <= self.tail_max:
+        if self.genesis_work == 0 or self.genesis_tail == 0:
             raise ValueError("invalid absolute tail anchors")
-        if self.tail_min > self.tail_max or self.min_fee_per_kb != 1000:
-            raise ValueError("invalid tail bounds or P05 byte-fee constant")
+        if self.min_fee_per_kb != 1000:
+            raise ValueError("invalid P05 byte-fee constant")
 
 
 @dataclass(frozen=True)
@@ -107,20 +105,24 @@ def initialize_genesis(profile: Profile, *, bootstrap_reserve: int,
     if coinbase_native_value != 0:
         raise ValueError("genesis has zero native issuance")
     state = MonetaryState(bootstrap_reserve, tail_subsidy, genesis_work, ema_block_cost)
-    if not profile.tail_min <= state.tail_subsidy <= profile.tail_max:
-        raise ValueError("initial tail outside profile bounds")
     if state.tail_subsidy != profile.genesis_tail or state.prev_work != profile.genesis_work:
         raise ValueError("genesis anchor mismatch")
     return state
 
 
 def absolute_tail(profile: Profile, work: int) -> int:
-    """Version 1: exact genesis-anchored square root, clamp before narrowing."""
+    """Version 1: exact genesis-anchored square root, isqrt(T_g^2 * work // W_g).
+
+    There is no floor and no ceiling (P06; T_min and T_max were removed on
+    2026-11-18). The exact value is returned even when it exceeds u64: what
+    happens to a tail that does not fit `tail_subsidy:u64` is an open item in
+    the spec (constants audit X16), so `MonetaryState` and `advance` refuse
+    it rather than choose an encoding."""
     work = uint(work, U256, "work")
     if work == 0:
         raise ValueError("work must be positive")
     numerator = uint(profile.genesis_tail**2 * work, U384, "tail numerator")
-    return min(profile.tail_max, max(profile.tail_min, isqrt(numerator // profile.genesis_work)))
+    return isqrt(numerator // profile.genesis_work)
 
 
 def money_range(value: int) -> bool:
@@ -200,8 +202,6 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
         raise ValueError("work must be positive")
     account = uint(account_block_cost, U128, "account_block_cost")
     enforce = uint(enforce_block_cost, U128, "enforce_block_cost")
-    if not profile.tail_min <= parent.tail_subsidy <= profile.tail_max:
-        raise ValueError("parent tail outside profile bounds")
     paid_tail = absolute_tail(profile, parent.prev_work)
     if parent.tail_subsidy != paid_tail:
         raise ValueError("parent cached tail mismatch")
@@ -234,6 +234,8 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
         raise ValueError("coinbase overclaims")
     underclaim = entitlement - payout
     tail = absolute_tail(profile, work)
+    if tail > U64:
+        raise ValueError("next tail exceeds u64: unspecified (open item X16)")
     ema = uint(parent.ema_block_cost - (parent.ema_block_cost >> profile.ema_shift)
                + (account >> profile.ema_shift), U64, "next EMA")
     explicit = checked_sum((coinbase_burn, *(tx.explicit_native_burn for tx in transactions)),

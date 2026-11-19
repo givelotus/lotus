@@ -695,7 +695,7 @@ class Issuance:
     launch: int = 150_378 * ATOMS_PER_XPI  # B_0 + T_g at block 1
     year4: int = 55_006 * ATOMS_PER_XPI + 378 * ATOMS_PER_XPI  # B at end of year 4 + T_g
     tail: int = 378 * ATOMS_PER_XPI  # T_g, after the bootstrap
-    tail_min: int = 94_500_000  # T_min
+    reserve: int = 157_286_400_000 * ATOMS_PER_XPI  # R_0
     dust: int = 54_600  # recommended DUST_LIMIT
 
 
@@ -790,15 +790,18 @@ def scenarios(burn: Burn, days: int = 10) -> dict[str, list[int]]:
 # --------------------------------------------------------------------------
 
 
-# Everything that can ever be burned within 2^32 blocks (about 16,000 years):
-# the whole bootstrap reserve plus the tail at T_max in every block (Set A).
+# With no tail floor or cap (P06), nothing bounds what can ever be burned, so
+# liveness (G3) is stated against the current tail and the recent, decayed
+# burn (resource pricing research note, section 2).
 from .calibration import RECOMMENDED as _ISSUANCE_A  # noqa: E402
+from .monetary import absolute_tail as _absolute_tail  # noqa: E402
 
 EMA_HORIZON_BLOCKS = 1 << 32
-BURN_BUDGET = _ISSUANCE_A.reserve0 + EMA_HORIZON_BLOCKS * _ISSUANCE_A.profile().tail_max
+POW_LIMIT_WORK = 1 << 32  # work per block at the placeholder POW_LIMIT 2^224 - 1
+POW_LIMIT_TAIL = _absolute_tail(_ISSUANCE_A.profile(), POW_LIMIT_WORK)  # the smallest tail
 
 
-def ema_reachable_bound(burn: Burn, budget: int = BURN_BUDGET, blocks: int = EMA_HORIZON_BLOCKS) -> int:
+def ema_reachable_bound(burn: Burn, budget: int, blocks: int = EMA_HORIZON_BLOCKS) -> int:
     """Upper bound on E after at most `blocks` blocks that burn at most
     `budget` atoms in total, from E_0.
 
@@ -815,18 +818,52 @@ def ema_reachable_bound(burn: Burn, budget: int = BURN_BUDGET, blocks: int = EMA
     return burn.e0 + isqrt((budget + blocks) << (burn.s_quad - burn.w)) + 1 + (1 << burn.w)
 
 
-def liveness(burn: Burn, issuance: Issuance = SET_A, fee_per_kb: int = 100_000,
-             cb: TxShape | None = None, s: Schedule = RECOMMENDED) -> dict[str, int | bool]:
-    """A coinbase-only block stays affordable from the tail floor at every
-    EMA reachable within 2^32 blocks by burning everything issued in them."""
+def ema_bound_from_decayed_burn(burn: Burn, decayed: int) -> int:
+    """Upper bound on E given the decayed burn D = sum((1 - 2^-w)^age P_k).
+
+    As in `ema_reachable_bound`, E_n <= E_0 + a sum(d_k C_k) + 2^w, and by
+    Cauchy-Schwarz with sum d_k <= 1/a and C_k^2 <= 2^s_quad (P_k + 1),
+    a sum(d_k C_k) <= sqrt(2^(s_quad - w) (D + 2^w)). No issuance cap is used."""
+    if burn.s_quad < burn.w:
+        raise ValueError("bound assumes s_quad >= w")
+    return burn.e0 + isqrt((decayed + (1 << burn.w)) << (burn.s_quad - burn.w)) + 1 + (1 << burn.w)
+
+
+def g3_threshold(burn: Burn, tail: int, block_cost: int, k: int) -> int:
+    """D*(T): the decayed burn below which a coinbase-only block of cost
+    `block_cost` can pay K plus its floor from the tail T alone:
+    D* = ((T - K - (C^2 >> s_quad)) 2^s_linear / C - E_0 - 2^w)^2 2^(w - s_quad).
+    Returns 0 if even a quiet chain cannot afford it."""
+    spare = tail - k - ((block_cost * block_cost) >> burn.s_quad)
+    if spare <= 0:
+        return 0
+    e_star = (spare << burn.s_lin) // block_cost - burn.e0 - (1 << burn.w)
+    if e_star <= 0:
+        return 0
+    return (e_star * e_star) >> (burn.s_quad - burn.w)
+
+
+def coinbase_only_block(burn: Burn, fee_per_kb: int = 100_000, cb: TxShape | None = None,
+                        s: Schedule = RECOMMENDED) -> tuple[int, int]:
+    """(C_block, K) for a block holding only a coinbase."""
     cb = coinbase(4) if cb is None else cb
     cost = envelope_cost(1, cs(cb.wire), s) + burn.tx_cost(linear_cost(cb, s))
-    e_max = ema_reachable_bound(burn)
+    return cost, byte_fee(cb.wire + 134 + 4 + cs(cb.wire), fee_per_kb)
+
+
+def liveness(burn: Burn, tail: int = POW_LIMIT_TAIL, decayed_burn: int = 0,
+             fee_per_kb: int = 100_000, cb: TxShape | None = None,
+             s: Schedule = RECOMMENDED, issuance: Issuance = SET_A) -> dict[str, int | bool]:
+    """G3 relative to the tail (P05): a coinbase-only block stays affordable
+    from tail T at every EMA consistent with decayed burn D, and D*(T)."""
+    cost, k = coinbase_only_block(burn, fee_per_kb, cb, s)
+    e_max = ema_bound_from_decayed_burn(burn, decayed_burn)
     r = burn.required(cost, e_max)
-    k = byte_fee(cb.wire + 134 + 4 + cs(cb.wire), fee_per_kb)
-    payout = issuance.tail_min - max(k, r)
+    payout = tail - max(k, r)
+    outputs = len((coinbase(4) if cb is None else cb).outputs)
     return {"coinbase_block_cost": cost, "e_max": e_max, "required": r, "k": k,
-            "payout": payout, "ok": payout >= len(cb.outputs) * issuance.dust}
+            "threshold": g3_threshold(burn, tail, cost, k),
+            "payout": payout, "ok": payout >= outputs * issuance.dust}
 
 
 MAX_PAYABLE = U64 + MAX_MONEY * 0xFFFFFFFF  # S + G: u64 subsidy, < 2^32 fees of <= 2^62
@@ -853,7 +890,7 @@ def integer_bounds(burn: Burn) -> dict[str, int]:
         "r_at_precheck_bits": ((c_max * c_max) >> burn.s_quad).bit_length(),
         "max_payable_bits": MAX_PAYABLE.bit_length(),
         "ema_next_max_bits": (U64 - (U64 >> burn.w) + ((c_max - 1) >> burn.w)).bit_length(),
-        "ema_reachable_bits": ema_reachable_bound(burn).bit_length(),
+        "ema_reachable_bits": max(burn.e0, c_max - 1).bit_length(),  # E <= max(E_0, C)
     }
 
 
@@ -1200,8 +1237,9 @@ def w_rows(ws=(8, 10, 12)):
     for w in ws:
         b = replace(REC_100K, w=w)
         a = attack_day(b)
+        cost, k = coinbase_only_block(b)
         rows.append((w, (1 << w) * BLOCK_SECONDS / 3600, a["e_end"], a["burned_per_day"],
-                     ema_reachable_bound(b), crossing_hours(b, 2), crossing_hours(b, 4)))
+                     g3_threshold(b, POW_LIMIT_TAIL, cost, k), crossing_hours(b, 2), crossing_hours(b, 4)))
     return rows
 
 
@@ -1308,11 +1346,11 @@ def report() -> str:
         e = run_ema(REC_100K, loads)
         pts = [e[d * BLOCKS_PER_DAY - 1] for d in (1, 2, 3, 5, 10)]
         p(f"  {name:36s} " + ", ".join(f"{v:.3e}" for v in pts))
-    p(f"\nLiveness (coinbase with 4 outputs, every EMA reachable in 2^32 blocks burning all {_fmt(xpi(BURN_BUDGET))} XPI issued in them):")
+    p(f"\nLiveness, G3 (coinbase with 4 outputs, tail at POW_LIMIT work {_fmt(xpi(POW_LIMIT_TAIL))} XPI):")
     for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
         lv = liveness(burn)
-        p(f"  {burn.name:44s} E_max 2^{log2(lv['e_max']):.2f}, R {lv['required']:,} atoms, "
-          f"payout from T_min {_fmt(xpi(lv['payout']))} XPI, ok {lv['ok']}")
+        p(f"  {burn.name:44s} C {lv['coinbase_block_cost']:,} cu, quiet-chain payout {_fmt(xpi(lv['payout']))} XPI, "
+          f"ok {lv['ok']}; decayed burn that breaks it D* = {lv['threshold'] / SET_A.reserve:.2f} R_0")
     p("\nFee per payment and coinbase payout, users paying what the floor needs")
     for label, burn, fkb in cases():
         p(f"  {label}")
@@ -1333,8 +1371,8 @@ def report() -> str:
           f"{_fmt(xpi(d['burn_per_day']))} XPI; byte fees alone {_fmt(xpi(d['byte_fees_per_day']))} XPI/day; "
           f"fee per tx if the attacker does not mine {d['fee_needed_first']:,} atoms")
     p("\nEMA shift: w | window hours | E after a 2x-design attack day | burned that day XPI | E_max | hours until E > E_min at 2x, 4x")
-    for w, hours, e_end, burned, e_max, x2, x4 in w_rows():
-        p(f"  w={w}: {hours:.1f} h, E {e_end:.3e}, burned {_fmt(xpi(burned))}, E_max 2^{e_max.bit_length()}, "
+    for w, hours, e_end, burned, d_star, x2, x4 in w_rows():
+        p(f"  w={w}: {hours:.1f} h, E {e_end:.3e}, burned {_fmt(xpi(burned))}, G3 D* {d_star / SET_A.reserve:.2f} R_0, "
           f"crossing {x2:.1f} h / {x4:.1f} h")
     for cap in (INVOCATION_CAP, DEV_INVOCATION_CAP):
         t = max_transaction(cap)
