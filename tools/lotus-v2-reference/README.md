@@ -16,6 +16,18 @@ PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
     -m unittest discover -s tools/lotus-v2-reference/tests -v
 ```
 
+## Legacy coins and the legacy bridge
+
+`lotus_v2_reference.legacy` is the `LegacyCoinOutput` coin wire
+(`80 || value:u64 || Bytes(scriptPubKey)`), `LegacyBridgeLeaf` and the
+structural rules for a v7 input spending a legacy P2PKH or P2SH coin (P01
+"Spending a legacy coin"). `signing` accepts a legacy
+coin wherever a spent coin's wire is used. `tests/test_legacy_bridge.py` checks
+all nine signing messages of lotusd's `src/test/data/v2_legacy_bridge.json`
+(P2PKH, P2SH 2-of-2 and mixed legacy/V2 inputs) and pins the P2PKH worked
+example published in P01. The P2SH redeem script's legacy-interpreter run is not
+modelled.
+
 `fixtures/outputs-v1.json` is a versioned, hand-reviewed wire corpus. Tests compare both encoder and decoder to those fixed bytes; they never regenerate fixture expectations.
 
 Open specification point for the implementation owner: P01 says to check additions/multiplications against overflow without choosing a machine width for parser offsets. This reference uses Python's exact integers and bounds every declared count by the profile and remaining frame bytes before constructing any tuple. ABC must implement equivalent checked arithmetic in its chosen integer widths; tests should cover counts near each width boundary and truncated frames.

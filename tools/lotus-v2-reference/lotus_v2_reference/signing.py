@@ -14,6 +14,10 @@ from .encoding import (
     MAX_INPUTS, MAX_OUTPUTS, DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
     encode_compact_size, encode_output,
 )
+from .legacy import LegacyOutput, encode_coin_output, legacy_bridge_leaf
+
+# A resolved spend coin: a V2 output or a legacy coin (P01 "Spending a legacy coin").
+Coin = Output | LegacyOutput
 
 _OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
 
@@ -94,6 +98,14 @@ def _u32(value: int, label: str) -> bytes:
 def _output_bytes(output: Output) -> bytes:
     try:
         return encode_output(output, _OUTPUT_PROFILE)
+    except ValueError as exc:
+        raise SigningError(str(exc)) from exc
+
+
+def _coin_bytes(coin: Coin) -> bytes:
+    """The spent coin's wire: Output, or LegacyCoinOutput for a legacy coin."""
+    try:
+        return encode_coin_output(coin)
     except ValueError as exc:
         raise SigningError(str(exc)) from exc
 
@@ -267,38 +279,39 @@ def identity_digests(tx: Transaction, profile: TxProfile, chain_id: bytes) -> Id
     )
 
 
-def coins_root(tx: Transaction, resolved: tuple[Output | None, ...]) -> bytes:
+def coins_root(tx: Transaction, resolved: tuple[Coin | None, ...]) -> bytes:
     _resolved_ok(tx, resolved)
     leaves = []
     for inp, coin in zip(tx.inputs, resolved):
         if inp.flags == 3:
             leaves.append(_leaf_bytes("Lotus/v2/coinentry", b""))
         else:
-            if not isinstance(coin, Output):
+            if not isinstance(coin, (Output, LegacyOutput)):
                 raise SigningError("spend resolved coin")
-            leaves.append(_leaf_bytes("Lotus/v2/coinentry", _output_bytes(coin)))
+            leaves.append(_leaf_bytes("Lotus/v2/coinentry", _coin_bytes(coin)))
     return _indexed_root(leaves)
 
 
-def own_input_hash(tx: Transaction, profile: TxProfile, resolved: tuple[Output | None, ...],
+def own_input_hash(tx: Transaction, profile: TxProfile, resolved: tuple[Coin | None, ...],
                    input_index: int) -> bytes:
     _require_transaction(tx, profile)
     _resolved_ok(tx, resolved)
     if type(input_index) is not int or not 0 <= input_index < len(tx.inputs) or tx.inputs[input_index].flags != 1:
         raise SigningError("own input spend")
     coin = resolved[input_index]
-    if not isinstance(coin, Output):
+    if not isinstance(coin, (Output, LegacyOutput)):
         raise SigningError("own input spend")
     core = _input_wire(tx.inputs[input_index], profile, True)
-    wire = _output_bytes(coin)
+    wire = _coin_bytes(coin)
     return _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
 
 
-def _resolved_ok(tx: Transaction, resolved: tuple[Output | None, ...]) -> None:
+def _resolved_ok(tx: Transaction, resolved: tuple[Coin | None, ...]) -> None:
     if not isinstance(resolved, tuple) or len(resolved) != len(tx.inputs):
         raise SigningError("resolved count")
     for inp, coin in zip(tx.inputs, resolved):
-        if inp.flags == 1 and (not isinstance(coin, Output) or coin.flags & 2):
+        if inp.flags == 1 and not (isinstance(coin, LegacyOutput)
+                                   or (isinstance(coin, Output) and not coin.flags & 2)):
             raise SigningError("spend resolved coin")
         if inp.flags == 3 and coin is not None:
             raise SigningError("mint resolved coin")
@@ -323,7 +336,7 @@ class _Prepared:
 
 
 def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
-             resolved: tuple[Output | None, ...]) -> _Prepared:
+             resolved: tuple[Coin | None, ...]) -> _Prepared:
     identities = identity_digests(tx, profile, chain_id)
     _resolved_ok(tx, resolved)
     own: list[bytes | None] = [None] * len(tx.inputs)
@@ -331,6 +344,22 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
     for index, inp in enumerate(tx.inputs):
         if inp.flags == 1:
             coin = resolved[index]
+            if isinstance(coin, LegacyOutput):
+                # The legacy bridge: path 0, one witness, no siblings. Its
+                # selector leaf commits to the coin script and the witness
+                # script; branch_index is 0.
+                if inp.path_index != 0 or len(inp.witnesses) != 1:
+                    raise SigningError("positional witness count/index")
+                wire = _coin_bytes(coin)
+                core = _input_wire(inp, profile, True)
+                own[index] = _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+                witness = inp.witnesses[0]
+                if witness.siblings:
+                    raise SigningError("legacy coin witness")
+                leaf = legacy_bridge_leaf(coin.script, witness.script)
+                selector = bytes([1]) + _u32(index, "input index") + _u32(0, "branch index") + leaf
+                invocations.append((_Invocation(1, selector),))
+                continue
             if not isinstance(coin, Output):
                 raise SigningError("spend resolved coin")
             if inp.path_index >= len(coin.paths) or len(inp.witnesses) != len(coin.paths[inp.path_index]):
@@ -368,7 +397,7 @@ def _nonzero(delta: bytes) -> bool:
 
 
 def signing_message(tx: Transaction, profile: TxProfile, chain_id: bytes,
-                    resolved: tuple[Output | None, ...], input_index: int, witness_index: int,
+                    resolved: tuple[Coin | None, ...], input_index: int, witness_index: int,
                     mode: int, positive_delta: bytes | None = None) -> bytes:
     """Hash one fixed-width sighash preimage. Widths are 138, 150, and 178."""
     prepared = _prepare(tx, profile, chain_id, resolved)
