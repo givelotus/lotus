@@ -12,6 +12,7 @@ from dataclasses import replace
 import blake3
 from coincurve import PrivateKey
 
+from lotus_v2_reference.coin import MAX_LEGACY_COIN_BYTES, CoinRecord, decode_coin
 from lotus_v2_reference.encoding import DecodeError, Output, Profile, decode_output, encode_output
 from lotus_v2_reference.legacy import (
     MAX_LEGACY_COIN_SCRIPT_BYTES, BridgeError, LegacyOutput, check_bridge_input,
@@ -135,6 +136,19 @@ class LegacyCoinOutputTests(unittest.TestCase):
         # 0x80 is not a native flags byte, so the discriminator cannot collide.
         with self.assertRaises(DecodeError):
             decode_output(good, OUTPUTS)
+
+    def test_coin_record_holds_the_legacy_wire(self):
+        coin = CoinRecord(bytes(range(32)), 5, LegacyOutput(10_000_000, P2PKH), 7, 1234, False, 0)
+        raw = coin.encode()
+        self.assertEqual(raw[36], 35)               # Bytes(LegacyCoinOutput)
+        self.assertEqual(raw[37:37 + 35], encode_coin_output(coin.output))
+        self.assertEqual(len(raw), 36 + 1 + 35 + 34)
+        self.assertEqual(decode_coin(raw), replace(coin, expiration=7 + 131_400))
+        self.assertEqual(decode_coin(raw).encode(), raw)
+        largest = replace(coin, output=LegacyOutput(1, bytes(MAX_LEGACY_COIN_SCRIPT_BYTES)))
+        self.assertEqual(len(largest.encode()), MAX_LEGACY_COIN_BYTES)
+        self.assertEqual(MAX_LEGACY_COIN_BYTES, 10_085)
+        self.assertEqual(decode_coin(largest.encode()).encode(), largest.encode())
 
 
 class LegacyBridgeLeafTests(unittest.TestCase):

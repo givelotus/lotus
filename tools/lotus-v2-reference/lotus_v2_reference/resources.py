@@ -375,7 +375,9 @@ class OutputShape:
 
     @property
     def coin_length(self) -> int:
-        return 32 + 4 + cs(self.length) + self.length + 8 + 8 + 1
+        # P02 Coin: outpoint, Bytes(Output), height, parent MTP, coinbase flag,
+        # then the 17-byte version and lifespan suffix every Coin carries.
+        return 32 + 4 + cs(self.length) + self.length + 8 + 8 + 1 + 1 + 8 + 8
 
 
 NATIVE = OutputShape()
