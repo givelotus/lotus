@@ -25,7 +25,7 @@ export function pythonWith(modules = [], cwd = undefined) {
  * checkout tools/lotus-v2-reference when it exists, else undefined.
  */
 export function referencePath() {
-  const configured = process.env.LOTUS_V2_REFERENCE;
+  const configured = process.env.LOTUS_V2_REFERENCE ?? process.env.LOTUS_V2_VM_REFERENCE_PACKAGE;
   if (configured) return existsSync(join(configured, "lotus_v2_reference")) ? resolve(configured) : undefined;
   const sibling = resolve(here, "..", "..", "lotus-v2-reference");
   return existsSync(join(sibling, "lotus_v2_reference")) ? sibling : undefined;

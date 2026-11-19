@@ -1,10 +1,15 @@
 """Offline invocation verifier. Does not import a compiler or validate blocks."""
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lotus-v2-reference'))
+configured_reference = os.environ.get('LOTUS_V2_REFERENCE', os.environ.get('LOTUS_V2_VM_REFERENCE_PACKAGE'))
+reference = Path(configured_reference).resolve() if configured_reference else Path(__file__).resolve().parents[2] / 'lotus-v2-reference'
+if configured_reference and not (reference / 'lotus_v2_reference' / '__init__.py').is_file():
+    raise ImportError(f'no Lotus V2 reference package in {reference}')
+sys.path.insert(0, str(reference))
 from lotus_v2_reference.vm_runner import run_invocation
 from blake3 import blake3
 from jsonschema import Draft202012Validator
