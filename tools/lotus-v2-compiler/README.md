@@ -102,9 +102,53 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 }
 ```
 
-Supported constructor and method types are `PublicKey` (validated BIP340 x-only point), `Signature`, `Bytes32`, `Bytes(N)` (up to N bytes, N in 1..8192), signed 128-bit `Int` and `Amount`, exact 32-byte `TokenId`, `Bool`, and distinct `MethodLeafHash` / `ContractRootHash` values. Constructor byte values are lowercase hex, numeric values canonical decimal strings or `bigint`, and Bool values booleans. Methods take ordered wire arguments. Expressions include `checksig`, `sha256`, `hash256`, `blake3`, equality, limited checked integer arithmetic/comparison, Boolean operators and unary `!`/`-`. The full signed Int range, including `-2^127`, is accepted; values outside it reject. Statements include `require`, bounded `if`, local numeric assignments, and `for input in tx.inputs` / `for output in tx.outputs` with at most two nested loops. Introspection supports input spend flags and resolved coin fields, output token/value fields, `this.root`, and `output.requires_branch(root)`. Mint methods cannot read `this.coin`; input coin reads in a mint loop must be guarded by `input.is_spend` because mint inputs resolve no coin. A method finishes with exactly one true value after its requirements pass. Free helpers inline at calls with scoped parameters and source origin spans; the VM never sees a call. A helper body is either `return expr;` or statements: `let name: Type = expr;`, `require(expr);`, `if (expr) { ... } else { ... }`, and a final `return expr;`. `let` evaluates once. A parameter is still substituted at each use. `for` inside a helper is rejected, because inlining it could nest past the two-loop consensus cap and there is no second loop implementation. Arbitrary opcodes and external effects remain unsupported.
+Supported constructor and method types are `PublicKey` (validated BIP340 x-only point), `Signature`, `Bytes32`, `Bytes(N)` (up to N bytes, N in 1..8192), signed 128-bit `Int` and `Amount`, exact 32-byte `TokenId`, `Bool`, and distinct `MethodLeafHash` / `ContractRootHash` values. Constructor byte values are lowercase hex, numeric values canonical decimal strings or `bigint`, and Bool values booleans. Methods take ordered wire arguments. Expressions include `checksig`, `sha256`, `hash256`, `blake3`, equality, limited checked integer arithmetic/comparison, Boolean operators and unary `!`/`-`. The full signed Int range, including `-2^127`, is accepted; values outside it reject. Statements include `require`, bounded `if`, local numeric assignments, and `for input in tx.inputs` / `for output in tx.outputs` with at most two nested loops. Introspection supports input spend flags and resolved coin fields, output token/value fields, `this.root`, and `output.requires_branch(root)`. `check_lock` and `check_sequence` check the absolute and relative locks (see below). Mint methods cannot read `this.coin`; input coin reads in a mint loop must be guarded by `input.is_spend` because mint inputs resolve no coin. A method finishes with exactly one true value after its requirements pass. Free helpers inline at calls with scoped parameters and source origin spans; the VM never sees a call. A helper body is either `return expr;` or statements: `let name: Type = expr;`, `require(expr);`, `if (expr) { ... } else { ... }`, and a final `return expr;`. `let` evaluates once. A parameter is still substituted at each use. `for` inside a helper is rejected, because inlining it could nest past the two-loop consensus cap and there is no second loop implementation. Arbitrary opcodes and external effects remain unsupported.
 
 Boolean `&&` and `||` short-circuit through P03 conditionals. This lets `input.is_spend && input.coin.token_id == old_token` avoid reading a coin for a mint input. A top-level `require` of `&&`, including nested `&&`, is split into one `require` per conjunct so each check sits next to `VERIFY` and can fuse; both forms abort on the first false value. `||` is not split. A helper call substitutes its argument expression at each parameter use (call-by-name), so a helper that uses `x` twice evaluates `x` twice in the emitted script. This can repeat `checksig` or hash work. A `let` avoids that repeat. The compiler reports script size, opcode count and a conservative maximum signature-check count after expansion, multiplying loop bodies by their maximum transaction count. It bounds emitted helper expansions and type-inference visits. A direct method expression avoids repeated evaluation of an expensive value.
+
+### Time locks: `check_lock` and `check_sequence`
+
+`check_lock(kind, bound)` requires the transaction's absolute lock (P01) to have
+`lock_kind == kind` and `lock_value >= bound`. Kind `1` is a block height: the
+transaction is valid in a block whose height is at least `bound`, so a lock of
+`N` first confirms in block `N`, built on tip `N - 1`. Kind `2` is a median time
+past: the parent block's MTP must be at least `bound` seconds. The transaction
+must set the matching lock itself; the script only checks it.
+
+`check_sequence(kind, bound)` requires the spending input's relative lock (its
+`sequence`, P01) to be enabled with that kind and a delay of at least `bound`:
+kind `1` counts blocks since the coin confirmed, kind `2` counts 512-second
+units. A mint has no consuming input, so `check_sequence` is rejected in a
+`token` method; `check_lock` is allowed there.
+
+Both return `true` when the check passes and abort the method otherwise, so they
+are written as `require(check_lock(1, refundHeight));`. A lock that can never be
+met would strand every coin on that path, so the compiler rejects, at compile
+time:
+
+- a kind that is not a compile-time constant (a literal, a bound constructor
+  value or a helper argument built from them) with `E0415`;
+- any kind other than `1` or `2` with `E0416`;
+- a constant bound that cannot be met with `E0417`: a negative bound, a
+  `check_lock` bound above the 56-bit `lock_value`, a height above the u32 block
+  height range, or a `check_sequence` bound outside `0..65535`;
+- `check_sequence` in a mint with `E0418`.
+
+A bound that is not constant, for example one computed from a witness argument,
+is checked by the VM when the method runs.
+
+```text
+contract Htlc<recipient: PublicKey, sender: PublicKey, digest: Bytes32, refundHeight: Int> {
+    function claim(signature: Signature, preimage: Bytes32) {
+        require(sha256(preimage) == digest);
+        require(checksig(signature, recipient));
+    }
+    function refund(signature: Signature) {
+        require(check_lock(1, refundHeight));   // the refund sets lock = (refundHeight << 8) | 1
+        require(checksig(signature, sender));
+    }
+}
+```
 
 `leaf_hash(Other.method)` yields a `MethodLeafHash` of a fully bound compiled method. `contract_root(Other)` yields a `ContractRootHash` of a fully bound contract. Their types are distinct from plain `Bytes32`. A self or mutual dependency through these builtins is rejected, as are recursive helpers. Source spans in schema 2 are **UTF-8 byte offsets**; schema 1 Payment artifacts retain their historical UTF-16 code-unit offsets. Schema 2 limits source to 65536 UTF-8 bytes, methods to 16, scripts to 8192 bytes, opcodes to 4096, helper expansions to 256, inference visits to 8192, and expression/control nesting to 64/16. Normal compilation emits only assigned P03 opcodes and rejects unsupported syntax, including an `OP_SUCCESS_N` spelling. Source names use a portable TypeScript/Python namespace; reserved names and case-folded method collisions reject before binding generation.
 

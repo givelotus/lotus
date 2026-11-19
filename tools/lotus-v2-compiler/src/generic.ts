@@ -326,6 +326,11 @@ class Parser {
   }
 }
 
+function decodedInt(data: Uint8Array): bigint {
+  let n = 0n;
+  for (let i = data.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(data[i]!);
+  return data.length && data[data.length - 1]! & 0x80 ? n - (1n << BigInt(8 * data.length)) : n;
+}
 function encodedInt(value: bigint): Uint8Array {
   if (value < -(1n << 127n) || value >= (1n << 127n)) throw new Error('Int exceeds signed 128-bit range');
   return uint(value < 0n ? (1n << 128n) + value : value, 16);
@@ -705,6 +710,53 @@ class Compiler {
         if (result !== helper.result) return this.problem('E0407', `helper ${name} returns ${result}, declared ${helper.result}`, helperReturn(helper.body)?.expr.span ?? helper.span, next);
         return result;
       };
+      // Compile-time value of an Int expression built from literals, bound
+      // constructor values and helper arguments, or undefined if it depends on
+      // the witness or the transaction.
+      const constInt = (expr: Expr, scope: Env, depth = 0): bigint | undefined => {
+        if (depth > 64) return undefined;
+        if (expr.kind === 'number') return BigInt(expr.value!);
+        if (expr.kind === 'unary' && expr.value === '-') { const v = constInt(expr.right!, scope, depth + 1); return v === undefined ? undefined : -v; }
+        if (expr.kind === 'name') {
+          const v = scope.get(expr.value!);
+          if (v?.kind === 'constant' && (v.type === 'Int' || v.type === 'Amount')) return decodedInt(v.data);
+          if (v?.kind === 'substitute') return constInt(v.expr, v.env, depth + 1);
+          return undefined;
+        }
+        if (expr.kind === 'binary' && ['+', '-', '*'].includes(expr.value!)) {
+          const a = constInt(expr.left!, scope, depth + 1), b = constInt(expr.right!, scope, depth + 1);
+          if (a === undefined || b === undefined) return undefined;
+          return expr.value === '+' ? a + b : expr.value === '-' ? a - b : a * b;
+        }
+        return undefined;
+      };
+      // P01/P03 lock rules. A refund path whose lock can never be met would
+      // strand the coin, so constant kinds and bounds are checked here.
+      const lockProblem = (name: 'check_lock' | 'check_sequence', args: Expr[], scope: Env, span: Span, frames: Frame[]): boolean => {
+        if (name === 'check_sequence' && c.kind === 'token') {
+          this.problem('E0418', 'check_sequence needs a consuming input; a mint has none (P03)', span, frames); return true;
+        }
+        const kind = constInt(args[0]!, scope);
+        if (kind === undefined) {
+          this.problem('E0415', `${name} kind must be a compile-time constant: 1 (block height) or 2 (${name === 'check_lock' ? 'median time past' : '512-second units'})`, args[0]!.span, frames, { notes: ['a kind chosen by the witness would let the spender pick the clock'] });
+          return true;
+        }
+        if (kind !== 1n && kind !== 2n) {
+          this.problem('E0416', `${name} kind ${kind} is not a P01 lock kind; use 1 (block height) or 2 (${name === 'check_lock' ? 'median time past' : '512-second units'})`, args[0]!.span, frames, { notes: ['the method could never be spent'] });
+          return true;
+        }
+        const bound = constInt(args[1]!, scope);
+        if (bound === undefined) return false;
+        let message: string | undefined;
+        if (name === 'check_sequence') {
+          if (bound < 0n || bound > 65535n) message = `check_sequence bound ${bound} is outside 0..65535, the relative delay a sequence can encode (P01)`;
+        } else if (bound < 0n) message = `check_lock bound ${bound} is negative`;
+        else if (bound > (1n << 56n) - 1n) message = `check_lock bound ${bound} exceeds the 56-bit lock_value (P01)`;
+        else if (kind === 1n && bound > 0xffffffffn) message = `check_lock height ${bound} exceeds the largest u32 block height (P01)`;
+        if (!message) return false;
+        this.problem('E0417', message, args[1]!.span, frames, { notes: ['the method could never be spent'] });
+        return true;
+      };
       let emitBlock!: (body: HelperStmt[], scope: Env, origin: Span | undefined, frames: Frame[], returning: boolean) => Checked;
       const expression = (expr: Expr, scope: Env, origin?: Span, frames: Frame[] = []): Checked => {
         emitter.frames = frames;
@@ -791,6 +843,7 @@ class Compiler {
         }
         if (name === 'check_lock' || name === 'check_sequence') {
           if (args.length !== 2) return this.problem('E0405', `${name} expects Int kind and bound`, expr.span, frames);
+          if (lockProblem(name, args, scope, expr.span, frames)) return 'Error';
           const kind = expression(args[0]!, scope, origin, frames), bound = expression(args[1]!, scope, origin, frames);
           if (kind !== 'Int' || bound !== 'Int') return this.problem('E0405', `${name} expects Int kind and bound`, expr.span, frames);
           emitter.op(name === 'check_lock' ? 'CHECKLOCKTIMEVERIFY' : 'CHECKSEQUENCEVERIFY', expr.span, origin, -2);
