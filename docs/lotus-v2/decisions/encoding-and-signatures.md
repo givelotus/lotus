@@ -12,7 +12,7 @@ This keeps a 16-byte transaction prefix but changes its fields from the earlier 
 
 ## Primitive encoding
 
-`u8/u16/u32/u64/u128` are unsigned fixed-width little-endian integers. `i128` is exactly 16-byte two's-complement little-endian. `h32` is 32 raw digest bytes, displayed in the same order. Concatenation has no padding. `CS`, `Bytes` and `Vec` are as in C04; each grammar use below fixes the element type. Shortest lengths are mandatory. Reject trailing bytes within the enclosing transaction frame.
+`u8/u16/u32/u64/u128` are unsigned fixed-width little-endian integers. `i128` is exactly 16-byte two's-complement little-endian. `h32` is 32 raw digest bytes. Every interface displays it in the same order, with no byte reversal (C04); this covers TxIDs, TxHashes, block IDs and token IDs. Concatenation has no padding. `CS`, `Bytes` and `Vec` are as in C04; each grammar use below fixes the element type. Shortest lengths are mandatory. Reject trailing bytes within the enclosing transaction frame.
 
 For every size/count, first check the declared count against its semantic cap, the remaining frame bytes against a conservative minimum, and all additions/multiplications against overflow. An announced large count does not authorize allocation. Amounts are `u64`; aggregate per-asset amounts and positive mint deltas are `u128`, with checked operations. Input and output counts are each at most 256 (C06) and indexing is zero-based.
 
