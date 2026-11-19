@@ -341,13 +341,13 @@
 <tr>
 <td>D07 VM and crypto ABI</td>
 <td>CANDIDATE</td>
-<td><a href="decisions/vm-semantics.html">P03</a>: 226 assigned instructions (including <code>EMITLOG</code>, <code>ENFORCEOUTPUT</code>, <code>STATEVERIFY</code>, <code>STATEHASH</code>, <code>ENUMERATE</code>, <code>OUTPUTCONTINUESBRANCH</code>, <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>; <code>OP_UTXOPROOFVERIFY</code> rejected) plus 31 generic success bytes, exact arithmetic/control, spend/mint contexts and four crypto profiles</td>
+<td><a href="decisions/vm-semantics.html">P03</a>: 226 assigned instructions (including <code>EMITLOG</code>, <code>ENFORCEOUTPUT</code>, <code>STATEVERIFY</code>, <code>STATEHASH</code>, <code>ENUMERATE</code>, <code>OUTPUTCONTINUESBRANCH</code>, <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>; <code>OP_UTXOPROOFVERIFY</code> rejected) plus 30 generic success bytes, exact arithmetic/control, spend/mint contexts and four crypto profiles</td>
 <td>Independent opcode/crypto vectors, review and costs</td>
 </tr>
 <tr>
 <td>D08 Resources</td>
 <td>CANDIDATE / constant calibration OPEN</td>
-<td>P05: unified Cost Units (<code>cu</code>, 1 wire byte = 1 <code>cu</code>), parabolic tx cost <span class="math-inline">$C_{\text{tx}} = L + ((L^2) \gg S_{\text{tx\_knee}})$</span>, rolling integer <code>ema_block_cost</code> <span class="math-inline">$E_n$</span> (<code>w = 10</code>), parabolic block burn floor funded by fee burn and reward underclaim, plus 1000 atoms/kB minimum fees and charged coinbase/envelope work (<code>MAX_TX_BYTES</code> and <code>MAX_BLOCK_BYTES</code> removed), bounded <code>Coin</code> size (<span class="math-inline">$\le 900\text{ B}$</span> with <code>HAS_STATE</code>, 868 B without), <span class="math-inline">$O(1)$</span> sighash preimages</td>
+<td>P05: unified Cost Units (<code>cu</code>, 1 wire byte = 1 <code>cu</code>), parabolic tx cost <span class="math-inline">$C_{\text{tx}} = L + ((L^2) \gg S_{\text{tx\_knee}})$</span>, rolling integer <code>ema_block_cost</code> <span class="math-inline">$E_n$</span> (<code>w = 10</code>), parabolic block burn floor funded by fee burn and reward underclaim, plus 1000 atoms/kB minimum fees and charged coinbase/envelope work (<code>MAX_TX_BYTES</code> and <code>MAX_BLOCK_BYTES</code> removed), bounded <code>Coin</code> size (<span class="math-inline">$\le 917\text{ B}$</span> with <code>HAS_STATE</code>, 885 B without), <span class="math-inline">$O(1)$</span> sighash preimages</td>
 <td>Measured primitive <code>cu</code> schedule, supported hardware envelope, simulation of shift constants (<span class="math-inline">$S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$</span>)</td>
 </tr>
 <tr>
