@@ -160,9 +160,11 @@ canonical round-trip and embedded outpoint equality with the template input.
 Never replace absent provenance with fabricated zero metadata.
 
 COIN_PROOF supplies a Present `CoinProof` for that COIN: use the input outpoint
-as query, that exact coin as leaf, bitmap bit d for depth d, and siblings in
-deepest-first order. Require sibling_count = popcount(bitmap), at most 256,
-and exact consumption, then run the existing sparse-tree proof verifier.
+as query, that exact coin as leaf, bitmap bit d set for each split depth d on
+the path, and siblings in deepest-first order. Require sibling_count =
+popcount(bitmap), at most 256, and exact consumption, then run the P02
+membership verifier (presence 1), which hashes each split node with its depth
+and the query key's bits below that depth.
 UTXO_ROOT must exist if any proof exists. Neither a correct proof to an
 attacker-selected root nor a parent transaction alone authenticates the full
 coin metadata or current unspent status. A signer MUST obtain the trusted

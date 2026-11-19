@@ -367,7 +367,7 @@
 <div class="lens-card lens-engineer">
 <h4 id="under-the-hood">Under the Hood</h4>
 <ul>
-<li><strong>Single-Leaf-Collapsed Sparse UTXO Tree (<a href="decisions/commitments-and-state.html"><code>P02</code></a>):</strong> Collapsing single-leaf subtrees reduces UTXO Merkle depth from 256 levels to <span class="math-inline">$\sim \log_2(|U|) \approx 27$</span> levels at <span class="math-inline">$10^8$</span> coins (~9.5× fewer BLAKE3 hashes per update/proof), while <code>IS_BURN</code> (<code>flags &amp; 0x02</code>) outputs are pruned immediately (<code>C17</code>).</li>
+<li><strong>Prefix-Compressed UTXO Tree (<a href="decisions/commitments-and-state.html"><code>P02</code></a>):</strong> Interior nodes exist only where keys split, so an update or proof hashes its leaf and about <span class="math-inline">$\log_2(|U|) + 0.3 \approx 27$</span> split nodes at <span class="math-inline">$10^8$</span> coins instead of up to 256 levels, including for outputs of one transaction that share a 224-bit key prefix, while <code>IS_BURN</code> (<code>flags &amp; 0x02</code>) outputs are pruned immediately (<code>C17</code>).</li>
 <li><strong>Binary Carry-Chain Header History Tree (<a href="header-history-tree.html"><code>header-history-tree.md</code></a>):</strong> <code>HeaderHistoryFrontier</code> maintains 64 level peaks (<code>peaks[k]</code> for each set bit of <code>count = H</code>) updated in <span class="math-inline">$O(\text{ctz}(H))$</span> tagged hashes per block and folded into <code>MonetaryState::history_root</code>, supporting <span class="math-inline">$O(\log H)$</span> inclusion proofs (no proof RPC is defined yet).</li>
 </ul>
 </div>
@@ -451,7 +451,7 @@
 </tr>
 <tr>
 <td><strong><a href="decisions/commitments-and-state.html">P02: Commitments &amp; State (<code>decisions/commitments-and-state.md</code>)</a></strong></td>
-<td>BLAKE3 domain registry, Branch MAST, <code>IndexedTreeRoot</code>, prefix-sharded <code>TxRoot</code> (<code>Subtree A</code>), single-leaf-collapsed <code>UtxoRoot</code>, <code>MonetaryState</code>, <code>StateRoot</code>, and <code>HEADER_HISTORY</code>.</td>
+<td>BLAKE3 domain registry, Branch MAST, <code>IndexedTreeRoot</code>, prefix-sharded <code>TxRoot</code> (<code>Subtree A</code>), prefix-compressed <code>UtxoRoot</code>, <code>MonetaryState</code>, <code>StateRoot</code>, and <code>HEADER_HISTORY</code>.</td>
 </tr>
 <tr>
 <td><strong><a href="decisions/vm-semantics.html">P03: VM Semantics (<code>decisions/vm-semantics.md</code>)</a></strong></td>

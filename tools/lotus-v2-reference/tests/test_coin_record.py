@@ -4,6 +4,7 @@ import blake3
 
 from lotus_v2_reference.coin import CoinRecord, decode_coin
 from lotus_v2_reference.encoding import DecodeError, Output
+from lotus_v2_reference.utxo_tree import leaf_hash
 
 from _coins import BRANCH
 
@@ -44,6 +45,7 @@ class CoinRecordVectors(unittest.TestCase):
         key = bytes(range(28)) + bytes([0x1c ^ 5, 0x1d, 0x1e, 0x1f])
         preimage = b"Lotus/v2/utxo\0" + b"\x00" + key + bytes([116]) + PAID_COIN
         self.assertEqual(blake3.blake3(preimage).hexdigest(), PAID_LEAF)
+        self.assertEqual(leaf_hash(PAID_COIN).hex(), PAID_LEAF)
 
     def test_coinbase_lifespan_and_saturation(self):
         record = CoinRecord(bytes(32), 0, paid().output, 7, 1234, True, 0)
