@@ -12,11 +12,11 @@ const fixtureUrl = new URL('../fixtures/generic-payment-v2.json', import.meta.ur
 const fixture = JSON.parse(readFileSync(fixtureUrl));
 function contextFromFixture() {
   const output = value => ({ flags: 0, value: BigInt(value.valueAtoms), branches: value.branches, paths: value.paths });
-  // The fixture pays 1,000 atoms: above the consensus floor, below the cu share.
+  // The fixture pays 1,000 atoms: above the consensus rule, below the cu share.
   return { chainId: fixture.context.chainId,
     prevTxid: fixture.context.prevTxid, prevIndex: fixture.context.prevIndex, sequence: fixture.context.sequence,
     coin: output(fixture.context.coin), outputs: fixture.context.outputs.map(output),
-    fee: { parameters: SPEC_FEE_PARAMETERS, floor: 'consensus' } };
+    fee: { parameters: SPEC_FEE_PARAMETERS, rule: 'consensus' } };
 }
 
 test('generated TypeScript wrapper prepares and finalizes signed schema 2 Payment', async () => {

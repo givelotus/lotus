@@ -1,7 +1,7 @@
 """Explicit P01 spend/mint planner; no script or chain-context validation."""
 
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from typing import Any
 from lotus_v2_call_runtime import (
@@ -239,7 +239,7 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]]) -> dict:
     }
 
 
-def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]]) -> dict:
+def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]], policy: dict) -> dict:
     inputs, outputs = intent["inputs"], intent["outputs"]
     shaped = []
     for i, item in enumerate(inputs):
@@ -251,7 +251,9 @@ def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]]) -> d
             witnesses.append({
                 "scriptBytes": len(script),
                 "siblings": len(method["proof"]),
-                "vmCu": estimate_invocation_cu(script, sizes, len(inputs), len(outputs)),
+                "vmCu": policy["invocationCu"].get(f"{i}:{j}")
+                if f"{i}:{j}" in policy["invocationCu"]
+                else estimate_invocation_cu(script, sizes, len(inputs), len(outputs)),
             })
         entry = {"kind": item["kind"], "coreBytes": len(parts["core"][i]), "fullBytes": len(parts["full"][i]),
                  "witnesses": witnesses}
@@ -330,9 +332,43 @@ class TransactionPlan:
     token_burns: dict[str, int]
     requests: tuple[dict, ...]
     stages: dict
+    change_index: int | None = None
 
 
 def prepare_transaction_call(intent: dict) -> TransactionPlan:
+    """Plan `intent`. With `change` ({output, index?}) the planner computes the fee from
+    the final shape and fills the change; change below the dust limit is dropped."""
+    if intent.get("change") is None:
+        return _prepare_exact(intent)
+    rest = {k: v for k, v in intent.items() if k != "change"}
+    change = intent["change"]
+    output = change.get("output") if isinstance(change, dict) else None
+    if not isinstance(output, dict) or output.get("flags") != 0 or output.get("tokenId") is not None:
+        raise ValueError("change output must be native and spendable (flags 0)")
+    outputs = list(rest["outputs"])
+    at = change.get("index", len(outputs))
+    if type(at) is not int or not 0 <= at <= len(outputs):
+        raise ValueError(f"change index {at} is outside 0..{len(outputs)}")
+    remainder = sum(i["coin"]["value"] for i in rest["inputs"] if i["kind"] == "spend" and not i["coin"]["flags"] & 1)
+    remainder -= sum(o["value"] for o in outputs if not o["flags"] & 1)
+
+    def placed(value: int) -> dict:
+        return {**rest, "outputs": [*outputs[:at], {**output, "value": value}, *outputs[at:]]}
+
+    dust = fee_policy(rest.get("fee"))["parameters"]["dustLimitAtoms"]
+    if remainder >= 0:
+        need = _prepare_exact(placed(0), at).required_fee_atoms
+        if remainder - need >= dust:
+            return replace(_prepare_exact(placed(remainder - need)), change_index=at)
+    need = _prepare_exact(rest, -1).required_fee_atoms if remainder >= 0 else None
+    if need is None or remainder < need:
+        raise ValueError(
+            f"native inputs leave {remainder} atoms after the outputs, but the fee needs {need if need is not None else 'more'} atoms"
+        )
+    return _prepare_exact(rest)
+
+
+def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
     if intent.get("profile") != TARGET:
         raise ValueError("unsupported profile")
     hx(intent["chainId"], 32)
@@ -348,7 +384,7 @@ def prepare_transaction_call(intent: dict) -> TransactionPlan:
     for j, output in enumerate(outputs):
         encode_asset_output(output)
         # C14c: a spendable native output holds at least the dust limit.
-        if output["flags"] & 3 == 0 and output["value"] < dust:
+        if output["flags"] & 3 == 0 and output["value"] < dust and j != probe:
             raise ValueError(
                 f"native output {j} holds {output['value']} atoms, below the dust limit of {dust} (C14c)"
             )
@@ -404,14 +440,14 @@ def prepare_transaction_call(intent: dict) -> TransactionPlan:
     empty = [_values(item, i) for i, item in enumerate(inputs)]
     projected = [_values(item, i, projected=True) for i, item in enumerate(inputs)]
     initial, predicted = _hash_parts(intent, empty), _hash_parts(intent, projected)
-    need = fee_requirement(_cost_shape(intent, predicted, projected), token_outputs, policy)
-    if fee < need["requiredFeeAtoms"]:
+    need = fee_requirement(_cost_shape(intent, predicted, projected, policy), token_outputs, policy)
+    if probe is None and fee < need["requiredFeeAtoms"]:
         raise ValueError(
             f"native fee {fee} is below the required {need['requiredFeeAtoms']} atoms "
-            f"({need['floor']} floor: byte fee {need['byteFeeAtoms']}, token-output burn "
+            f"({need['rule']} rule: byte fee {need['byteFeeAtoms']}, token-output burn "
             f"{need['tokenOutputBurnAtoms']}, cu share {need['cuShareAtoms']} for {need['transactionCostCu']} cu)"
         )
-    if fee > need["maxFeeAtoms"]:
+    if probe is None and fee > need["maxFeeAtoms"]:
         raise ValueError(
             f"native fee {fee} exceeds the ceiling of {need['maxFeeAtoms']} atoms; "
             "check the change output, or set fee.maxFeeAtoms to pay more"
@@ -544,6 +580,8 @@ def _framed(artifact: dict, context: dict, inputs: list) -> dict:
     }
     if context.get("lock") is not None:
         intent["lock"] = context["lock"]
+    if context.get("change") is not None:
+        intent["change"] = context["change"]
     return intent
 
 

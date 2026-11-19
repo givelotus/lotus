@@ -74,13 +74,23 @@ export const SPEC_FEE_PARAMETERS: Readonly<FeeParameters> = Object.freeze({
   ema: 0n,
 });
 
-export type FeeFloor = 'cu-share' | 'consensus';
+/** How the required fee is computed. */
+export type FeeRule = 'cu-share' | 'consensus';
 /**
- * `floor` defaults to `cu-share`. `consensus` pays only the per-transaction consensus
+ * `rule` defaults to `cu-share`. `consensus` pays only the per-transaction consensus
  * minimum, for vectors and tests. The fee may not exceed `maxFeeAtoms`, which defaults
  * to DEFAULT_MAX_FEE_MULTIPLE times the required fee; set it to pay more.
  */
-export type FeePolicy = { parameters: FeeParameters; floor?: FeeFloor; maxFeeAtoms?: bigint };
+export type FeePolicy = {
+  parameters: FeeParameters;
+  rule?: FeeRule;
+  maxFeeAtoms?: bigint;
+  /**
+   * Measured VM charges keyed `input:witness`, such as testv2transaction's
+   * accounting_cost; they replace the static estimate for those invocations.
+   */
+  invocationCu?: Readonly<Record<string, bigint>>;
+};
 export const DEFAULT_MAX_FEE_MULTIPLE = 10n;
 
 function nonnegative(value: unknown, name: string): bigint {
@@ -99,9 +109,13 @@ export function assertFeeParameters(p: FeeParameters): void {
     if (p[name] > 255n) throw new Error(`fee parameter ${name} is not a shift`);
 }
 export function assertFeePolicy(policy: FeePolicy): void {
-  if (!policy || typeof policy !== 'object') throw new Error('fee policy required: { parameters, floor?, maxFeeAtoms? }');
+  if (!policy || typeof policy !== 'object') throw new Error('fee policy required: { parameters, rule?, maxFeeAtoms?, invocationCu? }');
   assertFeeParameters(policy.parameters);
-  if (policy.floor !== undefined && policy.floor !== 'cu-share' && policy.floor !== 'consensus') throw new Error('fee floor must be cu-share or consensus');
+  if (policy.rule !== undefined && policy.rule !== 'cu-share' && policy.rule !== 'consensus') throw new Error('fee rule must be cu-share or consensus');
+  for (const [key, value] of Object.entries(policy.invocationCu ?? {})) {
+    if (!/^(0|[1-9][0-9]*):(0|[1-9][0-9]*)$/.test(key)) throw new Error(`invocationCu key ${key} is not input:witness`);
+    nonnegative(value, `invocationCu[${key}]`);
+  }
   if (policy.maxFeeAtoms !== undefined) nonnegative(policy.maxFeeAtoms, 'maxFeeAtoms');
 }
 
@@ -328,19 +342,19 @@ export type FeeRequirement = {
   /** The floor the policy requires. */
   requiredFeeAtoms: bigint;
   maxFeeAtoms: bigint;
-  floor: FeeFloor;
+  rule: FeeRule;
 };
 export function feeRequirement(shape: CostShape, tokenOutputs: number, policy: FeePolicy): FeeRequirement {
   assertFeePolicy(policy);
-  const p = policy.parameters, floor = policy.floor ?? 'cu-share';
+  const p = policy.parameters, rule = policy.rule ?? 'cu-share';
   const linearCostCu = linearCost(shape, p), transactionCostCu = transactionCost(linearCostCu, p);
   const byte = indexedByteFee(shape.wireBytes, p), burn = tokenOutputBurn(tokenOutputs, p);
   const share = cuShareAtoms(transactionCostCu, p);
   const minimumFeeAtoms = byte > burn ? byte : burn;
   // The token burn is burned on its own and does not count toward R (C16: G = F - T_tok).
   const withShare = burn + share;
-  const requiredFeeAtoms = floor === 'consensus' ? minimumFeeAtoms : withShare > minimumFeeAtoms ? withShare : minimumFeeAtoms;
+  const requiredFeeAtoms = rule === 'consensus' ? minimumFeeAtoms : withShare > minimumFeeAtoms ? withShare : minimumFeeAtoms;
   const maxFeeAtoms = policy.maxFeeAtoms ?? DEFAULT_MAX_FEE_MULTIPLE * requiredFeeAtoms;
   return { wireBytes: shape.wireBytes, linearCostCu, transactionCostCu, byteFeeAtoms: byte, tokenOutputBurnAtoms: burn,
-    cuShareAtoms: share, minimumFeeAtoms, requiredFeeAtoms, maxFeeAtoms, floor };
+    cuShareAtoms: share, minimumFeeAtoms, requiredFeeAtoms, maxFeeAtoms, rule };
 }

@@ -28,7 +28,7 @@ const spend = (coin, prevIndex = 0) => ({ kind: "spend", prevTxid: "11".repeat(3
   witnesses: [{ artifact: wallet, methodName: "spend", args: { signature: null } }] });
 const mint = { kind: "mint", artifact: issuer, methodName: "issue", args: { signature: null } };
 const intent = (inputs, outputs) => ({ profile: "P01-P02-P03-candidate-2026-10-14", chainId: "44".repeat(32),
-  fee: { parameters: SPEC_FEE_PARAMETERS, floor: "consensus", maxFeeAtoms: MAX_MONEY + 1n }, inputs, outputs });
+  fee: { parameters: SPEC_FEE_PARAMETERS, rule: "consensus", maxFeeAtoms: MAX_MONEY + 1n }, inputs, outputs });
 const big = MAX_MONEY + 1n;
 
 const cases = [

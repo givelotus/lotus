@@ -18,7 +18,7 @@ const witness = (artifact, methodName, args) => ({ artifact, methodName, args })
 const nativeSpend = (prevTxid, prevIndex, coin) => ({ kind: 'spend', prevTxid, prevIndex,
   sequence: 0xffffffff, coin, pathIndex: 0, witnesses: [witness(wallet, 'spend', { signature: null })] });
 const common = { profile: 'P01-P02-P03-candidate-2026-10-14', chainId: '44'.repeat(32),
-  fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 500n }, floor: 'consensus', maxFeeAtoms: MAX_MONEY } };
+  fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 500n }, rule: 'consensus', maxFeeAtoms: MAX_MONEY } };
 const mintIntent = { ...common, inputs: [nativeSpend('11'.repeat(32), 0, native(10000n)),
   { kind: 'mint', artifact: mint, methodName: 'issue', args: { signature: null } }],
 outputs: [token(1000n), native(7000n)] };
