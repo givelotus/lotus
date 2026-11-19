@@ -34,7 +34,11 @@ The BLAKE3 primitive follows its [specification](https://github.com/BLAKE3-team/
 ```text
 Leaf(script) = H_branch(00 || Bytes(script))
 BranchNode(a,b) = H_branch(01 || min(a,b) || max(a,b))
+LegacyBridgeLeaf(coin_script, witness_script)
+                = H_branch(03 || Bytes(coin_script) || Bytes(witness_script))
 ```
+
+`LegacyBridgeLeaf` is never a member of a branch tree. It is only the selector leaf of an input spending a legacy coin ([P01](encoding-and-signatures.md) "Spending a legacy coin"), and its prefix `03` keeps it distinct from every leaf and node preimage.
 
 `min` and `max` compare the two 32-byte hashes as unsigned little-endian 256-bit integers: the last byte is the most significant. This is the same reading of a hash that P04 uses to compare a BlockID with its target, and the byte order of every integer in the transaction format and the VM.
 
