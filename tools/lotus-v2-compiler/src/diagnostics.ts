@@ -143,6 +143,8 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E1200: 'unknown compiler target',
   E1201: 'unsupported target capability',
   W0701: 'payout checked against this coin alone can absorb another input of the same policy',
+  W0702: 'method always succeeds',
+  W0703: 'Signature argument never used',
   E1202: 'invalid target entrypoint',
   E1203: 'source feature not implemented for target',
   E1204: 'invalid portable semantic program',

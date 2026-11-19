@@ -1241,8 +1241,8 @@ export { lintProgram } from './lints.js';
  * contract. Warnings never change the artifact.
  */
 export function lintContract(source: string, options: CompileOptions, file = '<source>'): Diagnostic[] {
-  compileContract(source, options, file);
-  return lintProgram(parseModuleSource(source, true, file, undefined, options.languageVersion ?? 0), options.contract, file);
+  const compiled = compileContract(source, options, file);
+  return lintProgram(parseModuleSource(source, true, file, undefined, options.languageVersion ?? 0), options.contract, file, compiled);
 }
 export function methodLeafHash(artifact: ContractArtifact, method: string): { kind: 'MethodLeafHash'; hex: string } {
   const m = artifact.methods.find(x => x.name === method); if (!m) throw new Error(`unknown method ${method}`);
