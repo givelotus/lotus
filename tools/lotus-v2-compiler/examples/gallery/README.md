@@ -46,7 +46,7 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | `recovery.lotus` | Two independently committed owner and guardian methods, each with its own leaf and proof. The guardian method has no delay. |
 | `helper.lotus` | A typed free helper whose operations are inlined into a method. |
 | `linked.lotus` | A fully bound contract root and method leaf copied as compile-time constants into a second contract. This shows byte commitments; it does not enforce execution of the referenced contract. |
-| `fungible-token.lotus` | Separate wallet, mandatory transfer-rules and issuer-mint trees for a fungible token. |
+| `fungible-token.lotus` | Separate holder-wallet, mandatory transfer-rules and issuer-mint trees for a fungible token that any holder can pay to any other. |
 | `token-upgrade.lotus` | Burn old tokens to mint a replacement asset; the compiler-to-VM test checks sufficient and insufficient burns, including guarded reads past a mint input. |
 
 The fungible token gallery can also be generated on its own:
@@ -63,8 +63,13 @@ LOTUS_V2_PYTHON=.venv/bin/python \
 LOTUS_V2_PYTHON=.venv/bin/python npm test
 ```
 
-The public-only fixture uses BIP340's published test scalar 3 in the local
-generator. It contains three chained transactions: a two-input mint, a
+The fixture `fixtures/fungible-token-v2.json` was generated from an earlier,
+single-owner form of the template, kept as `fixtures/fungible-token-v2.lotus`:
+its rules required the one `TokenWallet` root they were compiled with, so a
+token could only move between coins of that one owner. The node's tests pin the
+fixture, so the generator and the runner still build it from that file, and a
+test checks that it regenerates byte for byte. The public-only fixture uses
+BIP340's published test scalar 3 in the local generator. It contains three chained transactions: a two-input mint, a
 two-input transfer, and a three-input merge that spends both transfer token
 outputs (700 + 250 units) plus the native change output into one 950-unit token
 output with no token burn. The runner rebuilds all three transactions, checks
@@ -96,15 +101,20 @@ node examples/gallery/run-fungible-token.mjs /tmp/lotus-v2-token-gallery
 ```
 
 `FungibleToken` is a mint-only tree. Its root is the token ID. `FungibleRules`
-is a separate spend tree that checks every output carrying that token ID.
-Both the `FungibleRules` root and the `TokenWallet` root must appear on
-**every path** of those outputs; the issuer's mint method enforces the same
-two requirements on freshly minted outputs. A holder output has
-`branches=[TokenWallet,FungibleRules]` and `paths=[[0,1]]`, so spending it
-requires both the wallet and rules witnesses. `paths=[[0],[0,1]]` is a valid
-policy shape but violates the token rule, because the first path bypasses the
-rules branch; `branches=[FungibleRules]`, `paths=[[0]]` violates it because no
-wallet signature would be required to spend.
+is a separate spend tree that runs on every spend of a token coin and checks
+every output carrying that token ID: the `FungibleRules` root must appear on
+**every path**, and no path may consist of the rules branch alone. The issuer's
+mint method enforces the same on freshly minted outputs. The rules name no
+holder. Each holder compiles `TokenWallet` with their own key and adds it next
+to the rules: a holder output has `branches=[FungibleRules,TokenWallet]` and
+`paths=[[0,1]]`, so spending it requires the rules witness and that holder's
+signature, and a transfer may create outputs for any other holder.
+`paths=[[0,1],[1]]` is a valid policy shape but violates the token rule,
+because the second path bypasses the rules branch. `branches=[FungibleRules]`,
+`paths=[[0]]` violates it because no signature would be needed to spend, as
+does a second path `[0]` beside `[0,1]`. A test runs a mint to one holder and
+a transfer to another through the reference VM, together with these
+rejections.
 
 The example mints 1,000 units, transfers 700 and 250 while implicitly burning
 50, then merges the 700- and 250-unit outputs back into one 950-unit output.
