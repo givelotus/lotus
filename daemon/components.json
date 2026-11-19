@@ -2,7 +2,8 @@
   "schema": 1,
   "components": {
     "lotusd": {
-      "release_enabled": true,
+      "release_enabled": false,
+      "release_note": "Lotus V1 is released from the daemon/lotusv1 submodule by release-daemon.yml (tags v<version>); this component replays the frozen daemon/patches/v1 export, which predates 12.x.",
       "series": "v1",
       "pin_file": "bitcoin-abc-v1-version",
       "remote": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",

@@ -217,7 +217,7 @@ def publish(root, version, reviewed_commit, validation_run=None):
     if git("status", "--porcelain"):
         raise ValueError("Publish requires a clean reviewed checkout")
     if int(version.split(".")[0]) >= 12:
-        raise ValueError("New Lotus releases use component-release.py and lotusd-v12.x or later tags")
+        raise ValueError("Lotus 12.x and later are released from the daemon/lotusv1 submodule by release-daemon.yml")
     if git("rev-parse", "HEAD") != reviewed_commit:
         raise ValueError("HEAD differs from --reviewed-commit")
     canonical = re.compile(r"(?:https://github\.com/givelotus/lotus(?:\.git)?|git@github\.com:givelotus/lotus(?:\.git)?|ssh://git@github\.com/givelotus/lotus(?:\.git)?)\Z")
@@ -403,7 +403,7 @@ def main():
     try:
         version = args.version or (ROOT / "daemon/release-version").read_text().strip()
         if VERSION.fullmatch(version) and int(version.split(".")[0]) >= 12:
-            raise ValueError("Use component-release.py --component lotusd for namespaced Lotus 12.x and later releases")
+            raise ValueError("Lotus 12.x and later are released from the daemon/lotusv1 submodule by release-daemon.yml")
         network = json.loads(args.network_input.read_text()) if args.network_input else None
         if args.candidate:
             result = candidate(ROOT, args.upstream, version, args.candidate, network, args.allow_network_rpc)
