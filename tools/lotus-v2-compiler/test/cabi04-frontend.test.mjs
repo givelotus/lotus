@@ -12,6 +12,9 @@ import {compileContract} from '../dist/generic.js';
 import {referencePython} from './support.mjs';
 const {python, reference}=referencePython() ?? {};
 const vmTest={skip:!python && 'set LOTUS_V2_PYTHON to a Python with the reference VM requirements'};
+const signedVmTest={
+  skip: vmTest.skip || (!referencePython(['blake3', 'coincurve']) && 'install coincurve for signature VM tests'),
+};
 const runner=fileURLToPath(new URL('cabi04-reference.py',import.meta.url));
 const files=new URL('../examples/gallery/',import.meta.url), asset='11'.repeat(32), other='22'.repeat(32);
 const int=n=>{let x=BigInt.asUintN(128,BigInt(n)),s='';for(let i=0;i<16;i++,x>>=8n)s+=Number(x&255n).toString(16).padStart(2,'0');return s;};
@@ -33,7 +36,7 @@ const privateKey=n=>Buffer.from(n.toString(16).padStart(64,'0'),'hex');
 const owner=schnorr.getPublicKey(privateKey(3)),guardian=schnorr.getPublicKey(privateKey(4));
 const bound={Vault:{owner:Buffer.from(owner).toString('hex'),guardian:Buffer.from(guardian).toString('hex'),recovery_height:'100'}};
 function signed(c,key){const request=run({...c,prepare:true});assert.ok(request.message,JSON.stringify(request));return {...c,args:[Buffer.from(schnorr.sign(Buffer.from(request.message,'hex'),privateKey(key),new Uint8Array(32))).toString('hex')]};}
-test('vault recovery checks signed guardian and absolute lock below/at/above boundary',vmTest,()=>{
+test('vault recovery checks signed guardian and absolute lock below/at/above boundary',signedVmTest,()=>{
  const s=source('vault'),a=compileContract(s,{contract:'Vault',bindings:bound}),m=a.methods.find(x=>x.name==='recover');
  const base={script:m.scriptHex,proof:m.proof,args:['00'.repeat(64)],coin:coin([a.policy.root]),outputs:[coin([other])]};
  for(const height of [99,100,101])check(`recovery height ${height}`,s,a,signed({...base,lock:height*256+1},4),height>=100?'accepted':'rejected');
@@ -42,7 +45,7 @@ test('vault recovery checks signed guardian and absolute lock below/at/above bou
  check('recovery wrong signer',s,a,signed({...base,lock:100*256+1},3),'rejected');
  const stale=signed({...base,lock:100*256+1},4);stale.outputs[0].value++;check('recovery stale output signature',s,a,stale,'rejected');
 });
-test('owner continuation preserves paths and other policy branches',vmTest,()=>{
+test('owner continuation preserves paths and other policy branches',signedVmTest,()=>{
  const s=source('vault'),a=compileContract(s,{contract:'Vault',bindings:bound}),m=a.methods.find(x=>x.name==='preserve');
  // Additional unexecuted data branch must remain untouched; only path [[0]] executes.
  const base={script:m.scriptHex,proof:m.proof,args:['00'.repeat(64)],coin:coin([a.policy.root,other]),outputs:[coin([a.policy.root,other])]};

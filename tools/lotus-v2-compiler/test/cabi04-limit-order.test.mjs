@@ -11,6 +11,9 @@ import {compilePackage,updateLock} from '../dist/packages.js';
 import {referencePython} from './support.mjs';
 const {python, reference}=referencePython() ?? {};
 const vmTest={skip:!python && 'set LOTUS_V2_PYTHON to a Python with the reference VM requirements'};
+const signedVmTest={
+  skip: vmTest.skip || (!referencePython(['blake3', 'coincurve']) && 'install coincurve for signature VM tests'),
+};
 const runner=fileURLToPath(new URL('cabi04-reference.py',import.meta.url)),source=readFileSync(new URL('../examples/gallery/limit-order.lotus',import.meta.url),'utf8');
 const offered='11'.repeat(32),quote='22'.repeat(32),seller='33'.repeat(32),buyer='44'.repeat(32),wrong='77'.repeat(32);
 const n=x=>{let value=BigInt(x),out='';for(let i=0;i<16;i++,value>>=8n)out+=Number(value&255n).toString(16).padStart(2,'0');return out;};
@@ -25,12 +28,14 @@ const invoke=c=>{const p=spawnSync(python,[runner],{env:{...process.env,PYTHONPA
 const records=[];
 function check(name,c,expected,evidence={}){const result=invoke(c);records.push({name,source,artifact,fundingArtifact:funding,case:c,sourceExpected:expected,bytecodeResult:result,...evidence});if(process.env.LOTUS_V2_CABI04_RESULTS){mkdirSync(process.env.LOTUS_V2_CABI04_RESULTS,{recursive:true});writeFileSync(`${process.env.LOTUS_V2_CABI04_RESULTS}/partial-limit-order.json`,JSON.stringify(records,null,2)+'\n');}assert.equal(result.status,expected,JSON.stringify(result));return result;}
 function attach(c){for(const index of [1,2]){const p=invoke({...c,input_index:index,prepare:true});assert.ok(p.message,JSON.stringify(p));c.inputs[index].args=[Buffer.from(schnorr.sign(Buffer.from(p.message,'hex'),privateKey,new Uint8Array(32))).toString('hex')];}return c;}
-test('partial fill delivers units, settles exact quote, and preserves remainder policy in exact signed transaction',vmTest,()=>{
+test('permissionless partial fills settle the exact quote and preserve the remainder',vmTest,()=>{
  const c=base();check('unsigned permissionless order invocation',c,'accepted');
- const signed=attach(c);for(const index of [0,1,2])check(`signed transaction input ${index}`,{...signed,input_index:index},'accepted');
+ const repeat=base();repeat.inputs[0].coin.value=6;repeat.inputs[0].args=[n(2),buyer];repeat.inputs[1].coin.value=6;repeat.outputs=[coin(4,offered,[root]),coin(2,offered,[buyer]),coin(6,quote,[seller])];check('second partial fill preserves remaining order',repeat,'accepted');
+});
+test('partial fill funding signatures authenticate the order transaction',signedVmTest,()=>{
+ const signed=attach(base());for(const index of [0,1,2])check(`signed transaction input ${index}`,{...signed,input_index:index},'accepted');
  // The order witness has no signature; both funding inputs authenticate the same core.
  const stale=structuredClone(signed);stale.outputs[1].value++;check('funding signature output mutation',{...stale,input_index:1},'rejected');
- const repeat=base();repeat.inputs[0].coin.value=6;repeat.inputs[0].args=[n(2),buyer];repeat.inputs[1].coin.value=6;repeat.outputs=[coin(4,offered,[root]),coin(2,offered,[buyer]),coin(6,quote,[seller])];check('second partial fill preserves remaining order',repeat,'accepted');
 });
 test('partial fill rejects adversarial amounts, assets, policies, duplicate roles and extra order inputs',vmTest,()=>{
  const mutations={zero:c=>c.inputs[0].args[0]=n(0),fullFill:c=>c.inputs[0].args[0]=n(10),overFill:c=>c.inputs[0].args[0]=n(11),negative:c=>c.inputs[0].args[0]='ff'.repeat(16),remainingValue:c=>c.outputs[0].value++,buyerValue:c=>c.outputs[1].value++,quoteValue:c=>c.outputs[2].value--,quoteOverpay:c=>c.outputs[2].value++,remainingAsset:c=>c.outputs[0].token_id=quote,buyerAsset:c=>c.outputs[1].token_id=quote,paymentAsset:c=>c.outputs[2].token_id=offered,remainingPolicy:c=>c.outputs[0].branches=[wrong],buyerPolicy:c=>c.outputs[1].branches=[wrong],sellerPolicy:c=>c.outputs[2].branches=[wrong],buyerOrderAlias:c=>c.inputs[0].args[1]=root,missingRemaining:c=>c.outputs.splice(0,1),missingBuyer:c=>c.outputs.splice(1,1),missingPayment:c=>c.outputs.splice(2,1),duplicateRemaining:c=>c.outputs.push(structuredClone(c.outputs[0])),duplicateBuyer:c=>c.outputs.push(structuredClone(c.outputs[1])),duplicatePayment:c=>c.outputs.push(structuredClone(c.outputs[2])),extraOutput:c=>c.outputs.push(coin(1,null,[wrong])),extraOfferedInput:c=>c.inputs.push(input(coin(1,offered,[funding.policy.root]),fundMethod)),extraOrderInput:c=>c.inputs.push(input(coin(10,offered,[root]),method)),extraOtherAssetOrder:c=>c.inputs.push(input(coin(1,wrong,[root]),method)),extraLateBranchOrder:c=>{const i=input(coin(1,wrong,[funding.policy.root,...Array.from({length:14},(_,k)=>(0x80+k).toString(16).repeat(32)),root]),fundMethod);i.coin.paths=[[0],[15]];c.inputs.push(i);},extraOptionalOrder:c=>{const i=input(coin(1,wrong,[root,funding.policy.root]),method);i.coin.paths=[[0],[1]];c.inputs.push(i);},buyerHostage:c=>{c.outputs[1].branches.push(wrong);c.outputs[1].paths=[[0,1]];},sellerHostage:c=>{c.outputs[2].branches.push(wrong);c.outputs[2].paths=[[0,1]];},remainingHostage:c=>{c.outputs[0].branches.push(wrong);c.outputs[0].paths=[[0,1]];}};
