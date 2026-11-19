@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus V2: pricing transactions that shrink the coin set — Lotus V2 Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/research/plans/lotus-v2-utxo-shrink-pricing.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="lotus-v2-pricing-transactions-that-shrink-the-coin-set">Lotus V2: pricing transactions that shrink the coin set</h1>
+<p>Status: <strong>historical research</strong> (2026-11-19, pre-genesis). The refundable deposit proposed here was declined. The selected direction is to index dust to the cost of spending a coin and discount sweeps for work they actually save. This note changes no normative file and no code. Every figure comes from <a href="../../../../tools/lotus-v2-reference/research/utxo_credit/utxo_credit.py"><code>tools/lotus-v2-reference/research/utxo_credit/utxo_credit.py</code></a>, which uses the reference's approved schedule, profile and fee functions unchanged and checks every "today" fee against <code>tools/lotus-v2-reference/vectors/fee_vectors.json</code>.</p>
+<p>It builds on <a href="../../decisions/resources-and-parameters.html">P05</a>, <a href="../../consensus.html">C14a–C16, C22a, C24–C25</a>, <a href="../../decisions/commitments-and-state.html">P02's Coin record</a>, the <a href="lotus-v2-work-indexed-fee-floor.html">work-indexed fee floor</a> (fee rule (c)) and its <a href="lotus-v2-work-indexed-fee-floor-review.html">review</a>, and the <a href="lotus-v2-constants-audit.html">constants audit</a> (X10–X14).</p>
+<h2 id="recommendation-in-brief">Recommendation in brief</h2>
+<p><strong>Every new coin prepays the deletion of its own state-tree key. Whoever later spends the coin gets that prepayment back as a discount.</strong></p>
+<ul>
+<li>The deposit is the P05 state-key charge the schedule already has: 151 <code>cu</code> for any coin up to 158 bytes, 163 <code>cu</code> at the largest. No new constant, cap or state field is needed.</li>
+<li>The deposit and the discount change only the <em>price</em> of a transaction: the linear burn term <code>L_tx</code> and the wallet fee. The <em>work</em> measure is unchanged: <code>C_tx</code>, <code>C_block</code>, the EMA, <code>Q</code> and the knee all still count every key update in the block where it happens.</li>
+<li>A shrinking transaction earns a real credit, not just a zero storage charge. The credit is funded by the deposits its coins' creators burned. It is at most the key charge of the input that carries it, so no signature, lookup, witness byte or hash is ever priced below cost.</li>
+<li>Coinbase coins and legacy coins carry no deposit and earn no credit. That keeps <code>L_own</code>, <code>K</code> and G3 exactly as approved.</li>
+<li>The knee stays as it is. The deposit term sits outside it.</li>
+</ul>
+<p>At I = 1 on a quiet chain (E = E_min), the wallet fee in atoms:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Transaction</th>
+<th>Today</th>
+<th>With the deposit</th>
+<th>Change</th>
+</tr></thead><tbody>
+<tr>
+<td>1-in/2-out payment</td>
+<td>11,634</td>
+<td>12,842</td>
+<td>+10.4%</td>
+</tr>
+<tr>
+<td>2-in/2-out payment</td>
+<td>19,018</td>
+<td>19,018</td>
+<td>0</td>
+</tr>
+<tr>
+<td>10-in/1-out consolidation</td>
+<td>77,706</td>
+<td>66,834</td>
+<td>−14.0%</td>
+</tr>
+<tr>
+<td>100-in/1-out consolidation</td>
+<td>983,272</td>
+<td>863,680</td>
+<td>−12.2%</td>
+</tr>
+</tbody></table></div>
+<p>The 100-input consolidation drops to 8,636 atoms per input. That is 9% below the 2-in/2-out payment's 9,509, where today it is 3% above. Most of what still separates it from a flat price is the knee, which a wallet avoids by consolidating in chunks of about 20 (section 6).</p>
+<p>The change is one consensus commit before genesis (section 10).</p>
+<hr/>
+<h2 id="1-coins-are-not-permanent-lifespan-is-active-at-genesis">1. Coins are not permanent: lifespan is active at genesis</h2>
+<p>The brief asked for this to be settled first, because it changes what "storage saved" means.</p>
+<p><strong>Expiry is part of the genesis rules:</strong></p>
+<ul>
+<li>P02 has one Coin encoding. Every Coin carries <code>fee_per_output</code> and <code>expiration_height</code>, set when the coin is created and never changed. A record with <code>expiration_height = 0</code> is not canonical.</li>
+<li>The lifespan is <code>UTXO_MAX_LIFESPAN_BLOCKS</code> (21,024,000 blocks, about 80 years) for a coinbase coin. For any other coin it is <code>min(21,024,000, 131,400 + fee_per_output / 1)</code>.</li>
+<li>Phase 2 of block validation (consensus.md) rejects a spend of a coin with <code>expiration_height &lt;= h</code>.</li>
+<li>C16 pays the cleaning-crew bounty for expired coins a block sweeps.</li>
+<li>The daemon sweeps expired coins as a deterministic part of block connection, at most 1,024 a block (<code>MAX_EXPIRY_SWEEPS_PER_BLOCK</code>, <code>src/lotus_v2/sparse_state.h</code>). It burns their value and pays the 2,000-atom bounty out of the burned half of the fees (<code>src/lotus_v2/monetary.cpp</code>).</li>
+</ul>
+<p><strong>Gaps:</strong></p>
+<ul>
+<li>C16 and C22a still say "in profiles where <code>Coin-v2</code> expiry is active", although every profile now has it.</li>
+<li>The normative spec does not state the sweep: which coins, how many and in what order. It names neither the cap nor the bounty constant (constants audit X10, X11; decisions.md flags "expiry-sweep completeness").</li>
+<li>I found no <code>cu</code> charge for a sweep's key erasures, either in P05 or in the daemon's block cost.</li>
+</ul>
+<p><strong>Consequences for this note:</strong></p>
+<ul>
+<li>An ordinary coin lives at least 131,400 blocks (182.5 days at 2-minute blocks), plus one block for every atom of <code>fee_per_output</code>, and at most about 80 years. A payment's outputs get about 5,800 extra blocks each (8 days). A 100-input consolidation's single output gets 983,272 (3.7 years).</li>
+<li>So removing a coin early saves storage until its expiry, not forever. Storage <em>time</em> already has a price in the protocol: the rent of 1 atom per coin per block beyond a free first 131,400 blocks.</li>
+<li>What has no price is the coin's <strong>place in the state tree</strong>. Its creator causes two key updates: the insert, and the erase that the spender or the sweep later performs. Today the creator pays only the insert. The erase is paid by the spender, or by nobody when the coin is swept.</li>
+<li>Expiry also makes consolidation routine. A wallet must touch every coin within about six months, and merging them is the cheapest way to do it.</li>
+</ul>
+<h2 id="2-where-the-cost-of-a-coin-goes-today">2. Where the cost of a coin goes today</h2>
+<p>These are marginal <code>L</code> figures for a type-1 spend of a 116-byte coin, under the approved schedule (script section 1):</p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>Total</th>
+<th>State key</th>
+<th>Coin read + bytes</th>
+<th>Rest</th>
+</tr></thead><tbody>
+<tr>
+<td>Per input</td>
+<td>909 cu</td>
+<td>151 (17%)</td>
+<td>64 + 116</td>
+<td>578: signature, witness bytes, hashing</td>
+</tr>
+<tr>
+<td>Per output</td>
+<td>250 cu</td>
+<td>151 (60%)</td>
+<td></td>
+<td>90 wire bytes, 9 hashing</td>
+</tr>
+</tbody></table></div>
+<p>At I = 1 and E = E_min a <code>cu</code> costs 8 atoms of fee (4 burned, 4 to the miner), so a 2-in/2-out payment is 19,018 atoms, or 9,509 per input.</p>
+<p>The 100-in/1-out consolidation has <code>L = 91,188</code> and a knee surcharge of 31,720 <code>cu</code> (35% of <code>L</code>). That surcharge is the whole reason it costs more per input (9,832) than the 2-in/2-out payment. Without the knee it would cost 7,295 per input. <strong>The knee, not missing storage credit, is what makes a large consolidation look expensive.</strong> A 10-input consolidation already costs 7,770 per input today, 18% less than a payment.</p>
+<h2 id="3-the-rule">3. The rule</h2>
+<h3 id="3-1-definition">3.1 Definition</h3>
+<pre><code class="language-text">d(c)   = state_key(len(c))       P05&#x27;s existing state-key charge for coin c:
+                                 151 cu up to 158 bytes, 163 at 917 (the leaf hash grows by 64-byte blocks)
+
+D_tx   = Σ d(c) over the spendable outputs tx creates
+       − Σ d(c) over the coins tx consumes, except coinbase coins and legacy coins
+
+P_tx   = C_tx + D_tx              the priced cost of tx
+P_txs  = C_txs + Σ D_tx           over the block&#x27;s ordinary transactions</code></pre>
+<p>In C25, <code>X = (P_txs · M) &gt;&gt; S_linear</code> replaces <code>(C_txs · M) &gt;&gt; S_linear</code> in <code>L_tx</code>. The rest of the floor is unchanged:</p>
+<pre><code class="language-text">L_own  = (C_own · M) &gt;&gt; S_linear                         unchanged: no coinbase deposit
+L_tx   = isqrt( floor( floor(X² · S_n · W_g / W_(n−1)) / T_g ) )
+Q      = max( C_block² &gt;&gt; S_quad , floor( S_n · e² / E_min² ) ),  e = (C_block − E_min)₊     unchanged
+R_n    = L_own + L_tx + Q
+E_(n+1)= E_n − (E_n &gt;&gt; w) + (C_block &gt;&gt; w)               unchanged: C_account, not P</code></pre>
+<p>Burn outputs never enter <code>UtxoRoot</code>, so they carry no deposit. A coin both created and spent in the same block nets to zero. The eligibility test reads only the consumed Coin record: its <code>coinbase</code> byte, and whether its output starts with the legacy marker <code>80</code>. The Coin encoding does not change.</p>
+<h3 id="3-2-why-each-piece-is-shaped-this-way">3.2 Why each piece is shaped this way</h3>
+<ul>
+<li><strong>Price, not work.</strong></li>
+<li>The work measure stays honest. A block of consolidations really does every key erase, so <code>C_block</code>, the EMA and <code>Q</code> count them.</li>
+<li>Only the atoms change hands in time. The creator pays the erase in advance, and the remover pays that much less.</li>
+<li>Moving the credit into <code>C_tx</code> instead would let a block of consolidations understate its validation work by up to 17% (151 of 909 per input). The capacity guard would then be weaker by exactly the credit. Ethereum's refunds had this flaw (section 9).</li>
+<li><strong>A real credit, not a zero.</strong></li>
+<li>A transaction that only zeroes its storage charge pays today's price. That gives consolidations nothing in absolute terms.</li>
+<li>A transaction that receives deposits gets them as a credit. That credit can bring its price below its own work in this block: the 100-input consolidation's <code>P_tx</code> is 107,959 against <code>C_tx</code> = 122,908.</li>
+<li><strong>The credit's source is the deposits, and its bound is structural.</strong></li>
+<li>The credit for a consumed coin is exactly the key charge already counted in that input's <code>L</code>. An input's net price is therefore at least 758 <code>cu</code> (909 − 151).</li>
+<li>No cap is needed. Every input still pays its signature, its coin lookup, its witness bytes and its hashing.</li>
+<li>Over a coin's life the price is unchanged: insert + erase, as today. Only who pays the erase changes.</li>
+<li><strong>Coinbase coins are excluded.</strong></li>
+<li>If coinbase outputs paid the deposit, it would go through <code>L_own</code>. G3's liveness threshold <code>D*</code> would fall from 4.51 <code>R_0</code> to 2.22 <code>R_0</code>, because <code>D*</code> is quadratic in the inverse of the coinbase's priced cost (script section 7).</li>
+<li><code>L_own</code> would also have to grow to cover the deposit, and <code>L_own</code> is unindexed and kept minimal for liveness.</li>
+<li>The coinbase deposit would be paid unindexed and credited at the indexed price, a factor of 2√I apart (40 at launch).</li>
+<li>Excluding coinbase coins avoids all three, at one cost: consolidating mined coins earns no credit.</li>
+<li><strong>Legacy coins are excluded.</strong> They paid no deposit (they exist only under a V1-to-V2 migration profile), so a credit for them would be paid out of nothing.</li>
+<li><strong>Weighted by coin, not by bytes.</strong> <code>d</code> grows with the coin's length only through the leaf hash, by 1 <code>cu</code> per 64 bytes. That is what the tree work costs. Byte-weighted storage over time belongs to rent, which is currently per coin. Section 8 names that as a separate open item.</li>
+</ul>
+<h3 id="3-3-the-larger-alternative-deposit-the-whole-removal">3.3 The larger alternative: deposit the whole removal</h3>
+<p>The deposit could also include the coin read (<code>64 + len(c)</code> <code>cu</code>): 331 <code>cu</code> for a 116-byte coin. That is everything a sweep does to remove a coin. Consolidations from 5 to 100 inputs then fall 27–32%, but payments rise 23% and a 1-in/10-out fan-out 85%.</p>
+<p>The input's net price is still positive (578 <code>cu</code>), so the safety argument holds. But the spender would no longer pay for the coin lookup its own spend needs. The brief names lookups as work that must stay with whoever causes it, so this note recommends the key-only deposit and gives the alternative's numbers beside it.</p>
+<h2 id="4-attacks">4. Attacks</h2>
+<p>All figures are from script section 6.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Attack</th>
+<th>Today</th>
+<th>With the deposit</th>
+<th>Verdict</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Create then consolidate</strong> (1 → 100 → 1)</td>
+<td>151,423 cu</td>
+<td>43,464 + 107,959 = 151,423 cu</td>
+<td>The deposits telescope. Over any cycle that ends with the coins it started with, <code>Σ D_tx = 0</code>, and at a constant price the cycle costs exactly today's fee (1,211,394 atoms both ways). Every transaction's <code>P_tx &gt; 0</code>, so a cycle always costs more than leaving the coins alone.</td>
+</tr>
+<tr>
+<td><strong>Cycle across a price change</strong></td>
+<td></td>
+<td>Deposit paid at I = 1/4 and credited at I = 1: the cycle is 5.4% cheaper than today's same cycle. With a 20× price rise, 11.4%.</td>
+<td>This shifts the erase into the cheaper block. It is never a profit: the cycle still costs more than doing nothing.</td>
+</tr>
+<tr>
+<td><strong>Credit farming</strong> (create extra coins to spend later for their credit; the GasToken pattern)</td>
+<td></td>
+<td>Each extra coin costs 401 <code>cu</code> to create and 758 <code>cu</code> net to spend</td>
+<td>It never pays at any pair of prices. The credit a coin earns (151) is smaller than the cost of the input that earns it (909). A coin is a token that costs more to redeem than it refunds.</td>
+</tr>
+<tr>
+<td><strong>Dust farming</strong></td>
+<td>250 + 909 = 1,159 cu over the coin's life</td>
+<td>401 + 758 = 1,159 cu</td>
+<td>Unchanged over the coin's life. Creating dust costs 60% more up front. 546 atoms stay locked in each coin until it is spent, as today.</td>
+</tr>
+<tr>
+<td><strong>Block stuffing with consolidations</strong></td>
+<td></td>
+<td>A 2×-design block of 100-input consolidations burns 395,672 XPI against 412,388 today (−4.1%). <code>Q</code> alone is 274,877 XPI and does not change.</td>
+<td>The capacity guard is on <code>C_block</code> and is untouched. The lower linear burn is the deposits of the coins removed, which were burned in earlier blocks.</td>
+</tr>
+<tr>
+<td><strong>Miner profit</strong></td>
+<td></td>
+<td>Ordinary fees fall or rise together with their share of <code>R</code>. The miner keeps half the fee, so a consolidation earns the miner less per block slot. Coinbase coins carry no deposit, so there is no unindexed-to-indexed arbitrage.</td>
+<td>No route to profit was found. Self-dealing cycles are covered above.</td>
+</tr>
+<tr>
+<td><strong>Mempool crowding</strong></td>
+<td></td>
+<td>The mempool ranks by fee per <code>C_tx</code>. A consolidation pays less per unit of capacity, so under congestion it is included after payments.</td>
+<td>Acceptable: a consolidation can wait for a quiet chain, where M = E_min. Wallets should consolidate then.</td>
+</tr>
+</tbody></table></div>
+<p>The bound that rules out every farming scheme is structural. The credit for a coin equals one component of the consuming input's own charge, so adding an input never lowers a transaction's price. This needs no cap like EIP-3529's one-fifth (section 9).</p>
+<h2 id="5-interaction-with-the-burn-floor-c25-and-g1-g3">5. Interaction with the burn floor (C25) and G1–G3</h2>
+<p>All figures are from script section 7.</p>
+<ul>
+<li><strong>C25.</strong> Only <code>L_tx</code> changes, by <code>Σ D_tx</code> scaled by <code>M</code> and <code>√I</code>. <code>Q</code>, the EMA, the <code>2^64</code> precheck and the integer widths use <code>C_block</code> and are unchanged. <code>P_txs</code> stays below <code>C_txs + 256 · 163</code> per transaction, well inside the existing u128 bounds.</li>
+<li>Extension safety holds: <code>D_tx</code> depends only on coin lengths and coinbase/legacy status, so it is the same under <code>C_account</code> and <code>C_enforce</code>.</li>
+<li>Validity drift is unchanged: the per-transaction minimum is still C14b's byte fee, and <code>R</code> is block-level.</li>
+<li><strong>G1.</strong> The quiet-chain payment fee is 12,842 atoms, up from 11,634. At design load (a block of <code>E_min</code> already selected, P05's <code>base</code>) it is 36,106, up from 34,898. The design-to-quiet ratio falls from 3.00 to 2.81, because the deposit raises only the linear part and <code>Q</code>'s share is unchanged.</li>
+<li><strong>G2.</strong> A 2×-design block of payments burns 430,854 XPI, up from 416,581 (+3.4%). A block of 1-in/10-out fan-outs burns 468,367 XPI, up 12.9%. A block of consolidations burns 4.1% less. Both clauses of G2 are statements about <code>Q</code> on <code>C_block</code>, which the deposit does not touch, so G2 holds as stated.</li>
+<li><strong>G3.</strong> Unchanged, because coinbase coins carry no deposit: the floor is 5,752 atoms (102× margin at the <code>POW_LIMIT</code> tail) and <code>D* = 4.51 R_0</code>. Charging coinbase deposits would give 8,168 atoms and 2.22 <code>R_0</code> (key) or 11,048 atoms and 1.20 <code>R_0</code> (removal), which is the main reason to exclude them.</li>
+</ul>
+<h2 id="6-the-knee">6. The knee</h2>
+<p><strong>The knee should square work only, and it does: the deposit term is added outside it and is never squared.</strong> That alone does not make consolidations flat, because the consumed coins' work is real and the knee sees it.</p>
+<p>The 100-input consolidation under three choices (script section 4):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Knee</th>
+<th>Today</th>
+<th>Key deposit</th>
+<th>Removal deposit</th>
+</tr></thead><tbody>
+<tr>
+<td>On <code>L</code>, as approved</td>
+<td>983,272</td>
+<td>863,680</td>
+<td>721,120</td>
+</tr>
+<tr>
+<td>On <code>L</code> minus the credited keys (price side only)</td>
+<td>983,272</td>
+<td>786,592 (−8.9%)</td>
+<td>570,328 (−20.9%)</td>
+</tr>
+<tr>
+<td>No knee (reference only)</td>
+<td>729,512</td>
+<td>609,920</td>
+<td>467,360</td>
+</tr>
+</tbody></table></div>
+<p>The middle row would need two knees: one on the work measure for capacity, and one on the priced cost. It saves 9% at 100 inputs.</p>
+<p>A wallet gets more of that saving by splitting the consolidation, at no protocol cost (script section 5):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Consolidating N coins into one</th>
+<th>One transaction</th>
+<th>Chunks of 10</th>
+<th>Best (chunks of 20)</th>
+</tr></thead><tbody>
+<tr>
+<td>N = 100, today</td>
+<td>983,272</td>
+<td>854,766 (11 txs)</td>
+<td>830,148 (6 txs)</td>
+</tr>
+<tr>
+<td>N = 100, key deposit</td>
+<td>863,680</td>
+<td>735,174</td>
+<td>710,556, 7,105 per coin</td>
+</tr>
+<tr>
+<td>N = 256, key deposit</td>
+<td>3,212,636</td>
+<td>1,908,292 (30 txs)</td>
+<td>1,816,484 (14 txs), 7,095 per coin</td>
+</tr>
+</tbody></table></div>
+<p><strong>Recommendation: keep the knee as approved.</strong></p>
+<ul>
+<li>Its job is P05's mega-transaction deterrent, the replacement for <code>MAX_TX_BYTES</code>. A knee that skipped inputs, or the work they carry, would let a 256-input transaction run 256 heavy invocations under it.</li>
+<li>Chunked consolidation in 20-input steps stays within about 16% of a hypothetical flat price (710,556 against 609,920 at N = 100), and wallet guidance can say so.</li>
+<li>If the owner wants more, the middle row is the only variant that keeps the work measure honest.</li>
+</ul>
+<h2 id="7-wallet-fee-formula">7. Wallet fee formula</h2>
+<p>P05's relay and wallet fee becomes the following. Only <code>X</code> changes.</p>
+<pre><code class="language-text">M        = max(E_n, E_min)
+P_tx     = C_tx + D_tx                                        section 3.1
+X        = ceil(P_tx · M / 2^S_linear)                        was C_tx
+N        = floor( floor(X² · S_n · W_g / W_(n−1)) / T_g )
+linear   = r + (r² &lt; N ? 1 : 0),   r = isqrt(N)
+cuShare  = 2 · linear + 2 · (Q_up(base + C_tx) − Q_floor(base))    Q still on C_tx
+fee      = max( IndexedByteFee_h(len(Tx)),  T_tok + cuShare )</code></pre>
+<p>A wallet needs only the lengths and the coinbase/legacy status of the coins it spends and creates, all of which it already holds. <code>fee_per_output</code>, and so each output's lifespan, follows the lower or higher fee: a 100-input consolidation's output gets 863,680 extra blocks (3.3 years) instead of 983,272.</p>
+<h2 id="8-effect-on-the-shared-vectors">8. Effect on the shared vectors</h2>
+<p>The full table is script section 2 (every row, every scenario). Selected rows, wallet fee in atoms:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Vector</th>
+<th><code>D_tx</code> (cu)</th>
+<th>Today</th>
+<th>Key deposit</th>
+<th>Removal deposit</th>
+</tr></thead><tbody>
+<tr>
+<td><code>payment-1in-2out</code></td>
+<td>+151</td>
+<td>11,634</td>
+<td>12,842 (+10.4%)</td>
+<td>14,282 (+22.8%)</td>
+</tr>
+<tr>
+<td><code>payment-2in-2out</code></td>
+<td>0</td>
+<td>19,018</td>
+<td>19,018</td>
+<td>19,018</td>
+</tr>
+<tr>
+<td><code>consolidation-100in-1out</code></td>
+<td>−14,949</td>
+<td>983,272</td>
+<td>863,680 (−12.2%)</td>
+<td>721,120 (−26.7%)</td>
+</tr>
+<tr>
+<td><code>keyhash-consolidation-10in-1out</code></td>
+<td>−1,359</td>
+<td>84,754</td>
+<td>73,882 (−12.8%)</td>
+<td>60,922 (−28.1%)</td>
+</tr>
+<tr>
+<td><code>token-transfer</code></td>
+<td>+151</td>
+<td>24,578</td>
+<td>25,786 (+4.9%)</td>
+<td>27,482 (+11.8%)</td>
+</tr>
+<tr>
+<td><code>htlc-claim</code>, <code>htlc-refund</code>, <code>batch-256in-256out</code></td>
+<td>0</td>
+<td>unchanged</td>
+<td>unchanged</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td><code>legacy-p2pkh-1in-2out</code></td>
+<td>+302</td>
+<td>11,258</td>
+<td>13,674 (+21.5%)</td>
+<td>16,554 (+47.0%)</td>
+</tr>
+<tr>
+<td><code>payment-1in-2out@I=launch,E=E_min</code></td>
+<td>+151</td>
+<td>232,010</td>
+<td>256,104 (+10.4%)</td>
+<td>284,826 (+22.8%)</td>
+</tr>
+<tr>
+<td><code>consolidation-100in-1out@I=1/2,E=4E_min</code></td>
+<td>−14,949</td>
+<td>2,781,100</td>
+<td>2,442,842 (−12.2%)</td>
+<td>2,039,622 (−26.7%)</td>
+</tr>
+<tr>
+<td><code>payment-1in-2out+base=17179869184</code></td>
+<td>+151</td>
+<td>34,898</td>
+<td>36,106 (+3.5%)</td>
+<td>37,546 (+7.6%)</td>
+</tr>
+</tbody></table></div>
+<p>Notes on the table:</p>
+<ul>
+<li><strong>The legacy row rises most.</strong> A migration spend creates two coins with deposits and consumes one that has none. If the owner prefers, legacy coins could be credited as though they had paid, a one-time subsidy of the migrated set. This note does not recommend it.</li>
+<li><strong>The key price is still a placeholder.</strong> P05's open item is to measure the state-key charge on the prefix-compressed tree, whose worst path holds 257 hashes rather than the 27 levels the charge assumes. <code>d</code> is that charge, so the deposit follows whatever value is measured.</li>
+<li>Each additional 100 <code>cu</code> of <code>d</code> adds about 800 atoms (+6.9%) to a 1-in/2-out payment and takes about 79,200 atoms (−8.1%) off the 100-input consolidation.</li>
+<li>The safety bound (credit equals the input's own key charge) holds at any value.</li>
+<li><strong>Rent is per coin, not per byte.</strong> A 917-byte coin occupies about eight times the disk of a 116-byte coin for the same rent. That is a separate item for the stage-two rent decision.</li>
+</ul>
+<h2 id="9-prior-art">9. Prior art</h2>
+<ul>
+<li><strong>Ethereum storage refunds and GasToken.</strong></li>
+<li><code>SSTORE</code> refunds for clearing storage made gas-denominated state a store of value. GasToken stored when gas was cheap and cleared when it was dear.</li>
+<li>Because refunds reduced the gas counted against the block, blocks could also carry more execution than their limit.</li>
+<li>EIP-3529 (London, 2021) cut the refunds and capped them at one fifth of the gas used.</li>
+<li>The rule here avoids both failures structurally. The credit is smaller than the cost of the input that earns it, and the capacity measure never sees the credit.</li>
+<li><strong>Value-locked deposits.</strong></li>
+<li>Cardano's minimum UTxO value and Solana's rent-exempt balance lock value in the stored object and return it when the object is removed. V2's <code>DUST_LIMIT</code> is the same mechanism.</li>
+<li>Such a deposit is the owner's own money coming back. It makes no transaction cheaper, so it cannot meet this brief.</li>
+<li><strong>Bitcoin's witness discount.</strong> Segregated Witness was argued in part as making spending (UTXO removal) cheaper relative to creation. It got there by discounting witness bytes, which are real validation input. This rule shifts no work out of the price; it shifts when the erase is paid.</li>
+</ul>
+<h2 id="10-choices-for-the-owner-and-the-work-before-genesis">10. Choices for the owner, and the work before genesis</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Choice</th>
+<th>Recommendation</th>
+<th>Alternative</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>Price coin creation and removal with a deposit funded by creators</td>
+<td><strong>Yes</strong></td>
+<td>No: consolidations then gain only by chunking (section 6)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Deposit size</td>
+<td><strong>The state key, <code>d = state_key(len)</code>: 151 cu.</strong> Payment +10%; consolidations of 5 to 100 inputs −12% to −15%</td>
+<td>Key plus coin read, 331 cu: payment +23%, fan-out +85%, consolidations of 5 to 100 inputs −27% to −32%, and the spender no longer pays its lookup</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Coinbase coins</td>
+<td><strong>No deposit and no credit</strong>: <code>L_own</code> and G3 unchanged</td>
+<td>Deposit paid through <code>U</code>: <code>D*</code> falls from 4.51 to 2.22 <code>R_0</code>, and the deposit is unindexed while the credit is indexed</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Knee</td>
+<td><strong>Unchanged; the deposit term stays outside it.</strong> Wallets consolidate in steps of about 20</td>
+<td>Knee on <code>L</code> minus the credited keys, price side only: a further −9% at 100 inputs, two knee formulas</td>
+</tr>
+</tbody></table></div>
+<p>Legacy coins earning no credit is not a separate choice. It follows from crediting only what was paid.</p>
+<p><strong>Commits before genesis.</strong></p>
+<ul>
+<li><strong>Consensus: one commit.</strong> C25's <code>L_tx</code> is computed from <code>P_txs = C_txs + Σ D_tx</code>, with <code>d</code> taken from the existing state-key charge and the eligibility read from the consumed Coin record. Choosing the coinbase deposit (choice 3, alternative) would add a second commit for <code>L_own</code>. The middle-row knee (choice 4, alternative) would add another.</li>
+<li><strong>Not consensus, in separate commits:</strong></li>
+<li>the reference's deposit function and <code>required_block_burn</code> input, with tests;</li>
+<li>the daemon helper that computes <code>D_tx</code>;</li>
+<li>relay and wallet fee estimation using <code>P_tx</code>;</li>
+<li>the regenerated <code>fee_vectors.json</code>;</li>
+<li>the P05 and C25 text, for the owner to make.</li>
+<li><strong>Follow-up, not needed for the rule:</strong> count sweep erasures in <code>C_block</code> and credit them their deposits. That closes the unpriced-sweep gap in section 1, makes a sweep cost the miner nothing, and gives constants-audit X10 its derivation: the cleaning bounty becomes the swept key's own deposit. It is a second consensus commit on the expiry topic, and it can be decided separately.</li>
+</ul>
+<h2 id="what-this-note-does-not-establish">What this note does not establish</h2>
+<ul>
+<li>The state-key price itself, which P05 still has to measure.</li>
+<li>Whether the sweep's selection, cap and bounty belong in the normative spec. They are open items in the constants audit.</li>
+<li>Real wallet behaviour. Section 6's chunk sizes assume a wallet that minimises fee alone and pays nothing extra for chained transactions.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<p>From the monorepo root, using the reference's own virtual environment (blake3 is needed to decode the vector transactions):</p>
+<pre><code class="language-sh">PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
+    tools/lotus-v2-reference/research/utxo_credit/utxo_credit.py</code></pre>
+<p>The script asserts that every "today" fee equals <code>recommended_fee_atoms</code> in <code>vectors/fee_vectors.json</code>. The sections it prints:</p>
+<ol>
+<li>Where a payment's cu go.</li>
+<li>Every shared vector.</li>
+<li>Payments and consolidations by size, at I = 1, at launch, at I = 1/4 and at design load.</li>
+<li>The knee variants.</li>
+<li>Chunked consolidation.</li>
+<li>Attacks.</li>
+<li>G1–G3.</li>
+<li>Lifespan.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>
