@@ -19,7 +19,7 @@ export type Label = { file?: string; span: Span; message: string; primary?: bool
 export type Related = { file: string; span?: Span; message: string };
 export type Diagnostic = {
   severity: Severity;
-  /** Stable code, `E` + four digits; see DIAGNOSTIC_CODES and docs. */
+  /** Stable code, `E` (error) or `W` (lint warning) + four digits; see DIAGNOSTIC_CODES and docs. */
   code: string;
   message: string;
   /** Absent only for global diagnostics (e.g. malformed compile options). */
@@ -142,6 +142,7 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0931: 'program root dependency cycle',
   E1200: 'unknown compiler target',
   E1201: 'unsupported target capability',
+  W0701: 'payout checked against this coin alone can absorb another input of the same policy',
   E1202: 'invalid target entrypoint',
   E1203: 'source feature not implemented for target',
   E1204: 'invalid portable semantic program',

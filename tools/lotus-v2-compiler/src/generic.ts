@@ -1,7 +1,8 @@
 /** Bounded, typed P03 contract frontend. No VM or consensus-validation code. */
 import { artifactSpan, bytes, concat, cs, hex, tagged, unhex, uint, type Span } from './compiler.js';
 import { schnorr } from '@noble/curves/secp256k1';
-import { DiagnosticBag, SourceManager, suggest, type DiagnosticExtra } from './diagnostics.js';
+import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
+import { lintProgram } from './lints.js';
 import { assertPortableName } from './names.js';
 import { resolveTarget, type TargetId } from './targets.js';
 import {
@@ -326,6 +327,16 @@ class Parser {
   }
 }
 
+/**
+ * Equality operands: the same type, or a plain Bytes32 against a 32-byte hash type, so a
+ * branch read (Bytes32) compares with this.root or a token ID. Distinct hash kinds
+ * (ContractRootHash, MethodLeafHash, TokenId) stay incomparable with each other.
+ */
+function comparable(a: ValueType, b: ValueType): boolean {
+  if (a === b) return true;
+  const hash = (t: ValueType) => t === 'ContractRootHash' || t === 'MethodLeafHash' || t === 'TokenId';
+  return (a === 'Bytes32' && hash(b)) || (b === 'Bytes32' && hash(a));
+}
 function decodedInt(data: Uint8Array): bigint {
   let n = 0n;
   for (let i = data.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(data[i]!);
@@ -651,6 +662,7 @@ class Compiler {
         if (expr.kind === 'binary') {
           const a = infer(expr.left!, scope, active, frames), b = infer(expr.right!, scope, active, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
+          if ((expr.value === '==' || expr.value === '!=') && comparable(a, b)) return 'Bool';
           if (a !== b && !(['Int','Amount'].includes(a) && ['Int','Amount'].includes(b))) return this.problem('E0401', `binary type mismatch ${a}, ${b}`, expr.span, frames);
           if (expr.value === '==' || expr.value === '!=') return 'Bool';
           if (['+','-','*'].includes(expr.value!) && ['Int','Amount'].includes(a) && ['Int','Amount'].includes(b)) return a === 'Amount' || b === 'Amount' ? 'Amount' : 'Int';
@@ -683,7 +695,7 @@ class Compiler {
           if (inputPredicate ? !(parts.length === 2 || parts.length === 3 && parts[1] === 'coin') : parts.length !== 2 || receiver?.type !== 'OutputIndex') return this.problem('E0412', 'branch predicate requires an enumerated input/output receiver', expr.span, frames);
           if (args.length !== 1) return this.problem('E0412', 'requires_branch expects output and contract root', expr.span, frames);
           const arg = infer(args[0]!, scope, active, frames); if (arg === 'Error') return 'Error';
-          if (arg !== 'ContractRootHash') return this.problem('E0412', 'requires_branch expects output and contract root', expr.span, frames);
+          if (arg !== 'ContractRootHash' && arg !== 'Bytes32') return this.problem('E0412', 'requires_branch expects a ContractRootHash or Bytes32 root', expr.span, frames);
           return 'Bool';
         }
         if (name === 'checksig') { if (args.length !== 2) return this.problem('E0502', 'checksig expects Signature, PublicKey', expr.span, frames); const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames); if (a === 'Error' || b === 'Error') return 'Error'; if (a !== 'Signature' || b !== 'PublicKey') return this.problem('E0405', 'checksig expects Signature, PublicKey', expr.span, frames); return 'Bool'; }
@@ -824,7 +836,7 @@ class Compiler {
           const a = expression(expr.left!, scope, origin, frames), b = expression(expr.right!, scope, origin, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if (expr.value === '==' || expr.value === '!=') {
-            if (a !== b) return this.problem('E0401', `equality type mismatch ${a} and ${b}`, expr.span, frames);
+            if (!comparable(a, b)) return this.problem('E0401', `equality type mismatch ${a} and ${b}`, expr.span, frames);
             emitter.op('EQUAL', expr.span, origin, -1); if (expr.value === '!=') emitter.op('NOT', expr.span, origin); return 'Bool';
           }
           const cases: Record<string, [keyof typeof OPCODES, ValueType]> = { '+':['ADD', a], '-':['SUB', a], '*':['MUL', a], '<':['LESSTHAN', 'Bool'], '>':['GREATERTHAN', 'Bool'], '<=':['LESSTHANOREQUAL', 'Bool'], '>=':['GREATERTHANOREQUAL', 'Bool'] };
@@ -879,7 +891,7 @@ class Compiler {
           emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
-          if (t !== 'ContractRootHash') return this.problem('E0412', 'requires_branch requires ContractRootHash', args[0]!.span, frames);
+          if (t !== 'ContractRootHash' && t !== 'Bytes32') return this.problem('E0412', 'requires_branch expects a ContractRootHash or Bytes32 root', args[0]!.span, frames);
           emitter.op(inputPredicate ? 'UTXOREQUIRESBRANCH' : name.endsWith('.exclusive_branch') ? 'OUTPUTEXCLUSIVEBRANCH' : name.endsWith('.continues_branch') ? 'OUTPUTCONTINUESBRANCH' : 'OUTPUTREQUIRESBRANCH', expr.span, origin, -1); return 'Bool';
         }
         if (name === 'checksig') {
@@ -1150,6 +1162,15 @@ export async function compileContractWithTrace(source: string, options: CompileO
   const trace: SchedulerEvent[] = [];
   const artifact = await compileContractAsync(source, options, event => trace.push(event), file);
   return { artifact, trace };
+}
+export { lintProgram } from './lints.js';
+/**
+ * Compile `source` (throwing on errors) and return advisory lint warnings for the selected
+ * contract. Warnings never change the artifact.
+ */
+export function lintContract(source: string, options: CompileOptions, file = '<source>'): Diagnostic[] {
+  compileContract(source, options, file);
+  return lintProgram(parseModuleSource(source, true, file, undefined, options.languageVersion ?? 0), options.contract, file);
 }
 export function methodLeafHash(artifact: ContractArtifact, method: string): { kind: 'MethodLeafHash'; hex: string } {
   const m = artifact.methods.find(x => x.name === method); if (!m) throw new Error(`unknown method ${method}`);
