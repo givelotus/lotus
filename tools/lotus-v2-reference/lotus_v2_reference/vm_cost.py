@@ -481,6 +481,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 pop(); push(16); push(16)
             elif op == 0xed:
                 pop()
+            elif op in (0xf3, 0xf4):
+                # CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
+                pop(); pop()
             elif op == 0xdf:
                 # Any input's argument: bounded only by the element limit.
                 pop(); pop(); pop(); push(limit)
