@@ -19,6 +19,7 @@ import {
   finalizeTransactionCall,
   prepareTransactionCall,
 } from "../dist/transaction-runtime.js";
+import { tokenOutputBurn } from "../dist/fees.js";
 import { pythonWith, referencePath, referencePython } from "./support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,48 @@ const required = (fee) => {
   throw new Error("one atom paid enough");
 };
 const sign = (plan) => Object.fromEntries(plan.requests.map((r) => [r.key, schnorr.sign(unhex(r.digest), secret, new Uint8Array(32))]));
+
+const sharedFees = JSON.parse(readFileSync(new URL("../../lotus-v2-reference/vectors/fee_vectors.json", import.meta.url)));
+
+test("fee schedule matches the shared reference profile", () => {
+  const p = SPEC_FEE_PARAMETERS, profile = sharedFees.profile;
+  assert.equal(p.wireByteCu, BigInt(profile.wire_byte_cu));
+  assert.equal(p.txKneeShift, BigInt(profile.tx_knee_shift));
+  assert.equal(p.emaMin, BigInt(profile.ema_min));
+  assert.equal(p.linearShift, BigInt(profile.linear_shift));
+  assert.equal(p.quadShift, BigInt(profile.quad_shift));
+  assert.equal(p.minFeePerKb, BigInt(profile.min_fee_per_kb));
+  assert.equal(p.dustLimitAtoms, BigInt(profile.dust_limit));
+  assert.ok(sharedFees.vectors.length > 0);
+});
+
+for (const vector of sharedFees.vectors) {
+  test(`reference fee vector: ${vector.name}`, () => {
+    const { byte_fee_index: byteIndex, cu_index: cuIndex } = vector.inputs;
+    const parameters = {
+      ...SPEC_FEE_PARAMETERS,
+      genesisTail: BigInt(sharedFees.profile.genesis_tail),
+      genesisWork: BigInt(sharedFees.profile.genesis_work),
+      ema: BigInt(vector.inputs.ema_block_cost),
+      byteIndexSubsidy: BigInt(byteIndex.subsidy),
+      byteIndexWork: BigInt(byteIndex.parent_work),
+      blockSubsidy: BigInt(cuIndex.subsidy),
+      parentWork: BigInt(cuIndex.parent_work),
+      blockCostCu: BigInt(vector.base_cost_cu),
+    };
+    const cost = transactionCost(BigInt(vector.cost.linear_cost_cu), parameters);
+    const byte = indexedByteFee(vector.size_bytes, parameters);
+    const share = cuShareAtoms(cost, parameters);
+    const burn = tokenOutputBurn(vector.token_outputs, parameters);
+    assert.equal(cost, BigInt(vector.cost.transaction_cost_cu));
+    assert.equal(byte, BigInt(vector.byte_fee.byte_fee_atoms));
+    assert.equal(share, BigInt(vector.cu_share.cu_share_atoms));
+    assert.equal(burn, BigInt(vector.token_burn_atoms));
+    const recommended = byte > burn + share ? byte : burn + share;
+    assert.equal(recommended, BigInt(vector.recommended_fee_atoms));
+    assert.equal(recommended, BigInt(vector.fee_paid_atoms));
+  });
+}
 
 test("C14b byte fee is indexed and uses MIN_FEE_PER_KB from the parameters", () => {
   const p = SPEC_FEE_PARAMETERS;
