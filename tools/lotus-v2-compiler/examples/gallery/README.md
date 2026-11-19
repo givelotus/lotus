@@ -55,20 +55,19 @@ The fungible token gallery can also be generated on its own:
 cd tools/lotus-v2-compiler
 npm ci
 npm run build
-python3.13 -m venv .venv
-.venv/bin/python -m pip install -r ../lotus-v2-reference/requirements-vm.txt -r test/requirements-vm.txt
+# LOTUS_V2_PYTHON points to the environment described in the compiler README.
 node test/generate-fungible-token-fixture.mjs
-LOTUS_V2_PYTHON=.venv/bin/python \
-  node examples/gallery/run-fungible-token.mjs /tmp/lotus-v2-token-gallery
-LOTUS_V2_PYTHON=.venv/bin/python npm test
+node examples/gallery/run-fungible-token.mjs /absolute/path/to/private/scratch/token-gallery
+npm test
 ```
 
 The fixture `fixtures/fungible-token-v2.json` was generated from an earlier,
 single-owner form of the template, kept as `fixtures/fungible-token-v2.lotus`:
 its rules required the one `TokenWallet` root they were compiled with, so a
-token could only move between coins of that one owner. The node's tests pin the
-fixture, so the generator and the runner still build it from that file, and a
-test checks that it regenerates byte for byte. The public-only fixture uses
+token could only move between coins of that one owner. The compiler regenerates
+the fixture byte for byte from that source with its current optimizer. The
+daemon's native validator retains the earlier signed bytes and their original
+fixture digest as a historical test vector. The public-only fixture uses
 BIP340's published test scalar 3 in the local generator. It contains three chained transactions: a two-input mint, a
 two-input transfer, and a three-input merge that spends both transfer token
 outputs (700 + 250 units) plus the native change output into one 950-unit token
@@ -81,8 +80,8 @@ checks rejection of an unauthorized issuer signature, a bypass path, a token
 output missing the wallet path, and an explicit burn output; for the merge it
 checks that dropping either the wallet or the rules path from the merged output
 is rejected. The machine-readable result is
-`/tmp/lotus-v2-token-gallery/fungible-token-summary.json`. No node, wallet or
-network is used. Native framing/signature checks and charged execution of all
+`fungible-token-summary.json` in the requested output directory. The gallery
+runner uses the independent Python VM. Native framing/signature checks and charged execution of all
 mint, transfer and merge invocations can additionally be run with the
 separately built V2 native checker ([build instructions](../../README.md)):
 
