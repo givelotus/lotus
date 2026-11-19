@@ -401,6 +401,10 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 <td>length of the running script</td>
 </tr>
 <tr>
+<td>CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY</td>
+<td>no result: both pop <code>N(kind)</code> and <code>N(bound)</code> and push nothing (P03), so the state stays <code>Known</code></td>
+</tr>
+<tr>
 <td>path, complete-output and other transaction or coin reads</td>
 <td>with a constant index, that field's actual length in this transaction or its resolved coin; otherwise the maximum of that field over all inputs or outputs</td>
 </tr>
