@@ -78,7 +78,7 @@ All wire bytes, BLAKE3/SHA256 hashing, signature verifications, state-tree updat
 2. Coin resolution, resolved output bytes and metadata; path/witness matching.
 3. Script/mint commitment hashing and every supplied membership sibling.
 4. `InputCoreLeaf(i)`, `InputsRoot`, `InputFullLeaf(i)`, `FullInputsRoot`, `OutputLeaf(j)`, `OutputsRoot`, `CoinLeaf(i)`, `CoinsRoot`, `TxID`, `TxHash`, and `OwnInputHash(i)` construction and hashing, charged linearly in $O(\text{tx bytes} + \text{resolved coin bytes})$ even if lazily cached. Both `TxID` and `TxHash` top-level digests hash a fixed 112-byte preimage, and every `CHECKSIG` or `SIGHASH` execution in any mode (`00`, `01`, `02`) hashes a fixed-size preimage of 138, 150 or 178 bytes ($\le 4$ BLAKE3 64-byte compression blocks including the domain prefix) in $O(1)$ time, preventing quadratic sighash hashing.
-5. Every spend and mint invocation, including signatures, data hashing, byte copies, introspection serialization and Merkle-root opcodes (`MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED`, charged at `k <= floor(size_bound(proof_bytes) / 32)` times the step cost of `hash_alg`, or `max(C_blake3, C_hash256)` when `hash_alg` is non-constant).
+5. Every spend and mint invocation, including signatures, data hashing, byte copies, introspection serialization and Merkle-root opcodes (`MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED`, charged using the proof bound and selector prices below).
 6. Native/token aggregation and mint lookup, with a deterministic bounded algorithm/model.
 7. State updates and root calculation: each consumed/created key's leaf/value hashing and interior-node updates in P02's prefix-compressed tree (about $\log_2 n + 1.3$ hashes per key on average, ~28 at $10^8$ coins, independent of the 224-bit prefix a transaction's outputs share; at most 257 on any path, since clustered output indices and ground transaction IDs add splits, so the conservative per-key `cu` charge is calibrated on the worst permitted shapes, not the average).
 
@@ -113,6 +113,19 @@ A machine that is uniformly faster or slower changes no weight. Measuring anothe
 | $w$ | **10** |
 | $E_0 = E_{\min}$ | **$2^{34}$** (17,179,869,184 `cu`) |
 | $S_{\text{linear}}$, $S_{\text{quad}}$ | **32**, **32** |
+
+For an opcode with per-KiB coefficients, sum the weighted operand and result
+byte bounds, take one ceiling after division by 1,024, then add the base charge.
+For `CHECKDATASIG`, a selector literal from 0 through 3 pushed by the immediately
+preceding instruction in the same sequence selects the corresponding cost in
+the table. Charge 49,400 cu when the selector cannot be established this way.
+A proven selector still applies when the operand sizes require their fallback.
+
+Each `MERKLEROOT_SORTED` or `MERKLEROOT_INDEXED` costs 3 cu plus 2 cu per
+proof step for selectors 0 through 2, or 4 cu per step for selector 3 or an
+unproven selector. Bound the maximum number of steps by the proof byte bound
+divided by 32 and rounded down, capped at 64 sorted steps or 256 indexed
+steps. Use `MAX_ELEMENT_BYTES` as the proof byte bound when its size is unknown.
 
 With these values the standard 1-in/2-out payment, spending and paying the type-1 keyhash address ([addresses](../addresses.md): `DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`, arguments signature and x-only key, 256 `cu` of invocation), is 287 bytes with $L = 1{,}529$ `cu` and $C_{\text{tx}} = 1{,}537$ (counting the full 116-byte Coin it spends), and a coinbase-only block costs about 1,438 `cu`. A bare-key script (`PUSH32(key) CHECKSIG`, not an address type) gives 251 bytes, $L = 1{,}447$ and $C_{\text{tx}} = 1{,}454$. On a quiet chain the linear term prices a `cu` at $E_{\min} \gg S_{\text{linear}} = 4$ atoms.
 
