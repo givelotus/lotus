@@ -114,8 +114,6 @@ class Candidate:
     bootstrap0_xpi: int  # B_0 in whole XPI; R_0 = B_0 << boot_shift
     launch_gpus: int
     reference_gpus: int
-    tail_min_divisor: int = 4  # T_min = T_g / 4: floor binds below W_g / 16
-    tail_max_multiple: int = 32  # T_max = 32 T_g: cap binds above 1024 W_g
     tail_scale_num: int = 1
     tail_scale_den: int = 1
 
@@ -136,11 +134,10 @@ class Candidate:
         _, work, tail = self.genesis()
         # Resource fields do not affect issuance. The reference Profile pins
         # the spec's P05 byte-fee constant (1,000 atoms/kB), so it is passed
-        # here; RECOMMENDED_FEES below holds the proposed replacement.
+        # here; RECOMMENDED_FEES below holds the proposed replacement. There
+        # are no tail bounds (P06).
         return Profile(boot_shift=self.boot_shift, tx_knee_shift=17, ema_shift=10,
                        ema_min=0, linear_shift=64, quad_shift=64,
-                       tail_min=tail // self.tail_min_divisor,
-                       tail_max=tail * self.tail_max_multiple,
                        dust_limit=SPEC_DUST_LIMIT, min_fee_per_kb=1000,
                        genesis_tail=tail, genesis_work=work)
 
@@ -250,26 +247,51 @@ def billions(atoms: int) -> str:
     return f"{xpi(atoms) / 1e9:,.2f}"
 
 
-def worst_case_total(c: Candidate, years: int) -> int:
-    """Upper bound on gross issuance after `years`, nothing burned: the whole
-    bootstrap reserve plus the tail at T_max in every block. No work path can
-    issue more, because B_n sums to R_0 exactly and T_n <= T_max."""
-    return c.reserve0 + c.profile().tail_max * years * BLOCKS_PER_YEAR
+def _work(c: Candidate, multiple: float) -> int:
+    _, work, _ = c.genesis()
+    return work * multiple if isinstance(multiple, int) else max(1, int(work * multiple))
 
 
-def worst_case_crossing_year(c: Candidate, limit: int) -> float:
-    """Years until the worst case passes `limit` atoms."""
-    return (limit - c.reserve0) / (c.profile().tail_max * BLOCKS_PER_YEAR)
+def issuance_bound(c: Candidate, years: int, work_multiple: float) -> int:
+    """Upper bound on gross issuance after `years`, nothing burned, if no
+    block's work exceeds `work_multiple` times the genesis work: the whole
+    bootstrap reserve plus the tail at that work in every block. B_n sums to
+    R_0 exactly and the tail rises with work, with no cap (P06), so the bound
+    is a function of work and no work-independent bound exists."""
+    tail = absolute_tail(c.profile(), _work(c, work_multiple))
+    return c.reserve0 + tail * years * BLOCKS_PER_YEAR
+
+
+def issuance_crossing_year(c: Candidate, limit: int, work_multiple: float) -> float:
+    """Years until `issuance_bound` at that sustained work passes `limit`."""
+    tail = absolute_tail(c.profile(), _work(c, work_multiple))
+    return (limit - c.reserve0) / (tail * BLOCKS_PER_YEAR)
+
+
+def largest_sustained_work_within(c: Candidate, years: int, limit: int) -> float:
+    """Largest sustained work, in multiples of W_g, whose `years`-year
+    issuance bound stays at or below `limit`."""
+    _, _, tail = c.genesis()
+    return ((limit - c.reserve0) / (years * BLOCKS_PER_YEAR) / tail) ** 2
+
+
+def work_multiple_where_tail_reaches(c: Candidate, amount: int) -> float:
+    """Work, in multiples of W_g, at which one block's tail reaches `amount`."""
+    _, _, tail = c.genesis()
+    return (amount / tail) ** 2
 
 
 def range_checks(c: Candidate) -> dict[str, int | float | bool]:
     p = c.profile()
-    largest = (c.reserve0 >> c.boot_shift) + p.tail_max
+    _, _, tail = c.genesis()
+    first = (c.reserve0 >> c.boot_shift) + tail
     numerator_bits = (p.genesis_tail ** 2 * ((1 << 256) - 1)).bit_length()
     return {
         "R_0 / 2^62": c.reserve0 / MAX_MONEY,
-        "largest subsidy B_0 + T_max (XPI)": xpi(largest),
-        "largest subsidy within MoneyRange and u64": largest <= min(U64, MAX_MONEY),
+        "block 1 subsidy B_0 + T_g (XPI)": xpi(first),
+        "block 1 subsidy within MoneyRange and u64": first <= min(U64, MAX_MONEY),
+        "work (x W_g) at which one tail reaches 2^62": work_multiple_where_tail_reaches(c, MAX_MONEY),
+        "work (x W_g) at which one tail passes u64": work_multiple_where_tail_reaches(c, U64),
         "tail numerator bits at work 2^256-1": numerator_bits,
     }
 
@@ -316,8 +338,9 @@ def everyday_fee_burn_xpi_per_year(tx_per_day: int, fee_per_kb: int, bytes_per_t
 TAIL_SCALE_LEVER = tuple(
     replace(RECOMMENDED, name=f"T_g x {num}/{den}", tail_scale_num=num, tail_scale_den=den)
     for num, den in ((1, 10), (1, 1), (10, 1)))
-TAIL_MAX_LEVER = tuple(replace(RECOMMENDED, name=f"T_max = {m} T_g", tail_max_multiple=m)
-                       for m in (8, 16, 32, 64, 128))
+# Sustained work levels (multiples of W_g) for the work-dependent bound. 3.3e8
+# is about Bitcoin's work per block today against this genesis work.
+SUSTAINED_WORK = (1, 16, 64, 256, 1_024, 4_096, 16_384, 3.3e8)
 
 
 def report() -> str:
@@ -340,8 +363,7 @@ def report() -> str:
         out(f"    launch fleet {c.launch_gpus:,} GPUs, tail breaks even at ${usd:.2f} with "
             f"{c.reference_gpus:,} GPUs, genesis bits 0x{bits:08x}, W_g={work} "
             f"({work:.4e} hashes/block)")
-        out(f"    T_g={xpi(tail):,.2f} XPI ({tail} atoms), T_min={xpi(p.tail_min):,.2f} XPI "
-            f"({p.tail_min}), T_max={xpi(p.tail_max):,.2f} XPI ({p.tail_max})")
+        out(f"    T_g={xpi(tail):,.2f} XPI ({tail} atoms), no tail floor or cap")
         out(f"    break-even at W_g: tail only ${COST.breakeven_price(work, tail):.5f}/XPI, "
             f"bootstrap+tail ${COST.breakeven_price(work, b0 + tail):.7f}/XPI")
         out(f"    fleet the subsidy pays for at ${usd:.2f}: launch {equilibrium_gpus(b0 + tail):,.0f} GPUs, "
@@ -383,16 +405,20 @@ def report() -> str:
             f"{everyday_fee_burn_xpi_per_year(txs, SPEC_MIN_FEE_PER_KB):,.0f} XPI/yr, recommended "
             f"{everyday_fee_burn_xpi_per_year(txs, RECOMMENDED_MIN_FEE_PER_KB):,.0f} XPI/yr")
     out("")
-    out(f"Worst case (whole R_0 + T_max every block, no burns); 2^62 = {xpi(MAX_MONEY) / 1e12:.3f}T XPI, "
-        f"INT64_MAX = {xpi(INT64_MAX) / 1e12:.3f}T XPI")
+    out(f"Issuance bound by sustained work (whole R_0 + the tail at that work every block, no burns); "
+        f"2^62 = {xpi(MAX_MONEY) / 1e12:.3f}T XPI, INT64_MAX = {xpi(INT64_MAX) / 1e12:.3f}T XPI")
     for c in CANDIDATES:
-        w1k, w100k = worst_case_total(c, 1_000), worst_case_total(c, 100_000)
-        out(f"  {c.name:22} 1,000 y {xpi(w1k) / 1e12:7.3f}T XPI ({w1k / MAX_MONEY:6.1%} of 2^62); "
-            f"100,000 y {xpi(w100k) / 1e12:8.1f}T XPI ({w100k / INT64_MAX:5.1f}x INT64_MAX); "
-            f"crosses 2^62 at {worst_case_crossing_year(c, MAX_MONEY):,.0f} y, "
-            f"INT64_MAX at {worst_case_crossing_year(c, INT64_MAX):,.0f} y")
+        out(f"  {c.name}: 1,000-year total stays below 2^62 while work stays below "
+            f"{largest_sustained_work_within(c, 1_000, MAX_MONEY):,.0f} W_g; at 1,024 W_g, 100,000 y "
+            f"{xpi(issuance_bound(c, 100_000, 1_024)) / 1e12:,.1f}T XPI "
+            f"({issuance_bound(c, 100_000, 1_024) / INT64_MAX:.1f}x INT64_MAX)")
+        for mult in SUSTAINED_WORK:
+            w1k = issuance_bound(c, 1_000, mult)
+            out(f"    {mult:>12,.6g} W_g: 1,000 y {xpi(w1k) / 1e12:10.3f}T XPI ({w1k / MAX_MONEY:9.1%} of 2^62); "
+                f"crosses 2^62 at {issuance_crossing_year(c, MAX_MONEY, mult):,.1f} y, "
+                f"INT64_MAX at {issuance_crossing_year(c, INT64_MAX, mult):,.1f} y")
         for key, value in range_checks(c).items():
-            out(f"    {key}: {value:.4f}" if isinstance(value, float) else f"    {key}: {value}")
+            out(f"    {key}: {value:.4g}" if isinstance(value, float) else f"    {key}: {value}")
     out("")
     out("Lever: tail size (sets the bootstrap/tail split and the break-even price), A otherwise")
     for c in TAIL_SCALE_LEVER:
@@ -401,15 +427,9 @@ def report() -> str:
         out(f"  {c.name:14} T_g={xpi(tail):>6,.1f} XPI  B_0/T_g={c.bootstrap0_xpi * ATOMS_PER_XPI / tail:>6,.1f}  "
             f"break-even ${COST.breakeven_price(work, tail):.4f}  year 4 {billions(row[3])}B, "
             f"year 10 {billions(row[9])}B, tail share of year-10 supply {1 - bootstrap_by_year(c.reserve0, c.boot_shift)[9] / row[9]:.1%}, "
-            f"worst case 1,000 y {worst_case_total(c, 1_000) / MAX_MONEY:.1%} of 2^62, "
-            f"crosses 2^62 at {worst_case_crossing_year(c, MAX_MONEY):,.0f} y")
-    out("Lever: T_max / T_g, A otherwise (the cap binds above (T_max/T_g)^2 W_g)")
-    for c in TAIL_MAX_LEVER:
-        m = c.tail_max_multiple
-        out(f"  {c.name:16} binds above {m * m:>6,} W_g; worst case 1,000 y "
-            f"{xpi(worst_case_total(c, 1_000)) / 1e12:.2f}T XPI ({worst_case_total(c, 1_000) / MAX_MONEY:.1%}); "
-            f"crosses 2^62 at {worst_case_crossing_year(c, MAX_MONEY):,.0f} y, "
-            f"INT64_MAX at {worst_case_crossing_year(c, INT64_MAX):,.0f} y")
+            f"1,000-year total inside 2^62 below {largest_sustained_work_within(c, 1_000, MAX_MONEY):,.0f} W_g sustained; "
+            f"at 1,024 W_g the 1,000-year total is {issuance_bound(c, 1_000, 1_024) / MAX_MONEY:.0%} of 2^62 "
+            f"and crosses 2^62 at {issuance_crossing_year(c, MAX_MONEY, 1_024):,.0f} y")
     out("")
     out(f"Atom constants (1 XPI = 10^6 atoms); dollars at ${usd:.2f}/XPI")
     for k in ATOM_CONSTANTS:

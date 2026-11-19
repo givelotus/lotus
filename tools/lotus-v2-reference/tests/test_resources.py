@@ -37,7 +37,7 @@ class ShapeArithmetic(unittest.TestCase):
         self.assertEqual(big.outputs[0].coin_length, 917)  # MAX_COIN_BYTES with state
 
     def test_burn_formulas_agree_with_monetary_module(self):
-        profile = Profile(20, 18, 10, 1 << 34, 32, 32, 1, 1, 546, 1000, 1, 1)
+        profile = Profile(20, 18, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
         for lin in (0, 1, 1_183, 74_827, 1 << 40):
             self.assertEqual(r.REC_100K.tx_cost(lin), transaction_cost(lin, profile))
         for c, e in ((1_060, 0), (14_290_000_000, 1 << 34), ((1 << 64) - 1, U64)):
@@ -98,7 +98,7 @@ class Recommendation(unittest.TestCase):
     def test_honest_payout_is_positive(self):
         for burn, fee in ((r.REC_100K, 100_000), (r.REC_1K, 1_000)):
             for tps in (0, 1, 1_000, 100_000, 200_000):
-                for subsidy in (r.SET_A.launch, r.SET_A.tail, r.SET_A.tail_min):
+                for subsidy in (r.SET_A.launch, r.SET_A.tail, r.SET_A.tail // 4):
                     o = r.block_outcome(tps, burn, fee, subsidy)
                     self.assertGreater(o.payout_users_pay, 0)
                     if fee == 100_000:
@@ -106,10 +106,17 @@ class Recommendation(unittest.TestCase):
                         # payments fund the floor up to twice the design load.
                         self.assertGreater(o.payout_min_fees, 0)
 
-    def test_coinbase_block_affordable_at_every_reachable_ema(self):
+    def test_coinbase_block_affordable_below_the_g3_threshold(self):
+        # P05 liveness (G3), relative to the tail: affordable whenever the
+        # decayed burn is below D*(T). Checked at the smallest tail there is.
         for burn in (r.REC_100K, r.REC_1K, *r.ALTERNATIVES):
             with self.subTest(burn.name):
-                self.assertTrue(r.liveness(burn)["ok"])
+                live = r.liveness(burn)
+                self.assertTrue(live["ok"])
+                self.assertGreater(live["threshold"], 0)
+                # Just below D* the tail still covers max(K, R): U_required fits.
+                below = r.liveness(burn, decayed_burn=live["threshold"] * 99 // 100)
+                self.assertGreaterEqual(below["payout"], 0)
 
     def test_development_shifts_would_fail_the_spike_guard_only_by_design(self):
         # S_linear 64 turns the EMA term off; the development profile is not a mainnet candidate.
@@ -155,10 +162,11 @@ class IntegerSafety(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.REC_100K.tx_cost(1 << 41)
 
-    def test_burn_budget_is_the_issuance_over_the_horizon(self):
-        self.assertGreater(r.BURN_BUDGET, 1 << 65)
-        self.assertLess(r.BURN_BUDGET, 1 << 66)
-        self.assertLess(r.ema_reachable_bound(r.REC_100K), 1 << 44)
+    def test_ema_never_exceeds_the_largest_block_cost(self):
+        # P05: E' <= max(E, C), so E < 2^64 whatever is issued.
+        b = r.REC_100K
+        for e, c in ((b.e0, 0), (b.e0, (1 << 64) - 1), (U64, 5), (12_345, 12_345)):
+            self.assertLessEqual(b.next_ema(e, c), max(e, c))
 
     def test_ema_stays_in_u64_after_any_payable_block(self):
         b = r.REC_100K

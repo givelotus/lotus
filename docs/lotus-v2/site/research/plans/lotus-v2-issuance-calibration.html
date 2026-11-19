@@ -299,13 +299,13 @@
 
     <article>
       <h1 id="lotus-v2-issuance-calibration">Lotus V2 issuance calibration</h1>
-<p>Status: <strong>recommended, awaiting owner sign-off</strong> (2026-11-11). This note picks numbers for D10 (P06). It is not a genesis freeze. One command reproduces every number (see the end). The spec carries the genesis values marked "recommended, awaiting owner sign-off". Set A is the working default; the owner has not yet chosen between A, B and C.</p>
+<p>Status: <strong>recommended, awaiting owner sign-off</strong> (2026-11-11). This note picks numbers for D10 (P06). It is not a genesis freeze. One command reproduces every number (see the end). The spec carries the genesis values marked "recommended, awaiting owner sign-off". Set A is the working default; the owner has not yet chosen between A, B and C. <strong>Revised 2026-11-18:</strong> the owner removed the tail floor <code>T_min</code> and cap <code>T_max</code>, so the tail is <code>isqrt(T_g² W / W_g)</code> with no clip. The text below is updated for that: every bound that used <code>T_max</code> is now stated at a sustained work level.</p>
 <h2 id="what-the-owner-decided">What the owner decided</h2>
 <p>On 2026-11-11 the owner set these goals:</p>
 <ol>
 <li><strong>1 XPI = 10^6 atoms</strong>, the unit P06 already uses and the RPC already shows. Wallets show 2 decimals by default.</li>
 <li><strong>Every issuance amount is 100 times the first calibration</strong>: about <strong>100 billion XPI after about 4 years</strong>. The first calibration aimed at 1 billion XPI and a 2-dollar break-even. Scaling all issuance by 100 leaves a miner's revenue per block in dollars unchanged, so the break-even price becomes about <strong>2 cents per XPI</strong>.</li>
-<li><strong>No supply cap and no clip.</strong> Nothing in consensus can stop issuance. Instead, the chosen parameters must make an unreasonable total impossible (see <a href="#the-worst-case-bound">the worst-case bound</a>).</li>
+<li><strong>No supply cap and no clip.</strong> Nothing in consensus can stop issuance. Instead, the chosen parameters must make an unreasonable total impossible (see <a href="#the-issuance-bound">the issuance bound</a>). Since 2026-11-18 there is no tail clip either, so only work bounds the total.</li>
 <li><strong>A per-amount limit</strong>: <code>MAX_MONEY = 2^62</code> atoms bounds each output, fee and stake amount through <code>MoneyRange</code>. It replaces the <code>MAX_MONEY = 21000000 * COIN</code> V2 inherited from ABC (C16a).</li>
 <li>Early miners should earn more, as in Bitcoin: a large bootstrap that decays, then the work-coupled tail.</li>
 <li>The tail is calibrated with the paper's own method, so that at launch-era energy costs and GPU hash rates a miner breaks even at the target price. The protocol cannot enforce a dollar price. The calibration sets a starting point, and the tail then pushes back against drift relative to the cost of energy.</li>
@@ -348,12 +348,8 @@
 <td>378 XPI = <code>378,000,000</code> atoms</td>
 </tr>
 <tr>
-<td>Tail floor <code>T_min = T_g / 4</code></td>
-<td>94.5 XPI = <code>94,500,000</code> atoms</td>
-</tr>
-<tr>
-<td>Tail cap <code>T_max = 32 × T_g</code></td>
-<td>12,096 XPI = <code>12,096,000,000</code> atoms</td>
+<td>Tail floor and cap</td>
+<td>none (removed 2026-11-18); the tail is 94.5 XPI at <code>W_g / 16</code> and 12,096 XPI at <code>1,024 W_g</code></td>
 </tr>
 <tr>
 <td>Block 1 gross subsidy <code>B_0 + T_g</code></td>
@@ -382,7 +378,7 @@
 </tr>
 <tr>
 <td>Bootstrap and tail rules</td>
-<td><code>B_n = max(1, R_n &gt;&gt; k_boot)</code>; <code>T_n = clip(isqrt(T_g² W_(n-1) / W_g))</code></td>
+<td><code>B_n = max(1, R_n &gt;&gt; k_boot)</code>; <code>T_n = isqrt(T_g² W_(n-1) / W_g)</code>, no clip</td>
 <td>P06; exact code in <code>tools/lotus-v2-reference</code></td>
 </tr>
 <tr>
@@ -497,9 +493,9 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <p>The first calibration used <code>P* = 2</code> dollars and gave <code>T_g = 3.78</code> XPI. The owner then scaled every issuance amount by 100. That is the same as <code>P* = 0.02</code> dollars: <code>T_g = 378</code> XPI. The tail is not recalibrated to 2 dollars.</p>
 <p>With the absolute tail, the tail is a fixed curve of work: <code>T(W) = T_g × sqrt(W / W_g)</code>. At a price <code>P</code>, the tail alone pays for exactly the work at which revenue equals cost, which is</p>
 <pre><code class="language-text">W_eq = W* × (P / P*)²</code></pre>
-<p>So if XPI trades at 2 cents, the tail alone sustains the reference fleet. At 4 cents it sustains four times that work, and pays twice as much XPI per block. If hashing gets cheaper (better GPUs, ASICs, cheaper power), the tail sustains more work at the same price and so pays more XPI per block. The extra supply pushes the price back toward the cost of energy. That is the "resists drift against energy cost" the paper describes. Clipping (<code>T_min</code>, <code>T_max</code>) stops the response outside a range of work.</p>
+<p>So if XPI trades at 2 cents, the tail alone sustains the reference fleet. At 4 cents it sustains four times that work, and pays twice as much XPI per block. If hashing gets cheaper (better GPUs, ASICs, cheaper power), the tail sustains more work at the same price and so pays more XPI per block. The extra supply pushes the price back toward the cost of energy. That is the "resists drift against energy cost" the paper describes. With no clip, the response continues at every work level.</p>
 <p>For set A, the reference work <code>W*</code> is the genesis work: the owner asked that a miner break even "at launch-era energy costs and miner hash rates". The genesis target is the launch fleet's expected work, so the genesis difficulty is realistic on day one.</p>
-<p><strong>Tail bounds</strong> follow the paper's suggestion <code>R_min = η R_tail*</code>. With <code>η = 1/4</code>, <code>T_min = T_g / 4</code>, and the floor binds only if work falls below 1/16 of the launch fleet (about 62 GPUs). <code>T_max = 32 × T_g</code> binds only above 1,024 times the launch work (about a million GPUs, or a modest ASIC fleet). The cap keeps a sudden ASIC jump from turning into runaway issuance. It is also what bounds total issuance (see the worst-case bound).</p>
+<p><strong>No tail bounds.</strong> This note first recommended the paper's suggestion <code>R_min = η R_tail*</code> with <code>η = 1/4</code> (<code>T_min = T_g / 4</code>, binding below 1/16 of the launch fleet) and a cap <code>T_max = 32 × T_g</code> (binding above 1,024 times the launch work). The owner removed both on 2026-11-18. Without the cap, a sudden ASIC jump raises issuance as the square root of the work, and only work bounds the total (see the issuance bound). Without the floor, the tail at very low work falls toward zero; liveness is then stated against the current tail (P05's G3).</p>
 <h2 id="choosing-b-0-r-0-and-the-bootstrap-shift">Choosing B_0, R_0 and the bootstrap shift</h2>
 <p>Any shift can reach 100 billion XPI at year 4 by sizing <code>R_0</code>. What the shift changes is how fast supply keeps growing after year 4. Flat work, A's tail, no burns, billion XPI at year end:</p>
 <div class="table-wrap"><table><thead><tr>
@@ -594,7 +590,7 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>378 XPI</td>
 </tr>
 <tr>
-<td><code>T_min</code> / <code>T_max</code></td>
+<td>Tail at <code>W_g / 16</code> / <code>1,024 W_g</code> (no clip)</td>
 <td>94.5 / 12,096 XPI</td>
 <td>298.75 / 38,240 XPI</td>
 <td>94.5 / 12,096 XPI</td>
@@ -618,15 +614,21 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>582,773 / 79,233 / 1,000 GPUs</td>
 </tr>
 <tr>
-<td>Worst case after 1,000 years (see below)</td>
+<td>Total after 1,000 years at a sustained 1,024 <code>W_g</code> (see below)</td>
 <td>3.34T XPI, 72% of 2^62</td>
 <td>10.21T XPI, <strong>above <code>INT64_MAX</code></strong></td>
 <td>3.30T XPI, 71% of 2^62</td>
 </tr>
+<tr>
+<td>Largest sustained work whose 1,000-year total stays inside 2^62</td>
+<td>2,008 <code>W_g</code></td>
+<td>201 <code>W_g</code></td>
+<td>2,046 <code>W_g</code></td>
+</tr>
 </tbody></table></div>
 <ul>
 <li><strong>A</strong> follows the owner's instruction literally: the tail breaks even at the target price on the launch fleet.</li>
-<li><strong>B</strong> keeps the same genesis difficulty but draws the tail curve through break-even at ten times the launch fleet. Its tail is <code>sqrt(10) ≈ 3.16</code> times larger at every work level. It buys more long-run security: after the bootstrap, at 2 cents, the tail alone keeps 10,000 GPUs mining instead of 1,000. It issues about 215 million more XPI a year at launch work, and about 2.1 billion more at 100× work. <strong>With <code>T_max = 32 T_g</code> it fails the worst-case bound</strong>: it could pass 2^62 atoms in 443 years. B passes only with <code>T_max</code> at most 14 <code>T_g</code> (8 <code>T_g</code> as a power of two; see the levers).</li>
+<li><strong>B</strong> keeps the same genesis difficulty but draws the tail curve through break-even at ten times the launch fleet. Its tail is <code>sqrt(10) ≈ 3.16</code> times larger at every work level. It buys more long-run security: after the bootstrap, at 2 cents, the tail alone keeps 10,000 GPUs mining instead of 1,000. It issues about 215 million more XPI a year at launch work, and about 2.1 billion more at 100× work. <strong>At a sustained 1,024 <code>W_g</code> it could pass 2^62 atoms in 443 years</strong>; its 1,000-year total stays inside 2^62 only while work stays below about 201 <code>W_g</code>.</li>
 <li><strong>C</strong> keeps A's tail and uses shift 19: more XPI to the first miners, less later.</li>
 </ul>
 <p>The miners' pay falls a long way as the bootstrap ends. At 2 cents, A pays the miner 2,722 dollars a day from the tail alone, against about 1.08 million dollars a day at launch. These dollar amounts are the same as in the first calibration. Whether the tail-only security of 1,000 GPUs (A) or 10,000 GPUs (B) is enough is the main judgement this note leaves to the owner. The formula is the same either way; only the reference fleet changes.</p>
@@ -640,8 +642,8 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <th>Year 4</th>
 <th>Year 10</th>
 <th>Tail's share of year-10 supply</th>
-<th>Worst case, 1,000 years</th>
-<th>Worst case crosses 2^62</th>
+<th>1,000-year total at 1,024 <code>W_g</code></th>
+<th>Crosses 2^62 at 1,024 <code>W_g</code></th>
 </tr></thead><tbody>
 <tr>
 <td>37.8 XPI</td>
@@ -674,53 +676,60 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>140 years</td>
 </tr>
 </tbody></table></div>
-<p>In the first decade the bootstrap dominates whatever the tail is. The split matters after it: the tail is what pays for security once the reserve is spent. A larger tail buys more long-run security, but it also issues more for good, and the worst-case bound tightens in proportion.</p>
-<p><strong>2. The tail cap, <code>T_max / T_g</code>.</strong> The cap binds above <code>(T_max / T_g)²</code> times the genesis work. It is the only thing that bounds total issuance over long times:</p>
+<p>In the first decade the bootstrap dominates whatever the tail is. The split matters after it: the tail is what pays for security once the reserve is spent. A larger tail buys more long-run security, but it also issues more for good, and the issuance bound at any work level grows in proportion.</p>
+<p><strong>2. Sustained work.</strong> There is no tail cap (removed 2026-11-18), so total issuance depends on how much work is sustained. At <code>k² W_g</code> the tail is <code>k T_g</code>:</p>
 <div class="table-wrap"><table><thead><tr>
-<th><code>T_max / T_g</code></th>
-<th>Cap binds above</th>
-<th>Worst case, 1,000 years</th>
+<th>Sustained work</th>
+<th>Tail</th>
+<th>Total after 1,000 years</th>
 <th>Crosses 2^62</th>
 <th>Crosses <code>INT64_MAX</code></th>
 </tr></thead><tbody>
 <tr>
-<td>8</td>
 <td>64 <code>W_g</code></td>
+<td>8 <code>T_g</code></td>
 <td>0.95T XPI (21%)</td>
 <td>5,601 years</td>
 <td>11,400 years</td>
 </tr>
 <tr>
-<td>16</td>
 <td>256 <code>W_g</code></td>
+<td>16 <code>T_g</code></td>
 <td>1.75T XPI (38%)</td>
 <td>2,801 years</td>
 <td>5,700 years</td>
 </tr>
 <tr>
-<td><strong>32</strong></td>
 <td><strong>1,024 <code>W_g</code></strong></td>
+<td><strong>32 <code>T_g</code></strong></td>
 <td><strong>3.34T XPI (72%)</strong></td>
 <td><strong>1,400 years</strong></td>
 <td><strong>2,850 years</strong></td>
 </tr>
 <tr>
-<td>64</td>
 <td>4,096 <code>W_g</code></td>
+<td>64 <code>T_g</code></td>
 <td>6.52T XPI (141%)</td>
 <td>700 years</td>
 <td>1,425 years</td>
 </tr>
 <tr>
-<td>128</td>
 <td>16,384 <code>W_g</code></td>
+<td>128 <code>T_g</code></td>
 <td>12.88T XPI (279%)</td>
 <td>350 years</td>
 <td>713 years</td>
 </tr>
+<tr>
+<td>3.3 × 10^8 <code>W_g</code> (Bitcoin's work per block today)</td>
+<td>about 18,200 <code>T_g</code> (6.87 million XPI)</td>
+<td>1,806T XPI (39,000%)</td>
+<td>2.5 years</td>
+<td>5 years</td>
+</tr>
 </tbody></table></div>
-<p>A lower cap makes the bound stronger but stops the tail from responding to a large rise in mining. At 32, the tail stops growing only once mining is a thousand times the launch fleet.</p>
-<p><strong>3. The break-even price.</strong> This is the same lever as the split, seen in dollars: the tail pays the reference fleet's cost at a price <code>P</code>, and <code>T_g</code> is proportional to <code>1/P</code>. The owner's ×100 scaling moved the break-even price from 2 dollars to 2 cents without changing the dollar revenue per block. Scaling all issuance again (bootstrap and tail together) would move the price the same way and leave the split, the shape and the dollar figures unchanged. Only the XPI amounts, and the worst-case totals in XPI, would change.</p>
+<p>The tail keeps responding to any rise in mining. The 1,000-year total stays inside 2^62 while work stays below about 2,008 <code>W_g</code>.</p>
+<p><strong>3. The break-even price.</strong> This is the same lever as the split, seen in dollars: the tail pays the reference fleet's cost at a price <code>P</code>, and <code>T_g</code> is proportional to <code>1/P</code>. The owner's ×100 scaling moved the break-even price from 2 dollars to 2 cents without changing the dollar revenue per block. Scaling all issuance again (bootstrap and tail together) would move the price the same way and leave the split, the shape and the dollar figures unchanged. Only the XPI amounts, and the issuance bounds in XPI, would change.</p>
 <h2 id="supply-year-by-year-before-burns">Supply year by year, before burns</h2>
 <p>Billion XPI at the end of each year. "Work" is per-block work as a multiple of the genesis work. In the 10× and 100× cases it rises smoothly (by the same factor each day) over the first 4 years, then stays level.</p>
 <p><strong>A (working default)</strong></p>
@@ -886,7 +895,7 @@ R_tail* ≈ R* − R_boot*</code></pre>
 </tr>
 </tbody></table></div>
 <p>In the first decade the bootstrap dominates, so more mining changes supply only a little: 100× work raises A's year-10 supply by 4.5%. The tail matters after the bootstrap. At 100× work A's tail is 3,780 XPI per block, about 994 million XPI a year.</p>
-<p>If XPI really traded at 2 cents from launch, the bootstrap would pay for about 400 times the launch fleet. The 100× row is therefore closer to what a 2-cent price would bring than the flat row. At 400× work A's tail is 7,560 XPI per block, still below <code>T_max</code>.</p>
+<p>If XPI really traded at 2 cents from launch, the bootstrap would pay for about 400 times the launch fleet. The 100× row is therefore closer to what a 2-cent price would bring than the flat row. At 400× work A's tail is 7,560 XPI per block.</p>
 <p>Two effects are left out of these tables. Blocks are assumed to arrive exactly every 120 seconds. When mining grows fast, ASERT lags and blocks come early, and because the bootstrap is paid by height, it then runs ahead of the calendar. Second, the genesis difficulty can be wrong. Roughly: if the real launch fleet is 10 times larger than assumed, ASERT (two-day half-life) takes about 1.7 days and 4,565 blocks to come within 2× of the right difficulty, paying 0.43% of <code>R_0</code> (about 680 million XPI) in that time instead of over the 6.3 days those blocks should take. If the fleet is 10 times smaller, blocks start 10 times slow, and the first 1,221 blocks take about 6.3 days instead of 1.7.</p>
 <h2 id="burn-sensitivity">Burn sensitivity</h2>
 <p>Burns reduce circulating supply one for one. Set A, steady external burn budget, XPI bought at 2 cents, net billion XPI:</p>
@@ -956,11 +965,11 @@ R_tail* ≈ R* − R_boot*</code></pre>
 </tbody></table></div>
 <p>After the bootstrap, supply stays level when burns match the tail. At 2 cents that takes 1.99 million dollars a year of burns at launch work (99 million XPI), 6.29 million dollars at 10× work and 19.88 million dollars at 100× work.</p>
 <p>Everyday fees burn very little. Half of each minimum fee is burned. At the recommended minimum fee (100 atoms per byte, below), 250-byte payments burn about 0.46 million XPI a year at 100,000 a day, 4.6 million at a million a day and 46 million at ten million a day. At the spec's current 1 atom per byte, each figure is 100 times smaller. Supply is set by the subsidy and by deliberate burns (<code>IS_BURN</code> outputs, burn-to-speak, the parabolic block burn floor under load), not by ordinary fees.</p>
-<h2 id="the-worst-case-bound">The worst-case bound</h2>
-<p>Nothing in consensus caps or clips issuance. There is no running supply total in <code>MonetaryState</code>, which keeps its four fields. The parameters themselves bound what can ever be issued.</p>
-<p><strong>The worst case.</strong> The bootstrap pays <code>R_0</code> to the atom over its whole life, and no block's tail exceeds <code>T_max</code>. So after <code>Y</code> years, whatever the work and with nothing burned, gross issuance is at most</p>
-<pre><code class="language-text">R_0 + T_max × 262,980 × Y</code></pre>
-<p>Reaching it needs mining at more than 1,024 times the launch fleet in every block for the whole time. For comparison, 2^62 atoms is 4.61 trillion XPI and <code>INT64_MAX</code> (2^63 − 1 atoms) is 9.22 trillion XPI.</p>
+<h2 id="the-issuance-bound">The issuance bound</h2>
+<p>Nothing in consensus caps or clips issuance. There is no running supply total in <code>MonetaryState</code>, which keeps its four fields. Since the tail has no cap, no parameter bounds what can ever be issued; work does.</p>
+<p><strong>The bound at a sustained work level.</strong> The bootstrap pays <code>R_0</code> to the atom over its whole life, and the tail rises with work. So if no block's work exceeds <code>W</code>, after <code>Y</code> years with nothing burned gross issuance is at most</p>
+<pre><code class="language-text">R_0 + isqrt(T_g² W / W_g) × 262,980 × Y</code></pre>
+<p>For comparison, 2^62 atoms is 4.61 trillion XPI and <code>INT64_MAX</code> (2^63 − 1 atoms) is 9.22 trillion XPI. At a sustained 1,024 times the launch work (the level the removed cap stopped at):</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Set</th>
 <th>After 1,000 years</th>
@@ -998,12 +1007,12 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <td>year 2,863</td>
 </tr>
 </tbody></table></div>
-<p><code>tests/test_calibration.py</code> asserts that the 1,000-year worst case stays below 2^62 atoms for A and C, and records that B fails.</p>
-<p><strong>What this means.</strong> For A, no total of coins can exceed the per-amount limit for at least 1,400 years, even at sustained thousand-fold mining with no burns at all. So every honest sum of real coins in that time (a transaction's inputs, a block's fees, a wallet balance) also fits within 2^62 atoms. Over 100,000 years no fixed parameters can bound the tail below 64 bits: at any <code>T_min &gt; 0</code> the tail pays something forever. At realistic work the tail is far below <code>T_max</code>: at genesis work A issues 99 million XPI a year, and would take about 45,000 years to reach 2^62. Over such spans burns, a hard fork or a new scalar-parameter vote will matter more than this bound. The bound is a guarantee for the software's lifetime, not for all time.</p>
-<p><strong>Per-amount checks.</strong> For A, the largest stored amount is <code>R_0</code>, 3.4% of 2^62, and the largest subsidy in one block, <code>B_0 + T_max = 162,096 XPI</code>, is about 3.5 × 10^-8 of it. Every subsidy fits <code>u64</code> and <code>MoneyRange</code> with room to spare. The tail numerator <code>T_g² × W</code> at <code>W = 2^256 − 1</code> needs 313 bits (317 for B), inside P06's <code>u384</code>.</p>
+<p><code>tests/test_calibration.py</code> asserts these bounds for A, that A's 1,000-year total stays inside 2^62 below about 2,008 <code>W_g</code> (B: 201 <code>W_g</code>), and that one block's tail reaches 2^62 only at about 1.5 × 10^20 <code>W_g</code>.</p>
+<p><strong>What this means.</strong> For A, at sustained thousand-fold mining with no burns, no total of coins can exceed the per-amount limit for 1,400 years; at genesis work A issues 99 million XPI a year and would take about 45,000 years. At much higher work the guarantee is shorter: at Bitcoin's work per block today (about 3.3 × 10^8 <code>W_g</code>) the tail is 6.9 million XPI a block and the total passes 2^62 in about 2.5 years. No fixed parameters can bound the tail below 64 bits for all time, since the tail pays something at any work. Over such spans burns, a hard fork or a new scalar-parameter vote will matter more than this bound.</p>
+<p><strong>Per-amount checks.</strong> For A, the largest stored amount at launch is <code>R_0</code>, 3.4% of 2^62, and block 1's subsidy, <code>B_0 + T_g = 150,378 XPI</code>, is about 3.3 × 10^-8 of it. One block's tail reaches <code>MAX_MONEY</code> only at about 1.5 × 10^20 <code>W_g</code>, and passes <code>u64</code> at about 2.4 × 10^21 <code>W_g</code>; what happens there is an open item in P06. The tail numerator <code>T_g² × W</code> at <code>W = 2^256 − 1</code> needs 313 bits (317 for B), inside P06's <code>u384</code>.</p>
 <h2 id="the-per-amount-limit-c16a">The per-amount limit (C16a)</h2>
 <p><code>MAX_MONEY = 2^62</code> atoms bounds each spendable native output value, each fee, and each stake amount, through <code>MoneyRange</code>. It limits amounts, not supply. It replaces the inherited <code>MAX_MONEY = 21000000 * COIN</code>: in <code>daemon/lotusd</code> branch <code>phase6-legacy</code>, <code>COIN</code> is still 10^8, so that limit is 2.1 × 10^15 atoms, about 2.1 billion XPI. Set A passes that total in about 14,000 blocks, under 20 days, and one large output or stake could hit it. That is a launch bug.</p>
-<p>2^62 is half the signed 64-bit range, but two maximal amounts add to 2^63, one past <code>INT64_MAX</code>. So each sum of amounts should use a checked addition, or compare against <code>MAX_MONEY − sum</code> before adding, as defence in depth. The worst-case bound means honest sums cannot reach 2^62 for at least 1,400 years; the checks stop a crafted input set or a bug from overflowing first.</p>
+<p>2^62 is half the signed 64-bit range, but two maximal amounts add to 2^63, one past <code>INT64_MAX</code>. So each sum of amounts should use a checked addition, or compare against <code>MAX_MONEY − sum</code> before adding, as defence in depth. At sustained work up to about 2,000 times the launch work, honest sums cannot reach 2^62 for 1,000 years; the checks stop a crafted input set, a bug, or a much higher work level from overflowing first.</p>
 <h2 id="constants-denominated-in-atoms">Constants denominated in atoms</h2>
 <p>The spec's atom constants are back at their 10^6 values. Dollars below are at the 2-cent break-even price.</p>
 <div class="table-wrap"><table><thead><tr>
@@ -1134,12 +1143,12 @@ R_tail* ≈ R* − R_boot*</code></pre>
 <p>Another lane owns <code>daemon/lotusd</code>. These changes follow from this note, against <code>phase6-legacy</code>:</p>
 <ol>
 <li><strong><code>src/consensus/amount.h</code></strong>: set <code>COIN = 1,000,000 * SATOSHI</code> for V2 and <code>MAX_MONEY = (int64_t{1} &lt;&lt; 62) * SATOSHI</code>. Today <code>COIN</code> is 10^8 while the XPI display unit is already 10^6 (<code>Currency XPI</code> in <code>src/consensus/amount.cpp</code>), so every <code>COIN</code>-scaled constant is wrong for XPI.</li>
-<li><strong>Checked additions at the sum sites</strong>, as defence in depth: replace <code>+=</code> on <code>Amount</code> with <code>Amount::CheckedAdd</code> (it exists) or a <code>MAX_MONEY − sum</code> comparison, rejecting on overflow, in <code>consensus/tx_check.cpp</code> (output sum), <code>consensus/tx_verify.cpp</code> (both input sums), <code>validation.cpp</code> (both block fee sums), <code>avalanche/treasury.cpp</code> (<code>MoneyRange(sum + out.nValue)</code> adds before it checks), the V2 coinbase entitlement and payout sums in <code>src/lotus_v2/</code> (the spec and reference use checked <code>u128</code> there), mempool ancestor and descendant fee sums, and wallet balance sums. Supply totals that are not consensus (<code>gettxoutsetinfo</code> <code>total_amount</code>, Chronik aggregates) should saturate or use 128 bits; under the worst case they pass <code>INT64_MAX</code> after 2,850 years.</li>
+<li><strong>Checked additions at the sum sites</strong>, as defence in depth: replace <code>+=</code> on <code>Amount</code> with <code>Amount::CheckedAdd</code> (it exists) or a <code>MAX_MONEY − sum</code> comparison, rejecting on overflow, in <code>consensus/tx_check.cpp</code> (output sum), <code>consensus/tx_verify.cpp</code> (both input sums), <code>validation.cpp</code> (both block fee sums), <code>avalanche/treasury.cpp</code> (<code>MoneyRange(sum + out.nValue)</code> adds before it checks), the V2 coinbase entitlement and payout sums in <code>src/lotus_v2/</code> (the spec and reference use checked <code>u128</code> there), mempool ancestor and descendant fee sums, and wallet balance sums. Supply totals that are not consensus (<code>gettxoutsetinfo</code> <code>total_amount</code>, Chronik aggregates) should saturate or use 128 bits; at a sustained 1,024 <code>W_g</code> they pass <code>INT64_MAX</code> after 2,850 years, and much sooner at higher work.</li>
 <li><strong><code>avalanche/proof.cpp</code>, <code>getStakedAmount</code></strong>: <code>static_assert(MAX_MONEY &lt;= INT64_MAX / 2)</code> fails at exactly 2^62 (<code>INT64_MAX / 2 = 2^62 − 1</code>), because the clamped running total plus a clamped stake can reach 2^63. Replace the plain add with a saturating one, <code>total = stake &gt;= MAX_MONEY − total ? MAX_MONEY : total + stake</code>, and drop the assert.</li>
 <li><strong><code>Proof::amountToScore</code></strong>: today it returns <code>100 * amount / COIN</code> in <code>uint32_t</code>. At 2^62, <code>100 * MAX_MONEY</code> overflows <code>int64_t</code> and the score would be 4.6 × 10^14. Use a score unit of 2,000 XPI, <code>amount / (2000 * COIN)</code>, with no multiplication, and <code>static_assert(MAX_MONEY / (2000 * COIN) &lt;= UINT32_MAX)</code> (2^62 / (2 × 10^9) = 2,305,843,009). The recommended stake dust (1,000,000 XPI) is then score 500, the recommended quorum score 50,000. Rounding loses under 0.2% of a minimum proof. Network score totals stay inside <code>uint32_t</code> up to 8.6 trillion XPI staked. Update <code>MIN_VALID_PROOF_SCORE</code> and <code>avalanche/test/proof_tests.cpp</code>.</li>
 <li><strong><code>PROOF_DUST_THRESHOLD = 100 * COIN</code></strong> and <strong><code>AVALANCHE_DEFAULT_MIN_QUORUM_STAKE</code></strong>: set them in atoms explicitly (the recommended 1,000,000 XPI and 100,000,000 XPI), so they no longer depend on <code>COIN</code>.</li>
 <li><strong><code>src/lotus_v2/monetary.{h,cpp}</code></strong>: <code>MonetaryState</code> and the tail cache are unchanged. If the owner adopts the recommended fee floor, change <code>ValidateProfile</code>'s <code>min_fee_per_kb == 1000</code> to 100,000, and <code>CLEANING_CREW_BASE_REWARD_ATOMS</code> in <code>src/lotus_v2/sparse_state.h</code> to 200,000.</li>
-<li><strong>Chain params</strong> (<code>src/kernel/chainparams.cpp</code>): give each V2 network an explicit monetary profile with the signed-off <code>k_boot</code>, <code>R_0</code>, <code>T_g</code>, <code>W_g</code>, <code>T_min</code>, <code>T_max</code>; set the mainnet genesis target to the signed-off bits (<code>0x1a280830</code> for all three sets); remove the placeholder genesis's <code>50 * COIN</code> output (P02 requires zero native issuance) and the legacy <code>GetBlockSubsidy</code> halving path for V2.</li>
+<li><strong>Chain params</strong> (<code>src/kernel/chainparams.cpp</code>): give each V2 network an explicit monetary profile with the signed-off <code>k_boot</code>, <code>R_0</code>, <code>T_g</code>, <code>W_g</code> (no <code>T_min</code> or <code>T_max</code>); set the mainnet genesis target to the signed-off bits (<code>0x1a280830</code> for all three sets); remove the placeholder genesis's <code>50 * COIN</code> output (P02 requires zero native issuance) and the legacy <code>GetBlockSubsidy</code> halving path for V2.</li>
 <li><strong>Policy and wallet</strong>: <code>DUST_RELAY_TX_FEE</code>, default relay and minimum fee rates, and wallet fee defaults expressed in <code>COIN</code> or atoms. RPC amounts already use 6 decimals.</li>
 <li><strong>Tests and fixtures</strong>: <code>src/test/lotus_v2_tests.cpp</code>, <code>src/lotus_v2/test_*.cpp</code>, wallet fixtures, development-profile manifests and their digests.</li>
 </ol>

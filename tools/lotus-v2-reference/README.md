@@ -88,7 +88,7 @@ explicit burns in this reference therefore use checked `u128` aggregates;
 individual transaction/output framing and per-input `u64` amounts must be
 verified by the caller. The canonical subsidy and state fields retain `u64`.
 
-Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained.
+Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained. The tail has no floor and no ceiling (`T_min` and `T_max` were removed on 2026-11-18): `absolute_tail` returns `isqrt(T_g² · W // W_g)` exactly, from a checked `u384` numerator. A tail that does not fit the `u64` `tail_subsidy` field is an open item in the spec (constants audit X16), so `advance` refuses it rather than choose an encoding.
 
 The proposed per-amount limit (C16a, awaiting owner sign-off) is `MAX_MONEY = 2^62`
 atoms, checked by `money_range` for each output, fee and stake amount. It limits
@@ -109,9 +109,12 @@ PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
 ```
 
 `tests/test_calibration.py` pins the working-default genesis target, anchors,
-reserve and the about-100-billion supply at year 4. It also asserts that the
-worst case, the whole bootstrap reserve plus the tail at `T_max` in every
-block with nothing burned, stays below 2^62 atoms for 1,000 years.
+reserve and the about-100-billion supply at year 4. With no tail cap the
+issuance bound depends on work: it checks that one block's tail reaches 2^62
+atoms only at about 1.5 × 10^20 times the genesis work (u64 at about
+2.4 × 10^21), and that the 1,000-year total, the whole bootstrap reserve plus
+the tail at a sustained work level in every block with nothing burned, stays
+below 2^62 up to about 2,008 times the genesis work.
 
 ## D08 resource calibration
 
