@@ -5,8 +5,8 @@ import { compileContract } from '../dist/generic.js';
 import { hex, unhex, uint } from '../dist/compiler.js';
 import { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall, SPEC_FEE_PARAMETERS, MAX_MONEY } from '../dist/transaction-runtime.js';
 
-// The single-owner source the version 2 fixture was generated from; the gallery
-// template has since changed, and the fixture is pinned by the node's tests.
+// Rebuild the compiler fixture from its original single-owner source. The
+// daemon's immutable fixture header retains the bytes from its original import.
 const source = readFileSync(new URL('../fixtures/fungible-token-v2.lotus', import.meta.url), 'utf8');
 const testScalar = unhex('00'.repeat(31) + '03'); // Published BIP340 test scalar; no wallet or network key.
 const publicKey = hex(schnorr.getPublicKey(testScalar));

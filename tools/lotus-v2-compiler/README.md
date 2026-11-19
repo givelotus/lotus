@@ -1,11 +1,34 @@
 # Lotus V2 TypeScript compiler
 
-Start with the [contract gallery](examples/gallery/README.md) for payments, helpers, hash references, token minting, mandatory transfer rules and a burn-to-upgrade method. The schema-2 compiler has a bounded fixed-point optimizer, generated TypeScript/Python bindings, and maintained call runtimes. The [transaction planner](TRANSACTION-RUNTIME.md) builds multi-input spend/mint calls with explicit coins and selected paths. Reference VM and native checks are independent; full block validation remains outstanding.
+Start with the [contract gallery](examples/gallery/README.md) for payments, helpers, hash references, token minting, mandatory transfer rules and a burn-to-upgrade method. The schema-2 compiler has a bounded fixed-point optimizer, generated TypeScript/Python bindings, and maintained call runtimes. The [transaction planner](TRANSACTION-RUNTIME.md) builds multi-input spend/mint calls with explicit coins and selected paths. The reference VM, native fixture checks and optional node test exercise different boundaries. The node test submits compiler-built transactions to an isolated regtest chain and checks mempool admission and block inclusion.
+
+## Running tests
+
+Run `npm test` from this directory. The JavaScript-only tests and shared
+fee-vector checks need Node. Python-backed tests need the reference dependencies
+from `../lotus-v2-reference/requirements.txt` and `jsonschema` from
+`test/requirements-vm.txt`. Set `LOTUS_V2_PYTHON` to that environment's Python.
+Tests that require unavailable dependencies report a skip or identify the
+omitted Python check. Set `LOTUS_V2_REFERENCE` to use another local reference
+checkout.
+
+With a current V2 daemon, run the isolated node test from this directory:
+
+```sh
+npm run build
+LOTUS_V2_REGTEST_BIN=/absolute/path/to/daemon/.build/v2-current/lotusd \
+  LOTUS_V2_REGTEST_SCRATCH=/absolute/path/to/existing/private/scratch \
+  node --test test/lotusd-regtest.test.mjs
+```
+
+Use a build that includes the token-mint undo correction and returns hashes in
+digest order. The test funds a compiled payment from a matured coinbase, checks
+the script with `testv2transaction` and the fee with `testmempoolaccept`, then
+mines the payment and a token mint. It retains the node log on failure.
 
 ## Historical schema-1 payment slice
 
-
-This package compiles only the example `Payment<owner: PublicKey>` contract with one `spend(signature: Signature)` method and `require(checksig(signature, owner));`. Identifiers, whitespace and comments may vary. Other statements, methods, types, opcodes and `OP_SUCCESS_N` are rejected. `owner` is a supplied 32-byte x-only public key, so compilation is deterministic and has no wallet, network, signing or RPC side effect.
+The schema-1 CLI compiles the example `Payment<owner: PublicKey>` contract with one `spend(signature: Signature)` method and `require(checksig(signature, owner));`. Identifiers, whitespace and comments may vary. Other statements, methods, types, opcodes and `OP_SUCCESS_N` are rejected. `owner` is a supplied 32-byte x-only public key, so compilation is deterministic and has no wallet, network, signing or RPC side effect.
 
 The CLI emits a versioned JSON artifact with the P03 `PUSH_32 owner CHECKSIG` script, P02 one-leaf branch root and path, source byte spans, static stack report, and thin TypeScript and Python binding sources. The schema-1 Python binding declares an injected runtime protocol; schema 2 has its own maintained Python runtime. Both bindings keep signing separate from call preparation. This legacy TypeScript runtime implements only one native spending input, FULL-mode BIP340 signatures, one branch/path with zero siblings, and native spendable outputs. It requires explicit `chainId`, outpoint, sequence, resolved coin, outputs and profile. Amounts are `bigint`; bytes are `Uint8Array` internally. The fixture-only profile name prevents treating this as production network validation.
 
@@ -17,7 +40,7 @@ node dist/cli.js examples/payment.lotus f9308a019258c31049344f85f89d5229b531c845
 node examples/run-payment.mjs
 ```
 
-`run-payment.mjs` signs with the public BIP340 test key 3 and zero auxiliary randomness. It prints actual transaction bytes and machine-readable stage results. Its signed wire, TxID, TxHash and signing digest match the independent Python reference candidate at `c0126889`; the same values appear in native C++ candidate `40a5479a` tests. These candidates are pending integration review. No VM invocation, contextual coin/lock check, block fee-floor check, connect or disconnect is claimed. The `stages` fields report these as `unavailable`.
+`run-payment.mjs` signs with the public BIP340 test key 3 and zero auxiliary randomness. It prints actual transaction bytes and machine-readable stage results. Its signed wire, TxID, TxHash and signing digest are checked by the Python reference and the native signing fixture tests. The `stages` fields describe the checks performed by the standalone runtime.
 
 ## Offline test fixtures
 
@@ -43,10 +66,9 @@ cmake --build /tmp/lotus-compiler-native
 node test/run-native-fixtures.mjs /tmp/lotus-compiler-native/compiler_fixture_native_check
 ```
 
-This checker runs native framing, identities, signing message and BIP340 verification for both baseline transactions and all six changed-context/signature mutations. It does not run VM execution. The gallery adds mint and transfer fixtures through the separate transaction runtime; stateful contracts and delayed recovery remain future work.
+This checker runs native framing, identities, signing message and BIP340 verification for both baseline transactions and all six changed-context/signature mutations. It does not run VM execution. The gallery uses the transaction runtime for mint, transfer, state and delayed-recovery examples.
 
-The separate token checker now also runs the native P03/P05 VM. Build it against
-the reviewed V2 native series (through patch 025):
+The separate token checker runs the native P03/P05 VM. Set `LOTUS_V2_CPP` to the daemon source directory `daemon/lotusd/src/lotus_v2`:
 
 ```sh
 cmake -S test/native-token-check -B /tmp/lotus-native-token-vm \
@@ -57,12 +79,10 @@ node test/run-native-token-fixtures.mjs /tmp/lotus-native-token-vm/compiler_toke
 ```
 
 This target requires OpenSSL Crypto. It verifies the signed Payment and all ten
-mint/transfer/merge witness invocations under an explicit illustrative cost profile.
+mint/transfer/merge witness invocations under an illustrative cost profile.
 Negative probes reach the VM for an unauthorized issuer, re-signed transfer and
 merge outputs removing the mandatory rules or wallet path, and a mint input's
-nonexistent coin. These invocation
-checks still leave complete transaction, lock, monetary and block validation to
-the daemon integration work.
+nonexistent coin. The regtest test covers transaction admission and mining.
 
 The artifact schema is `lotus-v2/payment-artifact/1`; its target is `P01-P02-P03-candidate-2026-10-14`. JSON hashes and bytecode are lowercase hex; user-facing native amounts must be decimal atom strings and parsed to checked `bigint`. The runtime accepts no implicit network and rejects an artifact whose policy root does not match its script. Generated clients must pin this schema and supply a separately reviewed signer; they must not assume that a valid signature alone makes a transaction valid.
 
@@ -171,9 +191,13 @@ require exactly one (the gallery `Vault` and `Counter` do this), or compare the 
 with their summed value.
 
 `lintContract(source, options)` compiles the source and returns advisory warnings
-(severity `warning`, code `W####`) without changing the artifact; the CLI prints them to
-stderr. `W0701` reports a method that compares an output value with `this.coin.value`
-while no input loop refers to `this.root`.
+without changing the artifact. The CLI prints them to stderr.
+
+- `W0701` reports a method that compares an output value with `this.coin.value`
+  while no input loop refers to `this.root`.
+- `W0702` reports an entry the compiler can prove succeeds for well-formed
+  arguments, allowing anyone to spend under it or mint its token.
+- `W0703` names each signature argument the method never reads.
 
 `leaf_hash(Other.method)` yields a `MethodLeafHash` of a fully bound compiled method. `contract_root(Other)` yields a `ContractRootHash` of a fully bound contract. Their types are distinct from plain `Bytes32`, except that equality accepts a `Bytes32` operand (above). A self or mutual dependency through these builtins is rejected, as are recursive helpers. Source spans in schema 2 are **UTF-8 byte offsets**; schema 1 Payment artifacts retain their historical UTF-16 code-unit offsets. Schema 2 limits source to 65536 UTF-8 bytes, methods to 16, scripts to 8192 bytes, opcodes to 4096, helper expansions to 256, inference visits to 8192, and expression/control nesting to 64/16. Normal compilation emits only assigned P03 opcodes and rejects unsupported syntax, including an `OP_SUCCESS_N` spelling. Source names use a portable TypeScript/Python namespace; reserved names and case-folded method collisions reject before binding generation.
 
@@ -187,7 +211,7 @@ For the example, `options.json` is `{"contract":"Vault","bindings":{"Vault":{"ow
 
 ## Local packages and explicit imports (CABI-07)
 
-`compilePackage(dir, { contract, bindings, optimize?, limits? })` in `@lotus/v2-payment-compiler/packages` builds the root package in `dir` from `lotus.toml`, `lotus.lock` and declared local files. It is build-time only, has no network, registry, clock or environment input, and touches no consensus, VM, runtime or transaction code. `compileContract(source, ...)` is unchanged: it is a wrapper over one in-memory module, rejects `import`, never emits a `build` field, and single-file artifacts and fixtures are byte-identical to the previous compiler. See [examples/packages](examples/packages/README.md) for the diamond fixture.
+`compilePackage(dir, { contract, bindings, optimize?, limits? })` in `@lotus/v2-payment-compiler/packages` builds the root package in `dir` from `lotus.toml`, `lotus.lock` and declared local files. It is build-time only, has no network, registry, clock or environment input, and touches no consensus, VM, runtime or transaction code. `compileContract(source, ...)` is unchanged: it is a wrapper over one in-memory module, rejects `import`, never emits a `build` field, and single-file artifacts and fixtures are byte-identical to the previous compiler. See [examples/packages](examples/packages/README.md) for the diamond fixture. Use `createSpendBundle` and `verifySpendBundleReproducibility` from the same `packages` entry point to capture the inputs needed to reproduce a compiled policy and check its commitments.
 
 ```sh
 node dist/package-lock-cli.js DIR            # rewrite DIR/lotus.lock from local files only
