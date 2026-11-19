@@ -322,6 +322,28 @@ Revision of 2026-11-18: no tail bounds (`tail_min` and `tail_max` removed from t
 
 Absolute-tail migration: this renamed proposal replaces prior `lotus-v2-devnet-20261015-a`. Historical ChainID `63b5ddca6f75cbc64df5ff128cadd35e8658905595afc290b7698b2419b9745c`, profile digest `384bb3c6cd4f47eb84860ebb56f4ceafebaa6414ebf7f230e85682a2afe8fdd1` and genesis `9dc4d2fa9803bad48ae38ec24027bf55abff952f7e549a738986112848fab629` describe that earlier recurrence proposal. The actual tested controller fixture has separate migration evidence.
 
+## 8. Regtest variant
+
+Regtest is the node's local test network. It is not the devnet above, which is still unbuilt. It keeps the all-zero ChainID and the existing regtest genesis target (`0x207fffff`, genesis work 2), so its fixtures keep working. Monetarily it is this development profile with no bootstrap and a flat tail. The node's regtest profile (`RegtestMonetaryConstants` in `src/lotus_v2/network_profile.h`) holds these exact values, and a unit test pins them.
+
+| Parameter | Regtest value |
+| --- | --- |
+| Bootstrap reserve | `R0 = 0`: no bootstrap payment (`k_boot = 20` is kept but unused) |
+| Tail | **Fixed, for testing only.** Regtest does not use P06's work-responsive tail: its tail rule is the constant `T = 5,000,000,000` atoms (5,000 XPI) in every block, whatever the work, the amount regtest blocks have always paid. This is a separate regtest tail rule, not a floor or cap on P06's formula, and no other network may select it |
+| Initial previous work | `W_-1 = 2`, from the genesis target |
+| Initial / minimum EMA | `E0 = Emin = 65,536 cu`, as above |
+| Transaction knee / EMA shift | `S_tx_knee = 18`, `w = 10`, as above |
+| Block burn shifts | `S_linear = 64`, `S_quad = 32`, as above |
+| Minimum byte fee | `1000 atoms / 1000 bytes`, as above |
+| Dust parameter | `DUST_LIMIT = 546`, as above; the token-output burn is `1092 atoms` |
+| Cleaning-crew reward | `2,000` atoms per swept expired coin |
+| Minimum UTXO lifespan | `131,400` blocks, as on every network. Tests may shorten it with `-utxominlifespan=<n>` (`2 <= n <= 21,024,000`), which only regtest accepts. Every node on a regtest chain must use the same value, because expiry is consensus. Fees still extend a coin's life by one block per atom per output, so the output of a minimal one-output transaction at the floor fee lives about 190 blocks longer than `n` |
+| Avalanche stake dust / quorum (policy) | `10^10` / `10^12` atoms |
+| Cost schedule | The section 3 schedule is the target. Until the node computes it, regtest uses labelled stand-ins: `L = bytes + 64*(inputs + outputs)` and `C_envelope = 138 + 64*N` |
+| Genesis native issuance | Exactly zero |
+
+Mainnet and testnet use Set A ([issuance calibration](research/plans/lotus-v2-issuance-calibration.md)), which the owner has approved. P06 has no tail floor or cap; the node's mainnet and testnet profiles still clamp the tail with `T_min` and `T_max` constants, which have to be removed ([constants audit](research/plans/lotus-v2-constants-audit.md) X15). Their minimum byte fee is `1000 atoms / 1000 bytes` and their dust parameter is `546`, the same as regtest's, and their Avalanche stake dust and quorum are `10^11` / `10^13` atoms (100,000 / 10,000,000 XPI). Their initial and minimum EMA are `E0 = Emin = 2^34 cu` (17,179,869,184 cu), and their cleaning-crew reward is `2,000` atoms per swept expired coin, the same as regtest's. They leave `S_linear`, `S_quad`, the cu weights and `C_envelope` unset, and a node refuses to start on them until those are fixed. Only regtest may use the cost stand-ins.
+
 ---
 
 ## References
