@@ -4,10 +4,16 @@ This is an independent Python reference for candidate C04/P01 fixed-width intege
 
 It does not decode transactions, coinbase or input authorization, calculate commitments, run scripts, verify signatures, check asset accounting, or decide whether an output is valid in block context. Burn outputs are syntactically valid; state pruning happens elsewhere. This is validation support for future ABC daemon changes and is not an ABC patch.
 
-Run from the monorepo root:
+Run from the monorepo root. The tests need Python 3.13 (coincurve 21.0.0 has no
+wheel for 3.14 yet) and the
+`blake3` (1.0.11) and `coincurve` (21.0.0) packages pinned in `requirements.txt`, in a virtual
+environment of their own:
 
 ```sh
-PYTHONPATH=tools/lotus-v2-reference python3 -m unittest discover -s tools/lotus-v2-reference/tests -v
+python3.13 -m venv tools/lotus-v2-reference/.venv
+tools/lotus-v2-reference/.venv/bin/pip install -r tools/lotus-v2-reference/requirements.txt
+PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
+    -m unittest discover -s tools/lotus-v2-reference/tests -v
 ```
 
 `fixtures/outputs-v1.json` is a versioned, hand-reviewed wire corpus. Tests compare both encoder and decoder to those fixed bytes; they never regenerate fixture expectations.
