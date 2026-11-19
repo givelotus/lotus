@@ -494,6 +494,11 @@
 <td>Gaps closed from lotusd <code>38cfb7d273</code> after an independent implementer's review. <code>HAS_STATE</code> with <code>IS_BURN</code> rejects; a present state root is nonzero; coinbase outputs carry no token and no state. The v7 legacy-bridge spend of an imported legacy P2PKH/P2SH coin (<code>LegacyCoinOutput</code>, <code>LegacyBridgeLeaf</code>, witness shape, signature rules) is now specified, with a worked vector cross-checked against lotusd's bridge vectors.</td>
 <td><a href="encoding-and-signatures.html">P01</a>, <a href="commitments-and-state.html">P02</a>, <a href="../consensus.html">C05</a></td>
 </tr>
+<tr>
+<td>2026-11-19</td>
+<td>C04, C16a</td>
+<td>Owner decision: every amount, native XPI or token, is limited to <code>MAX_MONEY = 2^62</code>, replacing the full <code>u64</code> range for tokens. 2^62 is enough for any token, and one limit keeps every amount inside a signed 64-bit integer. A token's total supply across mints stays uncapped. Native <code>IS_BURN</code> output values are also within <code>MoneyRange</code>.</td>
+</tr>
 </tbody></table></div>
 <hr/>
 <h2 id="references">References</h2>
