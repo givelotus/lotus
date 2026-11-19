@@ -8,7 +8,7 @@ converts.
 from __future__ import annotations
 from math import ceil, isqrt
 
-MAX_MONEY = 1 << 62
+MAX_MONEY = 1 << 62  # C16a; the same value as lotus_v2_call_runtime.MAX_MONEY
 U64 = (1 << 64) - 1
 DEFAULT_MAX_FEE_MULTIPLE = 10
 

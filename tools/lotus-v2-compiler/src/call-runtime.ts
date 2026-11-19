@@ -1,6 +1,6 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
-import { encodeOutput, type PaymentOutput } from './runtime.js';
+import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
 
 export type ContractArtifact = {
   schema: 'lotus-v2/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string;
@@ -152,6 +152,8 @@ export function prepareContractCall(a: ContractArtifact, methodName: string, c: 
   if (c.sequence !== 0xffffffff && (c.sequence & ~0x40ffff) !== 0) throw new Error('invalid P01 sequence bits');
   if (!equal(c.coin.paths, [[0]]) || !equal(c.coin.branches, [a.policy.root])) throw new Error('resolved coin policy mismatch');
   if (c.outputs.length > 256) throw new Error('too many outputs: C06 caps outputs at 256');
+  assertMoneyRange(c.coin.value, 'coin value');
+  c.outputs.forEach((o, j) => assertMoneyRange(o.value, `output ${j} value`));
   const encoded = encodedArgs(m, args);
   const amount = c.outputs.reduce((n, o) => n + o.value, 0n);
   if (amount > c.coin.value) throw new Error('negative fee');

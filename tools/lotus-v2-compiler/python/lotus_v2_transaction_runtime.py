@@ -15,10 +15,10 @@ from lotus_v2_call_runtime import (
     tagged,
     ui,
 )
+from lotus_v2_call_runtime import MAX_MONEY, money_range
 from lotus_v2_fees import estimate_invocation_cu, fee_policy, fee_requirement
 
 U128_MAX = (1 << 128) - 1
-I128_MAX = (1 << 127) - 1
 
 
 def _checked_add(a: int, b: int) -> int:
@@ -301,13 +301,17 @@ def _accounting(intent: dict) -> tuple[int, dict[str, int], dict[str, int], int]
         )
         if output_amount > input_amount:
             delta = output_amount - input_amount
-            if delta > I128_MAX:
-                raise ValueError("mint delta exceeds VM int128")
+            # C16a: a mint amount is an amount; 2^62 also fits the VM's int128.
+            if delta > MAX_MONEY:
+                raise ValueError(f"mint amount {delta} for token {token_id} is outside MoneyRange 0..2^62 (C16a)")
             deltas[token_id] = delta
         burn = max(0, input_amount - output_amount) + explicit.get(token_id, 0)
         if burn:
             burns[token_id] = burn
-    return native_in - native_out, deltas, burns, token_outputs
+    fee = native_in - native_out
+    if fee > MAX_MONEY:
+        raise ValueError(f"native fee {fee} is outside MoneyRange 0..2^62 (C16a)")
+    return fee, deltas, burns, token_outputs
 
 
 @dataclass(frozen=True)
@@ -348,6 +352,11 @@ def prepare_transaction_call(intent: dict) -> TransactionPlan:
             raise ValueError(
                 f"native output {j} holds {output['value']} atoms, below the dust limit of {dust} (C14c)"
             )
+    for j, output in enumerate(outputs):
+        money_range(output["value"], f"output {j} value")
+    for i, item in enumerate(inputs):
+        if item["kind"] == "spend":
+            money_range(item["coin"]["value"], f"input {i} coin value")
     seen, mint_ids, spends = set(), [], 0
     for item in inputs:
         kind = item["kind"]
