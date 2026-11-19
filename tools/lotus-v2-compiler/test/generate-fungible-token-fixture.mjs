@@ -5,7 +5,9 @@ import { compileContract } from '../dist/generic.js';
 import { hex, unhex, uint } from '../dist/compiler.js';
 import { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall, SPEC_FEE_PARAMETERS, MAX_MONEY } from '../dist/transaction-runtime.js';
 
-const source = readFileSync(new URL('../examples/gallery/fungible-token.lotus', import.meta.url), 'utf8');
+// The single-owner source the version 2 fixture was generated from; the gallery
+// template has since changed, and the fixture is pinned by the node's tests.
+const source = readFileSync(new URL('../fixtures/fungible-token-v2.lotus', import.meta.url), 'utf8');
 const testScalar = unhex('00'.repeat(31) + '03'); // Published BIP340 test scalar; no wallet or network key.
 const publicKey = hex(schnorr.getPublicKey(testScalar));
 const bindings = { TokenWallet: { owner: publicKey }, FungibleToken: { issuer: publicKey } };
@@ -84,7 +86,10 @@ function transaction(plan, final, signed) {
     requests: annotated };
 }
 const fixture = { schema: 'lotus-v2/fungible-token-fixture/1', source, publicTestKey: publicKey,
-  artifacts: { TokenWallet: wallet, FungibleRules: rules, FungibleToken: mint },
+  // The fixture predates the artifacts' compiler and source records; it carries the
+  // source once at the top instead.
+  artifacts: Object.fromEntries(Object.entries({ TokenWallet: wallet, FungibleRules: rules, FungibleToken: mint })
+    .map(([name, { compiler, source, ...artifact }]) => [name, artifact])),
   holderPolicy: { branches: [wallet.policy.root, rules.policy.root], paths: [[0, 1]] },
   transactions: { mint: transaction(mintPlan, minted, mintSigs),
     transfer: transaction(transferPlan, transferred, transferSigs),
