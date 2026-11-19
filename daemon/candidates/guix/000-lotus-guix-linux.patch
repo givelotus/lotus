@@ -23,12 +23,12 @@ GNU make also exports command-line assignments to recipe environments even when 
  depends/packages/Flatbuffers.mk              |   6 ++
  depends/packages/boost.mk                    |   6 +-
  depends/packages/native_Flatbuffers.mk       |   6 ++
- depends/packages/nng.mk                      |   4 +
+ depends/packages/nng.mk                      |   2 +
  depends/patches/Flatbuffers/span-count.patch |  25 +++++
  depends/patches/boost/math-gcc14.patch       |  22 ++++
  depends/patches/boost/math-libstdcxx14.patch |  22 ++++
  depends/patches/native_Flatbuffers           |   1 +
- 12 files changed, 156 insertions(+), 64 deletions(-)
+ 12 files changed, 154 insertions(+), 64 deletions(-)
  create mode 100644 depends/patches/Flatbuffers/span-count.patch
  create mode 100644 depends/patches/boost/math-gcc14.patch
  create mode 100644 depends/patches/boost/math-libstdcxx14.patch
@@ -362,15 +362,13 @@ index f680a77fbe..eee21ac8d7 100644
    $(package)_cxxflags=-std=c++11
  endef
 diff --git a/depends/packages/nng.mk b/depends/packages/nng.mk
-index b723810683..46e9771817 100644
+index 60f5fe4b98..5b738f6b06 100644
 --- a/depends/packages/nng.mk
 +++ b/depends/packages/nng.mk
-@@ -15,6 +15,10 @@ define $(package)_config_cmds
-     -DCMAKE_BUILD_TYPE=Release \
-     -DCMAKE_CROSSCOMPILING=on \
+@@ -17,6 +17,8 @@
      -DNNG_ENABLE_NNGCAT=off \
-+    -DNNG_TESTS=OFF \
-+    -DNNG_TOOLS=OFF \
+     -DNNG_TESTS=off \
+     -DNNG_TOOLS=off \
 +    -DBUILD_SHARED_LIBS=OFF \
 +    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
      -DCMAKE_TOOLCHAIN_FILE=$(CMAKE_TOOLCHAIN_FILE) \
