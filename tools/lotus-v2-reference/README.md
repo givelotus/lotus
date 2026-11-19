@@ -16,12 +16,23 @@ PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
     -m unittest discover -s tools/lotus-v2-reference/tests -v
 ```
 
+## UTXO map slice
+
+`lotus_v2_reference.coin` is the canonical P02 `Coin` record, version byte and
+lifespan provenance included, and `lotus_v2_reference.utxo_tree` is the
+prefix-compressed `UtxoRoot`, its proofs and their wire frame. Tests:
+`test_coin_record.py` (the shared 116-byte Coin vector), `test_utxo_tree.py`
+(tree structure and fixed root vectors) and `test_utxo_proof.py` (wire frames
+and every verifier rule, each checked against the root the malformed proof
+folds to). The C++ unit tests in `src/lotus_v2/test_sparse_state.cpp` pin the
+same vectors.
+
 ## Legacy coins and the legacy bridge
 
 `lotus_v2_reference.legacy` is the `LegacyCoinOutput` coin wire
 (`80 || value:u64 || Bytes(scriptPubKey)`), `LegacyBridgeLeaf` and the
 structural rules for a v7 input spending a legacy P2PKH or P2SH coin (P01
-"Spending a legacy coin"). `signing` accepts a legacy
+"Spending a legacy coin"). `signing`, `coin` and `utxo_tree` accept a legacy
 coin wherever a spent coin's wire is used. `tests/test_legacy_bridge.py` checks
 all nine signing messages of lotusd's `src/test/data/v2_legacy_bridge.json`
 (P2PKH, P2SH 2-of-2 and mixed legacy/V2 inputs) and pins the P2PKH worked

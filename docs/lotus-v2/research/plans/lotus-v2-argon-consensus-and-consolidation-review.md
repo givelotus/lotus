@@ -34,7 +34,7 @@ are insufficient to validate a complete 58-commit proposal for `000`–`307`.
 work as an open design obligation.**
 
 [P02](../../decisions/commitments-and-state.md), “UTXO map,” specifies a
-single-leaf-collapsed tree. Its typical depth near 27 for 100 million coins is an
+single-leaf-collapsed tree *(2026-11-16: P02 now specifies a prefix-compressed tree, with nodes only at splits; the depth discussion here still holds)*. Its typical depth near 27 for 100 million coins is an
 estimate; it also explicitly allows proof depth `0 <= k <= 256`.
 Collapsing singleton subtrees does not bound every occupied split to 27. Shared
 prefixes can require deeper paths. A fixed expected-depth constant is not a

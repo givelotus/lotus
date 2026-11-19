@@ -2,6 +2,16 @@
 
 Status: **Architecture and Protocol Specification Proposal, 2026-10-16 (Review Required Before Implementation)**.
 
+**2026-11-16 UTXO tree note:** `UtxoRoot` is now prefix-compressed
+([P02](../../decisions/commitments-and-state.md#utxo-map-prefix-compressed-binary-tree)):
+interior nodes are `UtxoNode(d, P, l, r)` with the split depth and shared key
+prefix, formed only where two non-empty subtrees meet. The `UtxoNode(d, l, r)`
+forms and per-level collapse reasoning below describe the earlier rule. In the
+fast-sync shard fold, a pair with one empty side now passes the non-empty side
+up unchanged, whatever its cardinality, and only two non-empty sides hash a
+node; the `ShardRootEntry` cardinality tag is therefore needed only to
+distinguish an empty shard.
+
 **2026-10-21 lifecycle correction:** the maintainer explicitly requires a valid
 transaction recovered for an epoch already under voting to complete that working
 candidate, followed by a fresh immutable proposal and fresh votes (for example,
@@ -994,7 +1004,7 @@ New nodes joining the network need to become **immediately available at the chai
 1. **Bitcoin / BCH (`AssumeUTXO`) Limitation:** Bitcoin headers do not commit to a UTXO state root, forcing `AssumeUTXO` to hardcode a trusted snapshot hash at a stale release height in C++ source code, download an out-of-band file, and maintain *two* parallel `Chainstate` databases in RAM/disk while replaying from Genesis forwards.
 2. **Ethereum (`snap/1` in Geth / Erigon / Reth) Limitation:** While Ethereum headers commit to `stateRoot`, EVM state transitions (`SSTORE` overwrites, `SELFDESTRUCT`) are not algebraically invertible, and its 2-level RLP Merkle Patricia Trie mutates intermediate nodes faster than flat ranges can be downloaded—requiring complex multi-round "trie healing" (`GetTrieNodes`) and forward execution from Genesis.
 3. **Lotus V2's Bijective (Invertible) Merklix Advantage:**
-   - Every 134-byte Lotus V2 header at height $h$ commits to the exact 56-byte `MonetaryState` and the 256-bit single-leaf-collapsed Merklix `UtxoRoot`:
+   - Every 134-byte Lotus V2 header at height $h$ commits to the exact 56-byte `MonetaryState` and the 256-bit single-leaf-collapsed Merklix `UtxoRoot` *(2026-11-16: superseded. `UtxoRoot` is now prefix-compressed ([P02](../../decisions/commitments-and-state.md#utxo-map-prefix-compressed-binary-tree)); the bijective argument below holds unchanged.)*:
      $$\text{StateRoot}_h = H_{\text{state}}(\texttt{0x00} \parallel \text{ChainID} \parallel \text{u64}(h) \parallel \text{UtxoRoot}_h \parallel \texttt{0x38} \parallel \text{MonetaryState}_h)$$
    - Because `OutpointKey`-addressed Merklix insertion (`SmtInsert`) and erasure (`SmtErase`) are **strictly order-independent (commutative) and exact algebraic inverses**, every block $B_h$ with net created spendable outputs $O_h^{\text{net}}$ and prior-block spent input coins $I_h^{\text{prior}}$ satisfies the exact bijective identity:
      $$\text{UtxoRoot}_h = (\text{UtxoRoot}_{h-1} \setminus I_h^{\text{prior}}) \cup O_h^{\text{net}} \iff \text{UtxoRoot}_{h-1} = (\text{UtxoRoot}_h \setminus O_h^{\text{net}}) \cup I_h^{\text{prior}}$$
@@ -1158,11 +1168,14 @@ To ensure the protocol is resilient against Byzantine peers, cryptographic grind
 ---
 
 ### 5.11 Hole 11 — Fast-Sync Prefix-Shard Boundary Injection & Non-Canonical Single-Leaf Collapse Spoofing (`utxoroots` / `utxoshard`)
+
+> 2026-11-16: superseded in part by the prefix-compressed `UtxoRoot`; see the UTXO tree note at the top. The fold passes a lone non-empty side up unchanged.
+
 - **Attack Vector:**
   1. *Cross-Shard Smuggling:* During Phase 2 of Fast UTXO Shard Sync (`utxoshard`), a Byzantine peer serving shard $s \in [0..255]$ includes a fabricated `Coin` whose `OutpointKey(coin.outpoint)` has first byte $s' \ne s$, or sends duplicate `OutpointKey`s, or sends a burn output (`(flags & 0x02) != 0`, violating `C17`). If the receiver wrote coins to `DiskStateStore` before checking that every key belongs to shard $s$, the attacker could inject unauthenticated UTXOs into other shards!
-  2. *Sparse Single-Leaf Collapse Mismatch Above Depth 8:* In a single-leaf-collapsed Merklix tree ([`commitments-and-state.md:148–152`](../../decisions/commitments-and-state.md)), if an ancestor subtree at depth $d < 8$ has only 1 leaf total across all its descendants, it collapses above depth 8 without hashing `UtxoNode(d, leaf, EmptyRoot)`. A naive depth-8 array of 32-byte hashes without cardinality tags (`Empty = 0`, `SingleLeaf = 1`, `Interior = 2`) would fail to fold to `UtxoRoot_P` on sparse subtrees or allow a peer to spoof a collapsed leaf as an interior node.
+  2. *(2026-11-16: superseded. `UtxoRoot` is now prefix-compressed ([P02](../../decisions/commitments-and-state.md#utxo-map-prefix-compressed-binary-tree)); a lone subtree passes up unchanged at every level, so this mismatch cannot arise.)* *Sparse Single-Leaf Collapse Mismatch Above Depth 8:* In a single-leaf-collapsed Merklix tree ([`commitments-and-state.md:148–152`](../../decisions/commitments-and-state.md)), if an ancestor subtree at depth $d < 8$ has only 1 leaf total across all its descendants, it collapses above depth 8 without hashing `UtxoNode(d, leaf, EmptyRoot)`. A naive depth-8 array of 32-byte hashes without cardinality tags (`Empty = 0`, `SingleLeaf = 1`, `Interior = 2`) would fail to fold to `UtxoRoot_P` on sparse subtrees or allow a peer to spoof a collapsed leaf as an interior node.
 - **Normative Protocol Defense (Section 4.4):**
-  1. **Annotated Depth-8 `ShardRootEntry` (`cardinality_tag: u8 || subtree_root: h32`):** When folding the 256 `ShardRootEntry` records from depth $d = 7$ down to $d = 0$ against `B_P.state_root`, the verifier applies the exact P02 single-leaf collapse rule (`0 + 0 -> 0`, `1 + 0 -> 1` with zero `UtxoNode` hash, $\ge 2 \to \text{UtxoNode}(d, l, r)$) and rejects any `utxoroots` message whose folded root + `MonetaryState_P` does not equal `B_P.state_root`.
+  1. *(2026-11-16: superseded. `UtxoRoot` is now prefix-compressed ([P02](../../decisions/commitments-and-state.md#utxo-map-prefix-compressed-binary-tree)); the fold passes an empty side's partner up unchanged and hashes `UtxoNode(d, prefix(shard_bits, d), l, r)` only for two non-empty sides, so the cardinality tags are no longer needed beyond marking an empty shard, and a shard is checked by its digest.)* **Annotated Depth-8 `ShardRootEntry` (`cardinality_tag: u8 || subtree_root: h32`):** When folding the 256 `ShardRootEntry` records from depth $d = 7$ down to $d = 0$ against `B_P.state_root`, the verifier applies the exact P02 single-leaf collapse rule (`0 + 0 -> 0`, `1 + 0 -> 1` with zero `UtxoNode` hash, $\ge 2 \to \text{UtxoNode}(d, l, r)$) and rejects any `utxoroots` message whose folded root + `MonetaryState_P` does not equal `B_P.state_root`.
   2. **Strict In-Memory Per-Shard Verification Before Disk Commit:** For every `Coin` in `utxoshard`:
      - Recompute `key = OutpointKey(coin.outpoint)` locally (never trust a wire key).
      - Require `prefix_bits(key, k) == requested_prefix`, strictly ascending `key` order (zero duplicates), `(coin.output.flags & 0x02) == 0` (`C17` spendable only), `coin.creation_height <= P`, and valid output structure.
@@ -1236,7 +1249,7 @@ To ensure the protocol is resilient against Byzantine peers, cryptographic grind
 | **8** | **Long-lived `MDBX_TXN_RDONLY` pinning & dangling `mmap` `string_view`s** | High (`SIGSEGV` / `MDBX_MAP_FULL`) | Copy 33B sibling summaries & `Coin` bytes **by value** into arenas during ~0.45ms read pass and immediately call **`ResetReadTxn()`** | §3.3.2, §3.4, §5.8 |
 | **9** | **Speculative poll arena OOM vs. artificial cap on P05 elastic block size** | High (OOM or Artificial Block Cap) | **0 Bytes allocated in `UtxoOverlayArena` for peer polls** + **In-Place Epoch Folding ($L_{e-3} \to L_{\text{base}}$)** + **`libmdbx` Staged Checkpoint Spillover** (zero block size limit!) | §3.5.B, §5.9 |
 | **10** | **Overlapping epoch reconciliation & 10-second lagging-node pileup** | High (State Corruption / Queue Explosion) | **Completion-clocked single-flight epochs** + **6-round bucket cap ($\le 1.5\text{s}$)** + **`AbortStaleEpochsBelow(M)` preemption** & **1-step cumulative jump ($L_{N-1} \to L_M$)** | §2.7, §5.10, §6.4 |
-| **11** | **Fast-sync cross-shard key smuggling & sparse collapse spoofing** | Critical (UTXO State Corruption) | **Annotated Depth-8 `ShardRootEntry`** (preserving P02 single-leaf collapse) + **strict per-shard prefix/canonicality check & in-memory root verification before disk write** | §4.4, §5.11 |
+| **11** | **Fast-sync cross-shard key smuggling & sparse collapse spoofing** | Critical (UTXO State Corruption) | *(2026-11-16: the collapsed-leaf spoofing defence is superseded by the prefix-compressed `UtxoRoot`; the tags are no longer needed.)* **Annotated Depth-8 `ShardRootEntry`** (preserving P02 single-leaf collapse) + **strict per-shard prefix/canonicality check & in-memory root verification before disk write** | §4.4, §5.11 |
 | **12** | **Intra-block spend ($O_h \cap I_h$) confusion & `BlockUndo` spoofing in reverse peel** | Critical (Consensus Bypass in Reverse Sync) | **Partition $I_h^{\text{intra}}$ (resolved from $B_h$) vs. $I_h^{\text{prior}}$ (from `BlockUndo_h`)** + **bijective `Header_{h-1}.state_root` verification before disk commit** | §4.4, §5.12 |
 | **13** | **Unfinalized / shallow-fork pivot spoofing during fast sync** | High (Fake Pivot State Acceptance) | **Dual Pivot Authentication Gate** (Avalanche-finalized OR buried by $\ge 100$ valid-PoW blocks across $\ge 3$ `/16` netgroups) + full reverse peel down to Genesis | §4.4, §5.13 |
 | **14** | **Tip reorg below pivot $B_P$ before undo data is downloaded** | High (Unclean Reorg / Crash) | **Pivot Safety Cushion ($P = H_{\text{tip}} - 10$)** + forward-connecting top 10 blocks with local undo data before going online | §4.4, §5.14 |

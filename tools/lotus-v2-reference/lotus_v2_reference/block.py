@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import blake3
 
-from . import coin as coin_record
+from . import coin as coin_record, utxo_tree
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
 from .monetary import MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance
 from .signing import (
@@ -152,32 +152,11 @@ class Coin:
 
 
 def empty_utxo_root() -> bytes:
-    return tagged("Lotus/v2/utxo", bytes([2]))
-
-
-def _bit(key: bytes, depth: int) -> int:
-    return (key[depth // 8] >> (depth % 8)) & 1
+    return utxo_tree.EMPTY_ROOT
 
 
 def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
-    entries = [(outpoint_key(coin.tx_id, coin.index), coin) for coin in coins.values()]
-
-    def fold(rows: list[tuple[bytes, Coin]], depth: int) -> bytes:
-        if not rows:
-            return empty_utxo_root()
-        if len(rows) == 1:
-            raw = rows[0][1].encode()
-            payload = bytes([0]) + rows[0][0] + encode_compact_size(len(raw)) + raw
-            return tagged("Lotus/v2/utxo", payload)
-        left: list[tuple[bytes, Coin]] = []
-        right: list[tuple[bytes, Coin]] = []
-        for row in rows:
-            (right if _bit(row[0], depth) else left).append(row)
-        payload = bytes([1, depth & 0xFF, (depth >> 8) & 0xFF])
-        payload += fold(left, depth + 1) + fold(right, depth + 1)
-        return tagged("Lotus/v2/utxo", payload)
-
-    return fold(entries, 0)
+    return utxo_tree.root(coin.encode() for coin in coins.values())
 
 
 def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState) -> bytes:
@@ -187,6 +166,10 @@ def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryStat
     if len(payload) != 130:
         raise ValueError("state root preimage width")
     return tagged("Lotus/v2/state", payload)
+
+
+def _bit(key: bytes, depth: int) -> int:
+    return (key[depth // 8] >> (depth % 8)) & 1
 
 
 def _transaction_leaf(tx_id: bytes, tx_hash: bytes) -> bytes:
