@@ -22,7 +22,7 @@ export function generatePython(a: PaymentArtifact): string {
     `    def finalize_spend(self, plan: Any, signature: bytes) -> Any:\n        if type(signature) is not bytes or len(signature) != 64:\n            raise ValueError('FULL signature must be 64 bytes')\n        return self.runtime.finalize_payment(plan, signature)\n`;
 }
 
-function tsType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'bigint' : t === 'Bool' ? 'boolean' : t === 'Signature' ? 'null' : 'Uint8Array'; }
+function tsType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'bigint' : t === 'Bool' ? 'boolean' : t === 'Signature' ? 'SigningMode | null' : 'Uint8Array'; }
 function linkedRows(a: ContractArtifact): LinkedContract[] {
   const links = a.links ?? [];
   for (const link of links) {
@@ -40,7 +40,7 @@ export function generateContractTypeScript(a: ContractArtifact): string {
     `// Calls are planned by the transaction planner: the contract input can be combined with other`,
     `// inputs, and the fee policy (C14a/C14b/C14c, P05 cu share) and C16a amount limits apply.`,
     `import type { ContractArtifact } from '@lotus/v2-payment-compiler/generic';`,
-    `import { ${mint ? 'contractMintIntent' : 'contractSpendIntent'}, finalizeTransactionCall, planInvokes, prepareTransactionCall, type ${mint ? 'ContractMintContext' : 'ContractSpendContext'}, type TransactionFinal, type TransactionPlan } from '@lotus/v2-payment-compiler/transaction-runtime';`,
+    `import { ${mint ? 'contractMintIntent' : 'contractSpendIntent'}, finalizeTransactionCall, planInvokes, prepareTransactionCall, type ${mint ? 'ContractMintContext' : 'ContractSpendContext'}, type SigningMode, type TransactionFinal, type TransactionPlan } from '@lotus/v2-payment-compiler/transaction-runtime';`,
   ];
   for (const m of a.methods) {
     const name = safeName(m.name); const title = `${contract}${name[0]!.toUpperCase()}${name.slice(1)}`;
@@ -68,7 +68,7 @@ export function generateContractTypeScript(a: ContractArtifact): string {
   lines.push(''); return lines.join('\n');
 }
 
-function pyType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'int' : t === 'Bool' ? 'bool' : t === 'Signature' ? 'None' : 'bytes'; }
+function pyType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'int' : t === 'Bool' ? 'bool' : t === 'Signature' ? 'Optional[str]' : 'bytes'; }
 export function generateContractPython(a: ContractArtifact): string {
   const contract = safeName(a.contract);
   const mint = a.kind === 'token';
@@ -76,7 +76,7 @@ export function generateContractPython(a: ContractArtifact): string {
     `# Generated from ${a.schema}; requires the maintained lotus_v2_transaction_runtime module.`,
     `# Calls are planned by the transaction planner: the contract input can be combined with other`,
     `# inputs, and the fee policy and amount limits apply.`,
-    `from typing import TypedDict`,
+    `from typing import Optional, TypedDict`,
     `from lotus_v2_transaction_runtime import (`,
     `    TransactionPlan,`,
     `    ${mint ? 'contract_mint_intent' : 'contract_spend_intent'},`,

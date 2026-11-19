@@ -108,11 +108,30 @@ def _method(witness: dict, root: str, kind: str) -> dict:
     for arg in method["args"]:
         value = arguments[arg["name"]]
         if arg["type"] == "Signature":
-            if value is not None:
-                raise ValueError("Signature argument must be empty signing slot")
+            if value is not None and value not in _MODE_BYTE and value != "ABSTAIN":
+                raise ValueError(
+                    f"signature slot {arg['name']} must be null, \"FULL\", \"OWN_INPUT_ALL_OUTPUTS\", "
+                    '"OWN_INPUT_ONE_OUTPUT" or "ABSTAIN"'
+                )
+            if kind == "mint" and value in ("OWN_INPUT_ALL_OUTPUTS", "OWN_INPUT_ONE_OUTPUT"):
+                raise ValueError(
+                    f"signature slot {arg['name']}: modes 01 and 02 are defined only for spend invocations"
+                )
+        elif isinstance(value, str):
+            raise ValueError(f"argument {arg['name']} is a {arg['type']}, not a signing mode")
         else:
             encode_value(arg["type"], value)
     return method
+
+
+# P01 signing modes for a Signature slot; None means FULL. ABSTAIN puts 64 zero bytes
+# in the slot (CHECKSIG false); an empty operand would be a script error.
+_MODE_BYTE = {"FULL": 0, "OWN_INPUT_ALL_OUTPUTS": 1, "OWN_INPUT_ONE_OUTPUT": 2}
+
+
+def _signing_mode(witness: dict, name: str) -> str:
+    value = witness["args"][name]
+    return value if isinstance(value, str) else "FULL"
 
 
 def _core_witness(witness: dict) -> bytes:
@@ -143,15 +162,19 @@ def _values(
         for arg in method["args"]:
             if arg["type"] == "Signature":
                 key = f"{index}:{j}:{arg['name']}"
-                value = (
-                    bytes(64)
-                    if projected
-                    else (
-                        encode_value("Signature", signatures[key])
-                        if signatures is not None
-                        else b""
-                    )
-                )
+                mode = _signing_mode(witness, arg["name"])
+                suffix = b"" if mode in ("FULL", "ABSTAIN") else bytes([_MODE_BYTE[mode]])
+                if mode == "ABSTAIN":
+                    value = bytes(64)
+                elif projected:
+                    value = bytes(64 + len(suffix))
+                elif signatures is None:
+                    value = b""
+                else:
+                    signature = signatures[key]
+                    if type(signature) is not bytes or len(signature) != 64:
+                        raise ValueError(f"signature {key} must be the 64-byte BIP340 signature")
+                    value = signature + suffix
             else:
                 value = encode_value(arg["type"], witness["args"][arg["name"]])
             args.append(value)
@@ -233,6 +256,7 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]]) -> dict:
         "core": core,
         "full": full,
         "outputs": outputs,
+        "outputsRoot": outputs_root,
         "txid": txid.hex(),
         "txhash": txhash.hex(),
         "coinsRoot": coins_root,
@@ -489,22 +513,29 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
                     b"\x01" + ui(i, 4) + ui(branch_index, 4) + hx(method["leaf"], 32)
                 )
                 invocation = {"branchIndex": branch_index}
-            digest = tagged(
-                "sighash",
-                hx(intent["chainId"], 32)
-                + b"\x00"
-                + hx(initial["txid"], 32)
-                + initial["coinsRoot"]
-                + selector,
-            ).hex()
+            def message(mode: int) -> str:
+                chain = hx(intent["chainId"], 32)
+                if mode == 0:
+                    return tagged("sighash", chain + b"\x00" + hx(initial["txid"], 32)
+                                  + initial["coinsRoot"] + selector).hex()
+                if mode == 2 and i >= len(initial["outputs"]):
+                    raise ValueError(f"input {i} signs mode 02 but the transaction has no output {i}")
+                # OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
+                own = tagged("owninput", initial["core"][i] + sized(encode_asset_output(item["coin"])))
+                outs = initial["outputsRoot"] if mode == 1 else tagged("output", sized(initial["outputs"][i]))
+                return tagged("sighash", chain + bytes([mode]) + ui(7, 4) + ui(intent.get("lock", 0), 8)
+                              + own + outs + selector).hex()
+
             for arg in method["args"]:
-                if arg["type"] == "Signature":
+                chosen = _signing_mode(witness, arg["name"]) if arg["type"] == "Signature" else None
+                if chosen is not None and chosen != "ABSTAIN":
                     requests.append(
                         {
                             "key": f"{i}:{j}:{arg['name']}",
                             "argument": arg["name"],
-                            "mode": 0,
-                            "digest": digest,
+                            "mode": _MODE_BYTE[chosen],
+                            "signingMode": chosen,
+                            "digest": message(_MODE_BYTE[chosen]),
                             "inputIndex": i,
                             "witnessIndex": j,
                             "leaf": method["leaf"],

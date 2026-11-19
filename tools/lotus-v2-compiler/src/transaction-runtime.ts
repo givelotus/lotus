@@ -24,10 +24,22 @@ export type AssetOutput = {
   branches: string[];
   paths: number[][];
 };
+/**
+ * How a Signature slot is filled (P01). `null` or "FULL" asks for a mode 00 signature
+ * over the whole transaction. "OWN_INPUT_ALL_OUTPUTS" (mode 01) and
+ * "OWN_INPUT_ONE_OUTPUT" (mode 02, paired with the output at the input's index) cover
+ * only this input and the outputs; they are defined for spends only. "ABSTAIN" asks for
+ * no signature and puts 64 zero bytes in the slot, which CHECKSIG reports as false:
+ * an empty operand would be a script error.
+ */
+export type SigningMode = "FULL" | "OWN_INPUT_ALL_OUTPUTS" | "OWN_INPUT_ONE_OUTPUT" | "ABSTAIN";
+const MODE_BYTE = { FULL: 0, OWN_INPUT_ALL_OUTPUTS: 1, OWN_INPUT_ONE_OUTPUT: 2 } as const;
+/** A witness argument: a typed value, or for a Signature slot a SigningMode or null. */
+export type WitnessValue = CallValue | SigningMode;
 export type SelectedWitness = {
   artifact: ContractArtifact;
   methodName: string;
-  args: Record<string, CallValue>;
+  args: Record<string, WitnessValue>;
 };
 export type SpendInput = {
   kind: "spend";
@@ -42,7 +54,7 @@ export type MintInput = {
   kind: "mint";
   artifact: ContractArtifact;
   methodName: string;
-  args: Record<string, CallValue>;
+  args: Record<string, WitnessValue>;
 };
 export type PlannedInput = SpendInput | MintInput;
 export type TransactionIntent = {
@@ -66,10 +78,13 @@ export type TransactionChange = {
   /** Position among the outputs; defaults to the end. */
   index?: number;
 };
-export type FullSignatureRequest = {
+export type SignatureRequest = {
   key: string;
   argument: string;
-  mode: 0;
+  /** The P01 mode byte; a wallet must show partial modes as such. */
+  mode: 0 | 1 | 2;
+  signingMode: Exclude<SigningMode, "ABSTAIN">;
+  /** The 32-byte message to sign with BIP340; the signer returns 64 bytes. */
   digest: string;
   inputIndex: number;
   witnessIndex: number;
@@ -103,7 +118,7 @@ export type TransactionPlan = {
   feeRequirement: FeeRequirement;
   tokenDeltas: Record<string, bigint>;
   tokenBurns: Record<string, bigint>;
-  requests: FullSignatureRequest[];
+  requests: SignatureRequest[];
   stages: typeof stages;
   /** Where the planner put the change output in `intent.outputs`, or null. */
   changeIndex: number | null;
@@ -246,11 +261,18 @@ function selected(w: SelectedWitness, root: string, kind: "spend" | "mint") {
   for (const arg of m.args) {
     const value = w.args[arg.name];
     if (arg.type === "Signature") {
-      if (value !== null)
-        throw Error("Signature argument must be empty signing slot");
-    } else encodeCallValue(arg.type, value ?? null);
+      if (value !== null && !(typeof value === "string" && value in MODE_BYTE) && value !== "ABSTAIN")
+        throw Error(`signature slot ${arg.name} must be null, "FULL", "OWN_INPUT_ALL_OUTPUTS", "OWN_INPUT_ONE_OUTPUT" or "ABSTAIN"`);
+      if (kind === "mint" && (value === "OWN_INPUT_ALL_OUTPUTS" || value === "OWN_INPUT_ONE_OUTPUT"))
+        throw Error(`signature slot ${arg.name}: modes 01 and 02 are defined only for spend invocations`);
+    } else if (typeof value === "string") throw Error(`argument ${arg.name} is a ${arg.type}, not a signing mode`);
+    else encodeCallValue(arg.type, value ?? null);
   }
   return m;
+}
+function signingMode(w: SelectedWitness, name: string): SigningMode {
+  const value = w.args[name];
+  return typeof value === "string" ? (value as SigningMode) : "FULL";
 }
 function coreWitness(w: SelectedWitness): Uint8Array {
   const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
@@ -268,18 +290,18 @@ function valuesFor(
 ): Uint8Array[][] {
   return witnesses(input).map((w, j) => {
     const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
-    return m.args.map((arg) =>
-      arg.type === "Signature"
-        ? projected
-          ? new Uint8Array(64)
-          : sigs
-            ? encodeCallValue(
-                "Signature",
-                sigs[`${index}:${j}:${arg.name}`] ?? null,
-              )
-            : new Uint8Array()
-        : encodeCallValue(arg.type, w.args[arg.name] ?? null),
-    );
+    return m.args.map((arg) => {
+      if (arg.type !== "Signature") return encodeCallValue(arg.type, (w.args[arg.name] ?? null) as CallValue);
+      const mode = signingMode(w, arg.name);
+      if (mode === "ABSTAIN") return new Uint8Array(64);
+      const suffix = mode === "FULL" ? new Uint8Array() : Uint8Array.of(MODE_BYTE[mode]);
+      if (projected) return new Uint8Array(64 + suffix.length);
+      if (!sigs) return new Uint8Array();
+      const signature = sigs[`${index}:${j}:${arg.name}`];
+      if (!(signature instanceof Uint8Array) || signature.length !== 64)
+        throw Error(`signature ${index}:${j}:${arg.name} must be the 64-byte BIP340 signature`);
+      return concat(signature, suffix);
+    });
   });
 }
 function inputBytes(
@@ -353,6 +375,7 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][]) {
     core,
     full,
     outputs,
+    outputsRoot: outRoot,
     txid: hex(id),
     txhash: hex(txhash),
     coinsRoot,
@@ -603,7 +626,7 @@ function prepareExact(
       `native fee ${totals.fee} exceeds the ceiling of ${fee.maxFeeAtoms} atoms; ` +
         "check the change output, or set fee.maxFeeAtoms to pay more",
     );
-  const requests: FullSignatureRequest[] = [];
+  const requests: SignatureRequest[] = [];
   intent.inputs.forEach((input, i) =>
     witnesses(input).forEach((w, j) => {
       const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
@@ -625,25 +648,30 @@ function prepareExact(
               u32(branchIndex!),
               unhex(m.leaf, 32),
             );
-      const digest = hex(
-        tagged(
-          "sighash",
-          concat(
-            unhex(intent.chainId, 32),
-            Uint8Array.of(0),
-            unhex(initial.txid, 32),
-            initial.coinsRoot,
-            selector,
-          ),
-        ),
-      );
-      for (const arg of m.args)
-        if (arg.type === "Signature")
-          requests.push({
+      const message = (mode: 0 | 1 | 2): string => {
+        if (mode === 0)
+          return hex(tagged("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(0),
+            unhex(initial.txid, 32), initial.coinsRoot, selector)));
+        if (input.kind !== "spend") throw Error("modes 01 and 02 are defined only for spend invocations");
+        if (mode === 2 && i >= initial.outputs.length)
+          throw Error(`input ${i} signs mode 02 but the transaction has no output ${i}`);
+        // OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
+        const own = tagged("owninput", concat(initial.core[i]!, bytes(encodeAssetOutput(input.coin))));
+        const outputs = mode === 1 ? initial.outputsRoot : tagged("output", bytes(initial.outputs[i]!));
+        return hex(tagged("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(mode), u32(7),
+          uint(intent.lock ?? 0n, 8), own, outputs, selector)));
+      };
+      for (const arg of m.args) {
+        if (arg.type !== "Signature") continue;
+        const chosen = signingMode(w, arg.name);
+        if (chosen === "ABSTAIN") continue;
+        const mode = MODE_BYTE[chosen];
+        requests.push({
             key: `${i}:${j}:${arg.name}`,
             argument: arg.name,
-            mode: 0,
-            digest,
+            mode,
+            signingMode: chosen,
+            digest: message(mode),
             inputIndex: i,
             witnessIndex: j,
             ...(input.kind === "mint"
@@ -655,6 +683,7 @@ function prepareExact(
             leaf: m.leaf,
             feeAtoms: totals.fee,
           });
+      }
     }),
   );
   return {
@@ -792,7 +821,7 @@ export function contractSpendIntent(
   artifact: Artifact,
   methodName: string,
   context: ContractSpendContext,
-  args: Record<string, CallValue>,
+  args: Record<string, WitnessValue>,
 ): TransactionIntent {
   if (!context || typeof context !== "object") throw Error("spend context required");
   const pathIndex = context.pathIndex ?? 0;
@@ -834,7 +863,7 @@ export function contractMintIntent(
   artifact: Artifact,
   methodName: string,
   context: ContractMintContext,
-  args: Record<string, CallValue>,
+  args: Record<string, WitnessValue>,
 ): TransactionIntent {
   if (!context || typeof context !== "object") throw Error("mint context required");
   const inputs = context.inputs ?? [];
