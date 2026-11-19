@@ -128,7 +128,7 @@ test('bound templates change policy and build deterministic sorted method proofs
   }
   assert.equal(methodLeafHash(a, 'reveal').kind, 'MethodLeafHash');
   assert.equal(contractRootHash(a).kind, 'ContractRootHash');
-  assert.match(generateContractTypeScript(a), /prepareSpend\(context: CallContext/);
+  assert.match(generateContractTypeScript(a), /prepareSpend\(context: ContractSpendContext/);
 });
 
 test('pure helper inlining yields same script as direct expression and preserves origin', () => {
