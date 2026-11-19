@@ -11,6 +11,8 @@ const LIMIT = 8192; // MAX_ELEMENT_BYTES
 const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
 const STRUCTURAL_BYTE = 1n;
 const ENFORCE_PER_OUTPUT = 1n;
+const CHECKDATASIG_PRICES = [210, 620, 49_400, 210];
+const MERKLE_STEP_PRICES = [2, 2, 2, 4];
 
 type Formula = readonly [base: number, operandKib: number, resultKib: number] | number;
 /** The reference's recommended_opcodes(), DEFAULT_OP and signature charges. */
@@ -23,9 +25,7 @@ const COSTS: Record<number, Formula> = (() => {
     0xa1: [2, 24, 24], 0xa2: [2, 24, 24], 0xa3: [2, 25, 25], 0xb0: [2, 9, 9], 0xb1: [2, 9, 9], 0xb2: [2, 8, 8],
     0xb3: [3, 175, 1], 0xb4: [4, 34, 1], 0xb8: [3, 5, 0], 0xb9: [4, 5, 0], 0xba: [2, 11, 0], 0xbe: [2, 14, 0],
     0xbf: [3, 0, 0], 0xc2: [4, 0, 1], 0xc3: [2, 11, 0],
-    // BIP340 checks; CHECKDATASIG at its dearest profile (Ed25519, 49,400) since the
-    // selector is a runtime value.
-    0xbb: 210, 0xbc: 210, 0xbd: 49_400,
+    0xbb: 210, 0xbc: 210, // CHECKSIG, CHECKSIGVERIFY
   });
   return ops;
 })();
@@ -118,19 +118,19 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
   const ast = decode(script);
   const fieldSize = (op: number) => (fields as Record<number, number[] | undefined>)[op];
   const scan = (op: number) => (op === 0xeb ? ENFORCE_PER_OUTPUT * BigInt(outputCount) : 0n);
-  const merkleStep = (selector: number | undefined): bigint => {
-    const options = [charge(0xba, [96], [32]), charge(0xba, [64], [32]), charge(0xb8, [64], [32]), charge(0xb9, [64], [32])];
-    if (selector !== undefined && selector >= 0 && selector <= 3) return options[selector]!;
-    return options.reduce((a, b) => (a > b ? a : b));
+  const selectorPrice = (prices: readonly number[], previous: Ins | undefined): bigint =>
+    BigInt(prices[literal(previous) ?? -1] ?? Math.max(...prices));
+  const operationCu = (op: number, operands: number[], results: number[], previous: Ins | undefined,
+    proofBound?: number): bigint => {
+    if (op === 0xbd) return selectorPrice(CHECKDATASIG_PRICES, previous);
+    if (op === 0xc0 || op === 0xc1) {
+      const cap = op === 0xc0 ? 64 : 256;
+      const steps = Math.min(cap, Math.floor((proofBound ?? LIMIT) / 32));
+      return 3n + selectorPrice(MERKLE_STEP_PRICES, previous) * BigInt(steps);
+    }
+    return charge(op, operands, results) + scan(op);
   };
-  const merkleSteps = (op: number, proof: number | undefined): number =>
-    op === 0xc0 ? (proof === undefined ? 64 : Math.min(64, Math.floor(proof / 32)))
-      : op === 0xc1 ? (proof === undefined ? Math.min(256, LIMIT / 32) : Math.min(256, Math.floor(proof / 32))) : 0;
-  const addMerkle = (op: number, base: bigint, selector: number | undefined, proof: number | undefined) => {
-    const steps = merkleSteps(op, proof);
-    return steps ? base + merkleStep(selector) * BigInt(steps) : base;
-  };
-  const worst = (op: number): bigint => {
+  const worst = (op: number, previous?: Ins): bigint => {
     let ops: number[] = Array(6).fill(LIMIT);
     if (op === 0xeb) ops = Array(21).fill(LIMIT);
     if (op === 0xc3) ops = [...Array(65).fill(LIMIT), cs(64) + 64 * cs(LIMIT)];
@@ -138,16 +138,16 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       const limbs = Math.max(1, Math.floor((Math.min(LIMIT, 1024) + 15) / 16)), quad = limbs * limbs;
       if (quad > 1) ops = [...ops, (quad - 1) * 16];
     }
-    return addMerkle(op, charge(op, ops, Array(4).fill(LIMIT)) + scan(op), undefined, undefined);
+    return operationCu(op, ops, Array(4).fill(LIMIT), previous);
   };
   const clamp = (n: number) => Math.min(Math.max(n, MIN_NUMERIC), MAX_NUMERIC);
   const limbs = (n: number) => Math.max(1, Math.floor((Math.min(n, MAX_NUMERIC) + 15) / 16));
 
   const transfer = (ins: Ins, state: State, previous: Ins | undefined): [State, bigint] => {
     const op = ins.op;
-    if (state === null) return [UNKNOWN, worst(op)];
+    if (state === null) return [UNKNOWN, worst(op, previous)];
     const main = [...state.main], alt = [...state.alt], operands: number[] = [], result: number[] = [];
-    let merkle: [number, number | undefined, number] | undefined;
+    let proofBound: number | undefined;
     class Under extends Error {}
     const pop = () => { if (!main.length) throw new Under(); const s = main.pop()!; operands.push(s); return s; };
     const push = (s: number) => { const v = Math.min(s, LIMIT); main.push(v); result.push(v); };
@@ -214,10 +214,11 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         const w = clamp(Math.max(a, b)); push(w); push(w);
       } else if (HASHES.has(op)) {
         const arity = ({ 0xbf: 2, 0xc0: 3, 0xc1: 4, 0xc2: 1, 0xd9: 2, 0xe4: 2 } as Record<number, number>)[op] ?? ([0xce, 0xcf, 0xf2].includes(op) ? 0 : 1);
-        let proof = 0;
-        for (let i = 0; i < arity; i++) { const s = pop(); if ((op === 0xc0 || op === 0xc1) && i === 1) proof = s; }
+        for (let i = 0; i < arity; i++) {
+          const operand = pop();
+          if ((op === 0xc0 || op === 0xc1) && i === 1) proofBound = operand;
+        }
         push(32);
-        if (op === 0xc0 || op === 0xc1) merkle = [op, literal(previous), proof];
       } else if (op === 0xeb) return [UNKNOWN, worst(op)];
       else if (op === 0xc3) {
         const k = literal(previous);
@@ -246,12 +247,10 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
             : sizes?.length ? Math.max(...sizes) : LIMIT);
       } else return [UNKNOWN, worst(op)];
     } catch (e) {
-      if (e instanceof Under) return [UNKNOWN, worst(op)];
+      if (e instanceof Under) return [UNKNOWN, worst(op, previous)];
       throw e;
     }
-    let base = charge(op, operands, result) + scan(op);
-    if (merkle) base = addMerkle(merkle[0], base, merkle[1], merkle[2]);
-    return [{ main, alt }, base];
+    return [{ main, alt }, operationCu(op, operands, result, previous, proofBound)];
   };
 
   const sequence = (nodes: Node[], state: State, entries: State[]): Charge => {
@@ -288,7 +287,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
           const [next, p] = transfer(node, starting, previous);
           part = p; current = current !== undefined ? next : undefined;
         }
-        worstPart = worst(node.op);
+        worstPart = worst(node.op, previous);
         previous = node;
       } else if ('cond' in node) {
         const condSize = starting?.main.length ? starting.main.at(-1)! : LIMIT;
