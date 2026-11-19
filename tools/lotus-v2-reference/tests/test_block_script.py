@@ -17,7 +17,10 @@ from lotus_v2_reference.vm import UnsupportedFeature, VMError, branch_leaf_hash,
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(OP_TRUE)
 MONEY = MonetaryState(9, 200, 9, 4)
-MONETARY = Profile(2, 3, 2, 4, 3, 5, 3, 1000, 200, 9)
+# E_min = 64 keeps these toy two-spend blocks (36 cu) below the concentration
+# branch of the P05 floor; the default development value 4 would price them at
+# about 64 subsidies.
+MONETARY = Profile(2, 3, 2, 64, 3, 5, 3, 1000, 200, 9)
 FUNDING = bytes([0x71]) + bytes(31)
 
 
@@ -52,7 +55,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         coins, parent, root = _world()
         connected = connect_ordinary_block(
             (Payment(FUNDING, 3, 15000),), parent, coins, MONEY, MONETARY,
-            candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
+            candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST,
         )
         self.assertEqual(connected.invocation_cost, 18)
         self.assertNotEqual(connected.utxo_root, root)
@@ -65,7 +68,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             connect_ordinary_block(
                 (Payment(FUNDING, 3, 15000, script=script),), parent, coins, MONEY,
-                MONETARY, candidate_height=100, parent_mtp=50000,
+                MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
                 block_cap=OP_TRUE_COST * 2,
             )
         self.assertEqual(str(caught.exception), _fail(script))
@@ -74,7 +77,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         self.assertEqual(MONEY.to_bytes(), parent_money)
         connected = connect_ordinary_block(
             (Payment(FUNDING, 3, 15000),), parent, coins, MONEY, MONETARY,
-            candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
+            candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST,
         )
         self.assertEqual(connected.invocation_cost, 18)
         self.assertNotEqual(utxo_root(coins), root)
@@ -86,7 +89,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             connect_ordinary_block(
                 (Payment(FUNDING, 3, 15000, script=script),), parent, coins, MONEY,
-                MONETARY, candidate_height=100, parent_mtp=50000,
+                MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
                 block_cap=OP_TRUE_COST * 2,
             )
         self.assertEqual(str(caught.exception), _fail(script))
@@ -110,7 +113,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             connect_ordinary_block(
                 (first, second), parent, coins, MONEY, MONETARY,
-                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 4,
+                candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST * 4,
             )
         self.assertEqual(str(caught.exception), "unclean final stacks")
         self.assertEqual(utxo_root(coins), root)
@@ -127,7 +130,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         coins, parent, root = _world()
         connected = connect_ordinary_block(
             (Payment(FUNDING, 3, 15000, script=script),), parent, coins, MONEY,
-            MONETARY, candidate_height=100, parent_mtp=50000,
+            MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
             block_cap=result.charged_cost,
         )
         self.assertEqual(connected.invocation_cost, result.charged_cost)
@@ -183,7 +186,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             connect_ordinary_block(
                 (Payment(FUNDING, 3, 15000, script=script, arguments=(flipped,)),),
-                parent, coins, MONEY, MONETARY, candidate_height=100, parent_mtp=50000,
+                parent, coins, MONEY, MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
                 block_cap=1_000_000,
             )
         self.assertEqual(str(caught.exception), "unclean final stacks")
@@ -193,7 +196,7 @@ class OrdinaryScriptConnectTests(unittest.TestCase):
         self.assertIn((FUNDING, 3), coins)
         connected = connect_ordinary_block(
             (Payment(FUNDING, 3, 15000, script=script, arguments=(signature,)),),
-            parent, coins, MONEY, MONETARY, candidate_height=100, parent_mtp=50000,
+            parent, coins, MONEY, MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
             block_cap=1_000_000,
         )
         self.assertGreater(connected.invocation_cost, 0)

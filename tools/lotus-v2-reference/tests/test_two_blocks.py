@@ -143,6 +143,7 @@ class TwoBlockUndoTests(unittest.TestCase):
             connect_ordinary_block(
                 (rejected,), parent2, coins, block1_state, DEVELOPMENT_GENESIS,
                 candidate_height=2, parent_mtp=parent2.time, block_cap=OP_TRUE_COST,
+                fee_index_state=monetary,  # block 2 reads block 1's index (P05)
             )
         self.assertEqual(str(caught.exception), "unclean final stacks")
         self.assertEqual(_coin_bytes(coins), block1_coins)
@@ -156,6 +157,7 @@ class TwoBlockUndoTests(unittest.TestCase):
         second = connect_ordinary_block(
             (second_payment,), parent2, coins, block1_state, DEVELOPMENT_GENESIS,
             candidate_height=2, parent_mtp=parent2.time, block_cap=OP_TRUE_COST,
+                fee_index_state=monetary,  # block 2 reads block 1's index (P05)
         )
         self.assertEqual(second.invocation_cost, 18)
         self.assertNotEqual(second.monetary_bytes, block1_money)

@@ -460,6 +460,18 @@
 </tr>
 <tr>
 <td>2026-11-18</td>
+<td>D08</td>
+<td>Fee rule decided (option (c) of the <a href="../research/plans/lotus-v2-work-indexed-fee-floor-review.html">fee-floor review</a>, on the owner's delegation): the transactions' linear burn becomes <span class="math-inline">$\lfloor X\sqrt{I_{\text{sub}}}\rfloor$</span> with <span class="math-inline">$I_{\text{sub}} = S W_g / (T_g W_{n-1})$</span>; the C14b byte fee becomes the ceiling square root of <span class="math-inline">$\lfloor v^2 I_{\text{sub}} \rfloor$</span>, read <code>COINBASE_MATURITY</code> blocks back; <span class="math-inline">$Q = \max(C^2 \gg 32, \lfloor S (C - E_{\min})_+^2 / E_{\min}^2 \rfloor)$</span>. <code>K</code>, coinbase dust, <span class="math-inline">$L_{\text{own}}$</span> and <span class="math-inline">$Q$</span>'s fixed branch stay unindexed; no fee EMA, clamp or new state field. Indexing ordinary dust, the token burn and rent is open.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C14b, C25</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D08</td>
+<td>Byte-fee lag rule (coordinator decision under the owner's delegation): an ordinary transaction in block <code>h</code> reads the subsidy index of block <code>max(1, h - COINBASE_MATURITY)</code>, so the first <code>COINBASE_MATURITY + 1</code> blocks read block 1's. <code>COINBASE_MATURITY</code> itself has no V2 value yet (open).</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C14b</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
 <td>D07, D08</td>
 <td>Corrections: 30 generic success bytes, not 31 (226 assigned of 256); maximum <code>Coin</code> 885 bytes, 917 with <code>HAS_STATE</code>, since every Coin carries the 17-byte lifespan suffix.</td>
 <td><a href="vm-semantics.html">P03</a>, <a href="resources-and-parameters.html">P05</a></td>

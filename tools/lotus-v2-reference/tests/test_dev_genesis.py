@@ -9,7 +9,7 @@ from lotus_v2_reference.dev_genesis import (
     empty_transaction_root, make_development_genesis, parse_header,
     serialize_header,
 )
-from lotus_v2_reference.monetary import MonetaryState, advance, initialize_genesis
+from lotus_v2_reference.monetary import MonetaryState, advance, initialize_genesis, subsidy_index
 
 # Recorded by the native commitment test for TransactionRoot of no transactions.
 RECORDED_EMPTY_TX_ROOT = bytes.fromhex(
@@ -22,7 +22,8 @@ def _height_one(state):
         DEVELOPMENT_GENESIS, state, work=9, transactions=(),
         coinbase_native_outputs=0, coinbase_native_burn=0,
         coinbase_bytes=1, tx_frame_prefix_bytes=1,
-        account_block_cost=4, enforce_block_cost=4,
+        account_block_cost=4, enforce_block_cost=4, enforce_own_cost=0,
+        fee_index=subsidy_index(state, DEVELOPMENT_GENESIS),
     )
 
 

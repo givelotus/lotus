@@ -24,7 +24,23 @@ import blake3
 
 from . import coin as coin_record, utxo_tree
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
-from .monetary import MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance
+from .monetary import (
+    MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance,
+    fee_index_ancestor_height, subsidy_index,
+)
+
+
+def _byte_fee_index(fee_index_state, parent_height, monetary, monetary_profile,
+                    height, coinbase_maturity):
+    """P05 byte-fee index: the state committed COINBASE_MATURITY + 1 blocks back.
+
+    The caller supplies that ancestor state, as it supplies header history;
+    it may be omitted only when the ancestor is the parent itself."""
+    if fee_index_state is None:
+        if fee_index_ancestor_height(height, coinbase_maturity) != parent_height:
+            raise ValueError('fee index ancestor state required')
+        fee_index_state = monetary
+    return subsidy_index(fee_index_state, monetary_profile)
 from .signing import (
     Input, Transaction, TxProfile, Witness, encode_transaction, identity_digests,
     signing_message,
@@ -440,6 +456,7 @@ def connect_ordinary_block(
     parent_mtp: int,
     block_cap: int,
     coinbase_maturity: int = 2,
+    fee_index_state: MonetaryState | None = None,
 ) -> Connected:
     """Apply ``transactions`` or leave ``coins`` unchanged.
 
@@ -489,6 +506,11 @@ def connect_ordinary_block(
             coinbase_native_burn=0, coinbase_bytes=coinbase_bytes,
             tx_frame_prefix_bytes=0,
             account_block_cost=total_cost, enforce_block_cost=total_cost,
+            # No envelope or coinbase cost is charged here, so nothing is own cost.
+            enforce_own_cost=0,
+            fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
+                                      monetary_profile, candidate_height,
+                                      coinbase_maturity),
         )
     except ValueError:
         disconnect(undo, coins)
@@ -660,7 +682,8 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
                            coins: dict, monetary: MonetaryState,
                            monetary_profile: MonetaryProfile, cost_profile, *,
                            tx_profile=PAYMENT_TX_PROFILE, vm_profile=PAYMENT_VM,
-                           block_cap: int, coinbase_maturity: int = 2) -> Connected:
+                           block_cap: int, coinbase_maturity: int = 2,
+                           fee_index_state: MonetaryState | None = None) -> Connected:
     """Atomic full framed-block candidate validation, genesis opcode allocation.
 
     Authenticated oldest history is the caller's responsibility. Development
@@ -746,12 +769,18 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             undo.steps.append(UndoStep(True, coin))
     frames = sum(block.frame_prefix_bytes)
     envelope = authenticated_envelope_cost(frames, len(block.transactions), cost_profile)
+    # P05: the coinbase-only envelope plus the coinbase is never indexed.
+    own = block_cost(authenticated_envelope_cost(block.frame_prefix_bytes[0], 1, cost_profile),
+                     (enforce_linear[0],), monetary_profile)
     transition = advance(monetary_profile, monetary, work=child_work,
         transactions=tuple(accounted), coinbase_native_outputs=coinbase_outputs,
         coinbase_native_burn=coinbase_burn, coinbase_bytes=coinbase_bytes,
         tx_frame_prefix_bytes=frames,
         account_block_cost=block_cost(envelope, tuple(account_linear), monetary_profile),
-        enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile))
+        enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile),
+        enforce_own_cost=own,
+        fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
+                                  monetary_profile, height, coinbase_maturity))
     root = utxo_root(staged)
     state = state_root(parent.chain_id, height, root, transition.state)
     validate_child_header(header_profile, header, history, block.header,

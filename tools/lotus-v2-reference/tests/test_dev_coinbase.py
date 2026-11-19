@@ -25,7 +25,7 @@ from lotus_v2_reference.dev_genesis import (
     make_development_genesis,
 )
 from lotus_v2_reference.encoding import Output
-from lotus_v2_reference.monetary import OrdinaryTx, advance
+from lotus_v2_reference.monetary import OrdinaryTx, advance, subsidy_index
 from lotus_v2_reference.signing import (
     Input, Transaction, encode_transaction, identity_digests,
 )
@@ -67,7 +67,8 @@ def _advance(parent, value, wire_len):
         DEVELOPMENT_GENESIS, parent.monetary, work=parent.monetary.prev_work,
         transactions=(), coinbase_native_outputs=value, coinbase_native_burn=0,
         coinbase_bytes=wire_len, tx_frame_prefix_bytes=0,
-        account_block_cost=0, enforce_block_cost=0,
+        account_block_cost=0, enforce_block_cost=0, enforce_own_cost=0,
+        fee_index=subsidy_index(parent.monetary, DEVELOPMENT_GENESIS),
     )
 
 
@@ -106,7 +107,8 @@ def _advance_funded(parent, payout, coinbase_len, ordinary):
         transactions=(ordinary,), coinbase_native_outputs=payout,
         coinbase_native_burn=0, coinbase_bytes=coinbase_len,
         tx_frame_prefix_bytes=0, account_block_cost=OP_TRUE_COST,
-        enforce_block_cost=OP_TRUE_COST,
+        enforce_block_cost=OP_TRUE_COST, enforce_own_cost=0,
+        fee_index=subsidy_index(parent.monetary, DEVELOPMENT_GENESIS),
     )
 
 

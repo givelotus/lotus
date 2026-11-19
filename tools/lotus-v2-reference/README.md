@@ -58,7 +58,17 @@ integers; the reference does not impose a launch shift range.
 
 The transition takes independently computed `C_account` and `C_enforce`.
 It checks `C_enforce >= C_account`, funds the block burn floor from enforcement
-cost, and updates the committed EMA solely from accounting cost. A caller must
+cost, and updates the committed EMA solely from accounting cost.
+
+The burn floor and the C14b byte fee follow P05's subsidy index
+`I_sub = S * W_g / (T_g * W)` (`FeeIndex`, `subsidy_index`). The floor is
+`L_own + floor(X * sqrt(I_sub)) + Q`: the caller passes the enforcement cost of
+the coinbase-only envelope plus the coinbase (`enforce_own_cost`), which is not
+indexed, and the block's own index comes from the parent state. Byte fees use
+the index of the ancestor `COINBASE_MATURITY` blocks back, which the caller
+supplies (`fee_index`; `fee_index_ancestor_height` gives the state's height).
+The block functions in `block.py` take that ancestor state as
+`fee_index_state`, and may omit it only when it is the parent's. A caller must
 also verify each underlying charge against the frozen schedule, account for all
 block/transaction bytes, validate transaction/UTXO/token rules, and enforce any
 upgrade's earlier restrictions. This slice makes no full-block, VM, UTXO, or

@@ -12,7 +12,7 @@ from lotus_v2_reference.encoding import Output, encode_compact_size
 from lotus_v2_reference.block import PAYMENT_TX_PROFILE as TX
 from lotus_v2_reference.dev_genesis import make_development_genesis, DEVELOPMENT_GENESIS
 from lotus_v2_reference.header_context import HeaderChainProfile
-from lotus_v2_reference.monetary import advance, block_cost
+from lotus_v2_reference.monetary import advance, block_cost, subsidy_index
 
 COST = BlockCostProfile(1, 1, 1, 1)  # explicit unit schedule, not launch values
 CHAIN = bytes(32)
@@ -97,7 +97,8 @@ class BlockWireTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'insufficient .*entitlement'):
             advance(DEVELOPMENT_GENESIS,state,work=state.prev_work,transactions=(),
                 coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
-                tx_frame_prefix_bytes=1,account_block_cost=0,enforce_block_cost=0)
+                tx_frame_prefix_bytes=1,account_block_cost=0,enforce_block_cost=0,
+                enforce_own_cost=0,fee_index=subsidy_index(state,DEVELOPMENT_GENESIS))
         # Existing genesis also uses toy prev_work9, not target-derived work.
         from lotus_v2_reference.asert import compact_decode
         self.assertEqual((1<<256)//(compact_decode(HEADER_BITS,(1<<256)-1)+1),4295032833)
@@ -194,7 +195,9 @@ class BlockWireTests(unittest.TestCase):
         self.assertEqual(cost,13677973)
         trans = advance(DEVELOPMENT_GENESIS,money,work=2,transactions=(record,),
             coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
-            tx_frame_prefix_bytes=2,account_block_cost=cost,enforce_block_cost=cost)
+            tx_frame_prefix_bytes=2,account_block_cost=cost,enforce_block_cost=cost,
+            enforce_own_cost=block_cost(authenticated_envelope_cost(1,1,COST),(1570,),DEVELOPMENT_GENESIS),
+            fee_index=subsidy_index(money,DEVELOPMENT_GENESIS))
         txid = identity_digests(spend,TX,CHAIN).txid
         # The spend's whole fee is its one output's lifespan provenance.
         created = Coin(txid,0,1000,funding.branch,2,1120,False,output,10**18-1000)
@@ -214,7 +217,7 @@ class BlockWireTests(unittest.TestCase):
         bad_wire[139]=8
         with self.assertRaisesRegex(ValueError,'proof of work'):
             connect_complete_block(bytes(bad_wire),parent,[parent_header,genesis],hp,
-                coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+                coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
         self.assertEqual(coins,before)
         def reject(h,txs=(coinbase,spend)):
             h = replace(h,tx_root=complete_transaction_root(txs,TX,CHAIN))
@@ -223,7 +226,7 @@ class BlockWireTests(unittest.TestCase):
             mutated = encode_block_wire(h,txs,TX)
             with self.assertRaises(ValueError):
                 connect_complete_block(mutated,parent,[parent_header,genesis],hp,
-                    coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+                    coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
             self.assertEqual(coins,before)
         reject(replace(header,state_root=bytes(32)))
         reject(replace(header,prev_id=bytes(32)))
@@ -239,10 +242,10 @@ class BlockWireTests(unittest.TestCase):
             h=replace(h,nonce=h.nonce+1)
         with self.assertRaisesRegex(ValueError,'native output below dust limit'):
             connect_complete_block(encode_block_wire(h,(dust_cb,spend),TX),parent,
-                [parent_header,genesis],hp,coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+                [parent_header,genesis],hp,coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
         self.assertEqual(coins,before)
         result = connect_complete_block(wire,parent,[parent_header,genesis],hp,
-            coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+            coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
         self.assertEqual(result.state_root,header.state_root)
         self.assertEqual(result.monetary_bytes,trans.state.to_bytes())
         from lotus_v2_reference.block import disconnect
