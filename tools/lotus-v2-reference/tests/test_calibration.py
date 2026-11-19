@@ -28,6 +28,11 @@ class WorkingDefaultTests(unittest.TestCase):
     def test_reserve_and_first_block(self):
         c = cal.RECOMMENDED
         self.assertEqual(c.reserve0, 157_286_400_000_000_000)
+        # Owner-approved starting values (2026-11-18): k_boot 20, B_0 150,000 XPI,
+        # R_0 = 2^20 * B_0, T_g 378 XPI.
+        self.assertEqual(c.boot_shift, 20)
+        self.assertEqual(c.reserve0, (1 << 20) * 150_000 * cal.ATOMS_PER_XPI)
+        self.assertEqual(c.profile().genesis_tail, 378 * cal.ATOMS_PER_XPI)
         self.assertEqual(c.reserve0 >> c.boot_shift, 150_000 * cal.ATOMS_PER_XPI)
         self.assertTrue(money_range(c.reserve0))
         _, _, tail = c.genesis()
