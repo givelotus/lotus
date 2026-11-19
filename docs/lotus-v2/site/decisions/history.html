@@ -441,6 +441,12 @@
 <td><a href="../snowstorm.html">Snowstorm</a>, <a href="../peering.html">peering</a>, <a href="../mempool-reconciliation.html">mempool reconciliation</a></td>
 </tr>
 <tr>
+<td>2026-11-18</td>
+<td>D07, D08</td>
+<td>Corrections: 30 generic success bytes, not 31 (226 assigned of 256); maximum <code>Coin</code> 885 bytes, 917 with <code>HAS_STATE</code>, since every Coin carries the 17-byte lifespan suffix.</td>
+<td><a href="vm-semantics.html">P03</a>, <a href="resources-and-parameters.html">P05</a></td>
+</tr>
+<tr>
 <td>2026-11-19</td>
 <td>D01, D03</td>
 <td>Gaps closed from lotusd <code>38cfb7d273</code> after an independent implementer's review. <code>HAS_STATE</code> with <code>IS_BURN</code> rejects; a present state root is nonzero; coinbase outputs carry no token and no state. The v7 legacy-bridge spend of an imported legacy P2PKH/P2SH coin (<code>LegacyCoinOutput</code>, <code>LegacyBridgeLeaf</code>, witness shape, signature rules) is now specified, with a worked vector cross-checked against lotusd's bridge vectors.</td>
