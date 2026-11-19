@@ -39,6 +39,7 @@ import {
 import {
   finalizeTransactionCall,
   prepareTransactionCall,
+  SPEC_FEE_PARAMETERS,
 } from "../dist/transaction-runtime.js";
 
 const secret1 = unhex("00".repeat(31) + "01");
@@ -359,6 +360,7 @@ test("SDK deterministic CU fee simulator & auto-change output adjuster", () => {
     profile: "P01-P02-P03-candidate-2026-10-14",
     chainId: "44".repeat(32),
     dustLimitAtoms: 546n,
+    fee: { parameters: SPEC_FEE_PARAMETERS, floor: "consensus" },
     inputs: [
       {
         kind: "spend",
@@ -416,6 +418,7 @@ test("SDK deterministic CU fee simulator & auto-change output adjuster", () => {
     profile: "P01-P02-P03-candidate-2026-10-14",
     chainId: "44".repeat(32),
     dustLimitAtoms: 1_000n,
+    fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 1_000n }, floor: "consensus" },
     inputs: [
       {
         kind: "spend",

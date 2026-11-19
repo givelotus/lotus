@@ -6,6 +6,13 @@ import {
   type CallValue,
   type ContractArtifact,
 } from "./call-runtime.js";
+import {
+  estimateInvocationCu,
+  feeRequirement,
+  type CostShape,
+  type FeePolicy,
+  type FeeRequirement,
+} from "./fees.js";
 const PROFILE = "P01-P02-P03-candidate-2026-10-14",
   U128 = (1n << 128n) - 1n,
   I128 = (1n << 127n) - 1n;
@@ -41,7 +48,8 @@ export type TransactionIntent = {
   profile: typeof PROFILE;
   chainId: string;
   lock?: bigint;
-  dustLimitAtoms: bigint;
+  /** Fee parameters and policy; see fees.ts. */
+  fee: FeePolicy;
   inputs: PlannedInput[];
   outputs: AssetOutput[];
 };
@@ -74,7 +82,12 @@ export type TransactionPlan = {
   projectedFullBytes: number;
   txid: string;
   feeAtoms: bigint;
+  /** The consensus floor (C14a, C14b). */
   minimumFeeAtoms: bigint;
+  /** The floor the fee policy requires: the consensus floor or the cu share. */
+  requiredFeeAtoms: bigint;
+  maxFeeAtoms: bigint;
+  feeRequirement: FeeRequirement;
   tokenDeltas: Record<string, bigint>;
   tokenBurns: Record<string, bigint>;
   requests: FullSignatureRequest[];
@@ -322,9 +335,55 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][]) {
   );
   return {
     wire: concat(header, ...full, ...outputs),
+    core,
+    full,
+    outputs,
     txid: hex(id),
     txhash: hex(txhash),
     coinsRoot,
+  };
+}
+function costShape(
+  intent: TransactionIntent,
+  parts: ReturnType<typeof hashParts>,
+  values: Uint8Array[][][],
+): CostShape {
+  const inputCount = intent.inputs.length,
+    outputCount = intent.outputs.length;
+  return {
+    wireBytes: parts.wire.length,
+    inputs: intent.inputs.map((input, i) => {
+      const ws = witnesses(input).map((w, j) => {
+        const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
+        const script = unhex(m.scriptHex);
+        // A mint invocation also starts with the 16-byte delta on its stack.
+        const argumentBytes = values[i]![j]!.map((v) => v.length);
+        if (input.kind === "mint") argumentBytes.push(16);
+        return {
+          scriptBytes: script.length,
+          siblings: m.proof.length,
+          vmCu: estimateInvocationCu(script, argumentBytes, inputCount, outputCount),
+        };
+      });
+      return input.kind === "mint"
+        ? {
+            kind: "mint" as const,
+            coreBytes: parts.core[i]!.length,
+            fullBytes: parts.full[i]!.length,
+            witnesses: [ws[0]!] as [(typeof ws)[number]],
+          }
+        : {
+            kind: "spend" as const,
+            coreBytes: parts.core[i]!.length,
+            fullBytes: parts.full[i]!.length,
+            coinOutputBytes: encodeAssetOutput(input.coin).length,
+            witnesses: ws,
+          };
+    }),
+    outputs: parts.outputs.map((bytes, j) => ({
+      bytes: bytes.length,
+      burn: !!(intent.outputs[j]!.flags & 2),
+    })),
   };
 }
 function accounting(intent: TransactionIntent) {
@@ -375,8 +434,11 @@ export function prepareTransactionCall(
   uint(lock, 8);
   if ((lock & 255n) > 2n || ((lock & 255n) === 0n && lock !== 0n))
     throw Error("invalid P01 lock");
-  if (typeof intent.dustLimitAtoms !== "bigint" || intent.dustLimitAtoms < 0n)
-    throw Error("explicit dust limit required");
+  if (!intent.fee || typeof intent.fee !== "object")
+    throw Error(
+      "fee policy required: { parameters, floor?, maxFeeAtoms? } (see SPEC_FEE_PARAMETERS)",
+    );
+  const dust = intent.fee.parameters?.dustLimitAtoms;
   if (
     !intent.inputs.length ||
     intent.inputs.length > 256 ||
@@ -385,8 +447,14 @@ export function prepareTransactionCall(
     throw Error("input/output count exceeds the C06 cap of 256");
   intent.outputs.forEach(encodeAssetOutput);
   // C14c: a spendable native output holds at least the dust limit.
-  if (intent.outputs.some((o) => (o.flags & 3) === 0 && o.value < intent.dustLimitAtoms))
-    throw Error("native output below dust limit");
+  if (typeof dust !== "bigint" || dust < 0n)
+    throw Error("fee parameter dustLimitAtoms must be a nonnegative bigint");
+  intent.outputs.forEach((o, j) => {
+    if ((o.flags & 3) === 0 && o.value < dust)
+      throw Error(
+        `native output ${j} holds ${o.value} atoms, below the dust limit of ${dust} (C14c)`,
+      );
+  });
   const seen = new Set<string>(),
     mintIds: string[] = [];
   let spends = 0;
@@ -445,13 +513,22 @@ export function prepareTransactionCall(
     projected = intent.inputs.map((x, i) => valuesFor(x, i, undefined, true));
   const initial = hashParts(intent, empty),
     predicted = hashParts(intent, projected);
-  const required = 2n * intent.dustLimitAtoms * BigInt(totals.tokenOutputs);
-  const minimumFeeAtoms =
-    BigInt(predicted.wire.length) > required
-      ? BigInt(predicted.wire.length)
-      : required;
-  if (totals.fee < minimumFeeAtoms)
-    throw Error("native fee below byte or token-output floor");
+  const fee = feeRequirement(
+    costShape(intent, predicted, projected),
+    totals.tokenOutputs,
+    intent.fee,
+  );
+  if (totals.fee < fee.requiredFeeAtoms)
+    throw Error(
+      `native fee ${totals.fee} is below the required ${fee.requiredFeeAtoms} atoms ` +
+        `(${fee.floor} floor: byte fee ${fee.byteFeeAtoms}, token-output burn ${fee.tokenOutputBurnAtoms}, ` +
+        `cu share ${fee.cuShareAtoms} for ${fee.transactionCostCu} cu)`,
+    );
+  if (totals.fee > fee.maxFeeAtoms)
+    throw Error(
+      `native fee ${totals.fee} exceeds the ceiling of ${fee.maxFeeAtoms} atoms; ` +
+        "check the change output, or set fee.maxFeeAtoms to pay more",
+    );
   const requests: FullSignatureRequest[] = [];
   intent.inputs.forEach((input, i) =>
     witnesses(input).forEach((w, j) => {
@@ -513,7 +590,10 @@ export function prepareTransactionCall(
     projectedFullBytes: predicted.wire.length,
     txid: initial.txid,
     feeAtoms: totals.fee,
-    minimumFeeAtoms,
+    minimumFeeAtoms: fee.minimumFeeAtoms,
+    requiredFeeAtoms: fee.requiredFeeAtoms,
+    maxFeeAtoms: fee.maxFeeAtoms,
+    feeRequirement: fee,
     tokenDeltas: totals.deltas,
     tokenBurns: totals.burns,
     requests,
@@ -533,6 +613,8 @@ export function finalizeTransactionCall(
     fresh.projectedFullBytes !== plan.projectedFullBytes ||
     fresh.feeAtoms !== plan.feeAtoms ||
     fresh.minimumFeeAtoms !== plan.minimumFeeAtoms ||
+    fresh.requiredFeeAtoms !== plan.requiredFeeAtoms ||
+    fresh.maxFeeAtoms !== plan.maxFeeAtoms ||
     snapshot(fresh.tokenDeltas) !== snapshot(plan.tokenDeltas) ||
     snapshot(fresh.tokenBurns) !== snapshot(plan.tokenBurns) ||
     snapshot(fresh.requests) !== snapshot(plan.requests)
@@ -549,11 +631,27 @@ export function finalizeTransactionCall(
   );
   if (final.wire.length !== plan.projectedFullBytes)
     throw Error("projected wire length mismatch");
-  if (plan.feeAtoms < BigInt(final.wire.length))
-    throw Error("native fee below final byte floor");
   return { wire: final.wire, txid: final.txid, txhash: final.txhash, stages };
 }
 
+export {
+  APPROVED_COST_SCHEDULE,
+  DEFAULT_MAX_FEE_MULTIPLE,
+  MAX_MONEY,
+  SPEC_FEE_PARAMETERS,
+  byteFee,
+  cuShareAtoms,
+  estimateInvocationCu,
+  feeRequirement,
+  indexedByteFee,
+  linearCost,
+  transactionCost,
+  type CostSchedule,
+  type FeeFloor,
+  type FeeParameters,
+  type FeePolicy,
+  type FeeRequirement,
+} from "./fees.js";
 export {
   DEFAULT_DUST_LIMIT_ATOMS,
   DEFAULT_FEERATE_PER_KCU,
@@ -571,3 +669,111 @@ export {
   type TransactionFeeEstimate,
 } from "./runtime.js";
 
+
+// ---------------------------------------------------------------------------
+// Intents for one contract call among other inputs (used by generated bindings).
+
+export type ContractSpendContext = Readonly<{
+  chainId: string;
+  prevTxid: string;
+  prevIndex: number;
+  /** Defaults to 0xffffffff (no relative lock). */
+  sequence?: number;
+  coin: AssetOutput;
+  /** The coin path to satisfy; defaults to 0. */
+  pathIndex?: number;
+  /** Witnesses for the path's other branches, in path order. */
+  companions?: readonly SelectedWitness[];
+  /** Other inputs, such as fee-paying wallet coins. */
+  otherInputs?: readonly PlannedInput[];
+  /** Position of the contract input among the inputs; defaults to 0. */
+  inputIndex?: number;
+  outputs: readonly AssetOutput[];
+  lock?: bigint;
+  fee: FeePolicy;
+}>;
+export type ContractMintContext = Readonly<{
+  chainId: string;
+  /** The transaction's other inputs; at least one must consume a coin. */
+  inputs: readonly PlannedInput[];
+  /** Position of the mint input; defaults to the end. */
+  inputIndex?: number;
+  outputs: readonly AssetOutput[];
+  lock?: bigint;
+  fee: FeePolicy;
+}>;
+type Artifact = SelectedWitness["artifact"];
+
+function placed(inputs: readonly PlannedInput[], input: PlannedInput, index: number | undefined): PlannedInput[] {
+  const at = index ?? 0;
+  if (!Number.isInteger(at) || at < 0 || at > inputs.length)
+    throw Error(`inputIndex ${at} is outside 0..${inputs.length}`);
+  return [...inputs.slice(0, at), input, ...inputs.slice(at)];
+}
+export function contractSpendIntent(
+  artifact: Artifact,
+  methodName: string,
+  context: ContractSpendContext,
+  args: Record<string, CallValue>,
+): TransactionIntent {
+  if (!context || typeof context !== "object") throw Error("spend context required");
+  const pathIndex = context.pathIndex ?? 0;
+  const path = context.coin?.paths?.[pathIndex];
+  if (!Array.isArray(path)) throw Error(`coin has no path ${pathIndex}`);
+  const companions = [...(context.companions ?? [])];
+  let own = false;
+  const witnesses = path.map((branch) => {
+    if (!own && context.coin.branches[branch] === artifact.policy.root) {
+      own = true;
+      return { artifact, methodName, args };
+    }
+    const next = companions.shift();
+    if (!next) throw Error(`coin path ${pathIndex} needs a witness for branch ${branch}; pass it in companions`);
+    return next;
+  });
+  if (!own) throw Error(`coin path ${pathIndex} does not require contract ${artifact.contract}`);
+  if (companions.length) throw Error(`${companions.length} unused companion witness(es)`);
+  const input: SpendInput = {
+    kind: "spend",
+    prevTxid: context.prevTxid,
+    prevIndex: context.prevIndex,
+    sequence: context.sequence ?? 0xffffffff,
+    coin: context.coin,
+    pathIndex,
+    witnesses,
+  };
+  return {
+    profile: artifact.target,
+    chainId: context.chainId,
+    ...(context.lock === undefined ? {} : { lock: context.lock }),
+    fee: context.fee,
+    inputs: placed(context.otherInputs ?? [], input, context.inputIndex),
+    outputs: [...context.outputs],
+  };
+}
+export function contractMintIntent(
+  artifact: Artifact,
+  methodName: string,
+  context: ContractMintContext,
+  args: Record<string, CallValue>,
+): TransactionIntent {
+  if (!context || typeof context !== "object") throw Error("mint context required");
+  const inputs = context.inputs ?? [];
+  const input: MintInput = { kind: "mint", artifact, methodName, args };
+  return {
+    profile: artifact.target,
+    chainId: context.chainId,
+    ...(context.lock === undefined ? {} : { lock: context.lock }),
+    fee: context.fee,
+    inputs: placed(inputs, input, context.inputIndex ?? inputs.length),
+    outputs: [...context.outputs],
+  };
+}
+/** True when the plan invokes `methodName` of `artifact` in some input. */
+export function planInvokes(plan: TransactionPlan, artifact: Artifact, methodName: string): boolean {
+  return plan.intent.inputs.some((input) =>
+    input.kind === "mint"
+      ? input.artifact.policy.root === artifact.policy.root && input.methodName === methodName
+      : input.witnesses.some((w) => w.artifact.policy.root === artifact.policy.root && w.methodName === methodName),
+  );
+}
