@@ -150,7 +150,28 @@ contract Htlc<recipient: PublicKey, sender: PublicKey, digest: Bytes32, refundHe
 }
 ```
 
-`leaf_hash(Other.method)` yields a `MethodLeafHash` of a fully bound compiled method. `contract_root(Other)` yields a `ContractRootHash` of a fully bound contract. Their types are distinct from plain `Bytes32`. A self or mutual dependency through these builtins is rejected, as are recursive helpers. Source spans in schema 2 are **UTF-8 byte offsets**; schema 1 Payment artifacts retain their historical UTF-16 code-unit offsets. Schema 2 limits source to 65536 UTF-8 bytes, methods to 16, scripts to 8192 bytes, opcodes to 4096, helper expansions to 256, inference visits to 8192, and expression/control nesting to 64/16. Normal compilation emits only assigned P03 opcodes and rejects unsupported syntax, including an `OP_SUCCESS_N` spelling. Source names use a portable TypeScript/Python namespace; reserved names and case-folded method collisions reject before binding generation.
+### Comparing roots and binding payouts
+
+Equality compares values of the same type. A plain `Bytes32`, such as a branch read
+`input.coin.branch(0)` or a constructor value, also compares directly with a
+`ContractRootHash`, `MethodLeafHash` or `TokenId`, so `input.coin.branch(0) == this.root`
+needs no hashing. The distinct hash kinds still do not compare with each other.
+`requires_branch`, `exclusive_branch` and `continues_branch` accept a `ContractRootHash`
+or a `Bytes32` root.
+
+Every input under a policy runs the method against its own coin. A covenant that checks
+one payout against `this.coin.value` alone therefore also passes when two such coins are
+spent together into that one payout, and the second coin's value becomes fee. Bind the
+payout to the inputs: count the spend inputs whose coin `requires_branch(this.root)` and
+require exactly one (the gallery `Vault` and `Counter` do this), or compare the payout
+with their summed value.
+
+`lintContract(source, options)` compiles the source and returns advisory warnings
+(severity `warning`, code `W####`) without changing the artifact; the CLI prints them to
+stderr. `W0701` reports a method that compares an output value with `this.coin.value`
+while no input loop refers to `this.root`.
+
+`leaf_hash(Other.method)` yields a `MethodLeafHash` of a fully bound compiled method. `contract_root(Other)` yields a `ContractRootHash` of a fully bound contract. Their types are distinct from plain `Bytes32`, except that equality accepts a `Bytes32` operand (above). A self or mutual dependency through these builtins is rejected, as are recursive helpers. Source spans in schema 2 are **UTF-8 byte offsets**; schema 1 Payment artifacts retain their historical UTF-16 code-unit offsets. Schema 2 limits source to 65536 UTF-8 bytes, methods to 16, scripts to 8192 bytes, opcodes to 4096, helper expansions to 256, inference visits to 8192, and expression/control nesting to 64/16. Normal compilation emits only assigned P03 opcodes and rejects unsupported syntax, including an `OP_SUCCESS_N` spelling. Source names use a portable TypeScript/Python namespace; reserved names and case-folded method collisions reject before binding generation.
 
 The v2 CLI reads source plus an options JSON object, then writes `artifact.json` and generated TypeScript and Python call wrappers:
 
