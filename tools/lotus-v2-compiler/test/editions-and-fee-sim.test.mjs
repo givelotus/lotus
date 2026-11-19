@@ -9,19 +9,19 @@ import {
   DEFAULT_COMPILER_EDITION,
   DEFAULT_OPTIMIZER_VERSION,
   OPTIMIZER_PASSES_BY_VERSION,
-  SPEND_BUNDLE_SCHEMA,
   SUPPORTED_COMPILER_EDITIONS,
   SUPPORTED_OPTIMIZER_VERSIONS,
-  assertSpendBundleReproducibility,
   compileContract,
   compileGenericContract,
-  createSpendBundle,
-  verifyBranchRootReproducibility,
-  verifySpendBundleReproducibility,
 } from "../dist/generic.js";
 import { optimizeInstructions } from "../dist/optimizer.js";
 import {
   PackageError,
+  SPEND_BUNDLE_SCHEMA,
+  assertSpendBundleReproducibility,
+  createSpendBundle,
+  verifyBranchRootReproducibility,
+  verifySpendBundleReproducibility,
   compilePackage,
   generateLock,
   parseManifest,
@@ -147,6 +147,13 @@ test("immutable compiler editions and versioned optimizer pass table", () => {
     () => optimizeInstructions([], 0, "v99"),
     /unsupported optimizerVersion/,
   );
+});
+
+test("SpendBundle belongs to packages rather than the generic compiler", async () => {
+  const compiler = await import("../dist/generic.js");
+  const packages = await import("../dist/packages.js");
+  assert.equal(Object.hasOwn(compiler, "createSpendBundle"), false);
+  assert.equal(typeof packages.createSpendBundle, "function");
 });
 
 test("SpendBundle source & optimizer edition pinning reproduces exact BranchRoot and detects tampering", () => {

@@ -1253,14 +1253,3 @@ export function methodLeafHash(artifact: ContractArtifact, method: string): { ki
 export function contractRootHash(artifact: ContractArtifact): { kind: 'ContractRootHash'; hex: string } {
   return { kind: 'ContractRootHash', hex: artifact.policy.root };
 }
-export {
-  SPEND_BUNDLE_SCHEMA,
-  assertSpendBundleReproducibility,
-  createSpendBundle,
-  verifyBranchRootReproducibility,
-  verifySpendBundleReproducibility,
-  type SpendBundle,
-  type SpendBundleOptions,
-  type SpendBundleSourceFile,
-  type SpendBundleVerification,
-} from './packages.js';
