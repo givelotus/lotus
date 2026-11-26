@@ -10,7 +10,7 @@ useHead({ title: "Documentation" });
     <p>
       Read the
       <a
-        href="https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2"
+        href="/developers/#specifications"
         >Lotus V2 specifications at revision 00505898</a
       >
       for the proposed rules, network profiles and examples.

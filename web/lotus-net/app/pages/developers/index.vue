@@ -1,0 +1,40 @@
+<script setup>
+import catalog from '../../../public/developers/tooling-v1.json'
+useHead({ title: "Developers" })
+const profile = catalog.testedProfiles[0]
+const specs = '/developers/specs/00505898/'
+const chapters = [
+  ['consensus', 'Consensus rules'], ['development-profile', 'Development network profile'],
+  ['addresses', 'Addresses'], ['psbt', 'Transaction signing format'],
+  ['browser-connect', 'Connect a browser wallet'], ['message-signing', 'Sign a message'],
+  ['script-abi', 'Script interface'], ['decisions', 'Protocol decisions']
+]
+</script>
+
+<template>
+  <main id="content" class="article">
+    <h1>Developers</h1>
+    <p>Building a wallet, an explorer or a payment app? Start with the same indexer, libraries and test cases the Lotus project uses. If a library is missing a feature, follow its source link below to contribute the change where other builders can use it.</p>
+    <h2 id="specifications">Lotus V2 specifications</h2>
+    <p>V2 is in development. These drafts describe proposed behavior at source revision <code>00505898</code>. A rule in a draft can still be ahead of the software.</p>
+    <ul><li v-for="[slug, label] in chapters" :key="slug"><a :href="specs + slug + '/'">{{ label }}</a></li></ul>
+    <h2 id="quickstart">Run a V2 example</h2>
+    <p>Check how Lotus encodes a transaction before connecting to a node. This Python example runs six encoding tests locally. It needs Git and Python 3.</p>
+    <pre><code>git clone https://github.com/givelotus/lotus.git
+cd lotus
+git checkout --detach 00505898840826b09be2ecbb4c176f37b4e040c9
+PYTHONPATH=tools/lotus-v2-reference python3 -m unittest discover \
+  -s tools/lotus-v2-reference/tests -p test_encoding.py</code></pre>
+    <h2 id="tools">Indexer, SDKs and compiler</h2>
+    <p>Use these source checkouts during development. Package registry installs and release binaries will appear here as each distribution is verified.</p>
+    <section v-for="tool in catalog.records" :key="tool.name">
+      <h3>{{ tool.name }}</h3>
+      <p>{{ tool.note }} <a :href="tool.source">{{ tool.name }} source at {{ tool.revision.slice(0,8) }}</a></p>
+    </section>
+    <p><a href="/developers/tooling-v1.json">Download the tooling directory (JSON)</a>.</p>
+    <h2>What has been tested together?</h2>
+    <p>On the private <code>{{ profile.profile }}</code> profile, Vase at <code>{{ profile.wallet.slice(0,8) }}</code> sent two payments using the Dart wallet code and the Chronik-enabled daemon at <code>{{ profile.daemon.slice(0,8) }}</code>. Each payment sent 1 test XPI and paid a fee of 0.287 test XPI. This is one local wallet and daemon pairing. Browser and Rust V2 payment support still need their own compatibility checks.</p>
+    <h2>Downloads and older software</h2>
+    <p><NuxtLink to="/downloads/">Check release availability</NuxtLink>, browse <NuxtLink to="/build/documentation/">Documentation</NuxtLink>, or run the <NuxtLink to="/build/#dart">legacy Dart and Rust SDK quickstarts</NuxtLink>.</p>
+  </main>
+</template>

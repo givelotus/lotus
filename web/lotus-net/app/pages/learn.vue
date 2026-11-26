@@ -41,7 +41,7 @@ useHead({ title: "Learn" });
     </p>
     <p>
       <NuxtLink to="/get-started/">Walk through your first payment</NuxtLink> or
-      <NuxtLink to="/build/">read the protocol specifications</NuxtLink>.
+      <NuxtLink to="/developers/">read the protocol specifications</NuxtLink>.
     </p>
   </main>
 </template>

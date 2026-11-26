@@ -127,7 +127,7 @@ useHead({ title: "Home" });
       </div>
       <div class="resources">
         <NuxtLink to="/learn/">Learn how Lotus works</NuxtLink
-        ><NuxtLink to="/build/">Build with Lotus</NuxtLink
+        ><NuxtLink to="/developers/">Build with Lotus</NuxtLink
         ><NuxtLink to="/downloads/">Find a release</NuxtLink>
       </div>
     </section>

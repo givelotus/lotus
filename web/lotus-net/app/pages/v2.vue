@@ -10,7 +10,7 @@ useHead({
   ],
 });
 const specs =
-  "https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2";
+  "/developers/specs/00505898";
 </script>
 
 <template>
@@ -39,22 +39,22 @@ const specs =
       balance. The proposed browser extension would show which site made the
       request and ask you to approve it in your wallet. Developers can read how
       this works in the
-      <a :href="specs + '/browser-connect.md'"
+      <a :href="specs + '/browser-connect/'"
         >Lotus browser connection specification</a
       >.
     </p>
     <h2>Read the rules or try an example</h2>
     <ul>
       <li>
-        <a :href="specs + '/addresses.md'">Address formats</a> describe how
+        <a :href="specs + '/addresses/'">Address formats</a> describe how
         wallets identify a payment destination.
       </li>
       <li>
-        <a :href="specs + '/psbt.md'">Transaction signing format</a> describes
+        <a :href="specs + '/psbt/'">Transaction signing format</a> describes
         what a wallet receives when a payment is ready for review.
       </li>
       <li>
-        <a :href="specs + '/consensus.md'">Consensus specification</a> sets out
+        <a :href="specs + '/consensus/'">Consensus specification</a> sets out
         how a node checks the chain.
       </li>
       <li>

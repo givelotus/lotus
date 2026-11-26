@@ -3,7 +3,7 @@ const links = [
   { to: "/v2/", label: "Lotus V2" },
   { to: "/wallets/", label: "Wallets" },
   { to: "/learn/", label: "Learn" },
-  { to: "/build/", label: "Build" },
+  { to: "/developers/", label: "Developers" },
   { to: "/downloads/", label: "Downloads" },
   { to: "/get-started/", label: "Get started" },
 ];
@@ -32,7 +32,7 @@ const links = [
           ><img alt="Lotus" src="/assets/lotus-primary.png"
         /></NuxtLink>
         <NuxtLink to="/downloads/">Downloads</NuxtLink>
-        <NuxtLink to="/build/">Build with Lotus</NuxtLink>
+        <NuxtLink to="/developers/">Build with Lotus</NuxtLink>
       </div>
     </footer>
   </div>

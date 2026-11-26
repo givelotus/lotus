@@ -13,18 +13,22 @@ useHead({ title: "Downloads" });
     <ul>
       <li>
         <a
-          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/browser-connect.md"
-          >Lotus Wallet Connect · candidate protocol (Markdown)</a
+          href="/developers/specs/00505898/browser-connect/"
+          >Lotus Wallet Connect · candidate protocol (read online)</a
         >
       </li>
       <li>
         <a
-          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/examples/psbt-profile-vectors.json"
+          href="/developers/specs/00505898/examples/psbt-profile-vectors.json"
           >Lotus V2 · transaction-format test cases (JSON)</a
         >
       </li>
     </ul>
     <p>Both files come from public source revision <code>00505898</code>.</p>
+    <h2>Vase for mobile</h2>
+    <p>The Flutter wallet has no verified V2 Android APK or iPhone download here yet. Android testing and Google Play distribution, followed by iOS TestFlight and App Store distribution, are planned. The browser wallet is also in development.</p>
+    <h2>Developer tools</h2>
+    <p>Find the <NuxtLink to="/developers/#tools">SDK and compiler source directories</NuxtLink> and a runnable V2 example.</p>
     <h2>Get a wallet</h2>
     <p>
       To receive Lotus or pay someone,
