@@ -1,0 +1,121 @@
+import { preview } from 'vite';
+import { checkIdentity, checkpoint, chronikUrl } from './lab-node.mjs';
+import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
+
+const host = '127.0.0.1';
+const port = 4181;
+const origin = `http://${host}:${port}`;
+function send(response, status, data) {
+  response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  response.end(JSON.stringify(data));
+}
+
+async function requestBody(request, maxBytes) {
+  if (!/^\d+$/.test(request.headers['content-length'] ?? '')
+      || Number(request.headers['content-length']) > maxBytes) {
+    throw new Error('Request exceeds the lab body limit.');
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > maxBytes) throw new Error('Request exceeds the lab body limit.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
+}
+
+function validBranchQuery(body) {
+  try {
+    const query = JSON.parse(body.toString('utf8'));
+    return Object.keys(query).every((key) => ['any_branch', 'page_size', 'cursor'].includes(key))
+      && Array.isArray(query.any_branch) && query.any_branch.length === 1
+      && typeof query.any_branch[0] === 'string' && /^[0-9a-f]{64}$/.test(query.any_branch[0])
+      && Number.isInteger(query.page_size) && query.page_size > 0 && query.page_size <= 100
+      && (query.cursor === undefined || (typeof query.cursor === 'string' && query.cursor.length <= 1_024));
+  } catch {
+    return false;
+  }
+}
+
+async function gateway(request, response, next) {
+  response.setHeader('content-security-policy',
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  response.setHeader('x-content-type-options', 'nosniff');
+  const site = request.headers['sec-fetch-site'];
+  if (request.headers.host !== `${host}:${port}` || (site && !['same-origin', 'none'].includes(site))) {
+    send(response, 403, { error: 'This lab is restricted to its loopback origin.' });
+    return;
+  }
+  if (request.method === 'GET' && request.url === '/') {
+    response.writeHead(302, { location: '/live.html' }).end();
+    return;
+  }
+  if (request.method === 'GET' && request.url === '/node-profile') {
+    send(response, 200, { genesis: profile.genesis_rpc_hex, checkpoint: { height: 1, hash: checkpoint } });
+    return;
+  }
+  if (!request.url.startsWith('/chronik/')) {
+    next();
+    return;
+  }
+
+  const path = request.url.slice('/chronik'.length);
+  const read = request.method === 'GET' && /^\/(?:block\/[01]|tx\/[0-9a-f]{64}|v2\/status)$/.test(path);
+  const query = request.method === 'POST' && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path);
+  const broadcast = request.method === 'POST' && path === '/broadcast-tx';
+  if (!read && !query && !broadcast) {
+    send(response, 404, { error: 'Chronik route unavailable in the lab.' });
+    return;
+  }
+  const contentType = request.headers['content-type']?.split(';')[0];
+  if (!read && (request.headers.origin !== origin
+      || (query ? contentType !== 'application/json' : contentType !== 'application/x-protobuf'))) {
+    send(response, 403, { error: 'Invalid lab origin or content type.' });
+    return;
+  }
+  let body;
+  if (!read) {
+    try {
+      body = await requestBody(request, query ? 2_048 : 16_384);
+      if (query && !validBranchQuery(body)) throw new Error('Invalid branch query.');
+    } catch {
+      send(response, 400, { error: 'Invalid lab request body.' });
+      return;
+    }
+  }
+  try {
+    if (broadcast) await checkIdentity();
+    const upstream = await fetch(`${chronikUrl}${path}`, {
+      method: request.method,
+      body,
+      headers: read ? undefined : { 'content-type': contentType },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    const payload = Buffer.from(await upstream.arrayBuffer());
+    response.writeHead(upstream.status, {
+      'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+      'cache-control': 'no-store',
+    });
+    response.end(payload);
+  } catch {
+    send(response, 502, { error: 'The isolated Chronik node is unavailable.' });
+  }
+}
+
+await checkIdentity();
+await preview({
+  configFile: 'vite.live.config.js',
+  appType: 'mpa',
+  preview: { host, port, strictPort: true, cors: false },
+  plugins: [{
+    name: 'vase-lab-loopback-gateway',
+    configurePreviewServer(server) {
+      server.middlewares.use((request, response, next) => {
+        gateway(request, response, next).catch(() => send(response, 500, { error: 'The local lab failed.' }));
+      });
+    },
+  }],
+});
+console.log(`Vase live regtest lab on ${origin}/live.html`);

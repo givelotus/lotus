@@ -12,7 +12,7 @@ npm run build
 npm run preview
 ```
 
-The build compiles the exact `@frank/nakamoto` sources from Frank commit `cca381de0e3f9900f7a0afe641783b4e42ecc7b2` with package tree `82824fe402600b3eef54bcc33d4f8bb7fb233b20`. A sibling Frank checkout can supply those Git objects even if its working branch is older. Alternatively, set `VASE_NAKAMOTO_REPO` to an available checkout with the pinned commit. If no checkout supplies it, the build fetches that commit from the private Frank origin using your Git SSH access. The source tree is verified before compilation. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
+The build compiles the exact `@frank/nakamoto` sources from Frank commit `cca381de0e3f9900f7a0afe641783b4e42ecc7b2` with package tree `82824fe402600b3eef54bcc33d4f8bb7fb233b20`. A sibling Frank checkout can supply those Git objects even if its working branch is older. Alternatively, set `VASE_NAKAMOTO_REPO` to an available checkout with the pinned commit. If no checkout supplies it, the build fetches that commit from Frank over HTTPS. The source tree is verified before compilation. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
 
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
@@ -52,6 +52,34 @@ The subset follows the candidate [Browser Connect transport](../../docs/lotus-v2
 
 The CAIP-2 value uses the candidate transport specification. The profile independently records the observed daemon genesis RPC hex `1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe` and the all-zero signing chain ID. The relationship between the candidate CAIP-2 value and that daemon genesis still needs qualification before connecting a node, signing or broadcasting.
 
+## Live regtest lab
+
+The separate [Vase live lab](http://127.0.0.1:4181/live.html) runs the pinned Frank `LotusV2Wallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live fee is 1 atom per byte under the Frank regtest policy. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
+
+Use a disposable Lotus V2 node with peer networking disabled, RPC bound to loopback port 42457 and Chronik to loopback port 42458. Mine one block locally if the node is at genesis, and obtain the hash of block 1 with `lotus-cli` against that isolated datadir. Run the following from this directory with the node's own RPC cookie file and that expected block hash.
+
+```sh
+npm ci
+npm run build:live
+export VASE_REGTEST_COOKIE=/path/to/disposable/regtest/.cookie
+export VASE_REGTEST_CHECKPOINT="paste-the-expected-block-1-hash"
+npm run preview:live
+```
+
+Open the live lab, copy the disposable funding address, and run this command in a second terminal with the same environment variables.
+
+```sh
+npm run fund:live -- "paste-the-rxpi-funding-address"
+```
+
+The command verifies both loopback services and mines 101 disposable blocks to the address so the first coinbase can be spent. It is a terminal command with no corresponding HTTP route. Refresh the balance, review the fixed 1 XPI payment and approve it. The lab displays the exact fee and wire-order transaction ID. Mine one more block on the same node and refresh the receipt to see it marked **Mined**. The live lab makes no claim of finality.
+
+The local server verifies the expected regtest genesis, the block-1 checkpoint, the all-zero signing chain ID and that peer networking is disabled. It forwards only the Chronik paths needed by the wallet, to a fixed loopback target. The RPC cookie stays on the host. This lab stores a disposable seed unencrypted in its own browser origin and offers no key import. Use it only with isolated regtest funds. The preview has no browser service worker, installation or extension entry for the live lab.
+
+The first verified browser payment sent 1 XPI in 287 signed bytes with a 287-atom fee and was mined at height 103. Its wire-order transaction ID is `1dbb9f9d3616b4eb25a0721fc969618289f6898974e432888ba9dfd9d1e151fc`. The RPC display order is `fc51e1d1d9dfa98b8832e4748989f689826169c91f72a025ebb416369d9fbb1d`. This is a reference receipt from the disposable review chain.
+
+Run `npm run test:live` while the lab and node are running, with the same environment variables. It funds a disposable Chromium profile, verifies Cancel, sends a real Nakamoto-signed transaction, compares the wire to RPC and checks pending and mined Chronik states and receipt recovery on reload. The test mines into the disposable node.
+
 ## Verification and limits
 
 ```sh
@@ -60,10 +88,10 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The Node signing tests use the shared Dart transaction vectors to compare Nakamoto signing digests, full signed bytes, transaction IDs, transaction hashes, size and fee for two deterministic cases. Production packaging runs these tests first. The signing vectors are loaded by the Node test and excluded from the browser bundles. The browser returns simulated receipts only.
+The Node signing tests use the shared Dart transaction vectors to compare Nakamoto signing digests, full signed bytes, transaction IDs, transaction hashes, size and fee for two deterministic cases. Production packaging runs these tests first. The signing vectors are loaded by the Node test and excluded from the browser bundles. The fixture browser preview returns simulated receipts.
 
 Keep the built preview running during the browser test. Set `VASE_CHROMIUM_PATH` to the executable path if using an existing Chromium for Testing installation. The test checks the real browser's installability metadata and offline reload in a mobile viewport. It also loads the unpacked extension, opens and resolves real approval windows and verifies denied requests.
 
-Separately, the Frank TypeScript wallet passed 13 integration cases against the pinned regtest daemon. The browser preview uses neither that wallet adapter nor a daemon connection.
+Separately, the Frank TypeScript wallet passed 13 integration cases against the pinned regtest daemon. The fixture preview runs independently of the live adapter and daemon.
 
-Home follows the Flutter scanner layout. Camera access starts on request and recognizes the example recipient QR. Leaving the scanner stops the camera. Manual entry also works. The preview has no key entry, signing, network wallet, Chronik integration, telemetry or broadcast path. Physical iOS and Android installation, Firefox and Safari extension behavior, real regtest payments and recovery still need qualification. Use the canonical SDK and Chronik interfaces for those payment and recovery milestones. See [the product plan](../../web/lotus-net/review/v2-product-plan.md).
+Home follows the Flutter scanner layout. Camera access starts on request and recognizes the example recipient QR. Leaving the scanner stops the camera. Manual entry also works. The fixture preview has no key entry, signing, network wallet, Chronik integration, telemetry or broadcast path. Physical iOS and Android installation, Firefox and Safari extension behavior, and production wallet recovery still need qualification. Use the canonical SDK and Chronik interfaces for those payment and recovery milestones. See [the product plan](../../web/lotus-net/review/v2-product-plan.md).

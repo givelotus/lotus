@@ -35,7 +35,13 @@ export const startingBalance = 25_000_000;
 export { profile };
 
 export function formatXpi(atoms) {
-  return `${(atoms / 10 ** profile.decimals).toFixed(profile.decimals).replace(/(\.\d\d.*?)0+$/, '$1')} XPI`;
+  // The live wallet may hold balances beyond Number's exact integer range.
+  const amount = BigInt(atoms);
+  const absolute = amount < 0n ? -amount : amount;
+  const scale = 10n ** BigInt(profile.decimals);
+  const whole = absolute / scale;
+  const fraction = (absolute % scale).toString().padStart(profile.decimals, '0').replace(/0+$/, '').padEnd(2, '0');
+  return `${amount < 0n ? '-' : ''}${whole}.${fraction} XPI`;
 }
 
 export function preparePayment(recipient, amount, balance = startingBalance) {
