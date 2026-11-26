@@ -1,6 +1,6 @@
 # Host the Lotus site and explorer
 
-Cloudflare Pages serves the prerendered marketing site. GCP project `lotus-network` (148948764834) holds Terraform state and can host a future explorer API. Firebase enrollment is unnecessary. The review baseline is http://127.0.0.1:4178/.
+Cloudflare Pages serves the prerendered marketing site. GCP project `lotus-network` (148948764834) holds Terraform state and can hold explorer exports. Firebase enrollment is unnecessary. The review baseline is http://127.0.0.1:4178/.
 
 ## Observed November 26, 2026
 
@@ -21,11 +21,13 @@ Run each root independently from its directory under `hosting/terraform`. Both r
 | Root | Default plan for empty state | Optional resources |
 | --- | --- | --- |
 | edge | One direct-upload Pages project, production branch main | `enable_r2=true` creates a private R2 bucket. `attach_apex=true` registers the apex during cutover. |
-| explorer | No resources | `enable_gcs=true` creates a private, versioned GCS exports bucket. An immutable `explorer_image` enables the Cloud Run API and creates a dedicated runtime identity and an internal Cloud Run service. When both are enabled, the service can read its exports bucket. |
+| explorer | No resources | `enable_gcs=true` creates a private, versioned GCS exports bucket. |
 
 Use GCS for exports read by Google workloads. R2 is available for objects you later choose to deliver through Cloudflare. A bucket does not deploy a database or sync files between providers. Neither bucket occupies the wallet hostname.
 
-The current explorer/v2 development server binds to loopback and needs the native Chronik index. Keep it local. The Cloud Run resource is for a separately qualified stateless HTTP image that listens on PORT and has an identified upstream. Keep the chain index on suitable persistent storage. Cloud Run ingress is internal, with no public invoker grant. Public explorer access through Cloudflare and origin authentication require a separate deployment decision.
+Run Lotus V2 and its Chronik index on a persistent host. An existing compatible node, a dedicated OVH server, or a GKE workload with a persistent volume can fill this role. Select the host after measuring disk growth and sync time, then test recovery from backup. The explorer UI can query the node through a read-only endpoint behind Cloudflare after approval. Its current development proxy stays on loopback.
+
+Build Nuxt with the existing local or CI runner and publish its generated files to Pages after approval. A managed build runner such as Google Cloud Build is an optional CI choice.
 
 For local schema checks run `terraform init -backend=false` and `terraform validate`. For an actual deployment initialize each root with `terraform init -reconfigure`, confirm the backend bucket and prefix, then run `terraform plan -out=launch.tfplan`. Review the plan against the table and apply the saved plan only within the approved launch scope. Retain enabled resource settings on later plans.
 
