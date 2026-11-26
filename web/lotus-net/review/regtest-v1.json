@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "profile": "vase-v2-regtest/1",
+  "wallet": "5505d10bea0a448fae3e5d7bea1fa28ee8661d3f",
+  "daemon": "0464de78596d78db30c769b09f7241ad15a99eb5",
+  "daemon_tree": "a304ef76fb0082c41de5e3339a88879aa14f823e",
+  "observed_lotusd_sha256": "fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7",
+  "network": "regtest",
+  "genesis_rpc_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe",
+  "signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+  "address_hrp": "rxpi",
+  "decimals": 6,
+  "coinbase_maturity_blocks": 100,
+  "wallet_fee_policy": {
+    "atoms_per_kb": 1000000,
+    "bytes_per_sigcheck": 50,
+    "dust_atoms": 546000
+  },
+  "observed_payment": {
+    "send_atoms": 1000000,
+    "bytes": 287,
+    "fee_atoms": 287000,
+    "total_debit_atoms": 1287000
+  },
+  "fixtures": {
+    "addresses": {
+      "repo": "wallet",
+      "path": "sdk/dart/test/fixtures/v2/lotus_v2_address.json",
+      "sha256": "d4b65961e4c96e78a2c74f640e8b4b7b501de371259e6e6bfae3120e70b239b6"
+    },
+    "signing": {
+      "repo": "wallet",
+      "path": "sdk/dart/test/fixtures/v2/daemon_vectors.json",
+      "sha256": "75a60bcfaf686f88f590d0311a591168419453d8ab3054b7dbd6497d9d6a4394"
+    },
+    "payments": {
+      "repo": "wallet",
+      "path": "sdk/dart/test/fixtures/v2/v2_transactions.json",
+      "sha256": "54480cb299e69514d844f1e199b18d5fcd24ec1ee8e53f3ed18f046f3cca8765"
+    },
+    "fees": {
+      "repo": "wallet",
+      "path": "sdk/dart/test/v2/wallet_test.dart",
+      "sha256": "7d6f0a45bb9a8f3c3cc38511618c842ad48040d22478287ce4ed76292d203d0b"
+    },
+    "chronik": {
+      "repo": "wallet",
+      "path": "sdk/dart/test/v2/chronik_v2_test.dart",
+      "sha256": "2943f737ff7caa658d46a841ceb1166cc7503e89b30de98a99bcf6438e712747"
+    },
+    "wallet": {
+      "repo": "wallet",
+      "path": "wallets/vase/vase-client/test/wallet_v2_test.dart",
+      "sha256": "e7ff4354404f42b4383d599f21ae4cbd18f32e5a92165f45db6e5e5a301f76a4"
+    },
+    "confirmation": {
+      "repo": "wallet",
+      "path": "wallets/vase/vase-client/test/e2e/regtest_e2e_test.dart",
+      "sha256": "e16c0f7d8e43528d0cfd026af0034951ddcf34308afdbee8062249bd3e43058a"
+    },
+    "finality": {
+      "repo": "daemon",
+      "path": "test/functional/chronik_avalanche.py",
+      "sha256": "2751a9d504a2ed41193d463abb388e3ab7a1821c5e6ba808bdad3f9583eaa5e9"
+    }
+  },
+  "receipt_cases": [
+    {
+      "sample": "accepted in mempool",
+      "confirmations": 0,
+      "tx_is_final": false,
+      "block_is_final": null
+    },
+    {
+      "sample": "preconsensus before mining",
+      "confirmations": 0,
+      "tx_is_final": true,
+      "block_is_final": null
+    },
+    {
+      "sample": "mined without quorum",
+      "confirmations": 1,
+      "tx_is_final": false,
+      "block_is_final": false
+    },
+    {
+      "sample": "block finalized by quorum",
+      "confirmations": 1,
+      "tx_is_final": true,
+      "block_is_final": true
+    },
+    {
+      "sample": "service unavailable",
+      "confirmations": null,
+      "tx_is_final": null,
+      "block_is_final": null
+    }
+  ]
+}
