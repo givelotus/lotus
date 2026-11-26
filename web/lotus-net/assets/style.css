@@ -1,10 +1,9 @@
 :root {
-  --paper: #fbfaf5;
+  --paper: #fff;
   --ink: #221c25;
-  --plum: #602440;
+  --purple: #6b0080;
   --line: #d2c8c8;
-  --serif: Georgia, "Times New Roman", serif;
-  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --sans: "Brandon Grotesque", Arial, sans-serif;
   font: 100%/1.56 var(--sans);
   color: var(--ink);
   background: var(--paper);
@@ -18,7 +17,7 @@ dd {
   margin: 0;
 }
 a {
-  color: var(--plum);
+  color: var(--purple);
   text-underline-offset: 0.23em;
   text-decoration-thickness: 0.07em;
 }
@@ -46,19 +45,11 @@ header {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  text-decoration: none;
-  font: 600 2rem/1 var(--serif);
-  letter-spacing: -0.06em;
-  color: var(--plum);
-}
-.brand img,
-.receipt > img {
-  filter: brightness(0) saturate(100%) invert(19%) sepia(29%) saturate(1302%)
-    hue-rotate(283deg) brightness(86%);
+  padding: 1.3rem;
 }
 .brand img {
-  width: 2.6rem;
+  width: 7rem;
+  height: auto;
 }
 nav {
   margin-left: auto;
@@ -76,15 +67,15 @@ nav a[aria-current] {
   text-decoration: underline;
 }
 nav a:last-child {
-  border: 1px solid var(--plum);
+  border: 1px solid var(--purple);
   padding: 0.45rem 1rem;
   border-radius: 2rem;
 }
 h1,
 h2,
 h3 {
-  font-family: var(--serif);
-  font-weight: 400;
+  font-family: var(--sans);
+  font-weight: 900;
   line-height: 1.06;
   text-wrap: balance;
   margin: 0;
@@ -102,7 +93,7 @@ h3 {
   letter-spacing: -0.034em;
 }
 em {
-  color: var(--plum);
+  color: var(--purple);
 }
 p {
   margin: 1em 0;
@@ -132,7 +123,7 @@ p {
 .button {
   border-radius: 2rem;
   color: white;
-  background: var(--plum);
+  background: var(--purple);
   padding: 0.75rem 1.5rem;
   text-decoration: none;
   font-weight: 600;
@@ -147,19 +138,8 @@ p {
   display: grid;
   place-items: center;
   min-height: clamp(23rem, 34vw, 31rem);
-  background: radial-gradient(ellipse at top right, #98627e, transparent 75%),
-    #61243e;
+  background: linear-gradient(135deg, #ff1b9c, #b100eb 74%);
   border-radius: 48% 48% 2px 2px / 28% 28% 2px 2px;
-}
-.ghost {
-  position: absolute;
-  width: 136%;
-  max-width: none;
-  left: -13%;
-  bottom: -19%;
-  opacity: 0.12;
-  transform: rotate(-17deg);
-  z-index: -1;
 }
 .receipt {
   position: relative;
@@ -181,14 +161,9 @@ p {
       0.8rem,
     linear-gradient(225deg, #faf5e8 25%, transparent 26%) 0 0/0.8rem 0.8rem;
 }
-.receipt > img {
-  width: 3.3rem;
-  height: 2.6rem;
-  object-fit: cover;
-}
 .receipt-title {
   margin: 0;
-  font: 1.8rem var(--serif);
+  font: 1.8rem var(--sans);
   letter-spacing: -0.035em;
 }
 .receipt-sub,
@@ -229,7 +204,7 @@ p {
 }
 .statement p {
   max-width: 53rem;
-  font: clamp(1.35rem, 2.1vw, 2.1rem) / 1.4 var(--serif);
+  font: clamp(1.35rem, 2.1vw, 2.1rem) / 1.4 var(--sans);
   letter-spacing: -0.025em;
   margin: 0;
 }
@@ -247,15 +222,15 @@ p {
   padding: 0.2rem 0 1rem 0.5rem;
 }
 .walk li::marker {
-  color: var(--plum);
-  font: italic 1.35rem var(--serif);
+  color: var(--purple);
+  font: italic 1.35rem var(--sans);
 }
 .walk p,
 .next p {
   max-width: 42rem;
 }
 .status {
-  color: var(--plum);
+  color: var(--purple);
 }
 .next {
   border-top: 1px solid var(--line);
@@ -275,7 +250,7 @@ p {
   padding-top: 1.2rem;
 }
 footer {
-  background: #352032;
+  background: #101014;
 }
 footer a,
 footer .brand {
@@ -314,7 +289,7 @@ footer .brand img {
   background: #eee7e9;
   padding: 1rem;
   overflow: auto;
-  border-left: 3px solid var(--plum);
+  border-left: 3px solid var(--purple);
 }
 .article code {
   overflow-wrap: anywhere;

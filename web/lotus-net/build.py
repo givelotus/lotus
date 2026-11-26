@@ -6,7 +6,9 @@ from html import escape
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "dist"
 PAGES = {"": "Home", "get-started": "Get started", "wallets": "Wallets",
-         "learn": "Learn", "build": "Build", "downloads": "Downloads"}
+         "learn": "Learn", "build": "Build", "downloads": "Downloads",
+         "build/documentation": "Documentation",
+         "build/documentation/legacy-releases": "Legacy releases"}
 
 
 def navigation(current):
@@ -23,12 +25,12 @@ def render(path, title):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>{escape(title)} · Lotus</title>
-<link rel="icon" href="/assets/lotus.svg"><link rel="stylesheet" href="/assets/style.css"></head>
+<link rel="icon" href="/assets/lotus-icon.png"><link rel="stylesheet" href="/assets/style.css"></head>
 <body><a class="skip" href="#content">Skip to content</a>
-<header><div class="bar"><a class="brand" href="/" aria-label="Lotus home"><img alt="" src="/assets/lotus.svg">Lotus</a>
+<header><div class="bar"><a class="brand" href="/" aria-label="Lotus home"><img alt="Lotus" src="/assets/lotus-primary.png"></a>
 <nav aria-label="Main">{navigation(path)}</nav></div></header>
 <main id="content" class="{page_class}">{body}</main>
-<footer><div class="bar"><a class="brand" href="/"><img alt="" src="/assets/lotus.svg">Lotus</a>
+<footer><div class="bar"><a class="brand" href="/"><img alt="Lotus" src="/assets/lotus-primary.png"></a>
 <a href="/downloads/">Downloads</a><a href="/build/">Build with Lotus</a></div></footer></body></html>"""
 
 

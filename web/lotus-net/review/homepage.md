@@ -38,7 +38,7 @@ Use your wallet’s restore option on a compatible device. You’ll need the bac
 
 ## Where to start
 
-**Available today · Lotus V1**
+**Available today**
 
 You can receive Lotus from someone who already has it. Choose a wallet for the current Lotus network and follow its directions to receive your first payment.
 

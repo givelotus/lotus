@@ -7,7 +7,15 @@ python3 build.py
 python3 -m http.server 4178 --bind 127.0.0.1 --directory dist
 ```
 
-Open http://127.0.0.1:4178/ on this Mac. The server root is dist/. Only the six static pages, stylesheet and flower mark belong there. Page source lives in pages/. The local branch site/lotus-net-private-preview owns this review. The running preview and its worktree can be retired after approval and integration, or explicit closure.
+Open http://127.0.0.1:4178/ on this Mac. The server root is dist/. Only the built pages and public visual assets belong there. Page source lives in pages/. The local branch site/lotus-net-private-preview owns this review. The running preview and its worktree can be retired after approval and integration, or explicit closure.
+
+## Website brief
+
+Lead with Lotus. Tell a first-time wallet user why Lotus exists, how it works and what they can do today. Keep V1 out of the homepage, primary navigation and onboarding. Put older software and specifications under Build → Documentation → Legacy releases and label each linked file with its version. Mark Lotus V2 as in development wherever availability matters.
+
+Use the approved lotus-network GCP project after the owner approves public cutover. Review the loopback preview first. Keep deployment independent of the paused social product, preserve its code, data and deployment state, and reserve wallet.lotus.net for Vase. The [hosting inventory and rollback procedure](hosting/README.md) record the observed routing and the proposed cutover.
+
+Apply Roost’s October 2021 Lotus Logo Usage Guidelines. Use the full-colour primary lockup on white or black. Use Brandon Grotesque when installed and the guide’s digital fallback, Arial, otherwise.
 
 ## Review materials
 
@@ -18,6 +26,6 @@ Open http://127.0.0.1:4178/ on this Mac. The server root is dist/. Only the six 
 
 ## Visitor checks • November 26, 2026
 
-Automated Chrome visits at 1440, 390 and 320 CSS pixels started at Home for each task. Find a wallet reached the Lotusia Web Wallet listing. How to get XPI reached the receiving instructions. Find a release reached the versioned v11.6.1 release link. Build with Lotus reached the Dart SDK quickstart. Learn reached the explanation of public payments. Each destination had one primary heading, no horizontal page overflow and no browser runtime error. All fifteen distinct external destinations responded over HTTPS. The two release archives matched their published checksums. Both public SDK quickstarts passed at the revision shown on Build.
+Automated Chrome visits at 1440, 390 and 320 CSS pixels started at Home for each task. Find a wallet reached the Lotusia Web Wallet listing. How to get XPI reached the receiving instructions. The release route continues through Legacy releases to the versioned v11.6.1 files. Build → Documentation → Legacy releases reaches the same archive. Build with Lotus reached the Dart SDK quickstart. Learn reached the explanation of public payments. Each destination had one primary heading, no horizontal page overflow and no browser runtime error. The original fifteen external destinations responded over HTTPS. The two release archives matched their published checksums. Both public SDK quickstarts passed at the revision shown on Build.
 
 These checks cover routes and visible instructions. First-time-user comprehension and the author’s approval of the first-person text still need human review.
