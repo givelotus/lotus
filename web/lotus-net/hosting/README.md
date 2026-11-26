@@ -1,6 +1,6 @@
-# Launch lotus.net in the lotus-network GCP project
+# Host the Lotus site and explorer
 
-The private review baseline lives at http://127.0.0.1:4178/. The proposed launch uses a separate Firebase Hosting site named `lotus-net-public-home` inside project `lotus-network` (148948764834). Static files need no application server, database, or old-product credentials. The new site has its own deployment configuration. Keep its sources and release history in the Lotus repository.
+Cloudflare Pages serves the prerendered marketing site. GCP project `lotus-network` (148948764834) holds Terraform state and can host a future explorer API. Firebase enrollment is unnecessary. The review baseline is http://127.0.0.1:4178/.
 
 ## Observed November 26, 2026
 
@@ -14,25 +14,30 @@ The private review baseline lives at http://127.0.0.1:4178/. The proposed launch
 
 The old repository’s terraform/modules/cloudflare/main.tf owns the two web DNS records. Its operations guide describes the GKE and Vercel design. The live resource inventory above describes what remains provisioned today. The existing checkout has local edits. Preserve its Vercel bindings, code, Terraform state, disks, database, buckets and credentials for independent recovery. Keep legacy Terraform applies affecting the web records paused across cutover. Record which configuration owns those two records before resuming legacy automation.
 
-## After the owner approves public cutover
+## Terraform layout
 
-1. Capture the current Cloudflare record types, targets, proxy flags, TTLs and record comments in the private operations record. Capture Vercel’s working deployment URL, project ID, attached domains and apex/www behavior. Confirm the social frontend still responds. These are the recovery inputs. The old backend’s stopped state is its existing baseline.
-2. In the Firebase console add Firebase to the **existing** Google Cloud project `lotus-network`, if needed. Verify the project number above. Create the dedicated Hosting site with the identifier in firebase.json. Site names are global; confirm ownership/availability before use. If occupied by another project, choose an available name and update this file first. Firebase CLI access and project enrollment still need verification. [Existing Google Cloud projects](https://firebase.google.com/docs/projects/learn-more) · [Multiple Hosting sites](https://firebase.google.com/docs/hosting/multisites)
-3. Build from the approved clean branch into an empty temporary checkout so the output contains only the approved public files. The upload directory contains the built pages/assets only. The following commands run from web/lotus-net after the public launch is approved. The preview currently sets noindex in HTML. Remove that directive from the public release candidate and review that one change before the build.
+Run each root independently from its directory under `hosting/terraform`. Both reuse the existing GCS state bucket with unique object prefixes. The old product retains its state and resource ownership. Supply Google application-default credentials for the state bucket and GCP provider, plus a scoped Cloudflare API token through `CLOUDFLARE_API_TOKEN` and the zone owner’s account ID through `TF_VAR_account_id` for the edge root. Keep credentials outside the repository.
 
-   ```sh
-   npm ci
-   npm run generate
-   lotus_stage=$(mktemp -d)
-   cp hosting/firebase.json "$lotus_stage/"
-   cp -R .output/public "$lotus_stage/dist"
-   (cd "$lotus_stage" && firebase deploy --only hosting --project lotus-network)
-   ```
+| Root | Default plan for empty state | Optional resources |
+| --- | --- | --- |
+| edge | One direct-upload Pages project, production branch main | `enable_r2=true` creates a private R2 bucket. `attach_apex=true` registers the apex during cutover. |
+| explorer | No resources | `enable_gcs=true` creates a private, versioned GCS exports bucket. An immutable `explorer_image` enables the Cloud Run API and creates a dedicated runtime identity and an internal Cloud Run service. When both are enabled, the service can read its exports bucket. |
 
-   Check the assigned site URL, assets, missing-page response and the wallet, acquisition, documentation and SDK paths. The deploy makes the generated Firebase hostname public. Retain the previous release ID and new release ID in the private operations record.
-4. Use Hosting’s **Advanced setup** for the apex. Configure www as a redirect to the apex. Complete DNS ownership and certificate challenges for each name using the values Firebase provides. Keep production traffic on Vercel while certificates provision. Then replace only the apex and www routing records with Firebase’s exact instructed targets, using DNS-only routing for those names. Preserve unrelated records, including MX and existing TXT records. Keep the old Vercel aliases attached throughout the rollback window. Leave wallet.lotus.net unassigned. [Custom-domain migration](https://firebase.google.com/docs/hosting/custom-domain)
-5. From independent resolvers verify DNS convergence and TLS for both names, the www redirect including a deep path, and the four visitor journeys. Check a private note URL returns 404. Record the time, routing values and results. Allow DNS caches to expire before retiring any temporary release staging directory.
+Use GCS for exports read by Google workloads. R2 is available for objects you later choose to deliver through Cloudflare. A bucket does not deploy a database or sync files between providers. Neither bucket occupies the wallet hostname.
 
-## Switch back
+The current explorer/v2 development server binds to loopback and needs the native Chronik index. Keep it local. The Cloud Run resource is for a separately qualified stateless HTTP image that listens on PORT and has an identified upstream. Keep the chain index on suitable persistent storage. Cloud Run ingress is internal, with no public invoker grant. Public explorer access through Cloudflare and origin authentication require a separate deployment decision.
 
-If TLS, the redirect, or a critical visitor journey fails, restore **both** Cloudflare records to the snapshot captured immediately before cutover. The observed baseline for each was CNAME → cname.vercel-dns.com, proxy enabled, TTL auto. Remove only conflicting A/AAAA records introduced for the new web routing. If a Vercel alias changed, reattach it to the recorded working deployment. Verify forced refresh and independent DNS resolve the social homepage again and www redirects there. Observe through the prior TTL. The Firebase deployment can remain isolated on its assigned hostname while the new release is repaired. Restoring the previously stopped social backend is a separate recovery operation.
+For local schema checks run `terraform init -backend=false` and `terraform validate`. For an actual deployment initialize each root with `terraform init -reconfigure`, confirm the backend bucket and prefix, then run `terraform plan -out=launch.tfplan`. Review the plan against the table and apply the saved plan only within the approved launch scope. Retain enabled resource settings on later plans.
+
+## Marketing cutover after approval
+
+1. Capture the working Vercel deployment URL, domain bindings and the current Cloudflare apex and www records. Freeze conflicting applies in the old Terraform root. Keep its code, Vercel configuration and all stored data recoverable.
+2. Apply the edge root with the apex detached. Generate the approved Nuxt release from web/lotus-net with `npm ci` and `npm run generate`. Review the production indexing setting (the private preview uses noindex). Run `wrangler pages deploy .output/public --project-name lotus-net-public-home --branch main` using the same Cloudflare account. This publishes the static files. Verify the returned Pages hostname, deep links, 404 behavior and visitor journeys before routing the domain.
+3. Register the apex with the edge root using `attach_apex=true`. The Terraform Pages domain resource does not create the DNS record. In the existing zone configuration, change **only the root CNAME** to the hostname from `terraform output -raw pages_hostname` in the edge root. The old module currently shares one target variable between root and www, so split their settings before changing the root. Review the zone plan for a single proxied apex update with automatic TTL. The existing www Vercel binding continues its 308 redirect to the apex; confirm a deep path and query survive. Keep wallet.lotus.net unassigned.
+4. Verify Pages domain activation, HTTPS, the wallet and SDK journeys, and a 404 for private review notes. Record the Pages deployment ID and the prior Vercel revision. Keep the Vercel apex alias attached during the rollback window.
+
+## Rollback
+
+Restore the apex in its owning zone configuration to the captured proxied CNAME (observed target cname.vercel-dns.com, TTL auto). Apply and verify HTTPS returns the old social frontend, including the www redirect. Check from independent resolvers and through the previous TTL. After routing is restored, detach the Pages custom domain if retiring the cutover. Keep the separate Pages project and GCP data intact. Starting the old product’s stopped backend is an independent recovery task.
+
+[Cloudflare direct upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) · [Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/) · [Terraform Pages domain resource](https://registry.terraform.io/providers/cloudflare/cloudflare/latest/docs/resources/pages_domain)

@@ -16,7 +16,7 @@ The public routes are rendered to HTML at build time. When accounts are needed, 
 
 Lead with Lotus. Tell a first-time wallet user why Lotus exists, how it works and what they can do today. Keep V1 out of the homepage, primary navigation and onboarding. Put older software and specifications under Build → Documentation → Legacy releases and label each linked file with its version. Mark Lotus V2 as in development wherever availability matters.
 
-Use the approved lotus-network GCP project after the owner approves public cutover. Review the loopback preview first. Keep deployment independent of the paused social product, preserve its code, data and deployment state, and reserve wallet.lotus.net for Vase. The [hosting inventory and rollback procedure](hosting/README.md) record the observed routing and the proposed cutover.
+Use Cloudflare Pages for marketing and the approved lotus-network GCP project for state and backend services. Public cutover follows owner approval. Review the loopback preview first. Keep deployment independent of the paused social product, preserve its code, data and deployment state, and reserve wallet.lotus.net for Vase. The [hosting inventory and rollback procedure](hosting/README.md) record the observed routing and the proposed cutover.
 
 Apply Roost’s October 2021 Lotus Logo Usage Guidelines. Use the full-colour primary lockup on white or black. Use Brandon Grotesque when installed and the guide’s digital fallback, Arial, otherwise.
 
