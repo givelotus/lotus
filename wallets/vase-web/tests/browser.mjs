@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,7 +24,12 @@ try {
   await heading(page, 'Your balance');
   assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
   await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Receive');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Scan a QR code');
+  await page.keyboard.press('Enter');
+  await page.getByRole('status').filter({ hasText: 'Camera unavailable' }).waitFor();
+  await button(page, 'Send').focus();
+  await page.keyboard.press('Tab');
+  assert.equal((await page.evaluate(() => document.activeElement.textContent)).trim(), 'Receive');
   await page.keyboard.press('Enter');
   await heading(page, 'Receive');
   await page.getByRole('img', { name: 'QR code for the example regtest address' }).waitFor();
@@ -60,6 +66,30 @@ try {
   await button(page, 'Back to balance').click();
   assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  // Feed a real QR image into the browser video pipeline with a disposable camera.
+  await page.evaluate(async dataUrl => {
+    const image = new Image();
+    image.src = dataUrl;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 320;
+    const context = canvas.getContext('2d');
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = canvas.captureStream(12);
+      window.fixtureCamera = stream.getVideoTracks()[0];
+      const draw = setInterval(() => {
+        if (window.fixtureCamera.readyState === 'ended') clearInterval(draw);
+        else context.drawImage(image, 0, 0, 320, 320);
+      }, 80);
+      return stream;
+    };
+  }, await QRCode.toDataURL(recipientAddress, { width: 320 }));
+  await button(page, 'Scan a QR code').click();
+  await heading(page, 'Send');
+  assert.equal(await page.locator('#recipient').inputValue(), recipientAddress);
+  assert.equal(await page.evaluate(() => window.fixtureCamera.readyState), 'ended');
+  await button(page, 'Back to balance').click();
 
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   const cdp = await context.newCDPSession(page);

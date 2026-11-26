@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
+import Scanner from './Scanner.vue';
 import QRCode from 'qrcode';
 import PaymentDetails from './PaymentDetails.vue';
 import { formatXpi, makeReceipt, preparePayment, profile, receiveAddress, recipientAddress, startingBalance } from './profile.js';
@@ -102,26 +103,29 @@ function decide(approved) {
 
 <template>
   <main class="wallet">
-    <header class="brand">
-      <img :src="'./icon-192.png'" width="36" height="36" alt="">
-      <span>Vase</span>
-      <span class="preview">Private preview</span>
-    </header>
-
-    <section class="panel" aria-labelledby="screen-title">
-      <p class="network"><span></span> Lotus V2 regtest · Fixture funds</p>
-      <h1 id="screen-title" ref="heading" tabindex="-1">{{ title }}</h1>
-
-      <template v-if="screen === 'home'">
+    <section v-if="screen === 'home'" class="scan-home" aria-labelledby="screen-title">
+      <div class="balance-bar">
+        <h1 id="screen-title" ref="heading" tabindex="-1">Your balance</h1>
         <p class="balance">{{ formatXpi(balance) }}</p>
-        <p class="muted">Practice receiving and sending with a disposable balance.</p>
-        <div class="actions home-actions">
-          <button type="button" class="secondary" @click="openReceive">Receive</button>
-          <button type="button" @click="show('send')">Send</button>
-        </div>
-      </template>
-
-      <template v-else-if="screen === 'receive'">
+        <p class="fixture">Simulated balance · No node connected</p>
+      </div>
+      <Scanner @recipient="address => { recipient = address; amount = ''; show('send'); }" />
+      <div class="wallet-actions">
+        <button type="button" @click="show('send')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>Send
+        </button>
+        <button type="button" @click="openReceive">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v10l4-4 1.5 1.5L12 16l-6.5-6.5L7 8l4 4zM3 14h2v6h14v-6h2v8H3z"/></svg>Receive
+        </button>
+      </div>
+    </section>
+    <section v-else class="panel" aria-labelledby="screen-title">
+      <header class="toolbar">
+        <button v-if="!approvalSurface" aria-label="Back to balance" @click="home">‹</button>
+        <h1 id="screen-title" ref="heading" tabindex="-1">{{ title }}</h1>
+      </header>
+      <p class="fixture">Preview · No node connected</p>
+      <template v-if="screen === 'receive'">
         <p class="small muted">Balance {{ formatXpi(balance) }}</p>
         <img v-if="qr" :src="qr" alt="QR code for the example regtest address" class="qr" width="192" height="192">
         <label for="receive-address">Example receive address</label>
@@ -129,20 +133,19 @@ function decide(approved) {
         <p v-if="copyStatus" role="status" class="small">{{ copyStatus }}</p>
         <div class="actions">
           <button type="button" @click="copyAddress">Copy address</button>
-          <button type="button" class="secondary" @click="home">Back to balance</button>
         </div>
       </template>
 
       <form v-else-if="screen === 'send'" @submit.prevent="review">
         <p class="muted">This preview accepts the pinned 1 XPI example payment.</p>
         <button type="button" class="text-button" @click="setExample">Use example payment</button>
+        <label for="amount">Amount in XPI</label>
+        <input id="amount" v-model="amount" type="text" inputmode="decimal" maxlength="12" autocomplete="off"
+          :aria-invalid="Boolean(error)" aria-describedby="payment-error" @input="error = ''">
         <label for="recipient">Recipient address</label>
         <textarea id="recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
           autocapitalize="off" maxlength="90" :aria-invalid="Boolean(error)" aria-describedby="payment-error"
           @input="error = ''"></textarea>
-        <label for="amount">Amount in XPI</label>
-        <input id="amount" v-model="amount" type="text" inputmode="decimal" maxlength="12" autocomplete="off"
-          :aria-invalid="Boolean(error)" aria-describedby="payment-error" @input="error = ''">
         <p id="payment-error" role="alert" class="error">{{ error }}</p>
         <div class="actions">
           <button type="submit">Review payment</button>
@@ -176,7 +179,6 @@ function decide(approved) {
         <p class="muted">Fixture receipt saved for this session. Broadcast was disabled.</p>
         <PaymentDetails :payment="receipt" />
         <p class="receipt-id">{{ receipt.id }}</p>
-        <button type="button" @click="home">Back to balance</button>
       </template>
       <p v-else-if="screen === 'unavailable'" class="muted">Return to the requesting site to start again.</p>
     </section>
