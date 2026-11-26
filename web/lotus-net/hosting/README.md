@@ -2,7 +2,9 @@
 
 Cloudflare Pages serves the prerendered marketing site. Cloudflare R2 is the default for new object storage. GCP project `lotus-network` (148948764834) holds Terraform state. Firebase enrollment is unnecessary. The review baseline is http://127.0.0.1:4178/.
 
-## Observed November 26, 2026
+The marketing site is live at https://lotus.net/. The [production cutover record](cutover-2026-11-26.md) identifies the deployed revision, current routes and rollback. For the live edge root use `terraform plan -var-file=production.tfvars.json` so the plan includes the attached domain. R2 remains the preferred object store when application storage is needed.
+
+## Observed before cutover on November 26, 2026
 
 | Layer | Live observation |
 | --- | --- |
