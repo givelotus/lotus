@@ -1,6 +1,6 @@
 # Host the Lotus site and explorer
 
-Cloudflare Pages serves the prerendered marketing site. GCP project `lotus-network` (148948764834) holds Terraform state and can hold explorer exports. Firebase enrollment is unnecessary. The review baseline is http://127.0.0.1:4178/.
+Cloudflare Pages serves the prerendered marketing site. Cloudflare R2 is the default for new object storage. GCP project `lotus-network` (148948764834) holds Terraform state. Firebase enrollment is unnecessary. The review baseline is http://127.0.0.1:4178/.
 
 ## Observed November 26, 2026
 
@@ -20,10 +20,10 @@ Run each root independently from its directory under `hosting/terraform`. Both r
 
 | Root | Default plan for empty state | Optional resources |
 | --- | --- | --- |
-| edge | One direct-upload Pages project, production branch main | `enable_r2=true` creates a private R2 bucket. `attach_apex=true` registers the apex during cutover. |
+| edge | A direct-upload Pages project and the private `lotus-network-objects` R2 bucket | Set `enable_r2=false` before initial provisioning for a Pages-only deployment. `attach_apex=true` registers the apex during cutover. |
 | explorer | No resources | `enable_gcs=true` creates a private, versioned GCS exports bucket. |
 
-Use GCS for exports read by Google workloads. R2 is available for objects you later choose to deliver through Cloudflare. A bucket does not deploy a database or sync files between providers. Neither bucket occupies the wallet hostname.
+Store new explorer exports, completed snapshots and downloadable files in R2. Public distribution can be configured separately for approved artifacts. Enable the optional GCS exports bucket only for an integration that specifically needs GCS. Keep Terraform state in the existing GCS bucket and live chain and index files on the node’s persistent disk.
 
 Run Lotus V2 and its Chronik index on a persistent host. An existing compatible node, a dedicated OVH server, or a GKE workload with a persistent volume can fill this role. Select the host after measuring disk growth and sync time, then test recovery from backup. The explorer UI can query the node through a read-only endpoint behind Cloudflare after approval. Its current development proxy stays on loopback.
 

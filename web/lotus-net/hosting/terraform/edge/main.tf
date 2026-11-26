@@ -29,14 +29,14 @@ output "pages_hostname" {
 
 variable "enable_r2" {
   type        = bool
-  default     = false
-  description = "Provision a private R2 bucket for downloadable explorer objects."
+  default     = true
+  description = "Provision the private Lotus object bucket for exports, snapshots and downloadable files."
 }
 
 resource "cloudflare_r2_bucket" "objects" {
   count      = var.enable_r2 ? 1 : 0
   account_id = var.account_id
-  name       = "lotus-explorer-objects"
+  name       = "lotus-network-objects"
   lifecycle {
     prevent_destroy = true
   }
