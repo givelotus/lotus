@@ -5,12 +5,13 @@ useHead({
     {
       name: "description",
       content:
-        "Follow development of the Lotus wallet, read the V2 specifications, and find versioned development files.",
+        "Follow the Lotus V2 wallet in development, see a conditional payment example, and read the validation design.",
     },
   ],
 });
-const specs =
-  "/developers/specs/00505898";
+const specs = "/developers/specs/00505898";
+const snapshot = "https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/";
+const escrow = snapshot + "docs/lotus-v2/examples/evm-porting/";
 </script>
 
 <template>
@@ -35,13 +36,50 @@ const specs =
     </p>
     <h2>Let a website ask you to pay</h2>
     <p>
-      A shop should be able to ask for a payment without seeing your whole
-      balance. The proposed browser extension would show which site made the
-      request and ask you to approve it in your wallet. Developers can read how
-      this works in the
+      A shop could send the wallet the amount and the receiving address without
+      needing to see your balance. The proposed browser extension would show
+      the site that sent the request. Your wallet would show the fee and total
+      for your approval. Developers can read how this would work in the
       <a :href="specs + '/browser-connect/'"
         >Lotus browser connection specification</a
       >.
+    </p>
+    <h2>Smart contracts for conditional payments</h2>
+    <p>
+      Say you buy access to a download. You put XPI in escrow under two
+      spending rules. The seller can claim it by signing and revealing the
+      secret you agreed to accept. If the money is still there when the chain
+      reaches a block height you agreed on, you can sign a refund. From then
+      on, either spend can go through. Whichever is confirmed first spends
+      the money. The rules check the secret and signatures. You still need a
+      way to verify that the secret gives you the download you agreed to buy.
+    </p>
+    <p>
+      This smart contract is a development example. The reference tests
+      accepted the valid claim and the refund at its required transaction
+      lock and rejected a wrong secret and a refund lock set too early. The
+      tests supplied the input coin and left block eligibility untested.
+      <a :href="escrow + 'markets.md#hash-escrow-and-refunds'"
+        >Read the escrow example and its test limits</a
+      > or <a :href="specs + '/script-abi/#test-vectors'">get the test vectors</a>.
+    </p>
+    <h2>How parallel validation makes room for more payments</h2>
+    <p>
+      Two payments that spend different coins can have their spending rules
+      checked at the same time. That lets a node use more than one processor
+      core when it has independent work. Two people trying to spend the same
+      coin still compete. A busy contract that keeps updating the same coin
+      can hit that limit even while unrelated payments are checked in parallel.
+    </p>
+    <p>
+      The draft describes which checks can run together and which checks still
+      have to pass for the whole transaction. The project has published
+      <a :href="specs + '/consensus/#test-vectors'">validation test cases</a>
+      and recorded earlier tests with three nodes on one machine.
+      Capacity across a public network also depends on how quickly peers
+      can share and verify blocks under sustained load. That remains to be
+      measured.
+      <a :href="specs + '/deferred-checks/'">Read the parallel validation rules</a>.
     </p>
     <h2>Read the rules or try an example</h2>
     <ul>

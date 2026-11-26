@@ -8,17 +8,21 @@ useHead({ title: "Home" });
       <div class="hero-text">
         <h1>How much of a day’s pay can you count on <em>later?</em></h1>
         <p>
-          Set aside an hour’s pay for groceries. When you come back for the same
-          bag a month later, the number in your account may be exactly where you
-          left it. What it buys is another question.
+          Put an hour’s pay aside for groceries. Next month, the same amount
+          may buy a different bag. Lotus is digital money, written as XPI.
+          What you can buy with it can change, too.
         </p>
         <p>
-          We’re building Lotus V2 so you can see what a payment will do before
-          you put your name to it. The next version is in development.
+          Then there’s the question of who gets to spend it. If a trading app
+          holds your coins, the company has to approve a withdrawal. With
+          Lotus, you can receive XPI in your own wallet and pay someone who
+          accepts it. You decide when to send the payment.
         </p>
         <div class="actions">
-          <NuxtLink class="button" to="/v2/">Explore Lotus V2</NuxtLink
-          ><NuxtLink to="/wallets/">Find a wallet</NuxtLink>
+          <NuxtLink class="button" to="/get-started/"
+            >Receive your first Lotus payment</NuxtLink
+          >
+          <NuxtLink to="/wallets/">Find a wallet</NuxtLink>
         </div>
       </div>
       <figure class="print" aria-labelledby="receipt-title">
@@ -48,21 +52,24 @@ useHead({ title: "Home" });
     </section>
     <section class="statement">
       <p>
-        I started Lotus because I wanted ordinary people to have a say in how
-        money works. Bitcoin showed that two people could pay each other under
-        rules they could both check. Why should paying a neighbor require both
-        of us to open an account with the same company? With Lotus, you can hold
-        your own money and decide who gets paid. What Lotus will buy next month
-        can change, too.
+        Bitcoin showed that two people could pay each other under rules they
+        could both check. In my view, Bitcoin got stuck at the chasm between
+        holding coins and using them in everyday life. I started Lotus to work
+        on that gap. Why should paying a neighbor require both of us to open an
+        account with the same company?
+      </p>
+      <p>
+        <a href="https://shablag.substack.com/p/bitcoins-real-breakthrough-and-why"
+          >Read Shammah Chancellor’s essay on Bitcoin</a
+        >
       </p>
     </section>
     <section class="walk">
       <div>
         <h2>Say you owe a friend <em>12 Lotus.</em></h2>
         <p>
-          Lotus is digital money. A wallet is the app you use to receive it and
-          pay someone. You’ll see amounts written in XPI, the short name for
-          Lotus.
+          A wallet is the app you use to receive Lotus and pay someone. Here’s
+          what to check before you send a payment.
         </p>
         <span class="status">Available today</span>
       </div>
@@ -122,7 +129,9 @@ useHead({ title: "Home" });
             Work on its V2 edition includes how you review a payment and recover
             your wallet. Its planned web home is wallet.lotus.net.
           </p>
-          <NuxtLink to="/wallets/">Compare wallets</NuxtLink>
+          <NuxtLink to="/v2/"
+            >Explore V2 smart contracts and parallel validation</NuxtLink
+          >
         </div>
       </div>
       <div class="resources">
