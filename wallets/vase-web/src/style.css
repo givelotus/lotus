@@ -1,0 +1,50 @@
+:root {
+  font: 16px/1.5 system-ui, -apple-system, sans-serif;
+  color: #17372e;
+  background: #eef0e9;
+  font-synthesis: none;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 240px; }
+.wallet { width: min(100%, 31rem); margin: 0 auto; padding: 1.25rem; }
+.brand { display: flex; align-items: center; gap: .65rem; font-size: 1.45rem; font-weight: 720; margin-bottom: 1.4rem; }
+.brand img { display: block; border-radius: 10px; }
+.preview { font-size: .75rem; font-weight: 650; margin-left: auto; color: #3d5b4a; }
+.panel { background: #fffefa; border-radius: 1.3rem; border: 1px solid #d8ded4; padding: clamp(1rem, 5vw, 2rem); box-shadow: 0 10px 30px #17372e0d; }
+.network { font-size: .83rem; font-weight: 680; color: #3d6654; margin: 0 0 .9rem; }
+.network span { display: inline-block; width: .45rem; height: .45rem; background: #438368; border-radius: 50%; vertical-align: .1rem; margin-right: .2rem; }
+h1 { margin: 0 0 .6rem; font-size: clamp(1.65rem, 7vw, 2.05rem); line-height: 1.2; letter-spacing: -.035em; }
+h1:focus { outline: none; }
+p { margin: .55rem 0; }
+.balance { margin: .55rem 0; font-size: clamp(2rem, 10vw, 3.3rem); line-height: 1.2; font-weight: 720; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
+.muted { color: #53665b; }
+.small { font-size: .85rem; }
+.actions { margin-top: 1.1rem; display: grid; gap: .55rem; }
+.home-actions { grid-template-columns: 1fr 1fr; margin-top: 1.6rem; }
+button { min-height: 48px; min-width: 44px; border: 1px solid transparent; border-radius: .7rem; background: #174639; color: #fff; padding: .5rem .85rem; font: inherit; font-weight: 650; cursor: pointer; }
+button:hover { background: #0c352a; }
+button.secondary, button.text-button { background: #eef3ec; color: #174639; border-color: #dbe3d7; }
+button.secondary:hover, button.text-button:hover { background: #e3ece1; }
+button.text-button { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: .23em; }
+label { display: block; font-size: .9rem; font-weight: 690; margin-top: .75rem; margin-bottom: .3rem; }
+input, textarea { display: block; width: 100%; padding: .65rem; font: inherit; min-height: 48px; border: 1px solid #93a89b; border-radius: .55rem; background: #fbfdf9; color: inherit; }
+textarea { resize: vertical; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid #4b8066; outline-offset: 3px; }
+.error { color: #9a2925; font-size: .9rem; }
+.error:empty { margin: 0; }
+.qr { display: block; margin: .8rem auto; max-width: 100%; height: auto; }
+.payment-details { margin: .6rem 0; }
+.payment-details > div { display: flex; justify-content: space-between; gap: 1rem; padding: .44rem 0; }
+.payment-details .recipient { display: block; }
+.payment-details .recipient dd { margin-top: .3rem; text-align: left; font-size: .84rem; overflow-wrap: anywhere; }
+dt { color: #53665b; }
+dd { margin: 0; font-weight: 650; text-align: right; }
+.total { border-top: 1px solid #d8ded4; }
+.total dt { font-weight: 700; color: inherit; }
+details { padding: .45rem 0; }
+summary { cursor: pointer; min-height: 44px; align-content: center; text-decoration: underline; text-underline-offset: .2em; }
+.request { padding: .4rem .75rem; border-radius: .6rem; background: #edf2eb; overflow-wrap: anywhere; }
+.receipt-id { margin: .6rem 0 1.05rem; font-family: ui-monospace, monospace; font-size: .85rem; overflow-wrap: anywhere; }
+.merchant button { margin-top: .7rem; }
