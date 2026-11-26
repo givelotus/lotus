@@ -21,10 +21,11 @@ The old repository’s terraform/modules/cloudflare/main.tf owns the two web DNS
 3. Build from the approved clean branch into an empty temporary checkout so the output contains only the approved public files. The upload directory contains the built pages/assets only. The following commands run from web/lotus-net after the public launch is approved. The preview currently sets noindex in HTML. Remove that directive from the public release candidate and review that one change before the build.
 
    ```sh
-   python3 build.py
+   npm ci
+   npm run generate
    lotus_stage=$(mktemp -d)
    cp hosting/firebase.json "$lotus_stage/"
-   cp -R dist "$lotus_stage/dist"
+   cp -R .output/public "$lotus_stage/dist"
    (cd "$lotus_stage" && firebase deploy --only hosting --project lotus-network)
    ```
 

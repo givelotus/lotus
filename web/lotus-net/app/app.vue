@@ -1,0 +1,38 @@
+<script setup>
+const links = [
+  { to: "/wallets/", label: "Wallets" },
+  { to: "/learn/", label: "Learn" },
+  { to: "/build/", label: "Build" },
+  { to: "/downloads/", label: "Downloads" },
+  { to: "/get-started/", label: "Get started" },
+];
+</script>
+
+<template>
+  <div>
+    <NuxtRouteAnnouncer />
+    <a class="skip" href="#content">Skip to content</a>
+    <header>
+      <div class="bar">
+        <NuxtLink class="brand" to="/" aria-label="Lotus home">
+          <img alt="Lotus" src="/assets/lotus-primary.png" />
+        </NuxtLink>
+        <nav aria-label="Main">
+          <NuxtLink v-for="link in links" :key="link.to" :to="link.to">{{
+            link.label
+          }}</NuxtLink>
+        </nav>
+      </div>
+    </header>
+    <NuxtPage />
+    <footer>
+      <div class="bar">
+        <NuxtLink class="brand" to="/"
+          ><img alt="Lotus" src="/assets/lotus-primary.png"
+        /></NuxtLink>
+        <NuxtLink to="/downloads/">Downloads</NuxtLink>
+        <NuxtLink to="/build/">Build with Lotus</NuxtLink>
+      </div>
+    </footer>
+  </div>
+</template>

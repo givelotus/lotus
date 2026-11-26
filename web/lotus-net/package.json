@@ -1,0 +1,12 @@
+{
+  "name": "lotus-net",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --host 127.0.0.1",
+    "generate": "nuxt generate",
+    "build": "nuxt build"
+  },
+  "engines": { "node": "^22.22.3 || ^24.15.0 || >=26.0.0" },
+  "dependencies": { "nuxt": "4.7.0", "vue": "^3.5.0", "vue-router": "^5.0.0" }
+}

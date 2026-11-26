@@ -1,13 +1,16 @@
 # Lotus.net private preview
 
-Build and serve from this directory with Python 3.
+Build the Nuxt site from this directory using Node.js 24.15+ LTS (or another version listed in package.json).
 
 ```sh
-python3 build.py
-python3 -m http.server 4178 --bind 127.0.0.1 --directory dist
+npm ci
+npm run generate
+python3 -m http.server 4178 --bind 127.0.0.1 --directory .output/public
 ```
 
-Open http://127.0.0.1:4178/ on this Mac. The server root is dist/. Only the built pages and public visual assets belong there. Page source lives in pages/. The local branch site/lotus-net-private-preview owns this review. The running preview and its worktree can be retired after approval and integration, or explicit closure.
+Open http://127.0.0.1:4178/ on this Mac. The server root is .output/public/. Page components live in app/pages/ and share navigation in app/app.vue. For local editing with hot reload, run npm run dev. The local branch site/lotus-net-private-preview owns this review. The running preview and its worktree can be retired after approval and integration, or explicit closure.
+
+The public routes are rendered to HTML at build time. When accounts are needed, the same Nuxt project can use a server build with authenticated routes. Private account data must be served per user and kept out of the static output.
 
 ## Website brief
 
