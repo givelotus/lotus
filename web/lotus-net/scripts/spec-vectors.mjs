@@ -67,6 +67,8 @@ export async function publishVectors({ project, revision, base, git, escape }) {
       chapters: ['consensus', 'decisions/encoding-and-signatures'], scope: 'Check serialized output bytes and malformed encodings.' },
     { name: 'Signed payment', file: 'signed-payment-v1.json', source: 'tools/lotus-v2-compiler/fixtures/reference-signed-payment-v1.json',
       chapters: ['consensus','decisions/encoding-and-signatures'], scope: 'Compare a transaction’s wire bytes, IDs, signature messages and BIP340 signature. Full transaction validity is outside this vector’s scope.' },
+    { name: 'Contract spending rules', file: 'contract-spends-v1.json', source: 'docs/lotus-v2/examples/evm-porting/evidence/cases.json',
+      chapters: ['script-abi', 'decisions/vm-semantics'], scope: 'Reference VM examples with transaction context and expected success or rejection, including two-of-three signatures, escrow claims and the refund lock boundary. These cases exercise individual spending rules.' },
     { name: 'PSBT profile', file: 'examples/psbt-profile-vectors.json', source: 'docs/lotus-v2/examples/psbt-profile-vectors.json',
       chapters: ['psbt'], scope: 'Container parsing, rejection and merge cases for profile 0x4c560001.' },
     { name: 'Consensus smoke cases', file: 'examples/candidate-smoke-vectors.json', source: 'docs/lotus-v2/examples/candidate-smoke-vectors.json',
