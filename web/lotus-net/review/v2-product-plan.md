@@ -74,3 +74,19 @@ The human directory at /developers/ renders public/developers/tooling-v1.json. E
 Promote a tested combination by recording the exact daemon, indexer, SDK, network and fixture revisions, the checks run and their results. Update the directory in the same release change. Preserve older profiles so applications can reproduce their builds. A source link, internal version field, package publication and tested wallet distribution each describe a different milestone.
 
 For the first compiler and SDK releases, confirm package names and registry ownership, choose the first public versions, generate changelogs and locked build inputs, test a locally packed artifact in an empty project, then set up release CI and authorized publication. Verify a clean registry install against the shared vectors before adding install commands. For Flutter Vase, qualify a signed Android APK for testers and an AAB for Google Play, plus an iOS archive and signed IPA via TestFlight before App Store review. Keep signing credentials in the platform release environment. Record platform, version, hashes and official listing for every promoted download.
+
+### Browser and indexer qualification, November 26
+
+The private Vue preview uses Nakamoto from Frank commit cca381de0e3f9900f7a0afe641783b4e42ecc7b2, package tree 82824fe402600b3eef54bcc33d4f8bb7fb233b20. The address and QR path uses the SDK. Two signed-payment fixtures reproduce the exact Dart transaction bytes, signature digests, IDs and hashes.
+
+Independently, the TypeScript wallet suite from the same Frank revision passed all 13 cases against the pinned 0464de78 daemon executable. The suite funded real disposable wallets, submitted transactions, mined blocks and read receipts through Chronik. It also exercised retry, restart, reorg-independent checkpoint isolation, concurrent spending and wrong-network rejection. Reproduce from the Frank checkout with its locked developer dependencies installed:
+
+```sh
+cd packages/wallet
+LOTUSD_BIN=/absolute/path/to/verified/lotusd FRANK_REQUIRE_NODES=1 \
+  ../../node_modules/.bin/jest --runInBand --runTestsByPath lotus-v2/wallet.regtest.jest.test.ts
+```
+
+The Frank wallet pins the block at height 1 to distinguish individual disposable runs and selects coins from the confirmed native index. RPC block hashes use display order while native Chronik returns wire order. The tested Frank policy uses 1 atom per byte. The Dart fixture uses 1,000 atoms per byte. Always display the quote for the selected wallet and network. Neither run establishes an interchange between the candidate browser-connect genesis b585… and the RPC genesis 1974… of this daemon. Preserve the distinction when adding website payment requests.
+
+The address specification now links a typed corpus with 88 accepted and rejected cases, verified independently with the node-PWA JavaScript codec at 00505898 and the daemon's Python decode_typed at 0464de78. The type-0-only historical decoder rejected a checksummed selector 1. The typed corpus correctly accepts that same input as a keyhash. Ten application-message cases check UTF-8, whitespace, CompactSize and chain binding; digest checks do not establish signature or VM validation.
