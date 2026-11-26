@@ -53,7 +53,7 @@ export class Client {
  readonly requestTraces:RequestTrace[]=[];
  private deadlineMs:number;
  private backoffMs:readonly number[];
- constructor(public base:string, private fetcher:typeof fetch=fetch,policy:RetryPolicy={}) {
+ constructor(public base:string, private fetcher:typeof fetch=fetch.bind(globalThis),policy:RetryPolicy={}) {
    const url=new URL(base);if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)throw new Error('Use an HTTP API base without credentials/query/fragment');this.base=base.replace(/\/$/,'');
    this.deadlineMs=policy.deadlineMs??5000;this.backoffMs=Object.freeze([...(policy.backoffMs??[137,293,617])]);
    if(!Number.isInteger(this.deadlineMs)||this.deadlineMs<1||this.deadlineMs>15000||this.backoffMs.length>3||this.backoffMs.some(ms=>!Number.isInteger(ms)||ms<1||ms>1000))throw new Error('Invalid bounded request retry policy');

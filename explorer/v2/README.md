@@ -1,7 +1,7 @@
-# Private Lotus V2 explorer
+# Lotus V2 explorer
 
 This browser client implements the private `/v2/explorer/v1` contract in
-`docs/plans/lotus-v2-explorer-api.md`. It browses canonical blocks, both native
+[the explorer API specification](../../docs/lotus-v2/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts
 are exact integer strings. Pending membership is unsupported; finality,
@@ -19,20 +19,78 @@ npm run build
 node server.mjs --port 0 --api http://127.0.0.1:18331
 ```
 
-The command prints its ephemeral **127.0.0.1** browser URL. Open that URL; its
-`api` query configures the same-origin loopback proxy. Supply an explicit fixed
-local `--port` if required. The server refuses a missing port and refuses a
-non-loopback proxy target. Stop with Ctrl-C. It serves only the small static
-allowlist and proxies only the new explorer namespace. Nothing is deployed. Incoming proxy request bodies and upstream requests have
-absolute 15-second deadlines; status and data responses are read incrementally
-under the same 256 KiB byte cap.
+The command prints its ephemeral **127.0.0.1** browser URL. Open it directly
+to use the same-origin proxy. Supply an explicit fixed local `--port` if
+required. The local server requires a port and accepts a loopback HTTP origin
+for `--api`. The Connect form also supports a direct loopback API origin if
+the service permits the browser origin through CORS.
 
-Run the separately built native Chronik service with explorer schema 3 and a
-fresh isolated index according to its integration instructions. This frontend
-does not launch a node, create an index, modify a wallet, or accept secrets. A
-schema-2 index or legacy `/v2` service cannot satisfy this contract. The API
-origin form also supports a direct loopback service if that service permits the
-browser origin through CORS. No fallback to old routes exists.
+Run the embedded native Chronik explorer with schema 3 and a compatible index.
+The proxy serves the static application and the `/v2/explorer/v1/` read API.
+It accepts GET and the two read-only branch query POST routes. Incoming proxy
+bodies and upstream requests have absolute 15-second deadlines. Status and data
+responses are read incrementally with a 256 KiB byte cap.
+
+## Deploy on GKE
+
+The container runs the existing explorer and a same-origin proxy on port 8080.
+Use the native Chronik from the Lotus V2 source pin in
+[`daemon/sources.json`](../../daemon/sources.json), with a schema-3 explorer
+index and a ready `/v2/explorer/v1/status` route. Point the proxy at a private
+HTTP(S) origin for one authoritative Chronik service instance. A snapshot token
+pins that instance's service epoch and generation, so distributing follow-up
+requests across independent instances can invalidate an observation.
+
+The [lotus.net explorer Terraform root](../../web/lotus-net/hosting/terraform/explorer/main.tf)
+manages optional GCS exports. These Kubernetes manifests require an existing GKE
+cluster, a namespace, an image repository and private connectivity to the chosen
+Chronik host. Replace the example Kubernetes DNS name with the service or private
+origin reachable from the explorer Pods.
+
+In the private network, check the backend status against the intended network
+and record the `binding.chain_id`, `binding.genesis`, and `binding.profile_id`.
+The rollout readiness probe checks these values, the API version and Chronik's
+ready flag. Liveness checks the explorer process independently. The browser
+receives same-origin requests and the configured upstream stays server-side.
+
+1. Build and publish the explorer image to your Artifact Registry, using a
+   platform supported by your node pool. Run this from `explorer/v2`.
+
+   ```sh
+   docker buildx build --platform linux/amd64 --push \
+     -t "$EXPLORER_IMAGE:$EXPLORER_RELEASE" .
+   ```
+
+2. Set the image repository and returned image digest, private Chronik origin,
+   and approved network IDs in [the GKE overlay](deploy/gke/overlay/kustomization.yaml).
+   Render and server-side dry-run the manifests against the intended GKE
+   context and namespace before the approved rollout.
+
+   ```sh
+   kubectl kustomize deploy/gke/overlay
+   kubectl --context "$GKE_CONTEXT" -n "$GKE_NAMESPACE" apply \
+     --dry-run=server -k deploy/gke/overlay
+   kubectl --context "$GKE_CONTEXT" -n "$GKE_NAMESPACE" apply -k deploy/gke/overlay
+   kubectl --context "$GKE_CONTEXT" -n "$GKE_NAMESPACE" rollout status deployment/lotus-v2-explorer
+   ```
+
+3. Verify the internal service through a loopback port-forward.
+
+   ```sh
+   kubectl --context "$GKE_CONTEXT" -n "$GKE_NAMESPACE" port-forward \
+     service/lotus-v2-explorer 4182:80
+   curl -fsS http://127.0.0.1:4182/readyz
+   curl -fsS http://127.0.0.1:4182/v2/explorer/v1/blocks
+   ```
+
+The deployment uses a [GKE ClusterIP Service](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-networking).
+A public link requires a separately provisioned HTTPS frontend and DNS. Configure
+that frontend to health-check `/readyz` and route the explorer hostname's root and
+API paths to this Service. The
+[lotus.net explorer status page](https://lotus.net/developers/explorer/) is served
+by Cloudflare Pages. Link from that page to the explorer hostname when the
+approved frontend is live. Near a rollout or Chronik restart, the page reports
+unavailable or stale observations until the index is ready again.
 
 ## Observations and error states
 

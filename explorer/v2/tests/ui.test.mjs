@@ -13,7 +13,8 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  const win=new Window({url:'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});win.document.write(await readFile('index.html','utf8'));
  for(const k of ['window','document','location','sessionStorage'])globalThis[k]=k==='window'?win:win[k];
  let fail=0,stale=0;const calls=[];
- globalThis.fetch=async(url,options)=>{
+ globalThis.fetch=async function(url,options){
+  assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/v2/explorer/v1','');calls.push({path,url:String(url),options});
   if(fail)return Response.json({api_version:'1',error:{code:'index_unavailable',meaning:'Busy'},snapshot:null,coverage:null},{status:503});
   if(stale>0){stale--;return Response.json({api_version:'1',error:{code:'stale_snapshot',meaning:'Changed'},snapshot:env({}).snapshot,coverage:env({}).coverage},{status:409});}
