@@ -20,6 +20,10 @@ Use Cloudflare Pages for marketing and the approved lotus-network GCP project fo
 
 Apply Roost’s October 2021 Lotus Logo Usage Guidelines. Use the full-colour primary lockup on white or black. Use Brandon Grotesque when installed and the guide’s digital fallback, Arial, otherwise.
 
+## Product plan
+
+The [V2 product roadmap](review/v2-product-plan.md) covers user research, wallet and extension milestones, specifications, releases and explorer qualification.
+
 ## Review materials
 
 - [Homepage draft](review/homepage.md) and [source notes](review/story-sources.md)
