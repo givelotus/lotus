@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import jsQR from 'jsqr';
-import { recipientAddress } from './profile.js';
+import { parseRecipient } from './profile.js';
 
 const emit = defineEmits(['recipient']);
 const video = ref(null);
@@ -49,12 +49,16 @@ async function start() {
           edge, edge, 0, 0, canvas.width, canvas.height);
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
         const result = jsQR(pixels.data, pixels.width, pixels.height);
-        if (result?.data === recipientAddress) {
-          stop();
-          emit('recipient', recipientAddress);
-          return;
+        if (result) {
+          try {
+            const recipient = parseRecipient(result.data);
+            stop();
+            emit('recipient', recipient);
+            return;
+          } catch (error) {
+            message.value = error.message;
+          }
         }
-        if (result) message.value = 'Only the example recipient works in this preview.';
       }
       timer = setTimeout(read, 180);
     }

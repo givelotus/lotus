@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { build } from 'vite';
 import { profile } from '../src/profile.js';
 
@@ -10,7 +11,7 @@ if (createHash('sha256').update(vectors).digest('hex') !== addresses.sha256) {
   throw new Error('Address vectors do not match the pinned regtest profile.');
 }
 const shellFiles = ['index.html', 'wallet.webmanifest', 'icon-192.png', 'icon-512.png'];
-for (const asset of await readdir('dist/assets')) {
+for (const asset of (await readdir('dist/assets')).sort()) {
   if (!asset.startsWith('merchant-')) shellFiles.push(`assets/${asset}`);
 }
 const hash = createHash('sha256');
@@ -44,6 +45,17 @@ self.addEventListener('fetch', (event) => {
 });
 `);
 
+const licenses = [
+  ['@frank/nakamoto', 'LICENSE'],
+  ['@frank/nakamoto', 'ATTRIBUTION.md'],
+  ['@noble/curves', 'LICENSE'],
+  ['@noble/hashes', 'LICENSE'],
+];
+const notices = await Promise.all(licenses.map(async ([name, file]) => {
+  return `${name} — ${file}\n\n${(await readFile(`node_modules/${name}/${file}`, 'utf8')).trim()}`;
+}));
+await writeFile('dist/SDK-NOTICES.txt', notices.join('\n\n') + '\n');
+
 const extensionDir = 'artifacts/chromium';
 await rm(extensionDir, { recursive: true, force: true });
 await cp('dist', extensionDir, {
@@ -65,5 +77,17 @@ for (const [entry, format] of [['background', 'es'], ['content', 'iife']]) {
     },
   });
 }
+const zipFiles = (await readdir(extensionDir, { recursive: true, withFileTypes: true }))
+  .filter((entry) => entry.isFile())
+  .map((entry) => relative(extensionDir, join(entry.parentPath, entry.name)))
+  .sort();
+const zipDate = new Date('2020-01-01T00:00:00Z');
+for (const file of zipFiles) {
+  await chmod(join(extensionDir, file), 0o644);
+  await utimes(join(extensionDir, file), zipDate, zipDate);
+}
 await rm('artifacts/vase-chromium.zip', { force: true });
-execFileSync('zip', ['-qr', '../vase-chromium.zip', '.'], { cwd: extensionDir });
+execFileSync('zip', ['-qX', '../vase-chromium.zip', ...zipFiles], {
+  cwd: extensionDir,
+  env: { ...process.env, TZ: 'UTC' },
+});

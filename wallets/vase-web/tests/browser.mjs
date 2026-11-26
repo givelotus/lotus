@@ -8,6 +8,7 @@ import { caip2, chainId, intentKind, lifetimeMs, method, origin, protocol } from
 import { profile, receiveAddress, recipientAddress } from '../src/profile.js';
 
 const executablePath = process.env.VASE_CHROMIUM_PATH || undefined;
+const invalidChecksum = recipientAddress.slice(0, -1) + 'q';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor({ timeout: 5_000 });
 
@@ -45,6 +46,10 @@ try {
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('ControlOrMeta+v');
   assert.equal(await page.locator('#recipient').inputValue(), recipientAddress);
+  await page.locator('#recipient').fill(invalidChecksum);
+  await button(page, 'Review payment').click();
+  assert.match(await page.getByRole('alert').textContent(), /valid Lotus V2 regtest address/);
+  await page.locator('#recipient').fill(recipientAddress.toUpperCase());
   await page.getByLabel('Amount in XPI').fill('0.0000001');
   await button(page, 'Review payment').click();
   assert.match(await page.getByRole('alert').textContent(), /six decimal places/);
@@ -84,7 +89,7 @@ try {
       }, 80);
       return stream;
     };
-  }, await QRCode.toDataURL(recipientAddress, { width: 320 }));
+  }, await QRCode.toDataURL(recipientAddress.toUpperCase(), { width: 320 }));
   await button(page, 'Scan a QR code').click();
   await heading(page, 'Send');
   assert.equal(await page.locator('#recipient').inputValue(), recipientAddress);
@@ -100,7 +105,7 @@ try {
   await heading(page, 'Your balance');
   await button(page, 'Receive').click();
   await page.getByRole('img', { name: 'QR code for the example regtest address' }).waitFor();
-  console.log('Chromium passed mobile layout, keyboard, clipboard, cancel, fixture receipt, installability and offline reload.');
+  console.log('Chromium passed mobile layout, keyboard, clipboard, QR scanning, SDK address checks, cancel, fixture receipt, installability and offline reload.');
 } finally {
   await pwaContext?.close();
   await rm(pwaData, { recursive: true, force: true });

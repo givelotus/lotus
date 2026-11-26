@@ -12,13 +12,15 @@ npm run build
 npm run preview
 ```
 
+The build compiles the exact `@frank/nakamoto` sources from Frank commit `cca381de0e3f9900f7a0afe641783b4e42ecc7b2` with package tree `82824fe402600b3eef54bcc33d4f8bb7fb233b20`. A sibling Frank checkout can supply those Git objects even if its working branch is older. Alternatively, set `VASE_NAKAMOTO_REPO` to an available checkout with the pinned commit. If no checkout supplies it, the build fetches that commit from the private Frank origin using your Git SSH access. The source tree is verified before compilation. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
+
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
 Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. Open the [test merchant](http://127.0.0.1:4180/merchant.html), click **Request fixture payment** and review the origin, network, recipient and total in the extension window. Approve or decline. Approving returns a simulated receipt to that page. The extension toolbar button also opens the shared wallet interface.
 
 ## Fixture and protocol
 
-The wallet imports [the shared regtest profile](../../sdk/fixtures/vase-v2-regtest/1.json). The wallet selects two public addresses from the checked-in Dart address vectors. The build verifies the vector file against the SHA-256 in the shared profile. The amount, fee and total come from the pinned daemon observation. A receipt ID is a local fixture identifier. It does not refer to a transaction ID, confirmation, signed transaction or Chronik response.
+The wallet imports [the shared regtest profile](../../sdk/fixtures/vase-v2-regtest/1.json). The wallet calls `encodeLotusV2Address` from `@frank/nakamoto/lotus-v2` to generate receive addresses from the shared vectors. Scanned or pasted recipients go through `decodeLotusV2Address` with the SDK regtest descriptor before the wallet checks whether the address belongs to the fixture. The adapter verifies the descriptor and generated addresses against the profile. The build verifies the vector file against the profile's SHA-256. The amount, fee and total come from the pinned daemon observation. A receipt ID is a local fixture identifier. It does not refer to a transaction ID, confirmation, signed transaction or Chronik response.
 
 | Transport surface | Private preview behavior |
 | --- | --- |
@@ -58,6 +60,10 @@ npx playwright install chromium
 npm run test:browser
 ```
 
+The Node signing tests use the shared Dart transaction vectors to compare Nakamoto signing digests, full signed bytes, transaction IDs, transaction hashes, size and fee for two deterministic cases. Production packaging runs these tests first. The signing vectors are loaded by the Node test and excluded from the browser bundles. The browser returns simulated receipts only.
+
 Keep the built preview running during the browser test. Set `VASE_CHROMIUM_PATH` to the executable path if using an existing Chromium for Testing installation. The test checks the real browser's installability metadata and offline reload in a mobile viewport. It also loads the unpacked extension, opens and resolves real approval windows and verifies denied requests.
+
+Separately, the Frank TypeScript wallet passed 13 integration cases against the pinned regtest daemon. The browser preview uses neither that wallet adapter nor a daemon connection.
 
 Home follows the Flutter scanner layout. Camera access starts on request and recognizes the example recipient QR. Leaving the scanner stops the camera. Manual entry also works. The preview has no key entry, signing, network wallet, Chronik integration, telemetry or broadcast path. Physical iOS and Android installation, Firefox and Safari extension behavior, real regtest payments and recovery still need qualification. Use the canonical SDK and Chronik interfaces for those payment and recovery milestones. See [the product plan](../../web/lotus-net/review/v2-product-plan.md).
