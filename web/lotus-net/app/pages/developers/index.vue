@@ -18,6 +18,7 @@ const chapters = [
     <h2 id="specifications">Lotus V2 specifications</h2>
     <p>V2 is in development. These drafts describe proposed behavior at source revision <code>00505898</code>. A rule in a draft can still be ahead of the software.</p>
     <ul><li v-for="[slug, label] in chapters" :key="slug"><a :href="specs + slug + '/'">{{ label }}</a></li></ul>
+    <p><a :href="specs + 'addresses/#test-vectors'">Try the address test vectors</a> or <a :href="specs + 'vectors/index.json'">download the conformance vector directory</a>.</p>
     <h2 id="quickstart">Run a V2 example</h2>
     <p>Check how Lotus encodes a transaction before connecting to a node. This Python example runs six encoding tests locally. It needs Git and Python 3.</p>
     <pre><code>git clone https://github.com/givelotus/lotus.git
@@ -34,6 +35,9 @@ PYTHONPATH=tools/lotus-v2-reference python3 -m unittest discover \
     <p><a href="/developers/tooling-v1.json">Download the tooling directory (JSON)</a>.</p>
     <h2>What has been tested together?</h2>
     <p>On the private <code>{{ profile.profile }}</code> profile, Vase at <code>{{ profile.wallet.slice(0,8) }}</code> sent two payments using the Dart wallet code and the Chronik-enabled daemon at <code>{{ profile.daemon.slice(0,8) }}</code>. Each payment sent 1 test XPI and paid a fee of 0.287 test XPI. This is one local wallet and daemon pairing. Browser and Rust V2 payment support still need their own compatibility checks.</p>
+    <p>The Frank TypeScript wallet and Nakamoto SDK at <code>cca381de</code> passed 13 integration tests against that daemon, including receipt confirmation through Chronik. The private Vase browser preview is being integrated separately.</p>
+    <h2>Explore the chain</h2>
+    <p><NuxtLink to="/developers/explorer/">Lotus V2 explorer</NuxtLink> reads the node’s Chronik index. Check development status and find the explorer source.</p>
     <h2>Downloads and older software</h2>
     <p><NuxtLink to="/downloads/">Check release availability</NuxtLink>, browse <NuxtLink to="/build/documentation/">Documentation</NuxtLink>, or run the <NuxtLink to="/build/#dart">legacy Dart and Rust SDK quickstarts</NuxtLink>.</p>
   </main>

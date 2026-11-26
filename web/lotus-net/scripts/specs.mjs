@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { publishVectors } from './spec-vectors.mjs'
 import MarkdownIt from 'markdown-it'
 import catalog from '../app/data/tooling.json' with { type: 'json' }
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
@@ -42,6 +43,7 @@ md.renderer.rules.link_open = (tokens, index, options, env, self) => {
   }
   return self.renderToken(tokens, index, options)
 }
+const vectorSection = await publishVectors({ project, revision, base, git, escape: esc })
 for (const [file, route] of published) {
   const content = git('show', revision + ':' + file)
   const isDoc = route.endsWith('/')
@@ -53,5 +55,5 @@ for (const [file, route] of published) {
 <title>${esc(title)} · Lotus Developers</title><link rel="icon" href="/assets/lotus-icon.png"><link rel="stylesheet" href="/spec.css">
 <nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/#specifications">Specifications</a></nav>
 <main><p class="meta">V2 development draft · <a href="${blob + file}">Source at 00505898</a></p>
-${md.render(content, { file, slugger: new GithubSlugger() })}</main></html>` : content)
+${md.render(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
 }
