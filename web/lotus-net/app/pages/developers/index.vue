@@ -1,7 +1,7 @@
 <script setup>
-import catalog from '../../../public/developers/tooling-v1.json'
+import catalog from '../../data/tooling.json'
+import profile from '../../../../../sdk/fixtures/vase-v2-regtest/1.json'
 useHead({ title: "Developers" })
-const profile = catalog.testedProfiles[0]
 const specs = '/developers/specs/00505898/'
 const chapters = [
   ['consensus', 'Consensus rules'], ['development-profile', 'Development network profile'],

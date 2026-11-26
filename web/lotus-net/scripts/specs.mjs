@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import MarkdownIt from 'markdown-it'
+import catalog from '../app/data/tooling.json' with { type: 'json' }
+import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import GithubSlugger from 'github-slugger'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
@@ -12,6 +14,10 @@ const base = '/developers/specs/00505898/'
 const source = 'docs/lotus-v2/'
 const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+const { wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures } = profile
+const testedProfiles = [{ profile: profile.profile, wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures }]
+mkdirSync(path.join(project, 'public/developers'), { recursive: true })
+writeFileSync(path.join(project, 'public/developers/tooling-v1.json'), JSON.stringify({ ...catalog, testedProfiles }, null, 2) + '\n')
 const files = git('ls-tree', '-r', '--name-only', revision, '--', source).trim().split('\n')
 const published = new Map()
 for (const file of files) {
