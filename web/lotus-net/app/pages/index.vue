@@ -12,8 +12,12 @@ useHead({ title: "Home" });
           bag a month later, the number in your account may be exactly where you
           left it. What it buys is another question.
         </p>
+        <p>
+          We’re building Lotus V2 so you can see what a payment will do before
+          you put your name to it. The next version is in development.
+        </p>
         <div class="actions">
-          <NuxtLink class="button" to="/get-started/">Get started</NuxtLink
+          <NuxtLink class="button" to="/v2/">Explore Lotus V2</NuxtLink
           ><NuxtLink to="/wallets/">Find a wallet</NuxtLink>
         </div>
       </div>

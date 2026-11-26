@@ -1,5 +1,6 @@
 <script setup>
 const links = [
+  { to: "/v2/", label: "Lotus V2" },
   { to: "/wallets/", label: "Wallets" },
   { to: "/learn/", label: "Learn" },
   { to: "/build/", label: "Build" },

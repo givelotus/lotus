@@ -7,7 +7,10 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: "en" },
       titleTemplate: "%s · Lotus",
-      meta: [{ name: "robots", content: "noindex,nofollow" }],
+      meta:
+        process.env.LOTUS_PUBLIC_BUILD === "1"
+          ? []
+          : [{ name: "robots", content: "noindex,nofollow" }],
       link: [{ rel: "icon", href: "/assets/lotus-icon.png" }],
     },
   },

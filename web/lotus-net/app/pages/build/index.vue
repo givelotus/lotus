@@ -5,6 +5,15 @@ useHead({ title: "Build" });
 <template>
   <main id="content" class="article">
     <h1>Build with Lotus.</h1>
+    <h2>Start with Lotus V2</h2>
+    <p>
+      Building a wallet or connecting an app? The
+      <NuxtLink to="/v2/">Lotus V2 guide</NuxtLink> links the proposed payment
+      and browser connection formats. Use the
+      <NuxtLink to="/downloads/">development files</NuxtLink> to check a
+      transaction parser offline.
+    </p>
+    <h2>SDK examples for the current network</h2>
     <p>
       Try a recorded Lotus address or block before you connect a wallet to a
       node. These examples run against the V1 SDKs from a public revision of the
