@@ -14,16 +14,23 @@ const specs = "/developers/specs/00505898"
       You should also be able to find out who can spend the money, what the fee covers,
       and where new coins come from. Those questions shaped Lotus.</p>
 
-    <h2 id="how-lotus-grows">How Lotus gets more useful</h2>
-    <p>We want to start by giving Lotus to people with little money to spare. Imagine receiving
-      enough Lotus to buy bread from a neighbor. The baker takes it because a nearby grower
-      will take it for flour. Now the same money has helped two people buy something they needed.</p>
-    <p>When another shop starts accepting Lotus, everyone who uses it gains somewhere to spend it.
-      That gives the next person more reason to earn some, hold a balance, or ask to be paid in it.
-      Starting with people who have the least gives them a chance to help shape where it gets used.</p>
-    <p>A currency people use week after week for groceries, supplies, and wages has a better chance
-      of holding its buying power. That is the goal. As Lotus grows, what you can buy with it will
-      depend on how much is available and what people are willing to give for it.</p>
+    <section aria-labelledby="how-lotus-grows">
+      <h2 id="how-lotus-grows">It starts with a loaf of bread</h2>
+      <p>We want to give Lotus first to people with little money to spare. You buy bread in Lotus.
+        The baker pays the miller in Lotus. The miller has a reason to earn more once the mechanic and grocer take it, too.</p>
+
+      <figure class="spending-chart">
+        <figcaption><strong>More places to spend Lotus</strong><br>One example of how it could spread</figcaption>
+        <ol>
+          <li><span>At first</span><div class="chart-track"><span style="--places: 1">1</span></div><span>Baker</span></li>
+          <li><span>Then</span><div class="chart-track"><span style="--places: 2">2</span></div><span>Baker and miller</span></li>
+          <li><span>Later</span><div class="chart-track"><span style="--places: 4">4</span></div><span>Baker, miller, mechanic and grocer</span></li>
+        </ol>
+      </figure>
+
+      <p>Every new shop gives everyone another reason to earn Lotus. The aim is money people can
+        count on for everyday needs. What one XPI buys can rise or fall as supply and demand change.</p>
+    </section>
 
     <h2>How much of a day’s pay can you count on later?</h2>
     <p>Set aside an hour’s pay for groceries. Next month it may buy a different bag.
@@ -110,3 +117,48 @@ const specs = "/developers/specs/00505898"
       a worked example of how nodes share payments, and the CashWeb proposal for discouraging spam.</p>
   </main>
 </template>
+
+
+<style scoped>
+.spending-chart {
+  margin: 1.5rem 0;
+  padding: clamp(1rem, 4vw, 1.6rem);
+  border-radius: 1rem;
+  background: #f6edf8;
+}
+.spending-chart figcaption strong {
+  color: var(--purple);
+  font-size: 1.25rem;
+}
+.spending-chart ol {
+  display: grid;
+  gap: .85rem;
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+.spending-chart li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: .75rem;
+}
+.spending-chart li > :last-child {
+  grid-column: 2;
+  font-size: .9rem;
+}
+.chart-track {
+  border-radius: .35rem;
+  background: #ead8ef;
+}
+.chart-track span {
+  display: block;
+  box-sizing: border-box;
+  width: calc(var(--places) * 25%);
+  padding: .15rem .5rem;
+  border-radius: .35rem;
+  background: var(--purple);
+  color: white;
+  font-weight: 700;
+}
+</style>

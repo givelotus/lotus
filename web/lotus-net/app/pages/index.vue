@@ -19,9 +19,9 @@ useHead({ title: "Home" });
         </div>
         <p>With Lotus, your neighbor can give you a receiving address. You send from your wallet.
           They check the payment in theirs. Each of you keeps the keys to your own money.</p>
-        <p>We want people with no money to spare to be among the first to receive Lotus.
-          It gets more useful each time someone else starts taking it as payment.
-          <NuxtLink to="/why-lotus/#how-lotus-grows">See how a payment can help build that economy</NuxtLink>.</p>
+        <p>What if the Lotus you spend on bread could go on to pay for the flour?
+          We want to give people with little money to spare the first chance to use it.
+          <NuxtLink to="/why-lotus/#how-lotus-grows">See where one payment can go</NuxtLink>.</p>
         <p>Try Vase Web with a practice balance. Choose Send to see the fee before you approve.</p>
         <div class="actions">
           <a class="button" :href="practiceWallet">Open the Vase practice wallet</a>

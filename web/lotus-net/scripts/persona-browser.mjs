@@ -71,17 +71,18 @@ const personas = [
   {
     name: 'Curious neighbor asking what makes Lotus worth using', width: 390,
     async visit(page) {
-      await follow(page, 'See how a payment can help build that economy', '/why-lotus/#how-lotus-grows');
-      const section = page.locator('#how-lotus-grows ~ p').filter({
-        hasText: /buy bread|gains somewhere to spend it|depend on how much is available/,
-      });
-      assert.equal(await section.count(), 3);
-      const text = (await section.allInnerTexts()).join(' ').replace(/\s+/g, ' ');
-      assert.match(text, /giving Lotus to people with little money to spare/);
-      assert.match(text, /grower will take it for flour/);
-      assert.match(text, /reason to earn some/);
-      assert.match(text, /depend on how much is available and what people are willing to give for it/);
-      console.log(JSON.stringify({ question: 'Why would I want to earn Lotus?', evidence: text, page: '/why-lotus/' }));
+      await follow(page, 'See where one payment can go', '/why-lotus/#how-lotus-grows');
+      const section = page.getByRole('region', { name: 'It starts with a loaf of bread' });
+      await answer(page, 'Why would I want to earn Lotus?', section, [
+        /give Lotus first to people with little money to spare/,
+        /baker pays the miller/, /another reason to earn Lotus/,
+        /can rise or fall as supply and demand change/,
+      ]);
+      const chart = section.getByRole('figure');
+      await answer(page, 'What does the chart count?', chart, [
+        /More places to spend Lotus/, /One example/, /At first 1 Baker/, /Then 2 Baker and miller/,
+        /Later 4 Baker, miller, mechanic and grocer/,
+      ]);
     },
   },
   {
