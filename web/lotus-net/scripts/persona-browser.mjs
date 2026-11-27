@@ -167,12 +167,15 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
-      const spine = await story.evaluate(el => {
-        const bounds = el.getBoundingClientRect();
-        const line = getComputedStyle(el, '::before');
-        return { center: bounds.x + bounds.width / 2, height: Number.parseFloat(line.height), storyHeight: bounds.height };
-      });
-      assert.ok(Math.abs(spine.height - spine.storyHeight) < 2, 'A single rail spans all chapters');
+      const rail = await page.waitForFunction(() => {
+        const story = document.querySelector('.history-story');
+        if (!story) return false;
+        const bounds = story.getBoundingClientRect();
+        const line = getComputedStyle(story, '::before');
+        const spansStory = Math.abs(Number.parseFloat(line.height) - bounds.height) < 2;
+        return spansStory ? { center: bounds.x + bounds.width / 2 } : false;
+      }, undefined, { timeout: 5000 });
+      const spine = await rail.jsonValue();
       for (const [index, direction] of [[1, 1], [2, -1]]) {
         const section = chapters.nth(index);
         const marker = await section.locator('.chapter-marker span').boundingBox();
