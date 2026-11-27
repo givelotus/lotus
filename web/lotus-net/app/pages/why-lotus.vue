@@ -14,6 +14,10 @@ const specs = "/developers/specs/00505898"
       You should also be able to find out who can spend the money, what the fee covers,
       and where new coins come from. Those questions shaped Lotus.</p>
 
+    <h2>How much of a day’s pay can you count on later?</h2>
+    <p>Set aside an hour’s pay for groceries. Next month it may buy a different bag.
+      The price of Lotus changes too. One thing you can check for yourself is how new money enters
+      the system. That starts with the rules for mining.</p>
     <h2>Why keep mining?</h2>
     <p>When a block reward is worth competing for, people have a reason to spend real resources
       trying to win it. Bitcoin makes one part of that competition visible. Its miners use

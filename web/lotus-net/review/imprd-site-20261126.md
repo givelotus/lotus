@@ -64,3 +64,11 @@ The paper reports candidate inclusion, which is distinct from payment confirmati
 The numerical judgments are editorial simulation, not user research. The self-assessed machine-tell score is a ceiling. The runtime cites prior evaluations, but model and audience change the result. Western English sharing patterns, model stereotyping, screen-reader simulation, uncertain forwarding behavior and the limits of the manipulation safeguard all constrain interpretation. Test backup and receive instructions with actual first-time users and assistive technology users before relying on them for real funds.
 
 Snowstorm source: Team Twerp, 9 Nov 2026, version 0.2, owner-approved full reading copy; SHA-256 ba43765175f27e905c083227271a4272b6636dfb9f28d14a009f641f5382d881. Public-origin URL for this exact edition unconfirmed.
+
+## First-use sessions following the review
+
+Show the preceding hero and the neighbor-question hero in alternating order to people who have never used a wallet. After ten seconds hide the page. Ask what Lotus is for, who might ask to be paid this way, and what is available today. Record their words, including any expectation of stable purchasing power. The purchase path is unverified.
+
+In private staging pair a sender and recipient, give them disposable test funds, and ask them to request and send 12 test XPI and show how the recipient knows it arrived. Observe without coaching, record where either needs help, then ask each separately when and with whom they would repeat it. Give a developer the block-206 receipt and a clean checkout and ask them to verify the payment using the public instructions and identify the SDK, network and indexer.
+
+Separately ask people who receive unsolicited inquiries how they handle spam today, when a legitimate stranger last contacted them, and whether they would ask that person to pay a small messaging cost. Have a sender attempt the proposed flow before inferring demand for CashWeb. Record abandonment and whether either side chooses a second interaction. No participant sessions conducted yet.

@@ -1,4 +1,9 @@
 <script setup>
+import receipt from '../../public/receipts/vase-206.json'
+const localReview = useLocalReview()
+const config = useRuntimeConfig().public
+const { amountAtoms, feeAtoms, blockHeight, txid } = receipt.wallet
+const amount = atoms => (atoms / receipt.atomsPerXpi).toFixed(6)
 useHead({ title: "Home" });
 </script>
 
@@ -6,19 +11,13 @@ useHead({ title: "Home" });
   <main id="content" class="home">
     <section class="hero">
       <div class="hero-text">
-        <h1>How much of a day’s pay can you count on <em>later?</em></h1>
-        <p>
-          Set aside an hour’s pay for groceries. Next month it may buy a different
-          bag. The price of Lotus changes too. With Lotus, you can keep your
-          money in your own wallet and pay someone directly.
-        </p>
-        <figure class="founder">
+        <h1>“Why should paying a neighbor require both of us to open an account with the <em>same company?</em>”</h1>
+        <div class="founder">
           <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
-          <div>
-            <blockquote>“Why should paying a neighbor require both of us to open an account with the same company?”</blockquote>
-            <figcaption>Shammah Chancellor <span>Founder of Lotus</span></figcaption>
-          </div>
-        </figure>
+          <p>Shammah Chancellor<br>Founder of Lotus</p>
+        </div>
+        <p>With Lotus, your neighbor can give you a receiving address. You send from your wallet.
+          They check the payment in theirs. Each of you keeps the keys to your own money.</p>
         <p>Vase Web is in private testing. You can practice with test funds.</p>
         <div class="actions">
           <NuxtLink class="button" to="/get-started/"
@@ -29,22 +28,24 @@ useHead({ title: "Home" });
       </div>
       <figure class="print" aria-labelledby="receipt-title">
         <div class="receipt">
-          <p class="receipt-title" id="receipt-title">Example payment</p>
-          <span class="receipt-sub">Lotus · XPI</span>
+          <p class="receipt-title" id="receipt-title">Recorded Vase payment</p>
+          <span class="receipt-sub">Private test network · Block {{ blockHeight }}</span>
           <dl>
             <div>
-              <dt>Your friend receives</dt>
-              <dd>12 XPI</dd>
+              <dt>Recipient received</dt>
+              <dd>{{ amount(amountAtoms) }} test XPI</dd>
             </div>
             <div>
               <dt>Network fee</dt>
-              <dd>0.01 XPI</dd>
+              <dd>{{ amount(feeAtoms) }} test XPI</dd>
             </div>
             <div class="total">
-              <dt>Total you spend</dt>
-              <dd>12.01 XPI</dd>
+              <dt>Total spent</dt>
+              <dd>{{ amount(amountAtoms + feeAtoms) }} test XPI</dd>
             </div>
           </dl>
+          <NuxtLink to="/learn/payment/">Follow this payment</NuxtLink>
+          <p v-if="localReview"><a :href="config.reviewExplorer + '#/transactions/by-id/' + txid">Open this transaction in the private explorer</a></p>
         </div>
       </figure>
     </section>
