@@ -18,7 +18,7 @@ const { txid, blockHeight, bytes } = receipt.wallet
     <p>Transaction ID (wire order)</p><code class="txid">{{ txid }}</code>
     <p><a href="/receipts/vase-206.json">View the recorded wallet and explorer data (JSON)</a></p>
     <p v-if="localReview"><a :href="config.reviewExplorer + '#/transactions/by-id/' + txid">Look up the payment in the private explorer</a></p>
-    <h2>Check the receipt yourself</h2>
+    <h2 id="check-the-receipt">Check the receipt yourself</h2>
     <p>Save the JSON file as <code>vase-206.json</code>. From the same folder, run this with Python 3.
       It compares the wallet’s transaction ID, block height and signed size with the explorer record,
       then calculates the debit in the smallest units of Lotus. This payment used {{ bytes }} signed bytes.</p>

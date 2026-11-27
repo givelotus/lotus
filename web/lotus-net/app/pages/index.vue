@@ -93,28 +93,25 @@ useHead({ title: "Home" });
       </ol>
     </section>
     <section class="next">
-      <h2>Where to start</h2>
+      <h2>Use Lotus or build with it</h2>
       <div class="twocol">
         <div>
-          <h3>Receive your first payment</h3>
-          <p>Open Receive in your wallet and share the address with the person paying you.
-            In the private preview, use test funds and a sender on the same test network.</p>
-          <NuxtLink to="/get-started/#get-xpi">How to get XPI</NuxtLink>
+          <h3>Make your first payment</h3>
+          <p>Start with a practice balance in Vase Web. When someone offers to pay you,
+            check which network their wallet uses before you share an address.</p>
+          <NuxtLink to="/get-started/">See how to send and receive</NuxtLink>
         </div>
         <div>
-          <span class="status">In development</span>
-          <h3>Vase Web, the Lotus browser wallet</h3>
-          <p>
-            The practice wallet starts with 25 simulated XPI. Try a payment or see how to receive one.
-            The network-connected edition is in private testing.
-          </p>
-          <a :href="practiceWallet">Try the practice wallet</a>
+          <h3>Build a payment app</h3>
+          <p>Start with the same libraries and indexer that Vase uses. Run an encoding test
+            on your computer, then use the protocol reference to check what your app sends.</p>
+          <NuxtLink to="/developers/#quickstart">Run the developer quickstart</NuxtLink>
         </div>
       </div>
       <div class="resources">
         <NuxtLink to="/why-lotus/">Explore smart contracts and parallel validation</NuxtLink
         ><NuxtLink to="/learn/">Learn how Lotus works</NuxtLink
-        ><NuxtLink to="/developers/">Build with Lotus</NuxtLink
+        ><NuxtLink to="/get-started/#get-xpi">How to get XPI</NuxtLink
         ><NuxtLink to="/downloads/">Find a release</NuxtLink>
       </div>
     </section>
