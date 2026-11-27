@@ -20,6 +20,10 @@ The two portable-header changes apply to Lotus-specific V2 code in the daemon re
 
 The original Mac daemon and CLI booted a fresh peer-disabled volume, mined a block, stopped cleanly, reopened the same volume and matched both Chronik anchors and the same block-1 checkpoint. Five negative checks covered the wrong block, obsolete and cross-network identifiers, stopped services and a fresh-chain reset. The archive built twice identically from the measured executable pair. These local arm64 executables use Homebrew OpenSSL 4, zstd, protobuf and Abseil. Packaging reproducibility covers the archive from these exact executables. See the [exact hashes and receipt](macos-review.json).
 
+## Linux qualification status
+
+The November 26 private build window ended at 23:08 Pacific. Across 243 memory samples, this host had 7–11 GiB available. The established daemon build threshold is 12 GiB. The repaired source passed the GCC preprocessor check for the previously absent standard header. The complete amd64 ELF pair, runtime image, Linux persistent-volume restart and independent ELF reproduction remain unqualified. The admission receipt is `~/repos/lotus-release-artifacts/v2/linux-admission.json`, SHA-256 `10018de88d69746eb75eaad280b3574c619ebe0e33b984307cbf56560c4ebca4`. The V2 worker exited and released its place for V1.
+
 ## Repeat the Linux qualification
 
 Provision the exact amd64 compiler image and candidate bundle from the private evidence directory. The toolchain image is `sha256:d677016a1336b89965ef8047b36f753ae8ecc6be68a7cacc0aeeb9f3833101b7`. The base is Debian bookworm amd64 at `sha256:a3bba7dc7dbcc1f37c2856c51fc9a7fac96608f50cb87b1b4e4d8b8c85ae988e`. The private evidence directory is `~/repos/lotus-snowstorm-wt/scratch/lotus-v2-linux-release-20261126/artifacts`. The following inputs have been independently verified.
