@@ -95,7 +95,7 @@ export const chapters = [
     title: 'This time the fight is over the block reward',
     date: 'November 15, 2020',
     paragraphs: [
-      'Bitcoin ABC proposed directing 8% of the block reward to infrastructure. Bitcoin Cash Node took a donation-funded route, including a Flipstarter campaign. The two funding models became incompatible rules, and the network split. Bitcoin Cash Node’s chain kept BCH. Bitcoin Cash ABC continued separately.',
+      'Bitcoin ABC proposed directing 8% of the block reward to infrastructure. Bitcoin Cash Node left out the required payment and raised donations through a Flipstarter campaign. The two versions of the software enforced different rules for blocks, and the network split. Bitcoin Cash Node’s chain kept BCH. Bitcoin Cash ABC continued separately.',
       'There was a second question hiding in the fight over funding. What would people pay each other for? That year Shammah Chancellor and Harry Barber showed Stamp, which put a payment inside a conversation.',
     ],
     sources: [
