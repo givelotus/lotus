@@ -117,7 +117,12 @@ node and wallet. Integrated Chronik requires a separately pinned downstream
 build and its own qualification.
 
 A future downstream maintenance release should select its exact V1 source
-after reviewing parity with the chosen tag. Rebuild it, test ordinary and
+after reviewing parity with the chosen tag. Scratch-only `git merge-tree`
+found common ancestor `90982ffc8698536b8af696d42905933e7acf04b2` for the
+private 12.7.2 baseline and PR #323, and synthesized the conflict-free tree
+`40ab87314a86ae821aeef9f38999eafa7ef6ddb7`. The rehearsal wrote no commit,
+changed no source ref, and built no binary. Rebuild the selected candidate,
+test ordinary and
 offline signing around the December boundary, verify miner and node
 interop on the selected chain, and prepare release notes that distinguish
 block incompatibility from payment replay. Preserve 12.7.2 artifacts as
