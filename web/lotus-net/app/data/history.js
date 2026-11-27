@@ -48,6 +48,31 @@ export const chapters = [
     ],
   },
   {
+    id: 'first-bitcoin-payment',
+    label: 'The first payment',
+    title: 'Satoshi sends Hal ten bitcoin',
+    date: 'January 12, 2009',
+    paragraphs: [
+      'Hal Finney had been running Bitcoin and reporting bugs. Satoshi sent him ten bitcoin to see whether a payment between two people worked. Finney later wrote that it was the first transaction. The transfer is recorded in block 170.',
+    ],
+    sources: [
+      ['Hal Finney’s first-hand account', 'https://bitcointalk.org/index.php?topic=155054.0'],
+      ['Bitcoin block 170', 'https://www.blockchain.com/explorer/blocks/btc/170'],
+    ],
+  },
+  {
+    id: 'bitcoin-pizza',
+    label: 'The pizza trade',
+    title: 'What will someone take it for?',
+    date: 'May 22, 2010',
+    paragraphs: [
+      'Laszlo Hanyecz asked the forum for a couple of pizzas in exchange for 10,000 bitcoin. On May 22 he reported the trade and thanked the user jercos. The software could already move coins. The forum helped him find someone willing to take them for dinner.',
+    ],
+    sources: [
+      ['Hanyecz’s original offer and confirmation', 'https://bitcointalk.org/index.php?topic=137.0'],
+    ],
+  },
+  {
     id: 'the-handoff',
     label: 'Satoshi steps away',
     title: 'Who gets the keys when the founder leaves?',
@@ -75,6 +100,19 @@ export const chapters = [
       ['Gavin’s email to Satoshi, April 26', 'https://bitcoin-institute.pages.dev/entries/aftermath/2011-04-26-andresen-to-satoshi-cia-visit/'],
       ['Gavin’s June follow-up after the presentation', 'https://bitcointalk.org/index.php?topic=6652.480'],
       ['Satoshi’s April 23 reply to Hearn', 'https://plan99.net/~mike/satoshi-emails/thread5.html'],
+    ],
+  },
+  {
+    id: 'first-halving',
+    label: 'The first halving',
+    title: 'The issuance rule gets its first test',
+    date: 'November 28, 2012',
+    paragraphs: [
+      'At block 210,000, Bitcoin’s block subsidy dropped from 50 to 25 bitcoin. Miners still collected transaction fees. The schedule had been written into the software before Bitcoin had a market price.',
+    ],
+    sources: [
+      ['Bitcoin block 210,000', 'https://www.blockchain.com/explorer/blocks/btc/210000'],
+      ['Bitcoin Core’s subsidy rule', 'https://github.com/bitcoin/bitcoin/blob/v27.0/src/validation.cpp'],
     ],
   },
   {
@@ -115,6 +153,18 @@ export const chapters = [
       ['Justice Department account of the arrest and seizures', 'https://www.justice.gov/usao-sdny/pr/manhattan-us-attorney-announces-seizure-additional-28-million-worth-bitcoins-belonging'],
       ['Justice Department account of the verdict and sentence', 'https://www.justice.gov/usao-sdny/pr/ross-ulbricht-aka-dread-pirate-roberts-sentenced-manhattan-federal-court-life-prison'],
       ['The January 2025 pardon', 'https://www.justice.gov/pardon/media/1386096/dl'],
+    ],
+  },
+  {
+    id: 'mt-gox',
+    label: 'Mt. Gox',
+    title: 'The exchange fails. Bitcoin keeps running.',
+    date: 'February 28, 2014',
+    paragraphs: [
+      'Mt. Gox halted bitcoin withdrawals and applied for civil rehabilitation in Tokyo. Customers who had left their coins on the exchange had to go through a legal claims process. Holding a balance at an exchange meant depending on that company to make good on it.',
+    ],
+    sources: [
+      ['The Mt. Gox trustee’s report', 'https://www.mtgox.com/img/pdf/20140723_report_en.pdf'],
     ],
   },
   {
@@ -231,6 +281,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'hong-kong-roundtable',
+    label: 'The Hong Kong agreement',
+    title: 'Miners and developers try a two-part deal',
+    date: 'February 21, 2016',
+    paragraphs: [
+      'Participants in Hong Kong backed SegWit and work on a later hard fork that was expected to allow roughly two megabytes of data excluding signatures. The signers included Jihan Wu, Luke Dashjr, Matt Corallo and Peter Todd. Adoption was conditional on broad support.',
+      'The larger-block change never activated on Bitcoin. From the big-block side, the savings promised by SegWit and payment channels still left a question unanswered: how much demand could the base chain serve directly?',
+    ],
+    sources: [
+      ['The original Hong Kong Roundtable agreement', 'https://medium.com/@bitcoinroundtable/bitcoin-roundtable-consensus-266d475a61ff'],
+      ['The follow-up from the Bitcoin Foundation’s executive director', 'https://medium.com/bitcoinfoundation/which-is-better-for-bitcoins-scalability-a-bitcoin-unlimited-hard-fork-or-a-bitcoin-core-soft-86314e1acab4'],
+    ],
+  },
+  {
     id: 'gavin-loses-access',
     label: 'Gavin loses access',
     title: 'The man Satoshi trusted loses the keys',
@@ -275,10 +339,22 @@ export const chapters = [
     ],
   },
   {
+    id: 'new-york-agreement',
+    label: 'The New York Agreement',
+    title: 'The same compromise gets a second try',
+    date: 'May 23, 2017',
+    paragraphs: [
+      'Digital Currency Group published a new agreement among businesses and miners. The signers backed a way to speed up SegWit activation and a two-megabyte hard fork within six months. That pairing became SegWit2x. Meanwhile, node operators were organizing around the August deadline, and a separate group was preparing Bitcoin Cash.',
+    ],
+    sources: [
+      ['Digital Currency Group’s statement and signers', 'https://dcgco.medium.com/bitcoin-scaling-agreement-at-consensus-2017-133521fe9a77'],
+    ],
+  },
+  {
     id: 'august-deadline',
     label: 'The August deadline',
     title: 'Who can set the day?',
-    date: 'Spring and summer 2017',
+    date: 'August 1, 2017',
     paragraphs: [
       'BIP 148 asked node operators to start rejecting blocks that failed to signal for SegWit during a fixed window. The proposal came from the pseudonymous Shaolinfry. Luke Dashjr explained how to support it and made it available in Bitcoin Knots. It gave ordinary operators a way to put pressure on miners, with the risk that their software would follow a different chain.',
       'Mining hardware maker Bitmain backed a contingency plan for a split. The fight that looked like a disagreement about megabytes was now about which groups could set a deadline others would have to live with.',
@@ -331,6 +407,20 @@ export const chapters = [
         },
       ],
     },
+  },
+  {
+    id: 'segwit-activates',
+    label: 'SegWit activates',
+    title: 'One half of the compromise goes live',
+    date: 'August 24, 2017',
+    paragraphs: [
+      'Bitcoin nodes running the upgrade began enforcing SegWit at block 481,824. The change counted signature data differently and fixed a way that signed transactions could have their identifiers changed. That helped make payment channels practical.',
+      'Bitcoin Cash had already split off with a larger limit for ordinary blocks. One network was making it easier to keep repeated payments off the shared ledger. The other was trying to make more room for recording payments directly.',
+    ],
+    sources: [
+      ['Bitcoin Core’s guide and activation height', 'https://bitcoincore.org/en/segwit_wallet_dev/'],
+      ['Bitcoin block 481,824', 'https://www.blockchain.com/explorer/blocks/btc/481824'],
+    ],
   },
   {
     id: 'inside-abc',
@@ -410,6 +500,19 @@ export const chapters = [
     ],
   },
   {
+    id: 'lightning-mainnet-beta',
+    label: 'Lightning mainnet beta',
+    title: 'Try the payment-channel idea with real money',
+    date: 'March 15, 2018',
+    paragraphs: [
+      'Lightning Labs published the first version of its lnd software that could run on Bitcoin’s live network. People could open a channel, make multiple payments through it, and settle on Bitcoin later. This early release was for developers and technical users.',
+      'It was one answer to the capacity fight: move repeated payments off the ledger. Bitcoin Cash was pursuing a different answer in parallel, making more of those payments fit on the ledger itself.',
+    ],
+    sources: [
+      ['Lightning Labs’ mainnet beta announcement', 'https://lightning.engineering/posts/2018-03-15-lnd-beta/'],
+    ],
+  },
+  {
     id: 'the-avalanche-paper',
     label: 'The Avalanche paper',
     title: 'What if agreement could spread like a rumor?',
@@ -484,6 +587,31 @@ export const chapters = [
     ],
   },
   {
+    id: 'future-of-bitcoin-meeting',
+    label: 'The Future of Bitcoin calls',
+    title: 'After the split, the teams still had to talk',
+    date: 'February 14, 2019',
+    paragraphs: [
+      'David R. Allen hosted a Bitcoin Cash development call published by The Future of Bitcoin. Jason B. Cox, Amaury Séchet and Antony Zegers attended for Bitcoin ABC, alongside Andrea Suisani of Bitcoin Unlimited, Matias Garcia of BitPay and independent developer Mark Lundeberg.',
+      'The agenda got down to what was ready for May, what would have to wait and who could provide the test network. Even after the split, getting a release out took work across project lines.',
+    ],
+    sources: [
+      ['The Future of Bitcoin recording, participants and agenda', 'https://www.youtube.com/watch?v=D_JSri8qcNg'],
+    ],
+  },
+  {
+    id: 'tether-new-york-investigation',
+    label: 'New York investigates Tether',
+    title: 'The dollar promise reaches court',
+    date: 'April 25, 2019',
+    paragraphs: [
+      'New York’s attorney general announced a court order during its investigation of Bitfinex and Tether. The office said Bitfinex could no longer access about $850 million it had placed with a payment processor and had drawn on Tether’s reserves. The investigation concerned the companies’ statements and the movement of funds between them.',
+    ],
+    sources: [
+      ['New York’s court-order announcement', 'https://ag.ny.gov/press-release/2019/attorney-general-james-announces-court-order-against-crypto-currency-company'],
+    ],
+  },
+  {
     id: 'stamp',
     label: 'Stamp',
     title: 'A payment inside a conversation',
@@ -495,6 +623,20 @@ export const chapters = [
     sources: [
       ['Watch Shammah and Harry demonstrate Stamp', 'https://www.youtube.com/watch?v=PpdfhC_TIQs'],
       ['Shammah’s essay on taking back our identities', '/writing/taking-back-our-identities/'],
+    ],
+  },
+  {
+    id: 'tether-and-the-2017-rally',
+    label: 'Tether and the 2017 rally',
+    title: 'Did new Tether push up Bitcoin’s price?',
+    date: 'June 15, 2020',
+    paragraphs: [
+      'John Griffin and Amin Shams published a study of the 2017 rally. They found that Tether flows linked to one large Bitfinex participant often followed Bitcoin price drops and were followed by price increases. They argued the pattern fit a theory in which newly issued Tether was used to buy Bitcoin and push its price up. Tether disputed their interpretation.',
+      'The authors also found unusually large Bitcoin outflows from Bitfinex’s reserve wallets near the end of months with high Tether issuance. They suggested that selling Bitcoin for dollars could have helped cover a reserve shortfall. The public data show coins leaving the wallets. Confirming where sale proceeds went would require bank and trading records.',
+    ],
+    sources: [
+      ['Griffin and Shams, Is Bitcoin Really Untethered?', 'https://onlinelibrary.wiley.com/doi/10.1111/jofi.12903'],
+      ['Tether’s response to the research', 'https://tether.io/news/tether-response-to-flawed-paper-by-griffin-and-shams/'],
     ],
   },
   {
@@ -585,6 +727,32 @@ export const chapters = [
     ],
   },
   {
+    id: 'cftc-tether-order',
+    label: 'The CFTC’s Tether order',
+    title: 'What the reserve records showed',
+    date: 'October 15, 2021',
+    paragraphs: [
+      'The U.S. Commodity Futures Trading Commission ordered Tether to pay $41 million. The regulator found that in a 26-month sample covering 2016 through 2018, Tether held sufficient fiat reserves in its accounts to cover circulating tokens on 27.6% of days.',
+      'The order concerned claims about reserves. The separate question of who moved Bitcoin’s price belongs to the research and the trading record.',
+    ],
+    sources: [
+      ['The CFTC’s findings and order', 'https://www.cftc.gov/PressRoom/PressReleases/8450-21'],
+    ],
+  },
+  {
+    id: 'taproot',
+    label: 'Taproot activates',
+    title: 'More ways to set conditions on a payment',
+    date: 'November 14, 2021',
+    paragraphs: [
+      'Bitcoin activated Taproot at block 709,632. It brought Schnorr signatures and a way to reveal only the spending conditions a payment actually used. A cooperative spend could reveal less about the other terms the parties had agreed to.',
+    ],
+    sources: [
+      ['Bitcoin Core’s Taproot release notes', 'https://bitcoincore.org/en/releases/0.21.1/'],
+      ['Bitcoin block 709,632', 'https://www.blockchain.com/explorer/blocks/btc/709632'],
+    ],
+  },
+  {
     id: 'kleiman',
     label: 'Kleiman v. Wright',
     title: 'A jury weighs a claim to early Bitcoin',
@@ -622,6 +790,18 @@ export const chapters = [
     ],
     sources: [
       ['Bitcoin ABC’s account of the September upgrade', 'https://www.bitcoinabc.org/2022-09-29-avalanche-post-consensus/'],
+    ],
+  },
+  {
+    id: 'spot-bitcoin-funds',
+    label: 'U.S. spot Bitcoin funds',
+    title: 'Bitcoin reaches ordinary brokerage accounts',
+    date: 'January 10, 2024',
+    paragraphs: [
+      'The SEC approved exchange rule changes letting U.S. exchanges list spot Bitcoin products. A person could get exposure to Bitcoin through fund shares in a brokerage account. Holding those shares gives people a different experience from keeping coins in a wallet and paying someone directly.',
+    ],
+    sources: [
+      ['The SEC’s January 10 order', 'https://www.sec.gov/files/rules/sro/nysearca/2024/34-99306.pdf'],
     ],
   },
   {

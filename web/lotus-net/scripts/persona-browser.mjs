@@ -112,7 +112,7 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 41);
+      assert.equal(await chapters.getByRole('link').count(), 55);
       const lotus = chapters.getByRole('link', { name: 'Lotus begins' });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -220,6 +220,15 @@ const personas = [
       await page.locator('#the-avalanche-paper').getByRole('link', { name: 'Share chapter', exact: true }).click();
       await page.waitForURL(url => url.hash === '#the-avalanche-paper');
       await follow(page, 'Tulip Trading', '/history/#tulip-trading');
+      await answer(page, 'Where did the two-part agreement come from?', page.locator('#hong-kong-roundtable'), [
+        /SegWit/, /two megabytes/, /broad support/,
+      ]);
+      await answer(page, 'What did the regulator verify about Tether?', page.locator('#cftc-tether-order'), [
+        /27\.6% of days/, /26-month sample/, /2016 through 2018/,
+      ]);
+      await answer(page, 'What did The Future of Bitcoin convene?', page.locator('#future-of-bitcoin-meeting'), [
+        /David R\. Allen hosted/, /Jason B\. Cox/, /test network/,
+      ]);
       await answer(page, 'Who was named and how did the case end?', page.locator('#tulip-trading'), [
         /Amaury Séchet and Jason B\. Cox/, /discontinued it in April 2024/,
       ]);
