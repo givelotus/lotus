@@ -60,7 +60,7 @@ useHead({
     <p>What if sending a million unsolicited messages meant paying a million small fees?
       CashWeb explores charging senders to discourage spam. The hard part is setting a cost
       that still lets someone you’ve never met send a message you actually want.
-      <a href="https://givelotus.github.io/pdfs/cashweb-en.pdf">Read the CashWeb paper (PDF)</a>.</p>
+      <a href="https://givelotus.github.io/pdfs/cashweb-en.pdf">Read the CashWeb paper (PDF)</a>. <NuxtLink to="/rapture/#message-stamps">See how message stamps fit into Rapture</NuxtLink>.</p>
     <p>The three February 2026 preprints are available in five languages.
       <a href="https://givelotus.github.io/">Browse the papers and translations</a>.</p>
   </main>

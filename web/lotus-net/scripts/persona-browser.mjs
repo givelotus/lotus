@@ -104,11 +104,12 @@ const personas = [
       await answer(page, 'What are Vase and Rapture for?', paths, [
         /Vase.*practice balance/, /Rapture.*wallet with messaging/, /signet.mx under the Frank name/,
       ]);
-      await follow(page, 'See what you can try in Rapture', '/wallets/#rapture');
+      await follow(page, 'Explore Rapture', '/rapture/');
       await answer(page, 'What can I actually try now?', page.getByRole('main'), [
-        /appears as Frank/, /Lotus payment support.*tested privately/,
+        /appears as Frank/, /Lotus payment path is in private testing/, /direct-message stamp goes to the person receiving the message/,
+        /public network.*transaction record/,
       ]);
-      const app = page.getByRole('link', { name: 'Visit signet.mx' });
+      const app = page.getByRole('link', { name: 'Open the app at Signet' });
       assert.equal(await app.getAttribute('href'), 'https://signet.mx/');
     },
   },
