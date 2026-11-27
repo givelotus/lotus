@@ -27,7 +27,7 @@ class FakeChronik {
   final mempool = <String, Tx>{};
   final broadcasts = <Uint8List>[];
   final requestedRoots = <Set<String>>[];
-  FakeChronik({this.network = V2Network.mainnet});
+  FakeChronik({this.network = V2Network.regtest});
   final V2Network network;
   int tipHeight = 200;
   bool failUtxos = false;

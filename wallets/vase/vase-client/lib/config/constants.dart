@@ -4,13 +4,15 @@ import 'package:lotus_dart/v2.dart' show V2Network;
 
 const network = NetworkType.MAIN;
 
-/// The Lotus V2 network this build uses: `--dart-define=LOTUS_NETWORK=`
-/// `mainnet` (default), `testnet` or `regtest`.
-const v2Network = String.fromEnvironment('LOTUS_NETWORK') == 'regtest'
-    ? V2Network.regtest
-    : String.fromEnvironment('LOTUS_NETWORK') == 'testnet'
-    ? V2Network.testnet
-    : V2Network.mainnet;
+/// Native private review builds use the registry-backed regtest descriptor.
+const v2Network = V2Network.regtest;
+
+/// Reject an unexpected build selector before accessing any wallet storage.
+void checkV2NetworkSelector(String selector) {
+  if (selector != v2Network.name) {
+    throw UnsupportedError('No admitted native wallet profile for $selector');
+  }
+}
 
 /// Chronik V2 base URL: `--dart-define=CHRONIK_URL=`. There is no public V2
 /// Chronik yet, so there is no default; an empty value leaves the balance

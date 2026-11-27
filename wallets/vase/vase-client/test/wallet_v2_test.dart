@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart';
+import 'package:vase/config/constants.dart' as config;
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
 
@@ -18,8 +19,19 @@ void main() {
   late FakeSocket socket;
   late Wallet wallet;
   late List<WalletBalance> updates;
-  final payee = fixtureKey(3).address(V2Network.mainnet);
+  final payee = fixtureKey(3).address(V2Network.regtest);
   final xpi = atomsPerXpi;
+
+  test('only the admitted regtest selector can open the native preview', () {
+    expect(config.v2Network, V2Network.regtest);
+    config.checkV2NetworkSelector('regtest');
+    for (final selector in ['mainnet', 'testnet', 'devnet', '', 'typo']) {
+      expect(
+        () => config.checkV2NetworkSelector(selector),
+        throwsUnsupportedError,
+      );
+    }
+  });
 
   FakeCoin coinTo(KeyInfo key, BigInt value, {int n = 1, int height = 10}) =>
       FakeCoin(_txid(n), 0, V2Output.payment(value, key.branchRoot), height, 1);

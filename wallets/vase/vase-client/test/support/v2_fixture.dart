@@ -8,7 +8,7 @@ import 'package:vase/wallet/keys.dart';
 V2KeyPair fixtureKey(int n) => V2KeyPair.fromSecret(Uint8List(32)..[31] = n);
 
 /// Keys with one receive key (secret 1) and one change key (secret 2).
-Keys fixtureKeys({V2Network network = V2Network.mainnet}) => Keys(
+Keys fixtureKeys({V2Network network = V2Network.regtest}) => Keys(
   null,
   null,
   HDPrivateKey.fromSeed('000102030405060708090a0b0c0d0e0f', NetworkType.MAIN),
@@ -19,8 +19,8 @@ Keys fixtureKeys({V2Network network = V2Network.mainnet}) => Keys(
   network: network,
 );
 
-/// A mainnet payee address (secret 3) for scan and paste fixtures.
-final fixtureAddress = fixtureKey(3).address(V2Network.mainnet).encode();
+/// A regtest payee address (secret 3) for scan and paste fixtures.
+final fixtureAddress = fixtureKey(3).address(V2Network.regtest).encode();
 
 /// `xpi:` payment URI for [atoms] to [fixtureAddress].
 String fixtureUri(int atoms) =>
