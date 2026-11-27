@@ -80,8 +80,8 @@ const personas = [
       ]);
       const chart = section.getByRole('figure');
       await answer(page, 'What does the chart count?', chart, [
-        /More places to spend Lotus/, /One example/, /At first 1 Baker/, /Then 2 Baker and miller/,
-        /Later 4 Baker, miller, mechanic and grocer/,
+        /More places to spend Lotus/, /One example/, /At first One baker takes it/,
+        /Then The baker pays the miller/, /Later More shops can earn it and spend it nearby/,
       ]);
     },
   },

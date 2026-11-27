@@ -21,10 +21,11 @@ const specs = "/developers/specs/00505898"
 
       <figure class="spending-chart">
         <figcaption><strong>More places to spend Lotus</strong><br>One example of how it could spread</figcaption>
+        <div class="chart-plot" aria-hidden="true"><div class="chart-curve"></div></div>
         <ol>
-          <li><span>At first</span><div class="chart-track"><span style="--places: 1">1</span></div><span>Baker</span></li>
-          <li><span>Then</span><div class="chart-track"><span style="--places: 2">2</span></div><span>Baker and miller</span></li>
-          <li><span>Later</span><div class="chart-track"><span style="--places: 4">4</span></div><span>Baker, miller, mechanic and grocer</span></li>
+          <li><strong>At first</strong><span>One baker takes it.</span></li>
+          <li><strong>Then</strong><span>The baker pays the miller.</span></li>
+          <li><strong>Later</strong><span>More shops can earn it and spend it nearby.</span></li>
         </ol>
       </figure>
 
@@ -130,35 +131,39 @@ const specs = "/developers/specs/00505898"
   color: var(--purple);
   font-size: 1.25rem;
 }
+.chart-plot {
+  position: relative;
+  height: clamp(7rem, 24vw, 11rem);
+  margin-top: 1.2rem;
+  border-inline-start: 1px solid #a68eae;
+  border-bottom: 1px solid #a68eae;
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #e4d5e8 calc(25% - 1px) 25%);
+}
+.chart-curve {
+  position: absolute;
+  inset: 0;
+  background: var(--purple);
+  clip-path: polygon(
+    1% 87%, 16% 86%, 30% 84%, 44% 81%, 55% 75%, 65% 65%,
+    74% 52%, 82% 37%, 90% 20%, 97% 4%, 98% 8%, 91% 24%,
+    83% 41%, 75% 56%, 66% 69%, 56% 79%, 45% 85%, 30% 88%,
+    16% 90%, 1% 91%
+  );
+}
 .spending-chart ol {
   display: grid;
-  gap: .85rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.45rem, 2vw, 1rem);
   list-style: none;
   padding: 0;
-  margin: 1rem 0 0;
+  margin: .7rem 0 0;
 }
 .spending-chart li {
   display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr);
-  align-items: center;
-  column-gap: .75rem;
-}
-.spending-chart li > :last-child {
-  grid-column: 2;
+  align-content: start;
+  gap: .2rem;
   font-size: .9rem;
+  line-height: 1.3;
 }
-.chart-track {
-  border-radius: .35rem;
-  background: #ead8ef;
-}
-.chart-track span {
-  display: block;
-  box-sizing: border-box;
-  width: calc(var(--places) * 25%);
-  padding: .15rem .5rem;
-  border-radius: .35rem;
-  background: var(--purple);
-  color: white;
-  font-weight: 700;
-}
+.spending-chart li:last-child strong { color: var(--purple); }
 </style>
