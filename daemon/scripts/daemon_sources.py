@@ -83,6 +83,13 @@ def linearize(repo, start):
         raise
     return git(repo, 'rev-parse', 'HEAD')
 
+def ensure_rebase_finished(repo):
+    for marker in ('rebase-merge', 'rebase-apply'):
+        path = git(repo, 'rev-parse', '--path-format=absolute', '--git-path', marker)
+        if Path(path).exists():
+            raise RuntimeError(f'Finish the active Git rebase in {repo} before resuming source reconciliation.')
+
+
 def rebase_stack(repo, onto, upstream, autosquash=False, keep_conflicts=False):
     """Rebase only the linear stack, because `upstream..bridge` also selects the bridged history."""
     head = git(repo, 'rev-parse', 'HEAD')
@@ -362,6 +369,7 @@ class Project:
                     stage['input_commit'] = new_parent_tip
                     stage['reviewed_reference_tip'] = new_parent_tip
                 continue
+            ensure_rebase_finished(child_path)
             if git(child_path, 'status', '--porcelain'):
                 raise RuntimeError(f'Dependent submodule {child_name} has uncommitted changes; cannot cascade {parent_name} update.')
             git(child_path, 'fetch', str(parent_path), new_parent_tip)
@@ -549,16 +557,19 @@ class Project:
         if not no_sync:
             self.sync('v2', bridge_ours=stack_head(ecash_path, ecash_head) != ecash_head or bool(v2_bridges))
 
-    def rebase_upstream(self, name, onto, bridge_ours=False, no_sync=False):
+    def rebase_upstream(self, name, onto, bridge_ours=False, no_sync=False, resume_from=None):
         """Rebase a submodule stack (and any dependent child submodule) onto a new upstream base commit."""
         name, source, path = self.source(name)
         target_key = source['parent_series'] or name
         _, target_src, target_path = self.source(target_key)
+        ensure_rebase_finished(target_path)
         if git(target_path, 'status', '--porcelain'):
             raise RuntimeError(f'{target_key} has uncommitted changes; commit or stash first.')
 
         old_base = self.base_sha(target_key)
         old_head = git(target_path, 'rev-parse', 'HEAD')
+        if resume_from is not None and not re.fullmatch('[0-9a-f]{40}', onto):
+            raise RuntimeError('Resume requires the exact upstream SHA used for the interrupted rebase.')
         if onto == 'latest':
             upstream_url = target_src.get('upstream_url')
             if not upstream_url:
@@ -571,9 +582,25 @@ class Project:
             new_base = git(target_path, 'rev-parse', f'{onto}^{{commit}}')
 
         if new_base != old_base:
-            ts = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
-            git(target_path, 'update-ref', f'refs/backups/pre-rebase-{target_key}-{ts}', old_head)
-            new_head = rebase_stack(target_path, new_base, old_base, keep_conflicts=True)
+            prefix = f'refs/backups/pre-rebase-{target_key}-'
+            if resume_from is not None:
+                if not resume_from.startswith(prefix) or not ref_exists(target_path, resume_from):
+                    raise RuntimeError(f'Resume requires an existing {prefix} backup ref.')
+                old_head = git(target_path, 'rev-parse', f'{resume_from}^{{commit}}')
+                new_head = git(target_path, 'rev-parse', 'HEAD')
+                if (not is_ancestor(target_path, old_base, old_head)
+                        or is_ancestor(target_path, new_base, old_head)
+                        or not is_ancestor(target_path, new_base, new_head)):
+                    raise RuntimeError('The backup, current tip and requested upstream do not describe the interrupted rebase.')
+            else:
+                if (not is_ancestor(target_path, new_base, old_base)
+                        and is_ancestor(target_path, new_base, old_head)):
+                    raise RuntimeError(f'Already based on {new_base}; resume with the original {prefix} backup ref.')
+                ts = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
+                git(target_path, 'update-ref', f'{prefix}{ts}', old_head)
+                new_head = rebase_stack(target_path, new_base, old_base, keep_conflicts=True)
+            # Keep the original base recorded until the child cascade finishes.
+            self._cascade_children(target_key, old_head, new_head)
             for key, stage in self.review['stages'].items():
                 if key == target_key or self.sources[key]['parent_series'] == target_key:
                     stage['upstream_base'] = new_base
@@ -581,7 +608,9 @@ class Project:
             if pin_file and (self.root / pin_file).is_file():
                 pin_path = self.root / pin_file
                 pin_path.write_text(pin_path.read_text().replace(old_base, new_base))
-            self._cascade_children(target_key, old_head, new_head)
+
+        elif resume_from is not None:
+            raise RuntimeError('This upstream base is already recorded; no rebase to resume.')
 
         if not no_sync:
             self.sync(name, bridge_ours=bridge_ours)
@@ -655,6 +684,7 @@ def main(argv=None):
     p_rebase.add_argument('series', nargs='?', default='v2')
     p_rebase.add_argument('--onto', required=True)
     p_rebase.add_argument('--bridge-ours', action='store_true')
+    p_rebase.add_argument('--resume-from', help='Backup ref from the original rebase attempt, after Git conflicts are resolved')
     p_rebase.add_argument('--no-sync', action='store_true')
     p_rebase.add_argument('--export-patches', action='store_true')
 
@@ -691,7 +721,8 @@ def main(argv=None):
         elif args.cmd == 'sink-to-ecash':
             project.sink_to_ecash(args.commit, no_sync=args.no_sync)
         elif args.cmd == 'rebase-upstream':
-            project.rebase_upstream(args.series, onto=args.onto, bridge_ours=args.bridge_ours, no_sync=args.no_sync)
+            project.rebase_upstream(args.series, onto=args.onto, bridge_ours=args.bridge_ours,
+                                    no_sync=args.no_sync, resume_from=args.resume_from)
         elif args.cmd == 'extract-pr':
             project.extract_pr(args.series, args.branch, args.commits, onto=args.onto)
         elif args.cmd in ['status', 'verify']:

@@ -61,7 +61,7 @@ rebase-upstream:
 ifndef COMMIT
 	$(error COMMIT is required: make rebase-upstream SERIES=v2 COMMIT=<sha|latest>)
 endif
-	python3 $(SCRIPTS)/daemon_sources.py rebase-upstream $(SERIES) --onto "$(COMMIT)" $(if $(filter 1,$(BRIDGE_OURS)),--bridge-ours) $(if $(filter 1,$(PATCHES)),--export-patches)
+	python3 $(SCRIPTS)/daemon_sources.py rebase-upstream $(SERIES) --onto "$(COMMIT)" $(if $(filter 1,$(BRIDGE_OURS)),--bridge-ours) $(if $(filter 1,$(PATCHES)),--export-patches) $(if $(RESUME_FROM),--resume-from "$(RESUME_FROM)")
 
 extract-pr:
 ifndef BRANCH

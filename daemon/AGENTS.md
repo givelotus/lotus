@@ -56,8 +56,13 @@ gitlinks in this repository. Publish source commits before the parent gitlinks.
   Sync refuses unsquashed fixups. A distinct logical change is a new commit.
 - `sink-to-ecash` restores everything if a cherry-pick conflicts. To resolve conflicts,
   cherry-pick by hand in `daemon/ecashd`, then run `sync`, which restacks V2.
-- If `sync` or `rebase-upstream` stops on a conflict, resolve it, run `git rebase --continue`,
-  then rerun the command. `rerere` is enabled, so repeated conflicts resolve themselves.
+- If `sync` stops on a conflict, resolve it, run `git rebase --continue`, and rerun sync.
+  For an interrupted upstream rebase, resolve the Git conflicts then rerun
+  `make -C daemon rebase-upstream SERIES=v2 COMMIT=<exact-sha> RESUME_FROM=<backup-ref>`.
+  Use the saved `refs/backups/pre-rebase-ecash-…` from the first attempt.
+  This finishes cascading to the child without replaying the shared tier again.
+  If the child stops on a conflict, resolve and continue Git there, then use
+  the same resume command. `rerere` preserves known conflict resolutions.
 - Both tiers build each commit with all targets and run only that commit's new tests.
   Full suites run once, in a sweep after all current work has landed, and failures
   become labelled fixups.

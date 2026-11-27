@@ -338,6 +338,38 @@ class SourceRoutingTests(unittest.TestCase):
         self.assertTrue((v2_repo / 'upstream.txt').is_file())
         self._assert_one_stack_commit(ecash_repo, new_base, 'net: shared change')
 
+    def test_rebase_upstream_resumes_after_manual_conflict_resolution(self):
+        ecash_repo, v2_repo, _, _ = self._bridged_stacks()
+        project = Project(self.root)
+        base = project.base_sha('ecash')
+        old_head = git(ecash_repo, 'rev-parse', 'HEAD')
+        git(ecash_repo, 'checkout', '-b', 'upstream-next', base)
+        new_base = self._commit(ecash_repo, 'shared.txt', 'upstream change\n', 'upstream: shared')
+        git(ecash_repo, 'checkout', 'test')
+
+        with self.assertRaisesRegex(RuntimeError, 'Rebase stopped'):
+            project.rebase_upstream('v2', onto=new_base)
+        backup = git(ecash_repo, 'for-each-ref', '--format=%(refname)',
+                     'refs/backups/pre-rebase-ecash-*')
+        self.assertEqual(git(ecash_repo, 'rev-parse', backup), old_head)
+        with self.assertRaisesRegex(RuntimeError, 'Finish the active Git rebase'):
+            Project(self.root).rebase_upstream('v2', onto=new_base, resume_from=backup)
+
+        (ecash_repo / 'shared.txt').write_text('resolved\n')
+        git(ecash_repo, 'add', 'shared.txt')
+        git(ecash_repo, '-c', 'core.editor=true', 'rebase', '--continue')
+        resolved = git(ecash_repo, 'rev-parse', 'HEAD')
+        with self.assertRaisesRegex(RuntimeError, 'Already based'):
+            Project(self.root).rebase_upstream('v2', onto=new_base)
+        self.assertEqual(git(ecash_repo, 'rev-parse', 'HEAD'), resolved)
+        Project(self.root).rebase_upstream('v2', onto=new_base, resume_from=backup)
+        resumed = Project(self.root)
+        self.assertEqual(resumed.base_sha('ecash'), new_base)
+        self.assertEqual(resumed.sources['ecash']['pin'], resolved)
+        self.assertEqual((v2_repo / 'shared.txt').read_text(), 'resolved\n')
+        self.assertEqual((v2_repo / 'native.txt').read_text(), 'old\n')
+        resumed.require_ready('v2')
+
     def test_rebase_upstream_keeps_pin_file_comments(self):
         pin_file = self.root / 'daemon/abc-version'
         p = Project(self.root)
@@ -422,6 +454,10 @@ class SourceRoutingTests(unittest.TestCase):
         p = Project(self.root)
         ecash_repo = p.source('ecash')[2]
         v2_repo = p.source('v2')[2]
+        shared_base = git(ecash_repo, 'rev-parse', 'HEAD')
+        git(v2_repo, 'fetch', str(ecash_repo), shared_base)
+        git(v2_repo, 'checkout', '-B', 'main', shared_base)
+        p.sync('v2')
         self._commit(ecash_repo, 'shared.txt', 'old\n', 'net: shared change')
         published = git(ecash_repo, 'rev-parse', 'HEAD')
         git(ecash_repo, 'push', 'origin', 'HEAD:refs/heads/ecashd')
