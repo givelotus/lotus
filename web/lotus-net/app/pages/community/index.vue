@@ -85,14 +85,14 @@ function remove(meetup) {
 <template>
   <main id="content" class="article community">
     <h1>Start a Lotus meetup</h1>
-    <p>You only need a few people to get started. Meet at a library, a café, or online. Bring one
-      example of something you already pay for and talk about what would make it easier for both
-      people involved.</p>
+    <p>Meet at a library, a café, or online. Ask what would make Lotus worth using for a payment
+      you already make. Group signup and automatic meetup emails are still in development.</p>
+    <p><a class="button planner-link" href="#plan-meetup">Plan a meetup in this browser</a></p>
     <p>Ask someone to host, someone to take notes, and everyone to bring one question.
       <NuxtLink to="/learn/payment/">Walk through a recorded payment together</NuxtLink>,
       then pick one thing you’d like to try or change before you meet again.</p>
 
-    <h2 ref="formHeading" tabindex="-1">{{ form.id ? 'Edit meetup' : 'Plan your meetup' }}</h2>
+    <h2 id="plan-meetup" ref="formHeading" tabindex="-1">{{ form.id ? 'Edit meetup' : 'Plan your meetup' }}</h2>
     <p>Meetups you save stay in this browser. Download a calendar file to share with the people you invite.
       Calendar files reserve one hour. If you change the plan, send them the new details.</p>
     <form v-if="ready" class="meetup-form" @submit.prevent="save">
@@ -102,7 +102,7 @@ function remove(meetup) {
       <label>What you’ll do (optional) <textarea v-model="form.agenda" rows="3" maxlength="600"></textarea></label>
       <div class="actions">
         <button class="button" type="submit">{{ form.id ? 'Save changes' : 'Save meetup' }}</button>
-        <button v-if="form.id" type="button" @click="form = emptyForm()">Cancel edit</button>
+        <button v-if="form.id" class="secondary" type="button" @click="form = emptyForm()">Cancel edit</button>
       </div>
     </form>
     <p v-if="message" role="status">{{ message }}</p>
@@ -114,8 +114,8 @@ function remove(meetup) {
         <p v-if="meetup.agenda">{{ meetup.agenda }}</p>
         <div class="actions">
           <a :href="meetupCalendarUrl(meetup)" download="lotus-meetup.ics">Download calendar file</a>
-          <button type="button" @click="edit(meetup)">Edit</button>
-          <button type="button" @click="remove(meetup)">Remove</button>
+          <button class="secondary" type="button" @click="edit(meetup)">Edit</button>
+          <button class="secondary" type="button" @click="remove(meetup)">Remove</button>
         </div>
       </article>
     </section>
@@ -134,6 +134,17 @@ function remove(meetup) {
 </template>
 
 <style scoped>
+.planner-link {
+  display: inline-block;
+}
+@media (max-width: 400px) {
+  .planner-link {
+    padding-inline: 1rem;
+  }
+  .meetup .actions a {
+    flex-basis: 100%;
+  }
+}
 .meetup-form {
   display: grid;
   gap: 0.8rem;
@@ -154,7 +165,15 @@ button, input, textarea {
   font: inherit;
 }
 button {
+  min-height: 44px;
   cursor: pointer;
+}
+.secondary {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  color: var(--ink);
+  background: var(--paper);
 }
 button.button {
   border: 0;

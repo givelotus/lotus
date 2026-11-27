@@ -93,6 +93,26 @@ const personas = [
     },
   },
   {
+    name: 'Phone visitor looking for people to meet', width: 320, height: 568,
+    async visit(page) {
+      await follow(page, 'Community', '/community/');
+      const planner = page.getByRole('link', { name: 'Plan a meetup in this browser' });
+      const bounds = await planner.boundingBox();
+      assert.ok(bounds && bounds.y + bounds.height <= 568, 'Meetup planner link fits on the first short phone screen');
+      await planner.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#plan-meetup');
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      await answer(page, 'What can I do with other people today?', page.getByRole('main'), [
+        /meet at a library, a café, or online/i, /walk through a recorded payment together/i,
+        /group signup and automatic meetup emails are still in development/i, /stay in this browser/i,
+      ]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Community page fits at enlarged text size');
+      await follow(page, 'Walk through a recorded payment together', '/learn/payment/');
+      await page.getByRole('heading', { name: 'Follow a Vase payment' }).waitFor();
+    },
+  },
+  {
     name: 'Local host organizing a meetup from a phone', width: 320,
     async visit(page) {
       await follow(page, 'Start a Lotus meetup', '/community/');
@@ -107,7 +127,16 @@ const personas = [
       await page.getByRole('status').getByText('Meetup saved in this browser.').waitFor();
       await page.reload();
       await page.getByRole('heading', { name: 'Lotus at the library' }).waitFor();
-      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      const edit = page.getByRole('button', { name: 'Edit', exact: true });
+      const remove = page.getByRole('button', { name: 'Remove', exact: true });
+      const editBounds = await edit.boundingBox();
+      const removeBounds = await remove.boundingBox();
+      for (const size of [editBounds, removeBounds]) {
+        assert.ok(size && size.height >= 44 && size.width >= 44, 'Meetup controls have a 44px touch target');
+      }
+      assert.ok(Math.abs(editBounds.y - removeBounds.y) < 1, 'Edit and Remove share a row on a narrow screen');
+      await edit.click();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'plan-meetup');
       await page.getByLabel('Place or call link').fill('City library, room 3');
       await page.getByRole('button', { name: 'Save changes' }).click();
       const calendar = await page.getByRole('link', { name: 'Download calendar file' }).getAttribute('href');
@@ -121,6 +150,17 @@ const personas = [
         page.getByRole('link', { name: 'Download calendar file' }).click(),
       ]);
       assert.equal(download.suggestedFilename(), 'lotus-meetup.ics');
+
+      // A separate browser profile must not expose another host's local plans.
+      const guest = await browser.newPage({ viewport: { width: 320, height: 568 } });
+      try {
+        await guest.goto(new URL('/community/', page.url()).href);
+        await guest.getByRole('button', { name: 'Save meetup' }).waitFor();
+        assert.equal(await guest.getByRole('heading', { name: 'Lotus at the library' }).count(), 0);
+        assert.equal(await guest.getByText('City library, room 3', { exact: true }).count(), 0);
+      } finally {
+        await guest.close();
+      }
       page.once('dialog', dialog => dialog.accept());
       await page.getByRole('button', { name: 'Remove' }).click();
       await page.reload();

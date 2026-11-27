@@ -22,3 +22,20 @@ Start with invite links and a few local hosts before opening a searchable direct
 The first downloads are the current site wordmark and icon. The printable sheet uses the wordmark at its original usable resolution. Add original vector masters and the approved usage notes when their provenance is settled.
 
 For a later store, require an actual one-unit screen printing sample for apparel, including a wash test before listing it. Hats and mugs can have their own production requirements. Test embroidery for hats and decorated mug durability separately.
+
+## Simulated reader round
+
+Each reader started with one job. The first pass used the shipped page to judge discovery, wording and feasibility. The second pass retested the revised entry and used the proposed flow as a tabletop exercise. The quoted reactions are modeled in first person.
+
+| Reader | First pass | What the shared flow needs |
+| --- | --- | --- |
+| Curious newcomer on a short phone | “I came here to find people. The page asks me to organize a meetup before I know anyone.” | Open a real invitation and see the group name, event time and who sent it before verifying an email. Then choose whether to join or just RSVP. |
+| Merchant who can host once | “I can save a Thursday meetup and send a calendar file. Next month I need someone else to take over.” | Invite a co-host without giving them ownership. Give clear rules for who can reschedule, cancel or transfer the group. |
+| Shift worker who needs timely updates | “If I switched my shift for this, I need to hear if it moves. I don’t want a newsletter for every event.” | Confirm the RSVP, send one email for reschedules or cancellation, and make reminders and new-meetup announcements optional separately. |
+| Privacy-conscious guest | “I’ll give an email for this event. Who else sees it, and will you add me to a list?” | Email belongs to the account and is hidden from other guests. Announcements, newsletter and wallet linking require separate choices. |
+| Keyboard and zoom user | “I scroll through the introduction before I see an action. Edit and Remove look like unstyled browser controls.” | Keep the primary action visible early, preserve focus on edit, and give controls ample touch and keyboard space. Invitations and settings need the same treatment. |
+| Volunteer responsible for access and spam | “The calendar file contains the place. I want people to share the invite without posting someone’s home address.” | Offer a group and event preview with no private venue. Reveal private details only to approved guests and let hosts revoke an invite. |
+
+The revision puts the current availability before the planner action, adds a keyboard-operable jump to the form, and improves touch targets for saved plans. Browser checks use a 320px viewport, enlarged text, a distinct guest browser profile, a saved meetup, and a real calendar download. The mock email and membership steps remain requirements for testing a future backend. No simulated reader stands in for participant demand.
+
+For the first invite pilot, the acceptance case is one guest who joins, RSVPs, and turns off group announcements. A co-host then moves the meetup twice, with the first update retried. Verify exactly one notification per change, that the guest’s link shows the latest time, that no announcement or newsletter was sent, and that a private location never appears to an anonymous visitor.
