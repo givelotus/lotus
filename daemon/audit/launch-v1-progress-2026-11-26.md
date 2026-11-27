@@ -85,9 +85,15 @@ has a runnable Linux AMD64 manifest
 `22e054d627bb65213e146da20e7054a0332932c7246e56564aa3c388744d1263`
 and an attestation manifest. The Arm64 macOS desktop ZIP matched its
 published checksum and contains the desktop app executable without a
-standalone daemon or CLI. An Alex runtime and a two-daemon matrix remain
-unexercised in this bounded Arm64 check. The Alex column reflects published
-operator documentation. [Alex release](https://github.com/LotusDevOrg/lotusd-releases/releases/tag/v12.5.9) · [Napoleon rules](https://lotusia.network/docs/napoleon/) · [Alex replay policy](https://lotusia.network/docs/replay-protection/)
+standalone daemon or CLI. The official AMD64 daemon and CLI archives also
+matched their published SHA-256 checksums, `80328b2c…` and `dc8b15e9…`.
+An isolated one-node startup check is staged in the evidence directory.
+It waits for the 10 GiB host-memory threshold while the baseline build
+runs. A two-daemon matrix remains unexercised. The Alex column reflects
+published operator documentation. The evidence directory has three
+synthetic policy metadata fixtures at the two boundary MTPs
+(`5c0e4e0273333353c18a635dc3481908997eb69fac56f002f377b3c1b7eb218e`).
+[Alex release](https://github.com/LotusDevOrg/lotusd-releases/releases/tag/v12.5.9) · [Napoleon rules](https://lotusia.network/docs/napoleon/) · [Alex replay policy](https://lotusia.network/docs/replay-protection/)
 
 **Replay implication.** From the December boundary, the documented domains
 overlap on `0x4c4f54`. A Maff-signed payment may also be accepted by Alex's
@@ -153,10 +159,19 @@ the end of the active baseline compile.
   dependencies. The existing queue at
   `~/repos/lotus-release-artifacts/v1/queue/` records process and terminal
   status and admits both Guix replicas sequentially under the same lock.
-  At 00:16 Pacific on November 27, the run had emitted all 329 object
-  files for bundled RocksDB, created its static archive and continued
-  the Chronik Rust build.
-  Linux packaging and both independent Guix replicas remain open.
+  On November 27 the run emitted all 329 object files for bundled
+  RocksDB, completed the release Chronik Rust build and linked the
+  AMD64 daemon and CLI. A fresh zero-peer mainnet genesis preflight
+  passed `verifychain 4 0`; Chronik and RPC agreed on the 160-byte
+  genesis header, transaction ID and raw bytes. Receipt SHA-256
+  `af18e129a651b443f8170bab81451d49d0329d7162a426b52162ba9902ef0f35`.
+  Both binaries identify as `v12.7.2-f0f5a61a3ceb-dirty`. The
+  read-only host bind left Git stat data stale. Content status and diff
+  were empty, and refreshing a writable copy of the index changed
+  `diff-index` from 5,841 paths to zero. Preserve this as baseline
+  evidence. A clean version marker requires a separate incremental
+  build using a refreshed writable index. Full Linux suites, packaging,
+  and both independent Guix replicas remain open.
 - The private checks exercised source preparation and existing binary
   packaging. Actual GitHub Actions execution and public source/tag
   promotion were outside this run. Keep V1's release decision independent
