@@ -12,7 +12,11 @@ RUN sha256sum -c SHA256SUMS \
     && ldd ./lotus-cli >> /tmp/libs \
     && ! grep -q 'not found' /tmp/libs \
     && awk '/=> \/|^[[:space:]]*\// {for (i=1;i<=NF;i++) if ($i ~ /^\//) print $i}' /tmp/libs \
-       | sort -u | xargs -r -I '{}' cp -L --parents '{}' /runtime \
+       | sort -u > /tmp/dependencies \
+    && while read -r lib; do \
+           dir=$(cd "$(dirname "$lib")" && pwd -P); \
+           install -Dm755 "$lib" "/runtime$dir/$(basename "$lib")" || exit 1; \
+       done < /tmp/dependencies \
     && install -d -m700 -o 65534 -g 65534 /runtime/data/lotus \
     && find /runtime -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
 FROM debian@sha256:a3bba7dc7dbcc1f37c2856c51fc9a7fac96608f50cb87b1b4e4d8b8c85ae988e

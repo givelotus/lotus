@@ -22,7 +22,15 @@ The original Mac daemon and CLI booted a fresh peer-disabled volume, mined a blo
 
 ## Repeat the Linux qualification
 
-Provision the exact amd64 compiler image and candidate bundle from the private evidence directory. The toolchain image is `sha256:d677016a1336b89965ef8047b36f753ae8ecc6be68a7cacc0aeeb9f3833101b7`. The base is Debian bookworm amd64 at `sha256:a3bba7dc7dbcc1f37c2856c51fc9a7fac96608f50cb87b1b4e4d8b8c85ae988e`. The package closure is recorded in `toolchain-packages.tsv`. Use an isolated source checkout with its own Git metadata and a new build directory. The offline build verifies the full source commit, tree and clean status before CMake runs. GCC 12.2 builds the Release daemon and CLI with in-process native Chronik and MDBX. Keep paths inside the compiler at `/test/src` and `/test/build`.
+Provision the exact amd64 compiler image and candidate bundle from the private evidence directory. The toolchain image is `sha256:d677016a1336b89965ef8047b36f753ae8ecc6be68a7cacc0aeeb9f3833101b7`. The base is Debian bookworm amd64 at `sha256:a3bba7dc7dbcc1f37c2856c51fc9a7fac96608f50cb87b1b4e4d8b8c85ae988e`. The private evidence directory is `~/repos/lotus-snowstorm-wt/scratch/lotus-v2-linux-release-20261126/artifacts`. The following inputs have been independently verified.
+
+| File | SHA-256 |
+| --- | --- |
+| `lotusd-linux-compat-v2.bundle` | `04f9d90fd591309e51c73eda5d0a97e1c1941ac0bbce1a107ea580438bfa27ab` |
+| `bookworm-amd64-toolchain.tar` | `b06d66dc9faa136e3728a5ac34e80ff04134824c4ef3b1e6b66e0b82911bc472` |
+| `toolchain-packages.tsv` | `87eb6d49ccc6a8712964896bfcb7b6b8685aaa1c8d58dd2bb9ce799891c924d5` |
+
+The local OCI archive includes the compiler, build tools, headers and runtime libraries. Its manifest, config and both layer blobs passed independent digest verification. Import the archive with `docker load -i "$artifacts/bookworm-amd64-toolchain.tar"` on the private build host. Use an isolated source checkout with its own Git metadata and a new build directory. The offline build verifies the full source commit, tree and clean status before CMake runs. GCC 12.2 builds the Release daemon and CLI with in-process native Chronik and MDBX. Keep paths inside the compiler at `/test/src` and `/test/build`.
 
 ```sh
 lane="$PWD/daemon/releases/v2-private"
