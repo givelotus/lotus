@@ -1,0 +1,60 @@
+{
+  "schema": "lotus-v2/network-identity-smoke/1",
+  "platform": "darwin/arm64",
+  "source_commit": "0464de78596d78db30c769b09f7241ad15a99eb5",
+  "source_tree": "a304ef76fb0082c41de5e3339a88879aa14f823e",
+  "lotusd_sha256": "fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7",
+  "lotus_cli_sha256": "54ac91edeb296b3e5ab50f8c3cba2cbb267c0e6244d3cf2b05b6fe83424e0523",
+  "fresh_volume": {
+    "block_1_rpc_hex": null,
+    "caip2": "bip122:1974af31d01f0a6fdc73ce1d3cd26074",
+    "chronik_index_profile_id": "79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96",
+    "chronik_ready": true,
+    "chronik_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extension_signing_enabled": false,
+    "genesis_chronik_hex": "fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419",
+    "genesis_rpc_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe",
+    "height": 0,
+    "native_address_hrp": "rxpi",
+    "profile": "lotus-v2-regtest-0464de78",
+    "rpc_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+    "tip_rpc_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe"
+  },
+  "before_restart": {
+    "block_1_rpc_hex": "0963da2b8cfa8a8004e661eaab82815e76f9fccc851e6f33a44a81f7ad411264",
+    "caip2": "bip122:1974af31d01f0a6fdc73ce1d3cd26074",
+    "chronik_index_profile_id": "79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96",
+    "chronik_ready": true,
+    "chronik_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extension_signing_enabled": false,
+    "genesis_chronik_hex": "fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419",
+    "genesis_rpc_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe",
+    "height": 1,
+    "native_address_hrp": "rxpi",
+    "profile": "lotus-v2-regtest-0464de78",
+    "rpc_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+    "tip_rpc_hex": "0963da2b8cfa8a8004e661eaab82815e76f9fccc851e6f33a44a81f7ad411264"
+  },
+  "after_restart": {
+    "block_1_rpc_hex": "0963da2b8cfa8a8004e661eaab82815e76f9fccc851e6f33a44a81f7ad411264",
+    "caip2": "bip122:1974af31d01f0a6fdc73ce1d3cd26074",
+    "chronik_index_profile_id": "79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96",
+    "chronik_ready": true,
+    "chronik_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+    "extension_signing_enabled": false,
+    "genesis_chronik_hex": "fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419",
+    "genesis_rpc_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe",
+    "height": 1,
+    "native_address_hrp": "rxpi",
+    "profile": "lotus-v2-regtest-0464de78",
+    "rpc_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+    "tip_rpc_hex": "0963da2b8cfa8a8004e661eaab82815e76f9fccc851e6f33a44a81f7ad411264"
+  },
+  "rejections": [
+    "Rejected incorrect block-1 checkpoint",
+    "Rejected bip122:xpi-regtest",
+    "Rejected bip122:b585aa892e1c53863bcb5810074a187f",
+    "Rejected unavailable daemon and Chronik",
+    "Rejected old checkpoint on a separate fresh volume"
+  ]
+}
