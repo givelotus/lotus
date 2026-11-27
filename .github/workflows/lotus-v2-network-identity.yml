@@ -12,6 +12,7 @@ on:
       - 'sdk/rust/bitcoinsuite-core/src/address/regtest_generated.rs'
       - 'daemon/lotusd'
       - 'daemon/sources.json'
+      - 'daemon/releases/v2-private/**'
       - '.github/workflows/lotus-v2-network-identity.yml'
   workflow_dispatch:
     inputs:
@@ -23,6 +24,9 @@ on:
         type: string
       daemon_sha256:
         description: Reviewed Linux lotusd SHA-256
+        type: string
+      build_record:
+        description: Optional reviewed portability manifest filename under daemon/releases/v2-private
         type: string
       cli_sha256:
         description: Reviewed Linux lotus-cli SHA-256
@@ -79,6 +83,7 @@ jobs:
         env:
           DAEMON_SHA256: ${{ inputs.daemon_sha256 }}
           CLI_SHA256: ${{ inputs.cli_sha256 }}
+          BUILD_RECORD: ${{ inputs.build_record }}
         shell: bash
         run: |
           [[ "$DAEMON_SHA256" =~ ^[a-f0-9]{64}$ && "$CLI_SHA256" =~ ^[a-f0-9]{64}$ ]]
@@ -89,9 +94,16 @@ jobs:
           )
           export TMPDIR="$RUNNER_TEMP/identity-receipts"
           mkdir -p "$TMPDIR"
+          candidate=()
+          if [[ -n "$BUILD_RECORD" ]]; then
+            [[ "$BUILD_RECORD" =~ ^[a-z0-9-]+[.]json$ ]]
+            record="daemon/releases/v2-private/$BUILD_RECORD"
+            git ls-files --error-unmatch -- "$record" >/dev/null
+            candidate+=("$record")
+          fi
           docs/lotus-v2/tools/smoke_network_identity.sh \
             "$RUNNER_TEMP/lotus-bin/lotusd" "$RUNNER_TEMP/lotus-bin/lotus-cli" \
-            "$RUNNER_TEMP/lotus-volume"
+            "$RUNNER_TEMP/lotus-volume" "${candidate[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

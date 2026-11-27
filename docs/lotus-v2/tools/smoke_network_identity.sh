@@ -2,8 +2,8 @@
 # Run the pinned regtest check twice against a fresh directory and keep the receipts.
 set -euo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "Usage: $0 /path/to/lotusd /path/to/lotus-cli /path/to/empty-volume-directory" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+    echo "Usage: $0 /path/to/lotusd /path/to/lotus-cli /path/to/empty-volume-directory [reviewed-build.json]" >&2
     exit 2
 fi
 
@@ -27,6 +27,33 @@ volume=$(cd "$3" && pwd -P)
 if [[ -n $(ls -A "$volume") ]]; then
     echo "Refusing to run the smoke test in a nonempty volume: $volume" >&2
     exit 2
+fi
+# A portability build has a distinct Git revision. Require both exact binary
+# digests and the original profile before accepting its version suffix.
+if [[ $# -eq 4 ]]; then
+    commit=$(python3 - "$4" "$profile" "$daemon" "$cli_binary" <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+manifest = json.loads(Path(sys.argv[1]).read_text())
+if manifest["profile"] != sys.argv[2] or manifest["schema"] != "lotus-v2/private-linux-build/1":
+    sys.exit("Wrong release manifest or network profile")
+revision = manifest["source"]["commit"]
+if not re.fullmatch("[a-f0-9]{40}", revision):
+    sys.exit("Invalid source revision")
+for name, path in zip(("lotusd", "lotus-cli"), sys.argv[3:]):
+    digest = hashlib.sha256()
+    with open(path, "rb") as artifact:
+        for chunk in iter(lambda: artifact.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != manifest["sha256"][name]:
+        sys.exit(f"Wrong binary hash for {name}")
+print(revision[:12])
+PYTHON
+)
 fi
 for binary in "$daemon" "$cli_binary"; do
     version=$("$binary" -version)
