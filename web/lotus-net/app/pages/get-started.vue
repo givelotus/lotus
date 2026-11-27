@@ -12,13 +12,13 @@ useHead({ title: "Get started" });
       you’ll see beside the amount on the live Lotus network. The V2 wallet preview
       uses separate test funds.
     </p>
-    <h2>Start with Vase</h2>
+    <h2>Start with Vase Web</h2>
     <p>
-      <NuxtLink to="/wallets/#vase">Vase is the official Lotus web wallet.</NuxtLink>
-      Its public home will be <strong>wallet.lotus.net</strong>. For now, Vase is
+      <NuxtLink to="/wallets/#vase">Vase Web is the official Lotus browser wallet.</NuxtLink>
+      Its public home will be <strong>wallet.lotus.net</strong>. For now, Vase Web is
       available in private testing with test funds.
     </p>
-    <p v-if="localReview"><a :href="config.reviewWallet">Open Vase on the private test network</a></p>
+    <p v-if="localReview"><a :href="config.reviewWallet">Open Vase Web on the private test network</a></p>
     <h2 id="get-xpi">How to get XPI</h2>
     <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>
     <ol>
