@@ -14,6 +14,17 @@ const specs = "/developers/specs/00505898"
       You should also be able to find out who can spend the money, what the fee covers,
       and where new coins come from. Those questions shaped Lotus.</p>
 
+    <h2 id="how-lotus-grows">How Lotus gets more useful</h2>
+    <p>We want to start by giving Lotus to people with little money to spare. Imagine receiving
+      enough Lotus to buy bread from a neighbor. The baker takes it because a nearby grower
+      will take it for flour. Now the same money has helped two people buy something they needed.</p>
+    <p>When another shop starts accepting Lotus, everyone who uses it gains somewhere to spend it.
+      That gives the next person more reason to earn some, hold a balance, or ask to be paid in it.
+      Starting with people who have the least gives them a chance to help shape where it gets used.</p>
+    <p>A currency people use week after week for groceries, supplies, and wages has a better chance
+      of holding its buying power. That is the goal. As Lotus grows, what you can buy with it will
+      depend on how much is available and what people are willing to give for it.</p>
+
     <h2>How much of a day’s pay can you count on later?</h2>
     <p>Set aside an hour’s pay for groceries. Next month it may buy a different bag.
       The price of Lotus changes too. One thing you can check for yourself is how new money enters

@@ -69,6 +69,22 @@ const personas = [
     },
   },
   {
+    name: 'Curious neighbor asking what makes Lotus worth using', width: 390,
+    async visit(page) {
+      await follow(page, 'See how a payment can help build that economy', '/why-lotus/#how-lotus-grows');
+      const section = page.locator('#how-lotus-grows ~ p').filter({
+        hasText: /buy bread|gains somewhere to spend it|depend on how much is available/,
+      });
+      assert.equal(await section.count(), 3);
+      const text = (await section.allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+      assert.match(text, /giving Lotus to people with little money to spare/);
+      assert.match(text, /grower will take it for flour/);
+      assert.match(text, /reason to earn some/);
+      assert.match(text, /depend on how much is available and what people are willing to give for it/);
+      console.log(JSON.stringify({ question: 'Why would I want to earn Lotus?', evidence: text, page: '/why-lotus/' }));
+    },
+  },
+  {
     name: 'Wallet developer looking for implementation details', width: 1280,
     async visit(page) {
       await follow(page, 'Run the developer quickstart', '/developers/#quickstart');
