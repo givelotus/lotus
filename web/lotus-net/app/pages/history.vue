@@ -9,14 +9,18 @@ useHead({
   meta: [{ name: 'description', content: 'The people, forks and funding fights behind Lotus, from the Bitcoin whitepaper to GiveLotus.' }],
 })
 
-const copied = ref('')
+const shareFeedback = ref(null)
 
 function copyChapter(event, id) {
-  if (!navigator.clipboard) return
-  // Preserve the native permalink if clipboard access is unavailable.
+  const fallback = { id, message: 'Copy the link from the address bar' }
+  if (!navigator.clipboard) {
+    shareFeedback.value = fallback
+    return
+  }
+  // Keep the native permalink even if the browser denies clipboard access.
   navigator.clipboard.writeText(event.currentTarget.href).then(
-    () => { copied.value = id },
-    () => { copied.value = '' },
+    () => { shareFeedback.value = { id, message: 'Link copied' } },
+    () => { shareFeedback.value = fallback },
   )
 }
 
@@ -117,7 +121,7 @@ onBeforeUnmount(() => stopTracking?.())
                 </ul>
               </details>
               <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
-              <span v-if="copied === chapter.id" role="status">Link copied</span>
+              <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
             </div>
           </div>
           <figure v-if="junctions[chapter.id]" class="history-junction"
