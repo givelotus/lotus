@@ -1,0 +1,108 @@
+{
+  "schema": "lotus-v2/network-identity-vectors/1",
+  "vectors": [
+    {
+      "name": "pinned regtest",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "proposed devnet, signing disabled",
+      "profile": "lotus-v2-devnet-20261015-absolute1",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "devnet CAIP-2 paired with regtest signing domain",
+      "profile": "lotus-v2-devnet-20261015-absolute1",
+      "observation_overrides": {
+        "rpc_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "chronik_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "reject": "signing ChainID differs from profile"
+    },
+    {
+      "name": "wrong-order devnet CAIP-2",
+      "profile": "lotus-v2-devnet-20261015-absolute1",
+      "observation_overrides": {
+        "caip2": "bip122:158e8cf8a7734b5b011ee8120c3bdcc8"
+      },
+      "reject": "noncanonical CAIP-2"
+    },
+    {
+      "name": "unbound regtest alias",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {
+        "caip2": "bip122:xpi-regtest"
+      },
+      "reject": "noncanonical CAIP-2"
+    },
+    {
+      "name": "same CAIP-2 reference with different full genesis",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {
+        "genesis_rpc_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917af0",
+        "genesis_chronik_hex": "f07a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419"
+      },
+      "reject": "genesis differs from profile"
+    },
+    {
+      "name": "Chronik bytes in RPC display order",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {
+        "genesis_chronik_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe"
+      },
+      "reject": "genesis byte order or endpoint mismatch"
+    },
+    {
+      "name": "RPC and Chronik come from different networks",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {
+        "genesis_chronik_hex": "b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15"
+      },
+      "reject": "genesis byte order or endpoint mismatch"
+    },
+    {
+      "name": "two signing ChainIDs from independent endpoints",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {
+        "chronik_signing_chain_id_hex": "00fee6074719a08dda1bfca8e1d3c9831338af36f493626348ff935551466b80"
+      },
+      "reject": "signing ChainID endpoint mismatch"
+    },
+    {
+      "name": "both endpoints reverse the signing ChainID",
+      "profile": "lotus-v2-devnet-20261015-absolute1",
+      "observation_overrides": {
+        "rpc_signing_chain_id_hex": "806b46515593ff48636293f436af381383c9d3e1a8fc1bda8da0194707e6fe00",
+        "chronik_signing_chain_id_hex": "806b46515593ff48636293f436af381383c9d3e1a8fc1bda8da0194707e6fe00"
+      },
+      "reject": "signing ChainID differs from profile"
+    },
+    {
+      "name": "genesis matches but Chronik is still catching up",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {
+        "chronik_ready": false
+      },
+      "reject": "Chronik is not ready"
+    },
+    {
+      "name": "absent signing ChainID",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {
+        "chronik_signing_chain_id_hex": null
+      },
+      "reject": "invalid signing ChainID encoding"
+    },
+    {
+      "name": "wrong-order devnet RPC genesis",
+      "profile": "lotus-v2-devnet-20261015-absolute1",
+      "observation_overrides": {
+        "genesis_rpc_hex": "158e8cf8a7734b5b011ee8120c3bdcc87f184a071058cb3b86531c2e89aa85b5"
+      },
+      "reject": "genesis byte order or endpoint mismatch"
+    }
+  ]
+}

@@ -132,7 +132,8 @@ chains).
 | --- | --- | --- | --- |
 | Lotus (`xpi`) | Mainnet | `bip122:000000000abc0cde58ee7e919d3d4de1` | `960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597` (`hrp = xpi`) |
 | Lotus (`xpi`) | Testnet | `bip122:00000000080a6c9633aae9d24b9acda1` | `5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b` (`hrp = txpi`) |
-| Lotus (`xpi`) | Regtest / Devnet | `bip122:b585aa892e1c53863bcb5810074a187f` *(alias `bip122:xpi-regtest`)* | `0000000000000000000000000000000000000000000000000000000000000000` (`hrp = rxpi`) |
+| Lotus (`xpi`) | Regtest | `active_profiles.regtest` in the [generated registry](network-profiles/v1.json) | Zero on ordinary regtest (`hrp = rxpi`) |
+| Lotus (`xpi`) | Proposed devnet (signing disabled) | `active_profiles.devnet` in the [generated registry](network-profiles/v1.json) | Signing ChainID and HRP from the selected profile |
 | EVM (`evm`) | Monad / ETH / L2s | `eip155:<decimal_chain_id>` (e.g. `eip155:143`, `eip155:1`, `eip155:8453`) | EIP-155 `chainId` uint256 |
 | Solana (`solana`) | Mainnet / Devnet / Testnet | `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` / `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` | 32-byte genesis hash |
 | Bitcoin (`btc`) | Mainnet / Testnet3 / Testnet4 / Regtest | `bip122:000000000019d6689c085ae165831e93` / `bip122:000000000933ea01ad0ee984209779ba` / `bip122:00000000da84f2bafbbc53dee25a72ae` / `bip122:btc-regtest` | Genesis hash prefix |
@@ -140,6 +141,17 @@ chains).
 | eCash (`xec`) | Mainnet / Testnet / Regtest | `bip122:000000000000000004284c9d8b2c8ff7` / `bip122:00000000062c7f32591d883c99fc89eb` / `bip122:xec-regtest` | Post-fork checkpoint hash prefix |
 | Dogecoin (`doge`) | Mainnet / Testnet | `bip122:1a91e3dace36e2be3bf030a65679fe82` / `bip122:bb0a78264637406b6360aad926284d54` | Genesis hash prefix |
 | Litecoin (`ltc`) | Mainnet / Testnet | `bip122:12a765e31ffd4059bada1e25190f6e98` / `bip122:4966625a4b2851d9fdee139e56211a0d` | Genesis hash prefix |
+
+For the two development profiles, the wallet MUST resolve the exact local
+[versioned profile](network-profiles/v1.json), then compare the request's
+CAIP-2, the full genesis, and the signing ChainID with that profile and with
+the selected node and Chronik. Apply the configured genesis byte order only
+to the block hash. Check the transaction envelope against the same signing
+ChainID. Reject before approval and recheck before signing if the provider
+or selected network changes. Missing or stale evidence, an unready index,
+the historical `bip122:xpi-regtest` alias, and the devnet prefix paired with
+zero all fail closed. These profiles currently disable extension signing.
+See [network identity](network-identity.md) for the deployment gate.
 
 ## Core primitive 1: `wallet_fulfillIntent` (connectless transaction and contract-call fulfillment)
 
@@ -172,7 +184,7 @@ export type WalletFulfillIntentRequest = {
 ### Lotus V2 native integration with `@lotus/v2-payment-compiler/transaction-runtime` and `psbt.md`
 
 On Lotus V2 (`bip122:000000000abc0cde58ee7e919d3d4de1`,
-`bip122:00000000080a6c9633aae9d24b9acda1`, `bip122:b585aa892e1c53863bcb5810074a187f`), a dApp
+`bip122:00000000080a6c9633aae9d24b9acda1`, and the development profiles above when enabled), a dApp
 submits either a structured **Partial `TransactionIntent`** compatible with
 `@lotus/v2-payment-compiler/transaction-runtime` (`prepareTransactionCall` /
 `finalizeTransactionCall`) or a binary **[Lotus V2 PSBT Profile 1 (`0x4c560001`)](psbt.md)**

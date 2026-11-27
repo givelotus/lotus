@@ -193,6 +193,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | **[Message Signing (`message-signing.md`)](message-signing.md)** | Off-chain application message signatures and compact branch-membership proofs. |
 | **[PSBT Profile (`psbt.md`)](psbt.md)** | Native Lotus V2 Partially Signed Transaction interchange format and hardware-wallet signing vectors. |
 | **[Browser Connect (`browser-connect.md`)](browser-connect.md)** | Privacy-preserving W3C `MessageChannel` (`lotus-connect/1`) dApp-to-wallet capability protocol with zero supercookie tracking. |
+| **[Network identity](network-identity.md)** | Separate regtest and proposed devnet profiles, Browser Connect identity rules, and daemon/Chronik deployment checks. |
 | **[Worked Smart Contract Examples (`examples/README.md`)](examples/README.md)** | Executable contract gallery, EVM-to-Lotus porting guides ([ERC-20](examples/evm-porting/erc20.md), [ERC-721](examples/evm-porting/erc721.md), [AMMs & Markets](examples/evm-porting/markets.md), [Controls](examples/evm-porting/controls.md)), and test vectors. |
 
 ### Networking, Pre-Consensus & Verification

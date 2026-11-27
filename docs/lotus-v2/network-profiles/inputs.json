@@ -1,0 +1,25 @@
+{
+  "schema": "lotus-v2/network-profile-inputs/1",
+  "regtest": {
+    "id": "lotus-v2-regtest-0464de78",
+    "status": "implemented-regtest",
+    "source_commit": "0464de78596d78db30c769b09f7241ad15a99eb5",
+    "rpc_network": "regtest",
+    "genesis_chronik_hex": "fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419",
+    "signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+    "native_address_hrp": "rxpi",
+    "rpc_genesis_byte_order": "reverse-native",
+    "source_tree": "a304ef76fb0082c41de5e3339a88879aa14f823e",
+    "native_transaction_version": 7
+  },
+  "devnets": [
+    {
+      "id": "lotus-v2-devnet-20261015-absolute1",
+      "recipe": "absolute/1",
+      "genesis_time": "2026-10-15T00:00:00+00:00",
+      "rpc_genesis_byte_order": "native",
+      "native_address_hrp": null,
+      "rpc_network": null
+    }
+  ]
+}
