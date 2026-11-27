@@ -1,8 +1,8 @@
-// Regenerates test/fixtures/v2/v2_transactions.json with the compiler's
+// Regenerates the shared sdk/fixtures/vase-v2-regtest/v2_transactions.json with the compiler's
 // independent transaction runtime (tools/lotus-v2-compiler
 // dist/transaction-runtime.js) and @noble/curves BIP340.
 //
-//   node sdk/dart/tool/v2_vectors/transactions.mjs > sdk/dart/test/fixtures/v2/v2_transactions.json
+//   node sdk/dart/tool/v2_vectors/transactions.mjs > sdk/fixtures/vase-v2-regtest/v2_transactions.json
 //
 // The scenarios are keyhash (address type 1) payments: each input reveals
 // `7a ba 20 <BLAKE3(xonly)> 92 bb` and its arguments are [signature, xonly].

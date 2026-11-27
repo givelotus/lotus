@@ -91,7 +91,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 <div class="lens-card lens-engineer">
 
 #### Under the Hood
-- **Single-Leaf-Collapsed Sparse UTXO Tree ([`P02`](decisions/commitments-and-state.md)):** Collapsing single-leaf subtrees reduces UTXO Merkle depth from 256 levels to $\sim \log_2(|U|) \approx 27$ levels at $10^8$ coins (~9.5× fewer BLAKE3 hashes per update/proof), while `IS_BURN` (`flags & 0x02`) outputs are pruned immediately (`C17`).
+- **Prefix-Compressed UTXO Tree ([`P02`](decisions/commitments-and-state.md)):** Interior nodes exist only where keys split, so an update or proof hashes its leaf and about $\log_2(|U|) + 0.3 \approx 27$ split nodes at $10^8$ coins instead of up to 256 levels, including for outputs of one transaction that share a 224-bit key prefix, while `IS_BURN` (`flags & 0x02`) outputs are pruned immediately (`C17`).
 - **Binary Carry-Chain Header History Tree ([`header-history-tree.md`](header-history-tree.md)):** `HeaderHistoryFrontier` maintains 64 level peaks (`peaks[k]` for each set bit of `count = H`) updated in $O(\text{ctz}(H))$ tagged hashes per block and folded into `MonetaryState::history_root`, supporting $O(\log H)$ inclusion proofs (no proof RPC is defined yet).
 
 </div>
@@ -135,7 +135,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 
 #### Under the Hood
 - **Exact Integer Recurrences ([`P05`](decisions/resources-and-parameters.md), [`P06`](decisions/issuance-and-time.md), [`C16`/`C25`](consensus.md)):**
-  - Step $n$ subsidy is $S_n = B_n + T_n$, where $B_n = \max(1, R_n \gg 20)$ telescopes $\sum_{n=0}^{\infty} B_n = R_0$ to the exact atom, and $T_{n+1} = \text{clamp}(\text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor), T_{\min}, T_{\max})$.
+  - Step $n$ subsidy is $S_n = B_n + T_n$, where $B_n = \max(1, R_n \gg 20)$ telescopes $\sum_{n=0}^{\infty} B_n = R_0$ to the exact atom, and $T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)$, with no floor or ceiling.
   - Replaces rigid `MAX_TX_BYTES` / `MAX_BLOCK_BYTES` walls with parabolic cost curves $C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$ and a mandatory fee-burn floor anchored to the rolling integer EMA $E_n$ (`ema_block_cost:u64` in `MonetaryState`).
 
 </div>
@@ -176,7 +176,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | **[Consensus Specification (`consensus.md`)](consensus.md)** | Normative validity rules **C01–C28**: encoding, MAST branches, `IndexedTreeRoot`, UTXO resolution, fee burn, VM bounds, and block transitions. |
 | **[Header History Merkle Tree (`header-history-tree.md`)](header-history-tree.md)** | `HeaderHistoryFrontier`, `HeaderHistoryRoot` in `MonetaryState`, $O(\log H)$ `HeaderInclusionProof`, and RPC verification. |
 | **[P01: Encoding & Signatures (`decisions/encoding-and-signatures.md`)](decisions/encoding-and-signatures.md)** | 16-byte transaction prefix, packed 64-bit lock word, input kinds (`01` spend, `02` coinbase, `03` mint), output flags (`HAS_TOKEN`, `IS_BURN`, `HAS_STATE`), and $O(1)$ Merkleized BIP340 sighash modes. |
-| **[P02: Commitments & State (`decisions/commitments-and-state.md`)](decisions/commitments-and-state.md)** | BLAKE3 domain registry, Branch MAST, `IndexedTreeRoot`, prefix-sharded `TxRoot` (`Subtree A`), single-leaf-collapsed `UtxoRoot`, `MonetaryState`, `StateRoot`, and `HEADER_HISTORY`. |
+| **[P02: Commitments & State (`decisions/commitments-and-state.md`)](decisions/commitments-and-state.md)** | BLAKE3 domain registry, Branch MAST, `IndexedTreeRoot`, prefix-sharded `TxRoot` (`Subtree A`), prefix-compressed `UtxoRoot`, `MonetaryState`, `StateRoot`, and `HEADER_HISTORY`. |
 | **[P03: VM Semantics (`decisions/vm-semantics.md`)](decisions/vm-semantics.md)** | Structured control flow, enumeration loops, `OP_SUCCESS_N` scan, 16..1024-byte (`128..8192`-bit) signed two's-complement arithmetic, and introspection opcodes. |
 | **[P04: Header & Mining (`decisions/header-and-mining.md`)](decisions/header-and-mining.md)** | 134-byte header layout, 48-bit timestamp, two-stage BLAKE3 PoW (`H_headerbody` / `H_headerwork` / `H_blockid`), and integer ASERT difficulty adjustment. |
 | **[P05: Resources & Parameters (`decisions/resources-and-parameters.md`)](decisions/resources-and-parameters.md)** | Unified Cost Units (`cu`), linear static upper-bound pass, parabolic transaction cost $C_{\text{tx}}$, rolling `ema_block_cost` $E_n$, and mandatory block fee-burn floor. |
@@ -193,6 +193,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | **[Message Signing (`message-signing.md`)](message-signing.md)** | Off-chain application message signatures and compact branch-membership proofs. |
 | **[PSBT Profile (`psbt.md`)](psbt.md)** | Native Lotus V2 Partially Signed Transaction interchange format and hardware-wallet signing vectors. |
 | **[Browser Connect (`browser-connect.md`)](browser-connect.md)** | Privacy-preserving W3C `MessageChannel` (`lotus-connect/1`) dApp-to-wallet capability protocol with zero supercookie tracking. |
+| **[Network identity](network-identity.md)** | Separate regtest and proposed devnet profiles, Browser Connect identity rules, and daemon/Chronik deployment checks. |
 | **[Worked Smart Contract Examples (`examples/README.md`)](examples/README.md)** | Executable contract gallery, EVM-to-Lotus porting guides ([ERC-20](examples/evm-porting/erc20.md), [ERC-721](examples/evm-porting/erc721.md), [AMMs & Markets](examples/evm-porting/markets.md), [Controls](examples/evm-porting/controls.md)), and test vectors. |
 
 ### Networking, Pre-Consensus & Verification

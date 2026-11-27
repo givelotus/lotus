@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
+import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
+import { checkConnectIdentity, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
+import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
+import { fixtureIdentity } from './connect-fixture.js';
+
+const devnet = profiles.profiles[profiles.active_profiles.devnet];
+test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {
+  assert.equal(profiles.schema, 'lotus-v2/network-profiles/1');
+  assert.equal(regtestProfile.source_commit, vaseFixture.daemon);
+  assert.equal(regtestProfile.source_tree, vaseFixture.daemon_tree);
+  assert.equal(regtestProfile.native_transaction_version, 7);
+  assert.equal(regtestProfile.genesis_rpc_hex, vaseFixture.genesis_rpc_hex);
+  assert.equal(regtestProfile.signing_chain_id_hex, vaseFixture.signing_chain_id_hex);
+  assert.equal(regtestProfile.native_address_hrp, vaseFixture.address_hrp);
+  assert.equal(caip2, `bip122:${vaseFixture.genesis_rpc_hex.slice(0, 32)}`);
+  assert.equal(regtestProfile.extension_signing_enabled, false);
+  assert.equal(chainId, vaseFixture.signing_chain_id_hex);
+  assert(supportedHandshake({ requestedChains: [caip2] }));
+  assert(!supportedHandshake({ requestedChains: [devnet.caip2] }));
+  assert(!supportedHandshake({ requestedChains: [caip2, devnet.caip2] }));
+});
+
+test('matching RPC and Chronik identity yields diagnostic only', () => {
+  const observation = fixtureIdentity();
+  assert.equal(regtestIdentityFailure(observation), undefined);
+  assert.deepEqual(Object.keys(checkConnectIdentity(observation)).sort(), ['code', 'error']);
+  assert.equal(checkConnectIdentity(observation).code, 'NATIVE_INTENT_UNAVAILABLE');
+});
+
+for (const [name, alter] of [
+  ['development genesis', o => { o.rpcGenesis = devnet.genesis_rpc_hex; }],
+  ['wire-order RPC genesis', o => { o.rpcGenesis = regtestProfile.genesis_chronik_hex; }],
+  ['RPC-order explorer genesis', o => { o.explorer.binding.genesis = regtestProfile.genesis_rpc_hex; }],
+  ['wrong RPC signing domain', o => { o.chain.chainid = devnet.signing_chain_id_hex; }],
+  ['wrong Chronik signing domain', o => { o.explorer.binding.chain_id = devnet.signing_chain_id_hex; }],
+  ['unrelated explorer index profile', o => { o.explorer.binding.profile_id = 'ff'.repeat(32); }],
+  ['unrelated Chronik block zero', o => { o.chronikGenesis = devnet.genesis_rpc_hex; }],
+  ['foreign observed checkpoint', o => { o.checkpoint.hash = '12'.repeat(32); }],
+  ['foreign Chronik checkpoint', o => { o.chronikCheckpoint = '12'.repeat(32); }],
+  ['enabled peer network', o => { o.networkActive = true; }],
+]) {
+  test(`rejects ${name} with no approval fields`, () => {
+    const observation = fixtureIdentity();
+    alter(observation);
+    const result = checkConnectIdentity(observation);
+    assert.equal(result.code, 'CHAIN_IDENTITY_MISMATCH');
+    assert(!('result' in result) && !('supportedChains' in result));
+  });
+}
+
+for (const [name, alter] of [
+  ['missing index', o => { delete o.explorer; }],
+  ['not-ready index', o => { o.snapshot.ready = false; }],
+  ['unstable RPC tip', o => { o.rpcAfter.bestblockhash = '22'.repeat(32); }],
+  ['stale explorer', o => { o.explorer.indexed_anchor.height = '1'; }],
+  ['stale compact index', o => { o.snapshot.snapshot.tip = '12'.repeat(32); }],
+  ['RPC-order Chronik tip', o => { o.snapshot.snapshot.tip = o.rpcBefore.bestblockhash; }],
+  ['absent operator checkpoint', o => { delete o.expectedCheckpoint; }],
+  ['malformed operator checkpoint', o => { o.expectedCheckpoint = { toString: null }; }],
+]) {
+  test(`rejects ${name}`, () => {
+    const observation = fixtureIdentity();
+    alter(observation);
+    assert.equal(checkConnectIdentity(observation).code, 'CHECKPOINT_UNAVAILABLE');
+  });
+}
+
+test('the loopback gateway picks up new RPC authentication after a daemon restart', async t => {
+  const directory = await mkdtemp(resolve('tests', '.cookie-test-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const cookie = resolve(directory, '.cookie');
+  const authorization = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'http://127.0.0.1:42457/');
+    authorization.push(options.headers.authorization);
+    return Response.json({ error: null, result: 'regtest' });
+  });
+  for (const [name, value] of Object.entries({
+    VASE_REGTEST_COOKIE: cookie,
+    VASE_REGTEST_CHECKPOINT: fixtureIdentity().expectedCheckpoint,
+  })) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+  const { rpc } = await import('../scripts/lab-node.mjs');
+  for (const value of ['__cookie__:fixture-before', '__cookie__:fixture-after']) {
+    await writeFile(cookie, value, { mode: 0o600 });
+    assert.equal(await rpc('getblockchaininfo'), 'regtest');
+    assert.equal(authorization.at(-1), `Basic ${Buffer.from(value).toString('base64')}`);
+  }
+  assert.notEqual(authorization[0], authorization[1]);
+});

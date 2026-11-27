@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { compileContract, lintContract } from "../dist/generic.js";
+
+const key = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+const lint = (source, contract, bindings = {}, languageVersion = 0) =>
+  lintContract(source, { contract, bindings: { [contract]: bindings }, languageVersion });
+const codes = (warnings) => warnings.map((w) => w.code);
+
+test("lint W0702: a method anyone can call", () => {
+  for (const body of ["require(1 == 1);", "require(true);", "require(2 > 1 && true);"]) {
+    const warnings = lint(`contract Open { function take() { ${body} } }`, "Open");
+    assert.deepEqual(codes(warnings), ["W0702"], body);
+    assert.equal(warnings[0].severity, "warning");
+    assert.match(warnings[0].message, /method take always succeeds: anyone can spend a coin under it/);
+  }
+  const mint = lint("token Free { function issue(amount: Amount) { require(amount > 0 || true); } }", "Free");
+  assert.deepEqual(codes(mint), ["W0702"]);
+  assert.match(mint[0].message, /method issue always succeeds: anyone can mint this token/);
+  const guardedMint = lint("token Free { mint issue(amount: Amount) { require(true); } }", "Free", {}, 1);
+  assert.deepEqual(codes(guardedMint), ["W0702"]);
+  assert.match(guardedMint[0].message, /anyone can mint this token/);
+  assert.deepEqual(codes(lint("contract Open { entry take(amount: Amount) { require(true); } }", "Open", {}, 1)), ["W0702"]);
+  assert.deepEqual(codes(lint("contract Open { function take(amount: Amount) { require(amount > 0 || false); } }", "Open")), []);
+  assert.deepEqual(codes(lint("contract Open { function take(amount: Amount) { require(amount + 1 > 0 || true); } }", "Open")), []);
+  // A method that checks something does not warn, even without a signature.
+  assert.deepEqual(lint("contract Lock<d: Bytes32> { function open(p: Bytes32) { require(sha256(p) == d); } }", "Lock", { d: "00".repeat(32) }), []);
+  assert.deepEqual(lint(readFileSync(new URL("../examples/gallery/fungible-token.lotus", import.meta.url), "utf8"), "FungibleRules"), []);
+  // Compilation is unchanged.
+  assert.equal(compileContract("contract Open { function take() { require(1 == 1); } }", { contract: "Open", bindings: { Open: {} } }).methods[0].scriptHex, "4e");
+});
+
+test("lint W0703: a Signature argument the method never checks", () => {
+  const warnings = lint(`contract W<owner: PublicKey> { function spend(signature: Signature, other: Signature) { require(checksig(signature, owner)); } }`,
+    "W", { owner: key });
+  assert.deepEqual(codes(warnings), ["W0703"]);
+  assert.match(warnings[0].message, /method spend never uses its Signature argument other/);
+  const sameName = lint(`function unused(key: PublicKey): Bool { return key == key; }
+    contract W<owner: PublicKey> { function spend(unused: Signature) { require(unused(owner)); } }`, "W", { owner: key });
+  assert.ok(codes(sameName).includes("W0703"));
+  // A signature passed to a helper counts as used.
+  assert.deepEqual(lint(`function ok(s: Signature, k: PublicKey): Bool { return checksig(s, k); }
+    contract W<owner: PublicKey> { function spend(signature: Signature) { require(ok(signature, owner)); } }`, "W", { owner: key }), []);
+});

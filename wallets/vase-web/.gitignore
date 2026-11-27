@@ -1,0 +1,4 @@
+node_modules/
+dist/
+artifacts/
+dist-live/

@@ -12,7 +12,7 @@ pub const ECASH: &str = "ecash";
 pub const ETOKEN: &str = "etoken";
 pub const ECREGTEST: &str = "ecregtest";
 
-const CHARSET: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+pub(super) const CHARSET: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct CashAddress<'a> {
@@ -192,7 +192,7 @@ fn _map_from_b32(string: &str) -> std::result::Result<Vec<u8>, CashAddressError>
         .collect()
 }
 
-fn _convert_bits(
+pub(super) fn convert_bits(
     data: impl Iterator<Item = u8>,
     from_bits: u32,
     to_bits: u32,
@@ -225,7 +225,7 @@ fn _convert_bits(
     Some(ret)
 }
 
-fn _poly_mod(values: impl Iterator<Item = u8>) -> u64 {
+pub(super) fn polymod(values: impl Iterator<Item = u8>) -> u64 {
     let mut c = 1;
     for value in values {
         let c0 = (c >> 35) as u8;
@@ -246,11 +246,11 @@ fn _poly_mod(values: impl Iterator<Item = u8>) -> u64 {
             c ^= 0x1e_4f43_e470
         }
     }
-    c ^ 1
+    c
 }
 
 fn _calculate_checksum(prefix: &str, payload: impl Iterator<Item = u8>) -> Vec<u8> {
-    let poly = _poly_mod(
+    let poly = 1 ^ polymod(
         prefix
             .as_bytes()
             .iter()
@@ -265,7 +265,7 @@ fn _calculate_checksum(prefix: &str, payload: impl Iterator<Item = u8>) -> Vec<u
 }
 
 fn _verify_checksum(prefix: &str, payload: impl Iterator<Item = u8>) -> bool {
-    let poly = _poly_mod(
+    let poly = 1 ^ polymod(
         prefix
             .as_bytes()
             .iter()
@@ -277,7 +277,7 @@ fn _verify_checksum(prefix: &str, payload: impl Iterator<Item = u8>) -> bool {
 }
 
 fn _to_cash_addr(prefix: &str, version: u8, addr_bytes: &[u8]) -> String {
-    let payload = _convert_bits([version].iter().chain(addr_bytes).cloned(), 8, 5, true).unwrap();
+    let payload = convert_bits([version].iter().chain(addr_bytes).cloned(), 8, 5, true).unwrap();
     let checksum = _calculate_checksum(prefix, payload.iter().cloned());
     String::from(prefix) + ":" + &_map_to_b32(payload.into_iter().chain(checksum))
 }
@@ -297,7 +297,7 @@ fn _from_cash_addr(
     if !_verify_checksum(&prefix, decoded.iter().cloned()) {
         return Err(CashAddressError::InvalidChecksum);
     }
-    let converted = _convert_bits(decoded.into_iter(), 5, 8, true).unwrap();
+    let converted = convert_bits(decoded.into_iter(), 5, 8, true).unwrap();
     let hash = &converted[1..converted.len() - 6];
     let hash: [u8; 20] = match hash.try_into() {
         Ok(hash) => hash,

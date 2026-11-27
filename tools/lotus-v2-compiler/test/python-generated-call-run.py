@@ -9,18 +9,31 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 with open(fixture_path, encoding='utf-8') as file:
     fixture = json.load(file)
-context = fixture['context'].copy()
-context['coin'] = context['coin'].copy()
-context['coin']['value'] = int(context['coin'].pop('valueAtoms'))
-context['outputs'] = [dict(value=int(o['valueAtoms']), branches=o['branches'], paths=o['paths']) for o in context['outputs']]
-context.pop('coinWire')
+from dataclasses import replace
+from lotus_v2_fees import SPEC_FEE_PARAMETERS
+
+source = fixture['context']
+output = lambda o: dict(flags=0, value=int(o['valueAtoms']), branches=o['branches'], paths=o['paths'])
+# The fixture pays 1,000 atoms: above the consensus rule, below the cu share.
+context = {'chainId': source['chainId'], 'prevTxid': source['prevTxid'], 'prevIndex': source['prevIndex'],
+           'sequence': source['sequence'], 'coin': output(source['coin']),
+           'outputs': [output(o) for o in source['outputs']],
+           'fee': {'parameters': SPEC_FEE_PARAMETERS, 'rule': 'consensus'}}
 client = module.Payment(fixture['artifact'])
 plan = client.prepareSpend(context, {'signature': None})
-result = client.finalizeSpend(plan, {'signature': bytes.fromhex(fixture['valid']['signature'])})
+signature = {plan.requests[0]['key']: bytes.fromhex(fixture['valid']['signature'])}
+result = client.finalizeSpend(plan, signature)
 try:
-    client.finalizeSpend(plan.__class__(plan.artifact, 'other', plan.context, plan.arguments,
-                                       plan.unsigned_wire, plan.txid, plan.requests),
-                         {'signature': bytes.fromhex(fixture['valid']['signature'])})
+    client.prepareSpend({**context, 'fee': {'parameters': SPEC_FEE_PARAMETERS}}, {'signature': None})
+except ValueError as error:
+    if 'below the required' not in str(error):
+        raise
+else:
+    raise AssertionError('generated binding did not apply the cu-share floor')
+other = {**plan.intent, 'inputs': [{**i, 'witnesses': [{**w, 'methodName': 'other'} for w in i['witnesses']]}
+                                   for i in plan.intent['inputs']]}
+try:
+    client.finalizeSpend(replace(plan, intent=other), signature)
 except ValueError as error:
     if str(error) != 'method plan mismatch':
         raise

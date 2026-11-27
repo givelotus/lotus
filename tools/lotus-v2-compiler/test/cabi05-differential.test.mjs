@@ -3,8 +3,16 @@ import assert from 'node:assert/strict';
 import { mkdtempSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pythonWith, referencePath } from './support.mjs';
 import { corpus,signedCases,linkedCases,compare,saveReport,python,native,runCorpus,comparison,reportFailed } from './differential/harness.mjs';
+const reference = process.env.LOTUS_V2_REFERENCE_PATH === undefined
+  ? referencePath()
+  : resolve(process.env.LOTUS_V2_REFERENCE_PATH);
+const signaturePython = reference && pythonWith(['lotus_v2_reference', 'blake3', 'coincurve'], reference);
+const signatureVm = { python: signaturePython, reference };
+const signatureSkip = 'set LOTUS_V2_PYTHON to a reference VM with blake3 and coincurve';
+
 test('versioned seeded corpus is reproducible and bounds generation',()=>{
  assert.deepEqual(corpus(123,2),corpus(123,2));
  assert.notDeepEqual(corpus(123,2),corpus(124,2));
@@ -27,11 +35,12 @@ test('disagreements survive exclusive artifact retention; unsupported is separat
  }finally{rmSync(dir,{recursive:true});}
 });
 test('compiled signed fixture accepts and single signature mutation rejects in Python',t=>{
- const cases=signedCases(); const results=cases.map(c=>python(c));
- if(!process.env.LOTUS_V2_PYTHON && results.some(r=>r.status==='tool-error')) {t.skip('set LOTUS_V2_PYTHON to reference venv');return;}
+ const cases=signedCases();
+ assert.equal(native(cases[0]).status,'unsupported');
+ if(!signaturePython) return t.skip(signatureSkip);
+ const results=cases.map(c=>python(c,signatureVm));
  assert.deepEqual(results.map(r=>r.status),['accept','reject']);
  assert.equal(results[0].leaf,cases[0].artifact.methods[0].leaf);
- assert.equal(native(cases[0]).status,'unsupported');
  if(process.env.LOTUS_V2_NATIVE_VM) {
   const n=cases.map(c=>native(c,process.env.LOTUS_V2_NATIVE_VM));
   assert.deepEqual(n.map(r=>r.status),['accept','reject']);
@@ -46,11 +55,13 @@ test('linked package fixtures derive signing contexts from exact wire and resolv
   assert.equal(c.signing,undefined);
   assert.equal(c.transaction_context.full_tx,c.native_context[0]);
   assert.equal(c.transaction_context.coins[0],c.native_context[4]);
-  const r=python(c);
-  if(!process.env.LOTUS_V2_PYTHON && r.status==='tool-error') { t.skip('authenticated reference VM unavailable');return; }
+ }
+ if(!signaturePython) return t.skip(signatureSkip);
+ for(const c of cases) {
+  const r=python(c,signatureVm);
   assert.equal(r.status,c.expected,c.id);
   const mismatched=structuredClone(c);mismatched.args=['00'.repeat(64)];
-  assert.equal(python(mismatched).status,'reject',`${c.id}: witness mismatch`);
+  assert.equal(python(mismatched,signatureVm).status,'reject',`${c.id}: witness mismatch`);
   if(process.env.LOTUS_V2_NATIVE_VM) {
    const result=native(c,process.env.LOTUS_V2_NATIVE_VM);
    assert.equal(result.status,c.expected,c.id);

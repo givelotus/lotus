@@ -13,7 +13,9 @@ final _zeroAux = Uint8List(32);
 void main() {
   final fixture =
       jsonDecode(
-            File('test/fixtures/v2/v2_transactions.json').readAsStringSync(),
+            File(
+              '../fixtures/vase-v2-regtest/v2_transactions.json',
+            ).readAsStringSync(),
           )
           as Map<String, dynamic>;
   final scenarios = (fixture['scenarios'] as List).cast<Map<String, dynamic>>();
@@ -21,7 +23,10 @@ void main() {
   group('compiler transaction-runtime vectors', () {
     for (final s in scenarios) {
       test(s['name'], () {
-        final chainId = _hex(s['chain_id']);
+        final chainId = s['name'].endsWith(', regtest') == true
+            ? V2Network.regtest.chainId
+            : _hex(s['chain_id']);
+        expect(HEX.encode(chainId), s['chain_id']);
         final ins = (s['inputs'] as List).cast<Map<String, dynamic>>();
         final keys = [
           for (final i in ins) V2KeyPair.fromSecret(_hex(i['secret'])),

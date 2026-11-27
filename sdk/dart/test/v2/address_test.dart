@@ -11,7 +11,9 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 void main() {
   final fixture =
       jsonDecode(
-            File('test/fixtures/v2/lotus_v2_address.json').readAsStringSync(),
+            File(
+              '../fixtures/vase-v2-regtest/lotus_v2_address.json',
+            ).readAsStringSync(),
           )
           as Map<String, dynamic>;
 

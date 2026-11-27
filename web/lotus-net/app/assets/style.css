@@ -1,0 +1,378 @@
+:root {
+  --paper: #fff;
+  --ink: #221c25;
+  --purple: #6b0080;
+  --line: #d2c8c8;
+  --sans: "Brandon Grotesque", Arial, sans-serif;
+  font: 100%/1.56 var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+figure,
+dd {
+  margin: 0;
+}
+a {
+  color: var(--purple);
+  text-underline-offset: 0.23em;
+  text-decoration-thickness: 0.07em;
+}
+a:hover {
+  text-decoration-thickness: 0.14em;
+}
+a:focus-visible {
+  outline: 3px solid #1768a1;
+  outline-offset: 4px;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+.bar,
+.home {
+  width: min(89%, 78rem);
+  margin: auto;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  min-height: 5rem;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.3rem;
+}
+.brand img {
+  width: 7rem;
+  height: auto;
+}
+nav {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2.5vw, 2.4rem);
+}
+nav a {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 550;
+}
+nav a:hover,
+nav a[aria-current] {
+  text-decoration: underline;
+}
+nav a:last-child {
+  border: 1px solid var(--purple);
+  padding: 0.45rem 1rem;
+  border-radius: 2rem;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--sans);
+  font-weight: 900;
+  line-height: 1.06;
+  text-wrap: balance;
+  margin: 0;
+}
+h1 {
+  font-size: clamp(3.1rem, 5.35vw, 5.05rem);
+  letter-spacing: -0.061em;
+}
+h2 {
+  font-size: clamp(2.4rem, 4vw, 4.1rem);
+  letter-spacing: -0.055em;
+}
+h3 {
+  font-size: 1.72rem;
+  letter-spacing: -0.034em;
+}
+em {
+  color: var(--purple);
+}
+p {
+  margin: 1em 0;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.16fr 1fr;
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  padding: clamp(2.4rem, 5.5vw, 5.4rem) 0;
+}
+.hero-text > p,
+.walk > div p {
+  font-size: 1.12rem;
+  max-width: 32rem;
+}
+.actions,
+.resources {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+.actions {
+  margin-top: 1.65rem;
+}
+.button {
+  border-radius: 2rem;
+  color: white;
+  background: var(--purple);
+  padding: 0.75rem 1.5rem;
+  text-decoration: none;
+  font-weight: 600;
+}
+.button:hover {
+  background: #41162d;
+}
+.print {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: clamp(23rem, 34vw, 31rem);
+  background: linear-gradient(135deg, #ff1b9c, #b100eb 74%);
+  border-radius: 48% 48% 2px 2px / 28% 28% 2px 2px;
+}
+.receipt {
+  position: relative;
+  width: min(74%, 19.5rem);
+  margin: 1.7rem 0.4rem 0 0;
+  background: #faf5e8;
+  padding: 1.5rem 1.35rem 1.65rem;
+  text-align: center;
+  transform: rotate(-5deg);
+  box-shadow: 8px 14px 22px #3012275c;
+  color: #392632;
+}
+.receipt:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -0.39rem;
+  height: 0.42rem;
+  background: linear-gradient(135deg, #faf5e8 25%, transparent 26%) 0 0/0.8rem
+      0.8rem,
+    linear-gradient(225deg, #faf5e8 25%, transparent 26%) 0 0/0.8rem 0.8rem;
+}
+.receipt-title {
+  margin: 0;
+  font: 1.8rem var(--sans);
+  letter-spacing: -0.035em;
+}
+.receipt-sub,
+.status {
+  font-size: 0.87rem;
+  font-weight: 650;
+  letter-spacing: 0.035em;
+}
+.receipt dl {
+  border-block: 1px dashed #b59d9e;
+  padding: 0.7rem 0;
+  margin: 0.9rem 0;
+}
+.receipt dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font: 0.9rem/1.45 ui-monospace, monospace;
+}
+.receipt dd {
+  white-space: nowrap;
+}
+.receipt .total {
+  border-top: 1px dashed #b59d9e;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  font-weight: 700;
+}
+.receipt small {
+  display: block;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.founder {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-block: 1.5rem;
+  max-width: 32rem;
+}
+.founder img {
+  width: clamp(3.5rem, 7vw, 5rem);
+  height: auto;
+  border-radius: 50%;
+}
+.founder blockquote {
+  font-size: 1.12rem;
+  font-style: italic;
+  line-height: 1.45;
+  margin: 0;
+}
+.founder figcaption {
+  margin-top: .4rem;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.walk {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 8%;
+  padding: 4.8rem 0;
+}
+.walk ol {
+  padding-left: 2rem;
+  margin: 0;
+}
+.walk li {
+  padding: 0.2rem 0 1rem 0.5rem;
+}
+.walk li::marker {
+  color: var(--purple);
+  font: italic 1.35rem var(--sans);
+}
+.walk p,
+.next p {
+  max-width: 42rem;
+}
+.status {
+  color: var(--purple);
+}
+.next {
+  border-top: 1px solid var(--line);
+  padding: 3.5rem 0 4rem;
+}
+.twocol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7%;
+  padding: 2rem 0;
+}
+.twocol h3 {
+  margin: 0.65rem 0;
+}
+.resources {
+  border-top: 1px solid var(--line);
+  padding-top: 1.2rem;
+}
+footer {
+  background: #101014;
+}
+footer a,
+footer .brand {
+  color: #fff;
+}
+footer .brand {
+  margin-right: auto;
+}
+footer .brand img {
+  filter: none;
+}
+.article {
+  width: min(88%, 50rem);
+  margin: clamp(2.8rem, 5vw, 5rem) auto 6rem;
+}
+.article h1 {
+  margin-bottom: 1.45rem;
+}
+.article h2 {
+  font-size: clamp(1.85rem, 3vw, 2.75rem);
+  border-top: 1px solid var(--line);
+  padding-top: 1.3rem;
+  margin: 2.5rem 0 1rem;
+}
+.article h3 {
+  margin: 1.8rem 0 0.75rem;
+}
+.article li {
+  margin: 0.5rem 0;
+}
+.article p,
+.article li {
+  max-width: 68ch;
+}
+.article pre {
+  background: #eee7e9;
+  padding: 1rem;
+  overflow: auto;
+  border-left: 3px solid var(--purple);
+}
+.article code {
+  overflow-wrap: anywhere;
+}
+.skip {
+  position: absolute;
+  left: 0.6rem;
+  top: -8rem;
+  background: white;
+  padding: 0.6rem;
+  z-index: 5;
+}
+.skip:focus {
+  top: 0.4rem;
+}
+@media (max-width: 760px) {
+  .bar {
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    padding: 0.8rem 0;
+  }
+  .bar nav {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    font-size: 0.95rem;
+  }
+  nav a:last-child {
+    padding: 0.2rem 0.65rem;
+  }
+  .hero,
+  .walk,
+  .twocol {
+    grid-template-columns: 1fr;
+  }
+  .hero {
+    gap: 2rem;
+  }
+  .print {
+    min-height: 24rem;
+  }
+  .walk {
+    padding: 3rem 0;
+    gap: 2rem;
+  }
+  .twocol {
+    gap: 2rem;
+  }
+  footer .bar {
+    padding: 1.4rem 0;
+  }
+  .resources {
+    align-items: start;
+    gap: 1rem;
+  }
+  .article {
+    margin-bottom: 3rem;
+  }
+}
+@media (max-width: 370px) {
+  .bar nav {
+    justify-content: flex-start;
+    column-gap: 0.8rem;
+  }
+  .receipt {
+    width: 84%;
+  }
+  .print {
+    min-height: 21rem;
+  }
+}

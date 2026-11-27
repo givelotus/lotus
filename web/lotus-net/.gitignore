@@ -1,0 +1,6 @@
+/dist
+/.output/
+/.nuxt/
+/node_modules/
+/public/developers/specs/
+/public/developers/tooling-v1.json

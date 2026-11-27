@@ -1,0 +1,473 @@
+"""P05 static VM charge of one invocation, mirroring src/vm-cost.ts.
+
+A port of the reference's size pass (tools/lotus-v2-reference,
+vm_cost.static_size_cost) under the approved opcode schedule, plus 1 cu per
+script byte. Every stack item carries an upper bound on its size; each
+instruction is charged from its operand and result bounds; loops multiply their
+body by the static bound and a conditional charges its dearer arm. Anything the
+pass cannot follow is charged at MAX_ELEMENT_BYTES.
+"""
+
+from __future__ import annotations
+
+from math import ceil
+
+LIMIT = 8192
+MIN_NUMERIC, MAX_NUMERIC, MAX_MUL = 16, 1024, 2048
+ENFORCE_PER_OUTPUT = 1
+
+_COSTS: dict[int, tuple[int, int, int] | int] = {}
+for _op in (0x98, 0x99, 0x9A, 0x9B, 0x9E, 0x9F, 0xAD, 0xAE):
+    _COSTS[_op] = (2, 20, 20)
+for _op in (0x9C, 0x9D, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xAF):
+    _COSTS[_op] = (2, 25, 1)
+_COSTS.update({
+    0xEB: (2, 0, 0), 0x88: (1, 0, 1), 0x8A: (2, 25, 4), 0x8B: (2, 17, 17), 0x94: (1, 11, 1), 0xA0: (2, 7, 7),
+    0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
+    0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
+    0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0),
+    # BIP340 checks; CHECKDATASIG at its dearest profile (Ed25519), since the
+    # selector is a runtime value.
+    0xBB: 210, 0xBC: 210, 0xBD: 49_400,
+})
+
+
+def _charge(op: int, operands, results) -> int:
+    f = _COSTS.get(op, (1, 1, 1))
+    if isinstance(f, int):
+        return f
+    return f[0] + ceil((f[1] * sum(operands) + f[2] * sum(results)) / 1024)
+
+
+def _decode(script: bytes):
+    items = []
+    i = 0
+    while i < len(script):
+        op = script[i]
+        i += 1
+        if 1 <= op <= 75:
+            items.append((op, script[i:i + op]))
+            i += op
+        elif op == 0x4C:
+            n = script[i]
+            i += 1
+            if n == 0xFD:
+                n = script[i] | (script[i + 1] << 8)
+                i += 2
+            elif n >= 0xFE:
+                raise ValueError("PUSHDATA longer than an element")
+            items.append((op, script[i:i + n]))
+            i += n
+        else:
+            items.append((op, None))
+    cursor = 0
+
+    def sequence(stops):
+        nonlocal cursor
+        nodes = []
+        while cursor < len(items):
+            ins = items[cursor]
+            cursor += 1
+            op = ins[0]
+            if op in (0x63, 0x64, 0x6A):
+                if op not in stops:
+                    raise ValueError("unmatched structure delimiter")
+                return nodes, op
+            if op in (0x61, 0x62):
+                then, end = sequence((0x63, 0x64))
+                other, has_else = [], end == 0x63
+                if end == 0x63:
+                    other, end = sequence((0x64,))
+                if end != 0x64:
+                    raise ValueError("unclosed IF")
+                nodes.append(("cond", op, then, other, has_else))
+            elif op == 0x69:
+                body, end = sequence((0x6A,))
+                if end != 0x6A:
+                    raise ValueError("unclosed ENUMERATE")
+                nodes.append(("loop", body))
+            else:
+                nodes.append(("ins", op, ins[1]))
+        return nodes, None
+
+    return sequence(())[0]
+
+
+def _literal(ins):
+    if ins is None:
+        return None
+    _, op, data = ins
+    if data is not None:
+        return int.from_bytes(data, "little", signed=True) if len(data) == 16 else None
+    if op == 0:
+        return 0
+    if op == 0x4D:
+        return -1
+    if 0x4E <= op <= 0x5D:
+        return op - 0x4D
+    return None
+
+
+def _cs(n: int) -> int:
+    return 1 if n < 253 else 3 if n <= 0xFFFF else 5 if n <= 0xFFFFFFFF else 9
+
+
+NUMERIC = frozenset((0x78, 0x8B, 0x8C, *range(0x98, 0xB5), 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD,
+                     0xD0, 0xD1, 0xD3, 0xD4, 0xD5, 0xD6, 0xD8, 0xDA, 0xDE, 0xE0, 0xE1, 0xE3, 0xE5, 0xE8, 0xE9, 0xEA,
+                     0xF1, 0xF5, 0xF6))
+HASHES = frozenset((*range(0xB8, 0xBB), 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xCE, 0xCF, 0xD2, 0xD7, 0xD9, 0xE2, 0xE4,
+                    0xEE, 0xEF, 0xF2))
+FIELD_READS = frozenset((0xDB, 0xDC, 0xE6, 0xE7, 0xF0))
+_ABSENT = object()  # a path that never reaches the end of a sequence
+
+
+class _Under(Exception):
+    pass
+
+
+def _merge(a, b):
+    if a is _ABSENT:
+        return b
+    if b is _ABSENT:
+        return a
+    if a is None or b is None or len(a[0]) != len(b[0]) or len(a[1]) != len(b[1]):
+        return None
+    return ([max(x, y) for x, y in zip(a[0], b[0])], [max(x, y) for x, y in zip(a[1], b[1])])
+
+
+def _same_height(a, b) -> bool:
+    return a not in (None, _ABSENT) and b not in (None, _ABSENT) and len(a[0]) == len(b[0]) and len(a[1]) == len(b[1])
+
+
+def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_count: int,
+                         fields: dict[int, list[int]] | None = None) -> int:
+    ast = _decode(script)
+    fields = fields or {}
+
+    def scan(op):
+        return ENFORCE_PER_OUTPUT * output_count if op == 0xEB else 0
+
+    def merkle_step(selector):
+        options = [_charge(0xBA, [96], [32]), _charge(0xBA, [64], [32]), _charge(0xB8, [64], [32]),
+                   _charge(0xB9, [64], [32])]
+        return options[selector] if selector is not None and 0 <= selector <= 3 else max(options)
+
+    def add_merkle(op, base, selector, proof):
+        if op == 0xC0:
+            steps = 64 if proof is None else min(64, proof // 32)
+        elif op == 0xC1:
+            steps = min(256, LIMIT // 32) if proof is None else min(256, proof // 32)
+        else:
+            return base
+        return base + merkle_step(selector) * steps if steps else base
+
+    def worst(op):
+        ops = [LIMIT] * 6
+        if op == 0xEB:
+            ops = [LIMIT] * 21
+        if op == 0xC3:
+            ops = [LIMIT] * 65 + [_cs(64) + 64 * _cs(LIMIT)]
+        if op in (0xA0, 0xA1, 0xA2, 0xB2, 0xB3, 0xB4):
+            l = max(1, (min(LIMIT, 1024) + 15) // 16)
+            if l * l > 1:
+                ops = ops + [(l * l - 1) * 16]
+        return add_merkle(op, _charge(op, ops, [LIMIT] * 4) + scan(op), None, None)
+
+    def clamp(n):
+        return min(max(n, MIN_NUMERIC), MAX_NUMERIC)
+
+    def limbs(n):
+        return max(1, (min(n, MAX_NUMERIC) + 15) // 16)
+
+    def transfer(ins, state, previous):
+        _, op, data = ins
+        if state is None:
+            return None, worst(op)
+        main, alt = list(state[0]), list(state[1])
+        operands, result = [], []
+        merkle = None
+
+        def pop():
+            if not main:
+                raise _Under()
+            s = main.pop()
+            operands.append(s)
+            return s
+
+        def push(s):
+            v = min(s, LIMIT)
+            main.append(v)
+            result.append(v)
+
+        def need(n):
+            if len(main) < n:
+                raise _Under()
+
+        try:
+            if data is not None:
+                push(len(data))
+            elif op == 0 or 0x4D <= op <= 0x5D:
+                push(16)
+            elif op in (0x60, 0x66):
+                pass
+            elif op == 0x70:
+                alt.append(pop())
+            elif op == 0x71:
+                if not alt:
+                    raise _Under()
+                s = alt.pop()
+                operands.append(s)
+                push(s)
+            elif op == 0x72:
+                pop(); pop()
+            elif op in (0x73, 0x74, 0x75):
+                count, offset = {0x73: (2, 2), 0x74: (3, 3), 0x75: (2, 4)}[op]
+                need(offset)
+                for s in main[len(main) - offset:len(main) - offset + count]:
+                    push(s)
+            elif op in (0x76, 0x77):
+                count = 6 if op == 0x76 else 4
+                need(count)
+                tail = main[-count:]
+                operands.extend(tail)
+                main[-count:] = tail[2:] + tail[:2]
+            elif op == 0x78:
+                push(16)
+            elif op == 0x79:
+                pop()
+            elif op == 0x7A:
+                need(1); operands.append(main[-1]); push(main[-1])
+            elif op == 0x7B:
+                need(2); operands.append(main.pop(-2))
+            elif op == 0x7C:
+                need(2); operands.append(main[-2]); push(main[-2])
+            elif op in (0x7D, 0x7E):
+                pop()
+                index = _literal(previous)
+                if index is not None and 0 <= index < len(main):
+                    chosen = main[len(main) - 1 - index]
+                    operands.append(chosen)
+                    push(chosen if op == 0x7D else main.pop(len(main) - 1 - index))
+                else:
+                    largest = max(main) if main else LIMIT
+                    operands.append(largest)
+                    if op == 0x7D:
+                        push(largest)
+                    else:
+                        main[:] = [largest] * len(main)
+            elif op == 0x7F:
+                need(3); t = main[-3:]; operands.extend(t); main[-3:] = [t[1], t[2], t[0]]
+            elif op == 0x80:
+                need(2); t = main[-2:]; operands.extend(t); main[-2:] = [t[1], t[0]]
+            elif op == 0x81:
+                need(2); a, b = main[-2:]; operands.extend((a, b)); main[-2:] = [b, a, b]; result.append(b)
+            elif op == 0x88:
+                b, a = pop(), pop(); push(a + b)
+            elif op == 0x89:
+                pop(); s = pop(); push(s); push(s)
+            elif op == 0x8A:
+                pop(); pop(); w = _literal(previous)
+                push(w if w is not None and 0 <= w <= LIMIT else LIMIT)
+            elif op == 0x8B:
+                push(clamp(pop()))
+            elif op == 0x8C:
+                need(1); operands.append(main[-1]); push(16)
+            elif op == 0x8D:
+                push(pop())
+            elif op in (0x8E, 0x8F, 0x90, 0x93):
+                b, a = pop(), pop(); push(max(a, b))
+                if op == 0x93:
+                    push(max(a, b))
+            elif op in (0x91, 0x92):
+                pop(); pop()
+                if op == 0x91:
+                    push(16)
+            elif op == 0x94:
+                pop(); push(pop())
+            elif 0x98 <= op < 0x9E or op in (0xB3, 0xB4):
+                a = pop()
+                if op in (0xB3, 0xB4) and limbs(a) > 1:
+                    operands.append((limbs(a) ** 2 - 1) * 16)
+                push(16 if op in (0x9C, 0x9D, 0xB3) else clamp(a))
+            elif op in (0x9E, 0x9F, 0xA0, 0xA1, 0xA2, 0xA3) or 0xA4 <= op < 0xAF:
+                b, a = pop(), pop()
+                ca, cb = clamp(a), clamp(b)
+                if op in (0xA0, 0xA1, 0xA2) and limbs(a) * limbs(b) > 1:
+                    operands.append((limbs(a) * limbs(b) - 1) * 16)
+                if op == 0xA0:
+                    push(16 if a <= 16 and b <= 16 else min(MAX_MUL, ca + cb))
+                elif op == 0xA3:
+                    push(ca)
+                elif op in (0x9E, 0x9F, 0xA1, 0xA2, 0xAD, 0xAE):
+                    push(max(ca, cb))
+                elif op != 0xA7:
+                    push(16)
+            elif op in (0xAF, 0xB0, 0xB1):
+                pop(); b, a = pop(), pop()
+                if op == 0xAF:
+                    push(16)
+                else:
+                    push(clamp(max(a, b))); push(16)
+            elif op == 0xB2:
+                b, a = pop(), pop()
+                if limbs(a) * limbs(b) > 1:
+                    operands.append((limbs(a) * limbs(b) - 1) * 16)
+                w = clamp(max(a, b)); push(w); push(w)
+            elif op in HASHES:
+                arity = {0xBF: 2, 0xC0: 3, 0xC1: 4, 0xC2: 1, 0xD9: 2, 0xE4: 2}.get(op, 0 if op in (0xCE, 0xCF, 0xF2) else 1)
+                proof = 0
+                for i in range(arity):
+                    s = pop()
+                    if op in (0xC0, 0xC1) and i == 1:
+                        proof = s
+                push(32)
+                if op in (0xC0, 0xC1):
+                    merkle = (op, _literal(previous), proof)
+            elif op == 0xEB:
+                return None, worst(op)
+            elif op == 0xC3:
+                k = _literal(previous)
+                if k is None or not 0 <= k <= 64:
+                    return None, worst(op)
+                pop()
+                framing = _cs(k)
+                for _ in range(k):
+                    framing += _cs(pop())
+                operands.append(framing)
+                push(32)
+            elif op in (0xBB, 0xBC):
+                pop(); pop()
+                if op == 0xBB:
+                    push(16)
+            elif op == 0xBD:
+                pop(); pop(); pop(); pop(); push(16)
+            elif op == 0xDD:
+                pop(); pop(); push(16)
+            elif op == 0xEC:
+                pop(); push(16); push(16)
+            elif op == 0xED:
+                pop()
+            elif op in (0xF3, 0xF4):
+                # CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
+                pop(); pop()
+            elif op == 0xDF:
+                pop(); pop(); pop(); push(LIMIT)
+            elif op in NUMERIC:
+                if op in (0xD1, 0xD3, 0xD4, 0xD5, 0xD6, 0xD8, 0xDA, 0xDE, 0xE0, 0xE1, 0xE3, 0xE5):
+                    pop()
+                if op in (0xE8, 0xE9, 0xEA):
+                    pop(); pop()
+                push(16)
+            elif op in FIELD_READS:
+                index = _literal(previous)
+                for _ in range(2 if op in (0xDB, 0xE6) else 0 if op == 0xF0 else 1):
+                    pop()
+                sizes = fields.get(op)
+                if op == 0xF0:
+                    push(len(script))
+                elif sizes and index is not None and 0 <= index < len(sizes):
+                    push(sizes[index])
+                else:
+                    push(max(sizes) if sizes else LIMIT)
+            else:
+                return None, worst(op)
+        except _Under:
+            return None, worst(op)
+        base = _charge(op, operands, result) + scan(op)
+        if merkle:
+            base = add_merkle(merkle[0], base, merkle[1], merkle[2])
+        return (main, alt), base
+
+    def drop(state, n):
+        return (state[0][:-n], state[1]) if state is not None and len(state[0]) >= n else None
+
+    def sequence(nodes, state, entries):
+        current = state
+        exits: dict[int, object] = {}
+        total = worst_total = 0
+        previous = None
+
+        def exit_to(depth, s):
+            exits[depth] = _merge(exits.get(depth, _ABSENT), s)
+
+        for node in nodes:
+            starting = None if current is _ABSENT else current
+            if node[0] == "ins":
+                op = node[1]
+                if op in (0x6B, 0x6D):
+                    after = drop(starting, 1 if op == 0x6B else 2)
+                    lit = _literal(previous)
+                    targets = [1] if lit == 1 and entries else range(1, len(entries) + 1)
+                    for depth in targets:
+                        exit_to(depth, after if _same_height(after, entries[len(entries) - depth]) else None)
+                    depth_size = 16 if starting is not None else LIMIT
+                    if op == 0x6B:
+                        part = _charge(op, [depth_size], [])
+                        current = _ABSENT
+                    else:
+                        cond = starting[0][-2] if starting is not None and len(starting[0]) >= 2 else LIMIT
+                        part = _charge(op, [depth_size, cond], [])
+                        current = after if current is not _ABSENT else _ABSENT
+                elif op == 0x65:
+                    nxt = drop(starting, 1)
+                    part = _charge(op, [starting[0][-1] if starting is not None and starting[0] else LIMIT], [])
+                    current = nxt if current is not _ABSENT else _ABSENT
+                else:
+                    nxt, part = transfer(node, starting, previous)
+                    current = nxt if current is not _ABSENT else _ABSENT
+                worst_part = worst(op)
+                previous = node
+            elif node[0] == "cond":
+                _, op, then, other, has_else = node
+                cond = starting[0][-1] if starting is not None and starting[0] else LIMIT
+                arm = drop(starting, 1)
+                left, right = sequence(then, arm, entries), sequence(other, arm, entries)
+                frame = _charge(0x64, [], []) + (_charge(0x63, [], []) if has_else else 0)
+                part = _charge(op, [cond], []) + frame + max(left[0], right[0])
+                worst_part = _charge(op, [LIMIT] * 6, [LIMIT] * 4) + frame + max(left[3], right[3])
+                current = _merge(left[1], right[1]) if current is not _ABSENT else _ABSENT
+                for source in (left[2], right[2]):
+                    for d, s in source.items():
+                        exit_to(d, s)
+                previous = None
+            else:
+                entry = drop(starting, 1)
+                prev_op = previous[1] if previous is not None and previous[2] is None else None
+                lit = input_count if prev_op == 0xC9 else output_count if prev_op == 0xCA else _literal(previous)
+                bound = lit if lit is not None and 0 <= lit <= 256 else 256
+                start = (entry[0] + [16], entry[1]) if entry is not None else None
+                inner = entries + [entry]
+                body = sequence(node[1], start, inner)
+
+                def blow_up(b):
+                    return (b[3], None, {d: None for d in b[2]}, b[3])
+
+                joined = _merge(body[1], body[2].get(1, _ABSENT))
+                if joined is not _ABSENT and _same_height(joined, entry):
+                    widened = ([LIMIT if x > y else y for x, y in zip(joined[0], entry[0])],
+                               [LIMIT if x > y else y for x, y in zip(joined[1], entry[1])])
+                    second = sequence(node[1], (widened[0] + [16], widened[1]), inner)
+                    second_joined = _merge(second[1], second[2].get(1, _ABSENT))
+                    if (second_joined is not _ABSENT and _same_height(second_joined, widened)
+                            and all(x <= y for x, y in zip(second_joined[0] + second_joined[1], widened[0] + widened[1]))):
+                        body, post = second, _merge(entry, second_joined)
+                    else:
+                        body, post = blow_up(second), None
+                elif joined is _ABSENT:
+                    post = _merge(entry, body[2].get(1, _ABSENT))
+                else:
+                    body, post = blow_up(body), None
+                step = _charge(0x6A, [], [])
+                part = _charge(0x69, [16], []) + bound * (step + body[0])
+                worst_part = _charge(0x69, [LIMIT] * 6, [LIMIT] * 4) + bound * (step + body[3])
+                current = post if current is not _ABSENT else _ABSENT
+                for d, s in body[2].items():
+                    if d > 1:
+                        exit_to(d - 1, s)
+                previous = None
+            total += part
+            worst_total += worst_part
+        return total, current, exits, worst_total
+
+    sizes = [min(s, LIMIT) for s in initial_sizes]
+    return len(script) + sequence(ast, (sizes, []), [])[0]

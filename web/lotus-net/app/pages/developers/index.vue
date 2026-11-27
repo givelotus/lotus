@@ -1,0 +1,52 @@
+<script setup>
+import catalog from '../../data/tooling.json'
+import profile from '../../../../../sdk/fixtures/vase-v2-regtest/1.json'
+useHead({ title: "Developers" })
+const integratedReview = useRuntimeConfig().public.integratedReview
+const specs = '/developers/specs/00505898/'
+const chapters = [
+  ['consensus', 'Consensus rules'], ['development-profile', 'Development network profile'],
+  ['addresses', 'Addresses'], ['psbt', 'Transaction signing format'],
+  ['browser-connect', 'Connect a browser wallet'], ['message-signing', 'Sign a message'],
+  ['script-abi', 'Script interface'], ['decisions', 'Protocol decisions']
+]
+</script>
+
+<template>
+  <main id="content" class="article">
+    <h1>Developers</h1>
+    <p>Building a wallet, an explorer or a payment app? Start with the same indexer, libraries and test cases the Lotus project uses. If a library is missing a feature, follow its source link below to contribute the change where other builders can use it.</p>
+    <h2 id="specifications">Lotus V2 specifications</h2>
+    <p>V2 is in development. These drafts describe proposed behavior at source revision <code>00505898</code>. A rule in a draft can still be ahead of the software.</p>
+    <ul><li v-for="[slug, label] in chapters" :key="slug"><a :href="specs + slug + '/'">{{ label }}</a></li></ul>
+    <p><a :href="specs + 'addresses/#test-vectors'">Try the address test vectors</a> or <a :href="specs + 'vectors/index.json'">download the conformance vector directory</a>.</p>
+    <section v-if="integratedReview">
+      <h2>Private V2 network profiles</h2>
+      <p>Use the <a href="/review/network-profiles/v1.json">generated network registry</a> and
+        <a href="/review/network-profiles/v1-vectors.json">network identity test vectors</a> to check
+        which network your wallet or explorer is reading. Each private regtest instance also has its own
+        block-one checkpoint. The proposed devnet still needs owner approval.</p>
+    </section>
+    <h2 id="quickstart">Run a V2 example</h2>
+    <p>Check how Lotus encodes a transaction before connecting to a node. This Python example runs six encoding tests locally. It needs Git and Python 3.</p>
+    <pre><code>git clone https://github.com/givelotus/lotus.git
+cd lotus
+git checkout --detach 00505898840826b09be2ecbb4c176f37b4e040c9
+PYTHONPATH=tools/lotus-v2-reference python3 -m unittest discover \
+  -s tools/lotus-v2-reference/tests -p test_encoding.py</code></pre>
+    <h2 id="tools">Indexer, SDKs and compiler</h2>
+    <p>Use these source checkouts during development. Package registry installs and release binaries will appear here as each distribution is verified.</p>
+    <section v-for="tool in catalog.records" :key="tool.name">
+      <h3>{{ tool.name }}</h3>
+      <p>{{ tool.note }} <a :href="tool.source">{{ tool.name }} source at {{ tool.revision.slice(0,8) }}</a></p>
+    </section>
+    <p><a href="/developers/tooling-v1.json">Download the tooling directory (JSON)</a>.</p>
+    <h2>What has been tested together?</h2>
+    <p>On the private <code>{{ profile.profile }}</code> profile, Vase at <code>{{ profile.wallet.slice(0,8) }}</code> sent two payments using the Dart wallet code and the Chronik-enabled daemon at <code>{{ profile.daemon.slice(0,8) }}</code>. Each payment sent 1 test XPI and paid a fee of 0.287 test XPI. This is one local wallet and daemon pairing. Rust V2 wallet payments still need their own compatibility check.</p>
+    <p>The Frank TypeScript wallet and Nakamoto SDK at <code>cca381de</code> passed 13 integration tests against that daemon, including receipt confirmation through Chronik. In the private Vase browser lab, a 1 XPI payment was signed in Chromium, mined at height {{ catalog.browserRegtestReceipt.height }} and looked up in the explorer. Its {{ catalog.browserRegtestReceipt.wireBytes }} bytes cost {{ catalog.browserRegtestReceipt.feeAtoms }} atoms at the TypeScript wallet’s regtest fee setting. The receipt and exact source revision are in the tooling directory.</p>
+    <h2>Explore the chain</h2>
+    <p><NuxtLink to="/developers/explorer/">Lotus V2 explorer</NuxtLink> reads the node’s Chronik index. Check development status and find the explorer source.</p>
+    <h2>Downloads and older software</h2>
+    <p><NuxtLink to="/downloads/">Check release availability</NuxtLink>, browse <NuxtLink to="/build/documentation/">Documentation</NuxtLink>, or run the <NuxtLink to="/build/#dart">legacy Dart and Rust SDK quickstarts</NuxtLink>.</p>
+  </main>
+</template>

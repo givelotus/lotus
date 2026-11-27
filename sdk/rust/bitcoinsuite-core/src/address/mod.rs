@@ -11,3 +11,5 @@ pub enum AddressType {
     P2PKH = 0,
     P2SH = 8,
 }
+
+pub mod lotus_v2;

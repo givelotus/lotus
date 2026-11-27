@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileContract } from '../dist/generic.js';
+import { compileTargetContract } from '../dist/target-compiler.js';
 import { compilePackage, updateLock } from '../dist/packages.js';
 import { CompileError, DIAGNOSTICS_SCHEMA, diagnosticsJson, shouldColor } from '../dist/diagnostics.js';
 
@@ -155,4 +156,21 @@ test('CLI colour follows NO_COLOR, FORCE_COLOR and TTY', () => {
     assert.match(run.stderr, /\^/);
     assert.equal(run.stderr.includes('\u001b'), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+
+test('constructor diagnostics name missing, unexpected and ill-typed bindings', () => {
+  const source = 'contract C<expected: Bytes32> { function m(data: Bytes32) { require(data == expected); } }';
+  for (const target of ['lotus-v2', 'ecash']) {
+    const compile = (bindings) => compileTargetContract(source, { target, contract: 'C', bindings });
+    assert.throws(() => compile({}), /missing constructor binding C.expected/);
+    assert.throws(() => compile({ C: { expexted: key } }), /missing constructor binding C.expected/);
+    assert.throws(() => compile({ C: { expected: key, extra: false } }), /unexpected constructor binding C.extra/);
+    assert.throws(() => compile({ C: { expected: 'invalid-value' } }), err => {
+      assert.match(err.message, /C.expected.*Bytes32/);
+      assert.doesNotMatch(err.message, /invalid-value/);
+      return true;
+    });
+    assert.throws(() => compile({ C: ['wrong shape'] }), /bindings for C must be an object/);
+  }
 });

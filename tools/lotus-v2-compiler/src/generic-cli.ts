@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileContractWithTrace, type SchedulerEvent } from './generic.js';
+import { compileContractWithTrace, lintContract, type SchedulerEvent } from './generic.js';
 import { compilePackage, PackageError, packageCompileError } from './packages.js';
 import { generateContractPython, generateContractTypeScript } from './bindings.js';
 import { compileTargetContract, type TargetCompileOptions, type TargetArtifact } from './target-compiler.js';
@@ -39,7 +39,14 @@ try {
     artifact = compileTargetContract(readFileSync(args[2]!, 'utf8'), options, args[2]!);
   } else {
     if (options.method !== undefined) fail('E1202', 'Lotus compilation commits the complete policy; selected-method output is not supported.');
-    ({ artifact, trace } = await compileContractWithTrace(readFileSync(args[2]!, 'utf8'), { ...options, target: 'lotus-v2' }, args[2]!));
+    const source = readFileSync(args[2]!, 'utf8');
+    ({ artifact, trace } = await compileContractWithTrace(source, { ...options, target: 'lotus-v2' }, args[2]!));
+    // Advisory lints go to stderr; they never change the artifact or the exit status.
+    const warnings = lintContract(source, { ...options, target: 'lotus-v2' }, args[2]!);
+    if (warnings.length) {
+      const sources = new SourceManager(); sources.add(args[2]!, source);
+      process.stderr.write(renderDiagnostics(warnings, sources, { color: shouldColor(process.stderr) }));
+    }
   }
   const out = args[4]!; mkdirSync(out, { recursive: true });
   writeFileSync(join(out,'artifact.json'), JSON.stringify(artifact,null,2) + '\n');

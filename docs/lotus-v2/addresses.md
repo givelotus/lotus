@@ -264,6 +264,12 @@ the check, lowercase the string. Uppercase is intended for QR codes.
 6. `unknown version`: body symbol 0 must be 0, or 1 with the type-1 candidate.
 7. `nonzero padding`: the low 4 bits of the 260-bit payload integer must be zero.
 
+The step-2 `wrong network` check is a caller-side check. The decoder resolves the network from
+the string's own prefix and completes steps 1–7 against it. Only after a successful decode does a
+caller that knows its network compare the result and report `wrong network`. Implementations MUST
+report the decoder's reason strings in the order of steps 1–7: a string that fails several checks
+reports the first one it fails. `wrong network` comes only after all of them pass.
+
 Output: (network, 32-byte root). Decoders MUST NOT attempt error correction or suggest
 corrected strings. Callers strip whitespace and URI framing before decoding.
 

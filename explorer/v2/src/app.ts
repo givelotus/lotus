@@ -62,5 +62,7 @@ $('#branches').addEventListener('submit',e=>{e.preventDefault();try{
  const unspent=$<HTMLInputElement>('#unspent').checked;const payload:ObjectValue={any_branch,positions,page_size:'25'};if(!unspent)payload.include_burn=$<HTMLInputElement>('#burn').checked;void navigate(unspent?'/branches/utxos':'/branches/outputs',payload);
  }catch(e){error(e);}});
 window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(route==='branch-form')return;if(!/^\/(blocks|transactions|assets|outputs|status)(\/|\?|$)/.test(route)){notice.textContent='Unknown route';return;}void navigate(route);});
-const configured=new URL(location.href).searchParams.get('api')??sessionStorage.getItem('lotus-explorer-base')??'http://127.0.0.1:18331';$<HTMLInputElement>('#base').value=configured;
+const configured = $('#connect').hidden ? location.origin :
+ new URL(location.href).searchParams.get('api') ?? sessionStorage.getItem('lotus-explorer-base') ?? location.origin;
+$<HTMLInputElement>('#base').value = configured;
 try{client=new Client(configured);void navigate(location.hash.slice(1)||'/status');}catch(e){error(e);}

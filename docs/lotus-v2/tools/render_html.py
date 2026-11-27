@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import html
 import re
+import shutil
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -712,6 +713,20 @@ def render_site(out_dir: Path) -> int:
         page = "\n".join(line.rstrip() for line in page.splitlines()) + "\n"
         dest.write_text(page, encoding="utf-8")
         count += 1
+    for path in (
+        "network-profiles/inputs.json",
+        "network-profiles/v1.json",
+        "network-profiles/v1-vectors.json",
+        "network-profiles/devnet-genesis-v1.json",
+        "network-profiles/regtest-0464de78-smoke.json",
+        "tools/check_network_identity.py",
+        "tools/development_genesis.py",
+        "tools/generate_network_profiles.py",
+        "tools/smoke_network_identity.sh",
+    ):
+        dest = out_dir / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SPEC_ROOT / path, dest)
     print(f"Rendered {count} HTML pages to {out_dir}")
     return 0
 

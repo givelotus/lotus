@@ -1,7 +1,9 @@
 /** Bounded, typed P03 contract frontend. No VM or consensus-validation code. */
 import { artifactSpan, bytes, concat, cs, hex, tagged, unhex, uint, type Span } from './compiler.js';
 import { schnorr } from '@noble/curves/secp256k1';
-import { DiagnosticBag, SourceManager, suggest, type DiagnosticExtra } from './diagnostics.js';
+import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
+import { lintProgram } from './lints.js';
+import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
 import { assertPortableName } from './names.js';
 import { resolveTarget, type TargetId } from './targets.js';
 import {
@@ -70,7 +72,31 @@ export type ContractArtifact = { languageVersion?: LanguageVersion; schema: 'lot
   /** Present only for package builds (CABI-07); see packages.ts. */
   build?: import('./packages.js').BuildGraph;
   /** Library contracts this artifact commits to (CABI-08). Omitted when empty so single-file artifacts stay unchanged. */
-  links?: LinkedContract[]; }
+  links?: LinkedContract[];
+  /** The compiler that produced the scripts; roots depend on its version, edition and optimizer. */
+  compiler: ArtifactCompiler;
+  /** Single-file builds: the exact source and options, so a reader can recompile and compare. */
+  source?: ArtifactSource; }
+export type ArtifactCompiler = { name: string; version: string; edition: CompilerEdition; optimizerVersion: OptimizerVersion };
+/**
+ * How to reproduce an artifact: the single source file, or for package builds the linked
+ * program (every helper and contract after import resolution, with source spans) together
+ * with the constructor values of every tree.
+ */
+export type ArtifactSource =
+  | { text: string; file: string; bindings: Record<string, Record<string, string | boolean>> }
+  | { program: LinkedProgramSource; bindings: Record<string, Record<string, string | boolean>> };
+export type LinkedProgramSource = { languageVersion?: LanguageVersion; helpers: Helper[]; contracts: Contract[] };
+/** @internal Package builds: the linked program in the artifact's `source.program` form. */
+export function linkedProgramSource(program: Program): LinkedProgramSource {
+  return JSON.parse(JSON.stringify({ ...(program.languageVersion === 1 ? { languageVersion: 1 } : {}),
+    helpers: [...program.helpers.values()], contracts: [...program.contracts.values()] }));
+}
+/** @internal Constructor values in the artifact's string form. */
+export function sourceBindings(bindings: CompileOptions['bindings']): Record<string, Record<string, string | boolean>> {
+  return Object.fromEntries(Object.entries(bindings).map(([tree, values]) =>
+    [tree, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'bigint' ? value.toString() : value]))]));
+}
 export type CompileOptions = {
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
@@ -326,6 +352,21 @@ class Parser {
   }
 }
 
+/**
+ * Equality operands: the same type, or a plain Bytes32 against a 32-byte hash type, so a
+ * branch read (Bytes32) compares with this.root or a token ID. Distinct hash kinds
+ * (ContractRootHash, MethodLeafHash, TokenId) stay incomparable with each other.
+ */
+function comparable(a: ValueType, b: ValueType): boolean {
+  if (a === b) return true;
+  const hash = (t: ValueType) => t === 'ContractRootHash' || t === 'MethodLeafHash' || t === 'TokenId';
+  return (a === 'Bytes32' && hash(b)) || (b === 'Bytes32' && hash(a));
+}
+function decodedInt(data: Uint8Array): bigint {
+  let n = 0n;
+  for (let i = data.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(data[i]!);
+  return data.length && data[data.length - 1]! & 0x80 ? n - (1n << BigInt(8 * data.length)) : n;
+}
 function encodedInt(value: bigint): Uint8Array {
   if (value < -(1n << 127n) || value >= (1n << 127n)) throw new Error('Int exceeds signed 128-bit range');
   return uint(value < 0n ? (1n << 128n) + value : value, 16);
@@ -459,14 +500,16 @@ class Compiler {
   private contract(name: string, span?: Span): Contract { const c = this.program.contracts.get(name); if (!c) this.fatal(span ? 'E0303' : 'E0605', `unknown contract ${name}`, span ?? this.program.contracts.values().next().value?.span); return c; }
   private bound(name: string): Map<string, { bytes: Uint8Array; binding: Binding }> {
     const old = this.bindingMemo.get(name); if (old) return old;
-    const c = this.contract(name); const input = this.options.bindings[name] ?? (c.params.length === 0 ? {} : undefined);
-    if (!input || Object.keys(input).length !== c.params.length) this.fatal('E0602', `constructor arity mismatch for ${name}`, c.span);
+    const c = this.contract(name); const input = this.options.bindings[name] ?? {};
+    if (typeof input !== 'object' || Array.isArray(input)) this.fatal('E0602', `constructor bindings for ${name} must be an object`, c.span);
     const out = new Map<string, { bytes: Uint8Array; binding: Binding }>();
     for (const p of c.params) {
       if (!Object.hasOwn(input, p.name)) this.fatal('E0603', `missing constructor binding ${name}.${p.name}`, p.span);
       try { out.set(p.name, literal(input[p.name]!, p.type)); }
-      catch (error) { this.fatal('E0604', (error as Error).message, p.span); }
+      catch (error) { this.fatal('E0604', `invalid constructor binding ${name}.${p.name} (${p.type}): ${(error as Error).message}`, p.span); }
     }
+    const extra = Object.keys(input).find(key => !out.has(key));
+    if (extra !== undefined) this.fatal('E0602', `unexpected constructor binding ${name}.${extra}`, c.span);
     this.bindingMemo.set(name, out); return out;
   }
   private findMethod(contract: string, method: string, span?: Span): Method {
@@ -646,6 +689,7 @@ class Compiler {
         if (expr.kind === 'binary') {
           const a = infer(expr.left!, scope, active, frames), b = infer(expr.right!, scope, active, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
+          if ((expr.value === '==' || expr.value === '!=') && comparable(a, b)) return 'Bool';
           if (a !== b && !(['Int','Amount'].includes(a) && ['Int','Amount'].includes(b))) return this.problem('E0401', `binary type mismatch ${a}, ${b}`, expr.span, frames);
           if (expr.value === '==' || expr.value === '!=') return 'Bool';
           if (['+','-','*'].includes(expr.value!) && ['Int','Amount'].includes(a) && ['Int','Amount'].includes(b)) return a === 'Amount' || b === 'Amount' ? 'Amount' : 'Int';
@@ -678,7 +722,7 @@ class Compiler {
           if (inputPredicate ? !(parts.length === 2 || parts.length === 3 && parts[1] === 'coin') : parts.length !== 2 || receiver?.type !== 'OutputIndex') return this.problem('E0412', 'branch predicate requires an enumerated input/output receiver', expr.span, frames);
           if (args.length !== 1) return this.problem('E0412', 'requires_branch expects output and contract root', expr.span, frames);
           const arg = infer(args[0]!, scope, active, frames); if (arg === 'Error') return 'Error';
-          if (arg !== 'ContractRootHash') return this.problem('E0412', 'requires_branch expects output and contract root', expr.span, frames);
+          if (arg !== 'ContractRootHash' && arg !== 'Bytes32') return this.problem('E0412', 'requires_branch expects a ContractRootHash or Bytes32 root', expr.span, frames);
           return 'Bool';
         }
         if (name === 'checksig') { if (args.length !== 2) return this.problem('E0502', 'checksig expects Signature, PublicKey', expr.span, frames); const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames); if (a === 'Error' || b === 'Error') return 'Error'; if (a !== 'Signature' || b !== 'PublicKey') return this.problem('E0405', 'checksig expects Signature, PublicKey', expr.span, frames); return 'Bool'; }
@@ -704,6 +748,53 @@ class Compiler {
         if (result === 'Error') return 'Error';
         if (result !== helper.result) return this.problem('E0407', `helper ${name} returns ${result}, declared ${helper.result}`, helperReturn(helper.body)?.expr.span ?? helper.span, next);
         return result;
+      };
+      // Compile-time value of an Int expression built from literals, bound
+      // constructor values and helper arguments, or undefined if it depends on
+      // the witness or the transaction.
+      const constInt = (expr: Expr, scope: Env, depth = 0): bigint | undefined => {
+        if (depth > 64) return undefined;
+        if (expr.kind === 'number') return BigInt(expr.value!);
+        if (expr.kind === 'unary' && expr.value === '-') { const v = constInt(expr.right!, scope, depth + 1); return v === undefined ? undefined : -v; }
+        if (expr.kind === 'name') {
+          const v = scope.get(expr.value!);
+          if (v?.kind === 'constant' && (v.type === 'Int' || v.type === 'Amount')) return decodedInt(v.data);
+          if (v?.kind === 'substitute') return constInt(v.expr, v.env, depth + 1);
+          return undefined;
+        }
+        if (expr.kind === 'binary' && ['+', '-', '*'].includes(expr.value!)) {
+          const a = constInt(expr.left!, scope, depth + 1), b = constInt(expr.right!, scope, depth + 1);
+          if (a === undefined || b === undefined) return undefined;
+          return expr.value === '+' ? a + b : expr.value === '-' ? a - b : a * b;
+        }
+        return undefined;
+      };
+      // P01/P03 lock rules. A refund path whose lock can never be met would
+      // strand the coin, so constant kinds and bounds are checked here.
+      const lockProblem = (name: 'check_lock' | 'check_sequence', args: Expr[], scope: Env, span: Span, frames: Frame[]): boolean => {
+        if (name === 'check_sequence' && c.kind === 'token') {
+          this.problem('E0418', 'check_sequence needs a consuming input; a mint has none (P03)', span, frames); return true;
+        }
+        const kind = constInt(args[0]!, scope);
+        if (kind === undefined) {
+          this.problem('E0415', `${name} kind must be a compile-time constant: 1 (block height) or 2 (${name === 'check_lock' ? 'median time past' : '512-second units'})`, args[0]!.span, frames, { notes: ['a kind chosen by the witness would let the spender pick the clock'] });
+          return true;
+        }
+        if (kind !== 1n && kind !== 2n) {
+          this.problem('E0416', `${name} kind ${kind} is not a P01 lock kind; use 1 (block height) or 2 (${name === 'check_lock' ? 'median time past' : '512-second units'})`, args[0]!.span, frames, { notes: ['the method could never be spent'] });
+          return true;
+        }
+        const bound = constInt(args[1]!, scope);
+        if (bound === undefined) return false;
+        let message: string | undefined;
+        if (name === 'check_sequence') {
+          if (bound < 0n || bound > 65535n) message = `check_sequence bound ${bound} is outside 0..65535, the relative delay a sequence can encode (P01)`;
+        } else if (bound < 0n) message = `check_lock bound ${bound} is negative`;
+        else if (bound > (1n << 56n) - 1n) message = `check_lock bound ${bound} exceeds the 56-bit lock_value (P01)`;
+        else if (kind === 1n && bound > 0xffffffffn) message = `check_lock height ${bound} exceeds the largest u32 block height (P01)`;
+        if (!message) return false;
+        this.problem('E0417', message, args[1]!.span, frames, { notes: ['the method could never be spent'] });
+        return true;
       };
       let emitBlock!: (body: HelperStmt[], scope: Env, origin: Span | undefined, frames: Frame[], returning: boolean) => Checked;
       const expression = (expr: Expr, scope: Env, origin?: Span, frames: Frame[] = []): Checked => {
@@ -772,7 +863,7 @@ class Compiler {
           const a = expression(expr.left!, scope, origin, frames), b = expression(expr.right!, scope, origin, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if (expr.value === '==' || expr.value === '!=') {
-            if (a !== b) return this.problem('E0401', `equality type mismatch ${a} and ${b}`, expr.span, frames);
+            if (!comparable(a, b)) return this.problem('E0401', `equality type mismatch ${a} and ${b}`, expr.span, frames);
             emitter.op('EQUAL', expr.span, origin, -1); if (expr.value === '!=') emitter.op('NOT', expr.span, origin); return 'Bool';
           }
           const cases: Record<string, [keyof typeof OPCODES, ValueType]> = { '+':['ADD', a], '-':['SUB', a], '*':['MUL', a], '<':['LESSTHAN', 'Bool'], '>':['GREATERTHAN', 'Bool'], '<=':['LESSTHANOREQUAL', 'Bool'], '>=':['GREATERTHANOREQUAL', 'Bool'] };
@@ -791,6 +882,7 @@ class Compiler {
         }
         if (name === 'check_lock' || name === 'check_sequence') {
           if (args.length !== 2) return this.problem('E0405', `${name} expects Int kind and bound`, expr.span, frames);
+          if (lockProblem(name, args, scope, expr.span, frames)) return 'Error';
           const kind = expression(args[0]!, scope, origin, frames), bound = expression(args[1]!, scope, origin, frames);
           if (kind !== 'Int' || bound !== 'Int') return this.problem('E0405', `${name} expects Int kind and bound`, expr.span, frames);
           emitter.op(name === 'check_lock' ? 'CHECKLOCKTIMEVERIFY' : 'CHECKSEQUENCEVERIFY', expr.span, origin, -2);
@@ -826,7 +918,7 @@ class Compiler {
           emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
-          if (t !== 'ContractRootHash') return this.problem('E0412', 'requires_branch requires ContractRootHash', args[0]!.span, frames);
+          if (t !== 'ContractRootHash' && t !== 'Bytes32') return this.problem('E0412', 'requires_branch expects a ContractRootHash or Bytes32 root', args[0]!.span, frames);
           emitter.op(inputPredicate ? 'UTXOREQUIRESBRANCH' : name.endsWith('.exclusive_branch') ? 'OUTPUTEXCLUSIVEBRANCH' : name.endsWith('.continues_branch') ? 'OUTPUTCONTINUESBRANCH' : 'OUTPUTREQUIRESBRANCH', expr.span, origin, -1); return 'Bool';
         }
         if (name === 'checksig') {
@@ -1019,7 +1111,8 @@ class Compiler {
     });
     return { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus-v2/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
-      methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' } };
+      methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
+      compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: resolveCompilerEdition(this.options.edition), optimizerVersion: resolveOptimizerVersion(this.options) } };
   }
   /** Roots actually compiled for this program, including dependencies of the selected contract. */
   computedRoots(): { name: string; root: string; methods: { name: string; leaf: string }[] }[] {
@@ -1069,12 +1162,58 @@ function singleModule(source: string, file: string, bag: DiagnosticBag, language
 }
 export function compileContract(source: string, options: CompileOptions, file = '<source>'): ContractArtifact {
   const bag = openSource(source, file); requireOptions(options, bag);
-  return new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compile();
+  return withSource(new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compile(), source, options, file);
+}
+function withSource(artifact: ContractArtifact, text: string, options: CompileOptions, file: string): ContractArtifact {
+  return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
+}
+/**
+ * Recompile a single-file artifact from its embedded source and options and require the
+ * result to equal it, so the ABI, bindings and every other field a reader relies on match
+ * the scripts. Package artifacts carry no single-file source and are rejected here.
+ */
+export function verifyArtifactSource(artifact: ContractArtifact): void {
+  const s = artifact.source;
+  const text = s && 'text' in s && typeof s.text === 'string' && typeof s.file === 'string';
+  const linked = s && 'program' in s && s.program && Array.isArray(s.program.helpers) && Array.isArray(s.program.contracts);
+  if (!s || (!text && !linked) || !s.bindings || typeof s.bindings !== 'object')
+    throw new Error('artifact has no source; recompile it with this compiler');
+  const c = artifact.compiler;
+  if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
+    throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
+  const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
+    ...(artifact.languageVersion === undefined ? {} : { languageVersion: artifact.languageVersion }) };
+  let fresh: ContractArtifact, roots: ReturnType<Compiler['computedRoots']> = [];
+  try {
+    if ('text' in s) fresh = compileContract(s.text, options, s.file);
+    else {
+      const program: Program = { ...(s.program.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
+        helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [] };
+      const bag = new DiagnosticBag(new SourceManager(), '<source>'); requireOptions(options, bag);
+      const compiler = new Compiler(program, options, bag);
+      fresh = { ...compiler.compile(), source: s };
+      roots = compiler.computedRoots();
+    }
+  } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
+  if ('program' in s) {
+    // Links name roots this program computed; their package digests are build metadata.
+    for (const link of artifact.links ?? []) {
+      const root = roots.find(r => r.name === link.name);
+      if (!root || root.root !== link.root || JSON.stringify(root.methods) !== JSON.stringify(link.methods))
+        throw new Error(`artifact does not match its source: links ${link.name}`);
+    }
+    fresh = { ...fresh, ...(artifact.links ? { links: artifact.links } : {}), ...(artifact.build ? { build: artifact.build } : {}) };
+  }
+  const keys = new Set([...Object.keys(fresh), ...Object.keys(artifact)]);
+  for (const key of keys) {
+    if (JSON.stringify((fresh as Record<string, unknown>)[key]) !== JSON.stringify((artifact as Record<string, unknown>)[key]))
+      throw new Error(`artifact does not match its source: ${key}`);
+  }
 }
 export const compileGenericContract = compileContract;
 export async function compileContractAsync(source: string, options: CompileOptions, onEvent?: (event: SchedulerEvent) => void, file = '<source>'): Promise<ContractArtifact> {
   const bag = openSource(source, file); requireOptions(options, bag);
-  return new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compileAsync(onEvent);
+  return withSource(await new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compileAsync(onEvent), source, options, file);
 }
 export const compileGenericContractAsync = compileContractAsync;
 /** @internal Package linker entry: parse one module (declaration-only modules may omit contracts). */
@@ -1098,6 +1237,15 @@ export async function compileContractWithTrace(source: string, options: CompileO
   const artifact = await compileContractAsync(source, options, event => trace.push(event), file);
   return { artifact, trace };
 }
+export { lintProgram } from './lints.js';
+/**
+ * Compile `source` (throwing on errors) and return advisory lint warnings for the selected
+ * contract. Warnings never change the artifact.
+ */
+export function lintContract(source: string, options: CompileOptions, file = '<source>'): Diagnostic[] {
+  const compiled = compileContract(source, options, file);
+  return lintProgram(parseModuleSource(source, true, file, undefined, options.languageVersion ?? 0), options.contract, file, compiled);
+}
 export function methodLeafHash(artifact: ContractArtifact, method: string): { kind: 'MethodLeafHash'; hex: string } {
   const m = artifact.methods.find(x => x.name === method); if (!m) throw new Error(`unknown method ${method}`);
   return { kind: 'MethodLeafHash', hex: m.leaf };
@@ -1105,14 +1253,3 @@ export function methodLeafHash(artifact: ContractArtifact, method: string): { ki
 export function contractRootHash(artifact: ContractArtifact): { kind: 'ContractRootHash'; hex: string } {
   return { kind: 'ContractRootHash', hex: artifact.policy.root };
 }
-export {
-  SPEND_BUNDLE_SCHEMA,
-  assertSpendBundleReproducibility,
-  createSpendBundle,
-  verifyBranchRootReproducibility,
-  verifySpendBundleReproducibility,
-  type SpendBundle,
-  type SpendBundleOptions,
-  type SpendBundleSourceFile,
-  type SpendBundleVerification,
-} from './packages.js';

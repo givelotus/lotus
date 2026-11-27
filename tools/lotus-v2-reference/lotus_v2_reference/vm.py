@@ -51,6 +51,8 @@ class VMProfile:
     # ENFORCEOUTPUT only: a flat charge per transaction output, whatever the
     # template matches. It pays for the scan and the claim's feasibility edges.
     per_tx_output_cost: int = 0
+    # Opt in to the approved CHECKDATASIG and Merkle selector prices.
+    approved_dynamic_pricing: bool = False
 
     def __post_init__(self) -> None:
         for name in ("max_script_bytes", "max_arguments", "max_element_bytes",
@@ -61,6 +63,8 @@ class VMProfile:
                 raise ValueError(f"{name} must be a positive integer")
         if type(self.per_tx_output_cost) is not int or self.per_tx_output_cost < 0:
             raise ValueError("per_tx_output_cost must be a nonnegative integer")
+        if type(self.approved_dynamic_pricing) is not bool:
+            raise ValueError("approved_dynamic_pricing must be Boolean")
         if self.max_invocation_cost > U128_MAX:
             raise ValueError("cost cap exceeds u128")
         if any(type(k) is not int or k not in ASSIGNED or not (

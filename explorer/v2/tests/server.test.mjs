@@ -11,3 +11,48 @@ test('private proxy forwards successful GET and complete POST to loopback API',{
  try{const [output]=await once(child.stdout,'data');const url=String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];const get=await fetch(url+'/v2/explorer/v1/status',{signal:AbortSignal.timeout(2000)});assert.equal(get.status,200);assert.deepEqual(await get.json(),{api_version:'1',observed:'GET'});const payload={any_branch:[],positions:[],page_size:'25',include_burn:true};const post=await fetch(url+'/v2/explorer/v1/branches/outputs?snapshot_token=opaque',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(2000)});assert.equal(post.status,200);assert.deepEqual(await post.json(),{api_version:'1',observed:'POST'});assert.deepEqual(calls,[{method:'GET',url:'/v2/explorer/v1/status',body:''},{method:'POST',url:'/v2/explorer/v1/branches/outputs?snapshot_token=opaque',body:JSON.stringify(payload)}]);}
  finally{child.kill();await once(child,'exit');await new Promise(resolve=>upstream.close(resolve));}
 });
+
+test('deployed proxy pins Chronik readiness, keeps browser requests same-origin and limits writes', {timeout: 5000}, async () => {
+  const {createServer} = await import('node:http');
+  const binding = {chain_id: 'a'.repeat(64), genesis: 'b'.repeat(64), profile_id: 'c'.repeat(64)};
+  let upstreamBinding = binding;
+  let upstreamReady = true;
+  const calls = [];
+  const upstream = createServer((request, response) => {
+    calls.push(request.url);
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({api_version: '1', ready: upstreamReady, binding: upstreamBinding}));
+  });
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  const child = spawn(process.execPath, ['server.mjs', '--deployed'], {
+    env: {...process.env, PORT: '0', CHRONIK_ORIGIN: 'http://127.0.0.1:' + upstream.address().port,
+      CHRONIK_CHAIN_ID: binding.chain_id, CHRONIK_GENESIS: binding.genesis, CHRONIK_PROFILE_ID: binding.profile_id},
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  try {
+    const [output] = await once(child.stdout, 'data');
+    const port = String(output).match(/0\.0\.0\.0:(\d+)/)[1];
+    const url = 'http://127.0.0.1:' + port;
+    const index = await fetch(url);
+    assert.match(index.headers.get('content-security-policy'), /connect-src 'self';/);
+    assert.match(await index.text(), /<form id="connect" hidden>/);
+    assert.equal((await fetch(url + '/healthz')).status, 200);
+    assert.equal((await fetch(url + '/readyz')).status, 200);
+    assert.deepEqual(calls, ['/v2/explorer/v1/status']);
+    upstreamReady = false;
+    assert.equal((await fetch(url + '/readyz')).status, 503);
+    upstreamReady = true;
+    upstreamBinding = {...binding, genesis: 'd'.repeat(64)};
+    assert.equal((await fetch(url + '/readyz')).status, 503);
+    assert.equal((await fetch(url + '/healthz')).status, 200);
+    assert.equal((await fetch(url + '/broadcast-tx', {method: 'POST'})).status, 405);
+    assert.equal((await fetch(url + '/v2/explorer/v1/broadcast-tx', {method: 'POST'})).status, 405);
+    assert.equal((await fetch(url + '/blockchain-info')).status, 404);
+    assert.deepEqual(calls, Array(3).fill('/v2/explorer/v1/status'));
+  } finally {
+    child.kill();
+    await once(child, 'exit');
+    await new Promise(resolve => upstream.close(resolve));
+  }
+});

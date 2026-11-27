@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+images:
+  - name: lotus-v2-explorer
+    newName: us-docker.pkg.dev/PROJECT/REPOSITORY/lotus-v2-explorer
+    digest: sha256:REPLACE_WITH_IMAGE_DIGEST
+configMapGenerator:
+  - name: lotus-v2-explorer-chronik
+    literals:
+      - CHRONIK_ORIGIN=http://chronik.NAMESPACE.svc.cluster.local:8331
+      - CHRONIK_CHAIN_ID=REPLACE_WITH_CHAIN_ID
+      - CHRONIK_GENESIS=REPLACE_WITH_GENESIS
+      - CHRONIK_PROFILE_ID=REPLACE_WITH_PROFILE_ID

@@ -19,7 +19,7 @@ export type Label = { file?: string; span: Span; message: string; primary?: bool
 export type Related = { file: string; span?: Span; message: string };
 export type Diagnostic = {
   severity: Severity;
-  /** Stable code, `E` + four digits; see DIAGNOSTIC_CODES and docs. */
+  /** Stable code, `E` (error) or `W` (lint warning) + four digits; see DIAGNOSTIC_CODES and docs. */
   code: string;
   message: string;
   /** Absent only for global diagnostics (e.g. malformed compile options). */
@@ -90,11 +90,15 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0412: 'introspection field misuse',
   E0413: 'Int literal outside signed 128-bit range',
   E0414: 'let binding type mismatch',
+  E0415: 'lock kind is not a compile-time constant',
+  E0416: 'invalid lock kind',
+  E0417: 'lock bound out of range',
+  E0418: 'relative lock in a mint',
   E0501: 'helper arity mismatch',
   E0502: 'builtin arity or argument form',
   E0503: 'recursive helper',
   E0601: 'compile options require contract and bindings',
-  E0602: 'constructor arity mismatch',
+  E0602: 'invalid constructor binding map',
   E0603: 'missing constructor binding',
   E0604: 'invalid constructor binding value',
   E0605: 'selected contract does not exist',
@@ -138,6 +142,9 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0931: 'program root dependency cycle',
   E1200: 'unknown compiler target',
   E1201: 'unsupported target capability',
+  W0701: 'payout checked against this coin alone can absorb another input of the same policy',
+  W0702: 'method always succeeds',
+  W0703: 'Signature argument never used',
   E1202: 'invalid target entrypoint',
   E1203: 'source feature not implemented for target',
   E1204: 'invalid portable semantic program',

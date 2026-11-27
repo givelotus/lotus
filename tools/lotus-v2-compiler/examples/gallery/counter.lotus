@@ -5,14 +5,23 @@ contract Counter {
         count = 0;
         require(counter >= 0);
         require(this.coin.branch_count() == 2);
-        require(blake3(this.coin.branch(0)) == blake3(this.root));
+        require(this.coin.branch(0) == this.root);
         require(this.coin.branch(1) == sha256(num_bytes(counter)));
+        // One counter coin per transaction: two coins at the same count would
+        // otherwise share the single successor and lose one value to the fee.
+        counters = 0;
+        for input in tx.inputs {
+            if input.is_spend {
+                if input.coin.requires_branch(this.root) { counters += 1; }
+            }
+        }
+        require(counters == 1);
         for output in tx.outputs {
             count += 1;
             require(output.token_id == this.coin.token_id);
             require(output.value == this.coin.value);
             require(output.branch_count() == 2);
-            require(blake3(output.branch(0)) == blake3(this.root));
+            require(output.branch(0) == this.root);
             require(output.branch(1) == sha256(num_bytes(counter + 1)));
             require(output.exclusive_branch(this.root));
         }

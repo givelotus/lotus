@@ -1,0 +1,59 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { publishVectors } from './spec-vectors.mjs'
+import MarkdownIt from 'markdown-it'
+import catalog from '../app/data/tooling.json' with { type: 'json' }
+import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
+import GithubSlugger from 'github-slugger'
+
+const project = fileURLToPath(new URL('../', import.meta.url))
+const repo = path.resolve(project, '../..')
+const revision = '00505898840826b09be2ecbb4c176f37b4e040c9'
+const base = '/developers/specs/00505898/'
+const source = 'docs/lotus-v2/'
+const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
+const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+const { wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures } = profile
+const testedProfiles = [{ profile: profile.profile, wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures }]
+mkdirSync(path.join(project, 'public/developers'), { recursive: true })
+writeFileSync(path.join(project, 'public/developers/tooling-v1.json'), JSON.stringify({ ...catalog, testedProfiles }, null, 2) + '\n')
+const files = git('ls-tree', '-r', '--name-only', revision, '--', source).trim().split('\n')
+const published = new Map()
+for (const file of files) {
+  const name = file.slice(source.length)
+  if (/^(?:[\w-]+\.md|decisions\/[\w-]+\.md|examples\/[\w-]+\.json)$/.test(name))
+    published.set(file, name.endsWith('.md') ? name.slice(0, -3).toLowerCase() + '/' : name)
+}
+const md = new MarkdownIt()
+const esc = md.utils.escapeHtml
+md.renderer.rules.heading_open = (tokens, index, options, env, self) => {
+  const title = tokens[index + 1].children.map(t => t.content).join('')
+  tokens[index].attrSet('id', env.slugger.slug(title))
+  return self.renderToken(tokens, index, options)
+}
+md.renderer.rules.link_open = (tokens, index, options, env, self) => {
+  const token = tokens[index]
+  const href = token.attrGet('href')
+  if (href && !/^(?:#|[a-z]+:|\/\/)/i.test(href)) {
+    const url = new URL(href, 'https://source.invalid/' + env.file)
+    const file = url.pathname.slice(1)
+    token.attrSet('href', (published.has(file) ? base + published.get(file) : blob + file) + url.search + url.hash)
+  }
+  return self.renderToken(tokens, index, options)
+}
+const vectorSection = await publishVectors({ project, revision, base, git, escape: esc })
+for (const [file, route] of published) {
+  const content = git('show', revision + ':' + file)
+  const isDoc = route.endsWith('/')
+  const dest = path.join(project, 'public', base, route, isDoc ? 'index.html' : '')
+  mkdirSync(path.dirname(dest), { recursive: true })
+  const title = content.match(/^# (.+)/m)?.[1] ?? 'Lotus V2'
+  writeFileSync(dest, isDoc ? `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} · Lotus Developers</title><link rel="icon" href="/assets/lotus-icon.png"><link rel="stylesheet" href="/spec.css">
+<nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/#specifications">Specifications</a></nav>
+<main><p class="meta">V2 development draft · <a href="${blob + file}">Source at 00505898</a></p>
+${md.render(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
+}

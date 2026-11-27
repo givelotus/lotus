@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vase · Test merchant</title>
+  </head>
+  <body>
+    <main class="wallet merchant">
+      <header class="brand">
+        <img src="./icon-192.png" width="36" height="36" alt="">
+        <span>Vase</span>
+        <span class="preview">Private preview</span>
+      </header>
+      <section class="panel" aria-labelledby="merchant-title">
+        <p class="network"><span></span> Lotus V2 regtest · Fixture funds</p>
+        <h1 id="merchant-title">Test merchant</h1>
+        <p class="muted">Request a 1 XPI fixture payment. Review the recipient and total in the Vase extension.</p>
+        <button id="request" type="button">Request fixture payment</button>
+        <p id="status" role="status">Ready.</p>
+        <p id="receipt" class="receipt-id" hidden></p>
+        <a href="./">Open wallet preview</a>
+      </section>
+    </main>
+    <script type="module" src="./src/merchant.js"></script>
+  </body>
+</html>

@@ -440,6 +440,65 @@
 <td><strong>Snowstorm</strong> multi-peer rateless <span class="math-inline">$\text{GF}(2^{64})$</span> BCH fountain pseudo-consensus adopted and verified at <code>102,482.82 tx/s</code>: 913-byte <code>RatelessMiniblock</code> streams (<code>(count, s1, s3, s5)</code> with multi-scale decimation <span class="math-inline">$1/2^L$</span>), coupled multi-peer peeling, Type 1/2/3 algebraic fraud proofs, self-clocking <code>parent_base_root</code> layer promotion, two-phase anti-drip union (<code>kMaxUnionRounds = 2</code>) with symmetric Phase 2 minority-support demotion, symmetric transitive conflict quarantine with topological <code>BatchId(E)</code> tiebreaking into Epoch <span class="math-inline">$E+1$</span>, Avalanche batch finalization (<code>MSG_AVA_MEMPOOL_BATCH</code>), and 0-RTT <code>SnapBlock</code> (<code>SEALEDHEADER</code>) propagation (<code>88.6 µs</code>). Supersedes earlier D11 pairwise/root-gossip/clock research proposals.</td>
 <td><a href="../snowstorm.html">Snowstorm</a>, <a href="../peering.html">peering</a>, <a href="../mempool-reconciliation.html">mempool reconciliation</a></td>
 </tr>
+<tr>
+<td>2026-11-16</td>
+<td>D02</td>
+<td><code>UtxoRoot</code> prefix-compressed: a node forms only where keys split and hashes its depth and shared prefix (<code>UtxoNode(d, P, l, r)</code>, domain <code>03</code>); absence proofs gain presence 3. The 2026-10-16 prefix-preserving <code>OutpointKey</code> gives a transaction's outputs a 224-bit common prefix, so collapsing lone leaves still hashed about <span class="math-inline">$224 - \log_2 n$</span> single-child levels (roughly 200) per multi-output insert, where <span class="math-inline">$n$</span> is the number of transactions with unspent outputs. <code>Subtree A</code> unchanged. Proposed, under review.</td>
+<td><a href="commitments-and-state.html">P02</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D10</td>
+<td>Tail floor and cap removed (owner decision): <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)$</span> with no clip. C16a's issuance bound is restated as a function of work; a tail or entitlement above <code>u64</code> is an open item in P06.</td>
+<td><a href="issuance-and-time.html">P06</a>, <a href="../consensus.html">C16</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D08</td>
+<td>Resource prices approved (owner decision): 1 <code>cu</code> = one two-compression tagged BLAKE3 hash, weights <span class="math-inline">$\lceil 1.5 \times$</span> worst measured ratio<span class="math-inline">$\rceil$</span>; 2 <code>cu</code> per wire byte; BIP340/ECDSA-k1 210, P-256 620, Ed25519 49,400, storage read 64, invocation setup 6; <span class="math-inline">$C_{\text{envelope}} = 286 + 2F + 7N$</span>; <span class="math-inline">$S_{\text{tx\_knee}} = 18$</span>, <span class="math-inline">$w = 10$</span>, <span class="math-inline">$E_0 = E_{\min} = 2^{34}$</span>, <span class="math-inline">$S_{\text{linear}} = S_{\text{quad}} = 32$</span>. The 151 <code>cu</code> state-key price is a placeholder pending measurement. G3 (liveness) restated relative to the tail.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C24</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D08</td>
+<td>Fee rule decided (option (c) of the <a href="../research/plans/lotus-v2-work-indexed-fee-floor-review.html">fee-floor review</a>, on the owner's delegation): the transactions' linear burn becomes <span class="math-inline">$\lfloor X\sqrt{I_{\text{sub}}}\rfloor$</span> with <span class="math-inline">$I_{\text{sub}} = S W_g / (T_g W_{n-1})$</span>; the C14b byte fee becomes the ceiling square root of <span class="math-inline">$\lfloor v^2 I_{\text{sub}} \rfloor$</span>, read <code>COINBASE_MATURITY</code> blocks back; <span class="math-inline">$Q = \max(C^2 \gg 32, \lfloor S (C - E_{\min})_+^2 / E_{\min}^2 \rfloor)$</span>. <code>K</code>, coinbase dust, <span class="math-inline">$L_{\text{own}}$</span> and <span class="math-inline">$Q$</span>'s fixed branch stay unindexed; no fee EMA, clamp or new state field. Indexing ordinary dust, the token burn and rent is open.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C14b, C25</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D08</td>
+<td>Byte-fee lag rule (coordinator decision under the owner's delegation): an ordinary transaction in block <code>h</code> reads the subsidy index of block <code>max(1, h - COINBASE_MATURITY)</code>, so the first <code>COINBASE_MATURITY + 1</code> blocks read block 1's. <code>COINBASE_MATURITY</code> itself has no V2 value yet (open).</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C14b</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D10</td>
+<td>Starting values approved (owner decision, <a href="../../../daemon/audit/launch-plan.html">launch plan</a>), which may change: <span class="math-inline">$k_{\text{boot}} = 20$</span>, <span class="math-inline">$B_0 = 150{,}000$</span> XPI, <span class="math-inline">$R_0 = 2^{20} B_0$</span>, <span class="math-inline">$T_g = 378$</span> XPI. <span class="math-inline">$W_g$</span> and C16a remain recommended.</td>
+<td><a href="issuance-and-time.html">P06</a></td>
+</tr>
+<tr>
+<td>2026-11-18</td>
+<td>D07, D08</td>
+<td>Corrections: 30 generic success bytes, not 31 (226 assigned of 256); maximum <code>Coin</code> 885 bytes, 917 with <code>HAS_STATE</code>, since every Coin carries the 17-byte lifespan suffix.</td>
+<td><a href="vm-semantics.html">P03</a>, <a href="resources-and-parameters.html">P05</a></td>
+</tr>
+<tr>
+<td>2026-11-19</td>
+<td>D01, C04</td>
+<td>Hash display (coordinator decision under the owner's delegation): every V2 interface (JSON-RPC, REST, Chronik, wallets, explorers) displays <code>h32</code> values, including TxIDs, block IDs and token IDs, in digest order with no byte reversal. lotusd's JSON-RPC currently reverses them, as inherited <code>uint256</code> display does, and is being changed to match. No compatibility mode or alias is kept, because unreleased tiers carry no compatibility for their own old behaviour.</td>
+<td><a href="../consensus.html">C04</a>, <a href="encoding-and-signatures.html">P01</a></td>
+</tr>
+<tr>
+<td>2026-11-19</td>
+<td>D01, D03</td>
+<td>Gaps closed from lotusd <code>38cfb7d273</code> after an independent implementer's review. <code>HAS_STATE</code> with <code>IS_BURN</code> rejects; a present state root is nonzero; coinbase outputs carry no token and no state. The v7 legacy-bridge spend of an imported legacy P2PKH/P2SH coin (<code>LegacyCoinOutput</code>, <code>LegacyBridgeLeaf</code>, witness shape, signature rules) is now specified, with a worked vector cross-checked against lotusd's bridge vectors.</td>
+<td><a href="encoding-and-signatures.html">P01</a>, <a href="commitments-and-state.html">P02</a>, <a href="../consensus.html">C05</a></td>
+</tr>
+<tr>
+<td>2026-11-19</td>
+<td>C04, C16a</td>
+<td>Owner decision: every amount, native XPI or token, is limited to <code>MAX_MONEY = 2^62</code>, replacing the full <code>u64</code> range for tokens. 2^62 is enough for any token, and one limit keeps every amount inside a signed 64-bit integer. A token's total supply across mints stays uncapped. Native <code>IS_BURN</code> output values are also within <code>MoneyRange</code>.</td>
+</tr>
 </tbody></table></div>
 <hr/>
 <h2 id="references">References</h2>

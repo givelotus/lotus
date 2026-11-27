@@ -1,0 +1,25 @@
+# Working copy notes • November 26, 2026
+
+The homepage opens with the hour someone put aside for groceries. Its first-person passage is proposed copy for Shammah’s approval. The receipt illustrates a payment between friends. Its numbers are invented for arithmetic. The purchasing-power question motivates the project without promising stable prices. The privacy claim is limited to who authorizes spending. Readers can inspect payments on the public network.
+
+| Source in ~/repos/latex/blogs/published | Date and original | Argument and use |
+| --- | --- | --- |
+| 2026-01-16-the-quiet-engine-of-social-breakdown.md | Published Jan 16, 2026 on [Shablag](https://shablag.substack.com/p/the-quiet-engine-of-social-breakdown) | “Our paychecks buy fewer groceries.” Use money put aside for a real errand to explain predictability. Avoid projecting today’s prices or making a claim about XPI returns. |
+| 2026-01-17-bitcoins-real-breakthrough.md | Published Jan 17, 2026 on [Shablag](https://shablag.substack.com/p/bitcoins-real-breakthrough-and-why) | “Sovereignty that only works until you need groceries isn’t sovereignty.” Give the reader a payment to make and rules that can be checked. |
+| 2026-01-18-what-comes-after-bitcoin-3-of-3.md | Published Jan 18, 2026 on [Shablag](https://shablag.substack.com/p/what-comes-after-bitcoin-3-of-3) | “What remains is the unfinished work.” Give each development claim a status and place it beside something that works today. |
+| 2019-04-08-the-future-of-bitcoin-cash.md | Letter sent March 15, 2018. Published April 8, 2019 at shablag.com/article/the-future-of-bitcoin-cash/. [Author’s archive](https://schancel.github.io/2019-04-08-the-future-of-bitcoin-cash.html) | “a QA process that is suitable for a currency.” Downloads use versioned manifests and verified artifacts. |
+| 2020-02-09-taking-back-our-identities.md | Published Feb 9, 2020 at shablag.com/article/taking-back-our-identities/. [Author’s archive](https://schancel.github.io/2020-02-09-taking-back-our-identities.html) | Closest documented title to “Taking Back our Privacy.” The Stamp essay asks who gets personal information when you pay. Keep its concern, attribute none of Stamp’s privacy properties to Lotus. |
+
+Only the Bitcoin Cash letter documents an earlier composition date in these records. The other dates are publication dates. The private voice guide informed cadence. No unpublished manuscript or private quotation belongs in the served files.
+
+## Ownership and creative direction
+
+The protocol repo owns the specifications, release links, Vase and the two SDKs. Its earlier wt-lotus-v2-website branch already uses web/ for a development portal. That portal is a paid dispatch and mining pool interface. Its version boundary is useful, but its server and claims do not fit this front door. The new site occupies web/lotus-net from local main 489e7ac109. The isolated worktree keeps the canonical checkout's in-progress daemon reconciliation intact. Retain this worktree for review, then remove it after an approved integration or explicit close.
+
+lotus-network at 2bff8a3f is a separate social product with web/API/workers, infrastructure, and its own domain configuration. Its iteration reviews provide a precedent for a beginner walkthrough. Its account, rewards, moderation and deployment flows belong to that product. givelotus-site at 243ba6aa is the GiveLotus.org Nuxt site. The first draft used the historical site’s white flower. The subsequent brand review recovered Roost’s October 2021 guide and replaced the header and footer with the original full-colour primary linear lockup. A paper receipt, plum ink, and the existing flower put the reader’s attention on what leaves their wallet. Navigation and payment amounts are real HTML text. All visual assets are local.
+
+## Founder quote and network labels
+
+The hero uses the neighbor question verbatim from the supplied Lotus homepage feedback. It is proposed first-person site copy for the founder’s sign-off. The accompanying photograph is the public author photo identified in the byline metadata of the January 17 Bitcoin essay. The site serves a local copy. [Original author photograph](https://substack-post-media.s3.amazonaws.com/public/images/26b7256c-ccec-4912-85fe-04539d8f5a14_400x400.jpeg)
+
+Use XPI for the live network in visitor instructions. Development balances are test funds that only work on their own network. The preview makes no assumption about a future launch ticker, conversion or migration.

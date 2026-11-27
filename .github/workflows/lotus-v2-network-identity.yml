@@ -1,0 +1,104 @@
+name: Lotus V2 network identity
+
+on:
+  pull_request:
+    paths:
+      - 'docs/lotus-v2/network-profiles/**'
+      - 'docs/lotus-v2/tools/**'
+      - 'tools/lotus-v2-reference/**'
+      - 'sdk/tools/generate_profile_bindings.py'
+      - 'sdk/fixtures/vase-v2-regtest/lotus_v2_address.json'
+      - 'sdk/dart/lib/src/v2/regtest.g.dart'
+      - 'sdk/rust/bitcoinsuite-core/src/address/regtest_generated.rs'
+      - 'daemon/lotusd'
+      - 'daemon/sources.json'
+      - '.github/workflows/lotus-v2-network-identity.yml'
+  workflow_dispatch:
+    inputs:
+      daemon_run_id:
+        description: Run ID of the reviewed build in this repository (optional)
+        type: string
+      artifact:
+        description: Artifact containing lotusd and lotus-cli at its root
+        type: string
+      daemon_sha256:
+        description: Reviewed Linux lotusd SHA-256
+        type: string
+      cli_sha256:
+        description: Reviewed Linux lotus-cli SHA-256
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generated-profiles:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install -r tools/lotus-v2-reference/requirements.txt
+      - name: Check generated profiles and revision history
+        env:
+          PYTHONPATH: tools/lotus-v2-reference
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          args=()
+          if [[ -n "$BASE_SHA" ]]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            if git cat-file -e "$BASE_SHA:docs/lotus-v2/network-profiles/v1.json"; then
+              git show "$BASE_SHA:docs/lotus-v2/network-profiles/v1.json" > "$RUNNER_TEMP/base-profiles.json"
+              args+=(--previous "$RUNNER_TEMP/base-profiles.json")
+            fi
+          fi
+          python3 docs/lotus-v2/tools/generate_network_profiles.py --check "${args[@]}"
+          python3 sdk/tools/generate_profile_bindings.py --check
+          python3 docs/lotus-v2/tools/check_network_identity.py --vectors
+          python3 docs/lotus-v2/tools/test_network_profile_rotation.py
+
+  persistent-volume:
+    if: github.event_name == 'workflow_dispatch' && inputs.daemon_run_id != ''
+    needs: generated-profiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.daemon_run_id }}
+          path: ${{ runner.temp }}/lotus-bin
+      - name: Verify artifact hashes and run the isolated restart gate
+        env:
+          DAEMON_SHA256: ${{ inputs.daemon_sha256 }}
+          CLI_SHA256: ${{ inputs.cli_sha256 }}
+        shell: bash
+        run: |
+          [[ "$DAEMON_SHA256" =~ ^[a-f0-9]{64}$ && "$CLI_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          (
+            cd "$RUNNER_TEMP/lotus-bin"
+            printf '%s  lotusd\n%s  lotus-cli\n' "$DAEMON_SHA256" "$CLI_SHA256" | sha256sum -c -
+            chmod +x lotusd lotus-cli
+          )
+          export TMPDIR="$RUNNER_TEMP/identity-receipts"
+          mkdir -p "$TMPDIR"
+          docs/lotus-v2/tools/smoke_network_identity.sh \
+            "$RUNNER_TEMP/lotus-bin/lotusd" "$RUNNER_TEMP/lotus-bin/lotus-cli" \
+            "$RUNNER_TEMP/lotus-volume"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lotus-v2-identity-receipts
+          path: |
+            ${{ runner.temp }}/identity-receipts/*/genesis.json
+            ${{ runner.temp }}/identity-receipts/*/before.json
+            ${{ runner.temp }}/identity-receipts/*/after.json
+            ${{ runner.temp }}/identity-receipts/*/negative-checks.txt
+          if-no-files-found: ignore

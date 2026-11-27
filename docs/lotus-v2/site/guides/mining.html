@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Mining Lotus V2 with the GPU miner — Lotus V2 Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/guides/mining.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="mining-lotus-v2-with-the-gpu-miner">Mining Lotus V2 with the GPU miner</h1>
+<p>This guide covers <code>lotus-miner-cli</code> from <code>miner/</code> on branch <code>miner/v2-network</code>, mining against a Lotus V2 <code>lotusd</code> from <code>phase6-legacy</code>. So far it has been tested only on regtest. P04, the header and mining spec, is still a candidate, so the header, hash and ChainID can change before launch.</p>
+<h2 id="what-the-miner-does">What the miner does</h2>
+<p>A V2 header is 134 bytes, and the nonce is a u64 stored little endian at byte 42. Proof of work is tagged BLAKE3:</p>
+<pre><code class="language-text">BodyHash = BLAKE3(&quot;Lotus/v2/header/body&quot; 00 || ChainID || header[50..134])
+WorkHash = BLAKE3(&quot;Lotus/v2/header/work&quot; 00 || header[32..50] || BodyHash)
+BlockID  = BLAKE3(&quot;Lotus/v2/blockid&quot;     00 || header[0..32]  || WorkHash)
+valid when BlockID, read as a little-endian 256-bit integer, &lt;= target</code></pre>
+<p>The miner computes <code>BodyHash</code> once per job. On the GPU it then tries billions of nonces, each costing a <code>WorkHash</code> and a <code>BlockID</code>. It re-checks every hit on the CPU before submitting it. It never changes anything in the template except the nonce. The coinbase, transaction root, state root and size all come from the node.</p>
+<h2 id="two-ways-to-get-work">Two ways to get work</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Mode</th>
+<th>Daemon RPCs</th>
+<th>Who builds the coinbase</th>
+<th>Nonce space</th>
+</tr></thead><tbody>
+<tr>
+<td><code>pool</code> (default)</td>
+<td><code>getminingjob(worker)</code> / <code>submitminingshare(job, worker, nonce)</code></td>
+<td>the node's built-in PPLNS pool</td>
+<td>low 40 bits under a 24-bit prefix the node assigns</td>
+</tr>
+<tr>
+<td><code>solo</code></td>
+<td><code>getrawunsolvedblock(address)</code> / <code>submitblock(block)</code></td>
+<td>the node, paying <code>mine_to_address</code></td>
+<td>all 64 bits, from a random start</td>
+</tr>
+</tbody></table></div>
+<p>In pool mode, the worker id is a native address (<code>xpi1…</code>, or <code>rxpi1…</code> on regtest), optionally followed by <code>.rig</code>. A plain label such as <code>rig1</code> pays the node's <code>-pooladdress</code>. The pool sets a per-worker share target that adjusts itself; a share that also meets the network target becomes a block.</p>
+<p>Pool mode is where the reward is split by PPLNS. Solo mode pays the whole block to one address. Both run the same searcher.</p>
+<p>Before starting, the miner calls <code>getchainconfig</code>. It checks that <code>mining.pow</code> reports algorithm <code>lotus-v2-blockid</code>, a 134-byte header, the nonce at offset 42 (8 bytes, little endian), and targets in big-endian byte order. If any of these differ, it refuses to mine.</p>
+<h2 id="byte-order">Byte order</h2>
+<ul>
+<li>Header, ChainID and <code>body_hash</code> hex are raw bytes in header order.</li>
+<li>Target strings (<code>target</code>, <code>share_target</code>, <code>network_target</code>) are big-endian integers. The miner reverses them into raw bytes. It then requires the network target to equal the target decoded from the header's compact <code>bits</code>, so a target read in the wrong order is refused before any work starts.</li>
+<li>A nonce is written little endian into the header and submitted as <code>0x</code> plus 16 hex digits. Don't send bare hex digits: the daemon reads <code>&quot;0000000000001234&quot;</code> as the decimal number 1234.</li>
+</ul>
+<h2 id="build">Build</h2>
+<pre><code class="language-sh">cd miner
+cargo build --locked --release -p lotus-miner-cli
+./target/release/lotus-miner-cli --protocol v2 --bench 10   # check the GPU works</code></pre>
+<p>The OpenCL kernel is embedded in the binary. With no usable OpenCL device, use <code>--v2-device cpu</code>. That is about 35 times slower than the GPU on an M5 Max.</p>
+<h2 id="run-a-node">Run a node</h2>
+<pre><code class="language-sh">lotusd -regtest -server -listen=0 -rpcport=18943 -rpcuser=miner -rpcpassword=minerpass \
+       -disablewallet -pooladdress=&lt;native regtest address&gt;</code></pre>
+<p>The built-in pool is on by default (<code>-miningpool=1</code>). It needs <code>-pooladdress</code>, which pays label workers and pool commission (<code>-poolfeepercent</code>, default 0). Regtest's ChainID is all zeros.</p>
+<h2 id="configure-the-miner">Configure the miner</h2>
+<p>The file is <code>~/.lotus-miner/config.toml</code>, or any path given with <code>-c</code>.</p>
+<pre><code class="language-toml">protocol = &quot;v2&quot;
+mine_to_address = &quot;rxpi1q3kyn864ahcz30gf9pyvjmqedsar03qddua5g0utl8agd55kwzevs9fqtl4wf&quot;
+rpc_url = &quot;http://127.0.0.1:18943&quot;
+rpc_user = &quot;miner&quot;
+rpc_password = &quot;minerpass&quot;
+rpc_poll_interval = 3        # seconds between fresh jobs
+gpu_index = 0
+
+[v2]
+mode = &quot;pool&quot;                # or &quot;solo&quot;
+worker_id = &quot;&quot;               # pool worker; empty means mine_to_address
+device = &quot;gpu&quot;               # or &quot;cpu&quot;
+cpu_threads = 0              # 0 = all cores
+global_size = 1048576        # OpenCL work items per batch
+iters = 16                   # nonces per work item per batch</code></pre>
+<p>Each setting has a matching flag: <code>--protocol v2</code>, <code>--v2-mode</code>, <code>--worker-id</code>, <code>--v2-device</code>, <code>--cpu-threads</code>, <code>--v2-global-size</code>, <code>--v2-iters</code>. <code>--max-blocks N</code> stops the miner after N accepted blocks. <code>--bench S</code> measures the hasher for S seconds and doesn't connect to a node.</p>
+<pre><code class="language-sh">./target/release/lotus-miner-cli -c regtest.toml                 # pool, GPU
+./target/release/lotus-miner-cli -c regtest.toml --v2-mode solo --max-blocks 5</code></pre>
+<p>Each accepted block is logged as <code>BLOCK ACCEPTED at height H with nonce 0x…</code>, and the hash rate is logged every 10 s. Without <code>--protocol v2</code>, the miner mines V1 or Dogecoin as before. The GUI is V1-only.</p>
+<h2 id="expected-hash-rate">Expected hash rate</h2>
+<p>An Apple M5 Max (40-core GPU) does about <strong>2.2 GH/s</strong>. The CPU fallback on its 18 cores does about 61 MH/s. The method and raw logs are in <a href="../../../daemon/docs/evidence/miner-v2-hashrate.html"><code>daemon/docs/evidence/miner-v2-hashrate.md</code></a>. Other GPUs haven't been measured. Try a few <code>--v2-global-size</code>/<code>--v2-iters</code> values with <code>--bench</code> to tune for one.</p>
+<h2 id="testing-against-regtest">Testing against regtest</h2>
+<p>The library has two ignored end-to-end tests. Point them at a node started as described above:</p>
+<pre><code class="language-sh">export LOTUS_V2_REGTEST_RPC_URL=http://127.0.0.1:18943 LOTUS_V2_REGTEST_RPC_USER=miner \
+       LOTUS_V2_REGTEST_RPC_PASSWORD=minerpass LOTUS_V2_REGTEST_ADDRESS=&lt;rxpi1…&gt;
+cargo test --release --locked -p lotus-miner-lib regtest -- --ignored --nocapture
+LOTUS_V2_REGTEST_DEVICE=gpu cargo test --release --locked -p lotus-miner-lib mines_accepted -- --ignored --nocapture</code></pre>
+<p><code>wrong_byte_order_is_rejected</code> shows three failures:</p>
+<ul>
+<li>a share found by reading the target in raw byte order gets <code>high-hash</code>;</li>
+<li>a solo target in raw byte order is refused by the miner;</li>
+<li>a nonce written big endian gets <code>high-hash</code> from <code>submitblock</code>.</li>
+</ul>
+<p><code>mines_accepted_blocks_in_pool_and_solo_modes</code> mines three blocks each through the pool with a label worker, the pool with an address worker, and solo. It checks <code>getblockcount</code> after each.</p>
+<h2 id="known-daemon-issues">Known daemon issues</h2>
+<p>On regtest you may see <code>daemon rejected nonce … high-hash</code> now and then in pool mode. The daemon checks each share against the worker's <em>current</em> vardiff target, which tightens after every accepted share, rather than the target issued with the job. The miner just moves on to the next share. This and other items are proposed for fixing in <a href="../../../daemon/audit/miner-rpc-mismatch.html"><code>daemon/audit/miner-rpc-mismatch.md</code></a>. For outside pools, see the Stratum design in <a href="mining-stratum.html">mining-stratum.md</a>; nothing of it is implemented yet.</p>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

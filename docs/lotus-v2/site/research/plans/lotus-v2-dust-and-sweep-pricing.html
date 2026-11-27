@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus V2 indexed dust and wallet sweep pricing — Lotus V2 Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/research/plans/lotus-v2-dust-and-sweep-pricing.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="lotus-v2-indexed-dust-and-wallet-sweep-pricing">Lotus V2 indexed dust and wallet sweep pricing</h1>
+<p>Status: research for the pre-genesis specification. Amounts are native atoms. The <a href="../../../../tools/lotus-v2-reference/research/sweep/sweep_pricing.py">pricing model</a> uses the <a href="../../decisions/resources-and-parameters.html">resource schedule and fee rule</a> and checks the current rules against the shared fee vectors.</p>
+<h2 id="indexed-dust">Indexed dust</h2>
+<p>Set the ordinary native-output minimum to the quiet-chain fee quote for a transaction spending one standard keyhash coin and creating one standard keyhash output. Calculate the quote at the same maturity-lagged subsidy-per-work index used for the byte floor. Keep the fee quote's fixed minimum EMA, empty block base, zero token burn and existing integer rounding. This makes the floor respond to long-run price changes without imposing a higher minimum output amount on every payment when the chain is temporarily busy.</p>
+<p>In the reference schedule, the transaction is 242 bytes, with linear cost 1,279 cu and effective cost 1,285 cu. Let <code>a</code> be the index-source block chosen by the byte-fee rule, with block 1 as the initial anchor. In pseudocode using the existing exact fee quote:</p>
+<pre><code class="language-text">D_ordinary(h) = wallet_fee(
+    size = 242,
+    effective_cost = 1,285,
+    ema = E_min, base = 0, token_burn = 0,
+    byte_index = I_a, cu_index = I_a
+)</code></pre>
+<p>Equivalently, the current values give <code>max(IndexedByteFee_a(242), 2 × round_up_indexed_linear(5140, I_a) + 2)</code>, where the indexed-linear round-up is the integer version in the existing wallet fee formula. Derive the standard cost from the finalized schedule before freezing the rule. The state-key charge in the current schedule is a placeholder awaiting node measurements. The quote uses the existing wallet framing convention. If that convention changes, recompute the standard cost and the vectors.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Price snapshot</th>
+<th>Ordinary dust</th>
+<th>Standard spend fee at that snapshot</th>
+</tr></thead><tbody>
+<tr>
+<td>Quiet calibration, subsidy index 1</td>
+<td>10,282</td>
+<td>10,282</td>
+</tr>
+<tr>
+<td>Block 1 at the planned genesis work</td>
+<td>205,044</td>
+<td>205,044</td>
+</tr>
+<tr>
+<td>Quiet post-bootstrap, 16× genesis work and index 1/4</td>
+<td>5,142</td>
+<td>5,142</td>
+</tr>
+<tr>
+<td>High-load example, calibration index, EMA four times its minimum, selected block work at the minimum EMA</td>
+<td>10,282</td>
+<td>61,682</td>
+</tr>
+</tbody></table></div>
+<p>Keep the fixed coinbase minimum so a price spike does not affect mining liveness. Keep the token-output burn on its current separate scale until there is a token-pricing decision. The native minimum applies when a new ordinary output is created. Wallets continue to resolve and spend older, smaller coins under their original amount and expiry rules. The minimum adds no separate balance or refund to the coin record.</p>
+<p>A minimum-value coin covers the reference fee at a steady, quiet index. Creating another minimum-value output requires a second amount on top of that fee. More generally, a sweep of <code>n</code> coins all worth exactly <code>D</code> can create a spendable output only if <code>n × D - actual_fee &gt;= current_output_minimum</code>. At the three quiet price snapshots above, the smallest successful current-rule chunk in the model is six coins. With shared authorization it is four. Ten coins at the calibration minimum leave 18,066 atoms under current fees or 41,354 atoms with the shared authorization estimate. The high-load example leaves too little for a spendable output at every legal chunk size, even with sharing. Wallets should quote at the current price, consolidate ahead of expiry, and show when a sweep needs more value or a quieter block. A price move between creation and spend, a more expensive covenant, or a fee spike can still make a minimum-value output uneconomic.</p>
+<h2 id="sweep-quotes">Sweep quotes</h2>
+<p>Each first-stage transaction has standard native keyhash inputs and one standard output. The model uses an empty block base for each independent quote in the quiet scenarios, keeps the current framing convention, and excludes future spends of the resulting outputs. The shared estimate assumes all inputs in a transaction can be authorized by one key, see below. It does not reflect the fee of an existing shared signature transaction.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Coins swept</th>
+<th>Current, one transaction</th>
+<th>Current, cheapest chunks</th>
+<th>Shared, one transaction</th>
+<th>Shared, cheapest chunks</th>
+</tr></thead><tbody>
+<tr>
+<td>10</td>
+<td>8,475.40</td>
+<td>8,475.40</td>
+<td>6,146.60</td>
+<td>6,146.60</td>
+</tr>
+<tr>
+<td>100</td>
+<td>10,965.62</td>
+<td>8,471.74</td>
+<td>7,020.76</td>
+<td>6,053.88</td>
+</tr>
+<tr>
+<td>1,000</td>
+<td>Over input limit</td>
+<td>8,471.37</td>
+<td>Over input limit</td>
+<td>6,052.21</td>
+</tr>
+</tbody></table></div>
+<p>All table entries are atoms per original coin, at the quiet calibration price. For 100 inputs the current chunks are ten of nine and one of ten. Shared authorization uses two of sixteen and four of seventeen. For 1,000 inputs the current chunks are 110 of nine and one of ten. Shared authorization uses eight of seventeen and 48 of eighteen. The <a href="../../decisions/encoding-and-signatures.html">wire format</a> allows at most 256 inputs per transaction. The fee optimum is smaller because output creation and transaction overhead are spread across inputs while the knee increases the cost as each transaction grows.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Price snapshot</th>
+<th>Current chunks, 10 / 100 / 1,000</th>
+<th>Shared chunks, 10 / 100 / 1,000</th>
+</tr></thead><tbody>
+<tr>
+<td>Block 1</td>
+<td>169,043 / 168,970 / 168,962</td>
+<td>122,594 / 120,746 / 120,713</td>
+</tr>
+<tr>
+<td>Quiet, index 1/4</td>
+<td>4,238 / 4,236 / 4,236</td>
+<td>3,073 / 3,027 / 3,026</td>
+</tr>
+<tr>
+<td>High load, index 1</td>
+<td>50,851 / 50,829 / 50,827</td>
+<td>36,879 / 36,323 / 36,313</td>
+</tr>
+</tbody></table></div>
+<p>These figures leave one output per chunk. A second-stage ordinary merge of the displayed calibration layouts raises the costs for 100 and 1,000 inputs to 9,405 and 9,725 atoms per coin under current rules, or 6,564 and 6,593 atoms with shared authorization in the first stage. A wallet that needs exactly one output can optimize for that whole outcome. At 100 inputs, the quoted ordinary merge of chunks already costs less than one 100-input transaction.</p>
+<h2 id="how-to-earn-the-discount">How to earn the discount</h2>
+<p><strong>Start with wallet consolidation.</strong> A wallet can use the present format to spread fixed costs across inputs and combine coins before expiry. It can choose the batch size using actual transaction quotes and split on input age, key, or policy where appropriate. State-tree reads and erasures are still paid for.</p>
+<p><strong>Prototype one explicit whole-transaction signature for same-key inputs.</strong> Restrict the first design to the standard native keyhash branch. The existing full signature commits to the input and branch indices, so it must retain its current meaning. A separate signing domain should commit the chain, transaction, resolved coins, key and canonical group membership with the selected paths and branches. Every member must resolve to the same signing key through its own committed policy. The validator must still resolve and erase every coin individually, check maturity, locks, expiry and path membership, and validate every output. Require one unambiguous leader and direct references, and charge every reference lookup. The first design can exclude mint, token, legacy, stateful and multi-branch spends. Wallets with an independent key per input can continue to use ordinary consolidation.</p>
+<p>The estimate reserves the existing signature charge for the leader. For each later input, it retains the revealed key, script check and coin work, replaces the 64-byte repeated signature with a two-byte reference, and allows 32 cu for reference and key binding in place of a 210 cu signature charge. The allowance is a model input awaiting calibration. For the modeled shape, each later input saves 124 wire cu, one hashing cu and 178 signature-related cu, while retaining 331 cu just for resolving, reading and deleting its coin. The unchanged knee and block pricing then apply to the lower measured work. For example, a 100-input transaction falls from 18,161 to 12,023 bytes and from 99,388 to 69,391 linear cu. The small-group estimates still require a consensus format and pricing review before adoption.</p>
+<p><strong>Keep the existing batch verifier as capacity headroom.</strong> The <a href="lotus-v2-resource-calibration.html">resource calibration</a> measured about 6.7 microseconds per signature in an 8,192-signature batch. Charging that optimistic full-batch rate throughout the model would give 7,531 atoms per input in minimum-fee chunks at calibration. Real admission may see a small or invalid batch and need scalar checks. A fee discount based on measured batch performance would need an independently enforceable work bound for every validation path. The existing measurements do not supply that bound.</p>
+<p><strong>Keep inputs in the knee.</strong> Excluding every input after the first from the current knee gives a hypothetical 7,952 atoms per input for 100 coins at calibration, or 7,938 for fee-minimizing chunks of 1,000. All the work is still present. The reduction comes from excluding that work from the sizing and burn rule and pushes the preferred chunk size toward the structural cap. Shared authorization naturally lowers the knee as work disappears and keeps the sizing rule uniform.</p>
+<h2 id="before-changing-consensus">Before changing consensus</h2>
+<ul>
+<li>Test index boundaries using the same maturity-lagged anchor as the byte fee. Cover block 1, the first block whose lagged ancestor advances, reorgs across the anchor, different current and lagged indexes, exact square-root rounding, and the maximum representable amounts.</li>
+<li>Test an ordinary output at the new minimum and one atom below, spending a previously valid lower-value coin, output and expiry rules through reorgs, and unchanged coinbase, token and burn behavior.</li>
+<li>For shared authorization, start with a single scalar prototype and differential vectors. Check reordered, removed and added members, unrelated keys, wrong branches or domains, signatures copied between modes, malformed references, duplicate inputs, and invalid and interrupted signatures. Confirm that all validation paths agree on the result and cost independently of cache warmth and batching.</li>
+<li>Benchmark the full admission and block paths, including worst-case checks and reference parsing, before replacing the provisional allowance. Compare measured wire, CPU and state operations to the quoted charge. Keep scalar, current-batch and shared authorization workloads distinct.</li>
+<li>Automatic removal of expired coins is a separate block operation. These wallet figures count only signed spends before expiry. The expiry sweep's ordering, cap, bounty and work accounting need to be specified separately.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<p>From the repository root, using the reference virtual environment:</p>
+<pre><code class="language-sh">ref=tools/lotus-v2-reference
+PYTHONPATH=&quot;$ref:$ref/vectors&quot; &quot;$ref/.venv/bin/python&quot; &quot;$ref/research/sweep/sweep_pricing.py&quot;
+PYTHONPATH=&quot;$ref:$ref/vectors&quot; &quot;$ref/.venv/bin/python&quot; -m unittest discover -s &quot;$ref/research/sweep&quot;</code></pre>
+<p>The tests check existing keyhash fee vectors, indexed dust and pooling at steady prices, a load increase, one-signature accounting, and legal fee-minimizing chunks. The model quotes against declared index and load snapshots and assumes the calibration profile's approved resource formula. It does not measure node performance or define a serialization.</p>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

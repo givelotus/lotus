@@ -1,27 +1,37 @@
+// A fungible token in three trees. Every token output carries two branches on every
+// path: the token's FungibleRules and the holder's own TokenWallet. The rules travel
+// with the token; the wallet decides who may spend it.
+
+// One holder's wallet. Each holder compiles it with their own key.
 contract TokenWallet<owner: PublicKey> {
     function spend(signature: Signature) {
         require(checksig(signature, owner));
     }
 }
 
+// The transfer rules. They run on every spend of a token coin and keep themselves on
+// every output of the token, so no transfer can shed them. They name no holder, so a
+// transfer may go to anyone. They need no signature, which is why an output must not
+// have a path with the rules alone: anyone could spend it.
 contract FungibleRules {
     function transfer() {
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {
                 require(output.requires_branch(this.root));
-                require(output.requires_branch(contract_root(TokenWallet)));
+                require(!output.exclusive_branch(this.root));
             }
         }
     }
 }
 
+// The issuer mints the token into outputs that follow the same rules.
 token FungibleToken<issuer: PublicKey> {
     function issue(amount: Amount, signature: Signature) {
         require(checksig(signature, issuer));
         for output in tx.outputs {
             if output.token_id == this.root {
                 require(output.requires_branch(contract_root(FungibleRules)));
-                require(output.requires_branch(contract_root(TokenWallet)));
+                require(!output.exclusive_branch(contract_root(FungibleRules)));
             }
         }
     }

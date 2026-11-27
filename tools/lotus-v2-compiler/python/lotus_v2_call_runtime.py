@@ -84,6 +84,15 @@ def valid_type(kind: str) -> bool:
     return match is not None and int(match.group(1)) <= 8192
 
 
+MAX_MONEY = 1 << 62
+
+
+def money_range(value: int, what: str) -> None:
+    """C16a: every amount, native or token, is in 0..MAX_MONEY = 2^62."""
+    if type(value) is not int or not 0 <= value <= MAX_MONEY:
+        raise ValueError(f"{what} {value} is outside MoneyRange 0..2^62 (C16a)")
+
+
 def encode_output(output: dict) -> bytes:
     flags = output.get('flags', 0)
     if flags != 0: raise ValueError('only native spendable output supported')
@@ -227,6 +236,9 @@ def prepare_call(artifact: dict, method_name: str, context: dict, arguments: dic
     if lock & 255 > 2 or (lock & 255 == 0 and lock != 0): raise ValueError('invalid P01 lock encoding')
     if context['sequence'] != 0xffffffff and context['sequence'] & ~0x40ffff: raise ValueError('invalid P01 sequence bits')
     if context['coin']['paths'] != [[0]] or context['coin']['branches'] != [artifact['policy']['root']]: raise ValueError('resolved coin policy mismatch')
+    money_range(context['coin']['value'], 'coin value')
+    for j, output in enumerate(context['outputs']):
+        money_range(output['value'], f'output {j} value')
     values = encoded_args(method, arguments)
     fee = context['coin']['value'] - sum(x['value'] for x in context['outputs'])
     if fee < 0: raise ValueError('negative fee')

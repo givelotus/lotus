@@ -4,8 +4,8 @@ Status: implementation proposal for independent review, 2026-10-15. This is a
 complete minimal explorer milestone: blocks, full transactions, assets,
 confirmation status, branch/path inspection and explicit unavailable states.
 Finishing only the existing output inspector does not satisfy this milestone.
-Pool discovery, finality, public hosting and deployment are outside this contract.
-Their absence is visible in the API and UI, rather than inferred from misses.
+Pool discovery, public hosting and deployment are outside this contract.
+The finality extension below covers confirmed blocks and transactions.
 
 ## Evidence and architecture decision
 
@@ -103,6 +103,14 @@ overlong values before reading storage. `page_size` defaults to `25`, maximum
 `100`; `cursor` is optional. A cursor includes the entire normalized query and
 snapshot binding. Parameters supplied with it must agree.
 
+Snapshot tokens also bind the effective Avalanche-finalized height for the
+observed canonical tip. Changing that height can invalidate pins and cursors
+even when the tip has not changed. A pin to a different finalized height or a
+recognized older token version returns `409`. An in-flight change to the
+effective boundary returns `503`. A token is valid again if the same effective
+boundary returns at the same authority and index observation. The authority
+generation still distinguishes separate chain or index observations at a tip.
+
 | Route | Query | `data` and ordering |
 | --- | --- | --- |
 | `/status` | none | Status described below, including both independent anchors and capabilities. Available while catching up. |
@@ -149,16 +157,16 @@ requiring a data envelope when no snapshot exists. Anchors are nullable
 use `authority_unknown` when the existing publisher cannot distinguish recovery.
 Do not invent a more precise cause. Capability booleans are `blocks`,
 `transactions`, `transaction_wire`, `outputs`, `assets`, `asset_events`,
-`branches`, `accepted_pool`, `detached_history`, `finality`. The last three are
-false for this milestone. Unsupported features remain false even if candidate
-or legacy services happen to have superficially similar data.
+`branches`, `accepted_pool`, `detached_history`, `finality`. Pool and detached
+history are false for this milestone. The finality capability is true when the
+host has an enabled Avalanche processor.
 
 ## Block and transaction objects
 
 `BlockSummary` is `{block_id, prev_id, height, time, size, tx_count,
-status:"confirmed", confirmations}`. `BlockDetail` adds
+status:"confirmed", confirmations, is_final}`. `BlockDetail` adds
 `{header_wire, header:{prev_id,bits,time,nonce,version,size,height,tx_root,
-state_root}, body_availability:"complete", finality:"unknown"}`.
+state_root}, body_availability:"complete", finality}`.
 `header_wire` is exactly 268 hex characters, encoding the native **134-byte**
 header. Native field offsets are 0/32/36/42/50/54/62/70/102 with widths
 32/4/6/8/4/8/8/32/32. Header `size` is the full framed block wire length.
@@ -167,9 +175,14 @@ header bytes is not a substitute. Genesis keeps its actual zero predecessor;
 the sink's self-parented genesis checkpoint is an internal convention only.
 
 `TxSummary` is `{txid, txhash, location:{block_id,height,tx_index},
-status:"confirmed", confirmations, input_count, output_count, wire_size}`.
+status:"confirmed", confirmations, input_count, output_count, wire_size, is_final}`.
 `TxDetail` adds `{lock, core_available:true, witness_available:true,
-wire_available:true, finality:"unknown", accounting:{availability:"unknown"}}`.
+wire_available:true, finality, accounting:{availability:"unknown"}}`.
+The `is_final` boolean is true when the record's block is at or below the
+Avalanche-finalized height published for the matching canonical tip. It is false
+when the host has no verified finalization for that block. The detail field
+`finality` is `"finalized"` when `is_final` is true and `"unknown"` otherwise.
+Confirmation depth remains available for wallet settlement policies.
 Do not infer native fees, miner reward split or VM execution cost from output
 sums. This milestone can leave that accounting explicitly unknown. Exact native
 identity computation is `ComputeIdentities`, with both results exported; never
@@ -542,8 +555,12 @@ all required screens.
    bounded scans, empty continuation pages, work exhaustion, oversized records,
    chunk reconstruction, snapshot-pinned detail composition, busy DB and shutdown.
    Hold the DB lock and confirm every handler rejects promptly instead of blocking.
+   Check finalized block and transaction summaries and details, unavailable
+   finality despite confirmations, same-tip changes invalidating prior pins,
+   and the new boundary after invalidating a finalized tip.
 6. Frontend checks use real contract fixtures to cover complete navigation,
-   exact integer rendering, branch/path semantics, pending/finality unavailable,
+   exact integer rendering, branch/path semantics, unavailable pending data,
+   and verified or unknown finality,
    stale content and reorg pagination reset. Then exercise the same screens
    against an isolated actual service and compare displayed identities/amounts.
 

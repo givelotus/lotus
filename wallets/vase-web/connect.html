@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vase · Browser Connect check</title>
+  </head>
+  <body>
+    <main class="wallet panel">
+      <header class="toolbar"><h1>Browser Connect check</h1></header>
+      <p class="fixture">Private loopback lab · Lotus V2 regtest</p>
+      <p>Check whether the local RPC and Chronik services match the pinned Lotus V2 regtest profile. This check does not grant wallet access.</p>
+      <button id="connect" type="button">Check wallet connection</button>
+      <p id="connect-status" role="status"></p>
+      <p id="connect-code" class="small" hidden></p>
+      <dl id="connect-identities" class="payment-details" hidden>
+        <div class="recipient"><dt>Expected genesis in wire order</dt><dd id="connect-candidate"></dd></div>
+        <div class="recipient"><dt>Observed RPC genesis in wire order</dt><dd id="connect-observed"></dd></div>
+      </dl>
+    </main>
+    <script type="module" src="./src/connect-check-page.js"></script>
+  </body>
+</html>

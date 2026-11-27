@@ -1,0 +1,11 @@
+# bench_mdbx run 2026-11-13T03:08:44Z
+# host: Apple M5 Max, 18 cores (6 super + 12 performance), 48 GiB, macOS 26.6
+# source: lotusd 080ad66f2c src/lotus_v2 (git archive), Apple clang version 21.0.0 (clang-2100.1.1.101), -O2 -DNDEBUG; libsecp256k1 + bitcoin crypto libs from daemon/.build/v2; OpenSSL 4.0.3
+# load before: load averages: 2.72 3.35 3.58
+mdbx/build_per_coin_1000000	537.9	537.9	1000000	upsert, 1M per txn, SAFE_NOSYNC
+mdbx/random_get_warm_1000000	404.6	400.5	2000000	found=10000000; page-cache resident
+# file bytes 268435456
+mdbx/build_per_coin_10000000	2803.3	2803.3	10000000	upsert, 1M per txn, SAFE_NOSYNC
+mdbx/random_get_warm_10000000	640.0	633.6	2000000	found=10000000; page-cache resident
+# file bytes 4294967296
+# 40,000,000-coin run stopped by memguard (mapped pages counted as RSS over 12 GiB); not repeated. found= counts hits over all 5 x 2M lookups.
