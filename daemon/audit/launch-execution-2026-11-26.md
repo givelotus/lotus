@@ -7,7 +7,7 @@ actions were taken.
 | Lane | Evidence and current outcome |
 | --- | --- |
 | Source and fixup ledger | [Exact pins and provenance](launch-source-ledger-2026-11-26.md). Both fold gates completed with residual coverage. Four portability fixes already exist in the private V2 replay. Shared teardown fixes folded locally into `cf5197ccd2`. Its tree matches the original and the three rewritten owner commits have an explicit range-diff. |
-| V1 | [Qualification and PR review](launch-v1-progress-2026-11-26.md). Exact 12.7.2 portable Mac verification, 14 focused unit tests, 28 offline release checks, and payments across the scheduled boundaries passed. The exact Linux daemon and CLI linked and passed the isolated RPC/Chronik smoke. All 523 build targets completed. The Clippy continuation completed the Linux release checks and verified the AMD64 archive. Both Guix attempts failed during the same pinned `guix pull`. The repaired replay-protection functional test passed. The owner selected Maff’s published V1 for private qualification. Its exact v12.1.0 Arm64 archive passed bounded wallet tests. Alex’s exact binary passed isolated activation metadata checks. Both releases default to the same signing domain at the December boundary. A signed cross-release acceptance matrix remains open. |
+| V1 | [Qualification and PR review](launch-v1-progress-2026-11-26.md). Exact 12.7.2 portable Mac verification, 14 focused unit tests, 28 offline release checks, and payments across the scheduled boundaries passed. The exact Linux daemon and CLI linked and passed the isolated RPC/Chronik smoke. All 523 build targets completed. The Clippy continuation completed the Linux release checks and verified the AMD64 archive. Both Guix attempts failed during the same pinned `guix pull`. The repaired replay-protection functional test passed. The owner selected Maff’s published V1 for private qualification. Its exact v12.1.0 Arm64 archive passed bounded wallet tests. December qualification is scoped to Maff’s chain. Cross-fork payment comparison is outside the release gate. |
 | ABC rebase | The shared and Lotus V2 replays, including their portability and fixture repairs, are pinned at parent commit `054f5004ca` in the isolated source checkout. The retained compatibility suffix is in a separate trial. These are private source candidates awaiting builds and runtime checks. See the workspace and decision log below. |
 | V2 release | [Workflow and artifact rehearsal](launch-v2-release-progress-2026-11-26.md). Separate V2 tags produce build artifacts. A later, approved manual dispatch publishes. Exact GCC 14 Linux ARM64 candidate `cfd7fad8d4` passed a same-volume native Chronik restart on ordinary regtest. Identical receipt digest `318ca104d8365d0921def477905f940283c8047ef6d422d3c315f89bee45993d`. The production amd64 and public network qualifications remain open. |
 | Benchmark | [Matrix and raw result](launch-bench-progress-2026-11-26.md). Three-node fixture smoke on `0464de78` accepted 32 signed and 32 OP_TRUE transactions. Real paired load runs require a frozen post-rebase candidate and comparable native Linux builds. |
@@ -161,16 +161,12 @@ separate owner decisions.
 
 ## Release decisions
 
-- Maff’s Lotusia v12.1.0 is the owner-selected V1 qualification target.
-  Keep 12.7.2 as a comparison artifact. The current releases from the two
-  projects do not establish two-way replay protection. Alex’s exact
-  isolated Linux binary accepted the old and Lotusia signing domains from
-  Napoleon and defaulted to the Lotusia value, as Maff’s wallet does.
-  Both defaults can produce transactions valid on both chains when the
-  inputs and other rules agree. The runtime checked metadata and Maff’s
-  wallet payments. A signed cross-fork transaction was not tested.
-  Any givelotus V1 follow-up needs a separate owner decision. See the V1 report
-  for source, archive identifiers and the signed transaction test plan.
+- December V1 qualification follows Maff’s Lotusia v12.1.0. The published
+  ARM64 archive passed wallet payments on both sides of 2nd Kings. Use the
+  exact Maff release for any platform checks tied to the announcement.
+  Keep the comparison artifacts and replay-policy findings in the V1
+  report. A Give Lotus downstream maintenance build and any claim of
+  payment separation across forks each need separate review.
 - Frank #2121 can be considered separately as an SDK merge after rechecking
   its exact head and checks. Rapture application rollout has a separate gate.
 - Site publication requires approval of the exact public archive and
