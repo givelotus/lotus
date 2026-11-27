@@ -34,6 +34,8 @@ export default defineNuxtConfig({
       integratedReview,
     },
   },
+  // The static pages have no async data to extract into separate route payloads.
+  experimental: { payloadExtraction: false },
   devtools: { enabled: false },
   telemetry: false,
   css: ["~/assets/style.css"],
