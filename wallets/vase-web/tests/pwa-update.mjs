@@ -76,7 +76,9 @@ try {
   const paths = await updated.evaluate(async name =>
     (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname), newCache);
   assert.ok(paths.every(path => !path.startsWith('/chronik') && path !== '/node-profile'));
-  await context.setOffline(true);
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+  await assert.rejects(fetch(app), /fetch failed/);
   await updated.reload();
   await updated.getByRole('button', {name: 'Retry'}).waitFor();
   assert.match(await updated.getByRole('alert').textContent(), /Cannot reach the local wallet/);
@@ -90,6 +92,6 @@ try {
     await context?.close();
     await rm(profile, {recursive: true, force: true});
     server.closeAllConnections();
-    await new Promise(done => server.close(done));
+    if (server.listening) await new Promise(done => server.close(done));
   }
 }
