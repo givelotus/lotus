@@ -1,4 +1,5 @@
 <script setup>
+const localReview = useLocalReview()
 useHead({ title: "Get started" });
 </script>
 
@@ -9,17 +10,15 @@ useHead({ title: "Get started" });
       A wallet gives you an address where someone can pay you. XPI is the name
       you’ll see beside the amount.
     </p>
-    <h2>Set up an empty wallet</h2>
+    <h2>Start with Vase</h2>
     <p>
-      Open the
-      <a href="https://lotusia.network/wallet/">Lotusia Web Wallet</a> on a
-      device you control and create a new wallet. You can also
-      <NuxtLink to="/wallets/">compare wallet options</NuxtLink>. Follow its
-      backup instructions while it is still empty. Anyone who has your recovery
-      words can spend your money. Keep them somewhere private, away from the
-      device.
+      <NuxtLink to="/wallets/#vase">Vase is the official Lotus web wallet.</NuxtLink>
+      Its public home will be <strong>wallet.lotus.net</strong>. For now, Vase is
+      available in private testing with test funds.
     </p>
+    <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase on the private test network</a></p>
     <h2 id="get-xpi">How to get XPI</h2>
+    <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>
     <ol>
       <li>
         Open <strong>Receive</strong> in your wallet and select Lotus mainnet if

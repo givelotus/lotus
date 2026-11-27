@@ -31,8 +31,8 @@ const escrow = snapshot + "docs/lotus-v2/examples/evm-porting/";
       another device.
     </p>
     <p>
-      The web wallet is planned for wallet.lotus.net. To receive Lotus today,
-      <NuxtLink to="/wallets/">find an available wallet</NuxtLink>.
+      The official web wallet is planned for wallet.lotus.net. For availability,
+      <NuxtLink to="/wallets/#vase">check the Vase listing</NuxtLink>.
     </p>
     <h2>Let a website ask you to pay</h2>
     <p>

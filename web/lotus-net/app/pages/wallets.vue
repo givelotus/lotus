@@ -10,11 +10,11 @@ useHead({ title: "Wallets" });
       A wallet keeps the keys that let you spend your Lotus. Start with an empty
       one and make a backup before you receive money.
     </p>
-    <h2>Vase</h2>
+    <h2 id="vase">Vase</h2>
     <p>
-      <strong>Web version in development.</strong> Vase is the simple Lotus
-      wallet. It opens with the camera so you can scan the other person’s
-      payment code. Its intended web home is <strong>wallet.lotus.net</strong>.
+      Vase is the official Lotus web wallet. Its public home will be
+      <strong>wallet.lotus.net</strong>. The current private preview runs on
+      a separate test network and uses test funds only.
     </p>
     <p>
       <a
@@ -23,15 +23,6 @@ useHead({ title: "Wallets" });
       >
     </p>
     <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase on the private test network</a></p>
-    <h2>Lotusia Web Wallet</h2>
-    <p>
-      <strong>Available in the browser.</strong> This community wallet runs on a
-      phone or computer and keeps its keys on your device. Create a wallet,
-      follow its backup instructions, then open Receive for your Lotus address.
-    </p>
-    <p>
-      <a href="https://lotusia.network/wallet/">Open the Lotusia Web Wallet</a>
-    </p>
     <h2>Rapture</h2>
     <p>
       <strong>Private development.</strong> Rapture is a wallet built from the
