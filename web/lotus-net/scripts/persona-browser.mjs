@@ -112,8 +112,8 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 55);
-      const lotus = chapters.getByRole('link', { name: 'Lotus begins' });
+      assert.equal(await chapters.getByRole('link').count(), 58);
+      const lotus = chapters.getByRole('link', { name: 'Lotus V1 begins', exact: true });
       await lotus.focus();
       await page.keyboard.press('Enter');
       await page.waitForURL(url => url.hash === '#lotus');
@@ -216,12 +216,20 @@ const personas = [
       ]);
       assert.equal(await page.locator('#segwit2x .history-junction figcaption').innerText(), 'Planned split suspended');
       assert.equal(await page.locator('#lotus .history-junction figcaption').innerText(), 'Code fork · new ledger');
+      assert.equal(await page.locator('#lotus-v2 .history-junction figcaption').innerText(), 'Code lineage · new network in development');
+      assert.equal(await page.locator('.history-chapter.chapter-reset').count(), 2);
+      await answer(page, 'Why did Lotus start over?', page.locator('#lotus-v2'), [
+        /larger block reward early on/, /own starting block/, /launch settings are still in development/,
+      ]);
       assert.equal(await page.locator('#bitcoin-cash .junction-fork li').count(), 2);
       await page.locator('#the-avalanche-paper').getByRole('link', { name: 'Share chapter', exact: true }).click();
       await page.waitForURL(url => url.hash === '#the-avalanche-paper');
       await follow(page, 'Tulip Trading', '/history/#tulip-trading');
       await answer(page, 'Where did the two-part agreement come from?', page.locator('#hong-kong-roundtable'), [
         /SegWit/, /two megabytes/, /broad support/,
+      ]);
+      await answer(page, 'What flipped during the BCH listing?', page.locator('#coinbase-lists-bitcoin-cash'), [
+        /two minutes and 40 seconds/, /BCH briefly led that exchange by dollars traded/, /at most \$11\.5 million/,
       ]);
       await answer(page, 'What did the regulator verify about Tether?', page.locator('#cftc-tether-order'), [
         /27\.6% of days/, /26-month sample/, /2016 through 2018/,

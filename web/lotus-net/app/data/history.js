@@ -24,7 +24,8 @@ export const junctions = {
   'segwit2x': { type: 'Planned split suspended', from: 'Bitcoin (BTC)', to: ['Bitcoin (BTC) continues', 'SegWit2x plan shelved'], tentative: true },
   'bitcoin-sv': { type: 'Ledger split', from: 'Bitcoin Cash', to: ['Bitcoin Cash (BCH)', 'Bitcoin SV (BSV)'] },
   'paying-for-maintenance': { type: 'Ledger split', from: 'Bitcoin Cash', to: ['Bitcoin Cash (BCH)', 'Bitcoin Cash ABC (BCHA)'] },
-  lotus: { type: 'Code fork · new ledger', from: 'Bitcoin ABC software', to: ['Lotus begins at its own first block'], tentative: true, newLedger: true },
+  lotus: { type: 'Code fork · new ledger', from: 'Bitcoin ABC software', to: ['Lotus V1 begins at its own first block'], newLedger: true },
+  'lotus-v2': { type: 'Code lineage · new network in development', from: 'Lotus and Bitcoin ABC software', to: ['Lotus V2 · separate genesis in development'], newLedger: true },
   ecash: { type: 'Rename · same ledger', from: 'Bitcoin Cash ABC (BCHA)', to: ['eCash (XEC)'] },
 }
 
@@ -471,6 +472,18 @@ export const chapters = [
     ],
   },
   {
+    id: 'bch-november-volume',
+    label: 'BCH briefly leads trading volume',
+    title: 'For a day, more money trades in BCH',
+    date: 'November 11, 2017',
+    paragraphs: [
+      'Days after the SegWit2x suspension, CoinMarketCap’s snapshot showed $5.14 billion of reported Bitcoin Cash trading over 24 hours, against $4.91 billion for Bitcoin. Bitcoin still had the larger market value. How much changed hands and what all the coins were worth told different stories.',
+    ],
+    sources: [
+      ['CoinMarketCap’s November 11 snapshot', 'https://coinmarketcap.com/historical/20171111/'],
+    ],
+  },
+  {
     id: 'fixing-the-block-clock',
     label: 'Fixing the block clock',
     title: 'The chain survives. Now it needs steady blocks.',
@@ -481,6 +494,22 @@ export const chapters = [
     ],
     sources: [
       ['Bitcoin ABC’s comparison and November 13 activation plan', 'https://www.bitcoinabc.org/2017-11-01-DAA/'],
+    ],
+  },
+  {
+    id: 'coinbase-lists-bitcoin-cash',
+    label: 'Coinbase halts its BCH launch',
+    title: 'Coinbase lists BCH. The market lasts 160 seconds.',
+    date: 'December 19–20, 2017',
+    paragraphs: [
+      'At 5:20 p.m. California time on December 19, Coinbase’s GDAX exchange opened its BCH–USD market. BCH traded as high as $9,500 there. Coinbase halted matching after two minutes and 40 seconds. It said heavy buying had eaten through the available sell orders on that market.',
+      'Coinbase reported $15.5 million in BCH–USD trades in that window. Its BTC–USD market could have traded at most $11.5 million over the full three minutes, based on each minute’s high price multiplied by its volume. BCH briefly led that exchange by dollars traded. Bitcoin was still selling for roughly $16,000 per coin there.',
+      'Coinbase reopened BCH–USD trading the following morning at 11 a.m. The other BCH trading pairs had never opened for matching on launch night.',
+    ],
+    sources: [
+      ['Coinbase’s launch times, volume and reason for the halt', 'https://www.coinbase.com/en-gb/blog/bitcoin-cash-launch-retrospective'],
+      ['Coinbase’s original BCH–USD price candles', 'https://api.exchange.coinbase.com/products/BCH-USD/candles?start=2017-12-20T01%3A20%3A00Z&end=2017-12-20T01%3A22%3A59Z&granularity=60'],
+      ['Coinbase’s BTC–USD candles over the same minutes', 'https://api.exchange.coinbase.com/products/BTC-USD/candles?start=2017-12-20T01%3A20%3A00Z&end=2017-12-20T01%3A22%3A59Z&granularity=60'],
     ],
   },
   {
@@ -684,15 +713,18 @@ export const chapters = [
   },
   {
     id: 'lotus',
-    label: 'Lotus begins',
+    label: 'Lotus V1 begins',
     title: 'Start it by giving it away',
     date: 'June 21, 2021',
     paragraphs: [
       'Lotus started a new chain from the Bitcoin ABC codebase on June 21. Its first block carried a line from John 1:1 about the Logos. The original Lotus site described giving Lotus as a way to show appreciation. On July 1, Bitcoin Cash ABC renamed its own continuing chain eCash.',
       'Tobias Ruck contributed to lotusd and wrote Chronik. Maff built the explorer. Mags maintained Vase and built the blog. Nghia Cao built SendLotus and ran GiveLotus2Vietnam. Sean Ballard kept people coming together at online meetings. The chain was new. The relationships that made it useful had to be built by hand.',
+      'V1 was the smallest version that could test the idea. It tied new issuance to mining difficulty and burned part of transaction fees. Chancellor later wrote that the community lacked the resources to keep momentum, and users had few reasons to come back. Looking back, he also sees a missing financial reason to take a chance early. V1 had no dedicated early issuance schedule.',
     ],
     sources: [
       ['Lotus 1.0.0 source and genesis', 'https://github.com/givelotus/lotusd/blob/5523955d97961f98c4656d26bbf69ed954248d75/src/chainparams.cpp'],
+      ['V1 issuance rules', '/legacy/specs/00505898/subsidy/'],
+      ['Chancellor’s published account of why V1 stalled', '/writing/what-comes-after-bitcoin/'],
       ['Original GiveLotus project description', 'https://github.com/givelotus/givelotus.github.io/blob/20c62a0cd97542d8fda710b1f57b41b685ac2757/content/en/about/_index.html'],
       ['Original project credits', 'https://github.com/givelotus/givelotus.github.io/blob/ffd6f1f0b215ef908a25a25a5d08c0f4641b047d/app/pages/credits.vue#L75-L138'],
       ['Bitcoin ABC’s eCash rename announcement', 'https://www.bitcoinabc.org/2021-06-28-ecash-wealth-redefined/'],
@@ -816,6 +848,23 @@ export const chapters = [
     sources: [
       ['The High Court’s May 2024 identity judgment', 'https://www.judiciary.uk/wp-content/uploads/2024/05/COPA-v-Wright-Judgment.pdf'],
       ['July judgment covering the related claims', 'https://www.judiciary.uk/judgments/copa-v-wright-and-others/'],
+    ],
+  },
+  {
+    id: 'lotus-v2',
+    label: 'Lotus V2 takes shape',
+    title: 'What would make people show up early and come back?',
+    date: 'January 18, 2026',
+    paragraphs: [
+      'In What Comes After Bitcoin, Chancellor described a second attempt. The monetary design adds a larger block reward early on which gradually declines. Continued issuance still responds to mining work. The idea is to give early miners more reason to help start the network, while making it possible to keep getting Lotus into people’s hands over time.',
+      'The other change is to give people a reason to return. Vase is the wallet for paying someone. Rapture explores using payment inside a conversation, so the money has a job even before a shop takes it.',
+      'The current development effort works from the earlier code and designs a separate network with its own starting block. A development build has recorded a real wallet payment on a private network. The public network and its launch settings are still in development.',
+    ],
+    sources: [
+      ['Chancellor’s January 18 essay', '/writing/what-comes-after-bitcoin/'],
+      ['Development rules for issuance and genesis', '/developers/specs/00505898/consensus/'],
+      ['The recorded Vase payment', '/learn/payment/'],
+      ['Rapture and payments in conversations', '/rapture/'],
     ],
   },
   {

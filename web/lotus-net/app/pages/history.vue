@@ -102,7 +102,7 @@ onBeforeUnmount(() => stopTracking?.())
 
       <div ref="timeline" class="history-story">
         <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
-          class="history-chapter" :class="{ 'chapter-reached': index <= active }"
+          class="history-chapter" :class="{ 'chapter-reached': index <= active, 'chapter-reset': junctions[chapter.id]?.newLedger }"
           :aria-labelledby="chapter.id + '-heading'">
           <div class="chapter-marker"><span>{{ chapter.date }}</span></div>
           <div class="chapter-panel">
@@ -278,6 +278,16 @@ onBeforeUnmount(() => stopTracking?.())
   scroll-margin-top: 1.25rem;
 }
 .history-chapter:last-child { padding-block-end: 0; }
+.chapter-reset::before {
+  position: absolute;
+  top: -1.15rem;
+  left: 50%;
+  width: .5rem;
+  height: 1.5rem;
+  transform: translateX(-50%);
+  background: var(--timeline-paper);
+  content: '';
+}
 .history-chapter:nth-child(even) {
   --enter-x: min(26vw, 18rem);
   --enter-y: 3.2rem;
@@ -477,7 +487,7 @@ blockquote cite { color: #695366; }
   .chapter-panel { transform: none; opacity: 1; }
 }
 @media (max-width: 60rem) {
-  .history-story::before { left: .5rem; }
+  .history-story::before, .chapter-reset::before { left: .5rem; }
   .history-chapter, .history-chapter:nth-child(even) {
     --enter-x: 2rem;
     --enter-y: .75rem;
