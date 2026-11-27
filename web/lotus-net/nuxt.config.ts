@@ -13,6 +13,17 @@ if (newsletterForm) {
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-26",
+  hooks: {
+    "pages:extend"(pages) {
+      if (integratedReview) {
+        pages.push({
+          name: "review-merch",
+          path: "/review/merch/",
+          file: new URL("./app/review/merch.vue", import.meta.url).pathname,
+        })
+      }
+    },
+  },
   // scripts/specs.mjs writes the versioned reference directly into public/.
   nitro: {
     prerender: { ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//] },
@@ -28,6 +39,7 @@ export default defineNuxtConfig({
     public: {
       newsletterForm: newsletterForm ?? "",
       reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
+      reviewGcpWallet: integratedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
       reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
       reviewExplorer: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4192 : 4182}/`,
       reviewWallet: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4191 : 4181}/live.html`,

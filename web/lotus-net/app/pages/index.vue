@@ -49,9 +49,9 @@ useHead({ title: "Home" });
       </figure>
     </section>
     <section class="next invitation" aria-labelledby="invitation-title">
-      <h2 id="invitation-title">Changing how the world pays can start with two people.</h2>
+      <h2 id="invitation-title">Money is what we make it.</h2>
       <div>
-        <p>Think of someone you already pay. A friend who fixes your bike. A cousin who works
+        <p>Start with someone you already pay. A friend who fixes your bike. A cousin who works
           in another city. A neighbor who helps you move. Ask them what would make a different
           way to pay worth trying together. What would they do with the money next?</p>
         <NuxtLink to="/get-started/#try-with-someone">Talk it over with someone you know</NuxtLink>

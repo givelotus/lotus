@@ -1,5 +1,6 @@
 <script setup>
 const config = useRuntimeConfig().public
+const localReview = useLocalReview()
 const storageKey = 'lotus.meetups.v1'
 const meetups = ref([])
 const form = ref(emptyForm())
@@ -125,6 +126,9 @@ function remove(meetup) {
       The <a href="/assets/lotus-primary.png" download>Lotus wordmark</a> and
       <a href="/assets/lotus-icon.png" download>Lotus icon</a> are available as PNG files.</p>
 
+    <p v-if="localReview && config.integratedReview">
+      <NuxtLink to="/review/merch/">Preview Lotus merch</NuxtLink>
+    </p>
     <h2>Help shape Lotus</h2>
     <p>What did people want to try? Where did they get stuck? Share a specific suggestion in the
       <a href="https://github.com/givelotus/lotus/issues">Lotus public issue tracker</a>.

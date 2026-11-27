@@ -85,6 +85,7 @@ const personas = [
   {
     name: 'Friend looking for a way to try Lotus with someone', width: 390,
     async visit(page) {
+      await page.getByRole('heading', { name: 'Money is what we make it.' }).waitFor();
       await follow(page, 'Talk it over with someone you know', '/get-started/#try-with-someone');
       await answer(page, 'What can we actually try together?', page.getByRole('main'), [
         /payment you already make together/, /what would the person getting paid need/i,
@@ -213,6 +214,24 @@ const personas = [
     },
   },
 ];
+
+if (process.env.LOTUS_MERCH_REVIEW === '1') {
+  personas.push({
+    name: 'Meetup organizer looking for Lotus merchandise', width: 320, height: 568,
+    async visit(page) {
+      await follow(page, 'Community', '/community/');
+      await follow(page, 'Preview Lotus merch', '/review/merch/');
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      await answer(page, 'What can I get today?', page.getByRole('main'), [
+        /Private design preview/, /Lotus tee/, /Lotus cap/, /Lotus mug/,
+        /Money is what we make it/, /We decide what counts/,
+      ]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Merch preview fits at enlarged text size');
+      await follow(page, 'Print Lotus stickers', '/community/stickers/');
+      await page.getByRole('button', { name: 'Print sticker sheet' }).waitFor();
+    },
+  });
+}
 
 const failures = [];
 try {

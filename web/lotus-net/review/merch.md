@@ -1,0 +1,16 @@
+# Lotus merch review
+
+The private catalog uses three concepts. The tee and mug carry “Money is what we make it.” The cap carries “We decide what counts.” The catalog offers the existing printable stickers and collects no orders. On the homepage, the lead line introduces the choice people can make with someone they already know.
+
+The founder connected the story to overturning the money changers’ tables. The public expression is voluntary and concrete. People start locally by choosing whom to pay and what they’ll accept together. Keep the literary sources in the working notes. [Matthew 21:12–17](https://bible.usccb.org/bible/matthew/21) · [Mark 11:15–19](https://bible.usccb.org/bible/mark/11) · [Luke 19:45–48](https://bible.usccb.org/bible/luke/19)
+
+## Fulfillment and affiliate shortlist
+
+| Supplier | Uses for Lotus | What to verify |
+| --- | --- | --- |
+| Fourthwall | Hosted branded shop for mugs and embroidered hats. Use its warehouse fulfillment for shirts already printed by a screen printer. | Its Affiliate Plus program rewards referring other creators. A member-to-member commission on purchases of Lotus merch is a separate question. [Warehouse setup](https://help.fourthwall.com/create-and-sell-products/how-to-guides/send-products-to-fourthwall-warehouse/) · [Affiliate Plus](https://fourthwall.com/affiliate-plus-program) |
+| Printful | No-minimum option for one-offs such as a mug or hat. Its affiliate program concerns orders on Printful placed by referred customers. | Its listed tee processes are DTG and DTFlex. Keep the screen-printed tee requirement separate from the storefront decision. [Order minimums](https://help.printful.com/hc/en-us/articles/50261163157905-How-much-does-Printful-cost) · [Tee printing method](https://help.printful.com/hc/en-us/articles/50262102047249-Do-you-charge-per-color-for-t-shirt-printing) · [Affiliate terms](https://www.printful.com/affiliates) |
+| Bonfire | Batches can collect demand without stocking an entire size run. Bonfire can also run print on demand. | Get written confirmation of the actual print method for a sample and for low-order batches. [Batch and print-on-demand options](https://help.bonfire.com/en/articles/6993030-campaign-batches) · [Print quality control](https://help.bonfire.com/en/articles/1614163-print-quality-control) |
+| Harborside Print Co. | Potential US sample printer. | The screen-printing page advertises no minimum. Its buyer guide says DTF enables one-offs and reserves screen printing for 25+ pieces. Ask the printer to confirm ink through a screen onto the garment for the exact one-unit order. [Screen printing](https://harborsideprint.com/screen-printing/) · [Buyer guide](https://harborsideprint.com/buyers-guide/) |
+
+A practical path is one qualified, one-color tee sample, then a small run fulfilled one shirt at a time. This can satisfy the buyer's one-unit order even if the printer needs a batch. Confirm the blank, ink, decoration method and reorder rules before sampling. Photograph before and after repeated normal washes and look for lifting, cracking and fading. Sample an embroidered cap and test a mug in the dishwasher separately. A member referral commission needs an actual storefront feature with tracked purchases, distinct from the supplier finding new creators. No supplier is enrolled, quoted privately, or approved yet.
