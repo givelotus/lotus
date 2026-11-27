@@ -15,12 +15,10 @@ Treat the 12.7.2 qualification as evidence about the private candidate.
 | [#322](https://github.com/givelotus/lotusd/pull/322) | `91c6036ecc9756bc9a3d241f83b9402c56911986` | The implementation and test cleanup have identical stable patch IDs to `3f34873245` and `4012e337db` in 12.7.2. Keep the candidate's 12.7.2 notes, which correctly describe when the change shipped. |
 | [#323](https://github.com/givelotus/lotusd/pull/323) | `5a07a734bdfd7e9d16aa7501361724fd4b45f502` | This independently changes V1 consensus. It changes the signature domain at 2nd Kings to `0x4c4f54` and leaves 1st Chronicles without that activation rule. Current 12.7.2 accepts ordinary signatures through 2nd Kings and expires at 1st Chronicles. A node following one policy can reject post-2nd-Kings spends signed for the other. No policy change was adopted. |
 
-**Owner decision.** Keep the 12.7.2 staged schedule and plan the next
-maintenance release before 1st Chronicles, or adopt #323's signing
-domain at 2nd Kings in a separately qualified release. Retain 12.7.2's
-existing schedule until that choice is explicit. If #323 is selected,
-rebuild and test consensus and wallet compatibility around the earlier
-activation. For the current candidate, mainnet 2nd Kings uses median
+The owner selected Maff's fork. The 12.7.2 build stays in progress as the
+unchanged comparison baseline. A Give Lotus release that ports the
+selected rules would need separate qualification and an approved exact
+source pin. For the current baseline, mainnet 2nd Kings uses median
 time past `1797886200` (December 21, 2026 at 20:50 UTC). Testnet is
 November 30 at 20:50 UTC. Mainnet 1st Chronicles uses `1813587000`
 (June 21, 2027 at 14:10 UTC) and testnet is May 31 at 14:10 UTC.
@@ -57,6 +55,71 @@ The independent wallet receipt SHA-256 is
 Original artifacts and wider test results are indexed in the
 [V1 private qualification record](v1-12.7.2-private-qualification.md).
 
+## Selected fork and exact published comparison
+
+| Candidate | Provenance | Before December boundary | From December boundary | From June boundary |
+| --- | --- | --- | --- | --- |
+| Maff, LotusiaStewardship v12.1.0 | Release tag `de32c4e3c45afbc0055694a55438995b4d114fa0`, tree `97fc7efc56bc98f8732d14ca2c3f836c0d9a09d6` | `0` | `0x4c4f54` | `0x4c4f54` continues |
+| Alex, LotusDevOrg v12.5.9 | Distribution tag `af06a9aef3fd9888ace3a6b807f07efb5bc90e93`. Its release notes say consensus is unchanged from 12.5.8. | `0` | `0` or `0x4c4f54` | `0`, `0x4c4f54` or `0xffdead` |
+| Give Lotus 12.7.2 baseline | Private exact source above | `0` | `0` | `0xffdead`; ordinary wallet signatures in the test were rejected |
+
+The columns show the signature domains accepted by the respective
+consensus policies. December uses mainnet tip MTP `1797886200`, named
+2nd Kings by Maff and Napoleon by Alex. June uses MTP `1813587000`.
+Maff's published source enables the replay-protection flag at 2nd Kings,
+uses the dedicated domain in the signature hash, and selects it for
+ordinary wallet signing. The exact tagged `src/` search found no
+AuxPoW, merge-mining, or Napoleon source matches. PR #323's port has
+head `5a07a734bdfd7e9d16aa7501361724fd4b45f502` and tree
+`51e09899c174fffe85cbc30a925223d4534b6d04`. The release tag is the selected
+binary qualification target. [Maff release](https://github.com/LotusiaStewardship/lotusd/releases/tag/v12.1.0) · [Tagged Maff validation](https://github.com/LotusiaStewardship/lotusd/blob/v12.1.0/src/validation.cpp) · [Port PR](https://github.com/givelotus/lotusd/pull/323)
+
+Alex's operator documentation describes activation of merge-mined parent
+chains, different miner payments, and the expanded signature-domain set.
+Its distribution tag contains the README and release tooling. The
+presumed implementation repository returned HTTP 404 during this check.
+The exact release's Linux x86_64 archive SHA-256 is
+`ad0dbda2833f36a99c21a14e11983abcbfc122706319a6ae7ba08b49c66b6309`.
+The OCI index `7cad05a93499bf5cfe90e20f85f10dfba7a2e1d82118fc387996a8ad73321032`
+has a runnable Linux AMD64 manifest
+`22e054d627bb65213e146da20e7054a0332932c7246e56564aa3c388744d1263`
+and an attestation manifest. The Arm64 macOS desktop ZIP matched its
+published checksum and contains the desktop app executable without a
+standalone daemon or CLI. An Alex runtime and a two-daemon matrix remain
+unexercised in this bounded Arm64 check. The Alex column reflects published
+operator documentation. [Alex release](https://github.com/LotusDevOrg/lotusd-releases/releases/tag/v12.5.9) · [Napoleon rules](https://lotusia.network/docs/napoleon/) · [Alex replay policy](https://lotusia.network/docs/replay-protection/)
+
+**Replay implication.** From the December boundary, the documented domains
+overlap on `0x4c4f54`. A Maff-signed payment may also be accepted by Alex's
+fork for inputs common to both chains and a transaction that satisfies
+the other chain's rules. An Alex payment signed with the zero domain
+after activation faces Maff's rejection of that domain. Different block rules
+do not separate the signature domains. Operator intentions, deployment
+timing and coordination are unknown.
+
+**Maff asset smoke.** The official AArch64 Linux archive matched
+SHA-256 `8ecb4944caf14e59734a3170ff19a1b6d402978067ba6183df66a0af1c100f52`.
+The extracted daemon digest is
+`fe8f53fa46f4f0ce93f0aa325a3d62de59b24cb6c5bee9d14a33801915ac0813`.
+Both executables reported `v12.1.0-de32c4e`. In a fresh Linux Arm64
+container with no networking, ordinary 1 XPI payments were admitted and
+confirmed before and after 2nd Kings and after 1st Chronicles at MTP
+`1797879019`, `1797889801`, and `1813590601`. The read-only container
+used a dedicated writable test datadir, a single CPU and 384 MiB RAM.
+Minimal Bookworm lacked `libatomic.so.1`. The retry used a locally
+available Bookworm image with that library. The evidence directory is
+`~/repos/lotus-snowstorm-wt/scratch/v1-lotusia-12.1.0.zkwehnSU/`.
+The passing receipt SHA-256 is
+`cf4f28ddcb5e7d5e0965c8fa5da42794a130f7bbd0b91aaa779e28fc140f6f36`.
+
+A future downstream maintenance release should select its exact V1 source
+after reviewing parity with the chosen tag. Rebuild it, test ordinary and
+offline signing around the December boundary, verify miner and node
+interop on the selected chain, and prepare release notes that distinguish
+block incompatibility from payment replay. Preserve 12.7.2 artifacts as
+baseline evidence. Priority for its queued Guix builds can be decided at
+the end of the active baseline compile.
+
 ## Open work
 
 - The earlier functional sweep counted 122 passes, 174 failures and 17
@@ -81,6 +144,9 @@ Original artifacts and wider test results are indexed in the
   dependencies. The existing queue at
   `~/repos/lotus-release-artifacts/v1/queue/` records process and terminal
   status and admits both Guix replicas sequentially under the same lock.
+  At 00:16 Pacific on November 27, the run had emitted all 329 object
+  files for bundled RocksDB, created its static archive and continued
+  the Chronik Rust build.
   Linux packaging and both independent Guix replicas remain open.
 - The private checks exercised source preparation and existing binary
   packaging. Actual GitHub Actions execution and public source/tag
