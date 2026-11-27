@@ -2,15 +2,6 @@ const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
 const integratedReview = !publicBuild && process.env.LOTUS_INTEGRATED_REVIEW === "1"
 const port = integratedReview ? 4179 : 4178
 
-const newsletterForm = process.env.LOTUS_NEWSLETTER_FORM_URL
-if (newsletterForm) {
-  const url = new URL(newsletterForm)
-  if (url.protocol !== "https:" || url.username || url.password
-    || !(url.hostname === "sibforms.com" || url.hostname.endsWith(".sibforms.com"))) {
-    throw new Error("LOTUS_NEWSLETTER_FORM_URL must be a hosted Brevo form URL")
-  }
-}
-
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-26",
   hooks: {
@@ -41,7 +32,6 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      newsletterForm: newsletterForm ?? "",
       reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
       reviewGcpWallet: integratedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
       reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
@@ -63,7 +53,10 @@ export default defineNuxtConfig({
         process.env.LOTUS_PUBLIC_BUILD === "1"
           ? []
           : [{ name: "robots", content: "noindex,nofollow" }],
-      link: [{ rel: "icon", href: "/assets/lotus-icon.png" }],
+      link: [
+        { rel: "icon", href: "/assets/lotus-icon.png" },
+        { rel: "alternate", type: "application/rss+xml", title: "Lotus Updates", href: "/updates/feed.xml" },
+      ],
     },
   },
 });

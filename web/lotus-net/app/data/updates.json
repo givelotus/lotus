@@ -1,0 +1,25 @@
+[
+  {
+    "id": "a-gameplan-for-the-first-meetup",
+    "date": "2026-11-27",
+    "title": "A gameplan for the first meetup",
+    "summary": "Start with three people and one job. We’ve published how a small group can make a first payment useful to more than one person.",
+    "items": [
+      {
+        "text": "The Gameplan explains why we want people with little money to spare to have the first chance to take part, and how a local group could tell if the idea is working.",
+        "label": "Read the Gameplan",
+        "path": "/gameplan/"
+      },
+      {
+        "text": "The meetup planner can save a plan in your browser and export a calendar invite. There’s also a sticker sheet anyone can print.",
+        "label": "Plan a meetup",
+        "path": "/community/"
+      },
+      {
+        "text": "Vase Web has sent payments on private regtest. A public wallet release, group signup and meetup emails are still in development.",
+        "label": "Follow a recorded Vase payment",
+        "path": "/learn/payment/"
+      }
+    ]
+  }
+]

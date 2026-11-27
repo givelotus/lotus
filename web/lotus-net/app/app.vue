@@ -42,7 +42,7 @@ const links = [
         <NuxtLink to="/writing/">Writing</NuxtLink>
         <NuxtLink to="/gameplan/">Gameplan</NuxtLink>
         <NuxtLink to="/community/">Community</NuxtLink>
-        <a v-if="config.newsletterForm" :href="config.newsletterForm">Get Lotus updates by email</a>
+        <NuxtLink to="/updates/">Updates</NuxtLink>
         <NuxtLink to="/legacy/">Legacy</NuxtLink>
       </div>
     </footer>

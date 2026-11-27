@@ -100,6 +100,32 @@ const personas = [
     },
   },
   {
+    name: 'Returning reader following project updates', width: 320, height: 568,
+    async visit(page) {
+      await follow(page, 'Updates', '/updates/');
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      await page.getByRole('heading', { name: 'A gameplan for the first meetup' }).waitFor();
+      const feedLink = page.getByRole('link', { name: 'Follow updates by RSS' });
+      const response = await page.request.get(new URL(await feedLink.getAttribute('href'), page.url()).href);
+      assert.ok(response.ok());
+      const feed = await page.evaluate(xml => {
+        const doc = new DOMParser().parseFromString(xml, 'application/xml');
+        return {
+          error: Boolean(doc.querySelector('parsererror')),
+          title: doc.querySelector('item title')?.textContent,
+          id: doc.querySelector('item guid')?.textContent,
+        };
+      }, await response.text());
+      assert.deepEqual(feed, {
+        error: false,
+        title: 'A gameplan for the first meetup',
+        id: 'https://lotus.net/updates/#a-gameplan-for-the-first-meetup',
+      });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Updates fits at enlarged text size');
+      await follow(page, 'Read the Gameplan', '/gameplan/');
+    },
+  },
+  {
     name: 'Curious neighbor asking what makes Lotus worth using', width: 390,
     async visit(page) {
       await follow(page, 'See how Lotus could catch on', '/why-lotus/#how-lotus-grows');

@@ -133,7 +133,7 @@ function remove(meetup) {
     <p>What did people want to try? Where did they get stuck? Share a specific suggestion in the
       <a href="https://github.com/givelotus/lotus/issues">Lotus public issue tracker</a>.
       Leave out attendee details and wallet information.</p>
-    <p v-if="config.newsletterForm"><a :href="config.newsletterForm">Get Lotus updates by email</a></p>
+    <p><NuxtLink to="/updates/">Read project updates</NuxtLink></p>
   </main>
 </template>
 

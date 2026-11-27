@@ -9,7 +9,10 @@
     "pregenerate": "npm run prepare:site",
     "predev": "npm run prepare:site",
     "prebuild": "npm run prepare:site",
-    "prepare:site": "node scripts/specs.mjs && node scripts/writing.mjs",
+    "prepare:site": "node scripts/specs.mjs && node scripts/writing.mjs && node scripts/updates.mjs --feed",
+    "email:draft": "node scripts/updates.mjs --email",
+    "email:brevo-draft": "node scripts/updates.mjs --brevo-draft",
+    "test:updates": "node --test scripts/updates.test.mjs",
     "test:personas": "node scripts/persona-browser.mjs"
   },
   "engines": {
