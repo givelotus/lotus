@@ -94,6 +94,7 @@ const personas = [
       assert.equal(await page.locator('main a[href*="substack.com"]').count(), 0);
       const images = await page.locator('.essay-body img').all();
       assert.equal(images.length, 2);
+      await page.getByRole('img', { name: /Chart of the dollar price of Bitcoin/ }).waitFor();
       for (const img of images) assert.ok(await img.evaluate(el => el.decode().then(() => el.naturalWidth > 0)));
       await follow(page, 'Part 1', '/writing/the-quiet-engine-of-social-breakdown/');
     },

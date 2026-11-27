@@ -90,7 +90,7 @@ This outcome was not the result of conspiracy or betrayal. It was the predictabl
 A fixed supply strongly rewards hoarding over circulation. Volatility makes Bitcoin unsuitable as a unit of account — wages, rent, and contracts still must be denominated in fiat to manage risk. Pure deflation discourages productive investment by rewarding delay.
 
 
-![](/assets/writing/2026-01-17-bitcoins-real-breakthrough_02.png)
+![Chart of the dollar price of Bitcoin from the early 2010s to 2026. It rises overall, with several sharp falls.](/assets/writing/2026-01-17-bitcoins-real-breakthrough_02.png)
 
 
 Most importantly, Bitcoin lacks a native redemption loop — a built-in reason the currency must be spent to do something useful inside the system. Value enters primarily through speculation and exits through exchanges.

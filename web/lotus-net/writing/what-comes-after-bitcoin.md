@@ -1,7 +1,6 @@
 ![](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_03.png)
 
 
-](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_06.png)
 
 ### Fixing Bitcoin Properly — Without Recreating the System It Tried to Escape
 
@@ -17,7 +16,7 @@ Bitcoin proved that monetary rules could be enforced without institutions — bu
 Stablecoins restored usability by reintroducing trust, censorship, and inflation through the back door.
 
 
-![](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_02.png)
+![In a sink analogy, government spending adds money, taxes drain it, and overflow represents inflation.](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_02.png)
 
 
 An illustration of “currency” using water
@@ -30,7 +29,7 @@ This is not about ideology.
 It is about design constraints.
 
 
-![](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_01.png)
+![Illustration comparing a rising and volatile value, a steady value, and falling value under inflation.](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_01.png)
 
 
 Value over time of various currency regimes
@@ -74,7 +73,7 @@ A functional currency must reward **use**, not mere possession.
 If money does not move, it does not create coordination.
 
 
-![](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_07.png)
+![The essay contrasts Bitcoin’s fixed supply and tendency to hoard with its proposed adaptive supply and spending.](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_07.png)
 
 
 Table comparing token economics of Bitcoin and a potential successor
@@ -151,7 +150,7 @@ When communication is mediated through centralized platforms, censorship is easy
 But when **money and communication are intertwined** — when transactions enable speech, and speech requires transactions — enforcement costs rise dramatically.
 
 
-![](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_04.png)
+![The diagram compares speech routed through traditional intermediaries with speech paired with a transaction on a decentralized protocol.](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_04.png)
 
 
 Traditional communication stack vs Proposed
@@ -175,7 +174,7 @@ Bitcoin proved that monetary rules could be enforced by code. What it failed to 
 A post-Bitcoin system must adjust supply based on _actual use_, not external price signals.
 
 
-![](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_05.png)
+![One diagram shows discretionary control of the money supply. The other shows supply adjustment based on observed usage.](/assets/writing/2026-01-18-what-comes-after-bitcoin-3-of-3_05.png)
 
 
 Discretionary control vs Automatic feedback
