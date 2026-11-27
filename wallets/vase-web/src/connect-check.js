@@ -2,7 +2,7 @@ import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { ty
 
 export const liveConnectOrigin = 'http://127.0.0.1:4181';
 export const liveConnectUrl = `${liveConnectOrigin}/connect.html`;
-export const regtestProfile = Object.freeze(profiles.profiles['lotus-v2-regtest-0464de78']);
+export const regtestProfile = Object.freeze(profiles.profiles[profiles.active_profiles.regtest]);
 
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 const unavailable = {

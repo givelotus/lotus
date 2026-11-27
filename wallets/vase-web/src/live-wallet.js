@@ -2,7 +2,7 @@ import { LOTUS_V2_REGTEST, encodeLotusV2KeyhashAddress, lotusV2Keyhash } from '@
 import { hexToBytes } from '@noble/hashes/utils';
 import { chronikLotusV2Indexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusV2Wallet, browserLotusV2WalletStore } from '#frank-lotus-wallet/wallet.ts';
-import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
+import { regtestIdentityFailure, regtestProfile } from './connect-check.js';
 
 export const labOrigin = 'http://127.0.0.1:4181';
 export const labAmount = 1_000_000n;
@@ -11,18 +11,18 @@ const recipientKey = hexToBytes('79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d
 export const labRecipient = encodeLotusV2KeyhashAddress(LOTUS_V2_REGTEST, lotusV2Keyhash(recipientKey));
 
 export async function walletCheckpoint() {
-  if (location.origin !== labOrigin || LOTUS_V2_REGTEST.chainId !== profile.signing_chain_id_hex) {
+  if (location.origin !== labOrigin || LOTUS_V2_REGTEST.chainId !== regtestProfile.signing_chain_id_hex) {
     throw new Error('Open the live wallet on its dedicated loopback origin.');
   }
 
   const response = await fetch('/node-profile');
   if (!response.ok) throw new Error('The isolated regtest node is unavailable.');
-  const { genesis, checkpoint } = await response.json();
-  if (genesis !== profile.genesis_rpc_hex || checkpoint?.height !== 1 || !/^[a-f0-9]{64}$/.test(checkpoint.hash)) {
+  const identity = await response.json();
+  if (regtestIdentityFailure(identity)) {
     throw new Error('The regtest checkpoint does not match the lab profile.');
   }
 
-  return checkpoint;
+  return identity.checkpoint;
 }
 
 export async function openLabWallet(seed) {

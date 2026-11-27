@@ -8,7 +8,7 @@ import { checkConnectIdentity, regtestIdentityFailure, regtestProfile } from '..
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
 import { fixtureIdentity } from './connect-fixture.js';
 
-const devnet = profiles.profiles['lotus-v2-devnet-20261015-absolute1'];
+const devnet = profiles.profiles[profiles.active_profiles.devnet];
 test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {
   assert.equal(profiles.schema, 'lotus-v2/network-profiles/1');
   assert.equal(regtestProfile.source_commit, vaseFixture.daemon);
