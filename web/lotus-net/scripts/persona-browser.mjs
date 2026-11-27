@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { chromium, webkit } from '../../../wallets/vase-web/node_modules/playwright/index.mjs';
+
+const site = process.env.LOTUS_SITE_URL ?? 'http://127.0.0.1:4179';
+const browser = await (process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium).launch();
+
+async function follow(page, name, path) {
+  await page.getByRole('link', { name, exact: true }).first().click();
+  await page.waitForURL(url => url.pathname + url.hash === path);
+}
+
+async function answer(page, question, region, evidence) {
+  await region.waitFor({ state: 'visible' });
+  const text = (await region.innerText()).replace(/\s+/g, ' ').trim();
+  for (const clue of evidence) assert.match(text, clue, question);
+  console.log(JSON.stringify({ question, evidence: text.slice(0, 500), page: new URL(page.url()).pathname }));
+}
+
+const personas = [
+  {
+    name: 'First-time payer on a phone', width: 320,
+    async visit(page) {
+      await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
+        /neighbor/i, /send from your wallet/i, /each of you keeps the keys/i,
+      ]);
+      await follow(page, 'See how to send and receive', '/get-started/');
+      await answer(page, 'What can I try now? Is this real money?', page.getByRole('main'), [
+        /25 simulated XPI/i, /review payment/i, /check what the recipient gets/i,
+      ]);
+      await page.getByRole('link', { name: 'Open the Vase practice wallet', exact: true }).click();
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await page.getByRole('button', { name: 'Use example payment', exact: true }).click();
+      await page.getByRole('button', { name: 'Review payment', exact: true }).click();
+      await answer(page, 'Can I see the fee and total before deciding?', page.locator('.payment-details'), [/Fee.*0\.287 XPI/, /Total debit.*1\.287 XPI/]);
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await page.getByRole('heading', { name: 'Your balance' }).waitFor();
+      assert.match(await page.locator('.balance').innerText(), /25\.00 XPI/);
+    },
+  },
+  {
+    name: 'Keyboard visitor looking for a way to get XPI', width: 390,
+    async visit(page) {
+      const skip = page.getByRole('link', { name: 'Skip to content' });
+      // WebKit follows the OS setting for whether Tab visits links.
+      await skip.focus();
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), 'Skip to content');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#content');
+      await follow(page, 'How to get XPI', '/get-started/#get-xpi');
+      await answer(page, 'Can I buy XPI, and what can I safely share?', page.getByRole('main'), [
+        /share the receiving address or its QR code/i, /recovery words stay with you/i,
+        /haven’t verified a service where you can buy XPI/i,
+      ]);
+    },
+  },
+  {
+    name: 'Skeptical reader following the receipt', width: 390,
+    async visit(page) {
+      await follow(page, 'Follow this payment', '/learn/payment/');
+      await answer(page, 'What actually happened, and where?', page.getByRole('main'), [
+        /1\.234567 test XPI/, /0\.000287 test XPI/, /block 206/, /private test network/, /finality as unknown/,
+      ]);
+      const receipt = await page.getByRole('link', { name: /recorded wallet and explorer data/ }).getAttribute('href');
+      const response = await page.request.get(new URL(receipt, page.url()).href);
+      assert.ok(response.ok());
+      const { wallet, explorer } = await response.json();
+      assert.equal(wallet.txid, explorer.txid);
+      assert.equal(wallet.blockHeight, Number(explorer.location.height));
+    },
+  },
+  {
+    name: 'Wallet developer looking for implementation details', width: 1280,
+    async visit(page) {
+      await follow(page, 'Run the developer quickstart', '/developers/#quickstart');
+      await answer(page, 'What can I run and where do I get the code?', page.getByRole('main'), [
+        /Python 3/, /git checkout --detach/, /Nakamoto/,
+      ]);
+      await follow(page, 'Browse the full protocol documentation', '/developers/docs/');
+      await page.getByRole('searchbox').fill('ERC-20');
+      await page.getByRole('link', { name: /ERC20: balances/ }).click();
+      await page.getByRole('heading', { name: /ERC20: balances/ }).waitFor();
+    },
+  },
+  {
+    name: 'Node operator looking for an actual release', width: 1280,
+    async visit(page) {
+      await follow(page, 'Find a release', '/downloads/');
+      await answer(page, 'Can I install this edition yet?', page.getByRole('main'), [/verified.*installer is still pending/i]);
+      await follow(page, 'Find versioned legacy releases and checksums', '/legacy/#releases');
+      await answer(page, 'Can I identify a legacy release and its checksums?', page.getByRole('main'), [/v11\.6\.1/, /SHA-256|SHA256/i]);
+    },
+  },
+];
+
+const failures = [];
+try {
+  for (const { name, width, visit } of personas) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(7000);
+    try {
+      const response = await page.goto(site);
+      assert.ok(response?.ok());
+      await visit(page);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow');
+      assert.deepEqual(errors, []);
+      console.log('PASS', name);
+    } catch (error) {
+      failures.push(name);
+      console.error('FAIL', name, page.url(), error.message);
+    } finally {
+      await page.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
+assert.deepEqual(failures, [], 'Persona journeys with failed checks');

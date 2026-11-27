@@ -43,3 +43,9 @@ Automated Chrome visits at 1440, 390 and 320 CSS pixels started at Home for each
 These checks cover routes and visible instructions. First-time-user comprehension and the author’s approval of the first-person text still need human review.
 
 The Developers directory and its downloadable JSON share app/data/tooling.json and the wallet profile in sdk/fixtures/vase-v2-regtest/1.json. The generate, build and dev commands first render V2 specification pages from public Git revision 00505898840826b09be2ecbb4c176f37b4e040c9. Use a repository checkout containing that commit. The generator reads immutable Git objects, so local drafts cannot enter this snapshot. Published URLs include the revision. Preserve previous snapshots when introducing a newer one.
+
+## Browser journeys by visitor goal
+
+With the private site preview running, use `npm run test:personas`. The runner uses the Vase Playwright dependency and starts each role in a fresh browser context. Set `LOTUS_SITE_BROWSER=webkit` for WebKit or `LOTUS_SITE_URL` for another build with the same journeys. The runner prints the text it found for each question alongside the page where it found the evidence.
+
+The assertions verify discoverability, page evidence and actions. For an IMPRD pass, ask readers to answer those questions in their own words before showing them the intended answer. Record where they clicked first and where they got stuck. Run the same prompts with actual first-time users to learn what they understood and whether they would return.
