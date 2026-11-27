@@ -33,7 +33,7 @@ useHead({
       The Lotus work asks what a payment network should do when checking small payments is part of
       delivering messages at scale.</p>
     <ul>
-      <li><a href="https://schancel.github.io/2020-02-09-taking-back-our-identities.html">Read Taking Back Our Identities</a></li>
+      <li><NuxtLink to="/writing/taking-back-our-identities/">Read Taking Back Our Identities</NuxtLink></li>
       <li><NuxtLink to="/research/#applications">Read the CashWeb research</NuxtLink></li>
       <li><NuxtLink to="/developers/">Browse the Lotus specifications and developer tools</NuxtLink></li>
     </ul>

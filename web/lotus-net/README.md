@@ -49,3 +49,10 @@ The Developers directory and its downloadable JSON share app/data/tooling.json a
 With the private site preview running, use `npm run test:personas`. The runner uses the Vase Playwright dependency and starts each role in a fresh browser context. Set `LOTUS_SITE_BROWSER=webkit` for WebKit or `LOTUS_SITE_URL` for another build with the same journeys. The runner prints the text it found for each question alongside the page where it found the evidence.
 
 The assertions verify discoverability, page evidence and actions. For an IMPRD pass, ask readers to answer those questions in their own words before showing them the intended answer. Record where they clicked first and where they got stuck. Run the same prompts with actual first-time users to learn what they understood and whether they would return.
+
+## Add an essay
+
+Add its Markdown body to `writing/<slug>.md` and publication metadata to
+`writing/index.json`. Retain the original link. Use an archive note if the
+piece names old software, old programs or historical payment instructions.
+The regular site build renders the essay and indexes it at `/writing/`.

@@ -37,6 +37,8 @@ const specs = "/developers/specs/00505898"
         or fall as supply and demand change.</p>
     </section>
 
+    <p><NuxtLink to="/writing/the-need-for-ethical-money/">Read the original essay on why Lotus began with a gift</NuxtLink>.</p>
+
     <h2>How much of a day’s pay can you count on later?</h2>
     <p>Set aside an hour’s pay for groceries. Next month it may buy a different bag.
       The price of Lotus changes too. One thing you can check for yourself is how new money enters

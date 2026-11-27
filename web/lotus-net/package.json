@@ -9,7 +9,7 @@
     "pregenerate": "npm run prepare:site",
     "predev": "npm run prepare:site",
     "prebuild": "npm run prepare:site",
-    "prepare:site": "node scripts/specs.mjs && npm --prefix ../../wallets/vase-web run build:site-demo",
+    "prepare:site": "node scripts/specs.mjs && node scripts/writing.mjs && npm --prefix ../../wallets/vase-web run build:site-demo",
     "test:personas": "node scripts/persona-browser.mjs"
   },
   "engines": {

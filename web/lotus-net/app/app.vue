@@ -39,6 +39,7 @@ const links = [
         <NuxtLink to="/developers/">Build with Lotus</NuxtLink>
         <NuxtLink to="/rapture/">Rapture</NuxtLink>
         <NuxtLink to="/research/">Research</NuxtLink>
+        <NuxtLink to="/writing/">Writing</NuxtLink>
         <NuxtLink to="/legacy/">Legacy</NuxtLink>
       </div>
     </footer>
