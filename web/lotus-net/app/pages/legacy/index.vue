@@ -1,15 +1,12 @@
 <script setup>
-useHead({ title: "Legacy releases" });
+useHead({ title: "Lotus Legacy" });
 </script>
 
 <template>
   <main id="content" class="article">
-    <p>
-      <NuxtLink to="/build/">Build</NuxtLink> /
-      <NuxtLink to="/build/documentation/">Documentation</NuxtLink>
-    </p>
-    <h1>Legacy releases</h1>
-    <h2>Lotus V1 · v11.6.1</h2>
+    <h1>Lotus Legacy</h1>
+    <p>Software and technical references for the original Lotus network.</p>
+    <h2 id="releases">Node release · v11.6.1</h2>
     <p>
       Published by Give Lotus on October 14, 2026. These archives are for node
       operators. Compatibility with the December mainnet upgrade has yet to be
@@ -40,36 +37,36 @@ useHead({ title: "Legacy releases" });
         >Lotus v11.6.1 · SHA-256 checksums</a
       >
     </p>
-    <h2>Check the archive</h2>
+    <h3>Verify a download</h3>
     <p>
       Compare the checksum for your download with the line for its exact
       filename in the publisher’s list. For example, on macOS run this from the
       download directory.
     </p>
     <pre><code>shasum -a 256 lotus-v11.6.1-arm64-apple-darwin.tar.gz</code></pre>
-    <h2>Legacy protocol specifications</h2>
+    <h2 id="specifications">Protocol specifications</h2>
     <ul>
       <li>
         <a
-          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/addresses.md"
+          href="/legacy/specs/00505898/addresses/"
           >Lotus V1 · Addresses</a
         >
       </li>
       <li>
         <a
-          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/blockheader.md"
+          href="/legacy/specs/00505898/blockheader/"
           >Lotus V1 · Block headers</a
         >
       </li>
       <li>
         <a
-          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/txid.md"
+          href="/legacy/specs/00505898/txid/"
           >Lotus V1 · Transaction identifiers</a
         >
       </li>
       <li>
         <a
-          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/subsidy.md"
+          href="/legacy/specs/00505898/subsidy/"
           >Lotus V1 · Block subsidy</a
         >
       </li>
@@ -80,5 +77,6 @@ useHead({ title: "Legacy releases" });
         >Browse all Lotus V1 specifications at revision 00505898</a
       >
     </p>
+    <p><NuxtLink to="/legacy/sdk/">Legacy Dart and Rust SDK quickstarts</NuxtLink></p>
   </main>
 </template>

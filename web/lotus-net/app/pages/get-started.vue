@@ -9,7 +9,7 @@ useHead({ title: "Get started" });
     <h1>Receive your first Lotus payment.</h1>
     <p>
       A wallet gives you an address where someone can pay you. XPI is the name
-      you’ll see beside the amount on the live Lotus network. The V2 wallet preview
+      you’ll see beside the amount on the live Lotus network. The wallet preview
       uses separate test funds.
     </p>
     <h2>Start with Vase Web</h2>
@@ -23,8 +23,8 @@ useHead({ title: "Get started" });
     <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>
     <ol>
       <li>
-        Open <strong>Receive</strong> in your wallet and select Lotus mainnet if
-        it offers a choice. Mainnet is where real payments happen.
+        Open <strong>Receive</strong> in your wallet and check that the sender is using the same network.
+        In the private preview, ask for test funds only.
       </li>
       <li>
         Share the receiving address or its QR code with someone who already has

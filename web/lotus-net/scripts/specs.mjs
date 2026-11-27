@@ -57,3 +57,19 @@ for (const [file, route] of published) {
 <main><p class="meta">V2 development draft · <a href="${blob + file}">Source at 00505898</a></p>
 ${md.render(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
 }
+
+// Keep historical text at its published revision, separate from the current reference.
+for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
+  const file = source + 'research/legacy-v1/' + slug + '.md'
+  const content = git('show', revision + ':' + file)
+  const title = esc(content.match(/^title: "(.+)"$/m)[1])
+  const body = content.replace(/^---\n[\s\S]*?\n---\n/, '')
+  const dir = path.join(project, 'public/legacy/specs/00505898', slug)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} · Lotus Legacy</title><link rel="stylesheet" href="/spec.css">
+<nav><a href="/legacy/#specifications">Lotus Legacy specifications</a></nav>
+<main><h1>${title}</h1><p class="meta">Lotus V1 · <a href="${blob + file}">Archived source at 00505898</a></p>
+${md.render(body, { file, slugger: new GithubSlugger() })}</main></html>`)
+}

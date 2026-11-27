@@ -1,19 +1,11 @@
 <script setup>
-useHead({ title: "Build" });
+useHead({ title: "Legacy SDK quickstarts" });
 </script>
 
 <template>
   <main id="content" class="article">
-    <h1>Build with Lotus.</h1>
-    <h2>Start with Lotus V2</h2>
-    <p>
-      Building a wallet or connecting an app? The
-      <NuxtLink to="/v2/">Lotus V2 guide</NuxtLink> links the proposed payment
-      and browser connection formats. Use the
-      <NuxtLink to="/downloads/">development files</NuxtLink> to check a
-      transaction parser offline.
-    </p>
-    <h2>SDK examples for the current network</h2>
+    <p><NuxtLink to="/legacy/">Lotus Legacy</NuxtLink></p>
+    <h1>Legacy SDK quickstarts</h1>
     <p>
       Try a recorded Lotus address or block before you connect a wallet to a
       node. These examples run against the V1 SDKs from a public revision of the
@@ -52,11 +44,6 @@ useHead({ title: "Build" });
         href="https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/sdk/rust"
         >Rust prerequisites and SDK reference</a
       >
-    </p>
-    <h2 id="specifications">Documentation</h2>
-    <p>
-      Find development specifications and archived releases in the
-      <NuxtLink to="/build/documentation/">Documentation</NuxtLink>.
     </p>
   </main>
 </template>

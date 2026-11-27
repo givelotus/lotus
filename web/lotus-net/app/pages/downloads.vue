@@ -5,10 +5,10 @@ useHead({ title: "Downloads" });
 <template>
   <main id="content" class="article">
     <h1>Downloads</h1>
-    <h2>Lotus V2 development files</h2>
+    <h2>Lotus development files</h2>
     <p>
       The specifications and examples are available to read and test. A verified
-      V2 node or wallet installer is still pending.
+      node or wallet installer is still pending.
     </p>
     <ul>
       <li>
@@ -20,7 +20,7 @@ useHead({ title: "Downloads" });
       <li>
         <a
           href="/developers/specs/00505898/examples/psbt-profile-vectors.json"
-          >Lotus V2 · transaction-format test cases (JSON)</a
+          >Lotus · transaction-format test cases (JSON)</a
         >
       </li>
     </ul>
@@ -32,18 +32,11 @@ useHead({ title: "Downloads" });
     <p>The <NuxtLink to="/wallets/#vase-native">iOS and Android app</NuxtLink> is in development.
       A verified APK, TestFlight build and app store downloads are pending.</p>
     <h2>Developer tools</h2>
-    <p>Find the <NuxtLink to="/developers/#tools">SDK and compiler source directories</NuxtLink> and a runnable V2 example.</p>
+    <p>Find the <NuxtLink to="/developers/#tools">SDK and compiler source directories</NuxtLink> and a runnable transaction example.</p>
     <h2>Get a wallet</h2>
     <p>
       To receive Lotus or pay someone,
       <NuxtLink to="/wallets/">choose a wallet</NuxtLink> for your device.
-    </p>
-    <h2>Node software</h2>
-    <p>
-      Lotus V2 is in development. Find earlier node software in
-      <NuxtLink to="/build/documentation/legacy-releases/"
-        >Legacy releases</NuxtLink
-      >.
     </p>
   </main>
 </template>

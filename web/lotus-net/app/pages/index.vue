@@ -51,10 +51,9 @@ useHead({ title: "Home" });
       <div>
         <h2>Say you owe a friend <em>12 Lotus.</em></h2>
         <p>
-          XPI is the short name for Lotus on the live network. A wallet is the app you use to receive it and pay someone. Here’s
+          Wallets show Lotus amounts in XPI. A wallet is the app you use to receive it and pay someone. Here’s
           what to check before you send a payment.
         </p>
-        <span class="status">Available today</span>
       </div>
       <ol>
         <li>
@@ -96,24 +95,20 @@ useHead({ title: "Home" });
       <h2>Where to start</h2>
       <div class="twocol">
         <div>
-          <span class="status">Available today</span>
           <h3>Receive your first payment</h3>
-          <p>
-            You can receive Lotus from someone who already has it. Choose a
-            wallet for the current Lotus network and follow its directions to
-            receive your first payment.
-          </p>
+          <p>Open Receive in your wallet and share the address with the person paying you.
+            In the private preview, use test funds and a sender on the same test network.</p>
           <NuxtLink to="/get-started/">How to get XPI</NuxtLink>
         </div>
         <div>
-          <span class="status">In development · Lotus V2</span>
+          <span class="status">In development</span>
           <h3>Vase Web, the Lotus browser wallet</h3>
           <p>
-            The V2 preview uses test funds on a separate network. They have no
+            The wallet preview uses test funds on a separate network. They have no
             cash value. Its planned web home is wallet.lotus.net.
           </p>
-          <NuxtLink to="/v2/"
-            >Explore V2 smart contracts and parallel validation</NuxtLink
+          <NuxtLink to="/why-lotus/"
+            >Explore Lotus smart contracts and parallel validation</NuxtLink
           >
         </div>
       </div>

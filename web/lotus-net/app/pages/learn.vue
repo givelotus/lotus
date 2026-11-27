@@ -49,20 +49,14 @@ useHead({ title: "Learn" });
       receiving address and history match. If you lose both the keys and the
       backup, nobody can reset the wallet for you.
     </p>
-    <h2>Today and in development</h2>
-    <p>
-      You can send and receive XPI on Lotus today. Lotus V2 is under
-      development. Its wallet work includes showing the cost and status of a
-      payment. V2 development balances are for testing.
-      <NuxtLink to="/v2/"
-        >See how V2 would handle a conditional payment</NuxtLink
-      >.
-    </p>
+    <h2>Try a payment</h2>
+    <p>The Vase Web preview uses test funds. You can review the fee before sending and
+      look up the payment afterward. <NuxtLink to="/why-lotus/">Explore the design behind Lotus</NuxtLink>.</p>
     <p>
       <NuxtLink to="/get-started/">Walk through your first payment</NuxtLink> or
       <NuxtLink to="/developers/">read the protocol specifications</NuxtLink>.
     </p>
     <p><a href="https://shablag.substack.com/p/bitcoins-real-breakthrough-and-why">Read Shammah Chancellor’s essay on Bitcoin and everyday payments</a>.</p>
-    <p><NuxtLink to="/v2/#research">Read the research on mining, monetary policy and CashWeb</NuxtLink>.</p>
+    <p><NuxtLink to="/why-lotus/#research">Read the research on mining, monetary policy and CashWeb</NuxtLink>.</p>
   </main>
 </template>

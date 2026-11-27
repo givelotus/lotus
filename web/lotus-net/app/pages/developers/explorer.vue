@@ -1,15 +1,15 @@
 <script setup>
-useHead({ title: 'Lotus V2 explorer' })
+useHead({ title: 'Lotus explorer' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 </script>
 <template>
   <main id="content" class="article">
     <p><NuxtLink to="/developers/">Developers</NuxtLink></p>
-    <h1>Lotus V2 explorer</h1>
+    <h1>Lotus explorer</h1>
     <p>An explorer lets you look up a block or follow a payment using its transaction ID. The Lotus explorer reads these records from Chronik, the indexer inside the node.</p>
     <h2>Availability</h2>
-    <p>The V2 explorer is in private regtest development. A hosted public network explorer is pending.</p>
+    <p>The explorer is in private regtest development. A hosted public network explorer is pending.</p>
     <p v-if="localReview"><a :href="config.reviewExplorer">Open the private regtest explorer</a></p>
     <h2>Run a local explorer</h2>
     <p>The repository includes the frontend, a local server and the Chronik API contract. Use a compatible node with the schema 3 explorer index enabled.</p>

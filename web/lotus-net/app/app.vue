@@ -2,7 +2,7 @@
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const links = [
-  { to: "/v2/", label: "Lotus V2" },
+  { to: "/why-lotus/", label: "Why Lotus" },
   { to: "/wallets/", label: "Wallets" },
   { to: "/learn/", label: "Learn" },
   { to: "/developers/", label: "Developers" },
@@ -37,6 +37,7 @@ const links = [
         /></NuxtLink>
         <NuxtLink to="/downloads/">Downloads</NuxtLink>
         <NuxtLink to="/developers/">Build with Lotus</NuxtLink>
+        <NuxtLink to="/legacy/">Legacy</NuxtLink>
       </div>
     </footer>
   </div>

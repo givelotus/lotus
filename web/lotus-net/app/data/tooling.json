@@ -9,7 +9,7 @@
     },
     {
       "name": "Dart",
-      "note": "Vase uses the Dart SDK for wallet functions. The public snapshot has address examples for the earlier network. V2 payment tests run on a separate regtest profile.",
+      "note": "Vase uses the Dart SDK for wallet functions. The public snapshot has address examples for the earlier network. Current payment tests run on a separate regtest profile.",
       "source": "https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/sdk/dart",
       "revision": "00505898840826b09be2ecbb4c176f37b4e040c9"
     },
@@ -21,7 +21,7 @@
     },
     {
       "name": "TypeScript",
-      "note": "Browser wallet work starts with the Nakamoto SDK. Build it from source while the V2 browser profile is being qualified.",
+      "note": "Browser wallet work starts with the Nakamoto SDK. Build it from source while the browser profile is being qualified.",
       "source": "https://github.com/schancel/frank/tree/cca381de0e3f9900f7a0afe641783b4e42ecc7b2/packages/nakamoto",
       "revision": "cca381de0e3f9900f7a0afe641783b4e42ecc7b2"
     },

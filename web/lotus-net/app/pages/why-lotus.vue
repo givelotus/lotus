@@ -1,6 +1,6 @@
 <script setup>
 useHead({
-  title: "Lotus V2",
+  title: "Why Lotus",
   meta: [{ name: "description", content: "Why Lotus uses mining, how its money supply responds to work, and what a wallet can check before you pay." }],
 })
 const specs = "/developers/specs/00505898"
@@ -8,11 +8,11 @@ const specs = "/developers/specs/00505898"
 
 <template>
   <main id="content" class="article">
-    <h1>Why build Lotus V2?</h1>
+    <h1>Why Lotus?</h1>
     <p class="status">In development · private network uses test funds</p>
     <p>Suppose you and a neighbor split the cost of a repair. Paying your share should be simple.
       You should also be able to find out who can spend the money, what the fee covers,
-      and where new coins come from. Those questions shaped Lotus V2.</p>
+      and where new coins come from. Those questions shaped Lotus.</p>
 
     <h2>Why keep mining?</h2>
     <p>When a block reward is worth competing for, people have a reason to spend real resources
@@ -31,8 +31,7 @@ const specs = "/developers/specs/00505898"
       <a href="https://givelotus.github.io/pdfs/consensus-energy-en.pdf">Read the argument in sections 4–6 (PDF)</a>.</p>
 
     <h2>Where do new coins come from?</h2>
-    <p>Bitcoin cuts its block subsidy in half at scheduled intervals. Lotus V1 already took a different
-      path by tying issuance to mining difficulty. V2 separates the job of putting money into
+    <p>Bitcoin cuts its block subsidy in half at scheduled intervals. Lotus separates the job of putting money into
       circulation from the job of paying miners over the long run. An initial reward tapers smoothly.
       A second part adjusts as the work behind blocks changes. Part of each transaction fee is burned,
       permanently removing those coins from circulation.</p>
@@ -42,7 +41,7 @@ const specs = "/developers/specs/00505898"
 
     <h2>What can a payment promise?</h2>
     <p>Bitcoin, Bitcoin Cash and Lotus all let a payment spend specific coins. Bitcoin Cash also supports
-      native tokens through CashTokens. Lotus V2 builds on that family of ideas. Each output can have
+      native tokens through CashTokens. Lotus builds on that family of ideas. Each output can have
       several ways to spend it. The network checks the asset amounts as well as the spending conditions.</p>
     <p>For example, a buyer can lock a payment that a seller can claim by signing and revealing a secret.
       After an agreed deadline, the buyer can refund any money still there. The buyer can inspect both
@@ -51,7 +50,7 @@ const specs = "/developers/specs/00505898"
     <h2>What does a wallet know before you sign?</h2>
     <p>Ethereum applications can call other contracts and update shared accounts during execution.
       That flexibility lets developers compose applications, but the state those calls encounter can
-      change between a wallet’s simulation and the transaction running. Lotus V2 puts tighter limits
+      change between a wallet’s simulation and the transaction running. Lotus puts tighter limits
       on what a spending program can read and how much work it can do. A wallet can inspect the coins
       and outputs a full-payment signature will authorize, and the program has a calculable upper
       bound on its execution cost.</p>
@@ -61,7 +60,7 @@ const specs = "/developers/specs/00505898"
 
     <h2>What happens when many people pay at once?</h2>
     <p>Two neighbors paying different shops usually have no reason to wait for each other. By identifying
-      the coins and rules each payment needs, V2 lets nodes check independent work on separate cores.
+      the coins and rules each payment needs, Lotus lets nodes check independent work on separate cores.
       Two bids that spend the same auction coin still need an order. The choice of how to represent a
       busy market matters as much as the number of cores in the machine.</p>
     <p>Moving the data is a separate cost. Peers that already have many of the same transactions can
@@ -71,14 +70,14 @@ const specs = "/developers/specs/00505898"
 
     <h2>Who pays for an expensive block?</h2>
     <p>A small payment with a costly spending rule can take longer to verify than a larger payment
-      with simple rules. A byte limit alone misses that difference. V2 accounts for both data and
+      with simple rules. A byte limit alone misses that difference. Lotus accounts for both data and
       computation. As a block grows more demanding, the rules require more value to be burned to
       include it. That leaves room for useful bursts of activity while giving miners a reason
       to account for the work every other node will have to do.</p>
 
     <h2>When can a shop count a payment as settled?</h2>
     <p>A wallet can see a payment before a miner includes it in a block. Inclusion and finality answer
-      different questions. The V2 design draws on eCash’s Avalanche polling alongside mining. Mining produces
+      different questions. The Lotus design draws on eCash’s Avalanche polling alongside mining. Mining produces
       blocks. Polling lets participating nodes report agreement about them. A node still applies the
       spending rules itself. If the wallet can’t verify a finality result, it should show the
       confirmation it can verify and leave finality unknown.</p>
