@@ -409,3 +409,19 @@ footer .brand img {
   .hero .actions { gap: .65rem 1.2rem; margin-top: 1rem; }
   .home .product-paths { padding-block: 2.1rem 1rem; }
 }
+
+
+.invitation {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: clamp(1rem, 5vw, 4rem);
+  align-items: end;
+}
+.invitation h2 { font-size: clamp(1.9rem, 3.35vw, 3.2rem); }
+.invitation p { margin-top: 0; }
+@media (max-width: 760px) {
+  .invitation {
+    grid-template-columns: 1fr;
+    padding-block: 2rem;
+  }
+}

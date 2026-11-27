@@ -32,7 +32,7 @@ const specs = "/developers/specs/00505898"
         first balance. People who take it in payment give them a reason to use it.</p>
       <p>Imagine a generation of people choosing to pay each other in Lotus. If enough of them ask
         to be paid in it and spend it with businesses that take it, employers and shops have a reason
-        to join them. The choice starts with the people using the money.</p>
+        to join them. You can invite someone in, and they can invite someone else. That is how we want Lotus to go around the world.</p>
       <p>We want Lotus to buy a steadier share of everyday goods over time. What one XPI buys can still rise
         or fall as supply and demand change.</p>
     </section>

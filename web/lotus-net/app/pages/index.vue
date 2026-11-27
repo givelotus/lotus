@@ -13,8 +13,7 @@ useHead({ title: "Home" });
     <section class="hero">
       <div class="hero-text">
         <h1>What if we chose what counts as <em>money?</em></h1>
-        <p>Lotus is money you can keep in your own wallet and use to pay someone directly.
-          We want the first chance to go to people with little money to spare.</p>
+        <p>Keep Lotus in your own wallet. Pay someone directly. We want the people with the least money to get the first chance to use it.</p>
         <div class="actions">
           <a class="button" :href="practiceWallet">Open the Vase practice wallet</a>
           <NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink>
@@ -50,6 +49,15 @@ useHead({ title: "Home" });
           <p v-if="localReview"><a :href="config.reviewExplorer + '#/transactions/by-id/' + txid">Open this transaction in the private explorer</a></p>
         </div>
       </figure>
+    </section>
+    <section class="next invitation" aria-labelledby="invitation-title">
+      <h2 id="invitation-title">Changing how the world pays can start with two people.</h2>
+      <div>
+        <p>Think of someone you already pay. A friend who fixes your bike. A cousin who works
+          in another city. A neighbor who helps you move. Ask them what would make a different
+          way to pay worth trying together.</p>
+        <NuxtLink to="/get-started/#try-with-someone">Try it with someone you know</NuxtLink>
+      </div>
     </section>
     <section class="next product-paths" aria-labelledby="wallet-paths">
       <h2 id="wallet-paths">A wallet to pay. A place to talk.</h2>

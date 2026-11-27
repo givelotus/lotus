@@ -21,7 +21,7 @@ const personas = [
     name: 'First-time payer on a phone', width: 320, height: 568,
     async visit(page) {
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
-        /pay someone directly/i, /keep in your own wallet/i, /no purchase needed/i,
+        /pay someone directly/i, /keep Lotus in your own wallet/i, /no purchase needed/i,
       ]);
       const primary = await page.getByRole('link', { name: 'Open the Vase practice wallet', exact: true }).boundingBox();
       assert.ok(primary && primary.y + primary.height <= 568, 'Practice action should fit on the first phone screen');
@@ -85,6 +85,16 @@ const personas = [
         /People you can pay or be paid by/, /One example of how adoption could spread/,
         /At first You and a friend/, /Later More people can earn it, spend it, and ask to be paid in it/,
       ]);
+    },
+  },
+  {
+    name: 'Friend looking for a way to try Lotus with someone', width: 390,
+    async visit(page) {
+      await follow(page, 'Try it with someone you know', '/get-started/#try-with-someone');
+      await answer(page, 'What can we actually try together?', page.getByRole('main'), [
+        /each of you can open Vase/i, /your own practice balance/, /when you’d use it again/,
+      ]);
+      await follow(page, 'Follow a payment that reached a test network', '/learn/payment/');
     },
   },
   {

@@ -21,6 +21,13 @@ useHead({ title: "Get started" });
     <p>To see how a payment gets confirmed on a network, <NuxtLink to="/learn/payment/">follow a recorded Vase payment</NuxtLink>.</p>
     <p v-if="localReview"><a :href="config.reviewWallet">Open Vase Web on the private test network</a></p>
     <p v-if="localReview"><NuxtLink to="/wallets/#vase-extension">Install the Vase extension and try a practice payment</NuxtLink>.</p>
+    <h2 id="try-with-someone">Try it with someone you know</h2>
+    <p>Send a friend this guide. Each of you can open Vase and try the example payment on your own
+      practice balance. Take turns explaining what the other person would receive,
+      how much would leave your wallet, and how you’d check it arrived.</p>
+    <p>Then ask each other when you’d use it again. Would you use it to split a repair bill?
+      What would the person getting paid need to be able to do with the money next?</p>
+    <p><NuxtLink to="/learn/payment/">Follow a payment that reached a test network</NuxtLink>.</p>
     <h2 id="get-xpi">How to get XPI</h2>
     <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>
     <ol>
