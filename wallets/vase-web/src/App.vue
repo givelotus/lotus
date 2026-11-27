@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
 import Scanner from './Scanner.vue';
-import QRCode from 'qrcode';
+import ReceiveAddress from './ReceiveAddress.vue';
 import PaymentDetails from './PaymentDetails.vue';
 import { formatXpi, makeReceipt, preparePayment, profile, receiveAddress, recipientAddress, startingBalance } from './profile.js';
 
@@ -12,8 +12,6 @@ const balance = ref(startingBalance);
 const recipient = ref('');
 const amount = ref('');
 const error = ref('');
-const copyStatus = ref('');
-const qr = ref('');
 const payment = ref(null);
 const receipt = ref(null);
 const approval = ref(null);
@@ -26,28 +24,9 @@ const title = computed(() => ({
 
 async function show(next) {
   error.value = '';
-  copyStatus.value = '';
   screen.value = next;
   await nextTick();
   heading.value?.focus();
-}
-
-async function openReceive() {
-  show('receive');
-  try {
-    qr.value = await QRCode.toDataURL(receiveAddress, { errorCorrectionLevel: 'M', width: 256 });
-  } catch {
-    qr.value = '';
-  }
-}
-
-async function copyAddress() {
-  try {
-    await navigator.clipboard.writeText(receiveAddress);
-    copyStatus.value = 'Address copied.';
-  } catch {
-    copyStatus.value = 'Select the address below to copy it.';
-  }
 }
 
 function setExample() {
@@ -114,7 +93,7 @@ function decide(approved) {
         <button type="button" @click="show('send')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>Send
         </button>
-        <button type="button" @click="openReceive">
+        <button type="button" @click="show('receive')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v10l4-4 1.5 1.5L12 16l-6.5-6.5L7 8l4 4zM3 14h2v6h14v-6h2v8H3z"/></svg>Receive
         </button>
       </div>
@@ -127,13 +106,8 @@ function decide(approved) {
       <p class="fixture">Preview · No node connected</p>
       <template v-if="screen === 'receive'">
         <p class="small muted">Balance {{ formatXpi(balance) }}</p>
-        <img v-if="qr" :src="qr" alt="QR code for the example regtest address" class="qr" width="192" height="192">
-        <label for="receive-address">Example receive address</label>
-        <textarea id="receive-address" :value="receiveAddress" readonly rows="2" @focus="$event.target.select()"></textarea>
-        <p v-if="copyStatus" role="status" class="small">{{ copyStatus }}</p>
-        <div class="actions">
-          <button type="button" @click="copyAddress">Copy address</button>
-        </div>
+        <ReceiveAddress :address="receiveAddress" label="Example receive address"
+          qr-label="QR code for the example regtest address" />
       </template>
 
       <form v-else-if="screen === 'send'" @submit.prevent="review">

@@ -1,84 +1,173 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import PaymentDetails from './PaymentDetails.vue';
+import ReceiveAddress from './ReceiveAddress.vue';
+import Scanner from './Scanner.vue';
 import { formatXpi } from './profile.js';
-import { labAmount, labRecipient, openLabWallet } from './live-wallet.js';
+import { parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
+import { openLabWallet } from './live-wallet.js';
 
+const props = defineProps({ seed: { type: Uint8Array, required: true } });
+const emit = defineEmits(['busy-change']);
+const title = ref(null);
+const screen = ref('home');
 const balance = ref();
-const fundingAddress = ref();
+const receiveAddress = ref('');
+const recipient = ref('');
+const amount = ref('');
 const payment = ref();
+const history = ref([]);
 const receipt = ref();
+const unresolved = ref('');
 const busy = ref(false);
 const error = ref('');
 let wallet;
+let mounted = true;
+
+const screenTitle = computed(() => ({
+  receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', receipt: 'Chronik receipt',
+})[screen.value]);
+const statusText = {
+  pending: 'Accepted in mempool', confirmed: 'Mined', unknown: 'Submission outcome unknown',
+  checking: 'Checking Chronik…',
+};
+
+async function show(next) {
+  error.value = '';
+  screen.value = next;
+  await nextTick();
+  title.value?.focus();
+}
 
 async function update(action) {
-  if (busy.value) return;
+  if (busy.value || !mounted) return;
   busy.value = true;
   error.value = '';
+  emit('busy-change', true);
   try {
     await action();
   } catch (failure) {
-    error.value = failure.message;
+    if (mounted) error.value = failure.message;
   } finally {
     busy.value = false;
+    if (mounted) emit('busy-change', false);
   }
 }
 
 async function sync() {
   await update(async () => {
-    wallet ??= await openLabWallet();
-    balance.value = await wallet.getBalance();
-    fundingAddress.value = wallet.identity.address.raw;
-    const transfers = await wallet.getNativeTransfers();
-    const sent = transfers.filter((item) => item.direction === 'sent')
-      .reduce((latest, item) => !latest || item.recordedAt > latest.recordedAt ? item : latest, null);
-    if (sent) {
-      const status = await wallet.getNativeTransactionStatus({ txHash: sent.txid });
-      receipt.value = { txid: sent.txid, status, payment: details(sent.fee) };
-    }
+    const client = wallet ?? await openLabWallet(props.seed);
+    if (!mounted) return;
+    wallet = client;
+    balance.value = await client.getBalance();
+    await updateHistory();
   });
 }
 
-const request = { recipient: { raw: labRecipient }, value: labAmount };
+async function updateHistory() {
+  const transfers = await wallet.getNativeTransfers();
+  history.value = transfers.filter((record) => record.direction === 'sent')
+    .sort((a, b) => b.recordedAt - a.recordedAt);
+  unresolved.value = '';
+  for (const record of history.value) {
+    if (!mounted) return;
+    if (record.state === 'pending' && await checkStatus(record.txid) === 'unknown') {
+      unresolved.value = record.txid;
+      return;
+    }
+  }
+}
 
-function details(feeAtoms) {
-  return { recipient: labRecipient, amountAtoms: labAmount, totalAtoms: labAmount + feeAtoms, feeAtoms };
+function checkStatus(txid) {
+  return wallet.getNativeTransactionStatus({ txHash: txid });
+}
+
+async function receive() {
+  await show('receive');
+  await update(async () => {
+    receiveAddress.value = (await wallet.getReceiveAddress()).raw;
+  });
+}
+
+function compose(address = '') {
+  if (!wallet || busy.value || unresolved.value) return;
+  recipient.value = address;
+  amount.value = '';
+  payment.value = undefined;
+  show('send');
+}
+
+function home() {
+  if (busy.value) return;
+  recipient.value = '';
+  amount.value = '';
+  payment.value = undefined;
+  receiveAddress.value = '';
+  show('home');
+}
+
+function requestFor({ recipient: address, amountAtoms }) {
+  return { recipient: { raw: address }, value: amountAtoms };
 }
 
 async function review() {
   await update(async () => {
-    payment.value = details(await wallet.estimateFee(request));
+    if (unresolved.value) throw new Error('Check the previous payment before starting another.');
+    const address = parseLiveRecipient(recipient.value);
+    const amountAtoms = parseLiveAmount(amount.value);
+    const fee = await wallet.estimateFee(requestFor({ recipient: address, amountAtoms }));
+    if (!mounted) return;
+    payment.value = paymentDetails(address, amountAtoms, fee);
+    await show('review');
   });
 }
 
 async function readReceipt(txid) {
-  const status = await wallet.getNativeTransactionStatus({ txHash: txid });
-  receipt.value = { ...receipt.value, status };
-  const transfers = await wallet.getNativeTransfers();
-  const sent = transfers.find((transfer) => transfer.direction === 'sent' && transfer.txid === txid);
-  if (sent) receipt.value = { ...receipt.value, payment: details(sent.fee) };
+  const status = await checkStatus(txid);
+  if (!mounted) return;
+  receipt.value = { ...receipt.value, txid, status };
+  if (status === 'unknown') unresolved.value = txid;
+  await updateHistory();
+  const record = history.value.find((item) => item.txid === txid);
+  if (record) receipt.value = { ...receipt.value, payment: receiptDetails(record) };
+}
+
+async function openReceipt(txid) {
+  const record = history.value.find((item) => item.txid === txid);
+  receipt.value = { txid, status: 'checking', payment: record ? receiptDetails(record) : undefined };
+  await show('receipt');
+  await update(() => readReceipt(txid));
 }
 
 async function send() {
   await update(async () => {
-    const fee = await wallet.estimateFee(request);
-    if (fee !== payment.value.feeAtoms) {
-      payment.value = details(fee);
+    if (screen.value !== 'review' || !payment.value || unresolved.value) return;
+    const client = wallet;
+    const quoted = payment.value;
+    const request = requestFor(quoted);
+    const fee = await client.estimateFee(request);
+    if (!mounted) return;
+    if (fee !== quoted.feeAtoms) {
+      payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, fee);
       throw new Error('The fee changed. Review the updated total before sending.');
     }
+    let signedId;
     try {
-      const result = await wallet.sendNative({
+      const result = await client.sendNative({
         ...request,
         maxFee: fee,
         onSigned: async ({ txHash }) => {
+          signedId = txHash;
+          if (!mounted) return;
+          unresolved.value = txHash;
           receipt.value = { txid: txHash, status: 'unknown' };
           payment.value = undefined;
+          await show('receipt');
         },
       });
-      await readReceipt(result.txHash);
+      if (mounted) await readReceipt(result.txHash);
     } catch (failure) {
-      if (receipt.value) await readReceipt(receipt.value.txid).catch(() => {});
+      if (signedId && mounted) await readReceipt(signedId).catch(() => {});
       throw failure;
     }
   });
@@ -88,62 +177,115 @@ async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
 
-async function copyFundingAddress() {
-  await update(() => navigator.clipboard.writeText(fundingAddress.value));
-}
-
 onMounted(sync);
+onBeforeUnmount(() => {
+  mounted = false;
+  wallet = undefined;
+  payment.value = undefined;
+});
 </script>
 
 <template>
-  <main class="wallet live-lab">
-    <section class="sheet" aria-labelledby="live-heading">
-      <p class="fixture">Private lab · Lotus V2 regtest · Disposable funds</p>
-      <h1 id="live-heading">Vase live regtest</h1>
+  <main class="wallet live-wallet">
+    <section v-if="screen === 'home'" class="scan-home" aria-labelledby="live-heading">
+      <div class="balance-bar">
+        <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
+        <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
+        <p v-else role="status">{{ busy ? 'Checking the isolated node…' : 'The wallet is disconnected.' }}</p>
+        <p class="fixture">Lotus V2 regtest · Disposable funds</p>
+      </div>
+      <Scanner v-if="wallet && !busy && !unresolved" :check-recipient="parseLiveRecipient" @recipient="compose" />
+      <div v-else></div>
+      <div>
+        <p v-if="error" role="alert" class="error">{{ error }}</p>
+        <p v-if="unresolved" role="status">Check the previous payment before starting another.</p>
+        <div class="wallet-actions">
+          <button type="button" :disabled="!wallet || busy || !!unresolved" @click="compose()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>Send
+          </button>
+          <button type="button" :disabled="!wallet || busy" @click="receive">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v10l4-4 1.5 1.5L12 16l-6.5-6.5L7 8l4 4zM3 14h2v6h14v-6h2v8H3z"/></svg>Receive
+          </button>
+        </div>
+        <div class="home-links">
+          <button type="button" class="text-button" :disabled="busy" @click="sync">Refresh balance</button>
+          <button v-if="unresolved" type="button" class="text-button" :disabled="busy" @click="openReceipt(unresolved)">Check payment</button>
+          <button v-else type="button" class="text-button" :disabled="!wallet || busy" @click="show('history')">Payments</button>
+        </div>
+      </div>
+    </section>
 
-      <template v-if="receipt">
-        <h2>Chronik receipt</h2>
-        <p role="status">
-          {{ { pending: 'Accepted in mempool', confirmed: 'Mined', unknown: 'Submission outcome unknown' }[receipt.status] }}
-        </p>
+    <section v-else class="panel" aria-labelledby="live-heading">
+      <header class="toolbar">
+        <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
+        <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
+      </header>
+      <p class="fixture">Lotus V2 regtest · Disposable funds</p>
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
+
+      <template v-if="screen === 'receive'">
+        <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Disposable funding address"
+          qr-label="QR code for the regtest receive address" />
+        <p v-else-if="busy" role="status">Getting a receive address…</p>
+      </template>
+
+      <form v-else-if="screen === 'send'" @submit.prevent="review">
+        <label for="live-amount">Amount in XPI</label>
+        <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
+          autocomplete="off" :disabled="busy" required>
+        <label for="live-recipient">Recipient address</label>
+        <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
+          autocapitalize="off" maxlength="90" :disabled="busy" required></textarea>
+        <div class="actions">
+          <button type="submit" :disabled="busy">Review payment</button>
+          <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
+        </div>
+      </form>
+
+      <template v-else-if="screen === 'review'">
+        <PaymentDetails :payment="payment" />
+        <div class="actions">
+          <button type="button" :disabled="busy" @click="send">Send payment</button>
+          <button type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
+          <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
+        </div>
+      </template>
+
+      <template v-else-if="screen === 'history'">
+        <p v-if="history.length === 0">No outgoing payments yet.</p>
+        <ul v-else class="payment-history">
+          <li v-for="record in history" :key="record.txid">
+            <button type="button" class="secondary" @click="openReceipt(record.txid)">
+              <strong>{{ formatXpi(record.value) }}</strong>
+              <span>{{ record.recipient }}</span>
+            </button>
+          </li>
+        </ul>
+      </template>
+
+      <template v-else-if="screen === 'receipt'">
+        <p role="status">{{ statusText[receipt.status] }}</p>
         <label for="live-txid">Transaction ID</label>
         <textarea id="live-txid" readonly rows="2" :value="receipt.txid"></textarea>
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" />
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
-        <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
-      </template>
-
-      <template v-else-if="payment">
-        <h2>Review payment</h2>
-        <PaymentDetails :payment="payment" />
+        <a v-if="receipt.status === 'confirmed'" class="explorer-link"
+          :href="'http://127.0.0.1:4182/#/transactions/by-id/' + receipt.txid" target="_blank" rel="noopener noreferrer">Open in private explorer</a>
         <div class="actions">
-          <button type="button" :disabled="busy" @click="send">Send 1 XPI on regtest</button>
-          <button class="secondary" type="button" :disabled="busy" @click="payment = undefined">Cancel</button>
+          <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
         </div>
       </template>
-
-      <template v-else>
-        <p v-if="balance !== undefined" id="live-balance">Spendable balance {{ formatXpi(balance) }}</p>
-        <p v-else role="status">{{ busy ? 'Checking the isolated node…' : 'The wallet is disconnected.' }}</p>
-        <template v-if="fundingAddress">
-          <label for="funding-address">Disposable funding address</label>
-          <textarea id="funding-address" readonly rows="2" :value="fundingAddress"></textarea>
-          <p class="small">Use the isolated node to fund this browser, then refresh the balance.</p>
-        </template>
-        <div class="actions">
-          <button v-if="balance > 0n" type="button" :disabled="busy" @click="review">Review 1 XPI payment</button>
-          <button class="secondary" type="button" :disabled="busy" @click="sync">Refresh balance</button>
-          <button v-if="fundingAddress" class="secondary" type="button" :disabled="busy" @click="copyFundingAddress">Copy funding address</button>
-        </div>
-      </template>
-      <p v-if="error" role="alert">{{ error }}</p>
     </section>
   </main>
 </template>
 
 <style scoped>
-.live-lab { padding: 16px; }
-.live-lab .sheet { min-height: 0; border-radius: 20px; }
-.live-lab h2 { font-size: 1.15rem; }
-.live-lab button:disabled { opacity: .55; cursor: wait; }
+.live-wallet button:disabled { opacity: .55; cursor: default; }
+.home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .7rem; }
+.home-links button { font-size: .85rem; }
+.payment-history { padding: 0; list-style: none; }
+.payment-history li { margin-bottom: .6rem; }
+.payment-history button { display: grid; gap: .3rem; width: 100%; text-align: left; }
+.payment-history span { font-size: .85rem; overflow-wrap: anywhere; }
+.explorer-link { display: inline-flex; min-height: 44px; align-items: center; color: white; }
 </style>

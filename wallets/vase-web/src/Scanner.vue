@@ -3,6 +3,7 @@ import { onMounted, onBeforeUnmount, ref } from 'vue';
 import jsQR from 'jsqr';
 import { parseRecipient } from './profile.js';
 
+const props = defineProps({ checkRecipient: { type: Function, default: parseRecipient } });
 const emit = defineEmits(['recipient']);
 const video = ref(null);
 const state = ref('idle');
@@ -51,7 +52,7 @@ async function start() {
         const result = jsQR(pixels.data, pixels.width, pixels.height);
         if (result) {
           try {
-            const recipient = parseRecipient(result.data);
+            const recipient = props.checkRecipient(result.data);
             stop();
             emit('recipient', recipient);
             return;
