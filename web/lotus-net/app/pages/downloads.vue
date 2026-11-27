@@ -25,10 +25,12 @@ useHead({ title: "Downloads" });
       </li>
     </ul>
     <p>Both files come from public source revision <code>00505898</code>.</p>
-    <h2>Vase for mobile</h2>
-    <p>The Flutter wallet has no verified V2 Android APK or iPhone download here yet. Android testing and Google Play distribution, followed by iOS TestFlight and App Store distribution, are planned. The browser wallet is also in development.</p>
-    <h2>Vase browser extension</h2>
-    <p><NuxtLink to="/wallets/#vase-extension">Check Chromium preview availability</NuxtLink>.</p>
+    <h2>Vase Web</h2>
+    <p><NuxtLink to="/wallets/#vase">Check web wallet availability</NuxtLink> or
+      <NuxtLink to="/wallets/#vase-extension">find the Chromium extension preview</NuxtLink>.</p>
+    <h2>Vase Native</h2>
+    <p>The <NuxtLink to="/wallets/#vase-native">iOS and Android app</NuxtLink> is in development.
+      A verified APK, TestFlight build and app store downloads are pending.</p>
     <h2>Developer tools</h2>
     <p>Find the <NuxtLink to="/developers/#tools">SDK and compiler source directories</NuxtLink> and a runnable V2 example.</p>
     <h2>Get a wallet</h2>

@@ -10,13 +10,13 @@ useHead({ title: "Get started" });
       A wallet gives you an address where someone can pay you. XPI is the name
       you’ll see beside the amount.
     </p>
-    <h2>Start with Vase</h2>
+    <h2>Start with Vase Web</h2>
     <p>
-      <NuxtLink to="/wallets/#vase">Vase is the official Lotus web wallet.</NuxtLink>
-      Its public home will be <strong>wallet.lotus.net</strong>. For now, Vase is
+      <NuxtLink to="/wallets/#vase">Vase Web is the official Lotus browser wallet.</NuxtLink>
+      Its public home will be <strong>wallet.lotus.net</strong>. For now, Vase Web is
       available in private testing with test funds.
     </p>
-    <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase on the private test network</a></p>
+    <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase Web on the private test network</a></p>
     <h2 id="get-xpi">How to get XPI</h2>
     <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>
     <ol>

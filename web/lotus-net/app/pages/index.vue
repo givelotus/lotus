@@ -20,7 +20,7 @@ useHead({ title: "Home" });
         </p>
         <div class="actions">
           <NuxtLink class="button" to="/get-started/"
-            >Get started with Vase</NuxtLink
+            >Get started with Vase Web</NuxtLink
           >
           <NuxtLink to="/wallets/">Find a wallet</NuxtLink>
         </div>
@@ -120,7 +120,7 @@ useHead({ title: "Home" });
         </div>
         <div>
           <span class="status">In development · Lotus V2</span>
-          <h3>Vase, the simple Lotus wallet</h3>
+          <h3>Vase Web, the Lotus browser wallet</h3>
           <p>
             Work on its V2 edition includes how you review a payment and recover
             your wallet. Its planned web home is wallet.lotus.net.

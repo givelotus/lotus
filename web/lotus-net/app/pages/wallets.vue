@@ -10,22 +10,25 @@ useHead({ title: "Wallets" });
       A wallet keeps the keys that let you spend your Lotus. Start with an empty
       one and make a backup before you receive money.
     </p>
-    <h2 id="vase">Vase</h2>
+    <h2 id="vase">Vase Web</h2>
     <p>
-      Vase is the official Lotus web wallet. Its public home will be
+      Vase Web is the official Lotus wallet for your browser. You can install it on your phone or computer. Its public home will be
       <strong>wallet.lotus.net</strong>. The current private preview runs on
       a separate test network and uses test funds only.
     </p>
+    <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase Web on the private test network</a></p>
+    <h3 id="vase-extension">Vase Web browser extension</h3>
+    <p>The Chromium extension is in private testing. It lets a website request a connection
+      to Vase using <code>lotus-connect/1</code>. Signing a website’s payment request is disabled.</p>
+    <h2 id="vase-native">Vase Native</h2>
+    <p>The native Lotus phone app is built with Dart and Flutter for iOS and Android.
+      It is in development. A public App Store or Google Play release is pending.</p>
     <p>
       <a
         href="https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/wallets/vase"
-        >Explore the Vase project</a
+        >View the Vase Native source</a
       >
     </p>
-    <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase on the private test network</a></p>
-    <h2 id="vase-extension">Vase browser extension</h2>
-    <p>The Chromium extension is in private testing. It lets a website request a connection
-      to Vase using <code>lotus-connect/1</code>. Signing a website’s payment request is disabled.</p>
     <h2 id="rapture">Rapture</h2>
     <p>Rapture is a wallet for several networks with built-in messaging.
       The Rapture name is coming to signet.mx.</p>
