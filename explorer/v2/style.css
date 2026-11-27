@@ -28,3 +28,8 @@ section > h3 { margin-top: 0; }
   .flow-card { padding: .8rem; }
   .flow-card button, #notice button { white-space: normal; }
 }
+
+.miner-message-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

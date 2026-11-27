@@ -7,6 +7,12 @@ assets/events/history/unspent outputs and branch/path predicates. Native amounts
 are exact integer strings. Pending membership is unsupported; finality,
 accounting, asset metadata and supply remain explicitly unknown.
 
+A block can display a **Miner message** from a recognized Lotus V2
+`lotus:vanity:v1` coinbase payload. The client follows the coinbase input's
+bounded wire reference in the same pinned observation and shows valid text
+in isolation. Unrecognized or invalid messages remain opaque. Inclusion
+commits the bytes, but establishes no authorship.
+
 ## Explorer ancestry
 
 Maff’s [LotusiaStewardship explorer](https://github.com/LotusiaStewardship/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) and [personal repository](https://github.com/maff1989/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) resolve to the same 2.4.7 commit. Its README lists the historical GiveLotus explorer host. That stack uses Express, Pug, MongoDB, RPC, and Chronik. The current GiveLotus dashboard serves different assets. Its exact source lineage has not been verified.

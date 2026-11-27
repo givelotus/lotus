@@ -5,6 +5,10 @@ const location={block_id:h,height:'0',tx_index:'0'};
 const block={block_id:h,prev_id:'00'.repeat(32),height:'0',time:'1',size:'134',tx_count:'1',status:'confirmed',confirmations:'1'};
 const tx={txid:h,txhash:x,location,status:'confirmed',confirmations:'1',input_count:'1',output_count:'1',wire_size:'2',lock:'0',core_available:true,witness_available:true,wire_available:true,finality:'unknown',accounting:{availability:'unknown'}};
 const fullLocation={...location,txid:h,txhash:x};
+const coinbaseId='90'.repeat(32), coinbaseText='<img src=x onerror=alert(2)>';
+const messageHex='6c6f7475733a76616e6974793a763100'+Buffer.from(coinbaseText).toString('hex');
+const messageLength=String(messageHex.length/2);
+const coinbaseTx={...tx,txid:coinbaseId,wire_size:'150'};
 const output={txid:h,out_idx:'0',flags:'1',value:'340282366920938463463374607431768211455',has_token:true,token_id:token,is_burn:false,branches:[root],paths:[['0']],creation:fullLocation,spend:null};
 const asset={token_id:token,first_seen:fullLocation,event_count:'1',output_count:'1',metadata:{availability:'unknown',name:null,symbol:null,decimals:null,issuer:null,mint_cap:null},supply:{availability:'unknown'}};
 const page=items=>({items,next_cursor:null,exhausted:true});
@@ -21,7 +25,16 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/status')return Response.json({api_version:'1',ready:true,reason:'ready',indexed_anchor:{block_id:h,height:'0'},authoritative_anchor:{block_id:h,height:'0'},service_epoch:'synthetic-epoch',generation:'1',binding:{chain_id:h,genesis:h,profile_id:h},coverage:env({}).coverage,capabilities:{blocks:true,transactions:true,transaction_wire:true,outputs:true,assets:true,asset_events:true,branches:true,accepted_pool:false,detached_history:false,finality:false},limits:{request_bytes:'32768',response_bytes:'262144',page_size:'100',cursor_bytes:'2048',wire_chunk_bytes:'32768',examined_records:'1024',key_reads:'4096'}});
   if(path==='/blocks')return Response.json(env(page([block])));
   if(path==='/blocks/'+h)return Response.json(env({...block,header_wire:'00'.repeat(134),header:{prev_id:block.prev_id,bits:'0',time:block.time,nonce:'0',version:'0',size:block.size,height:block.height,tx_root:h,state_root:h},body_availability:'complete',finality:'unknown'}));
-  if(path.endsWith('/transactions'))return Response.json(env(page([tx])));
+  if(path.endsWith('/transactions'))return Response.json(env(page([coinbaseTx])));
+  if(path==='/transactions/by-id/'+coinbaseId+'/inputs') {
+   assert.equal(u.searchParams.get('page_size'),'1');
+   return Response.json(env(page([{input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:'0',sequence:'0',path_index:null,witness_count:'0',coinbase_data:{present:true,wire_ref:{offset:'59',length:messageLength}},resolved_coin:{availability:'not_applicable'}}])));
+  }
+  if(path==='/transactions/by-id/'+coinbaseId+'/wire') {
+   assert.equal(u.searchParams.get('offset'),'59');
+   assert.equal(u.searchParams.get('length'),messageLength);
+   return Response.json(env({txid:coinbaseId,txhash:x,total_bytes:'150',offset:'59',bytes_hex:messageHex,next_offset:String(59+Number(messageLength))}));
+  }
   if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...tx,note:'<img src=x onerror=alert(1)>'}));
   if(path.endsWith('/inputs'))return Response.json(env(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
   if(path.endsWith('/witnesses'))return Response.json(env(page([{witness_index:'0',script:{offset:'0',length:'1'},siblings:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]},arguments:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]}}])));
@@ -39,6 +52,11 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  await wait();assert.match(win.document.querySelector('#results').textContent,/Latest blocks/);
  await go('/blocks');assert.match(win.document.querySelector('#results').textContent,/Canonical blocks/);assert.ok(win.document.querySelector('a[href="#/blocks/'+h+'"]'));
  await go('/blocks/'+h);assert.match(win.document.querySelector('#results').textContent,/Transactions/);
+ const minerMessage=win.document.querySelector('.miner-message-text');
+ assert.equal(minerMessage.tagName,'BDI');
+ assert.equal(minerMessage.textContent,coinbaseText);
+ assert.equal(minerMessage.querySelector('img'),null);
+ assert.match(win.document.querySelector('#results').textContent,/Miner message.*Public block data. The author is unverified./);
  await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
  content.querySelectorAll('button')[0].click();await wait();assert.match(content.textContent,/Public witnesses/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);

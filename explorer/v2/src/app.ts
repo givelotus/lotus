@@ -1,5 +1,6 @@
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
 import { blockRows, inputCard, node, outputCard, transactionSummary } from './records.js';
+import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 let client:Client,controller=new AbortController(),view:PinnedView,current='/blocks',body:ObjectValue|undefined;
 const results=$('#results'),notice=$('#notice'),anchor=$('#anchor');
@@ -35,6 +36,39 @@ async function section(title:string,route:string,payload?:ObjectValue,presentati
  return env;
 }
 async function wire(id:string,offset:string){const env=await section('Exact wire bytes at '+offset,'/transactions/by-id/'+id+'/wire?offset='+offset+'&length=32768');if(env.data.next_offset!==null){const next=decimal(env.data.next_offset);if(BigInt(next)<=BigInt(offset))throw new Error('Nonadvancing wire offset');results.append(button('Next wire chunk',()=>void extra(()=>wire(id,next))));}}
+async function showMinerMessage(transactions: Envelope, pinned: PinnedView) {
+ const coinbase = (transactions.data.items as Json[]).map(object).find(tx => object(tx.location).tx_index === '0');
+ if (!coinbase) return;
+ const route = '/transactions/by-id/' + hash(coinbase.txid);
+ const inputPage = await pinned.get(route + '/inputs?page_size=1');
+ const first = (inputPage.data.items as Json[])[0];
+ if (!first) return;
+ const input = object(first);
+ if (input.kind !== 'coinbase' || input.input_index !== '0') return;
+ const data = object(input.coinbase_data);
+ if (data.present !== true) return;
+ const range = object(data.wire_ref);
+ const offset = BigInt(decimal(range.offset));
+ const length = BigInt(decimal(range.length));
+ const total = BigInt(decimal(coinbase.wire_size));
+ if (length < MIN_MINER_MESSAGE_BYTES || length > MAX_MINER_MESSAGE_BYTES) return;
+ if (offset + length > total) throw new Error('Miner message range outside coinbase wire');
+ const wire = await pinned.get(route + '/wire?offset=' + offset + '&length=' + length);
+ pinned.signal.throwIfAborted();
+ const bytes = String(wire.data.bytes_hex);
+ if (wire.data.txhash !== coinbase.txhash || wire.data.total_bytes !== coinbase.wire_size || BigInt(bytes.length / 2) !== length) {
+  throw new Error('Inconsistent coinbase wire for miner message');
+ }
+ const message = decodeMinerMessage(bytes);
+ if (message === null) return;
+ const card = node('section');
+ const body = node('p');
+ const text = node('bdi', message);
+ text.className = 'miner-message-text';
+ body.append(text);
+ card.append(node('h3', 'Miner message'), body, node('p', 'Public block data. The author is unverified.'));
+ results.append(card);
+}
 async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>{
  controller.abort();controller=new AbortController();const own=controller;view=new PinnedView(client,own.signal);current=route;body=payload;notice.textContent='Loading canonical observation…';results.classList.remove('stale');
  const previousAnchor=Array.from(anchor.childNodes);const previous=Array.from(results.childNodes);results.replaceChildren();
@@ -55,7 +89,13 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
     const output=object(item);return outputCard(output,render(output));
    }));
    results.append(button('Inspect exact transaction wire',()=>void extra(()=>wire(id,'0'))));
-  }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){results.append(node('h2','Block'));const env=await section('Header and confirmation',route);await section('Transactions','/blocks/'+hash(env.data.block_id)+'/transactions');}
+  }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){
+   results.append(node('h2','Block'));
+   const pinned=view;
+   const env=await section('Header and confirmation',route);
+   const transactions=await section('Transactions','/blocks/'+hash(env.data.block_id)+'/transactions');
+   await showMinerMessage(transactions,pinned);
+  }
   else if(/^\/assets\/[^/?]+$/.test(route)){results.append(node('h2','Native asset'),node('p','Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.'));const env=await section('Registry detail',route),id=hash(env.data.token_id);await section('Events','/assets/'+id+'/events');await section('Output history including burns','/assets/'+id+'/outputs?view=history');await section('Unspent outputs','/assets/'+id+'/outputs?view=unspent');}
   else if(route==='/blocks'){results.append(node('h2','Canonical blocks'));await section('Latest blocks',route+'?page_size=12',undefined,data=>[blockRows((data.items as Json[]).map(object))]);}
   else if(route.startsWith('/outputs/')){results.append(node('h2','Historical output'));await section('Output',route,undefined,data=>[outputCard(data,render(data))]);}
