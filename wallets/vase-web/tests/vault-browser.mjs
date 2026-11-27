@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { execFileSync } from 'node:child_process';
 
-const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIUM_PATH || undefined });
+const engine = process.env.VASE_TEST_BROWSER || 'chromium';
+const browserType = { chromium, firefox, webkit }[engine];
+if (!browserType) throw new Error('Choose chromium, firefox or webkit.');
+const browser = await browserType.launch(engine === 'chromium' ? { executablePath: process.env.VASE_CHROMIUM_PATH } : {});
 const origin = 'http://127.0.0.1:4181';
 const pass = randomBytes(24).toString('hex');
 async function open(context) {
