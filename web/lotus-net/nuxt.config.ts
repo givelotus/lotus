@@ -1,7 +1,25 @@
+const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
+const integratedReview = !publicBuild && process.env.LOTUS_INTEGRATED_REVIEW === "1"
+const port = integratedReview ? 4179 : 4178
+
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-26",
   // scripts/specs.mjs writes the versioned reference directly into public/.
-  nitro: { prerender: { ignore: [/^\/developers\/specs\//] } },
+  nitro: {
+    prerender: { ignore: [/^\/developers\/specs\//] },
+    publicAssets: integratedReview ? [{
+      dir: "../../docs/lotus-v2/network-profiles",
+      baseURL: "/review/network-profiles",
+    }] : [],
+  },
+  runtimeConfig: {
+    public: {
+      reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
+      reviewExplorer: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4192 : 4182}/`,
+      reviewWallet: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4191 : 4181}/live.html`,
+      integratedReview,
+    },
+  },
   devtools: { enabled: false },
   telemetry: false,
   css: ["~/assets/style.css"],

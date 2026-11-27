@@ -2,6 +2,7 @@
 import catalog from '../../data/tooling.json'
 import profile from '../../../../../sdk/fixtures/vase-v2-regtest/1.json'
 useHead({ title: "Developers" })
+const integratedReview = useRuntimeConfig().public.integratedReview
 const specs = '/developers/specs/00505898/'
 const chapters = [
   ['consensus', 'Consensus rules'], ['development-profile', 'Development network profile'],
@@ -19,6 +20,13 @@ const chapters = [
     <p>V2 is in development. These drafts describe proposed behavior at source revision <code>00505898</code>. A rule in a draft can still be ahead of the software.</p>
     <ul><li v-for="[slug, label] in chapters" :key="slug"><a :href="specs + slug + '/'">{{ label }}</a></li></ul>
     <p><a :href="specs + 'addresses/#test-vectors'">Try the address test vectors</a> or <a :href="specs + 'vectors/index.json'">download the conformance vector directory</a>.</p>
+    <section v-if="integratedReview">
+      <h2>Private V2 network profiles</h2>
+      <p>Use the <a href="/review/network-profiles/v1.json">generated network registry</a> and
+        <a href="/review/network-profiles/v1-vectors.json">network identity test vectors</a> to check
+        which network your wallet or explorer is reading. Each private regtest instance also has its own
+        block-one checkpoint. The proposed devnet still needs owner approval.</p>
+    </section>
     <h2 id="quickstart">Run a V2 example</h2>
     <p>Check how Lotus encodes a transaction before connecting to a node. This Python example runs six encoding tests locally. It needs Git and Python 3.</p>
     <pre><code>git clone https://github.com/givelotus/lotus.git

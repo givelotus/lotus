@@ -4,7 +4,7 @@
     {
       "name": "Chronik",
       "note": "The indexer runs inside the node. Wallets and explorers can read the same transaction and block data. Use the daemon source manifest to select its host revision.",
-      "source": "https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/daemon/sources.json",
+      "source": "https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/daemon/sources.json",
       "revision": "00505898840826b09be2ecbb4c176f37b4e040c9"
     },
     {

@@ -40,7 +40,13 @@ For local schema checks run `terraform init -backend=false` and `terraform valid
 3. Register the apex with the edge root using `attach_apex=true`. The Terraform Pages domain resource does not create the DNS record. In the existing zone configuration, change **only the root CNAME** to the hostname from `terraform output -raw pages_hostname` in the edge root. The old module currently shares one target variable between root and www, so split their settings before changing the root. Review the zone plan for a single proxied apex update with automatic TTL. The existing www Vercel binding continues its 308 redirect to the apex; confirm a deep path and query survive. Keep wallet.lotus.net unassigned.
 4. Verify Pages domain activation, HTTPS, the wallet and SDK journeys, and a 404 for private review notes. Record the Pages deployment ID and the prior Vercel revision. Keep the Vercel apex alias attached during the rollback window.
 
-## Rollback
+## Roll back a marketing release
+
+Before publishing an update to the existing Pages project, record its current successful production deployment ID and verify that its immutable deployment URL serves the expected pages. Generate the public build in a fresh output directory with `LOTUS_PUBLIC_BUILD=1`. Check that private registry URLs return 404, the explorer navigation opens its public status page, and the Wallets page contains only approved destinations. Upload only the reviewed public files after owner approval.
+
+If the update fails, open **Deployments** in the existing Pages project, select the recorded successful production deployment and choose **Rollback to this deployment**. Check the homepage, wallet listing, SDK quickstart and release links through lotus.net. This rolls back website content while keeping the apex binding. Returning the domain to the earlier social product is a separate operation below. [Cloudflare Pages rollback procedure](https://developers.cloudflare.com/pages/configuration/rollbacks/)
+
+## Restore the social product’s domain
 
 Restore the apex in its owning zone configuration to the captured proxied CNAME (observed target cname.vercel-dns.com, TTL auto). Apply and verify HTTPS returns the old social frontend, including the www redirect. Check from independent resolvers and through the previous TTL. After routing is restored, detach the Pages custom domain if retiring the cutover. Keep the separate Pages project and GCP data intact. Starting the old product’s stopped backend is an independent recovery task.
 

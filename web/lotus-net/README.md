@@ -12,6 +12,8 @@ Open http://127.0.0.1:4178/ on this Mac. The server root is .output/public/. Pag
 
 The public routes are rendered to HTML at build time. When accounts are needed, the same Nuxt project can use a server build with authenticated routes. Private account data must be served per user and kept out of the static output.
 
+For the integrated release review, generate with `LOTUS_INTEGRATED_REVIEW=1 npm run generate` and serve the output on 127.0.0.1:4179. This build includes the local generated profile registry in Developers and links to Vase on 4191 and the explorer on 4192. The 4178 preview remains available for comparison. For a publication rehearsal, build separately with `LOTUS_PUBLIC_BUILD=1 npm run generate`. This excludes the private registry and both local application destinations.
+
 ## Website brief
 
 Lead with Lotus. Tell a first-time wallet user why Lotus exists, how it works and what they can do today. Keep V1 out of the homepage, primary navigation and onboarding. Put older software and specifications under Build → Documentation → Legacy releases and label each linked file with its version. Mark Lotus V2 as in development wherever availability matters.

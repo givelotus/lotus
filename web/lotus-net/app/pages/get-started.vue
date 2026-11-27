@@ -7,7 +7,8 @@ useHead({ title: "Get started" });
     <h1>Receive your first Lotus payment.</h1>
     <p>
       A wallet gives you an address where someone can pay you. XPI is the name
-      you’ll see beside the amount.
+      you’ll see beside the amount on the live Lotus network. The V2 wallet preview
+      uses separate test funds.
     </p>
     <h2>Set up an empty wallet</h2>
     <p>

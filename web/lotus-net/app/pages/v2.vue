@@ -23,6 +23,9 @@ const escrow = snapshot + "docs/lotus-v2/examples/evm-porting/";
       to tell who gets the money, how much they get and what leaves your wallet.
       That’s the first job for the Lotus V2 wallet.
     </p>
+    <p>The V2 preview runs on a separate test network. Its balances are for
+      practice. You can’t move live XPI into the preview or spend its test funds
+      on the live network.</p>
     <h2>A wallet you can take with you</h2>
     <p>
       We’re planning a web wallet based on Vase. Start with a backup, show an
@@ -46,7 +49,7 @@ const escrow = snapshot + "docs/lotus-v2/examples/evm-porting/";
     </p>
     <h2>Smart contracts for conditional payments</h2>
     <p>
-      Say you buy access to a download. You put XPI in escrow under two
+      Say you buy access to a download. In the V2 example, you put test funds in escrow under two
       spending rules. The seller can claim it by signing and revealing the
       secret you agreed to accept. If the money is still there when the chain
       reaches a block height you agreed on, you can sign a refund. From then

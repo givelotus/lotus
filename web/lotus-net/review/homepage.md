@@ -1,8 +1,10 @@
 # How much of a day’s pay can you count on later?
 
-Set aside an hour’s pay for groceries. When you come back for the same bag a month later, the number in your account may be exactly where you left it. What it buys is another question.
+Set aside an hour’s pay for groceries. Next month it may buy a different bag. The price of Lotus changes too. With Lotus, you can keep your money in your own wallet and pay someone directly.
 
-I started Lotus because I wanted ordinary people to have a say in how money works. Bitcoin showed that two people could pay each other under rules they could both check. Why should paying a neighbor require both of us to open an account with the same company? With Lotus, you can hold your own money and decide who gets paid. What Lotus will buy next month can change, too.
+> “Why should paying a neighbor require both of us to open an account with the same company?”
+
+Shammah Chancellor · Founder of Lotus
 
 **Get started** · **Find a wallet**
 

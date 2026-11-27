@@ -1,5 +1,6 @@
 <script setup>
 const localReview = useLocalReview()
+const config = useRuntimeConfig().public
 const links = [
   { to: "/v2/", label: "Lotus V2" },
   { to: "/wallets/", label: "Wallets" },
@@ -21,9 +22,10 @@ const links = [
           <img alt="Lotus" src="/assets/lotus-primary.png" />
         </NuxtLink>
         <nav aria-label="Main">
-          <NuxtLink v-for="link in links" :key="link.to" :to="localReview && link.label === 'Explorer' ? 'http://127.0.0.1:4182/' : link.to">{{
-            link.label
-          }}</NuxtLink>
+          <template v-for="link in links" :key="link.to">
+            <a v-if="localReview && link.label === 'Explorer'" :href="config.reviewExplorer">{{ link.label }}</a>
+            <NuxtLink v-else :to="link.to">{{ link.label }}</NuxtLink>
+          </template>
         </nav>
       </div>
     </header>

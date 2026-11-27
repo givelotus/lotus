@@ -8,16 +8,17 @@ useHead({ title: "Home" });
       <div class="hero-text">
         <h1>How much of a day’s pay can you count on <em>later?</em></h1>
         <p>
-          Put an hour’s pay aside for groceries. Next month, the same amount
-          may buy a different bag. Lotus is digital money, written as XPI.
-          What you can buy with it can change, too.
+          Set aside an hour’s pay for groceries. Next month it may buy a different
+          bag. The price of Lotus changes too. With Lotus, you can keep your
+          money in your own wallet and pay someone directly.
         </p>
-        <p>
-          Then there’s the question of who gets to spend it. If a trading app
-          holds your coins, the company has to approve a withdrawal. With
-          Lotus, you can receive XPI in your own wallet and pay someone who
-          accepts it. You decide when to send the payment.
-        </p>
+        <figure class="founder">
+          <img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" />
+          <div>
+            <blockquote>“Why should paying a neighbor require both of us to open an account with the same company?”</blockquote>
+            <figcaption>Shammah Chancellor · Founder of Lotus</figcaption>
+          </div>
+        </figure>
         <div class="actions">
           <NuxtLink class="button" to="/get-started/"
             >Receive your first Lotus payment</NuxtLink
@@ -50,25 +51,11 @@ useHead({ title: "Home" });
         </div>
       </figure>
     </section>
-    <section class="statement">
-      <p>
-        Bitcoin showed that two people could pay each other under rules they
-        could both check. In my view, Bitcoin got stuck at the chasm between
-        holding coins and using them in everyday life. I started Lotus to work
-        on that gap. Why should paying a neighbor require both of us to open an
-        account with the same company?
-      </p>
-      <p>
-        <a href="https://shablag.substack.com/p/bitcoins-real-breakthrough-and-why"
-          >Read Shammah Chancellor’s essay on Bitcoin</a
-        >
-      </p>
-    </section>
     <section class="walk">
       <div>
         <h2>Say you owe a friend <em>12 Lotus.</em></h2>
         <p>
-          A wallet is the app you use to receive Lotus and pay someone. Here’s
+          XPI is the short name for Lotus on the live network. A wallet is the app you use to receive it and pay someone. Here’s
           what to check before you send a payment.
         </p>
         <span class="status">Available today</span>
@@ -126,8 +113,8 @@ useHead({ title: "Home" });
           <span class="status">In development · Lotus V2</span>
           <h3>Vase, the simple Lotus wallet</h3>
           <p>
-            Work on its V2 edition includes how you review a payment and recover
-            your wallet. Its planned web home is wallet.lotus.net.
+            The V2 preview uses test funds on a separate network. They have no
+            cash value. Its planned web home is wallet.lotus.net.
           </p>
           <NuxtLink to="/v2/"
             >Explore V2 smart contracts and parallel validation</NuxtLink

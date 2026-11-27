@@ -1,5 +1,6 @@
 <script setup>
 const localReview = useLocalReview()
+const config = useRuntimeConfig().public
 useHead({ title: "Wallets" });
 </script>
 
@@ -12,7 +13,7 @@ useHead({ title: "Wallets" });
     </p>
     <h2>Vase</h2>
     <p>
-      <strong>Web version in development.</strong> Vase is the simple Lotus
+      <strong>Web version in development.</strong> The V2 preview uses test funds. Send live XPI only to a wallet for the current Lotus network. Vase is the simple Lotus
       wallet. It opens with the camera so you can scan the other person’s
       payment code. Its intended web home is <strong>wallet.lotus.net</strong>.
     </p>
@@ -22,7 +23,7 @@ useHead({ title: "Wallets" });
         >Explore the Vase project</a
       >
     </p>
-    <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase on the private test network</a></p>
+    <p v-if="localReview"><a :href="config.reviewWallet">Open Vase on the private test network</a></p>
     <h2>Lotusia Web Wallet</h2>
     <p>
       <strong>Available in the browser.</strong> This community wallet runs on a
@@ -32,7 +33,7 @@ useHead({ title: "Wallets" });
     <p>
       <a href="https://lotusia.network/wallet/">Open the Lotusia Web Wallet</a>
     </p>
-    <h2>Rapture</h2>
+    <h2 id="rapture">Rapture</h2>
     <p>
       <strong>Private development.</strong> Rapture is a wallet built from the
       Frank project. Its Lotus V2 preview uses test funds. A public Rapture

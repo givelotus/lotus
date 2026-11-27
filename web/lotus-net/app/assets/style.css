@@ -198,17 +198,31 @@ p {
   font-size: 0.85rem;
   line-height: 1.45;
 }
-.statement {
-  padding: 2.1rem 0 2.7rem;
-  border-block: 1px solid var(--line);
+.founder {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-block: 1.5rem;
+  max-width: 32rem;
 }
-.statement p {
-  max-width: 53rem;
-  font: clamp(1.35rem, 2.1vw, 2.1rem) / 1.4 var(--sans);
-  letter-spacing: -0.025em;
+.founder img {
+  width: clamp(3.5rem, 7vw, 5rem);
+  height: auto;
+  border-radius: 50%;
+}
+.founder blockquote {
+  font-size: 1.12rem;
+  font-style: italic;
+  line-height: 1.45;
   margin: 0;
 }
+.founder figcaption {
+  margin-top: .4rem;
+  font-size: .9rem;
+  font-weight: 650;
+}
 .walk {
+  border-top: 1px solid var(--line);
   display: grid;
   grid-template-columns: 1fr 1.15fr;
   gap: 8%;

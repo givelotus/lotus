@@ -51,25 +51,25 @@ useHead({ title: "Legacy releases" });
     <ul>
       <li>
         <a
-          href="https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/addresses.md"
+          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/addresses.md"
           >Lotus V1 · Addresses</a
         >
       </li>
       <li>
         <a
-          href="https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/blockheader.md"
+          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/blockheader.md"
           >Lotus V1 · Block headers</a
         >
       </li>
       <li>
         <a
-          href="https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/txid.md"
+          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/txid.md"
           >Lotus V1 · Transaction identifiers</a
         >
       </li>
       <li>
         <a
-          href="https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/subsidy.md"
+          href="https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/docs/lotus-v2/research/legacy-v1/subsidy.md"
           >Lotus V1 · Block subsidy</a
         >
       </li>
