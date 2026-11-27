@@ -1,3 +1,33 @@
+export const origins = [
+  { year: '1982', title: 'Private digital cash', name: 'David Chaum', kind: 'Earlier experiment',
+    summary: 'Blind signatures let a bank issue digital cash without seeing which of its coins a customer later spent. DigiCash built on that idea.',
+    source: 'https://chaum.com/wp-content/uploads/2022/01/Chaum-blind-signatures.pdf' },
+  { year: '1991', title: 'Linked timestamps', name: 'Stuart Haber and W. Scott Stornetta', kind: 'Cited in the whitepaper',
+    summary: 'Link a document’s timestamp to earlier records, so changes to the sequence leave evidence.',
+    source: 'https://nakamotoinstitute.org/library/time-stamp-digital-document/' },
+  { year: '1998', title: 'b-money', name: 'Wei Dai', kind: 'Cited in the whitepaper',
+    summary: 'Imagine people keeping their own copies of the accounts and using computing work to create money.',
+    source: 'https://www.weidai.com/bmoney.txt' },
+  { year: '2002', title: 'Hashcash', name: 'Adam Back', kind: 'Used as a model',
+    summary: 'Make a puzzle costly to solve and cheap to check. Hashcash used that idea against spam. Bitcoin adapted it for mining.',
+    source: 'https://www.hashcash.org/papers/hashcash.pdf' },
+  { year: '2004', title: 'Reusable proof of work', name: 'Hal Finney', kind: 'Earlier experiment',
+    summary: 'Finney made proofs of work into tokens a person could pass to someone else. A server kept track of which had been spent.',
+    source: 'https://nakamotoinstitute.org/library/rpow/' },
+  { year: '2005', title: 'Bit Gold', name: 'Nick Szabo', kind: 'Acknowledged later',
+    summary: 'Szabo proposed chaining and timestamping proofs of work. Satoshi named Bit Gold as a predecessor in 2010.',
+    source: 'https://unenumerated.blogspot.com/2005/12/bit-gold.html' },
+]
+
+export const junctions = {
+  'bitcoin-cash': { type: 'Ledger split', from: 'Bitcoin', to: ['Bitcoin (BTC)', 'Bitcoin Cash (BCH)'] },
+  'segwit2x': { type: 'Planned split suspended', from: 'Bitcoin (BTC)', to: ['Bitcoin (BTC) continues', 'SegWit2x plan shelved'], tentative: true },
+  'bitcoin-sv': { type: 'Ledger split', from: 'Bitcoin Cash', to: ['Bitcoin Cash (BCH)', 'Bitcoin SV (BSV)'] },
+  'paying-for-maintenance': { type: 'Ledger split', from: 'Bitcoin Cash', to: ['Bitcoin Cash (BCH)', 'Bitcoin Cash ABC (BCHA)'] },
+  lotus: { type: 'Code fork · new ledger', from: 'Bitcoin ABC software', to: ['Lotus begins at its own first block'], tentative: true, newLedger: true },
+  ecash: { type: 'Rename · same ledger', from: 'Bitcoin Cash ABC (BCHA)', to: ['eCash (XEC)'] },
+}
+
 export const chapters = [
   {
     id: 'the-paper',
@@ -140,6 +170,22 @@ export const chapters = [
     ],
   },
   {
+    id: 'unlimited-under-pressure',
+    year: '2017',
+    label: 'Bitcoin Unlimited under pressure',
+    title: 'The bugs make the stakes real',
+    date: 'January through March 2017',
+    paragraphs: [
+      'Bitcoin Unlimited had won support from large mining pools. In January, its software produced a block for Bitcoin.com that the network rejected. The pool lost the reward and fees for that block. In March, a separate vulnerability took hundreds of Bitcoin Unlimited nodes offline. Bitcoin.com’s pool reported that it kept mining through the outage.',
+      'Jonathan Toomim, who worked on Bitcoin Classic, recalls that work on a smaller, deliberate fork picked up again after the crashes. Bitcoin Unlimited had helped bring big-block miners and developers together. The eventual split also depended on people writing the new rules, miners choosing to run them, and the August deadline.',
+    ],
+    sources: [
+      ['Bitcoin Unlimited’s January incident review', 'https://bitco.in/forum/threads/buir-2017-01-29-statement-regarding-excessive-block-by-bitcoin-unlimited-software-29-jan-2017.1790/'],
+      ['Pool and developer accounts of the March outage', 'https://news.bitcoin.com/unlimited-hashrate-increase-while-remote-crash-bug-reported-exploited-and-fixed-in-bitcoin-speed/'],
+      ['Jonathan Toomim’s account of the Minimum Viable Fork', 'https://www.reddit.com/r/btc/comments/bvj08f/an_incomplete_history_of_the_bitcoin_cashs_origin/'],
+    ],
+  },
+  {
     id: 'august-deadline',
     year: '2017',
     label: 'The August deadline',
@@ -179,11 +225,28 @@ export const chapters = [
     date: 'November 8, 2017',
     paragraphs: [
       'SegWit2x paired the SegWit upgrade with a later increase to two megabytes. After SegWit activated, Mike Belshe, Jihan Wu, Jeff Garzik and three other signers suspended the planned increase. They said they had failed to build enough agreement to change the rules without risking another split.',
-      'The agreement had prominent backers. It still needed other people to run the software and accept the result.',
+      'Roger Ver had agreed to hand over 1,000 BTC in exchange for 1,000 coins on the proposed new chain. Litecoin’s Charlie Lee, Ben Davenport, Alex Morcos and Tuur Demeester each took the other side for 250. The trade depended on the new chain reaching a minimum number of blocks. When the plan was suspended, the trade fell through.',
     ],
     sources: [
       ['The organizers’ November 8 message, preserved on BitcoinTalk', 'https://bitcointalk.org/index.php?topic=2376285.0'],
       ['Bitcoin Core’s response to the SegWit2x proposal', 'https://bitcoincore.org/en/2017/08/18/btc1-misleading-statements/'],
+      ['Charlie Lee’s October announcement and terms, preserved by ForkLog', 'https://forklog.com/news/charli-li-i-rodzher-ver-soglasovali-usloviya-spora-o-hardforke-segwit2x'],
+      ['Ver and Lee explain why the trade fell through', 'https://www.straitstimes.com/uncategorized/bitcoin-jesus-praises-new-coin-as-us7m-wager-falls-through'],
+    ],
+  },
+  {
+    id: 'ver-backs-bitcoin-cash',
+    year: '2017',
+    label: 'Roger Ver backs BCH',
+    title: 'The next night, Roger Ver makes his pitch',
+    date: 'November 9, 2017',
+    paragraphs: [
+      'The day after the SegWit2x announcement, Roger Ver stood up at a Los Angeles Bitcoin meetup and argued that Bitcoin Cash could overtake Bitcoin in commerce. Bigger blocks were still his answer to congested payments. BCH already had a chain people could use.',
+      'Bitcoin.com had added BCH support to its wallet before the cancellation. Ver now used his platform to make a public case for spending it.',
+    ],
+    sources: [
+      ['Watch Roger Ver’s November 9 meetup talk', 'https://www.youtube.com/watch?v=MQbYToRKgpM'],
+      ['Bitcoin.com’s September 2017 account of BCH wallet support', 'https://news.bitcoin.com/the-history-of-bitcoin-com-an-introduction-to-our-new-company-blog/'],
     ],
   },
   {
@@ -199,6 +262,22 @@ export const chapters = [
       ['Shammah’s December 2017 build work', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/675f0dca640a05e64ec4069cf13753b83c4cbc2e'],
       ['Jason B. Cox’s build and test work', 'https://reviews.bitcoinabc.org/D2686'],
       ['Bitcoin ABC’s December 2017 development plan', 'https://www.bitcoinabc.org/2017-12-01-dev-plan/'],
+    ],
+  },
+  {
+    id: 'the-avalanche-paper',
+    year: '2018',
+    label: 'The Avalanche paper',
+    title: 'What if agreement could spread like a rumor?',
+    date: 'May 16, 2018',
+    paragraphs: [
+      'A group writing as Team Rocket introduced the Snow family of consensus protocols. Each node repeatedly asks small, randomly chosen groups of peers what they see. Repeated agreement can build confidence that the rest of the network sees the same thing, even when some peers lie or fail.',
+      'The paper analyzes the chance of disagreement under its stated assumptions. The Bitcoin ABC team later saw a use for it alongside mining: use proof of work to produce blocks and use polling to help agree when those blocks are final.',
+    ],
+    sources: [
+      ['Snowflake to Avalanche, the original paper', 'https://e.cash/avalanche.pdf'],
+      ['The expanded paper and its analysis', 'https://arxiv.org/abs/1906.08936'],
+      ['Bitcoin ABC’s account of adopting Avalanche', 'https://www.bitcoinabc.org/2022-05-02-avalanche-development-update/'],
     ],
   },
   {
@@ -354,6 +433,19 @@ export const chapters = [
       ['Court of Appeal judgment on whether the claim could proceed', 'https://www.judiciary.uk/wp-content/uploads/2023/02/Tulip-v-Van-Der-Laan-judgment-030223.pdf'],
       ['High Court case names and parties', 'https://www.judiciary.uk/judgments/copa-v-wright-and-others/'],
       ['High Court account of Tulip’s discontinuance', 'https://www.judiciary.uk/wp-content/uploads/2024/12/COPA-v-Wright-Approved-Judgment-on-Liability-for-Contempt-2024-EWHC-3315-Ch.pdf'],
+    ],
+  },
+  {
+    id: 'avalanche-on-ecash',
+    year: '2022',
+    label: 'Avalanche on eCash',
+    title: 'A second way to agree on a block',
+    date: 'September 14, 2022',
+    paragraphs: [
+      'The eCash network added Avalanche voting to finalize blocks after miners produced them. Proof of work still produced blocks. The new layer gave nodes a way to agree that a block should stay put even if a competing chain appeared later.',
+    ],
+    sources: [
+      ['Bitcoin ABC’s account of the September upgrade', 'https://www.bitcoinabc.org/2022-09-29-avalanche-post-consensus/'],
     ],
   },
   {

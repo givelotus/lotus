@@ -104,11 +104,15 @@ const personas = [
     async visit(page) {
       await follow(page, 'History', '/history/');
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      await follow(page, 'Before Bitcoin', '/history/#before-bitcoin');
+      const influences = page.locator('.origin-threads li');
+      assert.equal(await influences.count(), 6);
+      await influences.filter({ hasText: 'Hashcash' }).getByText('Used as a model').waitFor();
       await follow(page, 'Start in 2008', '/history/#the-paper');
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 25);
+      assert.equal(await chapters.getByRole('link').count(), 29);
       const lotus = chapters.getByRole('link', { name: 'Lotus begins' });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -169,6 +173,15 @@ const personas = [
         return style.transform === 'none' && Number(style.opacity) === 1;
       });
       await page.getByText('Jump to a chapter', { exact: true }).click();
+      await follow(page, 'SegWit2x called off', '/history/#segwit2x');
+      await answer(page, 'Did the wager settle?', page.locator('#segwit2x'), [
+        /1,000 BTC/, /Charlie Lee/, /each took the other side for 250/, /trade fell through/,
+      ]);
+      assert.equal(await page.locator('#segwit2x .history-junction figcaption').innerText(), 'Planned split suspended');
+      assert.equal(await page.locator('#lotus .history-junction figcaption').innerText(), 'Code fork · new ledger');
+      assert.equal(await page.locator('#bitcoin-cash .junction-fork li').count(), 2);
+      await page.locator('#the-avalanche-paper').getByRole('link', { name: 'Share chapter', exact: true }).click();
+      await page.waitForURL(url => url.hash === '#the-avalanche-paper');
       await follow(page, 'Tulip Trading', '/history/#tulip-trading');
       await answer(page, 'Who was named and how did the case end?', page.locator('#tulip-trading'), [
         /Amaury Séchet and Jason B\. Cox/, /discontinued it in April 2024/,

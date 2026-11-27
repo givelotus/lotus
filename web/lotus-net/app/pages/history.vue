@@ -1,5 +1,5 @@
 <script setup>
-import { chapters } from '../data/history.js'
+import { chapters, junctions, origins } from '../data/history.js'
 
 const timeline = ref(null)
 const active = ref(-1)
@@ -8,6 +8,17 @@ useHead({
   title: 'From Bitcoin to Lotus',
   meta: [{ name: 'description', content: 'The people, forks and funding fights behind Lotus, from the Bitcoin whitepaper to GiveLotus.' }],
 })
+
+const copied = ref('')
+
+function copyChapter(event, id) {
+  if (!navigator.clipboard) return
+  // Preserve the native permalink if clipboard access is unavailable.
+  navigator.clipboard.writeText(event.currentTarget.href).then(
+    () => { copied.value = id },
+    () => { copied.value = '' },
+  )
+}
 
 let stopTracking
 
@@ -58,11 +69,25 @@ onBeforeUnmount(() => stopTracking?.())
         <h1>From Bitcoin<br />to <em>Lotus.</em></h1>
         <p>A way to pay without asking permission. A fight over who gets to change the rules.
           And the people who tried a different way to start a currency: give it away.</p>
-        <a href="#the-paper">Start in 2008 <span aria-hidden="true">↓</span></a>
+        <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
       </div>
     </header>
 
     <div class="history-body">
+      <section id="before-bitcoin" class="history-origins" aria-labelledby="origin-title">
+        <h2 id="origin-title">Before Bitcoin</h2>
+        <p>How could money move across the internet? Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
+        <ol class="origin-threads">
+          <li v-for="idea in origins" :key="idea.title">
+            <p class="chapter-date">{{ idea.year }} · {{ idea.name }}</p>
+            <h3><a :href="idea.source">{{ idea.title }}</a></h3>
+            <p>{{ idea.summary }}</p>
+            <p class="origin-kind">{{ idea.kind }}</p>
+          </li>
+        </ol>
+        <a class="origin-destination" href="#the-paper">Start in 2008</a>
+      </section>
+
       <details class="chapter-menu">
         <summary>Jump to a chapter</summary>
         <nav class="chapter-nav" aria-label="History chapters">
@@ -84,13 +109,25 @@ onBeforeUnmount(() => stopTracking?.())
               <cite>{{ chapter.quoteCredit }}</cite>
             </blockquote>
             <p v-for="paragraph in chapter.paragraphs" :key="paragraph">{{ paragraph }}</p>
-            <details class="chapter-sources">
-              <summary>Sources and recordings</summary>
-              <ul>
-                <li v-for="[label, href] in chapter.sources" :key="href"><a :href="href">{{ label }}</a></li>
-              </ul>
-            </details>
+            <div class="chapter-actions">
+              <details class="chapter-sources">
+                <summary>Sources and recordings</summary>
+                <ul>
+                  <li v-for="[label, href] in chapter.sources" :key="href"><a :href="href">{{ label }}</a></li>
+                </ul>
+              </details>
+              <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
+              <span v-if="copied === chapter.id" role="status">Link copied</span>
+            </div>
           </div>
+          <figure v-if="junctions[chapter.id]" class="history-junction"
+            :class="{ 'junction-tentative': junctions[chapter.id].tentative, 'junction-new': junctions[chapter.id].newLedger }">
+            <figcaption>{{ junctions[chapter.id].type }}</figcaption>
+            <p>{{ junctions[chapter.id].from }}</p>
+            <ul :class="{ 'junction-fork': junctions[chapter.id].to.length > 1 }">
+              <li v-for="branch in junctions[chapter.id].to" :key="branch">{{ branch }}</li>
+            </ul>
+          </figure>
         </section>
       </div>
       <p class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
@@ -130,6 +167,62 @@ onBeforeUnmount(() => stopTracking?.())
   width: min(92%, 76rem);
   margin-inline: auto;
   padding-block: 1.5rem clamp(3rem, 7vw, 6rem);
+}
+.history-origins {
+  margin: 1.5rem auto 2.5rem;
+  max-width: 59rem;
+  scroll-margin-top: 1rem;
+}
+.history-origins > h2 {
+  color: var(--timeline-ink);
+  font-size: clamp(2rem, 5vw, 4rem);
+  margin: 0 0 .55rem;
+  text-align: center;
+}
+.history-origins > p {
+  max-width: 53ch;
+  margin-inline: auto;
+  text-align: center;
+}
+.origin-threads {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 3.5rem;
+  position: relative;
+  margin: 1.7rem 0 0;
+  padding: 0;
+}
+.origin-threads::before {
+  position: absolute;
+  inset: .75rem auto 0 50%;
+  border-left: 1px dashed var(--timeline-line);
+  content: '';
+}
+.origin-threads li {
+  padding: 0 .75rem 1.1rem;
+  position: relative;
+}
+.origin-threads li::after {
+  position: absolute;
+  top: .7rem;
+  right: -1.75rem;
+  width: 1.75rem;
+  border-top: 1px dashed var(--timeline-line);
+  content: '';
+}
+.origin-threads li:nth-child(even)::after { right: auto; left: -1.75rem; }
+.origin-threads h3 { font-size: 1.3rem; margin: .15rem 0 .35rem; }
+.origin-threads p { margin: 0; }
+.origin-threads .chapter-date, .origin-kind { color: #695366; font-size: .91rem; }
+.origin-threads .origin-kind { margin-top: .35rem; font-weight: 650; }
+.origin-destination {
+  display: table;
+  margin: 0 auto;
+  padding: .23rem .7rem;
+  border: 1px solid var(--timeline-line);
+  border-radius: 1rem;
+  background: var(--timeline-paper);
 }
 .chapter-menu {
   width: fit-content;
@@ -211,12 +304,7 @@ onBeforeUnmount(() => stopTracking?.())
 }
 .chapter-panel {
   grid-area: 1 / 1;
-  padding: clamp(1.05rem, 2.65vw, 2rem);
-  border: 1px solid #decbd6;
-  border-top: 3px solid var(--timeline-line);
-  border-radius: .85rem;
-  background: #fffdf9;
-  box-shadow: 0 .65rem 1.6rem rgba(65, 36, 65, .06);
+  padding: clamp(.5rem, 2.4vw, 1.9rem);
   overflow-wrap: anywhere;
   transform: translate(
     calc(var(--approach, 0) * var(--enter-x)),
@@ -246,6 +334,75 @@ blockquote p { font-weight: 650; }
 blockquote cite { color: #695366; }
 .chapter-sources summary { color: var(--purple); cursor: pointer; }
 .chapter-sources ul { margin-top: .4rem; padding-inline-start: 1.2rem; }
+.chapter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem 1rem;
+  font-size: .93rem;
+}
+.chapter-actions [role="status"] { color: var(--timeline-ink); }
+.history-junction {
+  grid-area: 2 / 1 / auto / -1;
+  z-index: 1;
+  width: min(100%, 28rem);
+  margin: 1rem auto 1.8rem;
+  padding: .75rem;
+  background: var(--timeline-paper);
+  color: var(--timeline-ink);
+  text-align: center;
+}
+.history-junction figcaption {
+  font-size: .86rem;
+  font-weight: 750;
+  margin-bottom: .15rem;
+}
+.history-junction p { margin: 0; font-weight: 600; }
+.history-junction ul {
+  position: relative;
+  padding: 1.15rem 0 0;
+  margin: 0;
+  list-style: none;
+}
+.history-junction ul::before {
+  position: absolute;
+  height: .85rem;
+  top: .15rem;
+  left: 50%;
+  border-left: 2px solid var(--timeline-line);
+  content: '';
+}
+.history-junction li { line-height: 1.25; }
+.history-junction .junction-fork {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: .95rem;
+}
+.junction-fork li {
+  position: relative;
+  padding: .84rem .25rem 0;
+}
+.junction-fork li::before {
+  position: absolute;
+  inset: 0 0 auto 50%;
+  height: .6rem;
+  border-top: 2px solid var(--timeline-line);
+  border-left: 2px solid var(--timeline-line);
+  border-top-left-radius: .3rem;
+  content: '';
+}
+.junction-fork li:nth-child(2)::before {
+  inset-inline: 0 50%;
+  border-left: 0;
+  border-right: 2px solid var(--timeline-line);
+  border-radius: 0 .3rem 0 0;
+}
+.junction-tentative .junction-fork li:nth-child(2)::before {
+  border-top-style: dashed;
+  border-right-style: dashed;
+}
+.junction-new ul::before { border-left-style: dashed; }
+.junction-new li::before { content: '●'; color: var(--timeline-ink); margin-inline-end: .45rem; }
 .chapter-end { margin-block: 1.7rem 0; text-align: center; }
 .chapter-end .button { display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
@@ -270,8 +427,14 @@ blockquote cite { color: #695366; }
     inset-inline: -1.25rem 50%;
   }
   .chapter-panel, .history-chapter:nth-child(even) .chapter-panel { grid-area: 2 / 2; }
+  .history-junction { grid-area: 3 / 2; }
 }
 @media (max-width: 38rem) {
   .chapter-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .origin-threads { grid-template-columns: 1fr; }
+  .origin-threads::before { left: .5rem; }
+  .origin-threads li { padding-inline: 1.8rem 0; }
+  .origin-threads li::after, .origin-threads li:nth-child(even)::after { left: .5rem; width: .9rem; }
+  .origin-destination { margin-inline: 0 auto; }
 }
 </style>
