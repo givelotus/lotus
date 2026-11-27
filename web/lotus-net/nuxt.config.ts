@@ -11,9 +11,9 @@ const downloadDir = new URL("./.review-downloads/", import.meta.url)
 let vaseExtensionAvailable = false
 if (integratedReview && existsSync(extensionZip)) {
   const bytes = readFileSync(extensionZip)
-  // Offer only the Chromium package qualified with the private wallet on port 4191.
+  // Offer only the Chromium package tested with the private practice walkthrough.
   vaseExtensionAvailable = createHash("sha256").update(bytes).digest("hex") ===
-    "e79a67aea4d8bb717046e3dc84d7f3774f1e680925e94bb3ed34f3d234c59f9b"
+    "31174c834e61411fc83448d6446195323c81062a20ffe370744c65fb38e07deb"
   if (vaseExtensionAvailable) {
     mkdirSync(downloadDir, { recursive: true })
     writeFileSync(new URL("vase-chromium.zip", downloadDir), bytes)

@@ -1,63 +1,101 @@
 import { caip2, chainId, intentKind, lifetimeMs, method, origin, protocol } from './protocol.js';
-import { formatXpi, profile, recipientAddress } from './profile.js';
+import { formatXpi, makeReceipt, preparePayment, profile, recipientAddress } from './profile.js';
 import './style.css';
 
-const button = document.querySelector('#request');
+const connect = document.querySelector('#connect');
+const receive = document.querySelector('#receive');
+const request = document.querySelector('#request');
+const balanceText = document.querySelector('#balance');
 const status = document.querySelector('#status');
 const receipt = document.querySelector('#receipt');
+const credit = 5_000_000;
+const payment = preparePayment(recipientAddress, '1');
+let balance = 0;
+let funded = false;
+let session;
 
-button.addEventListener('click', () => {
-  if (!navigator.userActivation.isActive || location.origin !== origin) {
-    status.textContent = 'Open the loopback merchant and use its request button.';
-    return;
-  }
+function renderBalance() {
+  balanceText.textContent = formatXpi(balance);
+}
+
+function finish(connection, message) {
+  if (session !== connection) return;
+  connection.port.close();
+  clearTimeout(connection.timer);
+  session = undefined;
+  connect.disabled = false;
+  receive.disabled = true;
+  request.disabled = true;
+  status.textContent = message;
+}
+
+connect.addEventListener('click', () => {
+  if (session || !navigator.userActivation.isActive || location.origin !== origin) return;
   const channel = new MessageChannel();
-  const id = crypto.randomUUID();
-  let acknowledged = false;
-  button.disabled = true;
+  const connection = { port: channel.port1 };
+  session = connection;
+  connect.disabled = true;
   receipt.hidden = true;
   status.textContent = 'Opening Vase…';
+  connection.timer = setTimeout(() => finish(connection,
+    'Install or enable the unpacked Vase extension and try again.'), 3_000);
 
-  function finish(message) {
-    channel.port1.close();
-    clearTimeout(timer);
-    button.disabled = false;
-    status.textContent = message;
-  }
-
-  let timer = setTimeout(() => finish('Install or enable the unpacked Vase extension and try again.'), 3_000);
-  channel.port1.onmessage = ({ data }) => {
-    if (data?.protocol !== protocol) return;
-    if (data.type === 'handshake-ack' && !acknowledged) {
+  connection.port.onmessage = ({ data }) => {
+    if (session !== connection || data?.protocol !== protocol) return;
+    if (data.type === 'handshake-ack' && !connection.ready) {
       if (data.supportedChains?.[0] !== caip2 || data.chainId !== chainId
           || data.profile !== profile.profile || !data.fixtureOnly || data.methods?.[0] !== method) {
-        finish('Vase does not support this fixture profile.');
+        finish(connection, 'Vase does not support this fixture profile.');
         return;
       }
-      acknowledged = true;
-      status.textContent = 'Review the fixture payment in Vase.';
-      clearTimeout(timer);
-      timer = setTimeout(() => finish('Request expired.'), lifetimeMs);
-      channel.port1.postMessage({
-        protocol, method, id, caip2, broadcast: false,
-        intent: { kind: intentKind, chainId, profile: profile.profile, recipient: recipientAddress, amount: '1' },
-      });
-    } else if (data.id === id && acknowledged) {
+      connection.ready = true;
+      receive.disabled = funded;
+      request.disabled = balance < payment.totalAtoms;
+      status.textContent = funded ? 'Vase connected. Request a practice payment.' : 'Vase connected. Collect your practice funds.';
+      clearTimeout(connection.timer);
+      connection.timer = setTimeout(() => finish(connection, 'Request expired. Connect Vase again.'), lifetimeMs);
+    } else if (connection.id && data.id === connection.id) {
       if (data.error) {
-        finish(data.error);
-      } else if (data.result?.status === 'simulated' && data.result.broadcast === false) {
-        receipt.textContent = `${data.result.id} · ${formatXpi(data.result.totalAtoms)} total`;
-        receipt.hidden = false;
-        finish('Fixture payment approved. Broadcast was disabled.');
-      } else {
-        finish('Vase returned an invalid fixture receipt.');
+        finish(connection, data.error);
+        return;
       }
+      const result = data.result;
+      const expected = makeReceipt(payment, 1);
+      if (!result || Object.entries(expected).some(([key, value]) => result[key] !== value)) {
+        finish(connection, 'Vase returned an invalid fixture receipt.');
+        return;
+      }
+      balance -= payment.totalAtoms;
+      renderBalance();
+      receipt.textContent = `${result.id} · ${formatXpi(payment.totalAtoms)} total`;
+      receipt.hidden = false;
+      finish(connection, 'Fixture payment approved. Broadcast was disabled.');
     } else if (data.type === 'connection-closed') {
-      finish('The wallet closed the connection.');
+      finish(connection, 'The wallet closed the connection. Connect Vase again.');
     } else if (data.type === 'handshake-error') {
-      finish(data.error);
+      finish(connection, data.error);
     }
   };
-
   window.postMessage({ protocol, type: 'handshake-init', requestedChains: [caip2] }, origin, [channel.port2]);
+});
+
+receive.addEventListener('click', () => {
+  if (!session?.ready || funded) return;
+  funded = true;
+  balance += credit;
+  renderBalance();
+  receive.disabled = true;
+  request.disabled = false;
+  status.textContent = 'You received 5 practice XPI. Request a payment to review it in Vase.';
+});
+
+request.addEventListener('click', () => {
+  if (!session?.ready || session.id || balance < payment.totalAtoms) return;
+  session.id = crypto.randomUUID();
+  request.disabled = true;
+  status.textContent = 'Review the fixture payment in Vase.';
+  session.port.postMessage({
+    protocol, method, id: session.id, caip2, broadcast: false,
+    intent: { kind: intentKind, chainId, profile: profile.profile, recipient: recipientAddress, amount: '1' },
+  });
 });

@@ -155,6 +155,12 @@ try {
   assert.equal(idleProbe.result.value, 'silent', 'No response without an explicit gesture');
 
   async function openApproval() {
+    await button(page, 'Connect Vase').click();
+    const receive = button(page, 'Receive 5 practice XPI');
+    if ((await page.locator('#balance').textContent()) === '0.00 XPI') {
+      await receive.click();
+      assert.equal(await page.locator('#balance').textContent(), '5.00 XPI');
+    }
     const opened = context.waitForEvent('page', { timeout: 5_000 });
     await button(page, 'Request fixture payment').click();
     const popup = await opened;
@@ -201,6 +207,7 @@ try {
   await decide(popup, 'Approve fixture payment');
   await page.getByText('Fixture payment approved. Broadcast was disabled.', { exact: true }).waitFor();
   assert.equal(await page.locator('#receipt').textContent(), 'vase-regtest-preview-0001 · 1.287 XPI total');
+  assert.equal(await page.locator('#balance').textContent(), '3.713 XPI');
 
   async function probe({ site = merchant, requestedChains = [caip2], changes = {}, response, duplicate = false }) {
     await page.goto(site);

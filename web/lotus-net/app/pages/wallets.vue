@@ -25,6 +25,8 @@ useHead({ title: "Wallets" });
       <p>Unzip the file. In Chromium, open Extensions, enable Developer mode, choose
         <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</p>
     </div>
+    <p v-if="localReview"><a href="http://127.0.0.1:4180/merchant.html">Try the Vase extension walkthrough</a>
+      after loading the unpacked preview. It uses a practice balance that resets on reload.</p>
     <h2 id="vase-native">Vase Native</h2>
     <p>The native Lotus phone app is built with Dart and Flutter for iOS and Android.
       It is in development. A public App Store or Google Play release is pending.</p>

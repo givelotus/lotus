@@ -16,7 +16,7 @@ The build compiles the exact `@frank/nakamoto` sources from Frank commit `d71fce
 
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
-Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. Open the [test merchant](http://127.0.0.1:4180/merchant.html), click **Request fixture payment** and review the origin, network, recipient and total in the extension window. Approve or decline. Approving returns a simulated receipt to that page. The extension toolbar button also opens the shared wallet interface.
+Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. Open the [test merchant](http://127.0.0.1:4180/merchant.html), choose **Connect Vase**, collect **5 practice XPI**, then choose **Request fixture payment** and review the origin, network, recipient and total in the extension window. Approve or decline. Approving returns a simulated receipt and debits the test merchant’s page-local balance. Reloading the merchant resets that balance. The extension toolbar button also opens the shared wallet interface.
 
 ## Fixture and protocol
 
