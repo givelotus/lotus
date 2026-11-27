@@ -1,122 +1,104 @@
 <script setup>
 useHead({
   title: "Lotus V2",
-  meta: [
-    {
-      name: "description",
-      content:
-        "Follow the Lotus V2 wallet in development, see a conditional payment example, and read the validation design.",
-    },
-  ],
-});
-const specs = "/developers/specs/00505898";
-const snapshot = "https://github.com/givelotus/lotus/blob/00505898840826b09be2ecbb4c176f37b4e040c9/";
-const escrow = snapshot + "docs/lotus-v2/examples/evm-porting/";
+  meta: [{ name: "description", content: "Why Lotus uses mining, how its money supply responds to work, and what a wallet can check before you pay." }],
+})
+const specs = "/developers/specs/00505898"
 </script>
 
 <template>
   <main id="content" class="article">
-    <h1>Lotus V2</h1>
-    <p class="status">In development</p>
-    <p>
-      Imagine scanning a bill on your phone. Before you pay, you should be able
-      to tell who gets the money, how much they get and what leaves your wallet.
-      That’s the first job for the Lotus V2 wallet.
-    </p>
-    <p>The V2 preview runs on a separate test network. Its balances are for
-      practice. You can’t move live XPI into the preview or spend its test funds
-      on the live network.</p>
-    <h2>A wallet you can take with you</h2>
-    <p>
-      We’re planning a web wallet based on Vase. Start with a backup, show an
-      address to receive money, scan a payment request, then review and send. If
-      you replace your phone, the backup should let you recover access on
-      another device.
-    </p>
-    <p>
-      The web wallet is planned for wallet.lotus.net. To receive Lotus today,
-      <NuxtLink to="/wallets/">find an available wallet</NuxtLink>.
-    </p>
-    <h2>Let a website ask you to pay</h2>
-    <p>
-      A shop could send the wallet the amount and the receiving address without
-      needing to see your balance. The proposed browser extension would show
-      the site that sent the request. Your wallet would show the fee and total
-      for your approval. Developers can read how this would work in the
-      <a :href="specs + '/browser-connect/'"
-        >Lotus browser connection specification</a
-      >.
-    </p>
-    <h2>Smart contracts for conditional payments</h2>
-    <p>
-      Say you buy access to a download. In the V2 example, you put test funds in escrow under two
-      spending rules. The seller can claim it by signing and revealing the
-      secret you agreed to accept. If the money is still there when the chain
-      reaches a block height you agreed on, you can sign a refund. From then
-      on, either spend can go through. Whichever is confirmed first spends
-      the money. The rules check the secret and signatures. You still need a
-      way to verify that the secret gives you the download you agreed to buy.
-    </p>
-    <p>
-      This smart contract is a development example. The reference tests
-      accepted the valid claim and the refund at its required transaction
-      lock and rejected a wrong secret and a refund lock set too early. The
-      tests supplied the input coin and left block eligibility untested.
-      <a :href="escrow + 'markets.md#hash-escrow-and-refunds'"
-        >Read the escrow example and its test limits</a
-      > or <a :href="specs + '/script-abi/#test-vectors'">get the test vectors</a>.
-    </p>
-    <h2>How parallel validation makes room for more payments</h2>
-    <p>
-      Two payments that spend different coins can have their spending rules
-      checked at the same time. That lets a node use more than one processor
-      core when it has independent work. Two people trying to spend the same
-      coin still compete. A busy contract that keeps updating the same coin
-      can hit that limit even while unrelated payments are checked in parallel.
-    </p>
-    <p>
-      The draft describes which checks can run together and which checks still
-      have to pass for the whole transaction. The project has published
-      <a :href="specs + '/consensus/#test-vectors'">validation test cases</a>
-      and recorded earlier tests with three nodes on one machine.
-      Capacity across a public network also depends on how quickly peers
-      can share and verify blocks under sustained load. That remains to be
-      measured.
-      <a :href="specs + '/deferred-checks/'">Read the parallel validation rules</a>.
-    </p>
-    <h2>Read the rules or try an example</h2>
+    <h1>Why build Lotus V2?</h1>
+    <p class="status">In development · private network uses test funds</p>
+    <p>Suppose you and a neighbor split the cost of a repair. Paying your share should be simple.
+      You should also be able to find out who can spend the money, what the fee covers,
+      and where new coins come from. Those questions shaped Lotus V2.</p>
+
+    <h2>Why keep mining?</h2>
+    <p>Bitcoin asks miners to do work that costs electricity but is cheap for anyone else to check.
+      Ethereum uses proof of stake. Validators put ETH at risk, which lets the network secure
+      blocks with far less electricity. Lotus keeps proof of work because mining gives the money
+      supply a signal it can use. Every node can calculate the expected work behind a block
+      from its difficulty. It can do that without asking anyone for an electricity price or an exchange rate.</p>
+    <p>That choice has a cost. Miners need power and equipment, and efficient mining can favor specialized
+      hardware. Lotus uses BLAKE3 for mining and keeps the work of checking a header small enough
+      for ordinary nodes.</p>
+
+    <h2>Where do new coins come from?</h2>
+    <p>Bitcoin cuts its block subsidy in half at scheduled intervals. Lotus V1 already took a different
+      path by tying issuance to mining difficulty. V2 separates the job of putting money into
+      circulation from the job of paying miners over the long run. An initial reward tapers smoothly.
+      A second part adjusts as the work behind blocks changes. Part of each transaction fee is burned,
+      permanently removing those coins from circulation.</p>
+    <p>The rule responds to activity the network can observe. It has no reading for the price of groceries.
+      Whether an hour’s pay keeps its buying power is an economic question, even when the issuance
+      calculation is exact.</p>
+
+    <h2>What can a payment promise?</h2>
+    <p>Bitcoin, Bitcoin Cash and Lotus all let a payment spend specific coins. Bitcoin Cash also supports
+      native tokens through CashTokens. Lotus V2 builds on that family of ideas. Each output can have
+      several ways to spend it. The network checks the asset amounts as well as the spending conditions.</p>
+    <p>For example, a buyer can lock a payment that a seller can claim by signing and revealing a secret.
+      After an agreed deadline, the buyer can refund any money still there. The buyer can inspect both
+      paths before signing. The two people still have to agree what revealing the secret is worth.</p>
+
+    <h2>What does a wallet know before you sign?</h2>
+    <p>Ethereum applications can call other contracts and update shared accounts during execution.
+      That flexibility lets developers compose applications, but the state those calls encounter can
+      change between a wallet’s simulation and the transaction running. Lotus V2 puts tighter limits
+      on what a spending program can read and how much work it can do. A wallet can inspect the coins
+      and outputs a full-payment signature will authorize, and the program has a calculable upper
+      bound on its execution cost.</p>
+    <p>The tradeoff shows up in application design. A developer building an auction has to say which
+      coin holds the current bid and how the next bidder replaces it. There is no general-purpose
+      lookup of another application’s latest balance from inside a spending rule.</p>
+
+    <h2>What happens when many people pay at once?</h2>
+    <p>Two neighbors paying different shops usually have no reason to wait for each other. By identifying
+      the coins and rules each payment needs, V2 lets nodes check independent work on separate cores.
+      Two bids that spend the same auction coin still need an order. The choice of how to represent a
+      busy market matters as much as the number of cores in the machine.</p>
+    <p>Moving the data is a separate cost. Peers that already have many of the same transactions can
+      compare compact summaries and request the missing entries. A block also commits to the state of
+      unspent coins and to header history, so a verifier can check a proof against a known header.
+      Someone must still keep and serve the underlying data.</p>
+
+    <h2>Who pays for an expensive block?</h2>
+    <p>A small payment with a costly spending rule can take longer to verify than a larger payment
+      with simple rules. A byte limit alone misses that difference. V2 accounts for both data and
+      computation. As a block grows more demanding, the rules require more value to be burned to
+      include it. That leaves room for useful bursts of activity while giving miners a reason
+      to account for the work every other node will have to do.</p>
+
+    <h2>When can a shop count a payment as settled?</h2>
+    <p>A wallet can see a payment before a miner includes it in a block. Inclusion and finality answer
+      different questions. The V2 design draws on eCash’s Avalanche polling alongside mining. Mining produces
+      blocks. Polling lets participating nodes report agreement about them. A node still applies the
+      spending rules itself. If the wallet can’t verify a finality result, it should show the
+      confirmation it can verify and leave finality unknown.</p>
+
+    <h2>Try the wallet or build with Lotus</h2>
+    <p><NuxtLink to="/wallets/#vase">Vase</NuxtLink> is the official web wallet. In private testing you
+      can send test funds and follow the payment in the explorer. For websites that want to request
+      payments, see <NuxtLink to="/developers/#wallet-connection">multi-chain wallet connection</NuxtLink>.</p>
+    <p>Wallets and explorers can use the same Chronik index and
+      <NuxtLink to="/developers/#tools">SDK directory</NuxtLink>. Keeping the index, libraries,
+      and examples together gives developers a common place to fix a disagreement about a payment.</p>
+
+    <h2 id="research">Read the research behind the choices</h2>
+    <p>Shammah Chancellor’s three papers, dated February 21, 2026, follow one question from mining
+      to monetary policy to an application that could use it.</p>
     <ul>
-      <li>
-        <a :href="specs + '/addresses/'">Address formats</a> describe how
-        wallets identify a payment destination.
-      </li>
-      <li>
-        <a :href="specs + '/psbt/'">Transaction signing format</a> describes
-        what a wallet receives when a payment is ready for review.
-      </li>
-      <li>
-        <a :href="specs + '/consensus/'">Consensus specification</a> sets out
-        how a node checks the chain.
-      </li>
-      <li>
-        <NuxtLink to="/downloads/"
-          >Development files and release availability</NuxtLink
-        >
-        lists the files you can get today.
-      </li>
+      <li><a href="https://givelotus.github.io/pdfs/consensus-energy-en.pdf">Security expenditure and energy (PDF)</a>
+        asks which security costs a monetary protocol can actually observe.</li>
+      <li><a href="https://givelotus.github.io/pdfs/adaptive-pow-en.pdf">Adaptive PoW monetary policy (PDF)</a>
+        models when work-responsive issuance and fee burning can dampen fluctuations, and under which assumptions.</li>
+      <li><a href="https://givelotus.github.io/pdfs/cashweb-en.pdf">CashWeb (PDF)</a>
+        asks what happens if sending unsolicited messages costs the sender money. A charge high enough to deter
+        spam can also price out legitimate senders.</li>
     </ul>
-    <p>
-      These links identify the public development snapshot at revision
-      <code>00505898</code>.
-    </p>
-    <h2>What did you come here to do?</h2>
-    <p>
-      If a file is missing or a step left you stuck, tell us what you tried and
-      what you expected to happen.
-      <a href="https://github.com/givelotus/lotus/issues/new"
-        >Share feedback on GitHub</a
-      >. Reports are public. Keep recovery words and payment details to
-      yourself.
-    </p>
+    <p><a href="https://givelotus.github.io/">Papers and translations</a> ·
+      <a :href="specs + '/consensus/'">Protocol rules</a> ·
+      <NuxtLink to="/downloads/">Release availability</NuxtLink></p>
   </main>
 </template>

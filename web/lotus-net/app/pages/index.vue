@@ -21,7 +21,7 @@ useHead({ title: "Home" });
         </figure>
         <div class="actions">
           <NuxtLink class="button" to="/get-started/"
-            >Receive your first Lotus payment</NuxtLink
+            >Get started with Vase</NuxtLink
           >
           <NuxtLink to="/wallets/">Find a wallet</NuxtLink>
         </div>

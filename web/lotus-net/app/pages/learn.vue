@@ -63,5 +63,6 @@ useHead({ title: "Learn" });
       <NuxtLink to="/developers/">read the protocol specifications</NuxtLink>.
     </p>
     <p><a href="https://shablag.substack.com/p/bitcoins-real-breakthrough-and-why">Read Shammah Chancellor’s essay on Bitcoin and everyday payments</a>.</p>
+    <p><NuxtLink to="/v2/#research">Read the research on mining, monetary policy and CashWeb</NuxtLink>.</p>
   </main>
 </template>

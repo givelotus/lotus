@@ -14,7 +14,7 @@ useHead({ title: "Downloads" });
       <li>
         <a
           href="/developers/specs/00505898/browser-connect/"
-          >Lotus Wallet Connect · candidate protocol (read online)</a
+          >Multi-chain wallet connection · protocol specification</a
         >
       </li>
       <li>

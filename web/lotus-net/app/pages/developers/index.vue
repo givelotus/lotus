@@ -7,7 +7,7 @@ const specs = '/developers/specs/00505898/'
 const chapters = [
   ['consensus', 'Consensus rules'], ['development-profile', 'Development network profile'],
   ['addresses', 'Addresses'], ['psbt', 'Transaction signing format'],
-  ['browser-connect', 'Connect a browser wallet'], ['message-signing', 'Sign a message'],
+  ['browser-connect', 'Multi-chain wallet connection'], ['message-signing', 'Sign a message'],
   ['script-abi', 'Script interface'], ['decisions', 'Protocol decisions']
 ]
 </script>
@@ -34,6 +34,14 @@ cd lotus
 git checkout --detach 00505898840826b09be2ecbb4c176f37b4e040c9
 PYTHONPATH=tools/lotus-v2-reference python3 -m unittest discover \
   -s tools/lotus-v2-reference/tests -p test_encoding.py</code></pre>
+    <h2 id="wallet-connection">Multi-chain wallet connection</h2>
+    <p>The <a :href="specs + 'browser-connect/'">browser connection specification</a> defines
+      <code>lotus-connect/1</code>. A site describes what it wants a wallet to do, identifies the
+      network, and opens a private message channel after a user gesture. Bitcoin-family, Ethereum
+      and Solana requests share an envelope. Each network has its own payment and signing rules.</p>
+    <p>The Vase Chromium extension is a private prototype. It supports fixture approvals and checks
+      the private Lotus network identity. Merchant-requested signing is disabled. The
+      <NuxtLink to="/wallets/#vase">Vase PWA</NuxtLink> can send a test payment directly.</p>
     <h2 id="tools">Indexer, SDKs and compiler</h2>
     <p>Use these source checkouts during development. Package registry installs and release binaries will appear here as each distribution is verified.</p>
     <section v-for="tool in catalog.records" :key="tool.name">
