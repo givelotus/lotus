@@ -100,6 +100,33 @@ const personas = [
     },
   },
   {
+    name: 'Phone reader tracing the roots of Lotus', width: 320, height: 568,
+    async visit(page) {
+      await follow(page, 'History', '/history/');
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      await follow(page, 'Start in 2008', '/history/#the-paper');
+      await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
+      const chapters = page.getByRole('navigation', { name: 'History chapters' });
+      const lotus = chapters.getByRole('link', { name: 'Lotus begins' });
+      await lotus.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#lotus');
+      const origin = page.getByRole('region', { name: 'Start it by giving it away' });
+      await answer(page, 'Who built it and what began in 2021?', origin, [
+        /new chain from the Bitcoin ABC codebase/, /Bitcoin Cash ABC renamed its own continuing chain eCash/,
+        /Tobias Ruck/, /Maff built the explorer/, /Nghia Cao/, /Sean Ballard/,
+      ]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Timeline fits at enlarged text size');
+      const abc = page.getByRole('region', { name: 'The argument becomes two chains' });
+      await abc.getByText('Sources and recordings', { exact: true }).click();
+      assert.equal(await abc.getByRole('link', { name: /present Bitcoin ABC in Arnhem/ }).getAttribute('href'), 'https://www.youtube.com/watch?v=By0w43NQdiY');
+      await page.locator('#melchizedek').evaluate(section => section.scrollIntoView());
+      await chapters.getByRole('link', { name: 'The order of Melchizedek' }).waitFor({ state: 'attached' });
+      await page.waitForFunction(() => document.querySelector('.chapter-nav a[aria-current]')?.getAttribute('href') === '#melchizedek');
+      await follow(page, 'Read the Lotus Gameplan', '/gameplan/');
+    },
+  },
+  {
     name: 'Returning reader following project updates', width: 320, height: 568,
     async visit(page) {
       await follow(page, 'Updates', '/updates/');

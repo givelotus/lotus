@@ -10,6 +10,7 @@ const specs = "/developers/specs/00505898"
   <main id="content" class="article">
     <h1>Why Lotus?</h1>
     <p class="status">In development · private network uses test funds</p>
+    <p><NuxtLink to="/history/">Follow the story from Bitcoin to Lotus</NuxtLink>.</p>
     <section aria-labelledby="how-lotus-grows">
       <h2 id="how-lotus-grows">Money works when people agree to take it</h2>
       <p>If you’re just getting by, it’s hard to change the rules of the money you’re paid in.

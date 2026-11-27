@@ -40,6 +40,7 @@ const links = [
         <NuxtLink to="/rapture/">Rapture</NuxtLink>
         <NuxtLink to="/research/">Research</NuxtLink>
         <NuxtLink to="/writing/">Writing</NuxtLink>
+        <NuxtLink to="/history/">History</NuxtLink>
         <NuxtLink to="/gameplan/">Gameplan</NuxtLink>
         <NuxtLink to="/community/">Community</NuxtLink>
         <NuxtLink to="/updates/">Updates</NuxtLink>
