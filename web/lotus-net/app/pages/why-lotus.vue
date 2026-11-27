@@ -91,19 +91,7 @@ const specs = "/developers/specs/00505898"
       and examples together gives developers a common place to fix a disagreement about a payment.</p>
 
     <h2 id="research">Read the research behind the choices</h2>
-    <p>Shammah Chancellor’s three papers, dated February 21, 2026, follow one question from mining
-      to monetary policy to an application that could use it.</p>
-    <ul>
-      <li><a href="https://givelotus.github.io/pdfs/consensus-energy-en.pdf">Security expenditure and energy (PDF)</a>
-        asks which security costs a monetary protocol can actually observe.</li>
-      <li><a href="https://givelotus.github.io/pdfs/adaptive-pow-en.pdf">Adaptive PoW monetary policy (PDF)</a>
-        models when work-responsive issuance and fee burning can dampen fluctuations, and under which assumptions.</li>
-      <li><a href="https://givelotus.github.io/pdfs/cashweb-en.pdf">CashWeb (PDF)</a>
-        asks what happens if sending unsolicited messages costs the sender money. A charge high enough to deter
-        spam can also price out legitimate senders.</li>
-    </ul>
-    <p><a href="https://givelotus.github.io/">Papers and translations</a> ·
-      <a :href="specs + '/consensus/'">Protocol rules</a> ·
-      <NuxtLink to="/downloads/">Release availability</NuxtLink></p>
+    <p><NuxtLink to="/research/">Explore the Lotus research collection</NuxtLink> for papers on money and mining,
+      a worked example of how nodes share payments, and the CashWeb proposal for discouraging spam.</p>
   </main>
 </template>
