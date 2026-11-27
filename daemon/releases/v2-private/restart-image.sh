@@ -71,7 +71,8 @@ check() {
     docker run --rm --pull=never --platform linux/amd64 --network "container:$node" \
         --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 \
         --mount "type=volume,src=$volume,dst=/data/lotus,readonly" \
-        --mount "type=bind,src=$spec,dst=/spec,readonly" "$verifier" \
+        --mount "type=bind,src=$spec,dst=/spec,readonly" \
+        --mount "type=bind,src=$out,dst=/receipts,readonly" "$verifier" \
         python3 -B /spec/tools/check_network_identity.py --profile "$profile" --caip2 "$caip2" \
         --rpc-port 19443 --chronik-port 19444 --cookie /data/lotus/regtest/.cookie "$@"
 }
@@ -97,7 +98,7 @@ ready --checkpoint "$checkpoint"
 cp "$out/latest.json" "$out/before.json"
 stop
 start
-ready --checkpoint "$checkpoint" --match-receipt "$out/before.json"
+ready --checkpoint "$checkpoint" --match-receipt /receipts/before.json
 cp "$out/latest.json" "$out/after.json"
 cmp "$out/before.json" "$out/after.json"
 stop
