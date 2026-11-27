@@ -43,10 +43,6 @@ useHead({ title: "Home" });
               <dd>12.01 XPI</dd>
             </div>
           </dl>
-          <small
-            >The fee here is an example. Check your wallet for the actual
-            cost.</small
-          >
         </div>
       </figure>
     </section>

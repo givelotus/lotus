@@ -26,8 +26,6 @@ Network fee · 0.01 XPI
 
 Total you spend · 12.01 XPI
 
-The fee here is an example. Check your wallet for the actual cost.
-
 ### Pay your friend directly
 
 Ask your friend for their Lotus receiving address. Check that the address you entered matches theirs, then approve the payment. Your friend can check their own wallet for it. The addresses and amounts are public. Share your receiving address when you need to, and keep your backup to yourself.
