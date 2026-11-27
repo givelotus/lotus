@@ -13,10 +13,10 @@ useHead({ title: "Home" });
           money in your own wallet and pay someone directly.
         </p>
         <figure class="founder">
-          <img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" />
+          <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
           <div>
             <blockquote>“Why should paying a neighbor require both of us to open an account with the same company?”</blockquote>
-            <figcaption>Shammah Chancellor · Founder of Lotus</figcaption>
+            <figcaption>Shammah Chancellor <span>Founder of Lotus</span></figcaption>
           </div>
         </figure>
         <div class="actions">

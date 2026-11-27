@@ -205,10 +205,18 @@ p {
   margin-block: 1.5rem;
   max-width: 32rem;
 }
-.founder img {
-  width: clamp(3.5rem, 7vw, 5rem);
-  height: auto;
+.founder-photo {
+  flex: 0 0 clamp(3.75rem, 7vw, 5rem);
+  aspect-ratio: 1;
   border-radius: 50%;
+  overflow: hidden;
+}
+.founder-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(2.35);
+  transform-origin: 71% 16%;
 }
 .founder blockquote {
   font-size: 1.12rem;
@@ -220,6 +228,10 @@ p {
   margin-top: .4rem;
   font-size: .9rem;
   font-weight: 650;
+}
+.founder figcaption span {
+  display: block;
+  font-weight: 400;
 }
 .walk {
   border-top: 1px solid var(--line);
