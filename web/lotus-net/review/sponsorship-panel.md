@@ -1,0 +1,56 @@
+# Lotusia sponsorship and mining participation
+
+## Simulated product panel
+
+Question for each persona: Would you pay monthly, give once, give time, or pass? What would you pay for? Would a passport honorific change that? What proof would change your answer?
+
+Everyone saw the same alternatives: an optional contribution with suggested amounts and recognition; a contribution to a named milestone; a physical item; and a subscription for organizer services. The browser miner, membership, and eligibility for local events were free across the comparisons. Locations are scenario settings and imply nothing about the purchasing habits of people who live there. All choices and comments are model-generated. No one was recruited, surveyed or charged. The scenarios span budget and circumstance; they are not a probability sample of the world.
+
+| ID | Scenario | Modeled choice and the deciding objection |
+| --- | --- | --- |
+| 1 | Second-language reader trying the wallet in Taipei, tight budget | A small one-time gift after making a payment. Wants the amount and renewal language in their own language. |
+| 2 | Shift worker in Phoenix, tight budget, reading on a phone between jobs | Free for now. Might give time to a meetup. Needs to know a lapse will never cost access. |
+| 3 | Screen-reader user in Montréal with discretionary income | Small recurring gift after seeing public progress. Wants contribution choices that work without reading the card artwork. |
+| 4 | Independent newsletter writer in Glasgow, mid-income | Might contribute and forward a specific goal such as paying for the next Vase release. Recurring boxes full of perk copy felt generic. |
+| 5 | Community organizer in Bogotá with a limited group budget | Would pay for a room or a useful organizer service. Would challenge paying for hierarchy or control. |
+| 6 | Consumer-protection reviewer in Sydney | Pass unless renewal amount, cancellation and the purpose of the payment are visible. Would challenge any copy implying a purchase of Lotus or an investment. |
+| 7 | Self-employed shopkeeper in Accra with variable income | Would give once to cover a meetup or test a second purchase. Wants a practical route to spend Lotus. |
+| 8 | Wallet developer in São Paulo, steady income | Would sponsor monthly for public release work and report bugs. Would turn the honorific off. |
+| 9 | Small community donor in Helsinki with a larger giving budget | Would fund a named development milestone once it has a budget and accountable owner. Wants public progress and expenditure, even for a large contribution. |
+| 10 | Computer club organizer in Bengaluru, mid-income | Would pay for recurring-event administration if it replaces an existing tool. Would expect regular RSVP/email tools at the free level. |
+| 11 | Digital artist in Istanbul, irregular income | Would buy a well-made illustrated card or screen-printed shirt once. Might also contribute original artwork. |
+| 12 | Older mutual-aid volunteer in Manila on a fixed income | Would host or help in person rather than subscribe. Would pay a small amount once after seeing a group in action. |
+| 13 | Small business owner in Nairobi with a discretionary budget | Would buy a defined workshop or sponsor wallet teaching. Wants concrete follow-through and no special say in the community. |
+| 14 | Visa consultant in Amman, steady income | Might give to a project goal. Read “passport” as a document that could be mistaken for official ID. Wants a clear community label. |
+| 15 | Systems engineer in Singapore, higher discretionary income | Might give a modest amount monthly after seeing test evidence. Would try mining and inspect a receipt before contributing. |
+| 16 | Parent in rural New Zealand on a tight budget and shared device | Free only for now. Would like a printable guide and check-in without a smartphone or paid plan. |
+
+## Recommendation to test
+
+Start with one support page. Offer a one-time gift or a recurring amount the giver can choose. For copy tests, suggested figures such as US$3, $10 and $25 are examples for testing, with locally selected amounts and currencies before a live pilot. They are neither pricing recommendations for other countries nor evidence of willingness to pay. Test “Sponsor” and “Patron” recognition bands with the same rights and the title hidden as a real choice. Try an opt-in physical keepsake separately. Let large supporters sponsor a specific milestone and publish what it cost, what shipped and what remains. A useful public receipt for development matters more than an elaborate ladder. Hosted services for organizers are a later, separate offer with real obligations.
+
+Signal is a precedent for optional presentation of donation-level badges, not evidence of Lotusia demand. OpenStreetMap Foundation gives active contributors a route to membership independent of ability to pay its fee. [Signal donor badges](https://support.signal.org/hc/en-us/articles/4408365318426-Donor-Badges) · [OSMF membership](https://osmfoundation.org/wiki/Membership)
+
+## IMPRD v1.1.0 copy review
+
+Brief: a member considering giving should understand what is free, what their money funds, and what their title means. Private editorial copy, medium stakes. Voice source: the founder’s grassroots framing and “We decide what counts.” Veto passed for this preview because support is voluntary, no price or profit claims are made, and no payment is taken. Readability by inspection is plain English with nonprofit and billing terms avoided. Revenue and security claims were removed from the copy.
+
+Round 1 used the existing “Membership and monthly support” paragraph. Round 2 separated membership from giving and described optional titles, reporting and equal participation. Round 3 retested the same copy against a fresh draw. Six accessibility, hostile and machine-tell lenses stayed fixed. Five of the remaining ten were drawn per round with Python Random(11272026). Dimensions in each tuple are understanding, style, human voice, persuasiveness and fidelity. Sharing was not an objective. Fixed confidence by ID was 8, 8, 9, 8, 9, 9, 8, 8, 9, 8, 7, 8, 9, 8, 7, 8. Target weights 1.5 for IDs 1, 2, 4, 7, 8, 9, 12, 13, 16; accessibility 1.5 for IDs 1–3; deep 1.2 for 4–6, 9, 13 and 15; skimmer 1.3 for 2; machine critic 1.2 for 4. Other factors 1. Fidelity gets 1.4 in the composite.
+
+| Round | Sample scores by ID | Weighted dimensions | Composite |
+| --- | --- | --- | --- |
+| 1 | 1:66667, 2:66656, 3:76667, 4:76556, 5:66656, 6:77667, 7:76767, 9:66656, 12:76667, 13:76667, 16:66656 | 6.50 / 6.07 / 5.97 / 5.51 / 6.51 | 6.14 |
+| 2 | 1:88878, 2:87778, 3:88878, 4:87777, 5:87878, 6:87878, 8:88878, 9:98878, 10:88878, 13:88878, 16:88878 | 8.10 / 7.61 / 7.74 / 7.00 / 7.89 | 7.68 |
+| 3 | 1:88878, 2:88878, 3:88878, 4:87777, 5:87878, 6:87878, 7:88878, 11:88878, 12:88878, 13:88878, 16:88878 | 8.00 / 7.75 / 7.89 / 7.00 / 7.89 | 7.72 |
+
+Rounds 2 and 3 converge for editorial use. Round 1 audits found that two readers missed whether membership cost money, the machine-tell reader counted two generic catalog phrases, the skeptical reader wanted the developer's work named, and both adversaries could read a title as a different class of citizen. The short second version uses one concrete offer and says anyone can contribute or pass. Round 2 audits found the free and paid choices separately legible, one generic phrase, an understandable public-use commitment, no sharing objective, and equal mining rules in the text. Round 3 audits found the same status, no new hostile misunderstanding and no meaningful decline. Preserve the consumer reviewer’s concern about refund and cancellation, the event organizer's concern about staff workload, and the official-document confusion in the product work. Prices and audience demand are questions for real readers. The review uses a single Codex model, English prompts and simulated accessibility. Cultural context and translated copy require local review. Model results are editorial evidence and cannot establish what users will pay or infer ethical reception. The writing method was designed for Western English-language content and can reproduce stereotypes across languages and cultures. The observed browser checks cover reflow and interaction, with no assistive technology sessions or user interviews.
+
+## Mining log and a public mark
+
+The checked Lotus daemon source at 666033be0e includes a built-in PPLNS pool. It weights accepted work and constructs positive worker payouts directly as coinbase outputs, rounded in atomic units. The spendable result waits for coinbase maturity. Avoid a hosted balance or separate payout threshold in the UI unless we actually introduce a settlement layer. Small devices can still earn zero in a payout window. [Lotus mining guide](../../../docs/lotus-v2/guides/mining.md) · [Rosenfeld on PPLNS and PPS](https://arxiv.org/abs/1112.4980)
+
+Give miners a log of session start and stop, accepted shares, eligible work at a found block, any on-chain amount, and whether that amount is spendable. Show the block and output in the explorer. A miner eligible for a payout may have contributed without finding the block. Keep the two facts distinct.
+
+For an optional mark, the V2 specification already defines opaque CoinbaseData. The pool builds the block template and has to place the approved bytes before anyone hashes it. Inserting text changes both transaction and state commitments. A browser cannot attach it after finding a share or block. A private proof is one approved neutral message in a fresh mined block, retrieved from raw block data and independently decoded after a restart. Then check reorg handling in the log. [Coinbase encoding](../../../docs/lotus-v2/consensus.md) · [Template construction](../../../docs/lotus-v2/guides/mining-stratum.md)
+
+Pilot a short, opt-in message with visible states such as queued, included, and confirmed. Keep email, account IDs and private text out of chain data. Choose whether to record readable text or a commitment to privately retained text. A commitment can prove the text existed once someone supplies it, but does not preserve the text itself. Recorded text is public and can outlive the website; future chain and archival availability determine whether people can still retrieve it. A mark is independent of sponsorship and has its own actual inclusion receipt.

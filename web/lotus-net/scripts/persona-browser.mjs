@@ -266,6 +266,14 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       await answer(page, 'What changes if I choose recognition?', card, [/Recognition · Patron/]);
       await page.getByLabel('Recognition').selectOption('');
       assert.equal(await card.getByText('Recognition · Patron').count(), 0);
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      const checkIn = page.getByText('Preview event check-in', { exact: true });
+      await checkIn.focus();
+      await page.keyboard.press('Enter');
+      await answer(page, 'What would the host scan?', page.locator('.event-pass'), [
+        /short-lived code/, /check your admission/, /no scannable code/,
+      ]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Member card and check-in both fit at enlarged text size');
       await follow(page, 'Back to the Gameplan', '/gameplan/#membership');
     },
   });
