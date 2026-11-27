@@ -23,7 +23,7 @@ const links = [
         </NuxtLink>
         <nav aria-label="Main">
           <template v-for="link in links" :key="link.to">
-            <a v-if="localReview && link.label === 'Explorer'" :href="config.reviewExplorer">{{ link.label }}</a>
+            <a v-if="localReview && link.label === 'Explorer'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ link.label }}</a>
             <NuxtLink v-else :to="link.to">{{ link.label }}</NuxtLink>
           </template>
         </nav>

@@ -235,6 +235,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       assert.equal(fromWallets, 'http://127.0.0.1:42759/live.html');
       await follow(page, 'Get started', '/get-started/');
       assert.equal(await walletLink.getAttribute('href'), fromWallets);
+      assert.equal(await page.getByRole('link', { name: 'Explorer', exact: true }).getAttribute('href'), 'http://127.0.0.1:42761/');
     },
   });
 }
