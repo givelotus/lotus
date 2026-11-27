@@ -99,10 +99,11 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <LiveWallet :seed="seed" @busy-change="walletBusy = $event" />
-    <nav class="vault-actions" aria-label="Wallet security">
+    <details class="vault-actions">
+      <summary>Settings</summary>
       <button @click="download">Download encrypted backup</button>
       <button :disabled="walletBusy" @click="lock">Lock wallet</button>
-    </nav>
+    </details>
   </div>
   <main v-else class="wallet panel">
     <p class="fixture">Private Lotus V2 regtest · Test funds only</p>

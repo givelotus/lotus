@@ -2,6 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
+import AmountCalculator from './AmountCalculator.vue';
+import ActivityList from './ActivityList.vue';
+import { readActivity } from './activity.js';
+import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { formatXpi } from './profile.js';
 import { parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
@@ -66,12 +70,11 @@ async function sync() {
 
 async function updateHistory() {
   const transfers = await wallet.getNativeTransfers();
-  history.value = transfers.filter((record) => record.direction === 'sent')
-    .sort((a, b) => b.recordedAt - a.recordedAt);
+  history.value = readActivity(transfers);
   unresolved.value = '';
   for (const record of history.value) {
     if (!mounted) return;
-    if (record.state === 'pending' && await checkStatus(record.txid) === 'unknown') {
+    if (record.direction === 'sent' && record.state === 'pending' && await checkStatus(record.txid) === 'unknown') {
       unresolved.value = record.txid;
       return;
     }
@@ -129,12 +132,12 @@ async function readReceipt(txid) {
   if (status === 'unknown') unresolved.value = txid;
   await updateHistory();
   const record = history.value.find((item) => item.txid === txid);
-  if (record) receipt.value = { ...receipt.value, payment: receiptDetails(record) };
+  if (record) receipt.value = { ...receipt.value, record, payment: record.direction === 'sent' ? receiptDetails(record) : undefined };
 }
 
 async function openReceipt(txid) {
   const record = history.value.find((item) => item.txid === txid);
-  receipt.value = { txid, status: 'checking', payment: record ? receiptDetails(record) : undefined };
+  receipt.value = { txid, status: 'checking', record, payment: record?.direction === 'sent' ? receiptDetails(record) : undefined };
   await show('receipt');
   await update(() => readReceipt(txid));
 }
@@ -194,7 +197,7 @@ onBeforeUnmount(() => {
         <p v-else role="status">{{ busy ? 'Checking the isolated node…' : 'The wallet is disconnected.' }}</p>
         <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
       </div>
-      <Scanner v-if="wallet && !busy && !unresolved" :check-recipient="parseLiveRecipient" @recipient="compose" />
+      <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="parseLiveRecipient" @recipient="compose" />
       <div v-else></div>
       <div>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -233,6 +236,7 @@ onBeforeUnmount(() => {
         <label for="live-amount">Amount in XPI</label>
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
           autocomplete="off" :disabled="busy" required>
+        <AmountCalculator v-if="mobile" v-model="amount" />
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
           autocapitalize="off" maxlength="90" :disabled="busy" required></textarea>
@@ -251,23 +255,14 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <template v-else-if="screen === 'history'">
-        <p v-if="history.length === 0">No outgoing payments yet.</p>
-        <ul v-else class="payment-history">
-          <li v-for="record in history" :key="record.txid">
-            <button type="button" class="secondary" @click="openReceipt(record.txid)">
-              <strong>{{ formatXpi(record.value) }}</strong>
-              <span>{{ record.recipient }}</span>
-            </button>
-          </li>
-        </ul>
-      </template>
+      <ActivityList v-else-if="screen === 'history'" :records="history" @open="openReceipt" />
 
       <template v-else-if="screen === 'receipt'">
         <p role="status">{{ statusText[receipt.status] }}</p>
         <label for="live-txid">Transaction ID</label>
         <textarea id="live-txid" readonly rows="2" :value="receipt.txid"></textarea>
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" />
+        <p v-else-if="receipt.record?.direction === 'received'">Received {{ formatXpi(receipt.record.value) }}</p>
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
         <a v-if="receipt.status === 'confirmed'" class="explorer-link"
           :href="explorerOrigin + '/#/transactions/by-id/' + receipt.txid" target="_blank" rel="noopener noreferrer">Open in private explorer</a>
@@ -283,9 +278,5 @@ onBeforeUnmount(() => {
 .live-wallet button:disabled { opacity: .55; cursor: default; }
 .home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .7rem; }
 .home-links button { font-size: .85rem; }
-.payment-history { padding: 0; list-style: none; }
-.payment-history li { margin-bottom: .6rem; }
-.payment-history button { display: grid; gap: .3rem; width: 100%; text-align: left; }
-.payment-history span { font-size: .85rem; overflow-wrap: anywhere; }
 .explorer-link { display: inline-flex; min-height: 44px; align-items: center; color: white; }
 </style>

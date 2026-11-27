@@ -21,7 +21,7 @@ try {
   });
   pwaContext = context;
   const page = context.pages()[0];
-  await page.goto(origin);
+  await page.goto(process.env.VASE_PWA_TEST_ORIGIN || origin);
   await heading(page, 'Your balance');
   assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
   await page.keyboard.press('Tab');
@@ -70,6 +70,14 @@ try {
   assert.equal(await page.locator('.receipt-id').textContent(), 'vase-regtest-preview-0001');
   await button(page, 'Back to balance').click();
   assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
+  await button(page, 'Activity').click();
+  await page.getByRole('button', { name: /^Sent 1.00 XPI/ }).click();
+  await heading(page, 'Payment simulated');
+  await button(page, 'Back to balance').click();
+  await button(page, 'Settings').click();
+  await button(page, 'Reset practice wallet').click();
+  assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
+
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   // Feed a real QR image into the browser video pipeline with a disposable camera.

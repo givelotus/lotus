@@ -7,7 +7,7 @@ import {
 } from '@frank/nakamoto/lotus-v2';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 import QRCode from 'qrcode';
 import { checkIdentity, chronikUrl, rpc } from '../scripts/lab-node.mjs';
 import { formatXpi } from '../src/profile.js';
@@ -26,7 +26,7 @@ function destination(scalar) {
 }
 
 try {
-  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const context = await browser.newContext({ ...devices['iPhone SE'], permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await context.newPage();
   page.on('pageerror', (error) => console.error(error));
   const button = (name) => page.getByRole('button', { name, exact: true });

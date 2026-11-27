@@ -43,3 +43,10 @@ dd { margin:0; font-weight:650; overflow-wrap:anywhere; }
 summary { cursor:pointer; min-height:44px; padding:.4rem 0; }
 .request,.receipt-id { overflow-wrap:anywhere; }
 .merchant { padding:1.25rem; } .merchant button { margin-top:.7rem; }
+.extension-wallet { width: min(360px, 100vw); }
+.extension-wallet .scan-home { min-height: 280px; }
+.extension-wallet .wallet-actions { gap: .35rem; }
+.extension-wallet .wallet-actions button { min-width: 3.4rem; align-content: end; }
+.extension-wallet .wallet-actions svg { width: 1.8rem; height: 1.8rem; }
+.practice-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+.practice-actions button { min-width: 0; padding-inline: .2rem; align-content: end; }

@@ -123,3 +123,13 @@ the candidate, and run `VASE_PREVIOUS_SHELL=/path/to/previous/dist-live node tes
 The test installs both releases in sequence on a temporary loopback origin,
 launches standalone, verifies shell cache rotation and offline startup, then
 uninstalls the app.
+
+## Wallet interaction design
+
+The wallet starts at the balance, with Send, Receive and activity available without setup in the practice edition. Desktop uses standard inputs for typing and pasting. Mobile adds optional QR scanning and an exact-decimal calculator. The Chromium popup uses the same practice actions in a compact layout. Receive still shows the address and QR on each surface.
+
+Activity reads copied records through `readActivity(records)` in `src/activity.js`. Its input is native wallet transfer records or local practice receipts mapped to the same display fields. Pending activity leads, then records are ordered by block height and available recording time. Amounts are in atoms. This is an internal API for the wallet UI. Practice history is session-only. Live regtest activity uses Nakamoto and Chronik, including incoming payments discovered by the wallet.
+
+Settings includes resetting the practice wallet and accessing the existing encrypted backup and lock actions in the private wallet. Rapture's `frk1` and `fr1` shares contain Rapture account recovery material. They have different framing and derivation requirements from the separate BIP-93 codec supported by Rapture. Vase interoperability requires agreement on payload and derivation plus verification that export and import recover the same wallet on each client.
+
+The screen priorities reflect research on unclear payment fees and status and on making address confirmation usable without sight. Keep a labeled address and fee, a distinct review step and readable receipts. The scanner is a shortcut, with a keyboard-accessible address field retained. [CHI wallet-use interviews](https://doi.org/10.1145/3613904.3642534) · [SOUPS novice-wallet usability studies](https://www.usenix.org/conference/soups2023/presentation/zhou)

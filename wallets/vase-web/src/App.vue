@@ -1,11 +1,16 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
+import AmountCalculator from './AmountCalculator.vue';
+import ActivityList from './ActivityList.vue';
+import { readActivity } from './activity.js';
+import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import PaymentDetails from './PaymentDetails.vue';
 import { formatXpi, makeReceipt, preparePayment, profile, receiveAddress, recipientAddress, startingBalance } from './profile.js';
 
-const approvalSurface = location.protocol === 'chrome-extension:' && location.hash === '#approval';
+const extensionSurface = location.protocol === 'chrome-extension:';
+const approvalSurface = extensionSurface && location.hash === '#approval';
 const screen = ref(approvalSurface ? 'loading' : 'home');
 const heading = ref(null);
 const balance = ref(startingBalance);
@@ -14,12 +19,17 @@ const amount = ref('');
 const error = ref('');
 const payment = ref(null);
 const receipt = ref(null);
+const receipts = ref([]);
+const activity = computed(() => readActivity(receipts.value.map(row => ({
+  txid: row.id, direction: 'sent', state: row.status, value: row.amountAtoms,
+  recipient: row.recipient, recordedAt: row.recordedAt,
+}))));
 const approval = ref(null);
 let sequence = 0;
 
 const title = computed(() => ({
   home: 'Your balance', receive: 'Receive', send: 'Send', review: 'Review payment',
-  receipt: 'Payment simulated', loading: 'Opening request', unavailable: 'Request unavailable',
+  settings: 'Settings', history: 'Activity', receipt: 'Payment simulated', loading: 'Opening request', unavailable: 'Request unavailable',
 })[screen.value]);
 
 async function show(next) {
@@ -48,8 +58,14 @@ function simulate() {
   if (screen.value !== 'review') return;
   balance.value -= payment.value.totalAtoms;
   receipt.value = makeReceipt(payment.value, ++sequence);
+  receipts.value.push({ ...receipt.value, recordedAt: sequence });
   recipient.value = '';
   amount.value = '';
+  show('receipt');
+}
+
+function openReceipt(id) {
+  receipt.value = receipts.value.find(row => row.id === id);
   show('receipt');
 }
 
@@ -81,21 +97,24 @@ function decide(approved) {
 </script>
 
 <template>
-  <main class="wallet">
+  <main class="wallet" :class="{ 'extension-wallet': extensionSurface }">
     <section v-if="screen === 'home'" class="scan-home" aria-labelledby="screen-title">
       <div class="balance-bar">
         <h1 id="screen-title" ref="heading" tabindex="-1">Your balance</h1>
         <p class="balance">{{ formatXpi(balance) }}</p>
         <p class="fixture">Practice balance · No real money</p>
       </div>
-      <Scanner @recipient="address => { recipient = address; amount = ''; show('send'); }" />
-      <div class="wallet-actions">
+      <Scanner v-if="showCamera" @recipient="address => { recipient = address; amount = ''; show('send'); }" />
+      <div v-else></div>
+      <div class="wallet-actions practice-actions">
         <button type="button" @click="show('send')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>Send
         </button>
         <button type="button" @click="show('receive')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v10l4-4 1.5 1.5L12 16l-6.5-6.5L7 8l4 4zM3 14h2v6h14v-6h2v8H3z"/></svg>Receive
         </button>
+        <button type="button" @click="show('history')">Activity</button>
+        <button type="button" @click="show('settings')">Settings</button>
       </div>
     </section>
     <section v-else class="panel" aria-labelledby="screen-title">
@@ -116,6 +135,7 @@ function decide(approved) {
         <label for="amount">Amount in XPI</label>
         <input id="amount" v-model="amount" type="text" inputmode="decimal" maxlength="12" autocomplete="off"
           :aria-invalid="Boolean(error)" aria-describedby="payment-error" @input="error = ''">
+        <AmountCalculator v-if="mobile" v-model="amount" />
         <label for="recipient">Recipient address</label>
         <textarea id="recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
           autocapitalize="off" maxlength="90" :aria-invalid="Boolean(error)" aria-describedby="payment-error"
@@ -149,6 +169,11 @@ function decide(approved) {
         </div>
       </template>
 
+      <div v-else-if="screen === 'settings'">
+        <p>Practice wallet · Simulated XPI</p>
+        <button type="button" @click="balance = startingBalance; receipts = []; home()">Reset practice wallet</button>
+      </div>
+      <ActivityList v-else-if="screen === 'history'" :records="activity" @open="openReceipt" />
       <template v-else-if="screen === 'receipt'">
         <p class="muted">Practice payment complete. Return to your balance to see the amount spent. Reload to start over.</p>
         <PaymentDetails :payment="receipt" />

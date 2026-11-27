@@ -38,6 +38,7 @@ try {
   await first.locator('#live-balance').waitFor();
   assert.ok(await first.evaluate(() => !Object.keys(localStorage).some(key => key.startsWith('vase-regtest-disposable-seed:'))));
   const firstAddress = await address(first);
+  await first.locator("summary").filter({ hasText: "Settings" }).click();
   const download = first.waitForEvent('download');
   await button(first, 'Download encrypted backup').click();
   const data = await readFile(await (await download).path());
