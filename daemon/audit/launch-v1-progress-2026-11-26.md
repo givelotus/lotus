@@ -180,8 +180,27 @@ the end of the active baseline compile.
   were empty, and refreshing a writable copy of the index changed
   `diff-index` from 5,841 paths to zero. Preserve this as baseline
   evidence. A clean version marker requires a separate incremental
-  build using a refreshed writable index. Full Linux suites, packaging,
-  and both independent Guix replicas remain open.
+  build using a refreshed writable index. The native compile completed
+  all 523 steps, including the unit executable. The offline
+  `check-crates` stage exited 1 because the fixed 1.93.0 toolchain image
+  lacked `cargo-clippy`. This is a harness provisioning failure.
+  Packaging did not start. Original build log SHA-256 is
+  `8fafd9544f015e3417e5b346410e8566f5152728e36aae041f08765a94e99ae0`.
+  The original queue and partial output are preserved. Guix A awaits
+  memory admission.
+- A separately sealed, unexecuted clean continuation is at
+  `~/repos/lotus-snowstorm-wt/scratch/v1-linux-clean-continuation.1Bhm868C/`.
+  Its input manifest SHA-256 is
+  `40e1cd7f447f18a3882275e6825535bc23c70ea2dba16a1b6b5b4d50825b0e4f`.
+  The official x86_64 GNU Rust 1.93.0 Clippy component matches the
+  verified release-manifest digest
+  `793108977514b15c0f45ade28ae35c58b05370cb0f22e89bd98fdfa61eabf55d`.
+  The runner takes the shared lock, clones the retained output, installs
+  the pinned component offline, and checks exact source SHA and clean
+  binaries with a separate refreshed index before running the suites
+  and release-package smoke. Shell syntax and all seal inputs verified.
+  Full Linux suites, packaging, and both Guix replicas remain open.
+  [Rust distribution manifest](https://static.rust-lang.org/dist/channel-rust-1.93.0.toml).
 - The private checks exercised source preparation and existing binary
   packaging. Actual GitHub Actions execution and public source/tag
   promotion were outside this run. Keep V1's release decision independent
