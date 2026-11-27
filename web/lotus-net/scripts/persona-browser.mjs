@@ -61,6 +61,37 @@ const personas = [
     },
   },
   {
+    name: 'Small merchant looking for the practical Gameplan', width: 320, height: 568,
+    async visit(page) {
+      await follow(page, 'Read the Gameplan', '/gameplan/');
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      await answer(page, 'How do we start and what counts as progress?', page.getByRole('main'), [
+        /find three people and one job/i, /without buying in/i, /buying power can rise or fall/i,
+        /kingdom of heaven/i, /same say in the community/i, /sponsorships are in development/i,
+      ]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Gameplan fits at enlarged text size');
+      await follow(page, 'Read Money, Allegiance, and the Kingdom of Heaven', '/writing/money-allegiance-and-the-kingdom/');
+      assert.equal(await page.locator('time').getAttribute('datetime'), '2026-02-01');
+      assert.equal(await page.locator('main a[href*="substack.com"]').count(), 0);
+      await follow(page, 'The Quiet Engine of Social Breakdown', '/writing/the-quiet-engine-of-social-breakdown/');
+      await page.getByRole('heading', { name: 'The Quiet Engine of Social Breakdown (1 of 3)', exact: true }).waitFor();
+    },
+  },
+  {
+    name: 'First-time reader following the Bitcoin reading trail', width: 390,
+    async visit(page) {
+      await follow(page, 'Learn', '/learn/');
+      await follow(page, 'Read Shammah Chancellor’s essay on Bitcoin and everyday payments', '/writing/bitcoins-real-breakthrough/');
+      await page.getByRole('heading', { name: /Bitcoin.s Real Breakthrough/ }).waitFor();
+      assert.equal(await page.locator('time').getAttribute('datetime'), '2026-01-17');
+      assert.equal(await page.locator('main a[href*="substack.com"]').count(), 0);
+      const images = await page.locator('.essay-body img').all();
+      assert.equal(images.length, 2);
+      for (const img of images) assert.ok(await img.evaluate(el => el.decode().then(() => el.naturalWidth > 0)));
+      await follow(page, 'Part 1', '/writing/the-quiet-engine-of-social-breakdown/');
+    },
+  },
+  {
     name: 'Curious neighbor asking what makes Lotus worth using', width: 390,
     async visit(page) {
       await follow(page, 'See how Lotus could catch on', '/why-lotus/#how-lotus-grows');
@@ -216,6 +247,21 @@ const personas = [
 ];
 
 if (process.env.LOTUS_MERCH_REVIEW === '1') {
+  personas.push({
+    name: 'Member comparing free membership and monthly sponsorship', width: 320, height: 568,
+    async visit(page) {
+      await follow(page, 'Gameplan', '/gameplan/');
+      await follow(page, 'Preview a Lotusia membership card', '/review/membership/');
+      const card = page.getByRole('region', { name: 'Lotusia Citizen' });
+      await answer(page, 'What is on a free membership card?', card, [/Community membership card · Sample/]);
+      await page.getByLabel('Recognition').selectOption('Patron');
+      await answer(page, 'What changes if I choose recognition?', card, [/Recognition · Patron/]);
+      await page.getByLabel('Recognition').selectOption('');
+      assert.equal(await card.getByText('Recognition · Patron').count(), 0);
+      await follow(page, 'Back to the Gameplan', '/gameplan/#membership');
+    },
+  });
+
   personas.push({
     name: 'Meetup organizer looking for Lotus merchandise', width: 320, height: 568,
     async visit(page) {

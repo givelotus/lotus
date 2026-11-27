@@ -20,6 +20,10 @@ export default defineNuxtConfig({
           name: "review-merch",
           path: "/review/merch/",
           file: new URL("./app/review/merch.vue", import.meta.url).pathname,
+        }, {
+          name: "review-membership",
+          path: "/review/membership/",
+          file: new URL("./app/review/membership.vue", import.meta.url).pathname,
         })
       }
     },

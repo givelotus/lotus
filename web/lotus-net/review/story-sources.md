@@ -59,3 +59,9 @@ The public Vase URL served the practice app and the receipt fixture matches the 
 ## Rapture and paid messages
 
 The Rapture section uses the public Stamp essay dated February 9, 2020, the public Frank repository README at c696f874c3ca8223c1f1465e01d0c2180383f723, the CashWeb paper, and the live Signet app manifest. Direct-message stamps paying the recipient are described in the app documentation. The distinct CashWeb research describes economic spam deterrence. The page describes encrypted message contents and public chain records in plain terms. The linked Signet deployment is named Frank, and the Lotus release path remains private. [Stamp essay](https://schancel.github.io/2020-02-09-taking-back-our-identities.html) · [Frank source](https://github.com/schancel/frank/tree/c696f874c3ca8223c1f1465e01d0c2180383f723) · [CashWeb paper](https://givelotus.github.io/pdfs/cashweb-en.pdf) · [Signet manifest](https://signet.mx/manifest.json)
+
+## Gameplan and Lotusia
+
+The founder described Lotusia as a grassroots community shaped by the biblical Kingdom of Heaven. Luke 17:20–21 and Matthew 13:31–33 are useful parallels for the idea taking root among people and growing from small beginnings. The Gameplan describes the project's aim in its own words. The bike mechanic and grower are a hypothetical example. Repeat participation, paid work and opportunities to spend are proposed measures. No launch, giveaway, or expected appreciation is implied. [Luke 17](https://bible.usccb.org/bible/luke/17) · [Matthew 13](https://bible.usccb.org/bible/matthew/13)
+
+The five essays republished under Writing came from the author's local published archive. The prose and original images are retained. Cross-references now point to local copies and the originals remain here for provenance. The additional January 28 essay was published as [The Rules Beneath the Economy](https://shablag.substack.com/p/the-rules-beneath-the-economy).

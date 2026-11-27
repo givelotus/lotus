@@ -51,7 +51,7 @@ useHead({ title: "Learn" });
       <NuxtLink to="/get-started/">Walk through your first payment</NuxtLink> or
       <NuxtLink to="/developers/">read the protocol specifications</NuxtLink>.
     </p>
-    <p><a href="https://shablag.substack.com/p/bitcoins-real-breakthrough-and-why">Read Shammah Chancellor’s essay on Bitcoin and everyday payments</a>.</p>
+    <p><NuxtLink to="/writing/bitcoins-real-breakthrough/">Read Shammah Chancellor’s essay on Bitcoin and everyday payments</NuxtLink>.</p>
     <p><NuxtLink to="/research/">Explore the research behind Lotus</NuxtLink>.</p>
   </main>
 </template>

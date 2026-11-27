@@ -15,7 +15,7 @@ useHead({ title: "Home" });
         <p>You and a neighbor can choose what to take in payment. With Lotus, you can keep money in your own wallet and pay someone directly.</p>
         <div class="actions">
           <NuxtLink class="button" to="/learn/payment/">See a recorded Lotus payment</NuxtLink>
-          <NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink>
+          <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink>
         </div>
         <figure class="founder">
           <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
@@ -54,6 +54,7 @@ useHead({ title: "Home" });
         <p>Start with someone you already pay. A friend who fixes your bike. A cousin who works
           in another city. A neighbor who helps you move. Ask them what would make a different
           way to pay worth trying together. What would they do with the money next?</p>
+        <p><NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink></p>
         <NuxtLink to="/get-started/#try-with-someone">Talk it over with someone you know</NuxtLink>
         <p><NuxtLink to="/community/">Start a Lotus meetup</NuxtLink></p>
       </div>

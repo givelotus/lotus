@@ -29,7 +29,7 @@ useHead({
       <p class="byline">{{ essay.author }} · <time :datetime="essay.published">{{ essay.publishedLabel }}</time></p>
       <p v-if="essay.archiveNote" class="archive-note">{{ essay.archiveNote }}</p>
       <div class="essay-body" v-html="essay.html" />
-      <footer class="essay-source">
+      <footer v-if="essay.original" class="essay-source">
         <a :href="essay.original">{{ essay.sourceLabel }}</a>
       </footer>
     </article>
