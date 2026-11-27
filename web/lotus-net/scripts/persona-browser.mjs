@@ -112,7 +112,7 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 38);
+      assert.equal(await chapters.getByRole('link').count(), 41);
       const lotus = chapters.getByRole('link', { name: 'Lotus begins' });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -144,6 +144,14 @@ const personas = [
       assert.ok(tracksFit, 'All client tracks fit on the phone');
       await answer(page, 'Why did people move to r/btc?', page.locator('#the-forums-split'), [
         /restrictions censorship/, /already existing r\/btc/,
+      ]);
+      await answer(page, 'Who joined the development effort?', page.locator('#inside-abc'), [
+        /around October 2017/, /an anonymous miner funded his work through a private fellowship/,
+        /free to decide what to work on/, /contributing code and developer documentation in November/, /around February 2018/,
+      ]);
+      assert.doesNotMatch(await page.locator('#inside-abc').innerText(), /Bitmain|Jihan Wu/i);
+      await answer(page, 'Who funded the scaling work?', page.locator('#bitcoin-development-grant'), [
+        /Bitmain, Bitcoin.com/, /the grant had sponsored his scaling research/,
       ]);
       await abc.getByText('Sources and recordings', { exact: true }).click();
       assert.equal(await abc.getByRole('link', { name: /present Bitcoin ABC in Arnhem/ }).getAttribute('href'), 'https://www.youtube.com/watch?v=By0w43NQdiY');

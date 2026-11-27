@@ -246,6 +246,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'bitcoin-development-grant',
+    label: 'The Bitcoin Development Grant',
+    title: 'Who can afford to work on scaling?',
+    date: 'November 17, 2016',
+    paragraphs: [
+      'Bitmain, Bitcoin.com and other industry participants backed the $1.2 million Bitcoin Development Grant to support protocol work across different teams. Bitcoin paid people to mine blocks. Funding someone to study how the network could handle more transactions took a separate decision.',
+      'By August 2017, Amaury Séchet said the grant had sponsored his scaling research. He described it as support for the research itself, which gave him room to pursue the work that preceded Bitcoin ABC.',
+    ],
+    sources: [
+      ['The November 2016 grant announcement', 'https://news.bitcoin.com/bitcoin-community-create-1-2ml-grant/'],
+      ['Amaury on what the grant paid for, August 2017', 'https://bitcoinmagazine.com/technical/future-bitcoin-cash-interview-bitcoin-abc-lead-developer-amaury-sechet'],
+    ],
+  },
+  {
     id: 'unlimited-under-pressure',
     label: 'Bitcoin Unlimited under pressure',
     title: 'The bugs make the stakes real',
@@ -281,8 +295,8 @@ export const chapters = [
     title: 'The argument becomes two chains',
     date: 'August 1, 2017',
     paragraphs: [
-      'In Arnhem, Amaury Séchet presented Bitcoin ABC, software that could carry the bigger-block approach onto its own chain. On August 1, Bitcoin Cash split from Bitcoin and pursued more room for transactions on the base chain.',
-      'Code now mattered more than declarations. Miners had to build blocks, exchanges had to choose what to list, and people had to choose which money they would accept.',
+      'Amaury Séchet led the development of Bitcoin ABC, which turned the plan for a split into software people could run. He presented it in Arnhem. On August 1, Bitcoin Cash split from Bitcoin and pursued more room for transactions on the base chain.',
+      'The split was the beginning of the engineering work. The new chain had to get blocks out reliably, and every later change would need to be tested, packaged and put in the hands of miners and exchanges.',
     ],
     sources: [
       ['BIP 148', 'https://github.com/bitcoin/bips/blob/master/bip-0148.mediawiki'],
@@ -319,6 +333,24 @@ export const chapters = [
     },
   },
   {
+    id: 'inside-abc',
+    label: 'Inside Bitcoin ABC',
+    title: 'The people who had to ship it',
+    date: 'October 2017 – early 2018',
+    paragraphs: [
+      'Shammah Chancellor joined Amaury’s effort around October 2017. He remembers a lively public debate and too few hands doing the protocol and release work. By December he was setting up automated builds. By March he was handling official Bitcoin ABC releases.',
+      'Chancellor recalls that an anonymous miner funded his work through a private fellowship. He sent email updates about once a week and says he was free to decide what to work on.',
+      'Jason B. Cox was already contributing code and developer documentation in November. Shammah remembers him becoming more involved around February 2018. By March, Jason was reviewing the tests for new Bitcoin Cash script operations.',
+    ],
+    sources: [
+      ['Shammah’s October 4 seeder fix', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/5223ee075e1b8b1abd2b821228e28e412befa2bd'],
+      ['Shammah’s December 2017 build work', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/675f0dca640a05e64ec4069cf13753b83c4cbc2e'],
+      ['Jason’s November 2017 developer notes change', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/e2fbf9721cc4b15b5764c11774c93d59a0702eb1'],
+      ['Jason reviewing the script tests in March', 'https://reviews.bitcoinabc.org/D1202'],
+      ['Shammah’s account and March 15 letter', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
+    ],
+  },
+  {
     id: 'segwit2x',
     label: 'SegWit2x called off',
     title: 'The second half of the deal falls apart',
@@ -349,17 +381,32 @@ export const chapters = [
     ],
   },
   {
-    id: 'inside-abc',
-    label: 'Inside Bitcoin ABC',
-    title: 'The people who had to ship it',
-    date: 'Late 2017 through early 2018',
+    id: 'fixing-the-block-clock',
+    label: 'Fixing the block clock',
+    title: 'The chain survives. Now it needs steady blocks.',
+    date: 'November 13, 2017',
     paragraphs: [
-      'Shammah Chancellor joined the scaling work in 2017 and handled Bitcoin ABC releases by March 2018. Jason B. Cox worked on testing and build infrastructure. Behind every fork, people had to make the change, check it, and give everyone a release they could run.',
+      'Bitcoin Cash’s emergency rule had helped the chain survive with a small share of Bitcoin’s mining power. It also made block production swing between bursts and long waits. Neil Booth, Tom Harding and Amaury Séchet each proposed a replacement.',
+      'Bitprim and nChain tested the proposals separately and came to the same conclusion. Bitcoin ABC shipped Séchet’s algorithm for the November 13 upgrade. What began as an argument about block size had become a question of which rules would make a payment arrive predictably.',
     ],
     sources: [
-      ['Shammah’s December 2017 build work', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/675f0dca640a05e64ec4069cf13753b83c4cbc2e'],
-      ['Jason B. Cox’s build and test work', 'https://reviews.bitcoinabc.org/D2686'],
+      ['Bitcoin ABC’s comparison and November 13 activation plan', 'https://www.bitcoinabc.org/2017-11-01-DAA/'],
+    ],
+  },
+  {
+    id: 'a-letter-before-the-upgrade',
+    label: 'The March 2018 letter',
+    title: 'The argument over who would do the work',
+    date: 'March 15, 2018',
+    paragraphs: [
+      'The arguments kept moving from one upgrade to the next. In his account of the May upgrade dispute, Shammah describes pressure to include a token proposal and disagreements over whether to let miners vote on changes. He was trying to get several teams to agree on what they would build in time for miners and exchanges to test it.',
+      'In his March 15 letter to the other teams, he called for a written specification, review across teams and tested releases well before activation. That was the part nobody could settle in a comment thread. Someone still had to make the software ready to run.',
+    ],
+    sources: [
+      ['Shammah’s account and March 15 letter, published April 2019', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
+      ['Andrew Stone’s OP_GROUP token proposal', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/077.md'],
       ['Bitcoin ABC’s December 2017 development plan', 'https://www.bitcoinabc.org/2017-12-01-dev-plan/'],
+      ['Bitcoin ABC’s May 2018 upgrade notice', 'https://www.bitcoinabc.org/may15hardfork/'],
     ],
   },
   {
