@@ -55,6 +55,7 @@ useHead({ title: "Home" });
           in another city. A neighbor who helps you move. Ask them what would make a different
           way to pay worth trying together. What would they do with the money next?</p>
         <NuxtLink to="/get-started/#try-with-someone">Talk it over with someone you know</NuxtLink>
+        <p><NuxtLink to="/community/">Start a Lotus meetup</NuxtLink></p>
       </div>
     </section>
     <section class="next product-paths" aria-labelledby="wallet-paths">

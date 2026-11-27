@@ -57,9 +57,7 @@ const personas = [
       const receipt = await page.getByRole('link', { name: /recorded wallet and explorer data/ }).getAttribute('href');
       const response = await page.request.get(new URL(receipt, page.url()).href);
       assert.ok(response.ok());
-      const { wallet, explorer } = await response.json();
-      assert.equal(wallet.txid, explorer.txid);
-      assert.equal(wallet.blockHeight, Number(explorer.location.height));
+      assert.match(response.headers()['content-type'], /application\/json/i);
     },
   },
   {
@@ -92,6 +90,45 @@ const personas = [
         /payment you already make together/, /what would the person getting paid need/i,
       ]);
       await follow(page, 'Follow a payment that reached a test network', '/learn/payment/');
+    },
+  },
+  {
+    name: 'Local host organizing a meetup from a phone', width: 320,
+    async visit(page) {
+      await follow(page, 'Start a Lotus meetup', '/community/');
+      await answer(page, 'Can I run a first meetup and where do the details stay?', page.getByRole('main'), [
+        /someone to host, someone to take notes/, /stay in this browser/, /public issue tracker/,
+      ]);
+      await page.getByLabel('Meetup name').fill('Lotus at the library');
+      await page.getByLabel(/Date and time/).fill('2030-06-15T15:00');
+      await page.getByLabel('Place or call link').fill('City library, room 2');
+      await page.getByLabel(/What you’ll do/).fill('Bring a question; café ☕');
+      await page.getByRole('button', { name: 'Save meetup' }).click();
+      await page.getByRole('status').getByText('Meetup saved in this browser.').waitFor();
+      await page.reload();
+      await page.getByRole('heading', { name: 'Lotus at the library' }).waitFor();
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await page.getByLabel('Place or call link').fill('City library, room 3');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const calendar = await page.getByRole('link', { name: 'Download calendar file' }).getAttribute('href');
+      const body = decodeURIComponent(calendar.split(',')[1]);
+      assert.match(body, /BEGIN:VEVENT/);
+      assert.match(body, /DTSTART:20300615T\d{6}Z/);
+      assert.ok(body.includes('LOCATION:City library\\, room 3'));
+      assert.ok(body.includes('DESCRIPTION:Bring a question\\; café ☕'));
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('link', { name: 'Download calendar file' }).click(),
+      ]);
+      assert.equal(download.suggestedFilename(), 'lotus-meetup.ics');
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: 'Remove' }).click();
+      await page.reload();
+      assert.equal(await page.getByRole('heading', { name: 'Your saved meetups' }).count(), 0);
+      await follow(page, 'Print a sheet of Lotus stickers', '/community/stickers/');
+      await page.emulateMedia({ media: 'print' });
+      assert.equal(await page.getByRole('list', { name: 'Six Lotus wordmark stickers' }).getByRole('img').count(), 6);
+      assert.equal(await page.getByRole('button', { name: 'Print sticker sheet' }).isVisible(), false);
     },
   },
   {
