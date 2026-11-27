@@ -111,6 +111,10 @@ available Bookworm image with that library. The evidence directory is
 `~/repos/lotus-snowstorm-wt/scratch/v1-lotusia-12.1.0.zkwehnSU/`.
 The passing receipt SHA-256 is
 `cf4f28ddcb5e7d5e0965c8fa5da42794a130f7bbd0b91aaa779e28fc140f6f36`.
+The exact tagged tree has no Chronik source or build matches, and this
+published daemon's help has no Chronik options. The smoke qualifies the
+node and wallet. Integrated Chronik requires a separately pinned downstream
+build and its own qualification.
 
 A future downstream maintenance release should select its exact V1 source
 after reviewing parity with the chosen tag. Rebuild it, test ordinary and
