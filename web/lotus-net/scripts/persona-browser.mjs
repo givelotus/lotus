@@ -119,6 +119,8 @@ const personas = [
         /Tobias Ruck/, /Maff built the explorer/, /Nghia Cao/, /Sean Ballard/,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Timeline fits at enlarged text size');
+      const mobileRail = await origin.locator('..').evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').left));
+      assert.ok(mobileRail > 0 && mobileRail <= 12, 'The phone rail stays in the left margin');
       const abc = page.getByRole('region', { name: 'The argument becomes two chains' });
       await abc.getByText('Sources and recordings', { exact: true }).click();
       assert.equal(await abc.getByRole('link', { name: /present Bitcoin ABC in Arnhem/ }).getAttribute('href'), 'https://www.youtube.com/watch?v=By0w43NQdiY');
@@ -132,28 +134,39 @@ const personas = [
     name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1240, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
-      const handoff = page.locator('#the-handoff');
-      await page.locator('.history-frame').waitFor();
-      await handoff.evaluate(section => {
-        const marker = Math.min(260, innerHeight / 3);
-        window.scrollBy(0, section.getBoundingClientRect().top - marker - 50);
+      const story = page.locator('.history-story');
+      const chapters = story.locator('.history-chapter');
+      const spine = await story.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        const line = getComputedStyle(el, '::before');
+        return { center: bounds.x + bounds.width / 2, height: Number.parseFloat(line.height), storyHeight: bounds.height };
       });
-      await page.waitForFunction(() => {
-        const [outgoing, incoming] = document.querySelectorAll('.frame-panel');
-        return [outgoing, incoming].every((panel, index) => {
-          const style = getComputedStyle(panel);
-          const position = new DOMMatrixReadOnly(style.transform);
-          return Number(style.opacity) > .1 && Number(style.opacity) < .9
-            && (index === 0 ? position.e > 20 : position.e < -20) && Math.abs(position.f) > 10;
-        });
-      });
+      assert.ok(Math.abs(spine.height - spine.storyHeight) < 2, 'A single rail spans all chapters');
+      for (const [index, direction] of [[1, 1], [2, -1]]) {
+        const section = chapters.nth(index);
+        const marker = await section.locator('.chapter-marker span').boundingBox();
+        assert.ok(marker && Math.abs(marker.x + marker.width / 2 - spine.center) < 2, 'Date stays on the rail');
+
+        await section.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .84));
+        const panel = section.locator('.chapter-panel');
+        await page.waitForFunction(({ id, direction }) => {
+          const style = getComputedStyle(document.getElementById(id).querySelector('.chapter-panel'));
+          return new DOMMatrixReadOnly(style.transform).e * direction > 35 && Number(style.opacity) < .85;
+        }, { id: await section.getAttribute('id'), direction });
+        await section.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .4));
+        await page.waitForFunction(id => {
+          const section = document.getElementById(id);
+          const style = getComputedStyle(section.querySelector('.chapter-panel'));
+          return new DOMMatrixReadOnly(style.transform).e === 0 && Number(style.opacity) === 1
+            && section.classList.contains('chapter-reached');
+        }, await section.getAttribute('id'));
+        const landed = await panel.boundingBox();
+        assert.ok(direction < 0 ? landed.x + landed.width < spine.center : landed.x > spine.center);
+      }
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.waitForFunction(() => {
-        const [outgoing, incoming] = document.querySelectorAll('.frame-panel');
-        return Number(getComputedStyle(outgoing).opacity) === 1
-          && Number(getComputedStyle(incoming).opacity) === 0
-          && getComputedStyle(incoming).transform === 'none'
-          && getComputedStyle(document.querySelector('#the-handoff .chapter-heading')).transform === 'none';
+        const style = getComputedStyle(document.querySelector('#the-handoff .chapter-panel'));
+        return style.transform === 'none' && Number(style.opacity) === 1;
       });
       await page.getByText('Jump to a chapter', { exact: true }).click();
       await follow(page, 'Tulip Trading', '/history/#tulip-trading');
