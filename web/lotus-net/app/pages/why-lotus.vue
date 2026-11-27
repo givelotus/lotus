@@ -15,22 +15,26 @@ const specs = "/developers/specs/00505898"
       and where new coins come from. Those questions shaped Lotus.</p>
 
     <section aria-labelledby="how-lotus-grows">
-      <h2 id="how-lotus-grows">It starts with a loaf of bread</h2>
-      <p>We want to give Lotus first to people with little money to spare. You buy bread in Lotus.
-        The baker pays the miller in Lotus. The miller has a reason to earn more once the mechanic and grocer take it, too.</p>
+      <h2 id="how-lotus-grows">Money works when people agree to take it</h2>
+      <p>We want to give Lotus first to people with little money to spare. At first, maybe only you
+        and a friend use it. When a third person joins, both of you have someone new to trade with.
+        Every person who joins can pay the others and be paid by them.</p>
 
       <figure class="spending-chart">
-        <figcaption><strong>More places to spend Lotus</strong><br>One example of how it could spread</figcaption>
+        <figcaption><strong>People you can pay or be paid by</strong><br>One example of how adoption could spread</figcaption>
         <div class="chart-plot" aria-hidden="true"><div class="chart-curve"></div></div>
         <ol>
-          <li><strong>At first</strong><span>One baker takes it.</span></li>
-          <li><strong>Then</strong><span>The baker pays the miller.</span></li>
-          <li><strong>Later</strong><span>More shops can earn it and spend it nearby.</span></li>
+          <li><strong>At first</strong><span>You and a friend.</span></li>
+          <li><strong>Then</strong><span>Friends pay each other and bring in people they know.</span></li>
+          <li><strong>Later</strong><span>More people can earn it, spend it, and ask to be paid in it.</span></li>
         </ol>
       </figure>
 
-      <p>Every new shop gives everyone another reason to earn Lotus. The aim is money people can
-        count on for everyday needs. What one XPI buys can rise or fall as supply and demand change.</p>
+      <p>Imagine a generation of people choosing to pay each other in Lotus. If enough of them ask
+        to be paid in it and spend it with businesses that take it, employers and shops have a reason
+        to join them. The choice starts with the people using the money.</p>
+      <p>More people to trade with can make Lotus more useful. What one XPI buys can still rise
+        or fall as supply and demand change.</p>
     </section>
 
     <h2>How much of a day’s pay can you count on later?</h2>

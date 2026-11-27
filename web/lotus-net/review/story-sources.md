@@ -36,3 +36,5 @@ The V2 page follows the project's [design rationale](../../../docs/lotus-v2/rati
 ## Distribution and circulation
 
 The founder's November 27 direction puts people with little money to spare first and treats broader use and steadier purchasing power as goals. The baker and grower are a hypothetical example of a payment being spent again. The public copy uses the expanding places to earn and spend as the reason to take an interest. It treats a distribution program and sustained purchasing power as goals. Current practice actions remain in the Vase guide.
+
+The founder clarified that the chart tracks people a user can transact with. The example of a generation choosing Lotus illustrates how existing businesses could gain a practical reason to accept the currency when their customers and employees ask for it. The illustrated curve has no price, growth rate, or timeline data.

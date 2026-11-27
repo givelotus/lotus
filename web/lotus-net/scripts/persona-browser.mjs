@@ -71,17 +71,16 @@ const personas = [
   {
     name: 'Curious neighbor asking what makes Lotus worth using', width: 390,
     async visit(page) {
-      await follow(page, 'See where one payment can go', '/why-lotus/#how-lotus-grows');
-      const section = page.getByRole('region', { name: 'It starts with a loaf of bread' });
-      await answer(page, 'Why would I want to earn Lotus?', section, [
+      await follow(page, 'See how Lotus could catch on', '/why-lotus/#how-lotus-grows');
+      const section = page.getByRole('region', { name: 'Money works when people agree to take it' });
+      await answer(page, 'How can people make Lotus useful by choosing it together?', section, [
         /give Lotus first to people with little money to spare/,
-        /baker pays the miller/, /another reason to earn Lotus/,
-        /can rise or fall as supply and demand change/,
+        /both of you have someone new to trade with/, /employers and shops have a reason to join them/,
+        /can still rise or fall as supply and demand change/,
       ]);
-      const chart = section.getByRole('figure');
-      await answer(page, 'What does the chart count?', chart, [
-        /More places to spend Lotus/, /One example/, /At first One baker takes it/,
-        /Then The baker pays the miller/, /Later More shops can earn it and spend it nearby/,
+      await answer(page, 'What grows in the chart?', section.getByRole('figure'), [
+        /People you can pay or be paid by/, /One example of how adoption could spread/,
+        /At first You and a friend/, /Later More people can earn it, spend it, and ask to be paid in it/,
       ]);
     },
   },
