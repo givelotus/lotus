@@ -1,0 +1,131 @@
+name: Lotus V2 daemon release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_tag:
+        description: Exact owner-approved tag to publish, empty for an artifact-only build
+        type: string
+      build_run_id:
+        description: Successful tag-triggered run ID for the approved tag
+        type: string
+  push:
+    tags:
+      - 'lotus-v2-[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'push' || inputs.publish_tag == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify exact release pins and qualification
+        id: pins
+        shell: bash
+        run: |
+          git config --global url.https://github.com/givelotus/.insteadOf git@github.com:givelotus/
+          make -C daemon setup SERIES=ecash
+          make -C daemon setup SERIES=v2
+          python3 daemon/scripts/daemon_sources.py release-check v2
+          manifest=daemon/releases/v2/release.json
+          tag=$(jq -er '.tag' "$manifest")
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "$tag" ]]
+          fi
+          image=$(python3 daemon/releases/v2/prepare.py preflight "$manifest" "$tag")
+          printf 'image=%s\ntag=%s\n' "$image" "$tag" >>"$GITHUB_OUTPUT"
+      - name: Build in the reviewed compiler image without network access
+        shell: bash
+        env:
+          TOOLCHAIN: ${{ steps.pins.outputs.image }}
+        run: |
+          manifest=daemon/releases/v2/release.json
+          docker pull --platform linux/amd64 "$TOOLCHAIN"
+          mkdir -p "$RUNNER_TEMP/lotus-build"
+          docker run --rm --pull=never --platform linux/amd64 --network none --cpus=4 --memory=8g \
+            --mount "type=bind,src=$PWD/daemon/lotusd,dst=/test/src,readonly" \
+            --mount "type=bind,src=$PWD/.git/modules/daemon/lotusd,dst=/test/git,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/lotus-build,dst=/test/build" \
+            --mount "type=bind,src=$PWD/daemon/releases/v2-private/build-linux.sh,dst=/build-linux.sh,readonly" \
+            -e GIT_DIR=/test/git -e GIT_WORK_TREE=/test/src -e GIT_OPTIONAL_LOCKS=0 \
+            "$TOOLCHAIN" sh /build-linux.sh "$(jq -er '.source.commit' "$manifest")" \
+            "$(jq -er '.source.tree' "$manifest")"
+      - name: Recheck exact executables and persisted regtest identity
+        shell: bash
+        run: |
+          manifest=daemon/releases/v2/release.json
+          bins="$RUNNER_TEMP/lotus-build/src"
+          export TMPDIR="$RUNNER_TEMP/v2-smoke"
+          mkdir -p "$TMPDIR"
+          jq '{schema:"lotus-v2/private-linux-build/1",profile:.regtest_profile,source,sha256}' \
+            "$manifest" >"$TMPDIR/build.json"
+          docs/lotus-v2/tools/smoke_network_identity.sh \
+            "$bins/lotusd" "$bins/lotus-cli" "$RUNNER_TEMP/v2-volume" "$TMPDIR/build.json"
+          receipts=("$TMPDIR"/lotus-identity.*)
+          [[ ${#receipts[@]} -eq 1 ]]
+          python3 daemon/releases/v2/prepare.py package "$manifest" "$bins" daemon/lotusd/COPYING \
+            "${receipts[0]}/before.json" "${receipts[0]}/after.json" dist-v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pins.outputs.tag }}-reviewed-linux-amd64
+          path: dist-v2/*
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_tag != ''
+    runs-on: ubuntu-24.04
+    environment: lotus-v2-public-release
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: lotus-v2-publication-${{ inputs.publish_tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: refs/tags/${{ inputs.publish_tag }}
+      - name: Verify owner approval and the tag build
+        shell: bash
+        env:
+          APPROVED_TAG: ${{ vars.LOTUS_V2_APPROVED_TAG }}
+          TAG: ${{ inputs.publish_tag }}
+          RUN_ID: ${{ inputs.build_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^lotus-v2-(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          [[ "$APPROVED_TAG" == "$TAG" && "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$(jq -er '.tag' daemon/releases/v2/release.json)" == "$TAG" ]]
+          sha=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$sha" refs/remotes/origin/main
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$sha" --arg tag "$TAG" '
+              .event == "push" and .conclusion == "success" and
+              .path == ".github/workflows/release-v2.yml" and
+              .head_sha == $sha and .head_branch == $tag'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.publish_tag }}-reviewed-linux-amd64
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+          path: assets
+      - name: Publish the approved exact tag
+        shell: bash
+        env:
+          TAG: ${{ inputs.publish_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cmp daemon/releases/v2/release.json assets/build.json
+          (cd assets && sha256sum -c SHA256SUMS)
+          gh release create "$TAG" assets/* --verify-tag --generate-notes
