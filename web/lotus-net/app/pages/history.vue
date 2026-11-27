@@ -131,6 +131,16 @@ onBeforeUnmount(() => stopTracking?.())
               <li v-for="branch in junctions[chapter.id].to" :key="branch">{{ branch }}</li>
             </ul>
           </figure>
+          <div v-if="chapter.parallel" class="parallel-events">
+            <h3>{{ chapter.parallel.title }}</h3>
+            <ol>
+              <li v-for="event in chapter.parallel.events" :id="event.id" :key="event.id">
+                <p class="parallel-date">{{ event.date }}</p>
+                <h4><a :href="event.source">{{ event.title }}</a></h4>
+                <p>{{ event.summary }}</p>
+              </li>
+            </ol>
+          </div>
         </section>
       </div>
       <p class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
@@ -408,6 +418,59 @@ blockquote cite { color: #695366; }
 }
 .junction-new ul::before { border-left-style: dashed; }
 .junction-new li::before { content: '●'; color: var(--timeline-ink); margin-inline-end: .45rem; }
+.parallel-events {
+  grid-area: 3 / 1 / auto / -1;
+  position: relative;
+  margin: 1rem auto .4rem;
+  width: min(100%, 61rem);
+}
+.parallel-events h3 {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 1.2rem;
+  padding: .35rem .75rem;
+  background: var(--timeline-paper);
+  color: var(--timeline-ink);
+  text-align: center;
+  font-size: clamp(1.15rem, 2.4vw, 1.6rem);
+}
+.parallel-events ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem 6rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.parallel-events li {
+  position: relative;
+  min-width: 0;
+  padding-bottom: .75rem;
+  scroll-margin-top: 1.25rem;
+}
+.parallel-events li:nth-child(odd) { padding-inline-start: clamp(0rem, 5vw, 3rem); }
+.parallel-events li:nth-child(even) { margin-top: 1.5rem; padding-inline-end: clamp(0rem, 5vw, 3rem); }
+.parallel-events li::before {
+  position: absolute;
+  top: .7rem;
+  left: 100%;
+  width: 3rem;
+  height: 1px;
+  background: var(--timeline-line);
+  transform: skewY(26deg);
+  transform-origin: left;
+  content: '';
+}
+.parallel-events li:nth-child(even)::before {
+  right: 100%;
+  left: auto;
+  transform: skewY(-26deg);
+  transform-origin: right;
+}
+.parallel-events h4 { margin: .1rem 0 .25rem; font-size: 1.2rem; }
+.parallel-events p { margin: 0; }
+.parallel-events .parallel-date { color: #695366; font-size: .91rem; }
 .chapter-end { margin-block: 1.7rem 0; text-align: center; }
 .chapter-end .button { display: inline-block; }
 @media (prefers-reduced-motion: reduce) {
@@ -435,6 +498,17 @@ blockquote cite { color: #695366; }
   .chapter-marker span { max-width: 100%; }
   .chapter-panel, .history-chapter:nth-child(even) .chapter-panel { grid-area: 2 / 2; }
   .history-junction { grid-area: 3 / 2; }
+  .parallel-events { grid-area: 4 / 2; }
+  .parallel-events h3 { margin-inline-start: 0; padding-inline: 0; text-align: left; }
+  .parallel-events ol { grid-template-columns: 1fr; gap: .65rem; }
+  .parallel-events li:nth-child(n) { margin: 0; padding-inline: .5rem 0; }
+  .parallel-events li:nth-child(n)::before {
+    left: -1.25rem;
+    right: auto;
+    width: 1.45rem;
+    transform: skewY(18deg);
+    transform-origin: right;
+  }
 }
 @media (max-width: 38rem) {
   .chapter-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }

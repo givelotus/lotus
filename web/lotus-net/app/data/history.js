@@ -62,6 +62,22 @@ export const chapters = [
     ],
   },
   {
+    id: 'gavin-cia-talk',
+    label: 'Bitcoin at CIA headquarters',
+    title: 'Gavin takes Bitcoin to Langley',
+    date: 'June 14, 2011',
+    paragraphs: [
+      'Gavin Andresen told Satoshi about an invitation from In-Q-Tel in their known April 26 email exchange. The next day he told BitcoinTalk he had agreed to give a presentation about Bitcoin at CIA headquarters to an emerging-technologies conference.',
+      'Satoshi had already told Mike Hearn he was moving on on April 23. No reply to Gavin’s April 26 email is known. Gavin gave the talk in June and later shared the slides on the forum.',
+    ],
+    sources: [
+      ['Gavin’s April forum announcement', 'https://bitcointalk.org/index.php?topic=6652.0'],
+      ['Gavin’s email to Satoshi, April 26', 'https://bitcoin-institute.pages.dev/entries/aftermath/2011-04-26-andresen-to-satoshi-cia-visit/'],
+      ['Gavin’s June follow-up after the presentation', 'https://bitcointalk.org/index.php?topic=6652.480'],
+      ['Satoshi’s April 23 reply to Hearn', 'https://plan99.net/~mike/satoshi-emails/thread5.html'],
+    ],
+  },
+  {
     id: 'the-night-bitcoin-split',
     label: 'The accidental fork',
     title: 'One block, two versions of Bitcoin',
@@ -72,6 +88,33 @@ export const chapters = [
     ],
     sources: [
       ['Gavin Andresen’s fork postmortem, BIP 50', 'https://github.com/bitcoin/bips/blob/master/bip-0050.mediawiki'],
+    ],
+  },
+  {
+    id: 'fincen-guidance',
+    label: 'FinCEN guidance',
+    title: 'A payment and a business face different rules',
+    date: 'March 18, 2013',
+    paragraphs: [
+      'The U.S. Treasury’s financial-crimes bureau distinguished people who use virtual currency from businesses that administer or exchange it. Using it to buy goods did not by itself make someone a money services business. Exchanges and transmitters could have registration and reporting duties.',
+    ],
+    sources: [
+      ['FinCEN’s March 2013 guidance', 'https://www.fincen.gov/resources/statutes-regulations/guidance/application-fincens-regulations-persons-administering'],
+    ],
+  },
+  {
+    id: 'silk-road',
+    label: 'The Silk Road arrest',
+    title: 'An arrest in a San Francisco library',
+    date: 'October 1, 2013',
+    paragraphs: [
+      'Federal agents arrested Ross Ulbricht and took down Silk Road, a marketplace that used Bitcoin and facilitated illegal drug sales. Agents seized his laptop, and prosecutors obtained warrants to seize bitcoin. The site went offline while Bitcoin’s network kept running.',
+      'A jury convicted Ulbricht in 2015. He received a full presidential pardon on January 21, 2025.',
+    ],
+    sources: [
+      ['Justice Department account of the arrest and seizures', 'https://www.justice.gov/usao-sdny/pr/manhattan-us-attorney-announces-seizure-additional-28-million-worth-bitcoins-belonging'],
+      ['Justice Department account of the verdict and sentence', 'https://www.justice.gov/usao-sdny/pr/ross-ulbricht-aka-dread-pirate-roberts-sentenced-manhattan-federal-court-life-prison'],
+      ['The January 2025 pardon', 'https://www.justice.gov/pardon/media/1386096/dl'],
     ],
   },
   {
@@ -86,6 +129,20 @@ export const chapters = [
     sources: [
       ['2016 SEC filing describing the 2014 handoff', 'https://www.sec.gov/comments/sr-batsbzx-2016-30/batsbzx201630-19.pdf'],
       ['Wladimir van der Laan’s account of Gavin’s repository privileges', 'https://laanwj.github.io/2016/05/06/hostility-scams-and-moving-forward.html'],
+    ],
+  },
+  {
+    id: 'tether-on-omni',
+    label: 'Tether on Omni',
+    title: 'A dollar token rides on Bitcoin',
+    date: 'October 6, 2014',
+    paragraphs: [
+      'Tether began issuing its dollar token, later known as USDT, on Omni, a layer that recorded token activity using Bitcoin transactions. Traders could move a dollar-denominated balance between participating exchanges without sending a bank wire for each transfer.',
+      'Bitcoin recorded the transfers. The promise behind the dollar token came from its issuer.',
+    ],
+    sources: [
+      ['Tether’s account of the first issuance on Omni', 'https://tether.io/news/eight-years-of-stability-and-innovation/'],
+      ['Tether’s account of its original use between exchanges', 'https://tether.io/our-story/'],
     ],
   },
   {
@@ -116,6 +173,33 @@ export const chapters = [
     sources: [
       ['Gavin Andresen’s BIP 101', 'https://github.com/bitcoin/bips/blob/master/bip-0101.mediawiki'],
       ['Mike Hearn’s Bitcoin XT 0.11A announcement', 'https://mirror.b10c.me/lists/bitcoindev/CADWuND3x3iF%3DL8UmtZkgp_Tu%2BbfLAeG6vNFV8c0tBVeFgj1%2B1w%40mail.gmail.com/T/'],
+    ],
+  },
+  {
+    id: 'the-bitlicense',
+    label: 'New York’s BitLicense',
+    title: 'New York licenses virtual-currency businesses',
+    date: 'June 24, 2015',
+    paragraphs: [
+      'New York’s BitLicense took effect. It required a license for covered virtual-currency business activity, including services that transmit or hold other people’s funds. A network could let anyone publish a payment while the businesses people used to reach it faced licensing rules.',
+    ],
+    sources: [
+      ['New York Department of Financial Services, licensing history', 'https://www.dfs.ny.gov/virtual_currency_businesses'],
+    ],
+  },
+  {
+    id: 'the-forums-split',
+    label: 'The forums split',
+    title: 'Who gets to talk about Bitcoin?',
+    date: 'August 2015',
+    paragraphs: [
+      'As Bitcoin XT shipped, r/Bitcoin moderator theymos said the subreddit would treat promotion of XT as promotion of a competing currency. On BitcoinTalk, the fight was over whether XT threads belonged in the main Bitcoin boards or in the altcoin section. XT still followed the Bitcoin ledger while it waited for its proposed rules to activate.',
+      'Big-block supporters called the restrictions censorship. Some took the debate to r/BitcoinXT and to the already existing r/btc. The latter became a home for people who wanted to argue for bigger blocks. The software still shared one transaction history, but the community was already reading different conversations.',
+    ],
+    sources: [
+      ['Theymos’s August r/Bitcoin moderation announcement', 'https://www.reddit.com/r/Bitcoin/comments/3h9cq4/its_time_for_a_break_about_the_recent_mess/'],
+      ['The contemporary BitcoinTalk debate over moving XT threads', 'https://bitcointalk.org/index.php?topic=1151603.0'],
+      ['The r/btc moderators’ account of the migration', 'https://www.reddit.com/r/btc/comments/9lfjrb/frequently_asked_questions_and_information_thread/'],
     ],
   },
   {
@@ -182,10 +266,11 @@ export const chapters = [
     title: 'Who can set the day?',
     date: 'Spring and summer 2017',
     paragraphs: [
-      'BIP 148 asked node operators to start rejecting blocks that failed to signal for SegWit during a fixed window. That gave ordinary operators a way to put pressure on miners, with the risk that their software would follow a different chain.',
+      'BIP 148 asked node operators to start rejecting blocks that failed to signal for SegWit during a fixed window. The proposal came from the pseudonymous Shaolinfry. Luke Dashjr explained how to support it and made it available in Bitcoin Knots. It gave ordinary operators a way to put pressure on miners, with the risk that their software would follow a different chain.',
       'Mining hardware maker Bitmain backed a contingency plan for a split. The fight that looked like a disagreement about megabytes was now about which groups could set a deadline others would have to live with.',
     ],
     sources: [
+      ['Luke Dashjr on running BIP 148 in Bitcoin Knots', 'https://medium.com/@lukedashjr/how-you-can-help-ensure-bip148-is-a-success-2fb63bf5114f'],
       ['BIP 148 and its activation window', 'https://github.com/bitcoin/bips/blob/master/bip-0148.mediawiki'],
       ['Amaury Séchet on the contingency plan', 'https://bitcoinmagazine.com/technical/future-bitcoin-cash-interview-bitcoin-abc-lead-developer-amaury-sechet'],
     ],
@@ -203,8 +288,35 @@ export const chapters = [
       ['BIP 148', 'https://github.com/bitcoin/bips/blob/master/bip-0148.mediawiki'],
       ['Watch Amaury Séchet present Bitcoin ABC in Arnhem', 'https://www.youtube.com/watch?v=By0w43NQdiY'],
       ['Amaury Séchet on Bitcoin ABC and the fork', 'https://bitcoinmagazine.com/technical/future-bitcoin-cash-interview-bitcoin-abc-lead-developer-amaury-sechet'],
+      ['Peter Rizun’s fixed-height proposal', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/055.md'],
+      ['Garzik, Harding and Johannsson’s proposal for voting on the block limit', 'https://github.com/bitcoin/bips/blob/master/bip-0100.mediawiki'],
       ['Bitcoin Cash fork record', 'https://www.irs.gov/pub/irs-wd/202114020.pdf'],
     ],
+    parallel: {
+      title: 'Four teams around the Bitcoin Cash fork',
+      events: [
+        {
+          date: 'July 1, 2017', title: 'Bitcoin ABC', id: 'abc-july-2017',
+          summary: 'Amaury Séchet presented Bitcoin ABC in Arnhem. Freetrader recorded the initial release and published checksums for subsequent builds.',
+          source: 'https://ftrader.github.io/posts/weekly_musings/20170702-weekly-musing-013-1.html',
+        },
+        {
+          date: 'July 28, 2017', title: 'Bitcoin Unlimited', id: 'unlimited-july-2017',
+          summary: 'Andrew Stone and Andrea Suisani produced matching Mac builds for BUcash. Peter Rizun had proposed a separate way to coordinate larger blocks at a fixed block height that spring.',
+          source: 'https://ftrader.github.io/posts/bitcoin_unlimited/20170728-bitcoin-unlimited-0001-1.html',
+        },
+        {
+          date: 'August 2017', title: 'Bitcoin Classic', id: 'classic-august-2017',
+          summary: 'Tom Zander managed releases of Bitcoin Classic. Its users could move to the Bitcoin Cash chain. When Classic shut down in November, Zander directed users to BCH.',
+          source: 'https://bitcoinclassic.com/news/closing.html',
+        },
+        {
+          date: 'August 25, 2017', title: 'Bitcoin XT', id: 'xt-august-2017',
+          summary: 'Tom Harding published an XT release that followed Bitcoin Cash by default. He and Dagur Valberg Johannsson had also worked with Jeff Garzik on a proposal for miners to vote on the block limit.',
+          source: 'https://github.com/bitcoinxt/bitcoinxt/releases/tag/v0.11G2',
+        },
+      ],
+    },
   },
   {
     id: 'segwit2x',
@@ -353,6 +465,19 @@ export const chapters = [
     ],
   },
   {
+    id: 'tether-settlement',
+    label: 'Tether and Bitfinex settle',
+    title: 'Who stands behind a digital dollar?',
+    date: 'February 23, 2021',
+    paragraphs: [
+      'New York’s attorney general announced an $18.5 million settlement with Tether and Bitfinex. The investigation found that the companies had overstated Tether’s reserves and had failed to disclose transfers between them. The agreement required reporting on reserves and an end to covered activity with New York customers.',
+    ],
+    sources: [
+      ['New York attorney general’s settlement announcement', 'https://ag.ny.gov/press-release/2021/attorney-general-james-ends-virtual-currency-trading-platform-bitfinexs-illegal'],
+      ['Tether and Bitfinex’s response', 'https://tether.io/news/tether-and-bitfinex-reach-settlement-with-new-york-attorney-generals-office/'],
+    ],
+  },
+  {
     id: 'tulip-trading',
     label: 'Tulip Trading',
     title: 'Can a court make a developer move someone’s coins?',
@@ -399,6 +524,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'el-salvador-bitcoin-law',
+    label: 'El Salvador’s Bitcoin Law',
+    title: 'A country makes Bitcoin legal tender',
+    date: 'September 7, 2021',
+    paragraphs: [
+      'El Salvador’s Bitcoin Law took effect. Businesses were generally required to accept Bitcoin when offered, with an exception for people without the technology needed to transact. It was the first country to give Bitcoin legal-tender status.',
+      'A reform in 2025 made private-sector acceptance voluntary and limited the public sector’s role.',
+    ],
+    sources: [
+      ['IMF’s account of the Bitcoin Law taking effect', 'https://www.elibrary.imf.org/view/journals/002/2025/068/article-A001-en.xml'],
+      ['El Salvador’s executive director on the 2025 changes', 'https://www.elibrary.imf.org/view/journals/002/2025/058/article-A003-en.xml'],
+    ],
+  },
+  {
     id: 'kleiman',
     label: 'Kleiman v. Wright',
     title: 'A jury weighs a claim to early Bitcoin',
@@ -410,6 +549,20 @@ export const chapters = [
     sources: [
       ['The trial docket and December 6 verdict', 'https://dockets.justia.com/docket/florida/flsdce/9%3A2018cv80176/521536'],
       ['The Eleventh Circuit’s account of the verdict and appeal', 'https://media.ca11.uscourts.gov/opinions/unpub/files/202211150.pdf'],
+    ],
+  },
+  {
+    id: 'bitfinex-arrests',
+    label: 'Bitfinex theft arrests',
+    title: 'Six years later, investigators make arrests',
+    date: 'February 8, 2022',
+    paragraphs: [
+      'U.S. agents arrested Ilya Lichtenstein and Heather Morgan in the investigation of bitcoin stolen from Bitfinex in 2016. Lichtenstein admitted to the theft. Both later pleaded guilty to roles in laundering the proceeds.',
+      'The case showed how a public record could remain relevant to investigators years after an exchange breach.',
+    ],
+    sources: [
+      ['Justice Department’s February 8 arrest announcement', 'https://www.justice.gov/archives/opa/pr/two-arrested-alleged-conspiracy-launder-45-billion-stolen-cryptocurrency'],
+      ['The case record and plea information', 'https://www.justice.gov/usao-dc/2016-bitfinex-hack'],
     ],
   },
   {

@@ -112,7 +112,7 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 29);
+      assert.equal(await chapters.getByRole('link').count(), 38);
       const lotus = chapters.getByRole('link', { name: 'Lotus begins' });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -134,6 +134,17 @@ const personas = [
       const mobileRail = await origin.locator('..').evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').left));
       assert.ok(mobileRail > 0 && mobileRail <= 12, 'The phone rail stays in the left margin');
       const abc = page.getByRole('region', { name: 'The argument becomes two chains' });
+      await answer(page, 'Who worked on the different clients?', abc.locator('.parallel-events'), [
+        /Tom Zander/, /Tom Harding/, /Dagur Valberg Johannsson/, /Andrew Stone/,
+      ]);
+      const tracksFit = await abc.locator('.parallel-events li').evaluateAll(items => items.every(el => {
+        const item = el.getBoundingClientRect();
+        return item.left >= 0 && item.right <= innerWidth;
+      }));
+      assert.ok(tracksFit, 'All client tracks fit on the phone');
+      await answer(page, 'Why did people move to r/btc?', page.locator('#the-forums-split'), [
+        /restrictions censorship/, /already existing r\/btc/,
+      ]);
       await abc.getByText('Sources and recordings', { exact: true }).click();
       assert.equal(await abc.getByRole('link', { name: /present Bitcoin ABC in Arnhem/ }).getAttribute('href'), 'https://www.youtube.com/watch?v=By0w43NQdiY');
       await page.locator('#melchizedek').evaluate(section => section.scrollIntoView());
@@ -181,6 +192,14 @@ const personas = [
         return style.transform === 'none' && Number(style.opacity) === 1;
       });
       await page.getByText('Jump to a chapter', { exact: true }).click();
+      const tracks = await page.locator('.parallel-events li').evaluateAll(items => items.map(el => {
+        const { left, right, top, bottom } = el.getBoundingClientRect();
+        return { left, right, top, bottom };
+      }));
+      assert.equal(tracks.length, 4);
+      assert.ok(tracks.every((a, i) => tracks.slice(i + 1).every(b =>
+        a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+      )), 'Parallel client entries do not overlap');
       await follow(page, 'SegWit2x called off', '/history/#segwit2x');
       assert.equal(await page.locator('#segwit2x .chapter-marker').innerText(), 'November 8, 2017');
       assert.equal(await page.locator('#ver-backs-bitcoin-cash .chapter-marker').innerText(), 'November 9, 2017');
