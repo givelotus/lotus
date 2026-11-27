@@ -7,7 +7,7 @@ actions were taken.
 | Lane | Evidence and current outcome |
 | --- | --- |
 | Source and fixup ledger | [Exact pins and provenance](launch-source-ledger-2026-11-26.md). Both fold gates completed with residual coverage. Four portability fixes already exist in the private V2 replay. Shared teardown fixes folded locally into `cf5197ccd2`. Its tree matches the original and the three rewritten owner commits have an explicit range-diff. |
-| V1 | [Qualification and PR review](launch-v1-progress-2026-11-26.md). Exact 12.7.2 portable Mac verification, 14 focused unit tests, 28 offline release checks, and payments across the scheduled boundaries passed. The exact Linux daemon and CLI linked and passed the isolated RPC/Chronik smoke. The build is finishing its unit targets. Guix is queued. The owner selected Maff’s published V1 for private qualification. Its exact v12.1.0 Arm64 archive passed bounded wallet tests. Alex’s current release has separate rules and needs a cross-release runtime check. |
+| V1 | [Qualification and PR review](launch-v1-progress-2026-11-26.md). Exact 12.7.2 portable Mac verification, 14 focused unit tests, 28 offline release checks, and payments across the scheduled boundaries passed. The exact Linux daemon and CLI linked and passed the isolated RPC/Chronik smoke. All 523 build targets completed. The release check stopped at missing Clippy, and the exact correction is queued. Guix A is waiting for memory. The repaired replay-protection functional test passed. The owner selected Maff’s published V1 for private qualification. Its exact v12.1.0 Arm64 archive passed bounded wallet tests. Alex’s exact binary passed isolated activation metadata checks. Both releases default to the same signing domain at the December boundary. A signed cross-release acceptance matrix remains open. |
 | ABC rebase | The shared and Lotus V2 replays, including their portability and fixture repairs, are pinned at parent commit `054f5004ca` in the isolated source checkout. The retained compatibility suffix is in a separate trial. These are private source candidates awaiting builds and runtime checks. See the workspace and decision log below. |
 | V2 release | [Workflow and artifact rehearsal](launch-v2-release-progress-2026-11-26.md). Separate V2 tags produce build artifacts. A later, approved manual dispatch publishes. Exact GCC 14 Linux ARM64 candidate `cfd7fad8d4` passed a same-volume native Chronik restart on ordinary regtest. Identical receipt digest `318ca104d8365d0921def477905f940283c8047ef6d422d3c315f89bee45993d`. The production amd64 and public network qualifications remain open. |
 | Benchmark | [Matrix and raw result](launch-bench-progress-2026-11-26.md). Three-node fixture smoke on `0464de78` accepted 32 signed and 32 OP_TRUE transactions. Real paired load runs require a frozen post-rebase candidate and comparable native Linux builds. |
@@ -60,8 +60,13 @@ Per-commit builds and runtime tests on these trees are pending.
 
 Ordinary regtest on the amended source has source-derived RPC genesis
 `5297d8c9…`, which is distinct from the wallet-tested `1974af31…`.
-Keep both profiles and receipts versioned. The exact first Linux gate
-lives at `v2-linux-native-4d310308.P1JwLKNL/` under the trial directory.
+Keep both profiles and receipts versioned. The exact first Linux gate lives at
+`v2-linux-native-4d310308.P1JwLKNL/` under the trial directory. Linux amd64
+read-only preflight and the synthetic profile/restart vectors passed.
+The detached waiter at PID 4093 will use the existing memory threshold and
+heavy-build lock after the original V1 queue terminates. Its state is
+`queue-state.json` there. The upcoming runtime checks do not admit the
+older wallet profile or enable Browser Connect signing.
 
 ### Retained V2 compatibility and Snowstorm
 
@@ -76,28 +81,45 @@ across connection, mining, snapshot and fast sync. In a separate scope,
 31 functional conflict files now parse and 30 active Python modules
 import. Their chain-derived vectors need runtime regeneration. The
 older treasury default and the clean rebased default differ. Neither
-specifies an approved shipping payout. Keep the indexed fee window and
+specifies an approved shipping payout. The expiry selector and the pending
+coinbase snapshot codec now exist together on private prerequisite commit
+`3b84d4fc0ad348eb534b35828b5d612b0016b606`, tree
+`1855be077e276ff342a23d838f427a38d35b7049`. The codec preserves the
+old bytes for existing callers. The new selector and codec need coherent
+integration with validation, undo, templates and fast sync. The source-only
+port is under `v2-suffix-prerequisites.ULRIfh3R/`. Keep the indexed fee window and
 Snowstorm suffix distinct until the final runtime profile is selected.
 The tested old ARM64 build remains available as comparison evidence.
 
-The existing private V1 release queue admitted the exact amd64 12.7.2
-build under the shared lock. Its newly linked daemon and CLI passed
-peer-disabled genesis, verifychain, and RPC/Chronik header and transaction
-parity. The read-only macOS bind caused a false `-dirty` version suffix
-through stale Git stat metadata. A refreshed writable alternate index
-confirmed the tree content is clean, and a clean-version rebuild remains
-a release gate. Independent Guix A and B remain queued in the existing durable runner behind the native build. See
-`~/repos/lotus-release-artifacts/v1/queue/state.json` and `native-linux.log`
-there for live state. The V2 ARM64 restart was completed before this lease.
+The exact 12.7.2 amd64 daemon and CLI passed peer-disabled genesis,
+verifychain and RPC/Chronik header and transaction parity. The original
+runner completed all 523 build targets and stopped before packaging
+because Rust 1.93.0 was provisioned without Clippy. The read-only source
+mount also produced a false `-dirty` version suffix. The private retry
+at `~/repos/lotus-snowstorm-wt/scratch/v1-linux-clean-continuation.1Bhm868C`
+adds the checksum-verified Clippy component and uses a refreshed writable
+alternate index. Its detached waiter PID 54404 is behind the original
+V1 queue and uses the same guard and lock. Guix A is still waiting for at
+least 12 GiB available, with B behind it. See
+`~/repos/lotus-release-artifacts/v1/queue/state.json` for live state.
+
+The inherited replay-protection test on exact macOS `f0f5a61a3c`
+previously tried to spend coinbase output zero, the height commitment.
+The isolated test-only repair uses the miner payout and its actual value.
+It passed the full original pre-activation, activation, mempool and block
+assertions. See `~/repos/lotus-snowstorm-wt/scratch/launch-v1-replay-fixture.n1M14aUp/check.Sk6NqvNm/functional.log`.
 
 ## Release decisions
 
 - Maff’s Lotusia v12.1.0 is the owner-selected V1 qualification target.
   Keep 12.7.2 as a comparison artifact. The current releases from the two
-  projects do not establish two-way replay protection. Alex's public guide
-  documents acceptance of both the old and Lotusia signing domains from
-  Napoleon. Runtime compatibility and any givelotus V1 follow-up release
-  still need evidence and a separate owner decision. See the V1 report
+  projects do not establish two-way replay protection. Alex’s exact
+  isolated Linux binary accepted the old and Lotusia signing domains from
+  Napoleon and defaulted to the Lotusia value, as Maff’s wallet does.
+  Both defaults can produce transactions valid on both chains when the
+  inputs and other rules agree. The runtime checked metadata and Maff’s
+  wallet payments. A signed cross-fork transaction was not tested.
+  Any givelotus V1 follow-up needs a separate owner decision. See the V1 report
   for source, archive identifiers and the signed transaction test plan.
 - Frank #2121 can be considered separately as an SDK merge after rechecking
   its exact head and checks. Rapture application rollout has a separate gate.
