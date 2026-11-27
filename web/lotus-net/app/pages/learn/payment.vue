@@ -11,9 +11,9 @@ const { txid, blockHeight } = receipt.wallet
     <h1>Follow a Vase payment</h1>
     <p>A tester used Vase Web in Chromium to send 1.234567 test XPI. The wallet signed the payment
       with the Nakamoto SDK. The network fee was 0.000287 test XPI, bringing the total to 1.234854.</p>
-    <h2>What the test network recorded</h2>
+    <h2>What the private node recorded</h2>
     <p>Both wallets can identify the payment by the same transaction ID. The explorer found it in
-      block {{ blockHeight }} on the private test network. At the time of the recording it had two
+      block {{ blockHeight }} on private regtest, a mode for testing on an isolated node. At the time of the recording it had two
       confirmations. The explorer reported finality as unknown.</p>
     <p>Transaction ID (wire order)</p><code class="txid">{{ txid }}</code>
     <p><a href="/receipts/vase-206.json">View the recorded wallet and explorer data (JSON)</a></p>

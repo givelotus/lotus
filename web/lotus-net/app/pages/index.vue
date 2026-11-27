@@ -28,7 +28,7 @@ useHead({ title: "Home" });
       <figure class="print" aria-labelledby="receipt-title">
         <div class="receipt">
           <p class="receipt-title" id="receipt-title">Recorded Vase payment</p>
-          <span class="receipt-sub">Private test network · Block {{ blockHeight }}</span>
+          <span class="receipt-sub">Private regtest · Block {{ blockHeight }}</span>
           <dl>
             <div>
               <dt>Recipient received</dt>

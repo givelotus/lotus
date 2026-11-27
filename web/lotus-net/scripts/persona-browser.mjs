@@ -27,7 +27,7 @@ const personas = [
       assert.ok(primary && primary.y + primary.height <= 568, 'Payment link should fit on the first phone screen');
       await follow(page, 'See a recorded Lotus payment', '/learn/payment/');
       await answer(page, 'What was sent and where was it confirmed?', page.getByRole('main'), [
-        /1\.234567 test XPI/, /0\.000287 test XPI/, /private test network/,
+        /1\.234567 test XPI/, /0\.000287 test XPI/, /private regtest/,
       ]);
     },
   },
@@ -52,7 +52,7 @@ const personas = [
     async visit(page) {
       await follow(page, 'Follow this payment', '/learn/payment/');
       await answer(page, 'What actually happened, and where?', page.getByRole('main'), [
-        /1\.234567 test XPI/, /0\.000287 test XPI/, /block 206/, /private test network/, /finality as unknown/,
+        /1\.234567 test XPI/, /0\.000287 test XPI/, /block 206/, /private regtest/, /finality as unknown/,
       ]);
       const receipt = await page.getByRole('link', { name: /recorded wallet and explorer data/ }).getAttribute('href');
       const response = await page.request.get(new URL(receipt, page.url()).href);
@@ -89,7 +89,7 @@ const personas = [
       await answer(page, 'What can we actually try together?', page.getByRole('main'), [
         /payment you already make together/, /what would the person getting paid need/i,
       ]);
-      await follow(page, 'Follow a payment that reached a test network', '/learn/payment/');
+      await follow(page, 'Follow a payment confirmed on private regtest', '/learn/payment/');
     },
   },
   {
