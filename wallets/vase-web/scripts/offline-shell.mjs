@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 
-export async function writeShell(directory, entry) {
+export async function writeShell(directory, entry, startUrl = entry) {
   const shellFiles = [entry, 'wallet.webmanifest', 'icon-192.png', 'icon-512.png'];
   for (const asset of (await readdir(`${directory}/assets`)).sort()) {
     if (!asset.startsWith('merchant-')) shellFiles.push(`assets/${asset}`);
@@ -10,7 +10,7 @@ export async function writeShell(directory, entry) {
   for (const file of shellFiles) hash.update(await readFile(`${directory}/${file}`));
 
   await writeFile(`${directory}/sw.js`, `const cacheName = ${JSON.stringify(`vase-shell-${hash.digest('hex').slice(0, 16)}`)};
-const shell = ${JSON.stringify(shellFiles)}.map((file) => new URL(file, self.registration.scope).href);
+const shell = ${JSON.stringify([startUrl, ...shellFiles.slice(1)])}.map((file) => new URL(file, self.registration.scope).href);
 const walletPaths = [self.registration.scope, shell[0]];
 
 self.addEventListener('install', (event) => {

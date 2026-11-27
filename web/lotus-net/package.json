@@ -6,9 +6,10 @@
     "dev": "nuxt dev --host 127.0.0.1",
     "generate": "nuxt generate",
     "build": "nuxt build",
-    "pregenerate": "node scripts/specs.mjs",
-    "predev": "node scripts/specs.mjs",
-    "prebuild": "node scripts/specs.mjs"
+    "pregenerate": "npm run prepare:site",
+    "predev": "npm run prepare:site",
+    "prebuild": "npm run prepare:site",
+    "prepare:site": "node scripts/specs.mjs && npm --prefix ../../wallets/vase-web run build:site-demo"
   },
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"

@@ -86,7 +86,7 @@ function decide(approved) {
       <div class="balance-bar">
         <h1 id="screen-title" ref="heading" tabindex="-1">Your balance</h1>
         <p class="balance">{{ formatXpi(balance) }}</p>
-        <p class="fixture">Simulated balance · No node connected</p>
+        <p class="fixture">Practice balance · No real money</p>
       </div>
       <Scanner @recipient="address => { recipient = address; amount = ''; show('send'); }" />
       <div class="wallet-actions">
@@ -106,12 +106,12 @@ function decide(approved) {
       <p class="fixture">Preview · No node connected</p>
       <template v-if="screen === 'receive'">
         <p class="small muted">Balance {{ formatXpi(balance) }}</p>
-        <ReceiveAddress :address="receiveAddress" label="Example receive address"
+        <ReceiveAddress :address="receiveAddress" label="Practice address · Do not send funds"
           qr-label="QR code for the example regtest address" />
       </template>
 
       <form v-else-if="screen === 'send'" @submit.prevent="review">
-        <p class="muted">This preview accepts the pinned 1 XPI example payment.</p>
+        <p class="muted">Choose “Use example payment” to fill in the recipient and 1 XPI amount.</p>
         <button type="button" class="text-button" @click="setExample">Use example payment</button>
         <label for="amount">Amount in XPI</label>
         <input id="amount" v-model="amount" type="text" inputmode="decimal" maxlength="12" autocomplete="off"
@@ -150,7 +150,7 @@ function decide(approved) {
       </template>
 
       <template v-else-if="screen === 'receipt'">
-        <p class="muted">Fixture receipt saved for this session. Broadcast was disabled.</p>
+        <p class="muted">Practice payment complete. Return to your balance to see the amount spent. Reload to start over.</p>
         <PaymentDetails :payment="receipt" />
         <p class="receipt-id">{{ receipt.id }}</p>
       </template>

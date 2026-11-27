@@ -18,11 +18,9 @@ useHead({ title: "Home" });
         </div>
         <p>With Lotus, your neighbor can give you a receiving address. You send from your wallet.
           They check the payment in theirs. Each of you keeps the keys to your own money.</p>
-        <p>Vase Web is in private testing. You can practice with test funds.</p>
+        <p>Try Vase Web with a practice balance. Choose Send to see the fee before you approve.</p>
         <div class="actions">
-          <NuxtLink class="button" to="/get-started/"
-            >How to try Vase Web</NuxtLink
-          >
+          <a class="button" href="/vase/">Open the Vase practice wallet</a>
           <NuxtLink to="/wallets/">Find a wallet</NuxtLink>
         </div>
       </div>
@@ -106,10 +104,10 @@ useHead({ title: "Home" });
           <span class="status">In development</span>
           <h3>Vase Web, the Lotus browser wallet</h3>
           <p>
-            The wallet preview uses test funds on a separate network. They have no
-            cash value. Its planned web home is wallet.lotus.net.
+            The practice wallet starts with 25 simulated XPI. Try a payment or scan a code.
+            The network-connected edition is in private testing.
           </p>
-          <NuxtLink to="/wallets/#vase">See Vase Web availability</NuxtLink>
+          <a href="/vase/">Try the practice wallet</a>
         </div>
       </div>
       <div class="resources">

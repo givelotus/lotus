@@ -11,7 +11,9 @@ const vectors = await readFile(new URL('../../../sdk/fixtures/vase-v2-regtest/lo
 if (createHash('sha256').update(vectors).digest('hex') !== addresses.sha256) {
   throw new Error('Address vectors do not match the pinned regtest profile.');
 }
-await writeShell('dist', 'index.html');
+const siteDemo = process.argv.includes('--site-demo');
+const output = siteDemo ? '../../web/lotus-net/public/vase' : 'dist';
+await writeShell(output, 'index.html', siteDemo ? './' : 'index.html');
 
 const licenses = [
   ['@frank/nakamoto', 'LICENSE'],
@@ -22,7 +24,9 @@ const licenses = [
 const notices = await Promise.all(licenses.map(async ([name, file]) => {
   return `${name} — ${file}\n\n${(await readFile(`node_modules/${name}/${file}`, 'utf8')).trim()}`;
 }));
-await writeFile('dist/SDK-NOTICES.txt', notices.join('\n\n') + '\n');
+await writeFile(join(output, 'SDK-NOTICES.txt'), notices.join('\n\n') + '\n');
+
+if (siteDemo) process.exit(0);
 
 const extensionDir = 'artifacts/chromium';
 await rm(extensionDir, { recursive: true, force: true });

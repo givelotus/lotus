@@ -13,18 +13,15 @@ useHead({ title: "Get started" });
       uses separate test funds.
     </p>
     <h2>Start with Vase Web</h2>
-    <p>Make your wallet backup before sharing a receiving address. Keep the backup private.</p>
-    <p>
-      <NuxtLink to="/wallets/#vase">Vase Web is the official Lotus browser wallet.</NuxtLink>
-      Its public home will be <strong>wallet.lotus.net</strong>. For now, Vase Web is
-      available in private testing with test funds.
-    </p>
+    <p>Explore Vase Web with 25 simulated XPI. Choose Receive to see a practice address, or Send
+      to try a 1 XPI payment. Reloading starts a fresh session. The network-connected wallet is in private testing.</p>
+    <p><a class="button" href="/vase/">Open the Vase practice wallet</a></p>
     <p v-if="localReview"><a :href="config.reviewWallet">Open Vase Web on the private test network</a></p>
     <h2 id="get-xpi">How to get XPI</h2>
     <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>
     <ol>
       <li>
-        Open <strong>Receive</strong> in your wallet and check that the sender is using the same network.
+        Back up your wallet before receiving real funds. Open <strong>Receive</strong> and check that the sender is using the same network.
         In the private preview, ask for test funds only.
       </li>
       <li>

@@ -12,11 +12,9 @@ useHead({ title: "Wallets" });
       one and make a backup before you receive money.
     </p>
     <h2 id="vase">Vase Web</h2>
-    <p>
-      Vase Web is the official Lotus wallet for your browser. You can install it on your phone or computer. Its public home will be
-      <strong>wallet.lotus.net</strong>. The current private preview runs on
-      a separate test network and uses test funds only.
-    </p>
+    <p>Explore Vase Web with 25 simulated XPI. Choose Receive to see a practice address, or Send
+      to try a 1 XPI payment. Reloading starts a fresh session. The network-connected wallet is in private testing.</p>
+    <p><a class="button" href="/vase/">Open the Vase practice wallet</a></p>
     <p v-if="localReview"><a :href="config.reviewWallet">Open Vase Web on the private test network</a></p>
     <h3 id="vase-extension">Vase Web browser extension</h3>
     <p>The Chromium extension is in private testing. It lets a website request a connection
