@@ -11,7 +11,8 @@ useHead({ title: "Get started" });
       See what Vase sent, the fee it paid, and how the recipient could check it.</p>
     <p><NuxtLink class="button" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
     <p>Network-connected Vase Web is in private testing.</p>
-    <p v-if="localReview"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
+    <p v-if="localReview && config.reviewGcpWallet"><a :href="config.reviewGcpWallet">Open Vase Web on the GCP regtest preview</a></p>
+    <p v-else-if="localReview"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
     <p>Think of a payment you already make together. Would you use Lotus to split a repair bill?
       What would the person getting paid need to be able to do with the money next?</p>

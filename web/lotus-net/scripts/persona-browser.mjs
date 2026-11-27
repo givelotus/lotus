@@ -229,6 +229,12 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Merch preview fits at enlarged text size');
       await follow(page, 'Print Lotus stickers', '/community/stickers/');
       await page.getByRole('button', { name: 'Print sticker sheet' }).waitFor();
+      const walletLink = page.getByRole('link', { name: 'Open Vase Web on the GCP regtest preview' });
+      await follow(page, 'Wallets', '/wallets/');
+      const fromWallets = await walletLink.getAttribute('href');
+      assert.equal(fromWallets, 'http://127.0.0.1:42759/live.html');
+      await follow(page, 'Get started', '/get-started/');
+      assert.equal(await walletLink.getAttribute('href'), fromWallets);
     },
   });
 }
