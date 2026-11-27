@@ -92,21 +92,26 @@ one CPU, a 768 MiB cap, and Docker networking disabled. Both executables
 reported `v12.5.9-ci.17`. The regtest RPC advertised only the zero
 signature domain at genesis, exposed the documented December and June
 activation values, and displayed a pre-release test-build warning. The
-daemon help exposed AuxPoW options. The replay policies after the
-boundaries remain based on operator documentation. Receipt SHA-256
+daemon help exposed AuxPoW options. Startup receipt SHA-256 is
 `f0052412df468cec8320d8d74bf1a56604b7568d6721f3f69df422e2cd332067`.
-The evidence directory has three
-synthetic policy metadata fixtures at the two boundary MTPs
-(`5c0e4e0273333353c18a635dc3481908997eb69fac56f002f377b3c1b7eb218e`).
+A second zero-peer regtest mined 66 fresh local blocks and queried
+`accepted_fork_values` and `sign_fork_value` before, exactly at, and
+after both boundaries. It confirmed the Alex column. The node's
+default signing domain also switched from zero to `0x4c4f54` at
+MTP `1797886200` and remained there after MTP `1813587000`. Metadata
+receipt SHA-256 is
+`385a9c34bb6b1ec4ba737d6df4d41562d011ac1c338b5aee569db4214180e803`.
+No cross-fork raw transactions were exercised.
 [Alex release](https://github.com/LotusDevOrg/lotusd-releases/releases/tag/v12.5.9) · [Napoleon rules](https://lotusia.network/docs/napoleon/) · [Alex replay policy](https://lotusia.network/docs/replay-protection/)
 
 **Replay implication.** From the December boundary, the documented domains
-overlap on `0x4c4f54`. A Maff-signed payment may also be accepted by Alex's
-fork for inputs common to both chains and a transaction that satisfies
-the other chain's rules. An Alex payment signed with the zero domain
-after activation faces Maff's rejection of that domain. Different block rules
-do not separate the signature domains. Operator intentions, deployment
-timing and coordination are unknown.
+overlap on `0x4c4f54`. It is also the default signing domain on both
+releases. A payment using it may be valid on both chains when its inputs
+exist on both and the transaction meets both chains' rules. After
+activation, a payment using the zero domain remains valid under Alex's
+signature policy and is refused by Maff's. Different block rules do not
+separate the signature domains. Operator intentions, deployment timing
+and coordination are unknown.
 
 **Maff asset smoke.** The official AArch64 Linux archive matched
 SHA-256 `8ecb4944caf14e59734a3170ff19a1b6d402978067ba6183df66a0af1c100f52`.
