@@ -1,4 +1,5 @@
 <script setup>
+const practiceWallet = useRuntimeConfig().public.practiceWallet
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 useHead({ title: "Get started" });
@@ -15,7 +16,7 @@ useHead({ title: "Get started" });
     <h2>Start with Vase Web</h2>
     <p>Explore Vase Web with 25 simulated XPI. Choose Receive to see a practice address, or Send
       to try a 1 XPI payment. Reloading starts a fresh session. The network-connected wallet is in private testing.</p>
-    <p><a class="button" href="/vase/">Open the Vase practice wallet</a></p>
+    <p><a class="button" :href="practiceWallet">Open the Vase practice wallet</a></p>
     <p v-if="localReview"><a :href="config.reviewWallet">Open Vase Web on the private test network</a></p>
     <h2 id="get-xpi">How to get XPI</h2>
     <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>

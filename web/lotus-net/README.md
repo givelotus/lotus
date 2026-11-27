@@ -9,7 +9,7 @@ npm run generate
 python3 -m http.server 4178 --bind 127.0.0.1 --directory .output/public
 ```
 
-The generator builds the browser-only practice wallet from its Vue source. Set VASE_NAKAMOTO_REPO to a checkout containing the SDK revision pinned in wallets/vase-web/scripts/prepare-nakamoto.mjs if it is not already prepared. The generated /vase/ directory contains the practice app, manifest and scoped offline shell.
+The generator builds the browser-only practice wallet from its Vue source. Set VASE_NAKAMOTO_REPO to a checkout containing the SDK revision pinned in wallets/vase-web/scripts/prepare-nakamoto.mjs if it is not already prepared. The standalone wallet build in wallets/vase-web/dist-practice contains the app, manifest and offline shell. Deploy that directory to the lotus-vase-web Pages project at wallet.lotus.net. Local review serves it under /vase/. The marketing production build redirects the former path to the wallet host.
 
 Open http://127.0.0.1:4178/ on this Mac. The server root is .output/public/. Page components live in app/pages/ and share navigation in app/app.vue. For local editing with hot reload, run npm run dev. The local branch site/lotus-net-private-preview owns this review. The running preview and its worktree can be retired after approval and integration, or explicit closure.
 

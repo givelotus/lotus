@@ -1,4 +1,5 @@
 <script setup>
+const practiceWallet = useRuntimeConfig().public.practiceWallet
 import receipt from '../../public/receipts/vase-206.json'
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
@@ -20,7 +21,7 @@ useHead({ title: "Home" });
           They check the payment in theirs. Each of you keeps the keys to your own money.</p>
         <p>Try Vase Web with a practice balance. Choose Send to see the fee before you approve.</p>
         <div class="actions">
-          <a class="button" href="/vase/">Open the Vase practice wallet</a>
+          <a class="button" :href="practiceWallet">Open the Vase practice wallet</a>
           <NuxtLink to="/wallets/">Find a wallet</NuxtLink>
         </div>
       </div>
@@ -107,7 +108,7 @@ useHead({ title: "Home" });
             The practice wallet starts with 25 simulated XPI. Try a payment or scan a code.
             The network-connected edition is in private testing.
           </p>
-          <a href="/vase/">Try the practice wallet</a>
+          <a :href="practiceWallet">Try the practice wallet</a>
         </div>
       </div>
       <div class="resources">

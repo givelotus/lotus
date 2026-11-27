@@ -12,7 +12,7 @@ if (createHash('sha256').update(vectors).digest('hex') !== addresses.sha256) {
   throw new Error('Address vectors do not match the pinned regtest profile.');
 }
 const siteDemo = process.argv.includes('--site-demo');
-const output = siteDemo ? '../../web/lotus-net/public/vase' : 'dist';
+const output = siteDemo ? 'dist-practice' : 'dist';
 await writeShell(output, 'index.html', siteDemo ? './' : 'index.html');
 
 const licenses = [

@@ -6,3 +6,6 @@
 /build/documentation/ /developers/docs/ 301
 /build/documentation/legacy-releases /legacy/ 301
 /build/documentation/legacy-releases/ /legacy/ 301
+/vase https://wallet.lotus.net/ 301
+/vase/ https://wallet.lotus.net/ 301
+/vase/index.html https://wallet.lotus.net/ 301

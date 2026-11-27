@@ -1,4 +1,5 @@
 <script setup>
+const practiceWallet = useRuntimeConfig().public.practiceWallet
 useHead({ title: "Downloads" });
 </script>
 
@@ -26,7 +27,7 @@ useHead({ title: "Downloads" });
     </ul>
     <p>Both files come from public source revision <code>00505898</code>.</p>
     <h2>Vase Web</h2>
-    <p><a href="/vase/">Open the Vase practice wallet</a> or
+    <p><a :href="practiceWallet">Open the Vase practice wallet</a> or
       <NuxtLink to="/wallets/#vase-extension">find the Chromium extension preview</NuxtLink>.</p>
     <h2>Vase Native</h2>
     <p>The <NuxtLink to="/wallets/#vase-native">iOS and Android app</NuxtLink> is in development.

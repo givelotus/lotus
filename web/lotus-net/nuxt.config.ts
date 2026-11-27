@@ -25,15 +25,19 @@ export default defineNuxtConfig({
   // scripts/specs.mjs writes the versioned reference directly into public/.
   nitro: {
     prerender: { ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//] },
-    publicAssets: integratedReview ? [{
+    publicAssets: [{
+      dir: publicBuild ? "./hosting/vase-migration" : "../../wallets/vase-web/dist-practice",
+      baseURL: "/vase",
+    }, ...(integratedReview ? [{
       dir: "../../docs/lotus-v2/network-profiles",
       baseURL: "/review/network-profiles",
     }, ...(vaseExtensionAvailable ? [{
       dir: fileURLToPath(downloadDir), baseURL: "/review/downloads",
-    }] : [])] : [],
+    }] : [])] : [])],
   },
   runtimeConfig: {
     public: {
+      practiceWallet: publicBuild ? "https://wallet.lotus.net/" : "/vase/",
       reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
       reviewExplorer: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4192 : 4182}/`,
       reviewWallet: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4191 : 4181}/live.html`,
