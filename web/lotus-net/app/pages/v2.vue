@@ -15,14 +15,20 @@ const specs = "/developers/specs/00505898"
       and where new coins come from. Those questions shaped Lotus V2.</p>
 
     <h2>Why keep mining?</h2>
-    <p>Bitcoin asks miners to do work that costs electricity but is cheap for anyone else to check.
-      Ethereum uses proof of stake. Validators put ETH at risk, which lets the network secure
-      blocks with far less electricity. Lotus keeps proof of work because mining gives the money
-      supply a signal it can use. Every node can calculate the expected work behind a block
-      from its difficulty. It can do that without asking anyone for an electricity price or an exchange rate.</p>
-    <p>That choice has a cost. Miners need power and equipment, and efficient mining can favor specialized
-      hardware. Lotus uses BLAKE3 for mining and keeps the work of checking a header small enough
-      for ordinary nodes.</p>
+    <p>When a block reward is worth competing for, people have a reason to spend real resources
+      trying to win it. Bitcoin makes one part of that competition visible. Its miners use
+      electricity to search for a valid block, and anyone can check the result cheaply.</p>
+    <p>Ethereum’s proof of stake removes that mining race. Validators put ETH at risk.
+      In his paper on consensus and energy, Shammah Chancellor argues that competition for rewards
+      also drives spending on redundant infrastructure, faster connections and control over
+      transaction ordering. Counting the electricity a validator draws leaves those costs out.
+      How much energy they embody depends on where the spending goes.</p>
+    <p>Lotus keeps mining because it gives the issuance rule a signal every node can check.
+      Difficulty tells a node how many hashes a miner would expect to try for a block.
+      A node can compare that work with the block reward and use changes in work to adjust
+      issuance. It needs neither a price feed nor a committee to tell it how much work a block
+      represents. The signal follows changes in mining with a lag.
+      <a href="https://givelotus.github.io/pdfs/consensus-energy-en.pdf">Read the argument in sections 4–6 (PDF)</a>.</p>
 
     <h2>Where do new coins come from?</h2>
     <p>Bitcoin cuts its block subsidy in half at scheduled intervals. Lotus V1 already took a different
