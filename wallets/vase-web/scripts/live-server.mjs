@@ -40,10 +40,14 @@ function validBranchQuery(body) {
 
 async function gateway(request, response, next) {
   response.setHeader('content-security-policy',
-    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
-  if (request.headers.host !== `${host}:${port}` || (site && !['same-origin', 'none'].includes(site))) {
+  // Allow a user following the preview site's link to load the public shell.
+  // Requests for wallet data and Chronik continue to require a same-origin context.
+  const enteringWallet = request.method === 'GET' && request.url === '/live.html'
+    && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
+  if (request.headers.host !== `${host}:${port}` || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'This lab is restricted to its loopback origin.' });
     return;
   }

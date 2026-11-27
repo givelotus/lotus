@@ -1,5 +1,9 @@
 import { createApp } from 'vue';
-import LiveWallet from './LiveWallet.vue';
+import WalletAccess from './WalletAccess.vue';
 import './style.css';
 
-createApp(LiveWallet).mount('#app');
+createApp(WalletAccess).mount('#app');
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

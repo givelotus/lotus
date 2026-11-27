@@ -1,0 +1,70 @@
+import { decrypt, encrypt } from '@metamask/browser-passworder';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { Buffer } from 'buffer/';
+
+// browser-passworder uses the Node Buffer API to encode the Web Crypto envelope.
+globalThis.Buffer ??= Buffer;
+const format = 'vase-regtest-key-backup/1';
+const seedPattern = /^[0-9a-f]{64}$/;
+const recordKey = checkpoint => `vase-vault:1:${checkpoint}`;
+const legacyKey = checkpoint => `vase-regtest-disposable-seed:${checkpoint}`;
+
+export function vaultStatus(checkpoint) {
+  if (localStorage.getItem(recordKey(checkpoint)) !== null) return 'unlock';
+  return localStorage.getItem(legacyKey(checkpoint)) === null ? 'create' : 'migrate';
+}
+
+export function backup(checkpoint) {
+  const sealed = localStorage.getItem(recordKey(checkpoint));
+  if (!sealed) throw new Error('The encrypted wallet is unavailable.');
+  return sealed;
+}
+
+async function readSeed(sealed, password, checkpoint) {
+  if (typeof sealed !== 'string' || sealed.length > 8192) throw new Error('Invalid Vase backup.');
+  let seed;
+  try {
+    const envelope = JSON.parse(sealed);
+    if (envelope.keyMetadata?.algorithm !== 'PBKDF2'
+        || envelope.keyMetadata.params?.iterations !== 900000) throw new Error();
+    const payload = await decrypt(password, sealed);
+    if (payload?.format !== format || typeof payload.seed !== 'string' || !seedPattern.test(payload.seed)) throw new Error();
+    if (payload.checkpoint !== checkpoint) throw new Error('checkpoint');
+    seed = hexToBytes(payload.seed);
+  } catch (error) {
+    if (error.message === 'checkpoint') throw new Error('This backup belongs to a different regtest chain.');
+    throw new Error('Could not open the wallet. Check the password and backup.');
+  }
+  return seed;
+}
+
+// Caller holds an exclusive Web Lock from opening through locking the wallet.
+export async function openVault(checkpoint, password, mode, file) {
+  const current = vaultStatus(checkpoint);
+  if ((mode === 'restore' && current !== 'create') || (mode !== 'restore' && mode !== current)) {
+    throw new Error('Wallet storage changed. Reload before continuing.');
+  }
+  const legacy = localStorage.getItem(legacyKey(checkpoint));
+  let sealed;
+  if (mode === 'create' || mode === 'migrate') {
+    if (password.length < 12) throw new Error('Use at least 12 characters.');
+    if (legacy !== null && !seedPattern.test(legacy)) throw new Error('Existing wallet key is invalid.');
+    const random = legacy === null ? crypto.getRandomValues(new Uint8Array(32)) : null;
+    try {
+      sealed = await encrypt(password, { format, checkpoint, seed: legacy ?? bytesToHex(random) });
+    } finally { random?.fill(0); }
+  } else {
+    sealed = mode === 'restore' ? file : backup(checkpoint);
+  }
+
+  const seed = await readSeed(sealed, password, checkpoint);
+  try {
+    if (legacy !== null && bytesToHex(seed) !== legacy) throw new Error('Existing key differs from the backup.');
+    if (mode !== 'unlock') {
+      localStorage.setItem(recordKey(checkpoint), sealed);
+      if (backup(checkpoint) !== sealed) throw new Error('Could not save the encrypted wallet.');
+    }
+    if (legacy !== null) localStorage.removeItem(legacyKey(checkpoint));
+    return seed;
+  } catch (error) { seed.fill(0); throw error; }
+}

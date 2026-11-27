@@ -12,14 +12,16 @@
     "prebuild": "npm run sdk:prepare && node --test tests/nakamoto-parity.test.js",
     "pretest": "npm run sdk:prepare",
     "pretest:browser": "npm run sdk:prepare",
-    "build:live": "npm run sdk:prepare -- --live && vite build --config vite.live.config.js",
+    "build:live": "npm run sdk:prepare -- --live && vite build --config vite.live.config.js && node scripts/package-live.mjs",
     "preview:live": "node scripts/live-server.mjs",
     "test:live": "node tests/live-browser.mjs",
     "fund:live": "node scripts/fund-live.mjs"
   },
   "dependencies": {
+    "@metamask/browser-passworder": "6.0.0",
     "@noble/curves": "1.9.1",
     "@noble/hashes": "1.8.0",
+    "buffer": "6.0.3",
     "chronik-client": "4.3.1",
     "jsqr": "1.4.0",
     "qrcode": "1.5.4",

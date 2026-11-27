@@ -1,0 +1,126 @@
+<script setup>
+import { onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
+import LiveWallet from './LiveWallet.vue';
+import { walletCheckpoint } from './live-wallet.js';
+import { backup, openVault, vaultStatus } from './vault.js';
+
+const checkpoint = ref('');
+const mode = ref('');
+const password = ref('');
+const confirmation = ref('');
+const file = ref();
+const error = ref('');
+const busy = ref(false);
+const walletBusy = ref(false);
+const seed = shallowRef();
+let release;
+let timer;
+let generation = 0;
+let deadline = 0;
+const timeout = 5 * 60 * 1000;
+
+async function init() {
+  try {
+    checkpoint.value = (await walletCheckpoint()).hash;
+    mode.value = vaultStatus(checkpoint.value);
+    error.value = '';
+  } catch { error.value = 'Cannot reach the local wallet or its storage.'; }
+}
+function lock() {
+  generation++;
+  clearTimeout(timer);
+  seed.value?.fill(0);
+  seed.value = undefined;
+  walletBusy.value = false;
+  release?.();
+  release = undefined;
+  if (checkpoint.value) mode.value = vaultStatus(checkpoint.value);
+  password.value = confirmation.value = '';
+  file.value = undefined;
+}
+function resetTimer() {
+  clearTimeout(timer);
+  if (seed.value) {
+    deadline = Date.now() + timeout;
+    timer = setTimeout(() => walletBusy.value ? resetTimer() : lock(), timeout);
+  }
+}
+async function submit() {
+  if (busy.value) return;
+  error.value = '';
+  const opening = generation;
+  const selected = mode.value;
+  if (['create', 'migrate'].includes(selected) && password.value !== confirmation.value) {
+    error.value = 'The passwords must match.';
+    return;
+  }
+  busy.value = true;
+  try {
+    if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
+    await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
+      if (!lease) throw new Error('Lock the wallet in the other tab first.');
+      if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
+      const bytes = selected === 'restore' ? await file.value.text() : undefined;
+      const opened = await openVault(checkpoint.value, password.value, selected, bytes);
+      if (opening !== generation) { opened.fill(0); return; }
+      password.value = confirmation.value = '';
+      file.value = undefined;
+      seed.value = opened;
+      resetTimer();
+      busy.value = false;
+      await new Promise(resolve => { release = resolve; });
+    });
+  } catch (failure) { error.value = failure.message; }
+  finally { busy.value = false; }
+}
+function download() {
+  const url = URL.createObjectURL(new Blob([backup(checkpoint.value)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'vase-regtest-backup.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function onVisible() {
+  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value) lock();
+}
+onMounted(() => {
+  window.addEventListener('pagehide', lock);
+  document.addEventListener('visibilitychange', onVisible);
+  init();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', lock);
+  document.removeEventListener('visibilitychange', onVisible);
+  lock();
+});
+</script>
+
+<template>
+  <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
+    <LiveWallet :seed="seed" @busy-change="walletBusy = $event" />
+    <nav class="vault-actions" aria-label="Wallet security">
+      <button @click="download">Download encrypted backup</button>
+      <button :disabled="walletBusy" @click="lock">Lock wallet</button>
+    </nav>
+  </div>
+  <main v-else class="wallet panel">
+    <p class="fixture">Vase · Private regtest</p>
+    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet' }[mode] || 'Opening wallet' }}</h1>
+    <form v-if="mode" @submit.prevent="submit">
+      <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the password used to save it.</p>
+      <p v-else-if="mode !== 'unlock'">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
+      <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
+      <label>Wallet password<input v-model="password" type="password" required :autocomplete="['create','migrate'].includes(mode) ? 'new-password' : 'current-password'"></label>
+      <label v-if="['create','migrate'].includes(mode)">Confirm password<input v-model="confirmation" type="password" required autocomplete="new-password"></label>
+      <div class="actions"><button :disabled="busy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet' }[mode] }}</button>
+      <button v-if="['create','restore'].includes(mode)" type="button" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button></div>
+    </form>
+    <p role="alert">{{ error }}</p>
+    <button v-if="!mode && error" @click="init">Retry</button>
+  </main>
+</template>
+<style scoped>
+.vault-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem 1.5rem; }
+.vault-actions button { background:transparent; color:white; text-decoration:underline; font-size:.85rem; }
+</style>

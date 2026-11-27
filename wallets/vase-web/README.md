@@ -66,15 +66,19 @@ export VASE_REGTEST_CHECKPOINT="paste-the-expected-block-1-hash"
 npm run preview:live
 ```
 
-Open the live lab, copy the disposable funding address, and run this command in a second terminal with the same environment variables.
+Open the live lab, create or unlock the wallet, choose Receive, copy the disposable funding address, and run this command in a second terminal with the same environment variables.
 
 ```sh
 npm run fund:live -- "paste-the-rxpi-funding-address"
 ```
 
-The command verifies both loopback services and mines 101 disposable blocks to the address so the first coinbase can be spent. It is a terminal command with no corresponding HTTP route. Refresh the balance, review the fixed 1 XPI payment and approve it. The lab displays the exact fee and wire-order transaction ID. Mine one more block on the same node and refresh the receipt to see it marked **Mined**. The live lab makes no claim of finality.
+The command verifies both loopback services and mines 101 disposable blocks to the address so the first coinbase can be spent. It is a terminal command with no corresponding HTTP route. Refresh the balance, scan or paste a regtest recipient, enter an amount and review the full debit before approving. The lab displays the exact fee and wire-order transaction ID. Mine one more block on the same node and refresh the receipt to see it marked **Mined**. The live lab makes no claim of finality.
 
-The local server verifies the expected regtest genesis, the block-1 checkpoint, the all-zero signing chain ID and that peer networking is disabled. It forwards only the Chronik paths needed by the wallet, to a fixed loopback target. The RPC cookie stays on the host. This lab stores a disposable seed unencrypted in its own browser origin and offers no key import. Use it only with isolated regtest funds. The preview has no browser service worker, installation or extension entry for the live lab.
+The local server verifies the expected regtest genesis, the block-1 checkpoint, the all-zero signing chain ID and that peer networking is disabled. It forwards only the Chronik paths needed by the wallet, to a fixed loopback target. The RPC cookie stays on the host. The browser encrypts the disposable seed with a wallet password using browser-passworder (PBKDF2 and AES-GCM). Earlier lab wallets prompt for a password and retain their original address. The wallet locks on reload, manual lock and idle timeout. Only one tab can unlock it at a time. Use it only with isolated regtest funds. The live lab has its own installable manifest. Its service worker caches the app shell and static assets. Node identity, wallet balances and Chronik responses require a connection to the isolated node.
+
+Choose **Download encrypted backup** while unlocked. On a new browser profile connected to the same regtest chain, select **Use a backup**, choose the file and enter its password. The file recovers the key and confirmed funds from Chronik. Keep the original device and its local transaction journal until pending payments have settled. The backup does not contain the journal, recent activity labels or the password. Losing the password and the unlocked wallet makes the encrypted backup unusable. Usage is limited to disposable regtest funds.
+
+Run `node tests/vault-browser.mjs` with the same node credentials to check migration, locking, rejected passwords, backup and restoration in an independent profile. This test funds and recovers a wallet and checks its spendable balance and next receive address.
 
 The first verified browser payment sent 1 XPI in 287 signed bytes with a 287-atom fee and was mined at height 103. Its wire-order transaction ID is `1dbb9f9d3616b4eb25a0721fc969618289f6898974e432888ba9dfd9d1e151fc`. The RPC display order is `fc51e1d1d9dfa98b8832e4748989f689826169c91f72a025ebb416369d9fbb1d`. This is a reference receipt from the disposable review chain.
 

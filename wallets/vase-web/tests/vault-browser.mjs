@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
+
+const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIUM_PATH || undefined });
+const origin = 'http://127.0.0.1:4181';
+const pass = randomBytes(24).toString('hex');
+async function open(context) {
+  const page = await context.newPage();
+  await page.goto(origin);
+  return page;
+}
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+async function fillPassword(page, value = pass) { await page.getByLabel('Wallet password').fill(value); }
+async function address(page) {
+  await button(page, 'Receive').click();
+  return page.getByLabel('Disposable funding address').inputValue();
+}
+
+try {
+  const original = await browser.newContext();
+  const first = await open(original);
+  const { checkpoint } = await (await fetch(origin + '/node-profile')).json();
+  // A pre-vault installation must keep its original account when upgraded.
+  await first.evaluate(hash => {
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('vase-regtest-disposable-seed:' + hash, key);
+  }, checkpoint.hash);
+  await first.reload();
+  await fillPassword(first);
+  await first.getByLabel('Confirm password').fill(pass);
+  await button(first, 'Protect wallet').click();
+  await first.locator('#live-balance').waitFor();
+  assert.ok(await first.evaluate(() => !Object.keys(localStorage).some(key => key.startsWith('vase-regtest-disposable-seed:'))));
+  const firstAddress = await address(first);
+  const download = first.waitForEvent('download');
+  await button(first, 'Download encrypted backup').click();
+  const data = await readFile(await (await download).path());
+  const encrypted = JSON.parse(data);
+  assert.ok(encrypted.data && encrypted.salt && encrypted.iv);
+  assert.ok(!Object.hasOwn(encrypted, 'seed'));
+
+  const otherTab = await open(original);
+  await fillPassword(otherTab);
+  await button(otherTab, 'Unlock wallet').click();
+  await otherTab.getByRole('alert').filter({ hasText: 'other tab' }).waitFor();
+  await button(first, 'Lock wallet').click();
+  await fillPassword(first, 'incorrect wallet password');
+  await button(first, 'Unlock wallet').click();
+  await first.getByRole('alert').filter({ hasText: 'Could not open' }).waitFor();
+
+  execFileSync(process.execPath, ['scripts/fund-live.mjs', firstAddress], { stdio: 'pipe' });
+  await fillPassword(first);
+  await button(first, 'Unlock wallet').click();
+  await first.locator('#live-balance').waitFor();
+  const funded = await first.locator('#live-balance').textContent();
+  assert.notEqual(funded, '0.00 XPI');
+  const nextAddress = await address(first);
+
+  const fresh = await open(await browser.newContext());
+  await button(fresh, 'Use a backup').click();
+  await fresh.getByLabel('Backup file').setInputFiles({ name: 'vase.json', mimeType: 'application/json', buffer: data });
+  await fillPassword(fresh, 'incorrect wallet password');
+  await button(fresh, 'Restore wallet').click();
+  await fresh.getByRole('alert').filter({ hasText: 'Could not open' }).waitFor();
+  assert.equal(await fresh.evaluate(() => localStorage.length), 0);
+  await fillPassword(fresh);
+  await button(fresh, 'Restore wallet').click();
+  await fresh.locator('#live-balance').waitFor();
+  assert.equal(await fresh.locator('#live-balance').textContent(), funded);
+  assert.equal(await address(fresh), nextAddress);
+  await fresh.clock.install();
+  await fresh.getByRole('heading', { name: 'Receive', exact: true }).click();
+  await fresh.clock.fastForward(5 * 60 * 1000 + 1);
+  await fresh.getByRole('heading', { name: 'Unlock your wallet' }).waitFor();
+  await fresh.reload();
+  await fresh.getByRole('heading', { name: 'Unlock your wallet' }).waitFor();
+  console.log('Existing key migration, exclusive unlock, wrong passwords, encrypted export and fresh-profile recovery of a funded wallet passed.');
+} finally { await browser.close(); }
