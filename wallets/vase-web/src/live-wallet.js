@@ -2,9 +2,10 @@ import { LOTUS_V2_REGTEST, encodeLotusV2KeyhashAddress, lotusV2Keyhash } from '@
 import { hexToBytes } from '@noble/hashes/utils';
 import { chronikLotusV2Indexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusV2Wallet, browserLotusV2WalletStore } from '#frank-lotus-wallet/wallet.ts';
-import { regtestIdentityFailure, regtestProfile } from './connect-check.js';
+import { liveConnectOrigin, regtestIdentityFailure, regtestProfile } from './connect-check.js';
 
-export const labOrigin = 'http://127.0.0.1:4181';
+export const labOrigin = liveConnectOrigin;
+export const explorerOrigin = `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}`;
 export const labAmount = 1_000_000n;
 // The recipient's x-only public key comes from the shared disposable scalar-1 vector.
 const recipientKey = hexToBytes('79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798');

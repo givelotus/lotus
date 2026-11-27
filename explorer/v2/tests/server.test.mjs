@@ -12,44 +12,56 @@ test('private proxy forwards successful GET and complete POST to loopback API',{
  finally{child.kill();await once(child,'exit');await new Promise(resolve=>upstream.close(resolve));}
 });
 
-test('deployed proxy pins Chronik readiness, keeps browser requests same-origin and limits writes', {timeout: 5000}, async () => {
+test('pinned proxy enforces generated binding and operator checkpoint on data reads', async () => {
   const {createServer} = await import('node:http');
-  const binding = {chain_id: 'a'.repeat(64), genesis: 'b'.repeat(64), profile_id: 'c'.repeat(64)};
-  let upstreamBinding = binding;
-  let upstreamReady = true;
-  const calls = [];
+  const {readFile} = await import('node:fs/promises');
+  const registry = JSON.parse(await readFile('../../docs/lotus-v2/network-profiles/v1.json', 'utf8'));
+  const name = registry.active_profiles.regtest;
+  const profile = registry.profiles[name];
+  const binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
+    profile_id: profile.chronik_index_profile_id};
+  const checkpoint = '12' + 'ab'.repeat(31);
+  const wire = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
+  let reported = wire;
+  let reportedBinding = binding;
+  let dataEpoch = 'epoch';
   const upstream = createServer((request, response) => {
-    calls.push(request.url);
-    response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify({api_version: '1', ready: upstreamReady, binding: upstreamBinding}));
+    const snapshot = {...reportedBinding, generation: '1', service_epoch: 'epoch'};
+    const result = request.url.endsWith('/status') ? {
+      ready: true, binding: reportedBinding, generation: '1', service_epoch: 'epoch',
+    } : request.url.endsWith('/by-height/1') ? {
+      data: {height: '1', block_id: reported}, snapshot,
+    } : {data: [], snapshot: {...snapshot, service_epoch: dataEpoch}};
+    response.end(JSON.stringify({api_version: '1', ...result}));
   });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
-  const child = spawn(process.execPath, ['server.mjs', '--deployed'], {
-    env: {...process.env, PORT: '0', CHRONIK_ORIGIN: 'http://127.0.0.1:' + upstream.address().port,
-      CHRONIK_CHAIN_ID: binding.chain_id, CHRONIK_GENESIS: binding.genesis, CHRONIK_PROFILE_ID: binding.profile_id},
+  const child = spawn(process.execPath, ['server.mjs', '--pinned', '--port', '0', '--api',
+    'http://127.0.0.1:' + upstream.address().port], {
+    env: {...process.env, LOTUS_PROFILE: name, LOTUS_BLOCK_ONE_RPC: checkpoint},
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   try {
     const [output] = await once(child.stdout, 'data');
-    const port = String(output).match(/0\.0\.0\.0:(\d+)/)[1];
-    const url = 'http://127.0.0.1:' + port;
+    const url = String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const status = async path => (await fetch(url + path)).status;
     const index = await fetch(url);
     assert.match(index.headers.get('content-security-policy'), /connect-src 'self';/);
     assert.match(await index.text(), /<form id="connect" hidden>/);
-    assert.equal((await fetch(url + '/healthz')).status, 200);
-    assert.equal((await fetch(url + '/readyz')).status, 200);
-    assert.deepEqual(calls, ['/v2/explorer/v1/status']);
-    upstreamReady = false;
-    assert.equal((await fetch(url + '/readyz')).status, 503);
-    upstreamReady = true;
-    upstreamBinding = {...binding, genesis: 'd'.repeat(64)};
-    assert.equal((await fetch(url + '/readyz')).status, 503);
-    assert.equal((await fetch(url + '/healthz')).status, 200);
-    assert.equal((await fetch(url + '/broadcast-tx', {method: 'POST'})).status, 405);
+    assert.equal(await status('/readyz'), 200);
+    assert.equal(await status('/v2/explorer/v1/blocks'), 200);
+    reported = checkpoint;
+    assert.equal(await status('/readyz'), 503);
+    assert.equal(await status('/v2/explorer/v1/blocks'), 503);
+    reported = wire;
+    reportedBinding = {...binding, genesis: 'f'.repeat(64)};
+    assert.equal(await status('/readyz'), 503);
+    assert.equal(await status('/v2/explorer/v1/blocks'), 503);
+    reportedBinding = binding;
+    dataEpoch = 'other-instance';
+    assert.equal(await status('/v2/explorer/v1/blocks'), 503);
+    assert.equal(await status('/healthz'), 200);
     assert.equal((await fetch(url + '/v2/explorer/v1/broadcast-tx', {method: 'POST'})).status, 405);
-    assert.equal((await fetch(url + '/blockchain-info')).status, 404);
-    assert.deepEqual(calls, Array(3).fill('/v2/explorer/v1/status'));
   } finally {
     child.kill();
     await once(child, 'exit');

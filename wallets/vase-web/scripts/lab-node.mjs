@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { ChronikClient } from 'chronik-client';
 import { regtestIdentityFailure } from '../src/connect-check.js';
 
-const rpcUrl = 'http://127.0.0.1:42457/';
-export const chronikUrl = 'http://127.0.0.1:42458';
+const rpcUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`).href;
+export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CHRONIK_PORT ?? 42458)}`).origin;
 const cookiePath = process.env.VASE_REGTEST_COOKIE;
 export const checkpoint = process.env.VASE_REGTEST_CHECKPOINT;
 if (!cookiePath || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {
@@ -35,7 +35,7 @@ async function chronikStatus(path) {
 
 export async function checkIdentity() {
   const rpcBefore = await rpc('getblockchaininfo');
-  const [configuration, network, genesis, blockOne, indexedGenesis, indexedBlock, snapshot, explorer] =
+  const [configuration, network, genesis, blockOne, indexedGenesis, indexedBlock] =
     await Promise.all([
       rpc('getchainconfig'),
       rpc('getnetworkinfo'),
@@ -43,9 +43,10 @@ export async function checkIdentity() {
       rpc('getblockhash', [1]),
       chronik.block(0),
       chronik.block(1),
-      chronikStatus('/v2/status'),
-      chronikStatus('/v2/explorer/v1/status'),
     ]);
+  // Native index snapshots require a coherent read. Parallel snapshot requests can contend.
+  const snapshot = await chronikStatus('/v2/status');
+  const explorer = await chronikStatus('/v2/explorer/v1/status');
   const rpcAfter = await rpc('getblockchaininfo');
   const tip = ({ chain, blocks, bestblockhash }) => ({ chain, blocks, bestblockhash });
   const identity = {

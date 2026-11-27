@@ -1,6 +1,7 @@
 import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
 
-export const liveConnectOrigin = 'http://127.0.0.1:4181';
+const livePort = import.meta.env ? import.meta.env.VITE_VASE_LIVE_PORT : process.env.VITE_VASE_LIVE_PORT;
+export const liveConnectOrigin = `http://127.0.0.1:${Number(livePort ?? 4181)}`;
 export const liveConnectUrl = `${liveConnectOrigin}/connect.html`;
 export const regtestProfile = Object.freeze(profiles.profiles[profiles.active_profiles.regtest]);
 

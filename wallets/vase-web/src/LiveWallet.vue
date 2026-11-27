@@ -5,7 +5,7 @@ import ReceiveAddress from './ReceiveAddress.vue';
 import Scanner from './Scanner.vue';
 import { formatXpi } from './profile.js';
 import { parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
-import { openLabWallet } from './live-wallet.js';
+import { explorerOrigin, openLabWallet } from './live-wallet.js';
 
 const props = defineProps({ seed: { type: Uint8Array, required: true } });
 const emit = defineEmits(['busy-change']);
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
         <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
         <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
         <p v-else role="status">{{ busy ? 'Checking the isolated node…' : 'The wallet is disconnected.' }}</p>
-        <p class="fixture">Lotus V2 regtest · Disposable funds</p>
+        <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
       </div>
       <Scanner v-if="wallet && !busy && !unresolved" :check-recipient="parseLiveRecipient" @recipient="compose" />
       <div v-else></div>
@@ -220,7 +220,7 @@ onBeforeUnmount(() => {
         <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
-      <p class="fixture">Lotus V2 regtest · Disposable funds</p>
+      <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
 
       <template v-if="screen === 'receive'">
@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" />
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
         <a v-if="receipt.status === 'confirmed'" class="explorer-link"
-          :href="'http://127.0.0.1:4182/#/transactions/by-id/' + receipt.txid" target="_blank" rel="noopener noreferrer">Open in private explorer</a>
+          :href="explorerOrigin + '/#/transactions/by-id/' + receipt.txid" target="_blank" rel="noopener noreferrer">Open in private explorer</a>
         <div class="actions">
           <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
         </div>

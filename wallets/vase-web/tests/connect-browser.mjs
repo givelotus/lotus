@@ -6,6 +6,7 @@ import { checkConnectIdentity, liveConnectOrigin, liveConnectUrl, regtestProfile
 import { caip2, chainId, merchantUrl, origin, protocol } from '../src/protocol.js';
 import { fixtureIdentity } from './connect-fixture.js';
 
+const alternateHost = liveConnectOrigin.replace('127.0.0.1', 'localhost');
 const fixtureGateway = process.argv.includes('--fixture-gateway');
 const rejectedMixedCaip2 = 'bip122:b585aa892e1c53863bcb5810074a187f';
 const node = fixtureGateway ? fixtureIdentity()
@@ -37,7 +38,7 @@ try {
       return route.fulfill({ json: presentedIdentity });
     }
     if (!fixtureGateway) return route.continue();
-    if (url.origin === 'http://localhost:4181' && url.pathname === '/connect.html') {
+    if (url.origin === alternateHost && url.pathname === '/connect.html') {
       return route.fulfill({ status: 403, body: 'Forbidden' });
     }
     const live = url.origin === liveConnectOrigin;
@@ -125,8 +126,8 @@ try {
   await launchProbe(`${liveConnectUrl}?untrusted=1`);
   await page.waitForTimeout(400);
   assert.equal(await page.locator('body').getAttribute('data-responses'), null);
-  if (!fixtureGateway) assert.equal((await fetch('http://localhost:4181/connect.html')).status, 403);
-  await launchProbe('http://localhost:4181/connect.html');
+  if (!fixtureGateway) assert.equal((await fetch(alternateHost + '/connect.html')).status, 403);
+  await launchProbe(alternateHost + '/connect.html');
   await page.waitForTimeout(400);
   assert.equal(await page.locator('body').getAttribute('data-responses'), null);
   if (fixtureGateway) {

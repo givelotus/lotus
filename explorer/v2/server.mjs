@@ -20,13 +20,26 @@ if (api && !deployed && (api.protocol !== 'http:' || !loopback.includes(api.host
   throw new Error('Private proxy requires a loopback HTTP origin without credentials.');
 }
 
-const binding = {
-  chain_id: process.env.CHRONIK_CHAIN_ID,
-  genesis: process.env.CHRONIK_GENESIS,
-  profile_id: process.env.CHRONIK_PROFILE_ID,
-};
-if (deployed && Object.values(binding).some(value => !/^[0-9a-f]{64}$/.test(value ?? ''))) {
-  throw new Error('Set CHRONIK_CHAIN_ID, CHRONIK_GENESIS, and CHRONIK_PROFILE_ID to the expected Chronik binding.');
+const pinned = deployed || args.includes('--pinned');
+let binding;
+let networkLabel;
+let checkpointWire;
+if (pinned) {
+  const registry = JSON.parse(await readFile(process.env.LOTUS_PROFILE_REGISTRY ??
+    new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url), 'utf8'));
+  const profile = registry.profiles[process.env.LOTUS_PROFILE];
+  const checkpoint = process.env.LOTUS_BLOCK_ONE_RPC;
+  if (!api || registry.schema !== 'lotus-v2/network-profiles/1' ||
+      !profile?.source_commit || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) ||
+      ![profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
+        checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
+    throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
+  }
+  networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS V2 · TEST FUNDS ONLY' : 'LOTUS V2';
+  binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
+    profile_id: profile.chronik_index_profile_id};
+  const bytes = Buffer.from(checkpoint, 'hex');
+  checkpointWire = (profile.rpc_genesis_byte_order === 'reverse-native' ? bytes.reverse() : bytes).toString('hex');
 }
 
 const apiPrefix = '/v2/explorer/v1';
@@ -42,13 +55,13 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
   const content = await readFile(new URL(file, import.meta.url), 'utf8');
   return [path, {
     type,
-    content: deployed && file === 'index.html' ? content
-      .replace('Private V2 explorer', 'V2 explorer')
-      .replace('PRIVATE · NATIVE PROTOCOL V2', 'NATIVE PROTOCOL V2')
+    content: pinned && file === 'index.html' ? content
+      .replace('Private V2 explorer', deployed ? 'V2 explorer' : 'Private V2 explorer')
+      .replace('PRIVATE · NATIVE PROTOCOL V2', networkLabel)
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
   }];
 })));
-const connectPolicy = deployed ? "'self'" : "'self' http://127.0.0.1:* http://localhost:*";
+const connectPolicy = pinned ? "'self'" : "'self' http://127.0.0.1:* http://localhost:*";
 
 function unavailable(res, meaning) {
   if (!res.headersSent) res.writeHead(503, {'Content-Type': 'application/json'});
@@ -80,11 +93,19 @@ async function readUpstream(path, options) {
 }
 
 async function ready() {
-  const {status, bytes} = await readUpstream(apiPrefix + '/status', {signal: AbortSignal.timeout(1500)});
-  if (status !== 200) return false;
-  const state = JSON.parse(bytes);
-  return state.api_version === '1' && state.ready === true &&
-    Object.entries(binding).every(([key, value]) => state.binding?.[key] === value);
+  const signal = AbortSignal.timeout(1500);
+  const status = await readUpstream(apiPrefix + '/status', {signal});
+  const block = await readUpstream(apiPrefix + '/blocks/by-height/1', {signal});
+  if (status.status !== 200 || block.status !== 200) return false;
+  const state = JSON.parse(status.bytes);
+  const anchor = JSON.parse(block.bytes);
+  const valid = state.api_version === '1' && state.ready === true && anchor.api_version === '1' &&
+    anchor.data?.height === '1' && anchor.data.block_id === checkpointWire &&
+    Object.entries(binding).every(([key, value]) =>
+      state.binding?.[key] === value && anchor.snapshot?.[key] === value) &&
+    typeof state.service_epoch === 'string' && state.service_epoch === anchor.snapshot.service_epoch &&
+    typeof state.generation === 'string' && state.generation === anchor.snapshot.generation;
+  return valid ? state : null;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -100,7 +121,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const incoming = new URL(req.url, 'http://127.0.0.1');
-    if (req.method === 'GET' && deployed) {
+    if (req.method === 'GET' && pinned) {
       if (incoming.pathname === '/healthz') {
         res.writeHead(200).end('ok');
         return;
@@ -114,6 +135,11 @@ const server = http.createServer(async (req, res) => {
     if (incoming.pathname.startsWith(apiPrefix + '/') && api) {
       if (req.method !== 'GET' && (req.method !== 'POST' || !branchQueries.has(incoming.pathname))) {
         res.writeHead(405).end();
+        return;
+      }
+      const verified = pinned && await ready();
+      if (pinned && !verified) {
+        unavailable(res, 'Chronik network or instance checkpoint unavailable');
         return;
       }
       const chunks = [];
@@ -145,6 +171,17 @@ const server = http.createServer(async (req, res) => {
         body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
       });
+      if (pinned && remote.status === 200) {
+        const result = JSON.parse(remote.bytes);
+        const statusRoute = incoming.pathname === apiPrefix + '/status';
+        const snapshot = statusRoute ? result : result.snapshot;
+        const actualBinding = statusRoute ? result.binding : snapshot;
+        if ((statusRoute && !result.ready) || snapshot?.service_epoch !== verified.service_epoch ||
+            !Object.entries(binding).every(([key, value]) => actualBinding?.[key] === value)) {
+          unavailable(res, 'Chronik changed identity while serving the request');
+          return;
+        }
+      }
       res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
       return;
     }

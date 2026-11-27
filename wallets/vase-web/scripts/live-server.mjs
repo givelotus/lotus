@@ -2,7 +2,7 @@ import { preview } from 'vite';
 import { checkIdentity, chronikUrl } from './lab-node.mjs';
 
 const host = '127.0.0.1';
-const port = 4181;
+const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
 const origin = `http://${host}:${port}`;
 function send(response, status, data) {
   response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });

@@ -105,7 +105,7 @@ onBeforeUnmount(() => {
     </nav>
   </div>
   <main v-else class="wallet panel">
-    <p class="fixture">Vase · Private regtest</p>
+    <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet' }[mode] || 'Opening wallet' }}</h1>
     <form v-if="mode" @submit.prevent="submit">
       <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the password used to save it.</p>

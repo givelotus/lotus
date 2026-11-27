@@ -47,17 +47,17 @@ cluster, a namespace, an image repository and private connectivity to the chosen
 Chronik host. Replace the example Kubernetes DNS name with the service or private
 origin reachable from the explorer Pods.
 
-In the private network, check the backend status against the intended network
-and record the `binding.chain_id`, `binding.genesis`, and `binding.profile_id`.
-The rollout readiness probe checks these values, the API version and Chronik's
-ready flag. Liveness checks the explorer process independently. The browser
-receives same-origin requests and the configured upstream stays server-side.
+Select a generated registry entry with `LOTUS_PROFILE` and supply the instance's
+independently recorded block-1 RPC display hash in `LOTUS_BLOCK_ONE_RPC`.
+Both readiness and the read proxy require the indexed checkpoint and selected
+chain, genesis and index profile. For private local review, add `--pinned` to
+the loopback server invocation and supply the same environment variables.
 
 1. Build and publish the explorer image to your Artifact Registry, using a
    platform supported by your node pool. Run this from `explorer/v2`.
 
    ```sh
-   docker buildx build --platform linux/amd64 --push \
+   docker buildx build --build-context profiles=../../docs/lotus-v2/network-profiles --platform linux/amd64 --push \
      -t "$EXPLORER_IMAGE:$EXPLORER_RELEASE" .
    ```
 

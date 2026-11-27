@@ -13,7 +13,7 @@ import { checkIdentity, chronikUrl, rpc } from '../scripts/lab-node.mjs';
 import { formatXpi } from '../src/profile.js';
 
 await checkIdentity();
-const site = 'http://127.0.0.1:4181';
+const site = `http://127.0.0.1:${Number(process.env.VITE_VASE_LIVE_PORT ?? 4181)}`;
 const password = 'Disposable browser test password';
 const chronik = new ChronikClient([chronikUrl]);
 const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIUM_PATH || undefined });
@@ -124,7 +124,7 @@ try {
     await button('Refresh receipt').click();
     await waitText('[role="status"]', 'Mined');
     assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
-      `http://127.0.0.1:4182/#/transactions/by-id/${txid}`);
+      `http://127.0.0.1:${Number(process.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/#/transactions/by-id/${txid}`);
     const indexed = await chronik.tx(rpcTxid);
     assert.ok(indexed.block);
     assert.equal(await rpc('getrawtransaction', [rpcTxid, false, indexed.block.hash]), bytesToHex(raw));

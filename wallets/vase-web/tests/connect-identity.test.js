@@ -81,6 +81,7 @@ test('the loopback gateway picks up new RPC authentication after a daemon restar
     return Response.json({ error: null, result: 'regtest' });
   });
   for (const [name, value] of Object.entries({
+    VASE_RPC_PORT: '42457',
     VASE_REGTEST_COOKIE: cookie,
     VASE_REGTEST_CHECKPOINT: fixtureIdentity().expectedCheckpoint,
   })) {
