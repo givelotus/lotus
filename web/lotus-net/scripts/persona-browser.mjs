@@ -123,6 +123,14 @@ const personas = [
         /Tobias Ruck/, /Maff built the explorer/, /Nghia Cao/, /Sean Ballard/,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Timeline fits at enlarged text size');
+      assert.equal(await origin.locator('.chapter-marker').innerText(), 'June 21, 2021');
+      const caseMarker = page.locator('#tulip-trading .chapter-marker span');
+      assert.equal(await caseMarker.innerText(), 'February 24, 2021 – April 16, 2024');
+      const dateFits = await caseMarker.evaluate(el => {
+        const date = el.getBoundingClientRect();
+        return date.left >= 0 && date.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+      });
+      assert.ok(dateFits, 'A long date range fits at enlarged text size');
       const mobileRail = await origin.locator('..').evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').left));
       assert.ok(mobileRail > 0 && mobileRail <= 12, 'The phone rail stays in the left margin');
       const abc = page.getByRole('region', { name: 'The argument becomes two chains' });
@@ -174,6 +182,8 @@ const personas = [
       });
       await page.getByText('Jump to a chapter', { exact: true }).click();
       await follow(page, 'SegWit2x called off', '/history/#segwit2x');
+      assert.equal(await page.locator('#segwit2x .chapter-marker').innerText(), 'November 8, 2017');
+      assert.equal(await page.locator('#ver-backs-bitcoin-cash .chapter-marker').innerText(), 'November 9, 2017');
       await answer(page, 'Did the wager settle?', page.locator('#segwit2x'), [
         /1,000 BTC/, /Charlie Lee/, /each took the other side for 250/, /trade fell through/,
       ]);

@@ -1,20 +1,20 @@
 export const origins = [
-  { year: '1982', title: 'Private digital cash', name: 'David Chaum', kind: 'Earlier experiment',
+  { date: '1982', title: 'Private digital cash', name: 'David Chaum', kind: 'Earlier experiment',
     summary: 'Blind signatures let a bank issue digital cash without seeing which of its coins a customer later spent. DigiCash built on that idea.',
     source: 'https://chaum.com/wp-content/uploads/2022/01/Chaum-blind-signatures.pdf' },
-  { year: '1991', title: 'Linked timestamps', name: 'Stuart Haber and W. Scott Stornetta', kind: 'Cited in the whitepaper',
+  { date: 'January 1991', title: 'Linked timestamps', name: 'Stuart Haber and W. Scott Stornetta', kind: 'Cited in the whitepaper',
     summary: 'Link a document’s timestamp to earlier records, so changes to the sequence leave evidence.',
     source: 'https://nakamotoinstitute.org/library/time-stamp-digital-document/' },
-  { year: '1998', title: 'b-money', name: 'Wei Dai', kind: 'Cited in the whitepaper',
+  { date: '1998', title: 'b-money', name: 'Wei Dai', kind: 'Cited in the whitepaper',
     summary: 'Imagine people keeping their own copies of the accounts and using computing work to create money.',
     source: 'https://www.weidai.com/bmoney.txt' },
-  { year: '2002', title: 'Hashcash', name: 'Adam Back', kind: 'Used as a model',
+  { date: 'August 1, 2002', title: 'Hashcash', name: 'Adam Back', kind: 'Used as a model',
     summary: 'Make a puzzle costly to solve and cheap to check. Hashcash used that idea against spam. Bitcoin adapted it for mining.',
     source: 'https://www.hashcash.org/papers/hashcash.pdf' },
-  { year: '2004', title: 'Reusable proof of work', name: 'Hal Finney', kind: 'Earlier experiment',
+  { date: 'August 15, 2004', title: 'Reusable proof of work', name: 'Hal Finney', kind: 'Earlier experiment',
     summary: 'Finney made proofs of work into tokens a person could pass to someone else. A server kept track of which had been spent.',
     source: 'https://nakamotoinstitute.org/library/rpow/' },
-  { year: '2005', title: 'Bit Gold', name: 'Nick Szabo', kind: 'Acknowledged later',
+  { date: 'December 2005', title: 'Bit Gold', name: 'Nick Szabo', kind: 'Acknowledged later',
     summary: 'Szabo proposed chaining and timestamping proofs of work. Satoshi named Bit Gold as a predecessor in 2010.',
     source: 'https://unenumerated.blogspot.com/2005/12/bit-gold.html' },
 ]
@@ -31,10 +31,9 @@ export const junctions = {
 export const chapters = [
   {
     id: 'the-paper',
-    year: '2008–09',
     label: 'The paper',
     title: 'Two people, no cashier',
-    date: 'October 31, 2008 · January 3 and 8, 2009',
+    date: 'October 31, 2008',
     paragraphs: [
       'Satoshi Nakamoto circulated a whitepaper about sending electronic cash directly. Bitcoin’s first block followed on January 3, 2009. The software announcement went out on January 8, asking readers to run a node if they could.',
       'When a mailing-list reader asked about scaling, Satoshi used Visa’s traffic to think through bandwidth and imagined lighter verification for users. That argument about capacity was there before the software launched.',
@@ -50,10 +49,9 @@ export const chapters = [
   },
   {
     id: 'the-handoff',
-    year: '2011',
     label: 'Satoshi steps away',
     title: 'Who gets the keys when the founder leaves?',
-    date: 'April 2011',
+    date: 'April 23–26, 2011',
     paragraphs: [
       'Satoshi told Mike Hearn that Bitcoin was in good hands with Gavin Andresen and the other contributors. Around the same time, Satoshi sent Gavin the key used to warn Bitcoin users about emergencies.',
       'Anyone could still download and change the source code. Far fewer people could put out the version most users would install. Bitcoin had taken the cashier out of a payment. The people who maintained it still had to trust one another.',
@@ -65,7 +63,6 @@ export const chapters = [
   },
   {
     id: 'the-night-bitcoin-split',
-    year: '2013',
     label: 'The accidental fork',
     title: 'One block, two versions of Bitcoin',
     date: 'March 11, 2013',
@@ -79,7 +76,6 @@ export const chapters = [
   },
   {
     id: 'the-next-maintainer',
-    year: '2014',
     label: 'Gavin hands off',
     title: 'A new maintainer takes the job',
     date: 'April 2014',
@@ -94,10 +90,9 @@ export const chapters = [
   },
   {
     id: 'who-pays',
-    year: '2014',
     label: 'Who funds the work?',
     title: 'Who pays to change Bitcoin?',
-    date: 'October 2014',
+    date: 'October 23, 2014',
     paragraphs: [
       'Adam Back, Gregory Maxwell (nullc), Pieter Wuille and other researchers published a sidechains paper. Its pitch was to let other networks experiment while changes to Bitcoin’s base rules stayed conservative. Several of the authors founded Blockstream. The company raised $21 million in seed funding in 2014. Some of its engineers also maintained Bitcoin Core.',
       'A salary changes what someone can afford to work on. Bitcoin paid miners for producing blocks. It had no built-in budget for the people maintaining the software. The teams competing to shape the network had to find their own money.',
@@ -111,10 +106,9 @@ export const chapters = [
   },
   {
     id: 'bitcoin-xt',
-    year: '2015',
     label: 'Bitcoin XT',
     title: 'The limit stops being theoretical',
-    date: 'June to August 2015',
+    date: 'June 22–August 15, 2015',
     paragraphs: [
       'Bitcoin put a cap on how much payment data could fit in each block. Gavin proposed raising it to eight megabytes, with increases on a schedule. Mike Hearn released Bitcoin XT with the proposal built in.',
       'XT could make new rules available for people to run. It still needed miners to signal for the change. Publishing code and getting a network to follow it were very different jobs.',
@@ -126,10 +120,9 @@ export const chapters = [
   },
   {
     id: 'the-other-roadmap',
-    year: '2015',
     label: 'SegWit and payment channels',
     title: 'Core draws a different map',
-    date: 'December 2015',
+    date: 'December 7, 2015',
     paragraphs: [
       'Gregory Maxwell, who posted as nullc, laid out a roadmap built around Segregated Witness and payment channels. SegWit changed how signature data counted toward the block limit. Payment channels could let people make many payments while recording fewer of them on the shared chain.',
       'Where the XT proposal made room by raising the ceiling on a schedule, Core’s roadmap changed what counted against the ceiling and how often a payment needed to use that space.',
@@ -141,7 +134,6 @@ export const chapters = [
   },
   {
     id: 'three-big-block-plans',
-    year: '2015–16',
     label: 'Classic and Unlimited',
     title: 'Bigger blocks, different rules',
     date: 'Late 2015 through 2016',
@@ -156,25 +148,24 @@ export const chapters = [
   },
   {
     id: 'gavin-loses-access',
-    year: '2016',
     label: 'Gavin loses access',
     title: 'The man Satoshi trusted loses the keys',
-    date: 'May 2016',
+    date: 'May 2, 2016',
     paragraphs: [
       'Gavin publicly backed Craig Wright’s claim to be Satoshi after a private demonstration. Wladimir van der Laan wrote that the team removed Gavin’s GitHub organization privileges. He gave a concrete reason: Gavin had previously said he would give Satoshi write access if asked. Wladimir wrote that others had asked Gavin to give up those privileges before the announcement.',
       'The removal raised a question the block-size fight had made urgent. Anyone could publish a competing version. The small group with access to the familiar repository decided what could be merged there.',
     ],
     sources: [
+      ['Peter Todd’s May 2 announcement, preserved by Bitcoin.com', 'https://news.bitcoin.com/andresen-denies-hacking-github-limited/'],
       ['Wladimir’s account, written that week', 'https://laanwj.github.io/2016/05/06/hostility-scams-and-moving-forward.html'],
       ['Gavin’s original post and later correction, preserved in the archive', 'https://bitcoin-institute.pages.dev/entries/web-document/gavin-andresen/2016-05-02-satoshi/'],
     ],
   },
   {
     id: 'unlimited-under-pressure',
-    year: '2017',
     label: 'Bitcoin Unlimited under pressure',
     title: 'The bugs make the stakes real',
-    date: 'January through March 2017',
+    date: 'January 29–March 14, 2017',
     paragraphs: [
       'Bitcoin Unlimited had won support from large mining pools. In January, its software produced a block for Bitcoin.com that the network rejected. The pool lost the reward and fees for that block. In March, a separate vulnerability took hundreds of Bitcoin Unlimited nodes offline. Bitcoin.com’s pool reported that it kept mining through the outage.',
       'Jonathan Toomim, who worked on Bitcoin Classic, recalls that work on a smaller, deliberate fork picked up again after the crashes. Bitcoin Unlimited had helped bring big-block miners and developers together. The eventual split also depended on people writing the new rules, miners choosing to run them, and the August deadline.',
@@ -187,7 +178,6 @@ export const chapters = [
   },
   {
     id: 'august-deadline',
-    year: '2017',
     label: 'The August deadline',
     title: 'Who can set the day?',
     date: 'Spring and summer 2017',
@@ -202,7 +192,6 @@ export const chapters = [
   },
   {
     id: 'bitcoin-cash',
-    year: '2017',
     label: 'Bitcoin Cash',
     title: 'The argument becomes two chains',
     date: 'August 1, 2017',
@@ -219,7 +208,6 @@ export const chapters = [
   },
   {
     id: 'segwit2x',
-    year: '2017',
     label: 'SegWit2x called off',
     title: 'The second half of the deal falls apart',
     date: 'November 8, 2017',
@@ -236,7 +224,6 @@ export const chapters = [
   },
   {
     id: 'ver-backs-bitcoin-cash',
-    year: '2017',
     label: 'Roger Ver backs BCH',
     title: 'The next night, Roger Ver makes his pitch',
     date: 'November 9, 2017',
@@ -251,7 +238,6 @@ export const chapters = [
   },
   {
     id: 'inside-abc',
-    year: '2017–18',
     label: 'Inside Bitcoin ABC',
     title: 'The people who had to ship it',
     date: 'Late 2017 through early 2018',
@@ -266,7 +252,6 @@ export const chapters = [
   },
   {
     id: 'the-avalanche-paper',
-    year: '2018',
     label: 'The Avalanche paper',
     title: 'What if agreement could spread like a rumor?',
     date: 'May 16, 2018',
@@ -282,7 +267,6 @@ export const chapters = [
   },
   {
     id: 'the-order-of-payments',
-    year: '2018',
     label: 'The order of payments',
     title: 'What if a bigger block is still slow to check?',
     date: 'June through September 2018',
@@ -297,7 +281,6 @@ export const chapters = [
   },
   {
     id: 'the-bu-compromise',
-    year: '2018',
     label: 'Unlimited proposes a bridge',
     title: 'Can one release accommodate both camps?',
     date: 'August 2018',
@@ -312,7 +295,6 @@ export const chapters = [
   },
   {
     id: 'bitcoin-sv',
-    year: '2018',
     label: 'Bitcoin SV',
     title: 'The big-block camp splits',
     date: 'November 15, 2018',
@@ -329,10 +311,9 @@ export const chapters = [
   },
   {
     id: 'the-antitrust-suit',
-    year: '2018–21',
     label: 'The Florida lawsuit',
     title: 'A fork lands in federal court',
-    date: 'December 2018 to April 2021',
+    date: 'December 6, 2018 – April 7, 2021',
     paragraphs: [
       'United American Corp. sued after the Bitcoin Cash split. It accused miners, exchanges and developers of working together to take control of the network. The original complaint named Shammah Chancellor, Jason B. Cox and Amaury Séchet and sought to stop the developers from implementing checkpoints after the split.',
       'The court dismissed Séchet without prejudice in 2020. In 2021 it dismissed the amended complaint and entered judgment for the remaining defendants, including Chancellor and Cox. A decision about which blocks software should accept had become a question argued in federal court.',
@@ -345,12 +326,11 @@ export const chapters = [
   },
   {
     id: 'stamp',
-    year: '2020',
     label: 'Stamp',
     title: 'A payment inside a conversation',
-    date: '2020',
+    date: 'May 28, 2020',
     paragraphs: [
-      'Shammah Chancellor and Harry Barber demonstrated Stamp, where a payment could be part of a conversation. Shammah’s essay on identity described why people should be able to keep their contacts and speak without relying on one platform to let them in.',
+      'In a recording published on May 28, Shammah Chancellor and Harry Barber demonstrated Stamp, where a payment could be part of a conversation. Shammah’s essay on identity described why people should be able to keep their contacts and speak without relying on one platform to let them in.',
       'This was a different question from how many transactions fit in a block. Give someone a way to pay directly, and what might they use it for?',
     ],
     sources: [
@@ -360,7 +340,6 @@ export const chapters = [
   },
   {
     id: 'paying-for-maintenance',
-    year: '2020',
     label: 'Who funds the next release?',
     title: 'This time the fight is over the block reward',
     date: 'November 15, 2020',
@@ -374,11 +353,26 @@ export const chapters = [
     ],
   },
   {
+    id: 'tulip-trading',
+    label: 'Tulip Trading',
+    title: 'Can a court make a developer move someone’s coins?',
+    date: 'February 24, 2021 – April 16, 2024',
+    paragraphs: [
+      'Tulip Trading, a company associated with Craig Wright, claimed it had lost access to Bitcoin worth billions of dollars. It asked a court to make developers take steps that would let it move the coins. Amaury Séchet and Jason B. Cox were among the people it sued.',
+      'The Court of Appeal allowed the case to proceed. Tulip discontinued it in April 2024 before trial. The case turned an old technical question into a legal one: if developers can publish an update, when does that give them control over other people’s money?',
+    ],
+    sources: [
+      ['High Court order recording when the claim was issued', 'https://bitcoindefense.org/assets/documents/2023.10.30-Wright-v-BTC-Core-Order-from-17-October-2023-sealed.pdf'],
+      ['Court of Appeal judgment on whether the claim could proceed', 'https://www.judiciary.uk/wp-content/uploads/2023/02/Tulip-v-Van-Der-Laan-judgment-030223.pdf'],
+      ['High Court case names and parties', 'https://www.judiciary.uk/judgments/copa-v-wright-and-others/'],
+      ['High Court account of Tulip’s discontinuance', 'https://www.judiciary.uk/wp-content/uploads/2024/12/COPA-v-Wright-Approved-Judgment-on-Liability-for-Contempt-2024-EWHC-3315-Ch.pdf'],
+    ],
+  },
+  {
     id: 'lotus',
-    year: '2021',
     label: 'Lotus begins',
     title: 'Start it by giving it away',
-    date: 'June 21 and July 1, 2021',
+    date: 'June 21, 2021',
     paragraphs: [
       'Lotus started a new chain from the Bitcoin ABC codebase on June 21. Its first block carried a line from John 1:1 about the Logos. The original Lotus site described giving Lotus as a way to show appreciation. On July 1, Bitcoin Cash ABC renamed its own continuing chain eCash.',
       'Tobias Ruck contributed to lotusd and wrote Chronik. Maff built the explorer. Mags maintained Vase and built the blog. Nghia Cao built SendLotus and ran GiveLotus2Vietnam. Sean Ballard kept people coming together at online meetings. The chain was new. The relationships that made it useful had to be built by hand.',
@@ -392,7 +386,6 @@ export const chapters = [
   },
   {
     id: 'ecash',
-    year: '2021',
     label: 'Bitcoin Cash ABC becomes eCash',
     title: 'Same ledger, different name',
     date: 'July 1, 2021',
@@ -407,37 +400,20 @@ export const chapters = [
   },
   {
     id: 'kleiman',
-    year: '2021',
     label: 'Kleiman v. Wright',
     title: 'A jury weighs a claim to early Bitcoin',
-    date: 'December 2021',
+    date: 'December 6, 2021',
     paragraphs: [
       'David Kleiman’s estate claimed that Kleiman and Craig Wright were partners and that the estate was owed half of the bitcoin allegedly mined in that partnership. The jury rejected the partnership claim and separately awarded $100 million to W&K Info Defense Research on a claim involving property.',
       'The trial decided claims between the parties. Wright’s claim to have created Bitcoin would be tried directly in another court.',
     ],
     sources: [
+      ['The trial docket and December 6 verdict', 'https://dockets.justia.com/docket/florida/flsdce/9%3A2018cv80176/521536'],
       ['The Eleventh Circuit’s account of the verdict and appeal', 'https://media.ca11.uscourts.gov/opinions/unpub/files/202211150.pdf'],
     ],
   },
   {
-    id: 'tulip-trading',
-    year: '2021–24',
-    label: 'Tulip Trading',
-    title: 'Can a court make a developer move someone’s coins?',
-    date: '2021 to April 2024',
-    paragraphs: [
-      'Tulip Trading, a company associated with Craig Wright, claimed it had lost access to Bitcoin worth billions of dollars. It asked a court to make developers take steps that would let it move the coins. Amaury Séchet and Jason B. Cox were among the people it sued.',
-      'The Court of Appeal allowed the case to proceed. Tulip discontinued it in April 2024 before trial. The case turned an old technical question into a legal one: if developers can publish an update, when does that give them control over other people’s money?',
-    ],
-    sources: [
-      ['Court of Appeal judgment on whether the claim could proceed', 'https://www.judiciary.uk/wp-content/uploads/2023/02/Tulip-v-Van-Der-Laan-judgment-030223.pdf'],
-      ['High Court case names and parties', 'https://www.judiciary.uk/judgments/copa-v-wright-and-others/'],
-      ['High Court account of Tulip’s discontinuance', 'https://www.judiciary.uk/wp-content/uploads/2024/12/COPA-v-Wright-Approved-Judgment-on-Liability-for-Contempt-2024-EWHC-3315-Ch.pdf'],
-    ],
-  },
-  {
     id: 'avalanche-on-ecash',
-    year: '2022',
     label: 'Avalanche on eCash',
     title: 'A second way to agree on a block',
     date: 'September 14, 2022',
@@ -450,10 +426,9 @@ export const chapters = [
   },
   {
     id: 'the-london-case',
-    year: '2024',
     label: 'COPA v. Wright',
     title: 'A court answers the Satoshi claim',
-    date: 'May to July 2024',
+    date: 'May 20, 2024',
     paragraphs: [
       'The High Court in London found that Craig Wright did not write the Bitcoin whitepaper, create Bitcoin, or operate as Satoshi Nakamoto.',
       'The fight that once cost Gavin his repository access ended up in a judgment running hundreds of pages. A court could decide the identity claim. The work of making direct payments useful still belonged to the people building and using the software.',
@@ -465,10 +440,9 @@ export const chapters = [
   },
   {
     id: 'melchizedek',
-    year: 'Today',
     label: 'The order of Melchizedek',
     title: 'Bitcoin, in the order of Melchizedek',
-    date: 'The work Lotus carries forward',
+    date: 'Today',
     paragraphs: [
       'Lotus inherited the code and began with its own first block. Its claim to the tradition is in what it does: give two people a way to pay directly and give more people a way in. The fights over Bitcoin showed what happens when a system rewards one kind of work and depends on other people to do the rest.',
       'The name Melchizedek comes from a biblical image of righteousness and peace. For Lotus, that means starting with a gift and letting people choose what they accept from each other. Vase makes a payment tangible. Rapture brings the conversation back into it.',

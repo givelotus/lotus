@@ -83,7 +83,7 @@ onBeforeUnmount(() => stopTracking?.())
         <p>How could money move across the internet? Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
         <ol class="origin-threads">
           <li v-for="idea in origins" :key="idea.title">
-            <p class="chapter-date">{{ idea.year }} · {{ idea.name }}</p>
+            <p class="chapter-date">{{ idea.date }} · {{ idea.name }}</p>
             <h3><a :href="idea.source">{{ idea.title }}</a></h3>
             <p>{{ idea.summary }}</p>
             <p class="origin-kind">{{ idea.kind }}</p>
@@ -104,9 +104,8 @@ onBeforeUnmount(() => stopTracking?.())
         <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
           class="history-chapter" :class="{ 'chapter-reached': index <= active }"
           :aria-labelledby="chapter.id + '-heading'">
-          <div class="chapter-marker" aria-hidden="true"><span>{{ chapter.year }}</span></div>
+          <div class="chapter-marker"><span>{{ chapter.date }}</span></div>
           <div class="chapter-panel">
-            <p class="chapter-date">{{ chapter.date }}</p>
             <h2 :id="chapter.id + '-heading'">{{ chapter.title }}</h2>
             <blockquote v-if="chapter.quote">
               <p>“{{ chapter.quote }}”</p>
@@ -258,7 +257,7 @@ onBeforeUnmount(() => stopTracking?.())
   content: '';
 }
 .history-chapter {
-  --marker-width: clamp(6.75rem, 11vw, 9rem);
+  --marker-width: clamp(9rem, 15vw, 12rem);
   --enter-x: max(-26vw, -18rem);
   --enter-y: -3.2rem;
   position: relative;
@@ -299,7 +298,10 @@ onBeforeUnmount(() => stopTracking?.())
   font-size: .91rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  max-width: calc(100% - 1rem);
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
 }
 .chapter-reached .chapter-marker span {
   border-color: var(--timeline-ink);
@@ -325,10 +327,9 @@ onBeforeUnmount(() => stopTracking?.())
   color: var(--timeline-ink);
   font-size: clamp(1.5rem, 3.2vw, 2.55rem);
   line-height: 1.08;
-  margin: .4rem 0 .9rem;
+  margin: 0 0 .9rem;
 }
 .chapter-panel p { margin-block: 0 .9rem; }
-.chapter-panel .chapter-date { color: #695366; margin: 0; }
 blockquote {
   border-inline-start: 2px solid var(--timeline-line);
   margin: 1rem 0;
@@ -424,12 +425,14 @@ blockquote cite { color: #695366; }
   .chapter-marker {
     grid-area: 1 / 2;
     justify-self: start;
+    min-width: 0;
     min-height: auto;
     margin: 0 0 .45rem;
   }
   .chapter-marker::before, .history-chapter:nth-child(even) .chapter-marker::before {
     inset-inline: -1.25rem 50%;
   }
+  .chapter-marker span { max-width: 100%; }
   .chapter-panel, .history-chapter:nth-child(even) .chapter-panel { grid-area: 2 / 2; }
   .history-junction { grid-area: 3 / 2; }
 }
