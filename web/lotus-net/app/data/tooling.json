@@ -21,7 +21,7 @@
     },
     {
       "name": "TypeScript",
-      "note": "Browser wallet work starts with Frank\u2019s Nakamoto library. Build it from source while the V2 browser profile is being qualified.",
+      "note": "Browser wallet work starts with the Nakamoto SDK. Build it from source while the V2 browser profile is being qualified.",
       "source": "https://github.com/schancel/frank/tree/cca381de0e3f9900f7a0afe641783b4e42ecc7b2/packages/nakamoto",
       "revision": "cca381de0e3f9900f7a0afe641783b4e42ecc7b2"
     },

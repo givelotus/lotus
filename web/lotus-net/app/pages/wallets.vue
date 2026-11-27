@@ -24,47 +24,17 @@ useHead({ title: "Wallets" });
       >
     </p>
     <p v-if="localReview"><a :href="config.reviewWallet">Open Vase on the private test network</a></p>
+    <h2 id="vase-extension">Vase browser extension</h2>
+    <p>The Chromium extension is in private testing. It lets a website request a connection
+      to Vase using <code>lotus-connect/1</code>. Signing a website’s payment request is disabled.</p>
+    <div v-if="localReview && config.vaseExtensionAvailable">
+      <p><a href="/review/downloads/vase-chromium.zip" download>Download the Vase Chromium extension (ZIP)</a></p>
+      <p>Unzip the file. In Chromium, open Extensions, enable Developer mode, choose
+        <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</p>
+    </div>
     <h2 id="rapture">Rapture</h2>
-    <p>
-      <strong>Private development.</strong> Rapture is a wallet built from the
-      Frank project. Its Lotus V2 preview uses test funds. A public Rapture
-      download has yet to be verified.
-    </p>
-    <p>
-      <a href="https://github.com/schancel/frank"
-        >Read about the underlying Frank project</a
-      >
-    </p>
-    <h2>Frank web wallet</h2>
-    <p>
-      <strong>Web app available.</strong> Frank on signet.mx combines a wallet
-      for several networks with messaging. Check the selected network before
-      receiving money. We haven’t verified a live Lotus mainnet payment in this
-      build.
-    </p>
-    <p><a href="https://signet.mx/">Open Frank on signet.mx</a></p>
-    <h2>Frank browser extension</h2>
-    <p>
-      <strong>Desktop downloads available.</strong> Frank also offers a wallet
-      that opens alongside a website. These packages require manual
-      installation. Choose the package for the browser you use.
-    </p>
-    <ul>
-      <li>
-        <a href="https://signet.mx/downloads/frank-extension-chrome.zip"
-          >Chrome or Brave extension (ZIP)</a
-        >
-      </li>
-      <li>
-        <a href="https://signet.mx/downloads/frank-extension-firefox.zip"
-          >Firefox temporary extension (ZIP)</a
-        >
-      </li>
-      <li>
-        <a href="https://signet.mx/downloads/frank-extension-safari.zip"
-          >Safari conversion package (ZIP)</a
-        >
-      </li>
-    </ul>
+    <p>Rapture is a wallet for several networks with built-in messaging.
+      The Rapture name is coming to signet.mx.</p>
+    <p><a href="https://signet.mx/">Visit signet.mx</a></p>
   </main>
 </template>
