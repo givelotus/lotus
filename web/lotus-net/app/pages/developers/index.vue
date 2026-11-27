@@ -18,8 +18,7 @@ const chapters = [
     <p>Building a wallet, an explorer or a payment app? Start with the same indexer, libraries and test cases the Lotus project uses. If a library is missing a feature, follow its source link below to contribute the change where other builders can use it.</p>
     <p><a class="button" href="/developers/docs/">Browse the full protocol documentation</a></p>
     <p><a href="#quickstart">Run your first encoding test</a> or <a href="#tools">choose an SDK and find its source</a>.</p>
-    <p><NuxtLink to="/learn/payment/#check-the-receipt" no-prefetch>Verify a recorded Vase payment</NuxtLink> using
-      the wallet receipt and the explorer record.</p>
+    <p><NuxtLink to="/learn/payment/#check-the-receipt" no-prefetch>See how a Vase test payment was recorded</NuxtLink>.</p>
     <h2 id="specifications">Lotus specifications</h2>
     <p>The reference describes the protocol at source revision <code>00505898</code>.</p>
     <ul><li v-for="[slug, label] in chapters" :key="slug"><a :href="specs + slug + '/'">{{ label }}</a></li></ul>
