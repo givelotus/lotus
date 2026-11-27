@@ -21,3 +21,19 @@ A subscriber who wants Lotus can choose **Receive Lotus with updates** from Vase
 For a first run use verified test-network addresses and a separately funded distribution wallet. Review the recipient count and total before broadcast. Give each issue a stable identifier and record one payout per opt-in subscriber for that issue. Retry by looking up the original transaction and its state before attempting any replacement. Track payments and newsletter delivery separately. Include the transaction link in an issue or a follow-up only when the recipient has consented to that association. Public transaction data can link reused addresses, so Vase should offer a fresh receiving address for this purpose.
 
 The first end-to-end test is an approved disposable email confirming signup, opting in from Vase, receiving test XPI, and seeing the payout in Activity. Run unsubscribe, address replacement and interrupted payout cases before sending a campaign.
+
+### Brevo account setup
+
+The signed-in Brevo workspace now has a dedicated Lotus folder and a
+[Lotus Updates list](https://app.brevo.com/contact/list-listing/id/5), list
+ID 5. It was empty when created. Keep this list ID in the signup service's
+configuration when the service is ready.
+
+The [sending-domain list](https://app.brevo.com/senders/domain/list) has
+`news.lotus.net` pending authentication. The dedicated subdomain avoids
+replacing the root's Google Workspace mail settings. Brevo's manual setup
+shows four DNS hosts relative to the lotus.net zone: `news`,
+`brevo1._domainkey.news`, `brevo2._domainkey.news` and `_dmarc.news`.
+Confirm current values in Brevo before authorizing a DNS change. Select a
+Lotus sender only after domain authentication. Test the sender and consent
+flow with an approved test inbox before selecting an audience in a campaign.
