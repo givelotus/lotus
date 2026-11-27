@@ -32,6 +32,9 @@ useHead({
     <p>Each rate was tested three times for ten minutes. Most peers started with each incoming transaction
       already delivered, and the cost of those deliveries was excluded. The rates describe the load offered
       to the simulator. They don’t establish a maximum payment rate or a time to confirmation.</p>
+    <p>An earlier edition was shared on November 1.
+      <a href="https://beige-worrying-unicorn-969.mypinata.cloud/ipfs/bafybeigsbdid4znwtmoqh55yid2etxkujci33dzqt3ia6bt5vwsnllfqym">Read the earlier Snowstorm paper on IPFS (PDF)</a>
+      or <a href="https://delvingbitcoin.org/t/snowball-to-snowstorm/3014">see the original Delving Bitcoin post</a>.</p>
     <h3>How much data do peers need to compare?</h3>
     <p>Consider four peers comparing a batch of 10,000 transactions. One is missing 600 and has 25 extra.
       In the published example, walking a tree of differences took five network round trips. Snowstorm
