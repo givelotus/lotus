@@ -109,6 +109,23 @@ The isolated test-only repair uses the miner payout and its actual value.
 It passed the full original pre-activation, activation, mempool and block
 assertions. See `~/repos/lotus-snowstorm-wt/scratch/launch-v1-replay-fixture.n1M14aUp/check.Sk6NqvNm/functional.log`.
 
+## V2 peer discovery
+
+The exact source `4d310308` assigns Lotus V2 its own network magic and
+ports and clears DNS and fixed seeds on mainnet and testnet. The retained
+`bitcoin-seeder` crawler still opens a socket and sends a raw P2P VERSION
+message (`src/seeder/bitcoin.cpp`). V2 requires a WebSocket handshake on
+its P2P port (`src/net.cpp`), so the crawler cannot qualify V2 peers on
+this source. Its cold-start source is the configured DNS seed list
+(`src/seeder/main.cpp`), which is empty. The V2 release archive contains
+only the daemon and CLI.
+
+Track seed bootstrap and the crawler as distinct launch gates. First
+exercise explicit WebSocket peers from fresh datadirs on the selected
+profile. Then qualify a WebSocket-capable crawler with its own initial
+peers and state, filtered DNS answers, and fresh-client discovery. Public
+testnet and mainnet require separate seed lists, operators and DNS approval.
+
 ## Release decisions
 
 - Maff’s Lotusia v12.1.0 is the owner-selected V1 qualification target.
