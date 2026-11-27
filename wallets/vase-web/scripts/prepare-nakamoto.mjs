@@ -29,7 +29,7 @@ await mkdir(scope, { recursive: true });
 const prepared = async (dir, entry) =>
   existsSync(`${dir}/${entry}`) && await readFile(`${dir}/.vase-source`, 'utf8').catch(() => '') === marker;
 const sdkReady = await prepared(packageDir, 'dist/lotus-v2.js');
-const labReady = !includeLab || await prepared(labDir, 'packages/wallet/lotus-v2/wallet.ts');
+const labReady = !includeLab || await prepared(labDir, 'packages/codex32/src/bip93-codex32.ts');
 if (sdkReady && labReady) {
   console.log(`Frank ${revision} is ready.`);
 } else {
@@ -59,6 +59,7 @@ if (sdkReady && labReady) {
       const paths = [
         'docs/protocol/chains/v1.json',
         'packages/contracts/deployments',
+        'packages/codex32/src',
         'packages/wallet/chain',
         'packages/wallet/lotus-v2',
         'packages/wallet/wallet-failure.ts',

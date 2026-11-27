@@ -2,6 +2,7 @@
 import { onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import LiveWallet from './LiveWallet.vue';
 import { walletCheckpoint } from './live-wallet.js';
+import { encodeRecoveryCode } from './recovery-code.js';
 import { backup, openVault, vaultStatus } from './vault.js';
 
 const checkpoint = ref('');
@@ -9,6 +10,7 @@ const mode = ref('');
 const password = ref('');
 const confirmation = ref('');
 const file = ref();
+const recoveryCode = ref('');
 const error = ref('');
 const busy = ref(false);
 const walletBusy = ref(false);
@@ -37,6 +39,7 @@ function lock() {
   if (checkpoint.value) mode.value = vaultStatus(checkpoint.value);
   password.value = confirmation.value = '';
   file.value = undefined;
+  recoveryCode.value = '';
 }
 function resetTimer() {
   clearTimeout(timer);
@@ -50,7 +53,7 @@ async function submit() {
   error.value = '';
   const opening = generation;
   const selected = mode.value;
-  if (['create', 'migrate'].includes(selected) && password.value !== confirmation.value) {
+  if (['create', 'migrate', 'recover'].includes(selected) && password.value !== confirmation.value) {
     error.value = 'The passwords must match.';
     return;
   }
@@ -60,11 +63,12 @@ async function submit() {
     await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
       if (!lease) throw new Error('Lock the wallet in the other tab first.');
       if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
-      const bytes = selected === 'restore' ? await file.value.text() : undefined;
+      const bytes = selected === 'restore' ? await file.value.text() : recoveryCode.value;
       const opened = await openVault(checkpoint.value, password.value, selected, bytes);
       if (opening !== generation) { opened.fill(0); return; }
       password.value = confirmation.value = '';
       file.value = undefined;
+      recoveryCode.value = '';
       seed.value = opened;
       resetTimer();
       busy.value = false;
@@ -72,6 +76,9 @@ async function submit() {
     });
   } catch (failure) { error.value = failure.message; }
   finally { busy.value = false; }
+}
+function clearClosedSettings(event) {
+  if (!event.currentTarget.open) recoveryCode.value = '';
 }
 function download() {
   const url = URL.createObjectURL(new Blob([backup(checkpoint.value)], { type: 'application/json' }));
@@ -99,23 +106,31 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <LiveWallet :seed="seed" @busy-change="walletBusy = $event" />
-    <details class="vault-actions">
+    <details class="vault-actions" @toggle="clearClosedSettings">
       <summary>Settings</summary>
       <button @click="download">Download encrypted backup</button>
+      <button v-if="!recoveryCode" :disabled="walletBusy" @click="recoveryCode = encodeRecoveryCode(seed, checkpoint)">Show recovery code</button>
+      <template v-else>
+        <p>Anyone with this code can restore this private test wallet. Keep it somewhere you control.</p>
+        <label>Vase recovery code<textarea readonly rows="4" :value="recoveryCode"></textarea></label>
+        <button @click="recoveryCode = ''">Hide recovery code</button>
+      </template>
       <button :disabled="walletBusy" @click="lock">Lock wallet</button>
     </details>
   </div>
   <main v-else class="wallet panel">
     <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet' }[mode] || 'Opening wallet' }}</h1>
+    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
     <form v-if="mode" @submit.prevent="submit">
       <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the password used to save it.</p>
-      <p v-else-if="mode !== 'unlock'">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
+      <p v-else-if="!['unlock', 'recover'].includes(mode)">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
-      <label>Wallet password<input v-model="password" type="password" required :autocomplete="['create','migrate'].includes(mode) ? 'new-password' : 'current-password'"></label>
-      <label v-if="['create','migrate'].includes(mode)">Confirm password<input v-model="confirmation" type="password" required autocomplete="new-password"></label>
-      <div class="actions"><button :disabled="busy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet' }[mode] }}</button>
-      <button v-if="['create','restore'].includes(mode)" type="button" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button></div>
+      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
+      <label>Wallet password<input v-model="password" type="password" required :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'"></label>
+      <label v-if="['create','migrate','recover'].includes(mode)">Confirm password<input v-model="confirmation" type="password" required autocomplete="new-password"></label>
+      <div class="actions"><button :disabled="busy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+      <button v-if="['create','restore','recover'].includes(mode)" type="button" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
+      <button v-if="mode === 'create'" type="button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
     <p role="alert">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>

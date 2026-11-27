@@ -1,5 +1,6 @@
 import { decrypt, encrypt } from '@metamask/browser-passworder';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { decodeRecoveryCode } from './recovery-code.js';
 import { Buffer } from 'buffer/';
 
 // browser-passworder uses the Node Buffer API to encode the Web Crypto envelope.
@@ -41,18 +42,20 @@ async function readSeed(sealed, password, checkpoint) {
 // Caller holds an exclusive Web Lock from opening through locking the wallet.
 export async function openVault(checkpoint, password, mode, file) {
   const current = vaultStatus(checkpoint);
-  if ((mode === 'restore' && current !== 'create') || (mode !== 'restore' && mode !== current)) {
+  const restoring = mode === 'restore' || mode === 'recover';
+  if (current !== (restoring ? 'create' : mode)) {
     throw new Error('Wallet storage changed. Reload before continuing.');
   }
   const legacy = localStorage.getItem(legacyKey(checkpoint));
   let sealed;
-  if (mode === 'create' || mode === 'migrate') {
+  if (mode === 'create' || mode === 'migrate' || mode === 'recover') {
     if (password.length < 12) throw new Error('Use at least 12 characters.');
     if (legacy !== null && !seedPattern.test(legacy)) throw new Error('Existing wallet key is invalid.');
-    const random = legacy === null ? crypto.getRandomValues(new Uint8Array(32)) : null;
+    const newSeed = mode === 'recover' ? decodeRecoveryCode(file, checkpoint)
+      : legacy === null ? crypto.getRandomValues(new Uint8Array(32)) : null;
     try {
-      sealed = await encrypt(password, { format, checkpoint, seed: legacy ?? bytesToHex(random) });
-    } finally { random?.fill(0); }
+      sealed = await encrypt(password, { format, checkpoint, seed: legacy ?? bytesToHex(newSeed) });
+    } finally { newSeed?.fill(0); }
   } else {
     sealed = mode === 'restore' ? file : backup(checkpoint);
   }
