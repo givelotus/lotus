@@ -36,10 +36,10 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  await import('../dist/app.js?dom-test');
  const wait=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setTimeout(r,1));};
  const go=async route=>{win.location.hash=route;await wait();};
- await wait();assert.match(win.document.querySelector('#results').textContent,/ready/);
+ await wait();assert.match(win.document.querySelector('#results').textContent,/Latest blocks/);
  await go('/blocks');assert.match(win.document.querySelector('#results').textContent,/Canonical blocks/);assert.ok(win.document.querySelector('a[href="#/blocks/'+h+'"]'));
  await go('/blocks/'+h);assert.match(win.document.querySelector('#results').textContent,/Transactions/);
- await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/paths/);
+ await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
  content.querySelectorAll('button')[0].click();await wait();assert.match(content.textContent,/Public witnesses/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);
  for(const c of calls.filter(c=>/\/(inputs|outputs|witnesses|wire)$/.test(c.path)))assert.match(c.url,/snapshot_token=test-snapshot/);

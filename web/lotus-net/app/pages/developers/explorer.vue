@@ -10,7 +10,17 @@ const config = useRuntimeConfig().public
     <p>An explorer lets you look up a block or follow a payment using its transaction ID. The Lotus explorer reads these records from Chronik, the indexer inside the node.</p>
     <h2>Availability</h2>
     <p>The explorer is in private regtest development. A hosted public network explorer is pending.</p>
-    <p v-if="localReview"><a :href="config.reviewExplorer">Open the private regtest explorer</a></p>
+    <p v-if="localReview && config.reviewGcpExplorer"><a :href="config.reviewGcpExplorer">Open the GCP wallet review explorer</a></p>
+    <p v-if="localReview"><a :href="config.reviewExplorer">Open the local regtest explorer</a></p>
+    <h2>What a Lotus transaction shows</h2>
+    <dl>
+      <dt>Inputs</dt><dd>A spend links to the output it used and names the spending path selected.
+        Other input types identify a block reward or a native asset mint.</dd>
+      <dt>Outputs</dt><dd>See the amount, the available spending paths, and any native asset or state commitment.
+        If an output has been spent, follow the next transaction.</dd>
+      <dt>Public witnesses</dt><dd>Inspect the evidence included for an input. A block confirmation
+        means the transaction was included in that block.</dd>
+    </dl>
     <h2>Run a local explorer</h2>
     <p>The repository includes the frontend, a local server and the Chronik API contract. Use a compatible node with the schema 3 explorer index enabled.</p>
     <p><a href="https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/explorer/v2">Explorer source and local setup</a></p>

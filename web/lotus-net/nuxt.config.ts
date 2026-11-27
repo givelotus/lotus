@@ -28,6 +28,7 @@ export default defineNuxtConfig({
     public: {
       newsletterForm: newsletterForm ?? "",
       reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
+      reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
       reviewExplorer: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4192 : 4182}/`,
       reviewWallet: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4191 : 4181}/live.html`,
       integratedReview,

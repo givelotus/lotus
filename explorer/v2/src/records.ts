@@ -1,0 +1,131 @@
+import { object, type Json, type ObjectValue } from './client.js';
+
+export function node(tag: string, text?: string): HTMLElement {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+export function link(route: string, text: string): HTMLAnchorElement {
+  const element = document.createElement('a');
+  element.href = '#' + route;
+  element.textContent = text;
+  return element;
+}
+
+function fields(entries: [string, string | HTMLElement][]) {
+  const list = node('dl');
+  for (const [label, value] of entries) {
+    const detail = node('dd');
+    detail.append(value);
+    list.append(node('dt', label), detail);
+  }
+  return list;
+}
+
+function wireIdentity(label: string, value: Json | undefined, route: string) {
+  const id = String(value);
+  const anchor = link(route + id, id);
+  anchor.setAttribute('aria-label', label + ' ' + id);
+  return anchor;
+}
+
+function nativeAmount(atoms: Json | undefined): string {
+  const exact = BigInt(String(atoms));
+  const fraction = (exact % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+  return (exact / 1_000_000n).toString() + (fraction ? '.' + fraction : '') + ' XPI';
+}
+
+function amount(record: ObjectValue) {
+  return record.has_token ? String(record.value) + ' asset units' : nativeAmount(record.value);
+}
+
+function details(title: string, content: HTMLElement) {
+  const disclosure = node('details');
+  disclosure.append(node('summary', title), content);
+  return disclosure;
+}
+
+export function blockRows(items: ObjectValue[]) {
+  const list = node('ul');
+  list.className = 'block-list';
+  for (const block of items) {
+    const row = node('li');
+    const id = String(block.block_id);
+    const timestamp = new Date(Number(block.time) * 1000);
+    const time = Number.isFinite(timestamp.getTime()) ? timestamp.toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : String(block.time) + ' Unix seconds';
+    row.append(link('/blocks/' + id, 'Block ' + String(block.height)),
+      node('span', String(block.tx_count) + (block.tx_count === '1' ? ' transaction' : ' transactions')),
+      node('span', time),
+      node('code', id));
+    list.append(row);
+  }
+  return list;
+}
+
+export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
+  const location = object(record.location);
+  return [
+    fields([
+      ['Status', 'Confirmed · ' + String(record.confirmations) + ' confirmation' + (record.confirmations === '1' ? '' : 's')],
+      ['Block', link('/blocks/' + String(location.block_id), String(location.height))],
+      ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
+      ['Encoded size', String(record.wire_size) + ' bytes'],
+      ['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')],
+      ['Wire hash', wireIdentity('Wire hash', record.txhash, '/transactions/by-hash/')],
+    ]),
+    details('All transaction fields', raw),
+  ];
+}
+
+export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement) {
+  const card = node('article');
+  card.className = 'flow-card';
+  const desc: [string, string | HTMLElement][] = [];
+  const previous = String(record.prev_txid);
+  const index = String(record.prev_index);
+  let title = 'Block reward';
+  if (record.kind === 'spend') {
+    title = 'Spends a previous output';
+    const coin = object(object(record.resolved_coin).output);
+    desc.push(['Previous output', link('/outputs/' + previous + '/' + index, previous + ':' + index)],
+      ['Value carried in', amount(coin)], ['Selected spending path', String(record.path_index)]);
+  } else if (record.kind === 'mint') {
+    title = 'Mints a native asset';
+    desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
+  } else {
+    desc.push(['Parent block selector', wireIdentity('Parent block', previous, '/blocks/')], ['Height selector', index]);
+  }
+  desc.push(['Public witnesses', String(record.witness_count)]);
+  card.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), fields(desc));
+  const expanded = details('All input fields', raw);
+  if (record.witness_count !== '0') card.append(witness);
+  card.append(expanded);
+  return card;
+}
+
+export function outputCard(record: ObjectValue, raw: HTMLElement) {
+  const card = node('article');
+  card.className = 'flow-card';
+  const spend = record.spend === null ? undefined : object(record.spend);
+  const paths = record.paths as Json[][];
+  const branches = record.branches as string[];
+  const rows: [string, string | HTMLElement][] = [
+    ['Value', amount(record)],
+    ['Spend status', record.is_burn ? 'Burned' : spend ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/') : 'Unspent in this snapshot'],
+    ['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None'],
+  ];
+  if (record.has_token) rows.push(['Asset', wireIdentity('Asset', record.token_id, '/assets/')]);
+  if (record.has_state) rows.push(['State root', node('code', String(record.state_root))]);
+  const branchList = node('ol');
+  branchList.setAttribute('start', '0');
+  for (const branch of branches) {
+    const item = node('li');
+    item.append(node('code', branch));
+    branchList.append(item);
+  }
+  card.append(node('h4', 'Output ' + String(record.out_idx)), fields(rows),
+    details('Ordered branch roots (' + branches.length + ')', branchList),
+    details('All output fields', raw));
+  return card;
+}

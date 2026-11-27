@@ -1,6 +1,6 @@
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
+import { blockRows, inputCard, node, outputCard, transactionSummary } from './records.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
-const node=(tag:string,text?:string)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 let client:Client,controller=new AbortController(),view:PinnedView,current='/blocks',body:ObjectValue|undefined;
 const results=$('#results'),notice=$('#notice'),anchor=$('#anchor');
 function button(label:string,fn:()=>void){const b=node('button',label) as HTMLButtonElement;b.type='button';b.onclick=fn;return b;}
@@ -12,7 +12,7 @@ function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  if(prefix&&typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)){const a=node('a',value) as HTMLAnchorElement;a.href='#'+prefix+value;return a;}
  return node(key.includes('wire')||key.includes('hex')?'code':'span',String(value));
 }
-function observation(e:Envelope){anchor.replaceChildren(node('strong','Confirmed canonical observation'),render(e.snapshot),node('p','Coverage '+String(e.coverage.from_height)+'–'+String(e.coverage.through_height)+'. Hashes use native wire order. Finality unknown.'));}
+function observation(e:Envelope){const details=node('details');details.append(node('summary','Indexed through block '+e.coverage.through_height),render(e.snapshot));anchor.replaceChildren(details);}
 function error(e:unknown){
  if(e instanceof ApiError){
   if(e.status===503){controller.abort();notice.textContent='Index unavailable. Retained content is stale. '+e.message;results.classList.add('stale');for(const button of results.querySelectorAll('button'))button.disabled=true;}
@@ -23,14 +23,14 @@ function error(e:unknown){
  notice.append(button('Reload screen',()=>void navigate(current,body)));
 }
 async function extra(fn:()=>Promise<unknown>){const own=controller;try{await fn();}catch(e){if(own.signal.aborted)return;if(e instanceof ApiError&&e.status===409){own.abort();results.replaceChildren();anchor.replaceChildren();await navigate(current,body,1);}else error(e);}}
-async function section(title:string,route:string,payload?:ObjectValue){
+async function section(title:string,route:string,payload?:ObjectValue,presentation?:(data:ObjectValue)=>HTMLElement[]){
  const pinned=view,signal=controller.signal;const env=await pinned.get(route,payload);signal.throwIfAborted();observation(env);
- const s=node('section');s.append(node('h3',title),render(env.data));results.append(s);
+ const s=node('section');s.append(node('h3',title),...(presentation ? presentation(env.data) : [render(env.data)]));results.append(s);
  if(Array.isArray(env.data.items)){
   const cursor=env.data.next_cursor;
   if(typeof env.data.exhausted!=='boolean'||!(cursor===null||typeof cursor==='string')||(!env.data.exhausted&&cursor===null))throw new Error('Invalid page continuation');
   if(cursor!==null){const url=new URL(route,'http://local');if(url.searchParams.get('cursor')===cursor||payload?.cursor===cursor)throw new Error('Nonadvancing cursor');
-   s.append(button('Load next page',()=>{s.querySelector('button')?.remove();if(payload)void extra(()=>section(title,route,{...payload,cursor}));else{url.searchParams.set('cursor',cursor);void extra(()=>section(title,url.pathname+url.search));}}));}
+   const nextPage=button('Load next page',()=>{s.querySelector('[data-next-page]')?.remove();if(payload)void extra(()=>section(title,route,{...payload,cursor},presentation));else{url.searchParams.set('cursor',cursor);void extra(()=>section(title,url.pathname+url.search,undefined,presentation));}});nextPage.dataset.nextPage='';s.append(nextPage);}
  }
  return env;
 }
@@ -42,15 +42,24 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   if(route==='/status'){const status=await client.status(own.signal);own.signal.throwIfAborted();results.append(node('h2','Index status'),render(status));anchor.replaceChildren();}
   else if(route.startsWith('/branches')){results.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await section('Matching outputs',route,payload);}
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
-   results.append(node('h2','Transaction'),node('p','Exact integer units. Accounting and finality unknown. Mint selectors identify assets; coinbase selectors identify parent/height.'));
-   const env=await section('Identity and confirmation',route),id=hash(env.data.txid);
-   const inputs=await section('Inputs','/transactions/by-id/'+id+'/inputs');
-   for(const item of inputs.data.items as Json[]??[]){const i=object(item);if(typeof i.input_index==='string')results.append(button('Witnesses: input '+i.input_index,()=>void extra(()=>section('Public witnesses for input '+i.input_index,'/transactions/by-id/'+id+'/witnesses?input_index='+i.input_index))));}
-   const form=node('form');const input=node('input') as HTMLInputElement;input.inputMode='numeric';input.value='0';input.setAttribute('aria-label','Witness input index');form.append(input,node('button','Inspect witnesses for input'));form.onsubmit=e=>{e.preventDefault();try{const index=decimal(input.value,4294967295n);void extra(()=>section('Public witnesses for input '+index,'/transactions/by-id/'+id+'/witnesses?input_index='+index));}catch(e){error(e);}};results.append(form);
-   await section('Outputs: ordered branches and paths','/transactions/by-id/'+id+'/outputs');results.append(button('Inspect exact transaction wire',()=>void extra(()=>wire(id,'0'))));
+   results.append(node('h2','Transaction'),node('p','Confirmation shows block inclusion. Transaction fees and finality are unavailable from this index.'));
+   const env=await section('Overview',route,undefined,data=>transactionSummary(data,render(data))),id=hash(env.data.txid);
+   const txRoute='/transactions/by-id/'+id;
+   await section('Inputs',txRoute+'/inputs',undefined,data=>(data.items as Json[]).map(item=>{
+    const input=object(item),index=decimal(input.input_index,4294967295n);
+    const witness=button('Witnesses: input '+index,()=>void extra(()=>section('Public witnesses for input '+index,txRoute+'/witnesses?input_index='+index)));
+    return inputCard(input,render(input),witness);
+   }));
+   results.append(node('p','Each output lists its spending paths by zero-based branch position. A branch root commits to a spending rule.'));
+   await section('Outputs',txRoute+'/outputs',undefined,data=>(data.items as Json[]).map(item=>{
+    const output=object(item);return outputCard(output,render(output));
+   }));
+   results.append(button('Inspect exact transaction wire',()=>void extra(()=>wire(id,'0'))));
   }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){results.append(node('h2','Block'));const env=await section('Header and confirmation',route);await section('Transactions','/blocks/'+hash(env.data.block_id)+'/transactions');}
   else if(/^\/assets\/[^/?]+$/.test(route)){results.append(node('h2','Native asset'),node('p','Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.'));const env=await section('Registry detail',route),id=hash(env.data.token_id);await section('Events','/assets/'+id+'/events');await section('Output history including burns','/assets/'+id+'/outputs?view=history');await section('Unspent outputs','/assets/'+id+'/outputs?view=unspent');}
-  else{results.append(node('h2',route.startsWith('/assets')?'Native assets':route.startsWith('/outputs')?'Historical output':'Canonical blocks'));await section('Records',route);}
+  else if(route==='/blocks'){results.append(node('h2','Canonical blocks'));await section('Latest blocks',route+'?page_size=12',undefined,data=>[blockRows((data.items as Json[]).map(object))]);}
+  else if(route.startsWith('/outputs/')){results.append(node('h2','Historical output'));await section('Output',route,undefined,data=>[outputCard(data,render(data))]);}
+  else{results.append(node('h2','Native assets'));await section('Records',route);}
   own.signal.throwIfAborted();notice.textContent='Observation loaded. Pending membership unsupported; detached history unavailable; finality unknown.';
  }catch(e){if(own.signal.aborted)return;if(e instanceof ApiError&&e.status===409&&retry<1){results.replaceChildren();anchor.replaceChildren();await navigate(route,payload,retry+1);return;}if(e instanceof ApiError&&e.status===503&&previous.length){results.replaceChildren(...previous);anchor.replaceChildren(...previousAnchor);}error(e);}
 }
@@ -65,4 +74,4 @@ window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(
 const configured = $('#connect').hidden ? location.origin :
  new URL(location.href).searchParams.get('api') ?? sessionStorage.getItem('lotus-explorer-base') ?? location.origin;
 $<HTMLInputElement>('#base').value = configured;
-try{client=new Client(configured);void navigate(location.hash.slice(1)||'/status');}catch(e){error(e);}
+try{client=new Client(configured);void navigate(location.hash.slice(1)||'/blocks');}catch(e){error(e);}

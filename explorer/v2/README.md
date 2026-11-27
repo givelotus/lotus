@@ -7,6 +7,16 @@ assets/events/history/unspent outputs and branch/path predicates. Native amounts
 are exact integer strings. Pending membership is unsupported; finality,
 accounting, asset metadata and supply remain explicitly unknown.
 
+## Explorer ancestry
+
+Maff’s [LotusiaStewardship explorer](https://github.com/LotusiaStewardship/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) and [personal repository](https://github.com/maff1989/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) resolve to the same 2.4.7 commit. Its README lists the historical GiveLotus explorer host. That stack uses Express, Pug, MongoDB, RPC, and Chronik. The current GiveLotus dashboard serves different assets. Its exact source lineage has not been verified.
+
+The V2 client in this directory started independently in Lotus commit
+`9f2ff3596d07e9fbe29821790ebfc0e15951dee2`. The source above is a reference for
+search and navigation. The native V2 Chronik contract owns chain observations.
+Nakamoto can decode transaction bytes for additional inspection without acting
+as a second indexer.
+
 ## Build and connect
 
 Requires Node.js 22 or newer and the pinned TypeScript compiler:
