@@ -126,6 +126,19 @@ profile. Then qualify a WebSocket-capable crawler with its own initial
 peers and state, filtered DNS answers, and fresh-client discovery. Public
 testnet and mainnet require separate seed lists, operators and DNS approval.
 
+The private seeder source patch is `870c356b5d7e48aa079dd48a16c2f6fcde0d2371`
+on `4d310308`. The packaging patch is `45d510b2b45b60e1354426b0a0491441d0785306`
+on `85174d9500`. Both patches, checksums and verification evidence are in
+`~/repos/lotus-release-artifacts/v2/seeder/`. The crawler uses native V2
+WebSockets, verifies genesis before address gossip, and serves only verified
+routable default-port addresses. Seeder state is keyed by genesis and signing
+ChainID. The release patch adds the seeder and its checksum while keeping
+native C++ Chronik with MDBX selected. The packaging fixtures and historical
+rehearsal passed. The macOS build is blocked by existing fee-rate interface
+and logging errors at the V2 source pin. A linked Linux build and live
+fresh-client DNS discovery are open. Public DNS and baked-in seed hosts remain
+separate owner decisions.
+
 ## Release decisions
 
 - Maff’s Lotusia v12.1.0 is the owner-selected V1 qualification target.
