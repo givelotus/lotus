@@ -19,9 +19,10 @@ useHead({ title: "Home" });
             <figcaption>Shammah Chancellor <span>Founder of Lotus</span></figcaption>
           </div>
         </figure>
+        <p>Vase Web is in private testing. You can practice with test funds.</p>
         <div class="actions">
           <NuxtLink class="button" to="/get-started/"
-            >Get started with Vase Web</NuxtLink
+            >How to try Vase Web</NuxtLink
           >
           <NuxtLink to="/wallets/">Find a wallet</NuxtLink>
         </div>
@@ -98,7 +99,7 @@ useHead({ title: "Home" });
           <h3>Receive your first payment</h3>
           <p>Open Receive in your wallet and share the address with the person paying you.
             In the private preview, use test funds and a sender on the same test network.</p>
-          <NuxtLink to="/get-started/">How to get XPI</NuxtLink>
+          <NuxtLink to="/get-started/#get-xpi">How to get XPI</NuxtLink>
         </div>
         <div>
           <span class="status">In development</span>
@@ -107,13 +108,12 @@ useHead({ title: "Home" });
             The wallet preview uses test funds on a separate network. They have no
             cash value. Its planned web home is wallet.lotus.net.
           </p>
-          <NuxtLink to="/why-lotus/"
-            >Explore Lotus smart contracts and parallel validation</NuxtLink
-          >
+          <NuxtLink to="/wallets/#vase">See Vase Web availability</NuxtLink>
         </div>
       </div>
       <div class="resources">
-        <NuxtLink to="/learn/">Learn how Lotus works</NuxtLink
+        <NuxtLink to="/why-lotus/">Explore smart contracts and parallel validation</NuxtLink
+        ><NuxtLink to="/learn/">Learn how Lotus works</NuxtLink
         ><NuxtLink to="/developers/">Build with Lotus</NuxtLink
         ><NuxtLink to="/downloads/">Find a release</NuxtLink>
       </div>

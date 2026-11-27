@@ -10,9 +10,7 @@ useHead({ title: "Learn" });
       When an exchange holds coins for you, it controls withdrawals. In a
       wallet where you keep your own keys, you approve payments yourself. Keep
       the wallet’s backup private and make it before you receive money.
-      XPI is the currency of the Lotus network. To try Lotus today, you can
-      ask someone who already has XPI to send a small amount to your Lotus
-      receiving address.
+      The Vase Web preview uses test funds. If you’re trying it with a friend, both wallets must use the same test network.
     </p>
     <h2>Your wallet holds a key</h2>
     <p>
@@ -31,8 +29,7 @@ useHead({ title: "Learn" });
     <h2>Read the whole amount</h2>
     <p>
       If the bike costs 10 XPI and your wallet shows a fee of 0.01 XPI, your
-      neighbor gets 10 and you spend 10.01. These are example amounts. Use the
-      fee for your own payment when you decide whether to send it.
+      neighbor gets 10 and you spend 10.01.
     </p>
     <h2>How a shop checks a payment</h2>
     <p>

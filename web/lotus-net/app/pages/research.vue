@@ -24,6 +24,15 @@ useHead({
       <a href="https://e.cash/blog/avalanche-faq">Read how eCash uses Avalanche</a>.</p>
 
     <h3 id="snowstorm">Snowstorm in numbers</h3>
+    <p>In <a href="/research/papers/snowstorm-0.2.pdf">Snowball to Snowstorm (PDF, version 0.2)</a>,
+      Team Twerp asks how much work peers can finish before the next block arrives. The simulations show a tradeoff.
+      As the input rose from 7 to 250 transactions per second, peers sent about 4,609 bytes per committed
+      transaction to reconcile their records at the lower rate and 1,016 at the higher rate.
+      Mean time to inclusion in a candidate set rose from 2.44 to 4.15 seconds.</p>
+    <p>Each rate was tested three times for ten minutes. Most peers started with each incoming transaction
+      already delivered, and the cost of those deliveries was excluded. The rates describe the load offered
+      to the simulator. They don’t establish a maximum payment rate or a time to confirmation.</p>
+    <h3>How much data do peers need to compare?</h3>
     <p>Consider four peers comparing a batch of 10,000 transactions. One is missing 600 and has 25 extra.
       In the published example, walking a tree of differences took five network round trips. Snowstorm
       reconciled the sets in two. The messages describing the differences took 71,084 bytes for the tree

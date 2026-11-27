@@ -13,6 +13,7 @@ useHead({ title: "Get started" });
       uses separate test funds.
     </p>
     <h2>Start with Vase Web</h2>
+    <p>Make your wallet backup before sharing a receiving address. Keep the backup private.</p>
     <p>
       <NuxtLink to="/wallets/#vase">Vase Web is the official Lotus browser wallet.</NuxtLink>
       Its public home will be <strong>wallet.lotus.net</strong>. For now, Vase Web is

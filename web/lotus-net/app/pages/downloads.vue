@@ -32,7 +32,8 @@ useHead({ title: "Downloads" });
     <p>The <NuxtLink to="/wallets/#vase-native">iOS and Android app</NuxtLink> is in development.
       A verified APK, TestFlight build and app store downloads are pending.</p>
     <h2>Developer tools</h2>
-    <p>Find the <NuxtLink to="/developers/#tools">SDK and compiler source directories</NuxtLink> and a runnable transaction example.</p>
+    <p>Find the <NuxtLink to="/developers/#tools">SDK and compiler source directories</NuxtLink> or <NuxtLink to="/developers/#quickstart">run the transaction encoding example</NuxtLink>.</p>
+    <p>Looking for an earlier node binary? <NuxtLink to="/legacy/#releases">Find versioned legacy releases and checksums</NuxtLink>.</p>
     <h2>Get a wallet</h2>
     <p>
       To receive Lotus or pay someone,
