@@ -37,8 +37,7 @@ useHead({ title: "Wallets" });
       >
     </p>
     <h2 id="rapture">Rapture</h2>
-    <p>Rapture combines messaging with a wallet for several networks. The app at signet.mx currently
-      appears as Frank. Lotus payment support for the network in development is being tested privately.</p>
+    <p>Rapture combines messaging with a wallet for several networks. Open it at Signet. Lotus payment support is in private testing.</p>
     <p><NuxtLink to="/rapture/">Explore Rapture</NuxtLink> · <a href="https://signet.mx/">Open the app at Signet</a></p>
   </main>
 </template>

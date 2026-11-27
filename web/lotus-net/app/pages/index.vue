@@ -71,7 +71,7 @@ useHead({ title: "Home" });
         <div>
           <h3>Rapture · Talk where you pay</h3>
           <p>A wallet with messaging gives you somewhere to agree on what you’re paying for and keep talking
-            afterward. The messaging wallet is live on signet.mx under the Frank name.</p>
+            afterward. You can open it at Signet.</p>
           <NuxtLink to="/rapture/">Explore Rapture</NuxtLink>
         </div>
       </div>

@@ -102,11 +102,11 @@ const personas = [
     async visit(page) {
       const paths = page.getByRole('region', { name: 'A wallet to pay. A place to talk.' });
       await answer(page, 'What are Vase and Rapture for?', paths, [
-        /Vase.*practice balance/, /Rapture.*wallet with messaging/, /signet.mx under the Frank name/,
+        /Vase.*practice balance/, /Rapture.*wallet with messaging/, /open it at Signet/,
       ]);
       await follow(page, 'Explore Rapture', '/rapture/');
       await answer(page, 'What can I actually try now?', page.getByRole('main'), [
-        /appears as Frank/, /Lotus payment path is in private testing/, /direct-message stamp goes to the person receiving the message/,
+        /Lotus payment path is in private testing/, /direct-message stamp goes to the person receiving the message/,
         /public network.*transaction record/,
       ]);
       const app = page.getByRole('link', { name: 'Open the app at Signet' });

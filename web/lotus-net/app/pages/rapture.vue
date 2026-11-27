@@ -12,7 +12,7 @@ useHead({
     <p>Rapture brings encrypted conversations and a wallet together. If you’re paying someone for
       work, you can ask a question, agree on the job, and have a place to talk again after you pay.</p>
     <p><a class="button" href="https://signet.mx/">Open the app at Signet</a></p>
-    <p>The app currently appears as <strong>Frank</strong>. Its Lotus payment path is in private testing.</p>
+    <p>Rapture’s Lotus payment path is in private testing.</p>
 
     <h2 id="message-stamps">Let a stranger reach you</h2>
     <p>You want to hear from a new customer. You also want a way to make sending ten thousand
@@ -29,7 +29,7 @@ useHead({
 
     <h2>From Stamp to Rapture</h2>
     <p>The project started with Stamp, a wallet described in Shammah Chancellor’s 2020 essay
-      about who controls online identities. Frank carried that idea into a working app on Monad.
+      about who controls online identities. A working app on Monad carried that idea forward.
       The Lotus work asks what a payment network should do when checking small payments is part of
       delivering messages at scale.</p>
     <ul>
