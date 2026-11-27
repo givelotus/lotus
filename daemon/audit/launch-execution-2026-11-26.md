@@ -7,7 +7,7 @@ actions were taken.
 | Lane | Evidence and current outcome |
 | --- | --- |
 | Source and fixup ledger | [Exact pins and provenance](launch-source-ledger-2026-11-26.md). Both fold gates completed with residual coverage. Four portability fixes already exist in the private V2 replay. Shared teardown fixes folded locally into `cf5197ccd2`. Its tree matches the original and the three rewritten owner commits have an explicit range-diff. |
-| V1 | [Qualification and PR review](launch-v1-progress-2026-11-26.md). Exact 12.7.2 portable Mac verification, 14 focused unit tests, 28 offline release checks, and payments across the scheduled boundaries passed. The exact Linux daemon and CLI linked and passed the isolated RPC/Chronik smoke. All 523 build targets completed. The release check stopped at missing Clippy, and the exact correction is queued. Guix A is waiting for memory. The repaired replay-protection functional test passed. The owner selected Maff’s published V1 for private qualification. Its exact v12.1.0 Arm64 archive passed bounded wallet tests. Alex’s exact binary passed isolated activation metadata checks. Both releases default to the same signing domain at the December boundary. A signed cross-release acceptance matrix remains open. |
+| V1 | [Qualification and PR review](launch-v1-progress-2026-11-26.md). Exact 12.7.2 portable Mac verification, 14 focused unit tests, 28 offline release checks, and payments across the scheduled boundaries passed. The exact Linux daemon and CLI linked and passed the isolated RPC/Chronik smoke. All 523 build targets completed. The Clippy continuation completed the Linux release checks and verified the AMD64 archive. Both Guix attempts failed during the same pinned `guix pull`. The repaired replay-protection functional test passed. The owner selected Maff’s published V1 for private qualification. Its exact v12.1.0 Arm64 archive passed bounded wallet tests. Alex’s exact binary passed isolated activation metadata checks. Both releases default to the same signing domain at the December boundary. A signed cross-release acceptance matrix remains open. |
 | ABC rebase | The shared and Lotus V2 replays, including their portability and fixture repairs, are pinned at parent commit `054f5004ca` in the isolated source checkout. The retained compatibility suffix is in a separate trial. These are private source candidates awaiting builds and runtime checks. See the workspace and decision log below. |
 | V2 release | [Workflow and artifact rehearsal](launch-v2-release-progress-2026-11-26.md). Separate V2 tags produce build artifacts. A later, approved manual dispatch publishes. Exact GCC 14 Linux ARM64 candidate `cfd7fad8d4` passed a same-volume native Chronik restart on ordinary regtest. Identical receipt digest `318ca104d8365d0921def477905f940283c8047ef6d422d3c315f89bee45993d`. The production amd64 and public network qualifications remain open. |
 | Benchmark | [Matrix and raw result](launch-bench-progress-2026-11-26.md). Three-node fixture smoke on `0464de78` accepted 32 signed and 32 OP_TRUE transactions. Real paired load runs require a frozen post-rebase candidate and comparable native Linux builds. |
@@ -138,6 +138,26 @@ rehearsal passed. The macOS build is blocked by existing fee-rate interface
 and logging errors at the V2 source pin. A linked Linux build and live
 fresh-client DNS discovery are open. Public DNS and baked-in seed hosts remain
 separate owner decisions.
+
+## November 27 live release status
+
+- The Give Lotus V1 comparison source `f0f5a61a3ceb3687848a899881990d5e4579105e`
+  completed the clean native AMD64 continuation. Archive SHA-256
+  `5e7e385dbad3a279ee98c958c5f6c01143e29cddfb86e761e2ed245d4d3b5474`.
+  The archive is in
+  `~/repos/lotus-snowstorm-wt/scratch/v1-linux-continued.2rJ3S0cW/linux-native-output/package/`.
+  Both Guix attempts stopped in the pinned toolchain's `guix pull` derivation
+  with a NAR serialization error. Rechecking the selected Maff release and
+  deciding whether to ship a Give Lotus build are independent of those binaries.
+- GCP read-only inventory found `lotus-v2-vase-preview` running on Arm64 in
+  `lotus-network/us-central1-a`. IAP SSH measured daemon SHA-256
+  `4327adbfa9943a95ab15ad44ac14c99fa97a7c34b7b386b2b7f18f12f6c6e054`,
+  matching the retained `cfd7fad8d4173ea80b5260e8711e61bd30459e20` build.
+  Live RPC reported regtest genesis `1974af31…`, zero peers and networking
+  disabled. This is the Vase preview documented under
+  `web/lotus-net/hosting/vase-vm/`. The rebase gate on `4d310308` was still
+  waiting for local build admission. No other V2 VM appeared in that project's
+  Compute Engine inventory.
 
 ## Release decisions
 
