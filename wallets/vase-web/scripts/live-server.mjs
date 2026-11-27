@@ -56,7 +56,12 @@ async function gateway(request, response, next) {
     return;
   }
   if (request.method === 'GET' && request.url === '/node-profile') {
-    send(response, 200, { genesis: profile.genesis_rpc_hex, checkpoint: { height: 1, hash: checkpoint } });
+    try {
+      await checkIdentity();
+      send(response, 200, { genesis: profile.genesis_rpc_hex, checkpoint: { height: 1, hash: checkpoint } });
+    } catch {
+      send(response, 503, { error: 'The isolated regtest checkpoint cannot be verified.' });
+    }
     return;
   }
   if (!request.url.startsWith('/chronik/')) {

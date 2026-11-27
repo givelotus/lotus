@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vase Wallet Preview",
-  "description": "Approve one disposable Lotus regtest fixture payment from the private loopback merchant.",
+  "description": "Test fixture approvals and check Lotus regtest chain identity on the private loopback lab.",
   "version": "0.1.0",
   "icons": { "192": "icon-192.png" },
   "action": { "default_title": "Vase", "default_popup": "index.html" },

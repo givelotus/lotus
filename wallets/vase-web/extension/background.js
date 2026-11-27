@@ -1,5 +1,6 @@
 import { caip2, chainId, lifetimeMs, merchantUrl, method, origin, protocol, validateRequest } from '../src/protocol.js';
 import { makeReceipt, profile } from '../src/profile.js';
+import { checkConnectIdentity, liveConnectOrigin, liveConnectUrl } from '../src/connect-check.js';
 
 const approvalUrl = chrome.runtime.getURL('index.html#approval');
 const active = new Map();
@@ -99,8 +100,38 @@ function bindApproval(port) {
   });
 }
 
+function bindIdentityCheck(port) {
+  const { sender } = port;
+  if (sender.origin !== liveConnectOrigin || sender.url !== liveConnectUrl
+      || sender.frameId !== 0 || !sender.tab || active.has(sender.tab.id)) {
+    port.disconnect();
+    return;
+  }
+
+  const tabId = sender.tab.id;
+  const session = { port, tabId };
+  session.timer = setTimeout(() => finish(session), lifetimeMs);
+  active.set(tabId, session);
+  port.onDisconnect.addListener(() => {
+    session.disconnected = true;
+    finish(session);
+  });
+  port.onMessage.addListener((message) => {
+    if (session.finished) return;
+    if (message?.type === 'handshake' && message.origin === sender.origin
+        && message.href === sender.url && message.isTopFrame === true) {
+      // A rejected local connection check exposes neither a chain grant nor wallet capabilities.
+      port.postMessage({
+        protocol, type: 'handshake-error', localDiagnostic: true, ...checkConnectIdentity(message.identity),
+      });
+    }
+    finish(session);
+  });
+}
+
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name === 'vase-merchant') bindMerchant(port);
+  else if (port.name === 'vase-identity-check') bindIdentityCheck(port);
   else if (port.name === 'vase-approval') bindApproval(port);
   else port.disconnect();
 });
