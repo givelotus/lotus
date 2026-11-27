@@ -145,6 +145,32 @@ block incompatibility from payment replay. Preserve 12.7.2 artifacts as
 baseline evidence. Priority for its queued Guix builds can be decided at
 the end of the active baseline compile.
 
+## Inherited functional fixture repair
+
+Private test-only branch `review/v1-lotus-functional-fixtures` at
+`3ff866332d2432d119936d7b2d422eefdc64144f` is based on the exact
+`f0f5a61a3c` daemon pin. The runtime used the already-built exact macOS
+daemon. Neither test required daemon source changes.
+
+- `b131d97150bfb8f7f046424fe989511cb1b967bd` fixes the replay fixture
+  to spend the payout and use its actual value. Every original replay,
+  activation, mempool and block assertion passed.
+  `check.Sk6NqvNm/functional.log` SHA-256
+  `b2d8ab31f4eb3c480e701dedd94e49feffe46a2925ae58a62c3cd2d5977a35c4`.
+- `3ff866332d` fixes the full-block fixture's payout output, half-fee
+  burn arithmetic and final serialized size commitment. Its synthetic
+  scripts explicitly use the existing isolated nonstandard setting.
+  The 1 MB probe passed, then the original test accepted every 1–16 MB
+  block through height 116. Its 100 MB phase exceeded the process-group
+  memory guard at 3.1 GiB. The maximum and oversized-block assertions
+  remain open. See `check.u0VSWhQ7/functional.log` and
+  `check.rnqGkYIC/functional.log`.
+- The historical residual comparison tracks all 174 original failures.
+  This work advances two fixture paths. Other later assertions remain open.
+
+All fixtures and logs are under
+`~/repos/lotus-snowstorm-wt/scratch/launch-v1-replay-fixture.n1M14aUp`.
+
 ## Open work
 
 - The earlier functional sweep counted 122 passes, 174 failures and 17
