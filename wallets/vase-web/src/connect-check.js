@@ -1,28 +1,70 @@
-import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
 
 export const liveConnectOrigin = 'http://127.0.0.1:4181';
 export const liveConnectUrl = `${liveConnectOrigin}/connect.html`;
-// Full canonical genesis from the Browser Connect development profile.
-export const candidateConnectGenesis = 'b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15';
+export const regtestProfile = Object.freeze(profiles.profiles['lotus-v2-regtest-0464de78']);
 
-export function checkConnectIdentity(identity) {
-  if (identity?.genesis !== profile.genesis_rpc_hex || identity?.checkpoint?.height !== 1
-      || !/^[0-9a-f]{64}$/.test(identity.checkpoint.hash)
-      || identity?.signingChainId !== profile.signing_chain_id_hex) {
-    return { code: 'CHECKPOINT_UNAVAILABLE', error: 'The pinned loopback wallet and Chronik identity could not be verified.' };
+const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+const unavailable = {
+  code: 'CHECKPOINT_UNAVAILABLE',
+  error: 'The pinned loopback wallet and Chronik identity could not be verified.',
+};
+const mismatch = {
+  code: 'CHAIN_IDENTITY_MISMATCH',
+  error: 'The loopback node and Chronik do not match the pinned Lotus V2 regtest profile.',
+};
+
+function reverseHash(hash) {
+  return isHash(hash) ? hash.match(/../g).reverse().join('') : undefined;
+}
+
+// The gateway projects public identity fields from its fixed RPC and Chronik routes.
+// Readiness and stable anchors are instance checks, separate from the network constants.
+export function regtestIdentityFailure(identity) {
+  const { chain, rpcBefore, rpcAfter, snapshot, explorer, checkpoint } = identity ?? {};
+  if (!chain || !rpcBefore || !rpcAfter || !checkpoint || !isHash(identity.expectedCheckpoint)
+      || snapshot?.ready !== true || explorer?.ready !== true
+      || !snapshot.snapshot || !explorer.binding || !explorer.indexed_anchor || !explorer.authoritative_anchor
+      || !Number.isSafeInteger(rpcBefore.blocks) || rpcBefore.blocks < 1
+      || !isHash(rpcBefore.bestblockhash) || rpcAfter.blocks !== rpcBefore.blocks
+      || rpcBefore.bestblockhash !== rpcAfter.bestblockhash) {
+    return unavailable;
   }
-
-  // The pinned node prints block IDs in reverse order on its JSON-RPC boundary.
-  const wireGenesis = bytesToHex(hexToBytes(identity.genesis).reverse());
-  if (wireGenesis !== candidateConnectGenesis) {
+  const profile = regtestProfile;
+  const binding = explorer.binding;
+  const view = snapshot.snapshot;
+  if (identity.configVersion !== 1 || chain.family !== 'bitcoin' || chain.kind !== 'lotus-v2'
+      || chain.network !== profile.rpc_network || rpcBefore.chain !== profile.rpc_network
+      || rpcAfter.chain !== profile.rpc_network || identity.networkActive !== false
+      || chain.identifier !== `lotus-v2-regtest:${profile.genesis_rpc_hex}`
+      || chain.genesis !== profile.genesis_rpc_hex || identity.rpcGenesis !== profile.genesis_rpc_hex
+      || identity.chronikGenesis !== profile.genesis_rpc_hex
+      || profile.caip2 !== `bip122:${identity.rpcGenesis.slice(0, 32)}`
+      || identity.addressHrp !== profile.native_address_hrp || snapshot.version !== 2 || explorer.api_version !== '1'
+      || chain.chainid !== profile.signing_chain_id_hex || view.chain_id !== profile.signing_chain_id_hex
+      || binding.chain_id !== profile.signing_chain_id_hex || binding.genesis !== profile.genesis_chronik_hex
+      || view.profile_id !== profile.chronik_index_profile_id || binding.profile_id !== profile.chronik_index_profile_id
+      || checkpoint.height !== 1 || checkpoint.hash !== identity.expectedCheckpoint
+      || identity.chronikCheckpoint !== identity.expectedCheckpoint) {
     return {
-      code: 'CHAIN_IDENTITY_MISMATCH',
-      error: 'The pinned node is on a different regtest genesis than the Browser Connect candidate.',
-      candidateGenesis: candidateConnectGenesis,
-      observedGenesisRpc: identity.genesis,
-      observedGenesisWire: wireGenesis,
+      ...mismatch,
+      candidateGenesis: profile.genesis_chronik_hex,
+      observedGenesisWire: reverseHash(identity.rpcGenesis),
     };
   }
-  return { code: 'NATIVE_INTENT_UNAVAILABLE', error: 'This preview has no native intent capability.' };
+  const height = String(rpcBefore.blocks);
+  const tip = reverseHash(rpcBefore.bestblockhash);
+  if (view.height !== height || view.tip !== tip
+      || [explorer.indexed_anchor, explorer.authoritative_anchor]
+        .some(anchor => anchor.height !== height || anchor.block_id !== tip)) {
+    return unavailable;
+  }
+  return undefined;
+}
+
+export function checkConnectIdentity(identity) {
+  return regtestIdentityFailure(identity) ?? {
+    code: 'NATIVE_INTENT_UNAVAILABLE',
+    error: 'This preview has no native intent capability.',
+  };
 }

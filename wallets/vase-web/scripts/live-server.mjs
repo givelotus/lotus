@@ -1,6 +1,5 @@
 import { preview } from 'vite';
-import { checkIdentity, checkpoint, chronikUrl } from './lab-node.mjs';
-import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
+import { checkIdentity, chronikUrl } from './lab-node.mjs';
 
 const host = '127.0.0.1';
 const port = 4181;
@@ -57,8 +56,7 @@ async function gateway(request, response, next) {
   }
   if (request.method === 'GET' && request.url === '/node-profile') {
     try {
-      await checkIdentity();
-      send(response, 200, { genesis: profile.genesis_rpc_hex, checkpoint: { height: 1, hash: checkpoint } });
+      send(response, 200, await checkIdentity());
     } catch {
       send(response, 503, { error: 'The isolated regtest checkpoint cannot be verified.' });
     }

@@ -7,13 +7,8 @@ const expectedOrigin = liveCheck ? liveConnectOrigin : origin;
 async function readIdentity() {
   try {
     const options = { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5_000) };
-    const [node, chronik] = await Promise.all([
-      fetch(`${liveConnectOrigin}/node-profile`, options),
-      fetch(`${liveConnectOrigin}/chronik/v2/status`, options),
-    ]);
-    if (!node.ok || !chronik.ok) return undefined;
-    const [{ genesis, checkpoint }, { ready, snapshot }] = await Promise.all([node.json(), chronik.json()]);
-    return ready ? { genesis, checkpoint, signingChainId: snapshot?.chain_id } : undefined;
+    const response = await fetch(`${liveConnectOrigin}/node-profile`, options);
+    return response.ok ? await response.json() : undefined;
   } catch {
     return undefined;
   }
@@ -49,7 +44,7 @@ if ((liveCheck || location.href === merchantUrl) && window.top === window) {
     }
     const identity = liveCheck ? await readIdentity() : undefined;
     if (!disconnected) {
-      background.postMessage({ type: 'handshake', origin: location.origin, href: location.href, isTopFrame: true, identity });
+      background.postMessage({ type: 'handshake', origin: location.origin, href: location.href, isTopFrame: true, requestedChains: message.requestedChains, identity });
     }
   });
 }

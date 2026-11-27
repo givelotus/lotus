@@ -32,7 +32,7 @@ button.addEventListener('click', () => {
     }
     if (data.code === 'CHAIN_IDENTITY_MISMATCH') {
       document.querySelector('#connect-candidate').textContent = data.candidateGenesis;
-      document.querySelector('#connect-observed').textContent = data.observedGenesisWire;
+      document.querySelector('#connect-observed').textContent = data.observedGenesisWire ?? 'Unavailable';
       identities.hidden = false;
     }
     finish(data.error);

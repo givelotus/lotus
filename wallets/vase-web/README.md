@@ -38,7 +38,7 @@ The subset follows the candidate [Browser Connect transport](../../docs/lotus-v2
   protocol: 'lotus-connect/1',
   id: 'merchant-request-1',
   method: 'wallet_fulfillIntent',
-  caip2: 'bip122:b585aa892e1c53863bcb5810074a187f',
+  caip2: 'bip122:1974af31d01f0a6fdc73ce1d3cd26074',
   broadcast: false,
   intent: {
     kind: 'vase-regtest-fixture-payment',
@@ -50,15 +50,15 @@ The subset follows the candidate [Browser Connect transport](../../docs/lotus-v2
 }
 ```
 
-The CAIP-2 value above identifies the fixture transport case only. The live connection check requires a matching genesis and signing chain ID before a merchant can request a payment.
+Both the fixture transport and the live check use the canonical regtest identity below. The fixture transport accepts only the simulated intent shown above.
 
 ### Live extension identity check
 
-With the live lab running, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The unpacked extension checks the exact loopback URL and top frame, requires the user gesture, and passes the one-time handshake over a transferred `MessagePort`. The isolated content script reads the gateway's revalidated node profile and Chronik chain ID. The background independently checks Chrome's sender metadata before responding.
+With the live lab running, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The unpacked extension verifies the exact loopback URL, top frame and click, then checks the handshake through the extension background. It uses the approved [versioned network profile](../../docs/lotus-v2/network-profiles/v1.json). Its identity is `bip122:1974af31d01f0a6fdc73ce1d3cd26074` with the all-zero signing ChainID.
 
-The pinned lab currently returns local diagnostic `CHAIN_IDENTITY_MISMATCH`. The [Browser Connect candidate](../../docs/lotus-v2/browser-connect.md) lists `bip122:b585aa892e1c53863bcb5810074a187f` with an all-zero signing chain ID for its combined regtest/devnet row. The [development profile](../../docs/lotus-v2/development-profile.md) associates the full genesis `b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15` with a nonzero signing chain ID. The pinned lab reports an all-zero signing chain ID and a different genesis, `1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe` in RPC display order. Reversing the RPC bytes still yields a different genesis. The failure event and diagnostic code are local preview behavior. The candidate specifies the successful handshake response.
+The content script reads the revalidated loopback gateway profile. RPC configuration and display-order genesis must match, with peer networking disabled. Both Chronik block lookups must match RPC heights 0 and 1. The operator supplies the expected block-1 checkpoint. The V2 and explorer status endpoints must both be ready on the same stable RPC tip and declare the pinned signing domain and index profile. Explorer genesis is verified in wire order. A stale index, wrong byte order or different checkpoint prevents any approval.
 
-This live handshake grants no chain or methods. Native `wallet_fulfillIntent`, wallet access, signing and broadcast remain disabled for merchant connections until both identity fields agree with the approved profile. The direct live wallet can still send to the pinned node, and the separate fixture merchant still supports simulated approvals. Run `node tests/connect-browser.mjs` with the live lab running and the unpacked extension built to verify the gate in Chromium.
+When identity matches, the extension returns local diagnostic `NATIVE_INTENT_UNAVAILABLE`. There is no live merchant chain grant, wallet access, signing or broadcast. The direct wallet and the fixture simulator remain separate. Run `node tests/connect-browser.mjs` with the updated live lab and unpacked extension to verify the path. The `--fixture-gateway` mode uses the same built extension and page with synthetic responses inside the test browser. It qualifies extension behavior only.
 
 ## Live regtest lab
 

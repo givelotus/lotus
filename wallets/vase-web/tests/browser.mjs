@@ -233,6 +233,7 @@ try {
   }
 
   await probe({ requestedChains: ['eip155:1'], response: 'Unsupported network.' });
+  await probe({ requestedChains: ['bip122:b585aa892e1c53863bcb5810074a187f'], response: 'Unsupported network.' });
   await probe({ changes: { caip2: 'eip155:1' }, response: 'Unsupported network.' });
   await probe({ changes: {
     intent: { kind: intentKind, chainId: '1'.repeat(64), amount: '1', recipient: recipientAddress, profile: profile.profile },

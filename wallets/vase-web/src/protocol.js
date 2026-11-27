@@ -1,16 +1,17 @@
 import { preparePayment, profile } from './profile.js';
+import { regtestProfile } from './connect-check.js';
 
 export const protocol = 'lotus-connect/1';
 export const origin = 'http://127.0.0.1:4180';
 export const merchantUrl = `${origin}/merchant.html`;
-export const caip2 = 'bip122:b585aa892e1c53863bcb5810074a187f';
-export const chainId = profile.signing_chain_id_hex;
+export const caip2 = regtestProfile.caip2;
+export const chainId = regtestProfile.signing_chain_id_hex;
 export const method = 'wallet_fulfillIntent';
 export const intentKind = 'vase-regtest-fixture-payment';
 export const lifetimeMs = 90_000;
 
 export function supportedHandshake(message) {
-  return Array.isArray(message.requestedChains)
+  return Array.isArray(message?.requestedChains)
     && message.requestedChains.length === 1 && message.requestedChains[0] === caip2;
 }
 

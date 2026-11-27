@@ -1,4 +1,4 @@
-import { caip2, chainId, lifetimeMs, merchantUrl, method, origin, protocol, validateRequest } from '../src/protocol.js';
+import { caip2, chainId, lifetimeMs, merchantUrl, method, origin, protocol, supportedHandshake, validateRequest } from '../src/protocol.js';
 import { makeReceipt, profile } from '../src/profile.js';
 import { checkConnectIdentity, liveConnectOrigin, liveConnectUrl } from '../src/connect-check.js';
 
@@ -51,8 +51,8 @@ function bindMerchant(port) {
   });
   port.onMessage.addListener((message) => {
     if (!session.ready) {
-      if (message.type !== 'handshake' || message.origin !== sender.origin
-          || message.href !== sender.url || message.isTopFrame !== true) {
+      if (message?.type !== 'handshake' || message.origin !== sender.origin
+          || message.href !== sender.url || message.isTopFrame !== true || !supportedHandshake(message)) {
         finish(session);
         return;
       }
@@ -119,7 +119,7 @@ function bindIdentityCheck(port) {
   port.onMessage.addListener((message) => {
     if (session.finished) return;
     if (message?.type === 'handshake' && message.origin === sender.origin
-        && message.href === sender.url && message.isTopFrame === true) {
+        && message.href === sender.url && message.isTopFrame === true && supportedHandshake(message)) {
       // A rejected local connection check exposes neither a chain grant nor wallet capabilities.
       port.postMessage({
         protocol, type: 'handshake-error', localDiagnostic: true, ...checkConnectIdentity(message.identity),
