@@ -1,5 +1,4 @@
 <script setup>
-const practiceWallet = useRuntimeConfig().public.practiceWallet
 useHead({ title: "Learn" });
 </script>
 
@@ -11,7 +10,6 @@ useHead({ title: "Learn" });
       When an exchange holds coins for you, it controls withdrawals. In a
       wallet where you keep your own keys, you approve payments yourself. Keep
       the wallet’s backup private and make it before you receive money.
-      The <a :href="practiceWallet">Vase practice wallet</a> lets you try those steps with a simulated balance.
     </p>
     <h2>Your wallet holds a key</h2>
     <p>
@@ -48,7 +46,7 @@ useHead({ title: "Learn" });
       backup, nobody can reset the wallet for you.
     </p>
     <h2>Try a payment</h2>
-    <p>Open the <a :href="practiceWallet">Vase practice wallet</a> to try a simulated payment, or <NuxtLink to="/learn/payment/">inspect a recorded network payment</NuxtLink>. <NuxtLink to="/why-lotus/">Explore the design behind Lotus</NuxtLink>.</p>
+    <p><NuxtLink to="/learn/payment/">Inspect a recorded network payment</NuxtLink>. <NuxtLink to="/why-lotus/">Explore the design behind Lotus</NuxtLink>.</p>
     <p>
       <NuxtLink to="/get-started/">Walk through your first payment</NuxtLink> or
       <NuxtLink to="/developers/">read the protocol specifications</NuxtLink>.

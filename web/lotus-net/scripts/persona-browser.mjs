@@ -21,22 +21,14 @@ const personas = [
     name: 'First-time payer on a phone', width: 320, height: 568,
     async visit(page) {
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
-        /pay someone directly/i, /keep money in your own wallet/i, /no purchase needed/i,
+        /pay someone directly/i, /keep money in your own wallet/i, /see a recorded Lotus payment/i,
       ]);
-      const primary = await page.getByRole('link', { name: 'Open the Vase practice wallet', exact: true }).boundingBox();
-      assert.ok(primary && primary.y + primary.height <= 568, 'Practice action should fit on the first phone screen');
-      await follow(page, 'See how to send and receive', '/get-started/');
-      await answer(page, 'What can I try now? Is this real money?', page.getByRole('main'), [
-        /25 simulated XPI/i, /review payment/i, /check what the recipient gets/i,
+      const primary = await page.getByRole('link', { name: 'See a recorded Lotus payment', exact: true }).boundingBox();
+      assert.ok(primary && primary.y + primary.height <= 568, 'Payment link should fit on the first phone screen');
+      await follow(page, 'See a recorded Lotus payment', '/learn/payment/');
+      await answer(page, 'What was sent and where was it confirmed?', page.getByRole('main'), [
+        /1\.234567 test XPI/, /0\.000287 test XPI/, /private test network/,
       ]);
-      await page.getByRole('link', { name: 'Open the Vase practice wallet', exact: true }).click();
-      await page.getByRole('button', { name: 'Send', exact: true }).click();
-      await page.getByRole('button', { name: 'Use example payment', exact: true }).click();
-      await page.getByRole('button', { name: 'Review payment', exact: true }).click();
-      await answer(page, 'Can I see the fee and total before deciding?', page.locator('.payment-details'), [/Fee.*0\.287 XPI/, /Total debit.*1\.287 XPI/]);
-      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await page.getByRole('heading', { name: 'Your balance' }).waitFor();
-      assert.match(await page.locator('.balance').innerText(), /25\.00 XPI/);
     },
   },
   {
@@ -95,9 +87,9 @@ const personas = [
   {
     name: 'Friend looking for a way to try Lotus with someone', width: 390,
     async visit(page) {
-      await follow(page, 'Try it with someone you know', '/get-started/#try-with-someone');
+      await follow(page, 'Talk it over with someone you know', '/get-started/#try-with-someone');
       await answer(page, 'What can we actually try together?', page.getByRole('main'), [
-        /each of you can open Vase/i, /your own practice balance/, /when you’d use it again/,
+        /payment you already make together/, /what would the person getting paid need/i,
       ]);
       await follow(page, 'Follow a payment that reached a test network', '/learn/payment/');
     },
@@ -107,7 +99,7 @@ const personas = [
     async visit(page) {
       const paths = page.getByRole('region', { name: 'A wallet to pay. A place to talk.' });
       await answer(page, 'What are Vase and Rapture for?', paths, [
-        /Vase.*practice balance/, /Rapture.*wallet with messaging/, /open it at Signet/,
+        /Vase.*private testing/, /Rapture.*wallet with messaging/, /open it at Signet/,
       ]);
       await follow(page, 'Explore Rapture', '/rapture/');
       await answer(page, 'What can I actually try now?', page.getByRole('main'), [

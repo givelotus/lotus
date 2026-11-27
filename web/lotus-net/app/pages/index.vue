@@ -1,5 +1,4 @@
 <script setup>
-const practiceWallet = useRuntimeConfig().public.practiceWallet
 import receipt from '../../public/receipts/vase-206.json'
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
@@ -15,10 +14,9 @@ useHead({ title: "Home" });
         <h1>What if we chose what counts as <em>money?</em></h1>
         <p>You and a neighbor can choose what to take in payment. With Lotus, you can keep money in your own wallet and pay someone directly.</p>
         <div class="actions">
-          <a class="button" :href="practiceWallet">Open the Vase practice wallet</a>
+          <NuxtLink class="button" to="/learn/payment/">See a recorded Lotus payment</NuxtLink>
           <NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink>
         </div>
-        <p class="hero-practice">Try a payment with a practice balance. No purchase needed.</p>
         <figure class="founder">
           <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
           <div>
@@ -56,7 +54,7 @@ useHead({ title: "Home" });
         <p>Think of someone you already pay. A friend who fixes your bike. A cousin who works
           in another city. A neighbor who helps you move. Ask them what would make a different
           way to pay worth trying together. What would they do with the money next?</p>
-        <NuxtLink to="/get-started/#try-with-someone">Try it with someone you know</NuxtLink>
+        <NuxtLink to="/get-started/#try-with-someone">Talk it over with someone you know</NuxtLink>
       </div>
     </section>
     <section class="next product-paths" aria-labelledby="wallet-paths">
@@ -64,9 +62,9 @@ useHead({ title: "Home" });
       <div class="twocol">
         <div>
           <h3>Vase · Pay and get paid</h3>
-          <p>Start with a practice balance. See what the other person gets and what leaves your wallet.
-            The network-connected Vase wallet is in private testing.</p>
-          <NuxtLink to="/get-started/">Try sending and receiving</NuxtLink>
+          <p>Vase is the Lotus wallet. It shows what the other person gets and what leaves your wallet.
+            The network-connected browser version is in private testing.</p>
+          <NuxtLink to="/get-started/">See how Vase works</NuxtLink>
         </div>
         <div>
           <h3>Rapture · Talk where you pay</h3>
@@ -125,8 +123,7 @@ useHead({ title: "Home" });
       <div class="twocol">
         <div>
           <h3>Make your first payment</h3>
-          <p>Start with a practice balance in Vase Web. When someone offers to pay you,
-            check which network their wallet uses before you share an address.</p>
+          <p>When someone offers to pay you, check which network their wallet uses before you share an address.</p>
           <NuxtLink to="/get-started/">See how to send and receive</NuxtLink>
         </div>
         <div>
