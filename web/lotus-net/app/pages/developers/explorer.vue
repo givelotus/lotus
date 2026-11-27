@@ -1,7 +1,6 @@
 <script setup>
 useHead({ title: 'Lotus V2 explorer' })
-const localReview = ref(false)
-onMounted(() => { localReview.value = location.origin === 'http://127.0.0.1:4178' })
+const localReview = useLocalReview()
 </script>
 <template>
   <main id="content" class="article">

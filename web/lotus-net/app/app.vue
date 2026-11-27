@@ -1,9 +1,11 @@
 <script setup>
+const localReview = useLocalReview()
 const links = [
   { to: "/v2/", label: "Lotus V2" },
   { to: "/wallets/", label: "Wallets" },
   { to: "/learn/", label: "Learn" },
   { to: "/developers/", label: "Developers" },
+  { to: "/developers/explorer/", label: "Explorer" },
   { to: "/downloads/", label: "Downloads" },
   { to: "/get-started/", label: "Get started" },
 ];
@@ -19,7 +21,7 @@ const links = [
           <img alt="Lotus" src="/assets/lotus-primary.png" />
         </NuxtLink>
         <nav aria-label="Main">
-          <NuxtLink v-for="link in links" :key="link.to" :to="link.to">{{
+          <NuxtLink v-for="link in links" :key="link.to" :to="localReview && link.label === 'Explorer' ? 'http://127.0.0.1:4182/' : link.to">{{
             link.label
           }}</NuxtLink>
         </nav>

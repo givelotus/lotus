@@ -1,4 +1,5 @@
 <script setup>
+const localReview = useLocalReview()
 useHead({ title: "Wallets" });
 </script>
 
@@ -21,6 +22,7 @@ useHead({ title: "Wallets" });
         >Explore the Vase project</a
       >
     </p>
+    <p v-if="localReview"><a href="http://127.0.0.1:4181/live.html">Open Vase on the private test network</a></p>
     <h2>Lotusia Web Wallet</h2>
     <p>
       <strong>Available in the browser.</strong> This community wallet runs on a
