@@ -21,7 +21,7 @@ const personas = [
     name: 'First-time payer on a phone', width: 320, height: 568,
     async visit(page) {
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
-        /pay someone directly/i, /keep Lotus in your own wallet/i, /no purchase needed/i,
+        /pay someone directly/i, /keep money in your own wallet/i, /no purchase needed/i,
       ]);
       const primary = await page.getByRole('link', { name: 'Open the Vase practice wallet', exact: true }).boundingBox();
       assert.ok(primary && primary.y + primary.height <= 568, 'Practice action should fit on the first phone screen');
@@ -80,6 +80,11 @@ const personas = [
         /someone new to pay or be paid by/, /employers and shops have a reason to join them/,
         /can still rise or fall as supply and demand change/,
       ]);
+      const deck = page.getByRole('link', { name: 'Download Why Lotus? (PDF, seven slides)' });
+      const pdf = await page.request.get(new URL(await deck.getAttribute('href'), page.url()).href);
+      assert.ok(pdf.ok());
+      assert.match(pdf.headers()['content-type'], /application\/pdf/i);
+      assert.equal((await pdf.body()).subarray(0, 5).toString(), '%PDF-');
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await answer(page, 'What grows in the chart?', section.getByRole('figure'), [
         /People you can pay or be paid by/, /One example of how adoption could spread/,
@@ -111,6 +116,9 @@ const personas = [
       ]);
       const app = page.getByRole('link', { name: 'Open the app at Signet' });
       assert.equal(await app.getAttribute('href'), 'https://signet.mx/');
+      await follow(page, 'Read Taking Back Our Identities', '/writing/taking-back-our-identities/');
+      await page.getByRole('heading', { name: 'Taking Back Our Identities', exact: true }).waitFor();
+      assert.equal(await page.locator('time').getAttribute('datetime'), '2020-02-09');
     },
   },
   {

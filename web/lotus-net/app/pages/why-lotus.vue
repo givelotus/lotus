@@ -1,7 +1,7 @@
 <script setup>
 useHead({
   title: "Why Lotus",
-  meta: [{ name: "description", content: "Why Lotus uses mining, how its money supply responds to work, and what a wallet can check before you pay." }],
+  meta: [{ name: "description", content: "How people can choose a currency together, why Lotus starts with giving, and what you can try today." }],
 })
 const specs = "/developers/specs/00505898"
 </script>
@@ -15,8 +15,7 @@ const specs = "/developers/specs/00505898"
       <p>If you’re just getting by, it’s hard to change the rules of the money you’re paid in.
         Choosing what to accept is one decision you and the people around you can make together.</p>
       <p>Say a neighbor gives you Lotus. You use it to buy bread. The baker pays the miller with it
-        because the miller can spend it too. Every new person who takes Lotus gives the others someone
-        new to pay or be paid by.</p>
+        because the miller can spend it too. Each person who takes Lotus gives the others someone new to pay or be paid by.</p>
 
       <figure class="spending-chart">
         <figcaption><strong>People you can pay or be paid by</strong><br>One example of how adoption could spread</figcaption>
@@ -37,6 +36,7 @@ const specs = "/developers/specs/00505898"
         or fall as supply and demand change.</p>
     </section>
 
+    <p><a href="/why-lotus/why-lotus.pdf">Download Why Lotus? (PDF, seven slides)</a></p>
     <p><NuxtLink to="/writing/the-need-for-ethical-money/">Read the original essay on why Lotus began with a gift</NuxtLink>.</p>
 
     <h2>How much of a day’s pay can you count on later?</h2>

@@ -56,3 +56,9 @@ Add its Markdown body to `writing/<slug>.md` and publication metadata to
 `writing/index.json`. Retain the original link. Use an archive note if the
 piece names old software, old programs or historical payment instructions.
 The regular site build renders the essay and indexes it at `/writing/`.
+
+## Rebuild the Why Lotus PDF
+
+Edit `presentations/why-lotus.html`, then run `node scripts/why-lotus-pdf.mjs`
+with the Vase Playwright Chromium installed. Commit the editable deck and the
+rendered `public/why-lotus/why-lotus.pdf` together. Why Lotus links to the PDF.
