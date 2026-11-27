@@ -13,10 +13,15 @@ useHead({ title: "Get started" });
       you’ll see beside the amount on the live Lotus network. The wallet preview
       uses separate test funds.
     </p>
-    <h2>Start with Vase Web</h2>
-    <p>Explore Vase Web with 25 simulated XPI. Choose Receive to see a practice address, or Send
-      to try a 1 XPI payment. Reloading starts a fresh session. The network-connected wallet is in private testing.</p>
+    <h2>Practice with Vase Web</h2>
+    <p>The practice wallet starts with 25 simulated XPI and resets when you reload.</p>
     <p><a class="button" :href="practiceWallet">Open the Vase practice wallet</a></p>
+    <ol>
+      <li>Choose <strong>Send</strong>, then <strong>Use example payment</strong> to fill in a recipient and amount.</li>
+      <li>Choose <strong>Review payment</strong>. Check what the recipient gets and the total that leaves your balance.</li>
+      <li>Simulate the payment, then go back to your balance. To try receiving, choose <strong>Receive</strong> to see a practice address.</li>
+    </ol>
+    <p>To see how a payment gets confirmed on a network, <NuxtLink to="/learn/payment/">follow a recorded Vase payment</NuxtLink>.</p>
     <p v-if="localReview"><a :href="config.reviewWallet">Open Vase Web on the private test network</a></p>
     <h2 id="get-xpi">How to get XPI</h2>
     <p>If you already have a wallet for the live Lotus network, someone who holds XPI can pay you directly.</p>

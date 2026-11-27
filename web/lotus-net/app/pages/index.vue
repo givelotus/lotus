@@ -105,7 +105,7 @@ useHead({ title: "Home" });
           <span class="status">In development</span>
           <h3>Vase Web, the Lotus browser wallet</h3>
           <p>
-            The practice wallet starts with 25 simulated XPI. Try a payment or scan a code.
+            The practice wallet starts with 25 simulated XPI. Try a payment or see how to receive one.
             The network-connected edition is in private testing.
           </p>
           <a :href="practiceWallet">Try the practice wallet</a>
