@@ -13,7 +13,7 @@ if (integratedReview && existsSync(extensionZip)) {
   const bytes = readFileSync(extensionZip)
   // Offer only the Chromium package tested with the private practice walkthrough.
   vaseExtensionAvailable = createHash("sha256").update(bytes).digest("hex") ===
-    "31174c834e61411fc83448d6446195323c81062a20ffe370744c65fb38e07deb"
+    "bc98727c74cf1e3677131c76771dc0d4f23548a69fe482e16de44066a5fec391"
   if (vaseExtensionAvailable) {
     mkdirSync(downloadDir, { recursive: true })
     writeFileSync(new URL("vase-chromium.zip", downloadDir), bytes)

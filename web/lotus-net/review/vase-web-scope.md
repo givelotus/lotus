@@ -36,3 +36,10 @@ Keep the history API local and read-only inside the wallet. Both practice and no
 | Extension popup | A compact balance and primary actions. Open an extension page for longer workflows such as backup or full history when the popup is too small. Keep the requesting origin and approval visible during an extension request. |
 
 Settings should give people a predictable place to find wallet and backup controls. Review Rapture's existing Codex32 package and verify its encoding and seed derivation against the Lotus wallet before claiming cross-wallet restoration. Test export, checksum rejection, mismatched shares and recovery to the same addresses and balance on a second disposable wallet. Keep practice-mode backup interactions free of real recovery material. Store and process actual shares locally in the wallet.
+
+
+## Visual checks in browser review
+
+Check what each reader can see before asking them to verify a screenshot. A mobile payer needs a scannable QR and an easy-to-reach Copy button. A desktop payer needs the address prefix and checksum together to compare with the sender. A narrow extension popup and a reader who enlarges text need those same details without scrolling sideways. A keyboard or assistive technology user needs named buttons, the complete address on request, and feedback after copying.
+
+The Chromium suite checks that constrained receiving and approval screens keep both address ends visible and shorten the middle. It exercises a mobile viewport, a 320-pixel popup, enlarged text, full-address disclosure, and exact clipboard content. Run it when changing wallet layout. For visual review of other screens, check primary actions, scroll, focus, and whether long amounts, addresses, and status text fit at the same widths.

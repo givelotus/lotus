@@ -1,0 +1,28 @@
+<script setup>
+defineProps({ address: { type: String, required: true } });
+</script>
+
+<template>
+  <code v-if="address.length > 18" class="compact-address" :title="address"><span class="address-start">{{ address.slice(0, 10) }}</span><span class="address-middle">{{ address.slice(10, -8) }}</span><span class="address-end">{{ address.slice(-8) }}</span></code>
+  <code v-else class="compact-address">{{ address }}</code>
+</template>
+
+<style scoped>
+.compact-address {
+  display: flex;
+  direction: ltr;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: nowrap;
+  font: 0.8rem/1.6 ui-monospace, monospace;
+}
+.address-middle {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.address-start,
+.address-end {
+  flex-shrink: 0;
+}
+</style>

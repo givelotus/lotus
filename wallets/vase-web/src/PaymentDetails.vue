@@ -1,4 +1,5 @@
 <script setup>
+import CompactAddress from './CompactAddress.vue';
 import { formatXpi } from './profile.js';
 
 defineProps({ payment: { type: Object, required: true } });
@@ -7,7 +8,7 @@ defineProps({ payment: { type: Object, required: true } });
 <template>
   <dl class="payment-details">
     <div><dt>Network</dt><dd>Lotus V2 regtest</dd></div>
-    <div class="recipient"><dt>Recipient</dt><dd>{{ payment.recipient }}</dd></div>
+    <div class="recipient"><dt>Recipient</dt><dd><CompactAddress :address="payment.recipient" /></dd></div>
     <div><dt>Amount</dt><dd>{{ formatXpi(payment.amountAtoms) }}</dd></div>
     <div><dt>Fee</dt><dd>{{ formatXpi(payment.feeAtoms) }}</dd></div>
     <div class="total"><dt>Total debit</dt><dd>{{ formatXpi(payment.totalAtoms) }}</dd></div>

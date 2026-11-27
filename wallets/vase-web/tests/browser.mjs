@@ -12,6 +12,29 @@ const invalidChecksum = recipientAddress.slice(0, -1) + 'q';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor({ timeout: 5_000 });
 
+// Check the compact address as a narrow-screen reader sees it, not just its DOM text.
+async function checkAddressLayout(page, address) {
+  const compact = page.locator('.compact-address');
+  assert.equal(await compact.textContent(), address);
+  const layout = await compact.evaluate(element => {
+    const middle = element.querySelector('.address-middle');
+    const end = element.querySelector('.address-end');
+    const row = element.getBoundingClientRect();
+    return {
+      fitsPage: document.documentElement.scrollWidth <= innerWidth,
+      clipped: middle.scrollWidth > middle.clientWidth,
+      usesEllipsis: getComputedStyle(middle).textOverflow === 'ellipsis',
+      suffixVisible: end.getBoundingClientRect().right <= row.right + 1,
+      suffix: end.textContent,
+      prefix: element.querySelector('.address-start').textContent,
+    };
+  });
+  assert.deepEqual(layout, {
+    fitsPage: true, clipped: true, usesEllipsis: true, suffixVisible: true,
+    suffix: address.slice(-8), prefix: address.slice(0, 10),
+  });
+}
+
 const pwaData = await mkdtemp(resolve(tmpdir(), 'vase-pwa-'));
 let pwaContext;
 try {
@@ -34,7 +57,12 @@ try {
   await page.keyboard.press('Enter');
   await heading(page, 'Receive');
   await page.getByRole('img', { name: 'QR code for the example regtest address' }).waitFor();
-  assert.equal(await page.locator('#receive-address').inputValue(), receiveAddress);
+  await checkAddressLayout(page, receiveAddress);
+  assert.ok((await button(page, 'Copy address').boundingBox()).height >= 44);
+  assert.ok((await page.locator('.qr').boundingBox()).height < 300);
+  await button(page, 'Show full address').click();
+  assert.equal(await page.getByRole('textbox', { name: 'Full receiving address' }).inputValue(), receiveAddress);
+  await button(page, 'Show shortened address').click();
   await button(page, 'Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), receiveAddress);
   await button(page, 'Back to balance').click();
@@ -137,6 +165,17 @@ try {
   const extensionHome = await context.newPage();
   await extensionHome.goto(`${extensionOrigin}/index.html`);
   await heading(extensionHome, 'Your balance');
+  await extensionHome.setViewportSize({ width: 320, height: 480 });
+  await button(extensionHome, 'Receive').click();
+  await heading(extensionHome, 'Receive');
+  await checkAddressLayout(extensionHome, receiveAddress);
+  const largerText = await extensionHome.addStyleTag({ content: ':root { font-size: 27px; }' });
+  await checkAddressLayout(extensionHome, receiveAddress);
+  await largerText.evaluate(style => style.remove());
+  assert.ok((await button(extensionHome, 'Copy address').boundingBox()).y < 480);
+
+  await button(extensionHome, 'Show full address').click();
+  assert.equal(await extensionHome.getByRole('textbox', { name: 'Full receiving address' }).inputValue(), receiveAddress);
   await extensionHome.close();
 
   const cdp = await context.newCDPSession(page);
@@ -165,6 +204,7 @@ try {
     await button(page, 'Request fixture payment').click();
     const popup = await opened;
     await heading(popup, 'Review payment');
+    await checkAddressLayout(popup, recipientAddress);
     assert.match(await popup.locator('.request').textContent(), /http:\/\/127\.0\.0\.1:4180/);
     assert.deepEqual(await popup.locator('dd').allTextContents(), [
       'Lotus V2 regtest', recipientAddress, '1.00 XPI', '0.287 XPI', '1.287 XPI',

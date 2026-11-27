@@ -35,7 +35,7 @@ textarea { resize:vertical; overflow-wrap:anywhere; }
 :focus-visible { outline:3px solid #fbbada; outline-offset:2px; }
 .actions { margin-top:1rem; display:grid; gap:.6rem; }
 .small,.muted { font-size:.92rem; } .error { color:white; font-weight:bold; } .error:empty { margin:0; }
-.qr { width:min(82%,340px); height:auto; display:block; margin:1rem auto; image-rendering:pixelated; }
+.qr { width:min(80%,256px,36svh); height:auto; display:block; margin:.8rem auto; image-rendering:pixelated; }
 .payment-details > div { display:flex; justify-content:space-between; gap:1rem; padding:.55rem 0; }
 .payment-details .recipient { display:block; }
 dd { margin:0; font-weight:650; overflow-wrap:anywhere; }

@@ -124,7 +124,6 @@ function decide(approved) {
       </header>
       <p class="fixture">Preview · No node connected</p>
       <template v-if="screen === 'receive'">
-        <p class="small muted">Balance {{ formatXpi(balance) }}</p>
         <ReceiveAddress :address="receiveAddress" label="Practice address · Do not send funds"
           qr-label="QR code for the example regtest address" />
       </template>
