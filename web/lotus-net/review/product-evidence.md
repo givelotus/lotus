@@ -23,3 +23,21 @@ Explore a two-step purchase. A buyer first uses an approved onramp to fund a BTC
 Before implementing, confirm provider acceptance of this particular flow, asset and region availability, and who supplies XPI liquidity. Obtain actual quotes for representative small purchases, including both network legs and the provider’s spread. Show the buyer the card total, expected XPI, quote expiry, and what happens if they stop after buying BTC. Treat any referral fee as an open commercial question. Stripe describes its fraud and dispute responsibility for its own onramp transaction. Evaluate the swap operator’s obligations separately for the intended jurisdictions. [Stripe onramp](https://docs.stripe.com/crypto/onramp) · [FinCEN guidance](https://www.fincen.gov/resources/statutes-regulations/guidance/application-fincens-regulations-certain-business-models)
 
 First engineering checkpoint when resumed: use test funds on the intended Bitcoin and Lotus network profiles to demonstrate both successful redemption to a user-controlled Lotus wallet and timeout recovery after interruption. A card receipt or onramp webhook alone cannot establish swap completion. Public availability requires a verified end-to-end native XPI delivery route.
+
+## Integrated private release review
+
+The website source for this review is `3d439db54601ad326e7c44456efafe027b8af57b`. A new Nuxt preview is running on 127.0.0.1:4179 alongside the 4178 baseline. It links the private explorer on 4192, the Vase PWA on 4191 and the generated registry in Developers. The homepage pairs the shortened founder quote with Shammah’s published byline photograph. Visitor instructions use XPI for live Lotus and call the separate private balances test funds. Rapture’s shared Frank source and the Signet web app and browser archives are available in Wallets. The private Rapture build launcher recorded exit 75 and its integration witness reports `runtimeQualified: false`. The listing offers the verified code link while a Rapture-specific distribution is pending.
+
+The wallet, XPI acquisition, downloads, developer example, legacy releases, and specification journeys passed at widths of 320, 390 and 1440 pixels in Chrome. Separate actual click-through checks reached the running wallet and explorer, opened the profile registry and loaded the hero photo at 320, 390 and 1280 pixels. Six encoding tests passed from a clean export of the public quickstart revision. Twenty-four externally linked destinations returned HTTP 200. Both v11.6.1 archives matched the publisher's digest and the three Signet ZIPs passed ZIP integrity verification.
+
+| Verified archive | SHA-256 |
+|---|---|
+| Lotus v11.6.1 Darwin arm64 | `bca76fbbc516edf2f2fe31771bdc4695e979657a990a0f225468affb4ff70102` |
+| Lotus v11.6.1 Linux x86-64 | `9825855a6bc6f1ad297d173b125acfbda4c8fbce47995f98ab8ffb96d58bde11` |
+| Signet Chrome/Brave | `dd0f4e09bd54e0c307e5444923c1739c8794fe993592a822f96c4f3f22a2310e` |
+| Signet Firefox | `e4625abc977af0c9520b38b9dae3d491240ea643986180fa81ba0871f5c590d1` |
+| Signet Safari conversion package | `635fa8678995743b0a84ce0b3bab12784f8e3da2d911336b1642c7e2b343aef9` |
+
+The review evidence lives outside the served directories in `~/repos/lotus-private-release-evidence/`. It includes mobile screenshots, per-file manifests, HTTP receipts and the rollback comparison. The normalized private site archive has SHA-256 `947fb7f8f409a3535437cde2bf78004f3c5a13fd482a8177cbd888e597a845b8` (85 files). The local publication rehearsal archive has SHA-256 `ea19499112830f6eeb98f4589aae79bece8ad493d7418f661164845504c56af3` (80 files). Packaging each output twice produced identical archives. The public-build setting excluded the private profiles and loopback application destinations even with the integrated review setting also enabled.
+
+Read-only Cloudflare inventory identified the prior successful production deployment `1d11507c-ee97-4fad-87c0-1084ad0d312d`. The apex and its immutable deployment URL returned byte-identical HTML across seven routes. A loopback rehearsal switched those routes to the candidate and restored all seven previous digests. Any production deployment or rollback requires separate owner approval.
