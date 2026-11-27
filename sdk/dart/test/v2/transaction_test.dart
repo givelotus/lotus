@@ -1,0 +1,197 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:hex/hex.dart';
+import 'package:lotus_dart/v2.dart';
+import 'package:test/test.dart';
+
+Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
+String _h(List<int> b) => HEX.encode(b);
+
+void main() {
+  final d =
+      jsonDecode(
+            File('test/fixtures/v2/daemon_vectors.json').readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final payment = d['payment'] as Map<String, dynamic>;
+  final c = d['commitment'] as Map<String, dynamic>;
+
+  group('daemon commitment vectors', () {
+    test('branch leaves and node', () {
+      expect(_h(branchLeaf([0x51])), c['leaf_51']);
+      expect(_h(branchLeaf([0x52])), c['leaf_52']);
+      expect(_h(branchLeaf(List.filled(253, 0x51))), c['leaf_253x51']);
+      expect(
+        _h(branchNode(branchLeaf([0x51]), branchLeaf([0x52]))),
+        c['node_51_52'],
+      );
+    });
+    test('leaf domains', () {
+      expect(_h(inputCoreLeaf([1])), c['input_core_leaf_01']);
+      expect(_h(inputFullLeaf([1])), c['input_full_leaf_01']);
+      expect(_h(outputLeaf([1, 2, 3])), c['output_leaf_010203']);
+      expect(_h(coinEntryLeaf([])), c['coin_entry_leaf_empty']);
+      expect(_h(taggedHash(V2Tag.ownInput, [1])), c['owninput_tag_01']);
+      expect(_h(taggedHash(V2Tag.sighash, [1])), c['sighash_tag_01']);
+    });
+    test('indexed roots at every count 0..5', () {
+      final leaves = [
+        for (var i = 1; i <= 5; i++) inputCoreLeaf([i]),
+      ];
+      final expected = (c['indexed_roots_of_input_core_leaves_1_to_n'] as List)
+          .cast<String>();
+      for (var n = 0; n <= 5; n++) {
+        expect(_h(indexedTreeRoot(leaves.sublist(0, n))), expected[n]);
+      }
+    });
+  });
+
+  group('daemon PaymentFixture (test_signing.cpp)', () {
+    final chainId = _hex(payment['chain_id']);
+    final wire = _hex(payment['wire']);
+    late final coin = V2Output.decode(_hex(payment['coin']));
+
+    test('decodes and re-encodes byte for byte', () {
+      final tx = V2Transaction.decode(wire);
+      expect(tx.inputs.single.witnesses.single.arguments.single.length, 64);
+      expect(_h(tx.encode()), payment['wire']);
+      expect(_h(coin.encode()), payment['coin']);
+    });
+
+    test('TxID and TxHash', () {
+      final ids = V2Transaction.decode(wire).identities(chainId);
+      expect(_h(ids.txid), payment['txid']);
+      expect(_h(ids.txhash), payment['txhash']);
+    });
+
+    test('CoinsRoot and OwnInputHash', () {
+      final tx = V2Transaction.decode(wire);
+      expect(_h(coinsRoot(tx, [coin])), payment['coins_root']);
+      expect(_h(ownInputHash(tx, [coin], 0)), payment['own_input_hash']);
+    });
+
+    test('signature messages for modes 0, 1 and 2', () {
+      final tx = V2Transaction.decode(wire);
+      final expected = (payment['signing_messages'] as List).cast<String>();
+      for (var mode = 0; mode < 3; mode++) {
+        final m = v2SignatureMessage(
+          tx: tx,
+          chainId: chainId,
+          coins: [coin],
+          inputIndex: 0,
+          witnessIndex: 0,
+          mode: V2SigMode.values[mode],
+        );
+        expect(_h(m), expected[mode], reason: 'mode $mode');
+      }
+    });
+
+    test(
+      'embedded signature verifies; a wrong ChainID changes the message',
+      () {
+        final tx = V2Transaction.decode(wire);
+        final sig = tx.inputs.single.witnesses.single.arguments.single;
+        final pub = _hex(payment['public_key']);
+        final m = v2SignatureMessage(
+          tx: tx,
+          chainId: chainId,
+          coins: [coin],
+          inputIndex: 0,
+          witnessIndex: 0,
+        );
+        expect(verifyV2Signature(sig, m, pub), isTrue);
+        final other = Uint8List.fromList(chainId)..[0] ^= 1;
+        final m2 = v2SignatureMessage(
+          tx: tx,
+          chainId: other,
+          coins: [coin],
+          inputIndex: 0,
+          witnessIndex: 0,
+        );
+        expect(verifyV2Signature(sig, m2, pub), isFalse);
+      },
+    );
+
+    test(
+      'building, signing (aux = 0) and serializing reproduces the daemon wire',
+      () {
+        final pub = _hex(payment['public_key']);
+        final script = [0x20, ...pub, 0xbb];
+        final tx = V2Transaction(
+          inputs: [
+            V2Input.spend(
+              prevTxid: List.filled(32, 0x11),
+              prevIndex: 0,
+              witnesses: [V2Witness(script: script)],
+            ),
+          ],
+          outputs: [V2Output.payment(BigInt.from(1000), branchLeaf(script))],
+        );
+        final m = v2SignatureMessage(
+          tx: tx,
+          chainId: chainId,
+          coins: [coin],
+          inputIndex: 0,
+          witnessIndex: 0,
+        );
+        final sig = signV2Message(
+          m,
+          _hex(payment['secret_key']),
+          auxRand: Uint8List(32),
+        );
+        tx.inputs[0].witnesses[0].arguments.add(sig);
+        expect(_h(tx.encode()), payment['wire']);
+      },
+    );
+
+    test('witness arguments change TxHash but not TxID', () {
+      final tx = V2Transaction.decode(wire);
+      final ids = tx.identities(chainId);
+      tx.inputs.single.witnesses.single.arguments[0] = Uint8List.fromList([
+        0x78,
+      ]);
+      final ids2 = tx.identities(chainId);
+      expect(ids2.txid, ids.txid);
+      expect(ids2.txhash, isNot(ids.txhash));
+    });
+  });
+
+  test('daemon FixedPayment (OP_TRUE) input core', () {
+    final v = d['op_true_payment'] as Map<String, dynamic>;
+    final tx = V2Transaction.decode(_hex(v['wire']));
+    expect(_h(tx.encode()), v['wire']);
+    expect(_h(tx.inputs.single.encodeCore()), v['input_core']);
+    expect(_h(branchLeaf([0x4e])), v['leaf_4e']);
+  });
+
+  test('decoder rejects trailing bytes, bad version and unknown flags', () {
+    final wire = _hex(payment['wire']);
+    expect(
+      () => V2Transaction.decode(Uint8List.fromList([...wire, 0])),
+      throwsA(isA<V2FormatException>()),
+    );
+    expect(
+      () => V2Transaction.decode(Uint8List.fromList([2, ...wire.sublist(1)])),
+      throwsA(isA<V2FormatException>()),
+    );
+    final badFlags = Uint8List.fromList(wire)..[16 + 32 + 8] = 4;
+    expect(
+      () => V2Transaction.decode(badFlags),
+      throwsA(isA<V2FormatException>()),
+    );
+  });
+
+  test('a keyhash payment output is 45 bytes', () {
+    final out = V2Output.payment(BigInt.from(1000), Uint8List(32));
+    expect(out.encode().length, 45);
+    expect(V2Output.decode(out.encode()).branches.single, Uint8List(32));
+  });
+
+  test('RPC txid hex is the wire txid reversed', () {
+    final wire = Uint8List.fromList(List.generate(32, (i) => i));
+    expect(txidToRpcHex(wire), _h(wire.reversed.toList()));
+    expect(txidFromRpcHex(txidToRpcHex(wire)), wire);
+  });
+}

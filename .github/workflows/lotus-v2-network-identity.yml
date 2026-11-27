@@ -6,6 +6,10 @@ on:
       - 'docs/lotus-v2/network-profiles/**'
       - 'docs/lotus-v2/tools/**'
       - 'tools/lotus-v2-reference/**'
+      - 'sdk/tools/generate_profile_bindings.py'
+      - 'sdk/fixtures/vase-v2-regtest/lotus_v2_address.json'
+      - 'sdk/dart/lib/src/v2/regtest.g.dart'
+      - 'sdk/rust/bitcoinsuite-core/src/address/regtest_generated.rs'
       - 'daemon/lotusd'
       - 'daemon/sources.json'
       - '.github/workflows/lotus-v2-network-identity.yml'
@@ -51,6 +55,7 @@ jobs:
             fi
           fi
           python3 docs/lotus-v2/tools/generate_network_profiles.py --check "${args[@]}"
+          python3 sdk/tools/generate_profile_bindings.py --check
           python3 docs/lotus-v2/tools/check_network_identity.py --vectors
           python3 docs/lotus-v2/tools/test_network_profile_rotation.py
 

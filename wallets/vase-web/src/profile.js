@@ -4,10 +4,12 @@ import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 
 
 import vectors from '../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json' with { type: 'json' };
 
+import { regtestProfile } from './connect-check.js';
+
 const chain = LOTUS_V2_REGTEST;
-if (chain.network !== profile.network || chain.address.hrp !== profile.address_hrp
-    || chain.chainId !== profile.signing_chain_id_hex) {
-  throw new Error('Nakamoto regtest metadata differs from the Vase fixture profile.');
+if (chain.network !== regtestProfile.rpc_network || chain.address.hrp !== regtestProfile.native_address_hrp
+    || chain.chainId !== regtestProfile.signing_chain_id_hex) {
+  throw new Error('Nakamoto regtest metadata differs from the generated Lotus profile.');
 }
 
 function fixtureAddress(note) {

@@ -1,13 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-const revision = 'cca381de0e3f9900f7a0afe641783b4e42ecc7b2';
-const tree = '82824fe402600b3eef54bcc33d4f8bb7fb233b20';
+const revision = 'd71fced75822a449a33c6c26b41b27082d6f37ef';
+const tree = 'aadc9fecdfb9413c1b9951201a53bd072b322e18';
 const sourcePath = 'packages/nakamoto';
-const remote = 'https://github.com/schancel/frank.git';
 const scope = 'node_modules/@frank';
 const packageDir = `${scope}/nakamoto`;
 const labDir = 'node_modules/.vase-frank-lab';
@@ -36,24 +34,12 @@ if (sdkReady && labReady) {
   console.log(`Frank ${revision} is ready.`);
 } else {
   const staging = await mkdtemp(`${scope}/.nakamoto-`);
-  let temporaryRepo;
   try {
     const suppliedRepo = process.env.VASE_NAKAMOTO_REPO;
     const siblingRepo = resolve('../../../frank');
-    let repo = suppliedRepo || siblingRepo;
+    const repo = suppliedRepo || siblingRepo;
     if (!existsSync(repo) || !hasRevision(repo)) {
-      if (suppliedRepo) throw new Error(`VASE_NAKAMOTO_REPO must contain commit ${revision}.`);
-      temporaryRepo = await mkdtemp(resolve(tmpdir(), 'vase-nakamoto-'));
-      repo = temporaryRepo;
-      git(repo, 'init', '--quiet');
-      try {
-        execFileSync('git', ['-C', repo, 'fetch', '--depth=1', '--no-tags', remote, revision], {
-          env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-          stdio: 'inherit',
-        });
-      } catch (error) {
-        throw new Error('Supply a Frank checkout via VASE_NAKAMOTO_REPO.', { cause: error });
-      }
+      throw new Error(`This private SDK preview requires Frank ${revision}. Import the review bundle in a Frank checkout and set VASE_NAKAMOTO_REPO to it.`);
     }
     if (git(repo, 'rev-parse', `${revision}:${sourcePath}`).toString().trim() !== tree) {
       throw new Error('The Nakamoto source tree differs from the pinned tree.');
@@ -91,6 +77,5 @@ if (sdkReady && labReady) {
     console.log(`Prepared Frank ${revision} (${tree}).`);
   } finally {
     await rm(staging, { recursive: true, force: true });
-    if (temporaryRepo) await rm(temporaryRepo, { recursive: true, force: true });
   }
 }

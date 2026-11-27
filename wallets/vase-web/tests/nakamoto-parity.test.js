@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { privateKeyFromSecretBytes, signingKey } from '@frank/nakamoto';
 import {
-  LOTUS_V2_REGTEST,
+  LOTUS_V2_REGTEST, LOTUS_V2_REGTEST_PROFILE,
   decodeLotusV2Transaction,
   encodeLotusV2Transaction,
   lotusV2KeyhashTemplate,
@@ -14,6 +14,19 @@ import {
 } from '@frank/nakamoto/lotus-v2';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { profile } from '../src/profile.js';
+
+const registry = JSON.parse(await readFile(new URL('../../../docs/lotus-v2/network-profiles/v1.json', import.meta.url)));
+test('Nakamoto matches the selected Lotus registry byte-for-byte', () => {
+  const profileId = registry.active_profiles.regtest;
+  const p = registry.profiles[profileId];
+  assert.equal(LOTUS_V2_REGTEST_PROFILE.id, profileId);
+  assert.equal(LOTUS_V2_REGTEST_PROFILE.caip2, p.caip2);
+  assert.equal(LOTUS_V2_REGTEST_PROFILE.genesisRpcHex, p.genesis_rpc_hex);
+  assert.equal(LOTUS_V2_REGTEST_PROFILE.genesisChronikHex, p.genesis_chronik_hex);
+  assert.equal(bytesToHex(hexToBytes(p.genesis_chronik_hex).reverse()), p.genesis_rpc_hex);
+  assert.equal(LOTUS_V2_REGTEST.chainId, p.signing_chain_id_hex);
+  assert.equal(LOTUS_V2_REGTEST.address.hrp, p.native_address_hrp);
+});
 
 const file = new URL('../../../sdk/fixtures/vase-v2-regtest/v2_transactions.json', import.meta.url);
 const data = await readFile(file);
@@ -26,7 +39,8 @@ function output(value, root) {
 for (const vector of JSON.parse(data).scenarios) {
   test(`Nakamoto signing reproduces the Dart fixture for ${vector.name}`, () => {
     // The non-regtest vector overrides the descriptor solely to test domain separation.
-    const chain = { ...LOTUS_V2_REGTEST, chainId: vector.chain_id };
+    const chain = vector.name.endsWith(', regtest') ? LOTUS_V2_REGTEST : { ...LOTUS_V2_REGTEST, chainId: vector.chain_id };
+    assert.equal(chain.chainId, vector.chain_id);
     const lockWord = BigInt(vector.lock);
     const inputs = vector.inputs.map((input) => {
       const key = privateKeyFromSecretBytes(hexToBytes(input.secret), true);

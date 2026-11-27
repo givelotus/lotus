@@ -12,7 +12,7 @@ npm run build
 npm run preview
 ```
 
-The build compiles the exact `@frank/nakamoto` sources from Frank commit `cca381de0e3f9900f7a0afe641783b4e42ecc7b2` with package tree `82824fe402600b3eef54bcc33d4f8bb7fb233b20`. A sibling Frank checkout can supply those Git objects even if its working branch is older. Alternatively, set `VASE_NAKAMOTO_REPO` to an available checkout with the pinned commit. If no checkout supplies it, the build fetches that commit from Frank over HTTPS. The source tree is verified before compilation. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
+The build compiles the exact `@frank/nakamoto` sources from Frank commit `d71fced75822a449a33c6c26b41b27082d6f37ef` with package tree `aadc9fecdfb9413c1b9951201a53bd072b322e18`. A sibling Frank checkout can supply those Git objects even if its working branch is older. Alternatively, set `VASE_NAKAMOTO_REPO` to an available checkout with the pinned commit. For another review machine, fetch the private `nakamoto-profile.bundle` into a Frank checkout containing parent `cca381de0e3f9900f7a0afe641783b4e42ecc7b2` using `git fetch /path/to/nakamoto-profile.bundle refs/heads/review/lotus-v2-generated-profile`. The source tree is verified before compilation. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
 
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
@@ -54,7 +54,7 @@ Both the fixture transport and the live check use the canonical regtest identity
 
 ### Live extension identity check
 
-With the live lab running, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The unpacked extension verifies the exact loopback URL, top frame and click, then checks the handshake through the extension background. It uses the approved [versioned network profile](../../docs/lotus-v2/network-profiles/v1.json). Its identity is `bip122:1974af31d01f0a6fdc73ce1d3cd26074` with the all-zero signing ChainID.
+With the live lab running, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The unpacked extension verifies the exact loopback URL, top frame and click, then checks the handshake through the extension background. It reads the generated [versioned network profile](../../docs/lotus-v2/network-profiles/v1.json). Its identity is `bip122:1974af31d01f0a6fdc73ce1d3cd26074` with the all-zero signing ChainID.
 
 The content script reads the revalidated loopback gateway profile. RPC configuration and display-order genesis must match, with peer networking disabled. Both Chronik block lookups must match RPC heights 0 and 1. The operator supplies the expected block-1 checkpoint. The V2 and explorer status endpoints must both be ready on the same stable RPC tip and declare the pinned signing domain and index profile. Explorer genesis is verified in wire order. A stale index, wrong byte order or different checkpoint prevents any approval.
 
@@ -107,3 +107,19 @@ Keep the built preview running during the browser test. Set `VASE_CHROMIUM_PATH`
 Separately, the Frank TypeScript wallet passed 13 integration cases against the pinned regtest daemon. The fixture preview runs independently of the live adapter and daemon.
 
 Home follows the Flutter scanner layout. Camera access starts on request and recognizes the example recipient QR. Leaving the scanner stops the camera. Manual entry also works. The fixture preview has no key entry, signing, network wallet, Chronik integration, telemetry or broadcast path. Physical iOS and Android installation, Firefox and Safari extension behavior, and production wallet recovery still need qualification. Use the canonical SDK and Chronik interfaces for those payment and recovery milestones. See [the product plan](../../web/lotus-net/review/v2-product-plan.md).
+
+
+## Parallel private staging
+
+Set `VITE_VASE_LIVE_PORT` and `VITE_VASE_EXPLORER_PORT` before building and
+serving the review artifacts. The default ports are 4181 and 4182. The wallet
+and extension trust the exact loopback origin compiled into their build. Set
+`VASE_RPC_PORT`, `VASE_CHRONIK_PORT`, `VASE_REGTEST_COOKIE`, and
+`VASE_REGTEST_CHECKPOINT` for the private node before starting the gateway
+or running payment tests. The default node ports are 42457 and 42458.
+
+To test an installed PWA upgrade, preserve the previous `dist-live`, build
+the candidate, and run `VASE_PREVIOUS_SHELL=/path/to/previous/dist-live node tests/pwa-update.mjs`.
+The test installs both releases in sequence on a temporary loopback origin,
+launches standalone, verifies shell cache rotation and offline startup, then
+uninstalls the app.
