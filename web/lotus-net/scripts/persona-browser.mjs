@@ -106,7 +106,9 @@ const personas = [
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await follow(page, 'Start in 2008', '/history/#the-paper');
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
+      await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
+      assert.equal(await chapters.getByRole('link').count(), 25);
       const lotus = chapters.getByRole('link', { name: 'Lotus begins' });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -124,6 +126,57 @@ const personas = [
       await chapters.getByRole('link', { name: 'The order of Melchizedek' }).waitFor({ state: 'attached' });
       await page.waitForFunction(() => document.querySelector('.chapter-nav a[aria-current]')?.getAttribute('href') === '#melchizedek');
       await follow(page, 'Read the Lotus Gameplan', '/gameplan/');
+    },
+  },
+  {
+    name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1240, height: 850,
+    async visit(page) {
+      await follow(page, 'History', '/history/');
+      const handoff = page.locator('#the-handoff');
+      await page.locator('.history-frame').waitFor();
+      await handoff.evaluate(section => {
+        const marker = Math.min(260, innerHeight / 3);
+        window.scrollBy(0, section.getBoundingClientRect().top - marker - 50);
+      });
+      await page.waitForFunction(() => {
+        const [outgoing, incoming] = document.querySelectorAll('.frame-panel');
+        return [outgoing, incoming].every((panel, index) => {
+          const style = getComputedStyle(panel);
+          const position = new DOMMatrixReadOnly(style.transform);
+          return Number(style.opacity) > .1 && Number(style.opacity) < .9
+            && (index === 0 ? position.e > 20 : position.e < -20) && Math.abs(position.f) > 10;
+        });
+      });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.waitForFunction(() => {
+        const [outgoing, incoming] = document.querySelectorAll('.frame-panel');
+        return Number(getComputedStyle(outgoing).opacity) === 1
+          && Number(getComputedStyle(incoming).opacity) === 0
+          && getComputedStyle(incoming).transform === 'none'
+          && getComputedStyle(document.querySelector('#the-handoff .chapter-heading')).transform === 'none';
+      });
+      await page.getByText('Jump to a chapter', { exact: true }).click();
+      await follow(page, 'Tulip Trading', '/history/#tulip-trading');
+      await answer(page, 'Who was named and how did the case end?', page.locator('#tulip-trading'), [
+        /Amaury Séchet and Jason B\. Cox/, /discontinued it in April 2024/,
+      ]);
+    },
+  },
+  {
+    name: 'Reader looking for the Christian case in Writing', width: 375, height: 667,
+    async visit(page) {
+      await follow(page, 'Writing', '/writing/');
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      const start = page.getByRole('region', { name: 'Start here' });
+      await start.getByRole('link', { name: 'The need for ethical money' }).waitFor();
+      const faith = page.getByRole('region', { name: 'Faith, money and power' });
+      await faith.getByRole('link', { name: 'Money, Allegiance, and the Kingdom of Heaven' }).click();
+      await page.waitForURL(url => url.pathname === '/writing/money-allegiance-and-the-kingdom/');
+      await answer(page, 'What is the essay about and what does Lotus guarantee?', page.locator('.archive-note'), [
+        /Christian ideas behind Lotus/, /no price peg/, /cannot guarantee/,
+      ]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await follow(page, 'read Lotus updates', '/updates/');
     },
   },
   {

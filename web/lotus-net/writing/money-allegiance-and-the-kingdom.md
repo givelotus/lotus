@@ -369,7 +369,7 @@ If this exploration resonates, I welcome your engagement. If you think other wor
     
 - **Question:** Challenge these ideas. Where are the flaws? What am I missing?
     
-- **Follow:** If you want updates as this develops, [subscribe/follow link]
+- **Follow:** If you want updates as this develops, [read Lotus updates](/updates/)
     
 
 **If you think other work is more urgent:**  

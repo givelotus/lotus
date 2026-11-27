@@ -12,3 +12,11 @@ The timeline follows the money and the work. Bitcoin pays for producing blocks a
 - “Bitcoin, in the order of Melchizedek” uses the biblical spelling. Hebrews 7 names righteousness and peace. The closing chapter uses that as a metaphor for putting peer-to-peer money in the service of how we treat each other. Code lineage and ledger lineage are established earlier.
 
 For a second history pass, the private employment timing and any particular decisions attributed to named individuals are the gaps where first-hand details would help. Keep unpublished source material private.
+
+## Expanded timeline
+
+- Separate Satoshi’s 2011 departure and alert-key transfer, the 2013 accidental chain split, Gavin’s 2014 maintainer handoff, and the loss of GitHub privileges in 2016. The direct evidence is the Hearn correspondence, Gavin’s own BIP 50 postmortem, and van der Laan’s account of his decision. Repository access controls who can merge into a particular project. Chain rules are enforced by the software people run.
+- Follow BIP 101 and Mike Hearn’s XT release, Maxwell’s Core roadmap, Classic’s two-megabyte proposal, and Stone’s Unlimited rules as four distinct approaches. Read BIP 148 and the Arnhem talk for the path to Bitcoin Cash. The August 2018 BUIP 98 text records the objections and an attempted compromise within the big-block community.
+- The 2018 Florida complaint, docket and 2021 dismissal order establish the claims and outcomes. Séchet was dismissed without prejudice in 2020. The remaining defendants, including Chancellor and Cox, received final judgment in 2021. The original complaint is cited as a statement of allegations.
+- Kleiman’s estate lost on the partnership claim. The separate W&K $100 million conversion award and the appeal are documented by the Eleventh Circuit. The Tulip Trading claim named Séchet and Cox. The English Court of Appeal allowed the claim to proceed, and Tulip discontinued it in April 2024. The May 2024 COPA judgment decided the separate identity question.
+- Shammah’s unpublished Christian Invariants introduction informs the recurring question of what behavior a set of rules rewards. Use that theme through the events and show how it led to Lotus putting generosity into practice. The existing public links document the faith connection. Keep unpublished draft passages private.

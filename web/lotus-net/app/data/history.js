@@ -19,22 +19,139 @@ export const chapters = [
     ],
   },
   {
+    id: 'the-handoff',
+    year: '2011',
+    label: 'Satoshi steps away',
+    title: 'Who gets the keys when the founder leaves?',
+    date: 'April 2011',
+    paragraphs: [
+      'Satoshi told Mike Hearn that Bitcoin was in good hands with Gavin Andresen and the other contributors. Around the same time, Satoshi sent Gavin the key used to warn Bitcoin users about emergencies.',
+      'Anyone could still download and change the source code. Far fewer people could put out the version most users would install. Bitcoin had taken the cashier out of a payment. The people who maintained it still had to trust one another.',
+    ],
+    sources: [
+      ['Satoshi’s email to Mike Hearn', 'https://plan99.net/~mike/satoshi-emails/thread5.html'],
+      ['The High Court’s chronology of Satoshi’s departure', 'https://www.judiciary.uk/wp-content/uploads/2024/05/COPA-v-Wright-Judgment.pdf'],
+    ],
+  },
+  {
+    id: 'the-night-bitcoin-split',
+    year: '2013',
+    label: 'The accidental fork',
+    title: 'One block, two versions of Bitcoin',
+    date: 'March 11, 2013',
+    paragraphs: [
+      'Newer Bitcoin software accepted a block that some older nodes could not process. Suddenly two groups of computers disagreed about which payments counted.',
+      'Developers and mining pools coordinated a return to the chain the older software could follow. Gavin sent an alert and later wrote the postmortem. Keeping a decentralized system running took a very human phone book.',
+    ],
+    sources: [
+      ['Gavin Andresen’s fork postmortem, BIP 50', 'https://github.com/bitcoin/bips/blob/master/bip-0050.mediawiki'],
+    ],
+  },
+  {
+    id: 'the-next-maintainer',
+    year: '2014',
+    label: 'Gavin hands off',
+    title: 'A new maintainer takes the job',
+    date: 'April 2014',
+    paragraphs: [
+      'Gavin Andresen handed the lead maintainer role to Wladimir van der Laan and stayed on as a contributor. The handoff left Gavin with privileges in the GitHub organization.',
+      'Who had the job and who had the keys were two different questions. In another two years that difference would matter.',
+    ],
+    sources: [
+      ['2016 SEC filing describing the 2014 handoff', 'https://www.sec.gov/comments/sr-batsbzx-2016-30/batsbzx201630-19.pdf'],
+      ['Wladimir van der Laan’s account of Gavin’s repository privileges', 'https://laanwj.github.io/2016/05/06/hostility-scams-and-moving-forward.html'],
+    ],
+  },
+  {
     id: 'who-pays',
-    year: '2014–16',
-    label: 'The block-size fight',
+    year: '2014',
+    label: 'Who funds the work?',
     title: 'Who pays to change Bitcoin?',
-    date: 'October 2014 through 2016',
+    date: 'October 2014',
     paragraphs: [
       'Adam Back, Gregory Maxwell (nullc), Pieter Wuille and other researchers published a sidechains paper. Its pitch was to let other networks experiment while changes to Bitcoin’s base rules stayed conservative. Several of the authors founded Blockstream. The company raised $21 million in seed funding in 2014. Some of its engineers also maintained Bitcoin Core.',
-      'Gavin Andresen proposed a larger block limit in 2015. Andrew Stone’s Bitcoin Unlimited proposal gave miners and node operators a way to choose which blocks they would accept. Bitcoin paid miners for producing blocks. It had no built-in budget for the people maintaining the software. The teams competing to shape the network had to find their own money.',
+      'A salary changes what someone can afford to work on. Bitcoin paid miners for producing blocks. It had no built-in budget for the people maintaining the software. The teams competing to shape the network had to find their own money.',
     ],
     sources: [
       ['Blockstream’s founding case', 'https://blog.blockstream.com/en-why-we-are-co-founders-of-blockstream/'],
       ['Sidechains paper', 'https://blockstream.com/sidechains.pdf'],
       ['Blockstream funding timeline', 'https://blockstream.com/about'],
       ['Blockstream’s account of its Bitcoin Core work', 'https://blockstream.com/'],
+    ],
+  },
+  {
+    id: 'bitcoin-xt',
+    year: '2015',
+    label: 'Bitcoin XT',
+    title: 'The limit stops being theoretical',
+    date: 'June to August 2015',
+    paragraphs: [
+      'Bitcoin put a cap on how much payment data could fit in each block. Gavin proposed raising it to eight megabytes, with increases on a schedule. Mike Hearn released Bitcoin XT with the proposal built in.',
+      'XT could make new rules available for people to run. It still needed miners to signal for the change. Publishing code and getting a network to follow it were very different jobs.',
+    ],
+    sources: [
       ['Gavin Andresen’s BIP 101', 'https://github.com/bitcoin/bips/blob/master/bip-0101.mediawiki'],
-      ['Bitcoin Unlimited proposal 001', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/001.md'],
+      ['Mike Hearn’s Bitcoin XT 0.11A announcement', 'https://mirror.b10c.me/lists/bitcoindev/CADWuND3x3iF%3DL8UmtZkgp_Tu%2BbfLAeG6vNFV8c0tBVeFgj1%2B1w%40mail.gmail.com/T/'],
+    ],
+  },
+  {
+    id: 'the-other-roadmap',
+    year: '2015',
+    label: 'SegWit and payment channels',
+    title: 'Core draws a different map',
+    date: 'December 2015',
+    paragraphs: [
+      'Gregory Maxwell, who posted as nullc, laid out a roadmap built around Segregated Witness and payment channels. SegWit changed how signature data counted toward the block limit. Payment channels could let people make many payments while recording fewer of them on the shared chain.',
+      'Where the XT proposal made room by raising the ceiling on a schedule, Core’s roadmap changed what counted against the ceiling and how often a payment needed to use that space.',
+    ],
+    sources: [
+      ['Gregory Maxwell’s capacity roadmap', 'https://bitcoincore.org/en/2015/12/07/roadmap/'],
+      ['Bitcoin Core’s capacity FAQ', 'https://bitcoincore.org/en/2015/12/23/capacity-increases-faq/'],
+    ],
+  },
+  {
+    id: 'three-big-block-plans',
+    year: '2015–16',
+    label: 'Classic and Unlimited',
+    title: 'Bigger blocks, different rules',
+    date: 'Late 2015 through 2016',
+    paragraphs: [
+      'Bitcoin Classic wanted a move from one to two megabytes. Bitcoin Unlimited’s Andrew Stone proposed letting operators choose what block sizes they would accept, with ways to follow blocks that received enough mining support. XT had proposed a schedule years into the future.',
+      'Even among people who wanted more payments on the main chain, agreement on the goal left a hard question. Should the limit come from a software release, an automatic schedule, or the choices of miners and node operators?',
+    ],
+    sources: [
+      ['Bitcoin Classic’s roadmap', 'https://github.com/bitcoinclassic/documentation/blob/master/roadmap/old/roadmap2016.md'],
+      ['Andrew Stone’s Bitcoin Unlimited proposal', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/001.md'],
+    ],
+  },
+  {
+    id: 'gavin-loses-access',
+    year: '2016',
+    label: 'Gavin loses access',
+    title: 'The man Satoshi trusted loses the keys',
+    date: 'May 2016',
+    paragraphs: [
+      'Gavin publicly backed Craig Wright’s claim to be Satoshi after a private demonstration. Wladimir van der Laan wrote that the team removed Gavin’s GitHub organization privileges. He gave a concrete reason: Gavin had previously said he would give Satoshi write access if asked. Wladimir wrote that others had asked Gavin to give up those privileges before the announcement.',
+      'The removal raised a question the block-size fight had made urgent. Anyone could publish a competing version. The small group with access to the familiar repository decided what could be merged there.',
+    ],
+    sources: [
+      ['Wladimir’s account, written that week', 'https://laanwj.github.io/2016/05/06/hostility-scams-and-moving-forward.html'],
+      ['Gavin’s original post and later correction, preserved in the archive', 'https://bitcoin-institute.pages.dev/entries/web-document/gavin-andresen/2016-05-02-satoshi/'],
+    ],
+  },
+  {
+    id: 'august-deadline',
+    year: '2017',
+    label: 'The August deadline',
+    title: 'Who can set the day?',
+    date: 'Spring and summer 2017',
+    paragraphs: [
+      'BIP 148 asked node operators to start rejecting blocks that failed to signal for SegWit during a fixed window. That gave ordinary operators a way to put pressure on miners, with the risk that their software would follow a different chain.',
+      'Mining hardware maker Bitmain backed a contingency plan for a split. The fight that looked like a disagreement about megabytes was now about which groups could set a deadline others would have to live with.',
+    ],
+    sources: [
+      ['BIP 148 and its activation window', 'https://github.com/bitcoin/bips/blob/master/bip-0148.mediawiki'],
+      ['Amaury Séchet on the contingency plan', 'https://bitcoinmagazine.com/technical/future-bitcoin-cash-interview-bitcoin-abc-lead-developer-amaury-sechet'],
     ],
   },
   {
@@ -44,7 +161,7 @@ export const chapters = [
     title: 'The argument becomes two chains',
     date: 'August 1, 2017',
     paragraphs: [
-      'As node operators prepared to activate SegWit under BIP 148, mining-hardware company Bitmain proposed a contingency fork. Amaury Séchet presented Bitcoin ABC in Arnhem. On August 1, Bitcoin Cash split from Bitcoin and pursued more room for transactions on the base chain.',
+      'In Arnhem, Amaury Séchet presented Bitcoin ABC, software that could carry the bigger-block approach onto its own chain. On August 1, Bitcoin Cash split from Bitcoin and pursued more room for transactions on the base chain.',
       'Code now mattered more than declarations. Miners had to build blocks, exchanges had to choose what to list, and people had to choose which money they would accept.',
     ],
     sources: [
@@ -55,20 +172,63 @@ export const chapters = [
     ],
   },
   {
+    id: 'segwit2x',
+    year: '2017',
+    label: 'SegWit2x called off',
+    title: 'The second half of the deal falls apart',
+    date: 'November 8, 2017',
+    paragraphs: [
+      'SegWit2x paired the SegWit upgrade with a later increase to two megabytes. After SegWit activated, Mike Belshe, Jihan Wu, Jeff Garzik and three other signers suspended the planned increase. They said they had failed to build enough agreement to change the rules without risking another split.',
+      'The agreement had prominent backers. It still needed other people to run the software and accept the result.',
+    ],
+    sources: [
+      ['The organizers’ November 8 message, preserved on BitcoinTalk', 'https://bitcointalk.org/index.php?topic=2376285.0'],
+      ['Bitcoin Core’s response to the SegWit2x proposal', 'https://bitcoincore.org/en/2017/08/18/btc1-misleading-statements/'],
+    ],
+  },
+  {
     id: 'inside-abc',
     year: '2017–18',
     label: 'Inside Bitcoin ABC',
     title: 'The people who had to ship it',
-    date: 'Late 2017 through 2018',
+    date: 'Late 2017 through early 2018',
     paragraphs: [
       'Shammah Chancellor joined the scaling work in 2017 and handled Bitcoin ABC releases by March 2018. Jason B. Cox worked on testing and build infrastructure. Behind every fork, people had to make the change, check it, and give everyone a release they could run.',
-      'Joannes Vermorel, Amaury Séchet, Shammah Chancellor and Tomas van der Wansem proposed a common transaction order. Shammah’s accompanying argument for sharding asked how more cores and machines could share the work of validating blocks.',
     ],
     sources: [
       ['Shammah’s December 2017 build work', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/675f0dca640a05e64ec4069cf13753b83c4cbc2e'],
       ['Jason B. Cox’s build and test work', 'https://reviews.bitcoinabc.org/D2686'],
+      ['Bitcoin ABC’s December 2017 development plan', 'https://www.bitcoinabc.org/2017-12-01-dev-plan/'],
+    ],
+  },
+  {
+    id: 'the-order-of-payments',
+    year: '2018',
+    label: 'The order of payments',
+    title: 'What if a bigger block is still slow to check?',
+    date: 'June through September 2018',
+    paragraphs: [
+      'Joannes Vermorel, Amaury Séchet, Shammah Chancellor and Tomas van der Wansem proposed a common way to sort the transactions in a block. Shammah explained how a predictable order could help share the work of checking blocks across more cores and eventually more machines.',
+      'Agreeing to make blocks bigger had been the easy part. The people who had fought for it now had to agree which rules to change and which risks were worth taking.',
+    ],
+    sources: [
       ['Canonical Transaction Ordering paper', 'https://blog.vermorel.com/pdf/canonical-tx-ordering-2018-06-12.pdf'],
       ['Shammah Chancellor on sharding Bitcoin Cash', 'https://www.bitcoinabc.org/2018-09-06-sharding-bitcoin-cash/'],
+    ],
+  },
+  {
+    id: 'the-bu-compromise',
+    year: '2018',
+    label: 'Unlimited proposes a bridge',
+    title: 'Can one release accommodate both camps?',
+    date: 'August 2018',
+    paragraphs: [
+      'Bitcoin Unlimited’s Andrew Stone proposed putting changes from both camps into its software, with settings that let operators choose some of the rules to enforce. Bitcoin ABC and the Bitcoin SV team planned to enforce different rules in November. Bitcoin SV’s plan included a 128-megabyte limit and restored several instructions for programs that control how coins can be spent.',
+      'A single program could give operators a choice. It still could not make computers that enforced conflicting rules agree on a block.',
+    ],
+    sources: [
+      ['Bitcoin Unlimited’s November strategy, BUIP 98', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/098.md'],
+      ['Bitcoin ABC’s November release notes', 'https://www.bitcoinabc.org/doc/release-notes/release-notes-0.18.0.html'],
     ],
   },
   {
@@ -89,6 +249,37 @@ export const chapters = [
     ],
   },
   {
+    id: 'the-antitrust-suit',
+    year: '2018–21',
+    label: 'The Florida lawsuit',
+    title: 'A fork lands in federal court',
+    date: 'December 2018 to April 2021',
+    paragraphs: [
+      'United American Corp. sued after the Bitcoin Cash split. It accused miners, exchanges and developers of working together to take control of the network. The original complaint named Shammah Chancellor, Jason B. Cox and Amaury Séchet and sought to stop the developers from implementing checkpoints after the split.',
+      'The court dismissed Séchet without prejudice in 2020. In 2021 it dismissed the amended complaint and entered judgment for the remaining defendants, including Chancellor and Cox. A decision about which blocks software should accept had become a question argued in federal court.',
+    ],
+    sources: [
+      ['The original December 2018 complaint', 'https://coingeek.com/wp-content/uploads/2018/12/united-american-corp-lawsuit.pdf'],
+      ['The federal docket and final judgment entry', 'https://dockets.justia.com/docket/florida/flsdce/1%3A2018cv25106/540141'],
+      ['The court’s order dismissing the amended complaint', 'https://caselaw.findlaw.com/court/us-dis-crt-sd-flo/2126011.html'],
+    ],
+  },
+  {
+    id: 'stamp',
+    year: '2020',
+    label: 'Stamp',
+    title: 'A payment inside a conversation',
+    date: '2020',
+    paragraphs: [
+      'Shammah Chancellor and Harry Barber demonstrated Stamp, where a payment could be part of a conversation. Shammah’s essay on identity described why people should be able to keep their contacts and speak without relying on one platform to let them in.',
+      'This was a different question from how many transactions fit in a block. Give someone a way to pay directly, and what might they use it for?',
+    ],
+    sources: [
+      ['Watch Shammah and Harry demonstrate Stamp', 'https://www.youtube.com/watch?v=PpdfhC_TIQs'],
+      ['Shammah’s essay on taking back our identities', '/writing/taking-back-our-identities/'],
+    ],
+  },
+  {
     id: 'paying-for-maintenance',
     year: '2020',
     label: 'Who funds the next release?',
@@ -96,13 +287,11 @@ export const chapters = [
     date: 'November 15, 2020',
     paragraphs: [
       'Bitcoin ABC proposed directing 8% of the block reward to infrastructure. Bitcoin Cash Node left out the required payment and raised donations through a Flipstarter campaign. The two versions of the software enforced different rules for blocks, and the network split. Bitcoin Cash Node’s chain kept BCH. Bitcoin Cash ABC continued separately.',
-      'There was a second question hiding in the fight over funding. What would people pay each other for? That year Shammah Chancellor and Harry Barber showed Stamp, which put a payment inside a conversation.',
     ],
     sources: [
       ['Bitcoin ABC’s 8% proposal', 'https://www.bitcoinabc.org/2020-08-18-bitcoin-abc-0-22-0/'],
       ['Bitcoin Cash Node’s first funding report', 'https://bitcoincashnode.org/en/newsroom/bchn-financial-report-2020-12-05'],
       ['Watch Amaury Séchet on the future of Bitcoin Cash', 'https://www.youtube.com/watch?v=gp4ErzplzvU'],
-      ['Watch Shammah Chancellor and Harry Barber demonstrate Stamp', 'https://www.youtube.com/watch?v=PpdfhC_TIQs'],
     ],
   },
   {
@@ -123,14 +312,74 @@ export const chapters = [
     ],
   },
   {
+    id: 'ecash',
+    year: '2021',
+    label: 'Bitcoin Cash ABC becomes eCash',
+    title: 'Same ledger, different name',
+    date: 'July 1, 2021',
+    paragraphs: [
+      'Bitcoin Cash ABC became eCash. People holding coins on that chain kept their holdings through the rename. Lotus, launched just days before, had borrowed the ABC code and started its own ledger.',
+      'Those are two different ways to continue a project. eCash carried the old balances forward. Lotus could begin with a new distribution because it began with a new first block.',
+    ],
+    sources: [
+      ['Bitcoin ABC’s eCash rename announcement', 'https://www.bitcoinabc.org/2021-06-28-ecash-wealth-redefined/'],
+      ['Lotus 1.0.0 source and genesis', 'https://github.com/givelotus/lotusd/blob/5523955d97961f98c4656d26bbf69ed954248d75/src/chainparams.cpp'],
+    ],
+  },
+  {
+    id: 'kleiman',
+    year: '2021',
+    label: 'Kleiman v. Wright',
+    title: 'A jury weighs a claim to early Bitcoin',
+    date: 'December 2021',
+    paragraphs: [
+      'David Kleiman’s estate claimed that Kleiman and Craig Wright were partners and that the estate was owed half of the bitcoin allegedly mined in that partnership. The jury rejected the partnership claim and separately awarded $100 million to W&K Info Defense Research on a claim involving property.',
+      'The trial decided claims between the parties. Wright’s claim to have created Bitcoin would be tried directly in another court.',
+    ],
+    sources: [
+      ['The Eleventh Circuit’s account of the verdict and appeal', 'https://media.ca11.uscourts.gov/opinions/unpub/files/202211150.pdf'],
+    ],
+  },
+  {
+    id: 'tulip-trading',
+    year: '2021–24',
+    label: 'Tulip Trading',
+    title: 'Can a court make a developer move someone’s coins?',
+    date: '2021 to April 2024',
+    paragraphs: [
+      'Tulip Trading, a company associated with Craig Wright, claimed it had lost access to Bitcoin worth billions of dollars. It asked a court to make developers take steps that would let it move the coins. Amaury Séchet and Jason B. Cox were among the people it sued.',
+      'The Court of Appeal allowed the case to proceed. Tulip discontinued it in April 2024 before trial. The case turned an old technical question into a legal one: if developers can publish an update, when does that give them control over other people’s money?',
+    ],
+    sources: [
+      ['Court of Appeal judgment on whether the claim could proceed', 'https://www.judiciary.uk/wp-content/uploads/2023/02/Tulip-v-Van-Der-Laan-judgment-030223.pdf'],
+      ['High Court case names and parties', 'https://www.judiciary.uk/judgments/copa-v-wright-and-others/'],
+      ['High Court account of Tulip’s discontinuance', 'https://www.judiciary.uk/wp-content/uploads/2024/12/COPA-v-Wright-Approved-Judgment-on-Liability-for-Contempt-2024-EWHC-3315-Ch.pdf'],
+    ],
+  },
+  {
+    id: 'the-london-case',
+    year: '2024',
+    label: 'COPA v. Wright',
+    title: 'A court answers the Satoshi claim',
+    date: 'May to July 2024',
+    paragraphs: [
+      'The High Court in London found that Craig Wright did not write the Bitcoin whitepaper, create Bitcoin, or operate as Satoshi Nakamoto.',
+      'The fight that once cost Gavin his repository access ended up in a judgment running hundreds of pages. A court could decide the identity claim. The work of making direct payments useful still belonged to the people building and using the software.',
+    ],
+    sources: [
+      ['The High Court’s May 2024 identity judgment', 'https://www.judiciary.uk/wp-content/uploads/2024/05/COPA-v-Wright-Judgment.pdf'],
+      ['July judgment covering the related claims', 'https://www.judiciary.uk/judgments/copa-v-wright-and-others/'],
+    ],
+  },
+  {
     id: 'melchizedek',
     year: 'Today',
     label: 'The order of Melchizedek',
     title: 'Bitcoin, in the order of Melchizedek',
     date: 'The work Lotus carries forward',
     paragraphs: [
-      'Bitcoin gave two people a way to pay directly. Lotus carries that idea into a community that grows by giving people a way in. Hebrews calls Melchizedek a king of righteousness and peace. The story points to a community that starts among people who choose to treat each other differently.',
-      'Vase makes a payment tangible. Rapture brings the conversation back into it. Lotusia is what grows when the person you pay finds someone else they can pay in turn.',
+      'Lotus inherited the code and began with its own first block. Its claim to the tradition is in what it does: give two people a way to pay directly and give more people a way in. The fights over Bitcoin showed what happens when a system rewards one kind of work and depends on other people to do the rest.',
+      'The name Melchizedek comes from a biblical image of righteousness and peace. For Lotus, that means starting with a gift and letting people choose what they accept from each other. Vase makes a payment tangible. Rapture brings the conversation back into it.',
     ],
     sources: [
       ['Hebrews 7', 'https://bible.usccb.org/bible/hebrews/7'],
