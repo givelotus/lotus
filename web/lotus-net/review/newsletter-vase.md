@@ -1,0 +1,9 @@
+# Lotus newsletter and optional Vase payouts
+
+Use a hosted Brevo email-only form and confirm subscriptions by email. Send issues and manage unsubscribes in Brevo Campaigns. Set LOTUS_NEWSLETTER_FORM_URL to the form URL when the owner has verified the list and sender. The site shows a signup link only when that URL is configured. The former GiveLotus site embedded a Kit form in 2022. Its hosted page returned 403 during the current check, and access to its list remains unverified. [Brevo signup form instructions](https://help.brevo.com/hc/en-us/articles/208771869-Create-a-sign-up-form-in-Brevo)
+
+A subscriber who wants Lotus can choose **Receive Lotus with updates** from Vase. Show the exact network and the address that will be shared. After they confirm control of the email, store the opt-in and a receiving address in a separate Lotus service. Keep keys and backups on the device. Reveal the address association to the subscriber so they can replace it or remove it. Subscription and wallet linkage each have their own consent and revocation.
+
+For a first run use verified test-network addresses and a separately funded distribution wallet. Review the recipient count and total before broadcast. Give each issue a stable identifier and record one payout per opt-in subscriber for that issue. Retry by looking up the original transaction and its state before attempting any replacement. Track payments and newsletter delivery separately. Include the transaction link in an issue or a follow-up only when the recipient has consented to that association. Public transaction data can link reused addresses, so Vase should offer a fresh receiving address for this purpose.
+
+The first end-to-end test is an approved disposable email confirming signup, opting in from Vase, receiving test XPI, and seeing the payout in Activity. Run unsubscribe, address replacement and interrupted payout cases before sending a campaign.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Lotus wallet review chain for a stale tip
+
+[Timer]
+OnActiveSec=15s
+OnUnitActiveSec=30s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

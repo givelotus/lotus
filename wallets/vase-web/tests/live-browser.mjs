@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { ChronikClient } from 'chronik-client';
 import {
   LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, encodeLotusV2KeyhashAddress,
@@ -16,7 +19,26 @@ await checkIdentity();
 const site = `http://127.0.0.1:${Number(process.env.VITE_VASE_LIVE_PORT ?? 4181)}`;
 const password = 'Disposable browser test password';
 const chronik = new ChronikClient([chronikUrl]);
-const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIUM_PATH || undefined });
+const launcher = process.env.VASE_TEST_LAUNCHER_DIR;
+const browserOptions = { executablePath: process.env.VASE_CHROMIUM_PATH || undefined };
+const deviceOptions = { ...devices['iPhone SE'], permissions: ['clipboard-read', 'clipboard-write'] };
+const userData = launcher ? await mkdtemp(join(tmpdir(), 'vase-live-extension-')) : undefined;
+const browser = launcher ? undefined : await chromium.launch(browserOptions);
+let context;
+
+async function openWallet() {
+  if (!launcher) return context.newPage();
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  const popup = await context.newPage();
+  await popup.goto(worker.url().replace(/worker\.js$/, 'index.html'));
+  const [tab] = await Promise.all([
+    context.waitForEvent('page'),
+    popup.getByRole('link', { name: 'Open Vase network wallet' }).click(),
+  ]);
+  await tab.waitForURL(new URL('/live.html', site).href);
+  await popup.close();
+  return tab;
+}
 
 function destination(scalar) {
   const key = new Uint8Array(32);
@@ -26,8 +48,11 @@ function destination(scalar) {
 }
 
 try {
-  const context = await browser.newContext({ ...devices['iPhone SE'], permissions: ['clipboard-read', 'clipboard-write'] });
-  const page = await context.newPage();
+  context = launcher ? await chromium.launchPersistentContext(userData, {
+    ...browserOptions, ...deviceOptions, channel: 'chromium',
+    args: [`--disable-extensions-except=${resolve(launcher)}`, `--load-extension=${resolve(launcher)}`],
+  }) : await browser.newContext(deviceOptions);
+  const page = await openWallet();
   page.on('pageerror', (error) => console.error(error));
   const button = (name) => page.getByRole('button', { name, exact: true });
   const waitText = (selector, text) => page.locator(selector).filter({ hasText: text }).waitFor({ timeout: 30_000 });
@@ -36,13 +61,14 @@ try {
   assert.equal((await fetch(`${site}/chronik/broadcast-tx`, { method: 'POST', body: 'invalid' })).status, 403);
   assert.equal((await fetch(`${site}/chronik/v2/status`, { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
 
-  await page.goto(site);
+  if (!launcher) await page.goto(site);
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button('Create wallet').click();
   await waitText('#live-balance', '0.00 XPI');
   await button('Receive').click();
-  const address = await page.getByLabel('Disposable funding address').inputValue();
+  await button('Show full address').click();
+  const address = await page.getByLabel('Full receiving address').inputValue();
   assert.match(address, /^rxpi1p/);
   await page.getByRole('img', { name: 'QR code for the regtest receive address' }).waitFor();
   await button('Copy address').click();
@@ -141,7 +167,7 @@ try {
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await button('Unlock wallet').click();
   await button('Payments').click();
-  await page.getByRole('button', { name: new RegExp(first.address) }).click();
+  await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
   await waitText('[role="status"]', 'Mined');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), receiptOne.txid);
   assert.equal(await page.getByRole('definition').nth(1).textContent(), first.address);
@@ -149,5 +175,7 @@ try {
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);
   console.log(JSON.stringify([receiptOne, receiptTwo]));
 } finally {
-  await browser.close();
+  await context?.close();
+  await browser?.close();
+  if (userData) await rm(userData, { recursive: true, force: true });
 }
