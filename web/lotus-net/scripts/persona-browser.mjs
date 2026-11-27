@@ -18,11 +18,13 @@ async function answer(page, question, region, evidence) {
 
 const personas = [
   {
-    name: 'First-time payer on a phone', width: 320,
+    name: 'First-time payer on a phone', width: 320, height: 568,
     async visit(page) {
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
-        /neighbor/i, /send from your wallet/i, /each of you keeps the keys/i,
+        /pay someone directly/i, /keep in your own wallet/i, /no purchase needed/i,
       ]);
+      const primary = await page.getByRole('link', { name: 'Open the Vase practice wallet', exact: true }).boundingBox();
+      assert.ok(primary && primary.y + primary.height <= 568, 'Practice action should fit on the first phone screen');
       await follow(page, 'See how to send and receive', '/get-started/');
       await answer(page, 'What can I try now? Is this real money?', page.getByRole('main'), [
         /25 simulated XPI/i, /review payment/i, /check what the recipient gets/i,
@@ -74,14 +76,30 @@ const personas = [
       await follow(page, 'See how Lotus could catch on', '/why-lotus/#how-lotus-grows');
       const section = page.getByRole('region', { name: 'Money works when people agree to take it' });
       await answer(page, 'How can people make Lotus useful by choosing it together?', section, [
-        /give Lotus first to people with little money to spare/,
-        /both of you have someone new to trade with/, /employers and shops have a reason to join them/,
+        /giving Lotus to people with little money to spare/,
+        /someone new to pay or be paid by/, /employers and shops have a reason to join them/,
         /can still rise or fall as supply and demand change/,
       ]);
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await answer(page, 'What grows in the chart?', section.getByRole('figure'), [
         /People you can pay or be paid by/, /One example of how adoption could spread/,
         /At first You and a friend/, /Later More people can earn it, spend it, and ask to be paid in it/,
       ]);
+    },
+  },
+  {
+    name: 'Freelancer who wants to talk and get paid', width: 390,
+    async visit(page) {
+      const paths = page.getByRole('region', { name: 'A wallet to pay. A place to talk.' });
+      await answer(page, 'What are Vase and Rapture for?', paths, [
+        /Vase.*practice balance/, /Rapture.*wallet with messaging/, /signet.mx under the Frank name/,
+      ]);
+      await follow(page, 'See what you can try in Rapture', '/wallets/#rapture');
+      await answer(page, 'What can I actually try now?', page.getByRole('main'), [
+        /appears as Frank/, /Lotus payment support.*tested privately/,
+      ]);
+      const app = page.getByRole('link', { name: 'Visit signet.mx' });
+      assert.equal(await app.getAttribute('href'), 'https://signet.mx/');
     },
   },
   {
@@ -110,8 +128,8 @@ const personas = [
 
 const failures = [];
 try {
-  for (const { name, width, visit } of personas) {
-    const page = await browser.newPage({ viewport: { width, height: 800 } });
+  for (const { name, width, height = 800, visit } of personas) {
+    const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(7000);

@@ -10,15 +10,13 @@ const specs = "/developers/specs/00505898"
   <main id="content" class="article">
     <h1>Why Lotus?</h1>
     <p class="status">In development · private network uses test funds</p>
-    <p>Suppose you and a neighbor split the cost of a repair. Paying your share should be simple.
-      You should also be able to find out who can spend the money, what the fee covers,
-      and where new coins come from. Those questions shaped Lotus.</p>
-
     <section aria-labelledby="how-lotus-grows">
       <h2 id="how-lotus-grows">Money works when people agree to take it</h2>
-      <p>We want to give Lotus first to people with little money to spare. At first, maybe only you
-        and a friend use it. When a third person joins, both of you have someone new to trade with.
-        Every person who joins can pay the others and be paid by them.</p>
+      <p>If you’re just getting by, it’s hard to change the rules of the money you’re paid in.
+        Choosing what to accept is one decision you and the people around you can make together.</p>
+      <p>Say a neighbor gives you Lotus. You use it to buy bread. The baker pays the miller with it
+        because the miller can spend it too. Every new person who takes Lotus gives the others someone
+        new to pay or be paid by.</p>
 
       <figure class="spending-chart">
         <figcaption><strong>People you can pay or be paid by</strong><br>One example of how adoption could spread</figcaption>
@@ -30,10 +28,12 @@ const specs = "/developers/specs/00505898"
         </ol>
       </figure>
 
+      <p>We want to start by giving Lotus to people with little money to spare. A gift gives someone a
+        first balance. People who take it in payment give them a reason to use it.</p>
       <p>Imagine a generation of people choosing to pay each other in Lotus. If enough of them ask
         to be paid in it and spend it with businesses that take it, employers and shops have a reason
         to join them. The choice starts with the people using the money.</p>
-      <p>More people to trade with can make Lotus more useful. What one XPI buys can still rise
+      <p>We want Lotus to buy a steadier share of everyday goods over time. What one XPI buys can still rise
         or fall as supply and demand change.</p>
     </section>
 

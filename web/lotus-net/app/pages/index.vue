@@ -12,21 +12,21 @@ useHead({ title: "Home" });
   <main id="content" class="home">
     <section class="hero">
       <div class="hero-text">
-        <h1>“Why should paying a neighbor require both of us to open an account with the <em>same company?</em>”</h1>
-        <div class="founder">
-          <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
-          <p>Shammah Chancellor<br>Founder of Lotus</p>
-        </div>
-        <p>With Lotus, your neighbor can give you a receiving address. You send from your wallet.
-          They check the payment in theirs. Each of you keeps the keys to your own money.</p>
-        <p>What if the people using money got to decide which money catches on?
-          We want to give people with little money to spare the first chance to use Lotus.
-          <NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink>.</p>
-        <p>Try Vase Web with a practice balance. Choose Send to see the fee before you approve.</p>
+        <h1>What if we chose what counts as <em>money?</em></h1>
+        <p>Lotus is money you can keep in your own wallet and use to pay someone directly.
+          We want the first chance to go to people with little money to spare.</p>
         <div class="actions">
           <a class="button" :href="practiceWallet">Open the Vase practice wallet</a>
-          <NuxtLink to="/wallets/">Find a wallet</NuxtLink>
+          <NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink>
         </div>
+        <p class="hero-practice">Try a payment with a practice balance. No purchase needed.</p>
+        <figure class="founder">
+          <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
+          <div>
+            <blockquote>“Why should paying a neighbor require both of us to open an account with the same company?”</blockquote>
+            <figcaption>Shammah Chancellor <span>Founder of Lotus</span></figcaption>
+          </div>
+        </figure>
       </div>
       <figure class="print" aria-labelledby="receipt-title">
         <div class="receipt">
@@ -50,6 +50,23 @@ useHead({ title: "Home" });
           <p v-if="localReview"><a :href="config.reviewExplorer + '#/transactions/by-id/' + txid">Open this transaction in the private explorer</a></p>
         </div>
       </figure>
+    </section>
+    <section class="next product-paths" aria-labelledby="wallet-paths">
+      <h2 id="wallet-paths">A wallet to pay. A place to talk.</h2>
+      <div class="twocol">
+        <div>
+          <h3>Vase · Pay and get paid</h3>
+          <p>Start with a practice balance. See what the other person gets and what leaves your wallet.
+            The network-connected Vase wallet is in private testing.</p>
+          <NuxtLink to="/get-started/">Try sending and receiving</NuxtLink>
+        </div>
+        <div>
+          <h3>Rapture · Talk where you pay</h3>
+          <p>A wallet with messaging gives you somewhere to agree on what you’re paying for and keep talking
+            afterward. The messaging wallet is live on signet.mx under the Frank name.</p>
+          <NuxtLink to="/wallets/#rapture">See what you can try in Rapture</NuxtLink>
+        </div>
+      </div>
     </section>
     <section class="walk">
       <div>
@@ -96,7 +113,7 @@ useHead({ title: "Home" });
       </ol>
     </section>
     <section class="next">
-      <h2>Use Lotus or build with it</h2>
+      <h2>Take the next step</h2>
       <div class="twocol">
         <div>
           <h3>Make your first payment</h3>

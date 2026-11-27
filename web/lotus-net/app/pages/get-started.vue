@@ -7,12 +7,9 @@ useHead({ title: "Get started" });
 
 <template>
   <main id="content" class="article">
-    <h1>Receive your first Lotus payment.</h1>
-    <p>
-      A wallet gives you an address where someone can pay you. XPI is the name
-      you’ll see beside the amount on the live Lotus network. The wallet preview
-      uses separate test funds.
-    </p>
+    <h1>Try your first Lotus payment</h1>
+    <p>Vase Web lets you practice paying someone. XPI is the unit you’ll see beside the amount.
+      The practice balance is simulated.</p>
     <h2>Practice with Vase Web</h2>
     <p>The practice wallet starts with 25 simulated XPI and resets when you reload.</p>
     <p><a class="button" :href="practiceWallet">Open the Vase practice wallet</a></p>
