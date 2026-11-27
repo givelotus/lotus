@@ -87,10 +87,15 @@ and an attestation manifest. The Arm64 macOS desktop ZIP matched its
 published checksum and contains the desktop app executable without a
 standalone daemon or CLI. The official AMD64 daemon and CLI archives also
 matched their published SHA-256 checksums, `80328b2c…` and `dc8b15e9…`.
-An isolated one-node startup check is staged in the evidence directory.
-It waits for the 10 GiB host-memory threshold while the baseline build
-runs. A two-daemon matrix remains unexercised. The Alex column reflects
-published operator documentation. The evidence directory has three
+An isolated one-node startup passed at the 11 GiB host-memory sample with
+one CPU, a 768 MiB cap, and Docker networking disabled. Both executables
+reported `v12.5.9-ci.17`. The regtest RPC advertised only the zero
+signature domain at genesis, exposed the documented December and June
+activation values, and displayed a pre-release test-build warning. The
+daemon help exposed AuxPoW options. The replay policies after the
+boundaries remain based on operator documentation. Receipt SHA-256
+`f0052412df468cec8320d8d74bf1a56604b7568d6721f3f69df422e2cd332067`.
+The evidence directory has three
 synthetic policy metadata fixtures at the two boundary MTPs
 (`5c0e4e0273333353c18a635dc3481908997eb69fac56f002f377b3c1b7eb218e`).
 [Alex release](https://github.com/LotusDevOrg/lotusd-releases/releases/tag/v12.5.9) · [Napoleon rules](https://lotusia.network/docs/napoleon/) · [Alex replay policy](https://lotusia.network/docs/replay-protection/)
