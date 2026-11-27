@@ -8,15 +8,7 @@ const title = ref('')
   <main id="content" class="article">
     <NuxtLink to="/gameplan/#membership">Back to the Gameplan</NuxtLink>
     <h1>Lotusia membership</h1>
-    <p>Private design preview. Choose how optional recognition might look on a membership card.</p>
-
-    <label class="title">Recognition
-      <select v-model="title">
-        <option value="">Membership only</option>
-        <option value="Sponsor">Sponsor</option>
-        <option value="Patron">Patron</option>
-      </select>
-    </label>
+    <p>Private design preview.</p>
 
     <section class="card" aria-labelledby="card-title">
       <img src="/assets/lotus-icon.png" alt="" width="54" height="54" />
@@ -26,6 +18,14 @@ const title = ref('')
         <p v-if="title">Recognition · {{ title }}</p>
       </div>
     </section>
+
+    <label class="title">Recognition
+      <select v-model="title">
+        <option value="">Membership only</option>
+        <option value="Sponsor">Sponsor</option>
+        <option value="Patron">Patron</option>
+      </select>
+    </label>
 
     <h2>What sponsorship could support</h2>
     <p>Monthly support could pay for meetup space, printed materials, and tools people use to pay

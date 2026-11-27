@@ -12,10 +12,10 @@ useHead({
   <main id="content" class="article gameplan">
     <h1>The Lotus Gameplan</h1>
     <p class="opening">A fairer economy starts with what we’re willing to do for each other.</p>
+    <p><NuxtLink class="button" to="/community/#plan-meetup">Plan a first meetup</NuxtLink></p>
     <p>People with the most to gain from changing the rules often have the least say in them.
       But two people can choose what to accept in payment. Enough people making that choice
       together can give the shops they visit and the people they work with a reason to join in.</p>
-    <p><NuxtLink class="button" to="/community/#plan-meetup">Plan a first meetup</NuxtLink></p>
 
     <h2>Start where you live</h2>
     <ol class="steps">
@@ -30,7 +30,7 @@ useHead({
         <p>We want people with little money to spare to be among the first to receive Lotus.
           A gift gives someone a chance to participate without buying in. A giver, a recipient,
           and a place to spend it make a better start than a giveaway on its own. This is the
-          distribution goal. <NuxtLink to="/learn/payment/">See a payment Vase has made on private regtest</NuxtLink>.</p>
+          distribution goal. <NuxtLink to="/learn/payment/">See a payment Vase made in a private wallet test</NuxtLink>.</p>
       </li>
       <li>
         <h3>Make the payment useful twice</h3>

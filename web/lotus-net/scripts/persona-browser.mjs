@@ -64,12 +64,19 @@ const personas = [
     name: 'Small merchant looking for the practical Gameplan', width: 320, height: 568,
     async visit(page) {
       await follow(page, 'Read the Gameplan', '/gameplan/');
+      const meetup = page.getByRole('link', { name: 'Plan a first meetup' });
+      const meetupBounds = await meetup.boundingBox();
+      assert.ok(meetupBounds && meetupBounds.y + meetupBounds.height <= 568, 'Meetup action fits on the first Gameplan screen');
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await answer(page, 'How do we start and what counts as progress?', page.getByRole('main'), [
         /find three people and one job/i, /without buying in/i, /buying power can rise or fall/i,
         /kingdom of heaven/i, /same say in the community/i, /sponsorships are in development/i,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Gameplan fits at enlarged text size');
+      await follow(page, 'Plan a first meetup', '/community/#plan-meetup');
+      await page.getByRole('heading', { name: 'Plan your meetup' }).waitFor();
+      await page.goBack();
+      await page.waitForURL(url => url.pathname === '/gameplan/');
       await follow(page, 'Read Money, Allegiance, and the Kingdom of Heaven', '/writing/money-allegiance-and-the-kingdom/');
       assert.equal(await page.locator('time').getAttribute('datetime'), '2026-02-01');
       assert.equal(await page.locator('main a[href*="substack.com"]').count(), 0);
