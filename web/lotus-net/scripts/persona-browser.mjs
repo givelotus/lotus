@@ -55,17 +55,45 @@ const personas = [
       assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), 'Skip to content');
       await page.keyboard.press('Enter');
       await page.waitForURL(url => url.hash === '#content');
-      await follow(page, 'How to get XPI', '/get-started/#get-xpi');
-      await answer(page, 'Can I buy XPI, and what can I safely share?', page.getByRole('main'), [
-        /share the receiving address or its QR code/i, /recovery words stay with you/i,
-        /original Lotus network, someone on that same network/i,
-        /recorded Vase payment above uses test XPI on a separate network/i,
-        /haven’t verified a service where you can buy XPI.*network Vase Web is testing/i,
+      await page.getByRole('link', { name: 'How to get XPI', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.pathname + url.hash === '/get-started/#get-xpi');
+      await page.waitForFunction(() => document.activeElement?.id === 'get-xpi');
+      const ratio = await page.evaluate(() => {
+        const root = document.documentElement;
+        const normal = parseFloat(getComputedStyle(root).fontSize);
+        root.style.setProperty('font-size', '200%', 'important');
+        return parseFloat(getComputedStyle(root).fontSize) / normal;
+      });
+      assert.equal(ratio, 2);
+      await answer(page, 'Who can help me receive a test payment?', page.locator('#get-xpi + p'), [
+        /test XPI in the private preview/i, /ask the group running it for test funds/i,
+      ]);
+      await answer(page, 'Can I buy XPI for this wallet or use an existing balance?', page.locator('#get-xpi + p + p'), [
+        /haven’t verified a way to buy XPI.*and withdraw it to your wallet/i,
+        /balances from the original Lotus network can’t be sent to this preview/i,
+      ]);
+      await answer(page, 'What can I safely share?', page.getByRole('list').filter({ hasText: 'Share the receiving address' }), [
+        /open Receive.*same test network/i, /share the receiving address or its QR code/i,
+        /recovery words stay with you/i, /check your own wallet for the payment/i,
       ]);
       await answer(page, 'Can I count on cash from a sale to pay a bill?', page.locator('#cash-out + p'), [
-        /for the new Lotus network, we haven’t verified a way to sell Lotus for cash/i,
-        /agree to be paid in money you can use for it/i,
+        /test XPI has no cash value/i, /haven’t verified a way to sell Lotus for cash/i,
+        /need cash for parts.*cash payment for the parts before you start/i,
       ]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Getting XPI fits at enlarged text size');
+      const updates = page.getByRole('link', { name: 'Read Lotus Updates', exact: true });
+      const nextLink = process.env.LOTUS_SITE_BROWSER === 'webkit' ? 'Alt+Tab' : 'Tab';
+      await page.keyboard.press(nextLink);
+      const trade = page.getByRole('link', { name: 'Try trading with a private group', exact: true });
+      if (await trade.count()) {
+        assert.ok(await trade.evaluate(link => document.activeElement === link));
+        await page.keyboard.press(nextLink);
+      }
+      assert.ok(await updates.evaluate(link => document.activeElement === link));
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.pathname === '/updates/');
+      await page.getByRole('heading', { name: 'Lotus Updates', exact: true }).waitFor();
     },
   },
   {

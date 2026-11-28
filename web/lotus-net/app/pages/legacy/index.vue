@@ -6,6 +6,9 @@ useHead({ title: "Lotus Legacy" });
   <main id="content" class="article">
     <h1>Lotus Legacy</h1>
     <p>Software and technical references for the original Lotus network.</p>
+    <p>Exbitron previously listed XPI and announced its shutdown. We haven’t
+      verified a replacement where someone can buy and withdraw XPI to a wallet
+      on the original network, or sell it for cash.</p>
     <h2 id="releases">Node release · v11.6.1</h2>
     <p>
       Published by Give Lotus on October 14, 2026. These archives are for node
