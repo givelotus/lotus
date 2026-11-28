@@ -101,3 +101,32 @@ The tee PDF has one 10.5 × 7.2 in page, outlined shapes, and no raster images o
 The activated public build omits the catalog and all sample files, even when both review flags are set. The next supplier step is to approve the blanks and obtain proofs with delivered prices. Physical samples still need tee wash cycles, embroidery inspection, a mug dishwasher cycle, and a sticker cut check before Lotus offers a finished product.
 
 Independent publication-boundary and test-quality reviewers both passed `fd7aec2dd4e0594ac52fdf0948da87c5ff3c2904`. Chromium and WebKit each passed all 20 browser journeys. The merchandise journey clicked all five downloads and read the file signatures at 320 × 568 with 150% text. Independent review repeated the five clicks at 200% with zero horizontal overflow and matched the served PDF hash. The public-mode HTTP check gave 404 for the private page, sample PNG, and tee PDF in both engines. It retained the Community sticker link.
+
+## Sample shipping before the supplier handoff
+
+The [private merchandise catalog](http://127.0.0.1:6685/review/merch/) now
+shows dated single-item delivery estimates for the cap, 11 oz mug, and
+sticker across eight supplier regions. The US option includes the temporary
+$0.40 per-order surcharge through January 17, 2027. EFTA destinations have
+their own rates and a country explanation. UberPrints lists standard shipping
+as free for the screen-printed tee batch in the continental US. Final cost
+depends on the address, products, tax and import charges. [Printful rates](https://www.printful.com/shipping)
+· [Printful regions](https://help.printful.com/hc/en-us/articles/50265219092753-Which-countries-apply-to-which-Printful-shipping-regions)
+· [UberPrints shipping](https://www.uberprints.com/help/shipping-and-delivery)
+
+A seeded simulated draw (`202611280325`) selected a shop owner comparing
+stock to samples, a Canadian cap shopper, and a phone shopper at enlarged
+text. The Canadian cap shopper can see $7.89 in delivery before handing off.
+The owner can distinguish one Printful shipment from the 12-unit tee batch
+and knows that a combined order needs its own quote. The initial phone
+dropdown cropped the Australia and New Zealand label even when the page fit.
+The revised control accommodates every selection at 200% text.
+
+The exact product change is `219b479792edc38ae5d5d59abb0873166aaac80d`.
+Chromium and WebKit passed 20 site journeys each. The shipping check opens
+the panel by keyboard, selects four regions, compares their rates and
+qualifications, and checks all eight destination labels at 320 pixels with
+200% text. The public build omits the private catalog and artwork. No order
+or checkout was submitted. Physical proofs and branded purchase paths
+remain open. Logs are in
+`~/repos/lotus-private-release-evidence/merch-shipping.meHcZG/`.

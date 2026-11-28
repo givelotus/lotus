@@ -290,3 +290,14 @@ withdrawals for the current Lotus chain. The next evidence needed is an
 operator-confirmed exact chain and an end-to-end withdrawal for an eligible
 user. [Legacy exchange reference](https://lotusia.network/faq/) ·
 [Published network identifiers](https://lotusia.network/network/)
+
+### Expired-session alert at enlarged text
+
+WebKit focused the alert but left it above the viewport after a stale listing
+action following sign-out. In `cc80e8355ccb1e455b114d2bb91f348772e293ce`,
+keyboard focus and scrolling are explicit. On the
+[updated private trade board](http://127.0.0.1:6585/review/trade/), Chromium
+and WebKit passed the real sign-out regression with the entire alert visible
+at 320 × 568 and 200% text. The prior WebKit build failed the same viewport
+assertion. The two independent reviews passed. Logs are in
+`~/repos/lotus-private-release-evidence/trade-alert.HoEul1/`.
