@@ -230,3 +230,47 @@ public-mode build was served locally for review.
 
 Screenshots and browser logs are in
 `~/repos/lotus-private-release-evidence/history-finder.M2Uo2f/`.
+
+## The 184 billion bitcoin fork
+
+[Live chapter](https://lotus.net/history/#bitcoin-overflow) ·
+[Loopback preview](http://127.0.0.1:7984/history/#bitcoin-overflow).
+The original diagram put 184 billion bitcoin above both branches. The
+revised diagram shows the shared block 74,637 and two versions of block
+74,638. Only the earlier block contains the inflated transaction. Both
+branches grew before the corrected chain overtook the earlier one. A
+shorter branch in the diagram shows the difference in outcome. The drawn
+marks do not count blocks. The visual uses the same page scroll for
+forward and reverse movement and remains still with reduced motion.
+[Garzik's report](https://bitcointalk.org/index.php?topic=822.0) ·
+[Satoshi tracks both branches](https://bitcointalk.org/index.php?topic=823.msg9648#msg9648) ·
+[Retained block](https://blockstream.info/block/000000000069e1affe7161ab4bcbeacebb4ddf155b50e807f42de971b688a09b)
+
+The first reader draw, seed `20261128103`, included a phone skimmer,
+second-language reader, motion-sensitive visitor, skeptic and parent
+explaining Bitcoin. They needed to know if the extra bitcoin survived
+and what people did about it. The second draw, seed `20261128104`,
+included a keyboard historian, payments user, parent, casual autoplay
+reader and motion-sensitive visitor. They found the two outcomes but
+wanted the illustration to show the earlier branch growing too, as did
+the source review. The revision added that evidence and shortened the
+repeated labels. Ask a real reader “If both blocks had the same number,
+what made the network keep one?” These reactions are simulated.
+
+Both exact-tip reviewers passed `9e0baeafcee7f216c4c751d366052ee928c1090b`.
+Chromium and WebKit each passed all 18 journeys on the generated public
+build and again on lotus.net. These include the two-track phone graphic
+at 320 px with 200 percent text, reduced motion and desktop forward and
+backward scrubbing. The graphic remains vertically scrollable when text
+is enlarged. Garzik's report and the current chain lookup show the same
+parent hash for the rejected and retained blocks.
+
+The approved marketing deploy moved production to
+`f915ab0e-6daf-4ce4-a4be-90613c6532eb` on `lotus-net-public-home`.
+The previous production deployment and rollback point is
+`486783e1-18f5-44ec-adca-52bec5e56713` at source `e90a347d80`. Files
+in the public build include the previously reviewed history chapter
+finder, the phone playback controls and fee diagram updates. The private
+member API, trade board and merch brief each returned 404 on both the
+new Pages hostname and the apex. Build, browser and deployment logs
+are under `/tmp/lotus-history-overflow-proof`.
