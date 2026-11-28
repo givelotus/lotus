@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { startNode } from '../../../../wallets/node-pwa/test/smoke/regtest.mjs'
+import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/regtest.mjs'
 import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { openMemberPool } from './member-pool.mjs'
@@ -8,7 +8,7 @@ import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with {
 
 const binary = process.env.LOTUS_MEMBER_POOL_TEST_BINARY
 const selected = registry.profiles[registry.active_profiles.regtest]
-const profile = { network: selected.rpc_network, genesis: selected.genesis_rpc_hex,
+const profile = { id: registry.active_profiles.regtest, network: selected.rpc_network, genesis: selected.genesis_rpc_hex,
   signingChainId: selected.signing_chain_id_hex, addressHrp: selected.native_address_hrp }
 
 function blockNonce(work) {
@@ -28,8 +28,10 @@ test('pool configuration is disabled by default and rejects incomplete configura
 
 test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node', { skip: !binary }, async (t) => {
   const operator = encode(profile.addressHrp, new Uint8Array(32).fill(1))
+  const chronik = await freePort()
   const node = await startNode(binary, {
-    extraArgs: ['-networkactive=0', '-gbtwithoutpeers=1', '-poolfeepercent=1.25', '-pooladdress=' + operator],
+    extraArgs: ['-networkactive=0', '-gbtwithoutpeers=1', '-poolfeepercent=1.25', '-pooladdress=' + operator,
+      '-chronik=1', '-chronikbind=127.0.0.1:' + chronik],
   })
   t.after(() => node.stop())
   await node.rpc('createwallet', ['member'])
@@ -39,6 +41,7 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
     LOTUS_MEMBER_POOL_RPC_PORT: String(node.rpcPort),
     LOTUS_MEMBER_POOL_COOKIE: node.cookieFile,
     LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
+    LOTUS_MEMBER_POOL_CHRONIK_PORT: String(chronik),
   }
   const links = new Map([['member', address], ['different', encodeTyped(profile.addressHrp, new Uint8Array(32).fill(3), 1)],
     ['root-only', operator]])
@@ -86,6 +89,33 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(secondResult.block_found, true)
   assert.equal(secondResult.payoutStatus, 'none')
   assert.equal(secondResult.payout, null)
+  const firstHistory = await pool.payoutHistory('member', null)
+  assert.equal(firstHistory.throughHeight, '3')
+  assert.equal(firstHistory.payouts.length, 2, 'A second miner’s block paid the first member')
+  assert.deepEqual(firstHistory.payouts.find((payout) => payout.height === '2'), { txid: result.payout.txid, output: String(index),
+    height: '2', atoms: result.payout.atoms })
+  const paidBySecond = await node.rpc('getblock', [secondResult.block_hash, 2])
+  assert.equal(firstHistory.payouts.find((payout) => payout.height === '3').txid, Buffer.from(paidBySecond.tx[0].txid, 'hex').reverse().toString('hex'))
+  assert.deepEqual((await pool.payoutHistory('different', null)).payouts, [])
+  await assert.rejects(pool.payoutHistory('unlinked', null), /key-hash/)
+
+  await node.rpc('invalidateblock', [secondResult.block_hash])
+  const reorganized = await pool.payoutHistory('member', null)
+  assert.equal(reorganized.throughHeight, '2')
+  assert.deepEqual(reorganized.payouts, firstHistory.payouts.filter((payout) => payout.height === '2'))
+  await node.restart()
+  assert.deepEqual(await pool.payoutHistory('member', null), reorganized)
+
+  const unrelatedChronik = await freePort()
+  const unrelated = await startNode(binary, {
+    extraArgs: ['-networkactive=0', '-chronik=1', '-chronikbind=127.0.0.1:' + unrelatedChronik],
+  })
+  t.after(() => unrelated.stop())
+  const otherCheckpoint = (await unrelated.rpc('generatetoaddress', [1, address]))[0]
+  assert.notEqual(otherCheckpoint, checkpoint)
+  const wrongIndex = openMemberPool({ env: { ...env, LOTUS_MEMBER_POOL_CHRONIK_PORT: String(unrelatedChronik) }, getAddress })
+  await assert.rejects(wrongIndex.payoutHistory('member', null), /payout index does not match/)
+
 
   const replacement = await pool.change('member', { action: 'start', ...review })
   await change('stop')
@@ -94,4 +124,17 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   links.delete('member')
   await assert.rejects(pool.change('member', { action: 'getminingjob', sessionId: replacement.sessionId }), /session ended/)
   await pool.change('member', { action: 'stop', sessionId: replacement.sessionId })
+
+  links.set('member', address)
+  await node.rpc('generatetoaddress', [26, address])
+  const pageOne = await pool.payoutHistory('member', null)
+  assert.equal(pageOne.payouts.length, 25)
+  assert.ok(pageOne.nextCursor)
+  const pageTwo = await pool.payoutHistory('member', pageOne.nextCursor)
+  assert.equal(pageTwo.payouts.length, 2)
+  assert.equal(pageTwo.nextCursor, null)
+  assert.equal(new Set([...pageOne.payouts, ...pageTwo.payouts].map((payout) => payout.txid)).size, 27)
+  await node.rpc('generatetoaddress', [1, address])
+  await assert.rejects(pool.payoutHistory('member', pageOne.nextCursor), /chain changed/)
+
 })

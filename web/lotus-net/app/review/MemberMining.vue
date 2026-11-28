@@ -1,4 +1,5 @@
 <script setup>
+import MemberPayoutHistory from './MemberPayoutHistory.vue'
 import { BrowserPoolMiner } from '../../../../wallets/node-pwa/src/lib/browser-pool-miner.js'
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
@@ -270,6 +271,7 @@ async function save(value) {
         </dl>
         <p v-if="payout">Mining rewards must mature before Vase can spend them. Check Payments in Vase for other payouts.</p>
       </section>
+      <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" />
     </template>
   </section>
 </template>

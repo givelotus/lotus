@@ -118,12 +118,13 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return await authHandler(req, res)
     }
     const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
+    const payoutRequest = pathname === '/api/member/mining/payouts' && req.method === 'GET'
     const poolRequest = pathname === '/api/member/mining/pool' && ['GET', 'POST'].includes(req.method)
     const miningRequest = pathname === '/api/member/mining' && ['GET', 'PUT'].includes(req.method)
     const tradeRequest = pathname === '/api/member/trade' && ['GET', 'POST'].includes(req.method)
     const meetupRequest = pathname === '/api/member/meetups' && ['GET', 'POST'].includes(req.method)
     const sponsorshipAction = pathname.startsWith('/api/member/sponsorship/') && req.method === 'POST'
-    if (!memberRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupRequest && !sponsorshipAction) {
+    if (!memberRequest && !payoutRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
@@ -139,6 +140,10 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid details.' }) }
       return respond(res, 200, feature.change(user.id, input))
     }
+    if (payoutRequest) {
+      if (!memberPool?.historyAvailable) return respond(res, 404, { error: 'Payout history is unavailable.' })
+      return respond(res, 200, await memberPool.payoutHistory(user.id, searchParams.get('cursor')))
+    }
     if (poolRequest) {
       if (!memberPool) return respond(res, 404, { error: 'Private mining is unavailable.' })
       if (req.method === 'GET') return respond(res, 200, await memberPool.review(user.id))
@@ -148,14 +153,14 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return respond(res, 200, await memberPool.change(user.id, input))
     }
     if (miningRequest) {
-      if (req.method === 'GET') return respond(res, 200, { ...miningProfile.get(user.id), poolAvailable: Boolean(memberPool) })
+      if (req.method === 'GET') return respond(res, 200, { ...miningProfile.get(user.id), poolAvailable: Boolean(memberPool), historyAvailable: Boolean(memberPool?.historyAvailable) })
       const value = await readBody(req, 256)
       let input
       try { input = JSON.parse(value) } catch { return respond(res, 400, { error: 'Enter a valid receiving address.' }) }
       const previous = miningProfile.get(user.id).address
       const updated = miningProfile.update(user.id, input)
       if (updated.address !== previous) memberPool?.revoke(user.id)
-      return respond(res, 200, { ...updated, poolAvailable: Boolean(memberPool) })
+      return respond(res, 200, { ...updated, poolAvailable: Boolean(memberPool), historyAvailable: Boolean(memberPool?.historyAvailable) })
     }
     if (sponsorshipAction) {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })

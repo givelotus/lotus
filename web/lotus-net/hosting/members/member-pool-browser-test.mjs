@@ -11,6 +11,7 @@ const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4783'
 const { checkpoint, chronik, explorerPort } = JSON.parse(await readFile(path.join(state, 'node.json')))
 const index = new ChronikClient(['http://127.0.0.1:' + chronik])
 const outbox = path.join(state, 'outbox')
+const expectHistory = process.env.LOTUS_EXPECT_POOL_HISTORY === '1'
 
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {})
@@ -28,6 +29,7 @@ for (const engine of [chromium, webkit]) {
       }
     })
     assert.equal((await context.request.get(origin + '/api/member/mining/pool')).status(), 401)
+    assert.equal((await context.request.get(origin + '/api/member/mining/payouts')).status(), 401)
     await page.goto(origin + '/community/')
     await page.getByRole('link', { name: 'Open your member account' }).click()
     await page.getByRole('textbox', { name: 'Email address' }).fill(email)
@@ -62,6 +64,12 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('button', { name: 'Link receiving address', exact: true }).click()
     await page.getByText(address.slice(0, 12) + '…' + address.slice(-8), { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Start mining', exact: true }).count(), 0)
+    const history = page.getByRole('region', { name: 'Mining payouts' })
+    if (expectHistory) {
+      await history.getByText('No rewards on this page.', { exact: true }).waitFor()
+      await history.getByText(/Checked through block [0-9]+/).waitFor()
+    }
+
     const review = page.getByRole('button', { name: 'Review pool terms', exact: true })
     await review.focus()
     await page.keyboard.press('Enter')
@@ -127,6 +135,17 @@ for (const engine of [chromium, webkit]) {
       assert.equal(indexed.block.height, payout.height)
       assert.equal(indexed.block.hash, payout.blockHash)
       assert.equal(payout.outputIndexes.reduce((sum, output) => sum + indexed.outputs[output].sats, 0n), BigInt(payout.atoms))
+      if (expectHistory) {
+        const payoutLink = history.getByRole('link', { name: 'View reward at block ' + payout.height
+          + ', output ' + payout.outputIndexes[0] + ' in explorer', exact: true })
+        const [receipt] = await Promise.all([page.waitForEvent('popup'), payoutLink.click()])
+        assert.equal(new URL(receipt.url()).port, String(explorerPort))
+        await receipt.getByText(payout.txid, { exact: true }).first().waitFor()
+        await receipt.close()
+        await page.bringToFront()
+        assert.equal(await history.getByRole('listitem').count(), payout.outputIndexes.length)
+      }
+
       await page.getByRole('button', { name: 'Start mining', exact: true }).waitFor()
       assert.equal(await page.getByRole('button', { name: 'Stop mining', exact: true }).count(), 0)
       await vase.bringToFront()
