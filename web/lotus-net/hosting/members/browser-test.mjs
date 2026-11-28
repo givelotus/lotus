@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
+import { regtestIdentityFailure } from '../../../../wallets/vase-web/src/connect-check.js'
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
 assert.ok(process.env.LOTUS_MEMBER_STATE, 'Set LOTUS_MEMBER_STATE to the running pilot state directory')
 const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
 const newsletterCase = process.env.LOTUS_EXPECT_NEWSLETTER_DELIVERY
+const distributionCheckpoint = process.env.LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT
 
 const engines = { chromium, webkit }
 const selectedEngine = process.env.LOTUS_SITE_BROWSER
+assert.ok(!distributionCheckpoint || selectedEngine, 'Use a fresh disposable chain and one browser per distribution run.')
 assert.ok(!selectedEngine || Object.hasOwn(engines, selectedEngine), 'Choose chromium or webkit')
 for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(engines)) {
   const browser = await engine.launch()
@@ -94,6 +97,111 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
         ? 'Email delivery is paused' : 'Email updates are off.' }).waitFor()
     }
     assert.equal(await preference.isChecked(), false, 'Newsletter consent begins unchecked')
+    const distribution = page.getByRole('region', { name: 'Receiving address for test distributions' })
+    const api = origin + '/api/member/distribution-address'
+    if (process.env.LOTUS_EXPECT_DISTRIBUTION_MISMATCH === '1') {
+      const state = await (await context.request.get(api)).json()
+      const gateway = await context.request.get(
+        'http://127.0.0.1:' + process.env.LOTUS_MEMBER_DISTRIBUTION_VASE_PORT + '/node-profile')
+      assert.equal(gateway.status(), 200)
+      const identity = await gateway.json()
+      assert.equal(regtestIdentityFailure(identity), undefined)
+      assert.notEqual(identity.checkpoint.hash, state.profile.checkpoint)
+      assert.equal(state.wallet, null)
+      await distribution.getByText(/test wallet’s network could not be verified/).waitFor()
+      assert.equal(await distribution.getByRole('link', { name: 'Open Vase for this test (new tab)' }).count(), 0)
+      assert.equal(await distribution.getByRole('button', { name: 'Save test receiving address' }).getAttribute('aria-disabled'), 'true')
+      const denied = await context.request.put(api, { headers: { origin },
+        data: { profileId: state.profile.id, checkpoint: state.profile.checkpoint, revision: state.revision, address } })
+      assert.equal(denied.status(), 503)
+      assert.equal((await (await context.request.get(api)).json()).address, null)
+      console.log(engine.name(), 'different regtest checkpoint withheld the wallet link and rejected enrollment')
+    } else if (distributionCheckpoint) {
+      const anonymous = await browser.newContext()
+      try { assert.equal((await anonymous.request.get(api)).status(), 401) }
+      finally { await anonymous.close() }
+      const state = await (await context.request.get(api)).json()
+      assert.equal(state.profile.checkpoint, distributionCheckpoint)
+      assert.equal(state.address, null)
+      const formAddress = distribution.getByRole('textbox', { name: 'Test distribution address' })
+      const saveAddress = distribution.getByRole('button', { name: 'Save test receiving address' })
+      const walletLink = distribution.getByRole('link', { name: 'Open Vase for this test (new tab)' })
+      const retry = distribution.getByRole('button', { name: 'Check saved address' })
+      await page.route(api, route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+      await retry.focus()
+      await page.keyboard.press('Enter')
+      await distribution.getByRole('alert').filter({ hasText: 'Could not load your test receiving address.' }).waitFor()
+      assert.ok(await retry.evaluate(button => document.activeElement === button))
+      await walletLink.waitFor({ state: 'detached' })
+      assert.equal(await saveAddress.getAttribute('aria-disabled'), 'true')
+      await page.keyboard.press('Enter')
+      await walletLink.waitFor()
+      assert.equal(await saveAddress.getAttribute('aria-disabled'), 'false')
+      assert.ok(await retry.evaluate(button => document.activeElement === button))
+      const proof = await (await import('../../../../wallets/vase-web/tests/trade-payment.mjs')).openTradePaymentProof()
+      assert.equal(state.wallet, proof.vase)
+      assert.equal(await walletLink.getAttribute('href'), proof.vase)
+      const identity = await (await context.request.get(new URL('/node-profile', proof.vase).href)).json()
+      assert.equal(identity.checkpoint.hash, state.profile.checkpoint)
+      assert.equal(identity.chronikCheckpoint, state.profile.checkpoint)
+      const [wallet] = await Promise.all([page.waitForEvent('popup'), walletLink.click()])
+      const recipient = await proof.setupWallet(wallet)
+      await formAddress.fill(recipient.address)
+      await saveAddress.focus()
+      await page.keyboard.press('Enter')
+      await distribution.getByRole('status').filter({ hasText: 'Test receiving address saved.' }).waitFor()
+      assert.equal(await saveAddress.evaluate(button => document.activeElement === button), true)
+      const enrollment = await (await context.request.get(api)).json()
+      assert.equal(enrollment.address, recipient.address)
+      assert.equal((await (await context.request.get(origin + '/api/member/mining')).json()).address, address)
+      assert.equal(await preference.isChecked(), false)
+      await page.reload()
+      await formAddress.waitFor()
+      assert.equal(await formAddress.inputValue(), recipient.address)
+      const payerContext = await browser.newContext()
+      try {
+        const payer = await proof.setupWallet(await payerContext.newPage())
+        const { rpc, chronikUrl } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
+        const { ChronikClient } = await import('../../../../wallets/vase-web/node_modules/chronik-client/dist/index.js')
+        assert.equal(await rpc('getblockhash', [1]), enrollment.profile.checkpoint)
+        await rpc('generatetoaddress', [101, payer.address])
+        const { txid } = await proof.sendFromVase(payer.page, enrollment.address, '1.25', 1_250_000n)
+        const [block] = await rpc('generatetoaddress', [1, payer.address])
+        const rpcTxid = Buffer.from(txid, 'hex').reverse().toString('hex')
+        const indexed = await new ChronikClient([chronikUrl]).tx(rpcTxid)
+        assert.equal(indexed.block?.hash, block)
+        assert.ok(indexed.outputs.some(output => output.sats === 1_250_000n))
+        await wallet.getByRole('button', { name: 'Refresh balance', exact: true }).click()
+        await wallet.getByRole('button', { name: 'Payments', exact: true }).click()
+        await wallet.getByRole('button').filter({ hasText: 'Received 1.25 XPI' }).click()
+        await wallet.getByRole('status').filter({ hasText: /^Mined$/ }).waitFor()
+        assert.equal(await wallet.getByLabel('Transaction ID', { exact: true }).inputValue(), txid)
+        await writeFile(path.join(process.env.LOTUS_TRADE_PAYMENT_EVIDENCE, 'receipt.json'), JSON.stringify({
+          browser: engine.name(), network: { checkpoint: enrollment.profile.checkpoint },
+          payment: { txid, rpcTxid, amountAtoms: 1_250_000, block, height: indexed.block.height },
+        }, null, 2), { flag: 'wx', mode: 0o600 })
+        console.log(engine.name(), 'signed test payment to enrolled address verified by Vase and Chronik', txid, block)
+      } finally {
+        await payerContext.close()
+      }
+      const remove = distribution.getByRole('button', { name: 'Remove test receiving address' })
+      await page.route(api, route => route.fulfill({ status: 503, json: { error: 'Could not verify Vase.' } }), { times: 1 })
+      await saveAddress.click()
+      await distribution.getByRole('alert').filter({ hasText: 'Could not verify Vase.' }).waitFor()
+      await walletLink.waitFor({ state: 'detached' })
+      assert.equal(await saveAddress.getAttribute('aria-disabled'), 'true')
+      assert.equal(await formAddress.inputValue(), recipient.address)
+      await remove.focus()
+      await page.keyboard.press('Enter')
+      await distribution.getByRole('status').filter({ hasText: 'Test receiving address removed.' }).waitFor()
+      assert.equal(await formAddress.evaluate(field => document.activeElement === field), true)
+      assert.equal(await formAddress.inputValue(), '')
+      assert.equal((await (await context.request.get(api)).json()).address, null)
+      assert.equal((await (await context.request.get(origin + '/api/member/mining')).json()).address, address)
+    } else {
+      assert.equal((await context.request.get(origin + '/api/member/distribution-address')).status(), 404)
+      assert.equal(await distribution.count(), 0)
+    }
     await preference.check()
     const savePreference = newsletter.getByRole('button', { name: 'Save email preference' })
     const consentSaved = Promise.withResolvers()

@@ -9,6 +9,7 @@ import { fromNodeHeaders, toNodeHandler } from 'better-auth/node'
 import { openSponsorship } from './sponsorship.mjs'
 import { createBrevoNewsletterProvider, createNewsletter } from './newsletter.mjs'
 import { createMiningProfileStore, InvalidMiningLink } from './mining-profile.mjs'
+import { DistributionAddressError, distributionWallet, openDistributionAddress } from './distribution-address.mjs'
 import { MemberPoolError, openMemberPool } from './member-pool.mjs'
 import { createTradeCircles, TradeCircleError } from './trade-circles.mjs'
 import { createMeetups, MeetupError } from './meetups.mjs'
@@ -88,6 +89,9 @@ db.exec(`
 const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
 const miningProfile = createMiningProfileStore(db)
+const distributionCheckpoint = process.env.LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT
+const distributionAddress = openDistributionAddress(db, distributionCheckpoint)
+const verifyDistributionWallet = distributionWallet(distributionCheckpoint, process.env.LOTUS_MEMBER_DISTRIBUTION_VASE_PORT)
 const memberPool = openMemberPool({ env: process.env, getAddress: miningProfile.get })
 const tradeCircles = createTradeCircles(db)
 const meetups = createMeetups(db)
@@ -174,6 +178,26 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return await (credentialChanges.has(pathname)
         ? withCredentialOrder(res, () => authHandler(req, res))
         : authHandler(req, res))
+    }
+    if (pathname === '/api/member/distribution-address' && ['GET', 'PUT'].includes(req.method)) {
+      if (!distributionAddress) return respond(res, 404, { error: 'Test distributions are unavailable.' })
+      let input
+      if (req.method === 'PUT') {
+        const body = await readBody(req, 512)
+        try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid address details.' }) }
+      }
+      const session = await memberSession(req)
+      if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })
+      const reading = req.method === 'GET'
+      // An existing choice can always be removed, including while the gateway is offline.
+      const wallet = reading || input?.address !== null ? await verifyDistributionWallet() : null
+      const latest = await memberSession(req)
+      if (!latest?.user.emailVerified || latest.user.id !== session.user.id || latest.user.email !== session.user.email) {
+        return respond(res, 401, { error: 'Sign in with a verified email first.' })
+      }
+      if (reading) return respond(res, 200, { ...distributionAddress.read(latest.user), wallet })
+      if (input?.address !== null && !wallet) return respond(res, 503, { error: 'Could not verify the Vase test network. Check again before saving.' })
+      return respond(res, 200, distributionAddress.update(latest.user, input))
     }
     const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
     const payoutRequest = pathname === '/api/member/mining/payouts' && req.method === 'GET'
@@ -300,7 +324,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       sponsorship: sponsorship?.state(user.id) ?? null,
     })
   } catch (error) {
-    if ((error instanceof MeetupError || error instanceof TradeCircleError || error instanceof MemberPoolError) && !res.headersSent) {
+    if ((error instanceof MeetupError || error instanceof TradeCircleError || error instanceof MemberPoolError || error instanceof DistributionAddressError) && !res.headersSent) {
       return respond(res, error.status, { error: error.message })
     }
     if (error instanceof InvalidMiningLink && !res.headersSent) return respond(res, 400, { error: error.message })

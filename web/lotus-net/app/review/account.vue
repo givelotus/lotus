@@ -1,6 +1,7 @@
 <script setup>
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMining from './MemberMining.vue'
+import MemberDistributionAddress from './MemberDistributionAddress.vue'
 
 useHead({ title: 'Your Lotus account' })
 
@@ -319,6 +320,7 @@ async function changeSponsorRecognition(event) {
         <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
         <button type="submit" :aria-disabled="busy">Save email preference</button>
       </form>
+      <MemberDistributionAddress :key="member.email" />
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
