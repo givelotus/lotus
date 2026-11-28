@@ -49,3 +49,18 @@ TSX_TSCONFIG_PATH="$PWD/tsconfig.jest.json" node --import tsx "$SMOKE_JS" \
   "$FRANK_ROOT" "$LOTUS_CLI" "$CLI_SHA256" "$RPC_COOKIE_PATH" \
   "$LOOPBACK_RPC_PORT" "$LOOPBACK_CHRONIK_PORT" "$REVIEW_REGISTRY" "$REGTEST_PROFILE_ID"
 ```
+
+### Current Linux source pin
+
+V2 `46f92f16282bbe7010c6a46e34b90010a61299e9`, tree
+`faa263f756fcec835a4b02eb165ae153799114ed`, supersedes the compile-failed
+`0181586a` above. The only source delta removes one obsolete include from the
+native relay translation unit. The shared engine remains
+`df7a60d60ccad28e6865c82f712162b86eea8e5d`. The exact parent pin is
+`c223d072fee22ffc5ee240c332f8b28bc5b87bb2`. Use the
+`lotus-v2-testnet-placeholder-46f92f16` row for provisional fixtures. The
+existing profile fields are unchanged. The current Linux toolchain is the
+Ubuntu 24.04 amd64 image
+`sha256:f0c1b64769da60cb1c8f50593673cd10ca2c4a72312b25195aa2049df9c5b462`.
+The Linux build and two-node gate are in progress. The tracked launch record will carry measured hashes and
+the fast checkpoint rerun when available. [Qualification](launch-v2-qualification-2026-11-28.md)
