@@ -121,3 +121,38 @@ confirmed. Avoid measuring elapsed time in the account as success. Keep visible
 progress voluntary and keep gifts, purchase, sponsorship, and mining terms
 clear. Ask whether a progress marker helps the person finish a task or share
 something useful before making it prominent.
+
+### Test belonging and the bank language separately
+
+There are two distinct reasons someone might join. They could want a way to
+find people who share their values, trade or meet with them, and take a turn
+helping the group. They could also want a say in how money works and a clear
+account of what their support funds. Test both without assuming that the
+same reader wants both. Show that membership is free before offering sponsorship.
+
+Compare these openings in alternating order with the same task:
+
+- “Help build money you and your neighbors can use.”
+- “Meet people who want money to work differently.”
+- “Join a decentralized reserve bank.”
+
+Before explaining the third option, ask whether it suggests a personal bank
+account, a redeemable reserve, an insured deposit, a treasury, or shared rules
+for money. Keep the term under review until readers’ expectations match the
+design. For the community option, ask what profile detail they would choose to
+share, what would make an invitation feel credible, and whether they want to
+join a group, meet someone in person, or take on a useful role. Test the next
+action with no wallet, sponsorship or public profile required.
+
+The planning tool serves a host who already knows people. A guest arriving
+alone needs a different first action. The next useful group checkpoint is a
+real invitation from an identifiable host, a plain description of what happens
+at the meeting, and an RSVP with separate control over newsletter consent.
+Let members choose whether to show their card or any progress publicly. Measure
+whether a guest shows up, can find someone to talk to, and has a reason to
+return. A card, streak or pageview cannot establish belonging on its own.
+
+The Federal Reserve’s U.S. household survey motivates checking whether people
+with less financial margin can find a useful first step that asks them to
+risk no money. It gives no evidence of demand for Lotus or this vocabulary.
+[Federal Reserve household survey](https://www.federalreserve.gov/publications/2026-economic-well-being-of-us-households-in-2025-economic-hardships.htm)
