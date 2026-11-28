@@ -18,6 +18,17 @@ const view = ref({ meetups: [], notices: [], requests: [] })
 const meetupSession = ref('')
 const discovery = ref([])
 const discoveryFailed = ref(false)
+const locationFilter = ref('')
+const requestedLocation = computed(() => normalizeLocation(locationFilter.value).trim())
+const matchingMeetups = computed(() => requestedLocation.value
+  ? discovery.value.filter(event => normalizeLocation(event.city).includes(requestedLocation.value))
+  : discovery.value)
+const filterStatus = computed(() => {
+  if (!requestedLocation.value) return ''
+  const count = matchingMeetups.value.length
+  if (!count) return 'No meetups match this location.'
+  return count + (count === 1 ? ' meetup matches.' : ' meetups match.')
+})
 const cities = reactive({})
 const requestNotes = reactive({})
 const hostingInvite = computed(() => view.value.meetups.some((event) => event.role === 'host' && event.invite === code.value))
@@ -26,6 +37,10 @@ const editTime = ref('')
 const editRevision = ref(0)
 const draft = reactive({ title: '', host: '', time: '', venue: '' })
 const zone = ref('')
+
+function normalizeLocation(value) {
+  return value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+}
 
 function dateLabel(event) {
   return new Intl.DateTimeFormat(undefined, {
@@ -327,7 +342,13 @@ async function cancel(event) {
       <p>See the city and time. Ask the host for a spot. You’ll see the meeting place once they approve.</p>
       <p v-if="discoveryFailed">Meetup listings could not be loaded.</p>
       <p v-else-if="!discovery.length">No upcoming meetups are listed in this private pilot.</p>
-      <article v-for="event in discovery" :key="event.id" class="event">
+      <template v-if="discovery.length">
+        <label for="meetup-location-filter">Filter by city or Online
+          <input id="meetup-location-filter" v-model="locationFilter" type="search" maxlength="80" autocomplete="off">
+        </label>
+        <p class="location-status" role="status">{{ filterStatus }}</p>
+      </template>
+      <article v-for="event in matchingMeetups" :key="event.id" class="event">
         <h3>{{ event.title }}</h3>
         <p>{{ event.city }} · Hosted by {{ event.host }}</p>
         <p>{{ dateLabel(event) }}</p>
@@ -440,6 +461,7 @@ button { justify-self: start; padding: .45rem .7rem; overflow-wrap: anywhere; }
 .refresh { margin-block: 1rem; }
 .refresh p { margin-block: .45rem 0; }
 .refresh p:empty { margin: 0; }
+.location-status:empty { margin: 0; }
 .calendar-link { display: inline-flex; align-items: center; min-block-size: 44px; }
 summary { padding-block: .55rem; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: .7rem; }
