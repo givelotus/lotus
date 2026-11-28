@@ -91,7 +91,12 @@ async function close() {
   pause()
   expanded.value = false
   await nextTick()
-  launch.value.focus({ preventScroll: true })
+  const button = launch.value
+  const { top, bottom } = button.getBoundingClientRect()
+  const chapter = document.getElementById(current.value?.id ?? '')
+  const focusTarget = (top >= 0 && bottom <= window.innerHeight) || !chapter ? button : chapter
+  if (focusTarget === chapter && !chapter.hasAttribute('tabindex')) chapter.tabIndex = -1
+  focusTarget.focus({ preventScroll: true })
 }
 
 function jump(offset) {
@@ -144,30 +149,47 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="controls" class="history-player" :class="{ 'player-open': expanded }" role="group" aria-label="History playback">
-    <button v-if="!expanded" ref="launch" class="player-primary" type="button" :disabled="!ready" @click="togglePlayback">Play timeline</button>
-    <template v-else>
-      <p v-if="current" class="player-chapter" :title="current.title">{{ current.title }}</p>
-      <progress :value="active + 1" :max="checkpoints" aria-label="Chapter progress"></progress>
-      <div class="player-buttons">
-        <button type="button" :disabled="active < 0" aria-label="Previous chapter" @click="jump(-1)">‹</button>
-        <button ref="toggle" type="button" class="player-primary" @click="togglePlayback">{{ playing ? 'Pause' : finished ? 'Replay' : 'Resume' }}</button>
-        <button type="button" :disabled="active === checkpoints - 1" aria-label="Next chapter" @click="jump(1)">›</button>
-        <select v-model.number="speed" aria-label="Playback speed" @focus="pause">
-          <option v-for="[rate, label] in rates" :key="rate" :value="rate">{{ label }}</option>
-        </select>
-        <button type="button" aria-label="Close timeline controls" @click="close">×</button>
-      </div>
-    </template>
+  <div class="history-player-slot">
+    <div ref="controls" class="history-player" :class="{ 'player-open': expanded }" role="group" aria-label="History playback">
+      <button v-if="!expanded" ref="launch" class="player-primary" type="button" :disabled="!ready" @click="togglePlayback">Play timeline</button>
+      <template v-else>
+        <p v-if="current" class="player-chapter" :title="current.title">{{ current.title }}</p>
+        <progress :value="active + 1" :max="checkpoints" aria-label="Chapter progress"></progress>
+        <div class="player-buttons">
+          <button type="button" :disabled="active < 0" aria-label="Previous chapter" @click="jump(-1)">‹</button>
+          <button ref="toggle" type="button" class="player-primary" @click="togglePlayback">{{ playing ? 'Pause' : finished ? 'Replay' : 'Resume' }}</button>
+          <button type="button" :disabled="active === checkpoints - 1" aria-label="Next chapter" @click="jump(1)">›</button>
+          <select v-model.number="speed" aria-label="Playback speed" @focus="pause">
+            <option v-for="[rate, label] in rates" :key="rate" :value="rate">{{ label }}</option>
+          </select>
+          <button type="button" aria-label="Close timeline controls" @click="close">×</button>
+        </div>
+      </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.history-player-slot { display: contents; }
 .history-player {
   position: fixed;
   z-index: 6;
   inset: auto max(.6rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) auto;
   max-width: calc(100% - 1.2rem);
+}
+@media (max-width: 40em) {
+  .history-player-slot {
+    --launcher-height: max(44px, 2rem);
+    display: grid;
+    justify-items: center;
+    min-block-size: var(--launcher-height);
+    margin-block-start: 1rem;
+  }
+  .history-player:not(.player-open) {
+    position: static;
+    max-width: 100%;
+  }
+  .history-player:not(.player-open) button { min-block-size: var(--launcher-height); }
 }
 .player-open {
   padding: .4rem .5rem .5rem;

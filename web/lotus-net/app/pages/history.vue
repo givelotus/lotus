@@ -103,6 +103,7 @@ onBeforeUnmount(() => stopTracking?.())
         <h1>From Bitcoin<br />to <em>Lotus.</em></h1>
         <p>Someone marks a debt on clay. Thousands of years later, a stranger sends money across the internet. The fight over who gets to write the rules follows them both.</p>
         <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
+        <HistoryPlayer :active="active" />
       </div>
     </header>
 
@@ -239,7 +240,6 @@ onBeforeUnmount(() => stopTracking?.())
       <p id="history-end" class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
     </div>
 
-    <HistoryPlayer :active="active" />
   </main>
 </template>
 

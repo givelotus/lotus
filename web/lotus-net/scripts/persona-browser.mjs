@@ -348,11 +348,17 @@ const personas = [
     name: 'Phone viewer using reduced motion and larger type', width: 320, height: 568,
     async visit(page) {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(new URL('/history/#new-york-agreement', page.url()).href);
-      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
-      assert.ok((await transferGeometry(page.locator('#first-bitcoin-payment .transfer-path'))).clearsLabels);
+      await follow(page, 'History', '/history/');
+      await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
       const player = page.getByRole('group', { name: 'History playback' });
-      await player.getByRole('button', { name: 'Play timeline' }).click();
+      const start = player.getByRole('button', { name: 'Play timeline' });
+      const opening = page.locator('.history-opening');
+      const introHeight = () => opening.evaluate(el => el.offsetHeight);
+      const closedHeight = await introHeight();
+      assert.equal(await player.evaluate(el => getComputedStyle(el).position), 'static');
+      await start.click();
+      assert.equal(await player.evaluate(el => getComputedStyle(el).position), 'fixed');
+      assert.equal(await introHeight(), closedHeight, 'Opening the player keeps chapter positions');
       const initial = await page.evaluate(() => scrollY);
       await player.getByRole('combobox', { name: 'Playback speed' }).selectOption({ label: 'Fast' });
       const resume = player.getByRole('button', { name: 'Resume' });
@@ -368,6 +374,17 @@ const personas = [
       assert.equal(await chapter.locator('.chapter-scenery').evaluate(el => getComputedStyle(el).opacity), '1');
       const bounds = await player.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 568);
+      await page.evaluate(() => { location.hash = '#ethereum-london'; });
+      const feeFigure = page.locator('#ethereum-london .scene-fee-split');
+      await feeFigure.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => document.querySelector('#ethereum-london').getAttribute('aria-current') === 'step');
+      const beforeClose = await page.evaluate(() => scrollY);
+      await player.getByRole('button', { name: 'Close timeline controls' }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'ethereum-london');
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - beforeClose) <= 1, 'Closing keeps the current reading position');
+      assert.equal(await introHeight(), closedHeight, 'Closing the player keeps chapter positions');
+      assert.ok(await player.evaluate(el => el.getBoundingClientRect().bottom <= 0), 'The idle control does not cover the fee diagram');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
   },
