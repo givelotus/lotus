@@ -268,6 +268,9 @@ const items = [
 }
 .sample-quote { border-block-start: 1px solid var(--shop-line); margin-block-start: 1rem; }
 .sample-quote > summary { cursor: pointer; min-block-size: 44px; padding-block: .65rem; font-weight: 600; }
+.sample-quote ol { padding-inline-start: 1.2em; }
+.sample-quote li { padding-inline-start: .3em; }
+.sample-quote li + li { margin-block-start: .5em; }
 .product-links { display: grid; justify-items: start; gap: 0.4rem; margin-top: 0.55rem; }
 .product-links a { display: inline-block; padding-block: 0.25rem; }
 .supplier {
