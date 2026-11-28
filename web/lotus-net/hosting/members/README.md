@@ -30,12 +30,38 @@ resume. Run the Chromium and WebKit journey by setting `LOTUS_MEMBER_STATE` to
 that same directory and running `node hosting/members/browser-test.mjs`.
 The test creates disposable accounts.
 
-Before launch, qualify verified delivery to a test inbox and password recovery,
+Before launch, qualify provider delivery for verification and password recovery,
 then deploy the service behind a same-origin HTTPS route with persistent state
 and backup. Exercise the Brevo sync and suppression flow with its dedicated
 list before sending a campaign. The local preference does not sync contacts or
 send mail. Passkeys, shared groups and wallet linking are separate follow-on
 work. [Newsletter and payouts plan](../../review/newsletter-vase.md)
+
+## Password recovery in the private pilot
+
+From [the sign-in page](http://127.0.0.1:6285/review/account/?signin=1), choose
+**Forgot your password?** and enter the address of a verified test account.
+Open the matching `password-reset` entry in the disposable outbox within
+15 minutes. Changing the password revokes existing web sessions and retires
+the account’s outstanding reset links. A reset also clears that account’s
+private mining session when a pool is connected. The link is a credential.
+Use the outbox locally and avoid pasting the link in reports.
+
+Run `node hosting/members/recovery-browser-test.mjs` with the preview origin
+and disposable member state set as above. Chromium and WebKit passed the
+request and recovery journey at 320 pixels with 200% text, including keyboard
+navigation, old password rejection, revoked sessions and rejection of both
+used and other outstanding links. The public build omitted both account
+routes. The member suite passed 49 tests, with its opt-in live pool test
+skipped. Independent UX and authority reviews passed at
+`ab65093a4870ac664a20844bd0bc8ce61402dc66`. Logs are in
+`~/repos/lotus-private-release-evidence/member-recovery.0mPbvf/`.
+
+The pilot uses one member-service process and the pinned Better Auth SQLite
+schema. Check the reset-link trigger and credential ordering when upgrading
+Better Auth or introducing multiple workers. Known and unknown addresses
+receive the same body. Delivery to an external inbox and response timing
+remain to be qualified. [Better Auth email and password](https://better-auth.com/docs/authentication/email-password)
 
 ## Stripe test sponsorship
 
