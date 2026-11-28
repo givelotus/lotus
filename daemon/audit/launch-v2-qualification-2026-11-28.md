@@ -1,8 +1,9 @@
 # Lotus V2 private qualification, November 28
 
 **Public testnet is a no-go.** The rebased source is pinned for private
-qualification. The separate public identity is still a proposal. This record
-tracks the measured build and runtime gates. No public actions were taken.
+qualification. The separate public identity is still a proposal, the frozen
+functional gate failed, and the native-stake port has only been qualified as
+a private trial. All execution remained private.
 
 | Source | Commit | Tree |
 | --- | --- | --- |
@@ -146,8 +147,8 @@ focused Avalanche C++ cases. Its testnet proof RPC displayed the native
 type-1 stake address and reached `immature-utxo` at the unchanged
 2,016-confirmation gate. Both one-node diagnostic runs lowered dust only
 to reach the destination check. The trial leaves consensus genesis,
-proof wire, thresholds and the frozen artifacts intact. A real mature
-quorum remains open.
+proof wire, thresholds and the frozen artifacts intact. The default-policy
+mature quorum result appears below.
 [Original rejection](../../../lotus-release-artifacts/v2/private-topology-runner-20261128/5e8fa08f-stake-negative/receipt/events.jsonl) · [Trial build and tests](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/native-stake-trial.log) · [Trial live receipt](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/stake-maturity-1/receipt/events.jsonl)
 
 The same Linux amd64 image on an Apple arm64 host completed 18 timed
@@ -165,7 +166,7 @@ including startup activity. The raw observations record allocated chainstate,
 block and Chronik bytes. The provisional testnet recovery observations were
 594 ms from rejoin to the winning reorg checkpoint and 456 ms from
 observer reconnect to the RPC and Chronik catch-up checkpoint, including
-polling. Sustained downstream rates and quorum finality remain unmeasured.
+polling. Sustained downstream rates and finality under load remain unmeasured.
 [Benchmark ledger](launch-v2-benchmark-2026-11-28.md) · [Admission chart](../../../lotus-release-artifacts/v2/benchmark-2026-11-28/paired-steady-1/paired-admission.svg) · [Read latency](../../../lotus-release-artifacts/v2/benchmark-2026-11-28/paired-steady-1/loaded-read-latency.svg) · [Recovery chart](../../../lotus-release-artifacts/v2/benchmark-2026-11-28/topology-5e8fa08f-extended-observations/recovery-checkpoints.svg)
 
 The extended functional run finished with exit 1 and reported 212 passed,
@@ -198,12 +199,12 @@ in its own wallet helper. The failing 100-byte transaction was reconstructed
 from the retained block and matched its logged transaction ID. It paid
 4,999,501,000 atoms against a 1,000,000-atom cap. The separate fixture patch
 uses RPC currency metadata. Offline checks preserve the intended 1,000-atom
-fee for both XPI and XEC. The exact daemon passed live Chronik block info,
-raw transaction and V2 legacy-bridge reruns with the fixture-only overlay.
-A separate daemon bridge test progressed to native coinbase generation and
-failed because its fixture passed a legacy mining descriptor. The crash
-recovery rerun is open.
-[Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS) · [Focused live results](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/chronik-rerun-2/RECEIPT.SHA256)
+fee for both XPI and XEC. The exact daemon passed four live checks with the
+fixture-only overlay, including Chronik block info, raw transaction, Chronik
+V2 legacy bridge and the daemon legacy/native bridge. The last fixture uses
+the native mining address for its native coinbase. The crash-recovery
+fixture patch still needs a live run.
+[Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS) · [Focused live results](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/chronik-rerun-3/RECEIPT.SHA256)
 
 The separate `a6d79759` default-policy trial consolidated a 14,990 XPI
 native stake on fresh `-testnet`. It rejected the proof at 2,015
@@ -218,11 +219,20 @@ The supervisor exited zero and released the heavy-work lock.
 All nine native proofs cleared the default maturity and stake requirements
 at height 2,349. Each node connected to eight distinct stake proofs over
 WebSocket. Six of nine reported ready to poll by the end of the first
-five-minute observation window. The finality block test did not start.
-Supervisor PID `24588` owns the replay with a longer observation window.
-It reuses the checksummed funded checkpoint with fresh peer datadirs and the
-same separate `a6d79759` binary and policy.
-[First quorum receipt](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-1/RECEIPT.SHA256) · [Replay supervisor log](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-2-supervisor.log)
+five-minute observation window. The replay reopened the checksummed funded
+checkpoint, revalidated every proof, and started a fresh 36-connection mesh
+on the same separate `a6d79759` binary. All nine authenticated their eight
+peers and reported ready 426.776 seconds after mesh setup. All nine returned
+RPC finality for the newly mined height 2,350 tip
+`000010306c8391eec9b6de63fc44f9a03ed20cebf4d7dd4d66d8f6904a0afea4`.
+Native Chronik marked the same block final. The mined-to-final observation
+took 11.340 seconds, including polling, on one unloaded block. The trial
+daemon SHA-256 is
+`a4b0b96d380441cfbde02ff4b54a309452551104d8fafa9c1c7a1b084adb9b5b`.
+The event receipt SHA-256 is
+`2a49054f9a1d322244299a720f863c790bbb3c1ac7c04697f1246c8e744937d0`.
+The replay exited zero, stopped its nodes and released the lock.
+[First quorum receipt](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-1/RECEIPT.SHA256) · [Passing nine-node receipt](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-2/RECEIPT.SHA256)
 
 ## What lotus.net can use
 
@@ -261,8 +271,9 @@ equivalence are separate follow-up work after daemon qualification.
   Genesis bytes, initial state and consensus settings are in the proposal.
   Implementation and runtime verification follow approval.
   [Exact proposal](../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json)
-- Choose the public quorum and mining payout policy. The recommended path is
-  ordinary Avalanche with a separately qualified real quorum. Shipping
+- Select the public quorum and mining payout policy. The ordinary Avalanche
+  native-stake trial is available for promotion review. Rerun the full
+  release gates on the approved profile and promoted source. Shipping
   Snowstorm requires selecting and qualifying its host and compatibility
   stack. Approve public seed operators, DNS names and rollout separately.
 - Decide separately on Browser Connect signing and public release actions.
