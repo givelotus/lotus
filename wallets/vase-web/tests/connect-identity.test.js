@@ -4,8 +4,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
-import { checkConnectIdentity, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
+import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
+import { selectTestnetReviewProfile } from '../src/testnet-review-profile.js';
 import { fixtureIdentity } from './connect-fixture.js';
 
 const devnet = profiles.profiles[profiles.active_profiles.devnet];
@@ -69,6 +70,26 @@ for (const [name, alter] of [
     assert.equal(checkConnectIdentity(observation).code, 'CHECKPOINT_UNAVAILABLE');
   });
 }
+
+test('private testnet review requires its exact network and a connected peer', () => {
+  const { genesis_rpc_hex: genesis, signing_chain_id_hex: signing, native_address_hrp: hrp,
+    genesis_chronik_hex: wire, chronik_index_profile_id: index } = selectTestnetReviewProfile(
+    'lotus-v2-testnet-placeholder-5e8fa08f');
+  const profile = selectTestnetReviewProfile('lotus-v2-testnet-placeholder-5e8fa08f');
+  const observation = fixtureIdentity();
+  Object.assign(observation, { networkActive: true, peerCount: 1, addressHrp: hrp, rpcGenesis: genesis, chronikGenesis: genesis });
+  Object.assign(observation.chain, { genesis, chainid: signing, network: 'test', identifier: 'lotus-v2-test:' + genesis });
+  observation.rpcBefore.chain = observation.rpcAfter.chain = 'test';
+  Object.assign(observation.snapshot.snapshot, { chain_id: signing, profile_id: index });
+  Object.assign(observation.explorer.binding, { chain_id: signing, genesis: wire, profile_id: index });
+
+  assert.equal(profileIdentityFailure(observation, profile, true), undefined);
+  assert.equal(checkConnectIdentity(observation).code, 'CHAIN_IDENTITY_MISMATCH');
+  observation.peerCount = 0;
+  assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
+  assert.throws(() => selectTestnetReviewProfile('lotus-v2-regtest-5e8fa08f'));
+  assert.throws(() => selectTestnetReviewProfile('lotus-v2-public-testnet-1'));
+});
 
 test('the loopback gateway picks up new RPC authentication after a daemon restart', async t => {
   const directory = await mkdtemp(resolve('tests', '.cookie-test-'));

@@ -21,7 +21,7 @@ function reverseHash(hash) {
 
 // The gateway projects public identity fields from its fixed RPC and Chronik routes.
 // Readiness and stable anchors are instance checks, separate from the network constants.
-export function regtestIdentityFailure(identity) {
+export function profileIdentityFailure(identity, profile, peerEnabled) {
   const { chain, rpcBefore, rpcAfter, snapshot, explorer, checkpoint } = identity ?? {};
   if (!chain || !rpcBefore || !rpcAfter || !checkpoint || !isHash(identity.expectedCheckpoint)
       || snapshot?.ready !== true || explorer?.ready !== true
@@ -31,13 +31,13 @@ export function regtestIdentityFailure(identity) {
       || rpcBefore.bestblockhash !== rpcAfter.bestblockhash) {
     return unavailable;
   }
-  const profile = regtestProfile;
   const binding = explorer.binding;
   const view = snapshot.snapshot;
   if (identity.configVersion !== 1 || chain.family !== 'bitcoin' || chain.kind !== 'lotus-v2'
       || chain.network !== profile.rpc_network || rpcBefore.chain !== profile.rpc_network
-      || rpcAfter.chain !== profile.rpc_network || identity.networkActive !== false
-      || chain.identifier !== `lotus-v2-regtest:${profile.genesis_rpc_hex}`
+      || rpcAfter.chain !== profile.rpc_network || identity.networkActive !== peerEnabled
+      || (peerEnabled && (!Number.isSafeInteger(identity.peerCount) || identity.peerCount < 1))
+      || chain.identifier !== `lotus-v2-${profile.rpc_network}:${profile.genesis_rpc_hex}`
       || chain.genesis !== profile.genesis_rpc_hex || identity.rpcGenesis !== profile.genesis_rpc_hex
       || identity.chronikGenesis !== profile.genesis_rpc_hex
       || profile.caip2 !== `bip122:${identity.rpcGenesis.slice(0, 32)}`
@@ -49,6 +49,7 @@ export function regtestIdentityFailure(identity) {
       || identity.chronikCheckpoint !== identity.expectedCheckpoint) {
     return {
       ...mismatch,
+      ...(peerEnabled ? { error: 'The connected node and Chronik do not match the pinned Lotus V2 testnet.' } : {}),
       candidateGenesis: profile.genesis_chronik_hex,
       observedGenesisWire: reverseHash(identity.rpcGenesis),
     };
@@ -61,6 +62,10 @@ export function regtestIdentityFailure(identity) {
     return unavailable;
   }
   return undefined;
+}
+
+export function regtestIdentityFailure(identity) {
+  return profileIdentityFailure(identity, regtestProfile, false);
 }
 
 export function checkConnectIdentity(identity) {

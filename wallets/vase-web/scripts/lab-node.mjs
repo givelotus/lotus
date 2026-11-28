@@ -1,11 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient } from 'chronik-client';
-import { regtestIdentityFailure } from '../src/connect-check.js';
+import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
 
 const rpcUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`).href;
 export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CHRONIK_PORT ?? 42458)}`).origin;
-const cookiePath = process.env.VASE_REGTEST_COOKIE;
-export const checkpoint = process.env.VASE_REGTEST_CHECKPOINT;
+export const testnetProfileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
+const testnetProfile = testnetProfileId
+  ? (await import('../src/testnet-review-profile.js')).selectTestnetReviewProfile(testnetProfileId) : null;
+const cookiePath = testnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
+export const checkpoint = testnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
 if (!cookiePath || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {
   throw new Error('Set the isolated node cookie path and expected block-1 hash.');
 }
@@ -54,6 +57,8 @@ export async function checkIdentity() {
     chain: configuration.chain,
     addressHrp: configuration.address?.nativehrp,
     networkActive: network.networkactive,
+    peerCount: network.connections,
+    ...(testnetProfile && { profileId: testnetProfileId }),
     rpcBefore: tip(rpcBefore),
     rpcAfter: tip(rpcAfter),
     rpcGenesis: genesis,
@@ -64,7 +69,8 @@ export async function checkIdentity() {
     snapshot,
     explorer,
   };
-  const failure = regtestIdentityFailure(identity);
+  const failure = testnetProfile
+    ? profileIdentityFailure(identity, testnetProfile, true) : regtestIdentityFailure(identity);
   if (failure) throw new Error(failure.error);
   return identity;
 }
