@@ -62,6 +62,13 @@ export const moneyHistory = [
     art: { kind: 'exchange', labels: ['Jiaozi', 'Circulate alongside', 'Qianyin'], caption: 'Two notes could circulate with different exchange rules.' },
   },
   {
+    id: 'templars-pay-in-paris', date: 'AD 1206', title: 'The Templars pay a ransom in Paris',
+    text: 'An English knight was held prisoner by Philip Augustus. At King John’s request, the Templars paid 500 marks of silver in Paris to secure his release. The English treasury was to reimburse the order in London. Money was already available where it was needed, and the debt could be settled in another city.',
+    sources: [['Léopold Delisle’s study of Templar financial records', 'https://www.persee.fr/doc/crai_0065-0536_1887_num_31_3_69362?pageId=T1_333'], ['Inner Temple on Templar banking and deposits', 'https://publications.innertemple.org.uk/yearbook/articles/%2525yearbook%2525/the-knights-templars-the-first-city-bankers/']],
+    related: [['How hawala brokers settle across borders', 'hawala-across-borders']],
+    art: { kind: 'exchange', labels: ['Paris pays', 'Owed in', 'London'], caption: 'The Templars advanced the ransom in Paris. The English treasury owed them in London.' },
+  },
+  {
     id: 'yuan-paper-standard', date: 'AD 1260', title: 'Kublai Khan puts paper on a silver standard',
     text: 'The new Mongol ruler issued zhongtongchao, paper money pegged to silver that displaced earlier notes. Its reach grew with his territory. In the early years the silver constraint helped hold issuance and the price of the note in check.',
     sources: [['Guan and colleagues on the new note and silver standard', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
@@ -73,6 +80,19 @@ export const moneyHistory = [
     sources: [['The reconstruction of Yuan issuance, inflation and military spending', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
     related: [['Who checks new coin issuance in Lotus?', 'money-that-serves-people']],
     art: { kind: 'paper', labels: ['Yuan currency reform', 'More notes, less buying power'], caption: 'The late Yuan issue was called zhizhengchao.' },
+  },
+  {
+    id: 'medici-bills-of-exchange', date: 'AD 1397', title: 'The Medici build a bank across borders',
+    text: 'Giovanni di Bicci de’ Medici established the family bank in Florence. Its branches stretched across Europe and handled money for merchants and the Church. A bill of exchange could instruct a banker in another city to pay a named person in local money at an agreed rate. The family’s power grew from handling those payments, deposits and loans.',
+    sources: [['Raymond de Roover’s history of the Medici Bank', 'https://www.fulcrum.org/concern/monographs/gh93gz54c'], ['De Roover on the bank’s exchange business', 'https://www.cambridge.org/core/journals/journal-of-economic-history/article/abs/medici-bank-financial-and-commercial-operations/E8865702110452B1C5B0341407C0DBAC']],
+    art: { kind: 'exchange', labels: ['Florence', 'Bill directs', 'Pay abroad'], caption: 'A written order told a banker in another city whom to pay.' },
+  },
+  {
+    id: 'naples-deposit-receipts', date: 'Late AD 1500s', title: 'In Naples, a deposit receipt becomes a payment',
+    text: 'A customer who deposited coins at a Neapolitan bank could ask for a receipt called a fede di credito. The customer could sign it over to someone else and even write down a condition for payment. The coins could stay at the bank while the claim on them changed hands.',
+    sources: [['Banco di Napoli archive on the fede di credito', 'https://www.fondazionebanconapoli.it/archivio/fede-di-credito/'], ['The surviving bank records', 'https://www.fondazionebanconapoli.it/archivio/guida-ai-fondi-degli-antichi-banchi-pubblici-napoletani/']],
+    related: [['How Tether moved dollar balances between exchanges', 'tether-on-omni']],
+    art: { kind: 'exchange', labels: ['Coins in bank', 'Sign over', 'Paper claim'], caption: 'The signed receipt passed to another person. The deposit stayed at the bank.' },
   },
   {
     id: 'venetian-bank-money', date: 'AD 1629–1631', title: 'Venice pays bills with money its bank creates',
@@ -100,6 +120,12 @@ export const moneyHistory = [
     art: { kind: 'artifact', image: 'banknote-1699', alt: 'Bank of England note with printed text and handwriting', caption: '1699 note · The Strand Magazine, 1894, public domain' },
   },
   {
+    id: 'ethiopian-salt-money', date: 'AD 1700s–1800s', title: 'In Ethiopia, a bar of salt buys things',
+    text: 'By the 1800s, Ethiopian bars of rock salt called amole circulated alongside silver Maria Theresa thalers. A bar was useful in the kitchen and could pass through many hands as payment before anybody used it for cooking. In the meantime, sellers could take it because they knew other people would take it too.',
+    sources: [['National Bank of Ethiopia on early currencies', 'https://nbe.gov.et/about-us/bank-notes/'], ['Richard Pankhurst on salt bars in trade', 'https://www.persee.fr/doc/jafr_0037-9166_1962_num_32_2_1358?pageId=T1_216'], ['Photograph and attribution', 'https://commons.wikimedia.org/wiki/File:Amole1.jpg'], ['CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/']],
+    art: { kind: 'artifact', image: 'ethiopia-amole', alt: 'A rectangular bar of rock salt used as currency in Ethiopia', caption: 'Amole salt bar · Bertramz, CC BY 3.0. Resized.' },
+  },
+  {
     id: 'us-deposit-insurance', date: 'January 1, AD 1934', title: 'Deposit insurance changes who takes the loss',
     text: 'After waves of bank failures, the United States opened its national deposit-insurance program. It initially covered up to $2,500 per depositor at insured banks. If a covered bank failed, insured depositors could recover their money through a fund financed by bank assessments. The protection depended on what kind of balance they held and where.',
     sources: [['The FDIC dates the first coverage and records its limit', 'https://www.fdic.gov/90years'], ['How the FDIC finances deposit insurance', 'https://www.fdic.gov/about/what-we-do']],
@@ -118,6 +144,13 @@ export const moneyHistory = [
     sources: [['Nixon’s message to other governments', 'https://history.state.gov/historicaldocuments/frus1969-76v03/d169'], ['Federal Reserve History on the end of convertibility', 'https://www.federalreservehistory.org/essays/gold-convertibility-ends']],
     related: [['What did Tether hold against its tokens?', 'cftc-tether-order']],
     art: { kind: 'exchange', labels: ['Official dollars', 'Conversion suspended', 'U.S. gold'], caption: 'The $35-per-ounce official exchange ended.' },
+  },
+  {
+    id: 'hawala-across-borders', date: 'December AD 2002', title: 'Hawala sends money home through two brokers',
+    text: 'In its December 2002 issue, an IMF magazine described a practice older than the report. A worker pays a broker and sends a code home. The broker instructs a partner near the family to pay. The partner checks the code and hands over local cash. The two brokers settle what they owe each other later, sometimes by offsetting a transfer going the other way.',
+    sources: [['The IMF’s December 2002 issue', 'https://www.imf.org/external/pubs/ft/fandd/2002/12/elqorchi.htm']],
+    related: [['The Templars paid in Paris and were owed in London', 'templars-pay-in-paris']],
+    art: { kind: 'exchange', labels: ['Worker pays', 'Code travels', 'Family paid'], caption: 'The code helps identify the recipient. The brokers settle their balance separately.' },
   },
 ]
 
