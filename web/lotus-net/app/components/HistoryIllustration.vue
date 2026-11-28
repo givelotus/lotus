@@ -56,6 +56,10 @@ defineProps({
           </li>
         </ul>
       </div>
+      <div v-else-if="scene.kind === 'adoption'" class="adoption-figure">
+        <div class="adoption-phones"><i v-for="phone in 5" :key="phone"></i></div>
+        <strong>{{ scene.label }}</strong>
+      </div>
       <div v-else-if="scene.kind === 'pizza'" class="pizza-prop">
         <span class="pizza-price">{{ scene.labels[0] }}</span>
         <div class="pizza-pies"><i></i><i></i></div>
@@ -145,6 +149,19 @@ defineProps({
 }
 .overflow-fork li:first-child strong { color: #ffb8cb; }
 .overflow-fork li:last-child strong { color: #d2eccf; }
+.adoption-figure { display: grid; gap: .7rem; justify-items: center; }
+.adoption-phones { display: flex; gap: clamp(.2rem, 2vw, .65rem); }
+.adoption-phones i {
+  width: clamp(1rem, 5vw, 2.2rem);
+  aspect-ratio: 2 / 3;
+  border: 2px solid #e5c5dd;
+  border-radius: .3rem;
+  background: linear-gradient(#e5c5dd, #e5c5dd) center 84% / .4rem 2px no-repeat;
+}
+.adoption-phones i:first-child {
+  border-color: var(--scene-accent);
+  background: linear-gradient(#412538, #412538) center 84% / .4rem 2px no-repeat, var(--scene-accent);
+}
 .overflow-track {
   display: flex;
   align-items: center;

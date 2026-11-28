@@ -1422,10 +1422,13 @@ export const chapters = [
     date: 'September 7, 2021',
     paragraphs: [
       'El Salvador’s Bitcoin Law took effect. Businesses were generally required to accept Bitcoin when offered, with an exception for people without the technology needed to transact. It was the first country to give Bitcoin legal-tender status.',
+      'The government launched Chivo, a phone app that held dollars and bitcoin. It offered people $30 worth of bitcoin to try it.',
       'A reform in 2025 made private-sector acceptance voluntary and limited the public sector’s role.',
     ],
+    related: [['See what happened after the $30 bonus', 'chivo-after-the-bonus']],
     sources: [
       ['IMF’s account of the Bitcoin Law taking effect', 'https://www.elibrary.imf.org/view/journals/002/2025/068/article-A001-en.xml'],
+      ['IMF’s 2022 report on Chivo and the $30 bonus', 'https://www.elibrary.imf.org/view/journals/002/2022/020/article-A001-en.xml'],
       ['El Salvador’s executive director on the 2025 changes', 'https://www.elibrary.imf.org/view/journals/002/2025/058/article-A003-en.xml'],
     ],
   },
@@ -1481,6 +1484,21 @@ export const chapters = [
     sources: [
       ['Justice Department’s February 8 arrest announcement', 'https://www.justice.gov/archives/opa/pr/two-arrested-alleged-conspiracy-launder-45-billion-stolen-cryptocurrency'],
       ['The case record and plea information', 'https://www.justice.gov/usao-dc/2016-bitfinex-hack'],
+    ],
+  },
+  {
+    id: 'chivo-after-the-bonus',
+    label: 'Chivo after the $30 bonus',
+    title: 'After the $30 ran out, who kept using Chivo?',
+    date: 'April 2022',
+    paragraphs: [
+      'Fernando Alvarez, David Argente and Diana Van Patten surveyed 1,800 households in person in February. They estimated that about one in five Salvadoran adults kept using Chivo after spending the $30 bonus. Those who kept using it paid and sent money mostly in dollars.',
+      'A bonus can get a wallet onto a phone. The next time someone pays for groceries, the wallet has to earn its place.',
+    ],
+    related: [['Read about the launch of Chivo', 'el-salvador-bitcoin-law']],
+    sources: [
+      ['Alvarez, Argente and Van Patten’s working paper, first issued in April 2022', 'https://www.nber.org/papers/w29968'],
+      ['Read the survey methods and findings in the paper', 'https://www.nber.org/system/files/working_papers/w29968/w29968.pdf'],
     ],
   },
   {
@@ -1875,6 +1893,8 @@ export const illustrations = {
     caption: 'Customers could exchange cash for bitcoin at Waves Coffee House.' },
   'overstock-bitcoin': { kind: 'exchange', labels: ['Shopper pays BTC', 'Coinbase checkout', 'Retailer can take USD'],
     caption: 'At checkout, the shopper’s currency and the store’s currency could differ.' },
+  'chivo-after-the-bonus': { kind: 'adoption', label: 'About 1 in 5 adults',
+    caption: 'Estimated share of Salvadoran adults who kept using Chivo after spending the bonus. Chivo also handled dollar payments.' },
   'blockstream-satellite': { kind: 'transfer', labels: ['Satellite', 'Blocks', 'Receiver'],
     caption: 'A dish could pick up Bitcoin blocks without a terrestrial internet connection.' },
   'bitcoin-first-inscription': { kind: 'paper', labels: ['Bitcoin block 767,430', 'Image file · 793 bytes'],

@@ -225,6 +225,32 @@ const personas = [
       await page.keyboard.press('Enter');
       await page.waitForURL(url => url.hash === '#ethereum-london');
       await page.waitForFunction(() => document.activeElement?.id === 'ethereum-london');
+      await page.goto(new URL('/history/#el-salvador-bitcoin-law', site).href);
+      await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const surveyLink = page.getByRole('link', { name: 'See what happened after the $30 bonus', exact: true });
+      await surveyLink.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#chivo-after-the-bonus');
+      await page.waitForFunction(() => document.activeElement?.id === 'chivo-after-the-bonus');
+      const chivo = page.locator('#chivo-after-the-bonus');
+      await answer(page, 'What did people use after the bonus?', chivo, [
+        /April 2022/, /1,800 households/, /one in five Salvadoran adults/, /mostly in dollars/,
+      ]);
+      assert.deepEqual(await chivo.evaluate(el => [el.previousElementSibling.id, el.nextElementSibling.id]), [
+        'bitfinex-arrests', 'tornado-cash-sanctions',
+      ]);
+      const adoption = chivo.locator('figure.scene-adoption');
+      await adoption.scrollIntoViewIfNeeded();
+      assert.ok(await adoption.evaluate(figure => {
+        const phones = [...figure.querySelectorAll('.adoption-phones i')];
+        return phones.length === 5 && phones.every(phone => {
+          const bounds = phone.getBoundingClientRect();
+          return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
+        }) && getComputedStyle(phones[0]).borderColor !== getComputedStyle(phones[1]).borderColor;
+      }), 'The one-in-five graphic fits and distinguishes one phone');
+      assert.match(await adoption.locator('figcaption').innerText(), /Salvadoran adults.*dollar payments/);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
       await chapterFilter.fill('tornado cash');
