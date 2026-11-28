@@ -163,3 +163,28 @@ change or withdrawal after the request starts cannot recall that request.
 For local qualification set `LOTUS_EXPECT_MEETUP_DELIVERY=1` along with both
 meetup browser flags above. It exercises the transactional HTTP contract on
 loopback without provider credentials. The member service has no automatic mailbox sender.
+
+## Preview a test distribution for a Lotus Updates issue
+
+From `web/lotus-net`, use the disposable member service directory and
+the same `LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT` and
+`LOTUS_MEMBER_DISTRIBUTION_VASE_PORT` as its running pilot.
+
+```sh
+node hosting/members/distribution-preview.mjs a-gameplan-for-the-first-meetup 1250000
+```
+
+Use an issue ID from `app/data/updates.json` and an amount in whole atoms
+per member. One XPI is one million atoms. The command checks the live
+Vase gateway for the exact private regtest instance, then counts members
+with a current verified email, a saved Lotus Updates opt-in for that
+email, and a receiving address for the instance. It uses local choices
+independently of Brevo delivery. Compare the recipient count and the
+distinct address count to spot shared destinations.
+
+The command prints aggregate data and a fingerprint of the issue,
+amount, network, and current recipient addresses and revisions.
+Re-run it to see whether the plan still matches. The command has no
+send or persistence step. It opens member rows and schema read-only.
+SQLite can create WAL and shared-memory sidecars alongside a stopped
+WAL-mode database, so keep the disposable directory private.

@@ -10,13 +10,18 @@ export class DistributionAddressError extends Error {
   }
 }
 
-export function openDistributionAddress(db, checkpoint = '') {
-  if (!checkpoint) return null
-  if (!/^[a-f0-9]{64}$/.test(checkpoint)) throw new Error('Set the exact regtest block-one checkpoint for distributions.')
+export function distributionProfile(checkpoint) {
+  if (typeof checkpoint !== 'string' || !/^[a-f0-9]{64}$/.test(checkpoint)) throw new Error('Set the exact regtest block-one checkpoint for distributions.')
   const id = registry.active_profiles.regtest
   const network = registry.profiles[id]
   if (network?.rpc_network !== 'regtest') throw new Error('The distribution pilot requires the regtest profile.')
-  const profile = Object.freeze({ id, checkpoint, addressHrp: network.native_address_hrp })
+  return Object.freeze({ id, checkpoint, addressHrp: network.native_address_hrp })
+}
+
+export function openDistributionAddress(db, checkpoint = '') {
+  if (!checkpoint) return null
+  const profile = distributionProfile(checkpoint)
+  const { id } = profile
   db.exec(`
     CREATE TABLE IF NOT EXISTS member_distribution_address (
       user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
