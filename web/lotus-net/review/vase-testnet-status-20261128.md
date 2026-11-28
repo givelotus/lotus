@@ -227,3 +227,39 @@ A tester can now install a Firefox artifact and see the exact network and
 block it opens. Testnet wallet payments, the Firefox toolbar panel itself
 and Safari extension behavior remain open. The downloaded ZIP and the
 supporting gateway remained private. [Temporary install and qualification](../../../wallets/vase-web/README.md)
+
+## Safari status launcher
+
+The private ZIP at
+`~/repos/lotus-private-release-evidence/vase-safari.hTyXPG/vase-safari-testnet-status.zip`
+has SHA-256
+`357a7cafefe2a672b66095a06d8093048d4f42d44e94787e81f2500079f9a8f2`.
+It contains the manifest, popup and icon and requests no permissions.
+Repacking gave identical bytes. The Firefox ZIP matched its previous hash.
+Safari packaging rejected an unset port, invalid profile and invalid checkpoint.
+
+Xcode 27.2 built the macOS ARM64 and iOS simulator wrappers. Both contain
+the same popup and manifest as the ZIP. On a disposable iPhone 17e running
+iOS 27.0, the installed wrapper displayed activation instructions and
+Safari loaded the pinned status page itself, showing block 4 and one peer.
+The extension toolbar control in native Safari still needs verification.
+Build logs, WebKit output and screenshots are beside the ZIP.
+
+WebKit exercised the popup resources embedded in the macOS app. It opened
+the exact private status URL and resolved the Chronik block link against
+the authoritative anchor in the browser's gateway response. The indexed block
+was `f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000`.
+At 320 px and 200 percent text, both pages fit and Enter opened the focused
+launcher link. Two independent reviews passed
+`1fe8db645697bd26e57b2a12c3b82808724e1394`. The first round caught a
+test that ignored the operator's configured port. The final test honors
+that port and fails before navigation if the explorer origin is wrong.
+
+A fresh reader draw with seed `2026112887` gave a fee-conscious returner,
+community volunteer, keyboard reader and small merchant. The returner and
+merchant could see that payment was outside this screen. The volunteer
+could point a tester to a block they could look up themselves. The keyboard
+reader had a single first action at enlarged size. The status page has
+no signup path. The only repeat use identified here was checking the
+network again. These reactions are simulated. A real visitor question is
+“What would you come back to this extension for after opening it once?”
