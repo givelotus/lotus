@@ -162,6 +162,85 @@ const personas = [
     },
   },
   {
+    name: 'Viewer playing the history timeline', width: 1240, height: 850,
+    async visit(page) {
+      await follow(page, 'History', '/history/');
+      const player = page.getByRole('group', { name: 'History playback' });
+      const start = player.getByRole('button', { name: 'Play timeline' });
+      await start.waitFor();
+      await page.waitForFunction(() => scrollY === 0);
+      await start.focus();
+      const initial = await page.evaluate(() => scrollY);
+      await page.keyboard.press('Enter');
+      const pause = player.getByRole('button', { name: 'Pause', exact: true });
+      await pause.waitFor();
+      assert.ok(await pause.evaluate(el => document.activeElement === el), 'Reveal the playback controls without losing keyboard focus');
+      await page.waitForFunction(y => scrollY > y + 24, initial);
+      const next = player.getByRole('button', { name: 'Next chapter' });
+      await next.click();
+      const progress = player.getByRole('progressbar', { name: 'Chapter progress' });
+      await page.waitForFunction(() => document.querySelector('progress').value === 1);
+      assert.equal(await progress.getAttribute('max'), '58');
+      const paper = page.locator('#the-paper .history-illustration');
+      assert.match(await paper.innerText(), /payment directly between two people/);
+      await player.getByRole('combobox', { name: 'Playback speed' }).selectOption({ label: 'Fast' });
+      await page.keyboard.press('Escape');
+      const resume = player.getByRole('button', { name: 'Resume' });
+      await resume.waitFor();
+      const y = await page.evaluate(() => scrollY);
+      await page.waitForTimeout(250);
+      assert.equal(await page.evaluate(() => scrollY), y, 'Escape keeps the reader at the current position');
+      await next.click();
+      const payment = page.locator('#first-bitcoin-payment .history-illustration .scene-art');
+      await payment.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - innerHeight * .42));
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#first-bitcoin-payment .scene-art')).opacity === '1');
+      await payment.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom + 20));
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#first-bitcoin-payment .scene-art')).opacity) < .6);
+      await resume.click();
+      await page.mouse.move(100, 320);
+      await page.mouse.wheel(0, 80);
+      await resume.waitFor();
+      await page.evaluate(() => {
+        const closing = document.querySelector('.chapter-end');
+        const playerTop = document.querySelector('.history-player').getBoundingClientRect().top;
+        const readingHeight = Math.min(innerHeight * .74, playerTop - 16);
+        const ending = closing.getBoundingClientRect().bottom + scrollY - readingHeight;
+        const pageEnd = document.documentElement.scrollHeight - innerHeight;
+        window.scrollTo(0, Math.min(ending, pageEnd) - 30);
+      });
+      await resume.click();
+      await player.getByRole('button', { name: 'Replay' }).waitFor();
+      await player.getByRole('button', { name: 'Close timeline player' }).click();
+      await start.waitFor();
+      assert.ok(await start.evaluate(el => document.activeElement === el));
+    },
+  },
+  {
+    name: 'Phone viewer using reduced motion and larger type', width: 320, height: 568,
+    async visit(page) {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await follow(page, 'History', '/history/');
+      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      const player = page.getByRole('group', { name: 'History playback' });
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => scrollY === 0);
+      await player.getByRole('button', { name: 'Play timeline' }).click();
+      const initial = await page.evaluate(() => scrollY);
+      const speed = player.getByRole('combobox', { name: 'Playback speed' });
+      await speed.selectOption({ label: 'Fast' });
+      await page.waitForTimeout(350);
+      assert.equal(await page.evaluate(() => scrollY), initial, 'Reduced motion does not continuously scroll');
+      await page.waitForFunction(y => scrollY - y >= 280, initial);
+      await player.getByRole('button', { name: 'Pause', exact: true }).click();
+      await player.getByRole('button', { name: 'Next chapter' }).click();
+      const art = page.locator('#the-paper .scene-art');
+      assert.equal(await art.evaluate(el => getComputedStyle(el).transform), 'none');
+      assert.equal(await art.evaluate(el => getComputedStyle(el).opacity), '1');
+      const bounds = await player.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 568);
+    },
+  },
+  {
     name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1240, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');

@@ -1,0 +1,197 @@
+<script setup>
+defineProps({
+  scene: { type: Object, required: true },
+})
+</script>
+
+<template>
+  <figure class="history-illustration" :class="'scene-' + scene.kind">
+    <div class="scene-art" aria-hidden="true">
+      <div v-if="scene.kind === 'paper'" class="scene-paper">
+        <span>{{ scene.labels[0] }}</span>
+        <strong>{{ scene.labels[1] }}</strong>
+        <i></i><i></i><i></i>
+      </div>
+      <ol v-else-if="scene.kind === 'reward'" class="scene-rewards">
+        <li v-for="(label, index) in scene.labels" :key="index" :style="{ '--height': scene.heights[index] }">
+          <i></i><span>{{ label }}</span>
+        </li>
+      </ol>
+      <div v-else-if="scene.kind === 'branch' || scene.kind === 'restart'" class="scene-lineage">
+        <strong>{{ scene.labels[0] }}</strong>
+        <div class="lineage-paths">
+          <span v-for="label in scene.labels.slice(1)" :key="label">
+            {{ label }}
+            <span v-if="scene.kind === 'branch'" class="branch-blocks"><i></i><i></i><i></i></span>
+          </span>
+        </div>
+      </div>
+      <div v-else-if="scene.kind === 'clock'" class="scene-clock">
+        <div class="clock-face"></div>
+        <strong>{{ scene.labels[0] }}</strong>
+        <span>{{ scene.labels[1] }}</span>
+      </div>
+      <div v-else class="scene-exchange">
+        <span>{{ scene.labels[0] }}</span>
+        <strong>{{ scene.labels[1] }}</strong>
+        <span>{{ scene.labels[2] }}</span>
+      </div>
+    </div>
+    <figcaption>{{ scene.caption }}</figcaption>
+  </figure>
+</template>
+
+<style scoped>
+.history-illustration { margin: 0; color: var(--timeline-ink); }
+.scene-art {
+  --scene-ink: #fff0e2;
+  --scene-accent: #edb784;
+  display: grid;
+  place-items: center;
+  min-height: clamp(9rem, 18vw, 14rem);
+  padding: clamp(.6rem, 2.5vw, 1.5rem);
+  border-radius: .8rem;
+  color: var(--scene-ink);
+  background:
+    radial-gradient(ellipse at 40% 120%, #743d66, transparent 74%),
+    repeating-linear-gradient(126deg, transparent 0 17px, #ffffff0b 18px 19px),
+    #28192d;
+  text-align: center;
+}
+.scene-art strong { color: inherit; }
+.scene-art span, .scene-art strong { overflow-wrap: anywhere; }
+figcaption {
+  max-width: 39ch;
+  margin: .55rem auto 0;
+  color: #61465b;
+  font-size: .92rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.scene-paper {
+  display: grid;
+  gap: .38rem;
+  width: min(100%, 12.5rem);
+  padding: .75rem;
+  border: 1px solid var(--scene-accent);
+  background: #3e2540;
+  box-shadow: .38rem .38rem #623953;
+  transform: rotate(-4deg);
+}
+.scene-paper span { font: .82rem ui-monospace, monospace; color: var(--scene-accent); }
+.scene-paper strong { line-height: 1.1; }
+.scene-paper i { height: 1px; background: #d89bb8; opacity: .65; }
+.scene-paper i:last-child { width: 64%; }
+.scene-exchange {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .55rem;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+.scene-exchange span {
+  padding: .25rem .42rem;
+  border: 1px solid #d89bb8;
+  border-radius: .38rem;
+  font-size: .9rem;
+}
+.scene-exchange strong {
+  color: var(--scene-accent);
+  border-block-end: 1px solid currentColor;
+  font-size: .92rem;
+}
+.scene-lineage { width: min(100%, 17rem); }
+.scene-lineage > strong { display: block; line-height: 1.15; }
+.lineage-paths {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: .6rem;
+  margin-top: 1.55rem;
+}
+.lineage-paths::before {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: .65rem;
+  border-inline-start: 1px solid var(--scene-accent);
+  content: '';
+}
+.lineage-paths > span {
+  position: relative;
+  flex: 1;
+  padding: .35rem;
+  border: 1px solid var(--scene-accent);
+  border-radius: .4rem;
+  font-size: .9rem;
+  line-height: 1.2;
+}
+.scene-branch .lineage-paths > span::before {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  right: -.35rem;
+  height: .65rem;
+  border: solid var(--scene-accent);
+  border-width: 1px 0 0 1px;
+  content: '';
+}
+.scene-branch .lineage-paths > span:last-child::before {
+  left: -.4rem;
+  right: 50%;
+  border-width: 1px 1px 0 0;
+}
+.branch-blocks {
+  display: flex;
+  justify-content: center;
+  gap: .2rem;
+  margin-top: .35rem;
+}
+.branch-blocks i {
+  width: .65em;
+  aspect-ratio: 1;
+  background: #c991b9;
+}
+.lineage-paths > span:nth-child(2) .branch-blocks i { background: var(--scene-accent); }
+.scene-restart .lineage-paths::before { height: 1.2rem; border-inline-start-style: dashed; }
+.scene-restart .lineage-paths > span { flex: 0 1 auto; border-radius: 999px; }
+.scene-clock { display: grid; justify-items: center; gap: .22rem; }
+.clock-face {
+  position: relative;
+  width: 3.3rem;
+  aspect-ratio: 1;
+  border: .18rem solid var(--scene-accent);
+  border-radius: 50%;
+}
+.clock-face::before, .clock-face::after {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 2px;
+  height: .9rem;
+  background: var(--scene-accent);
+  transform-origin: bottom;
+  content: '';
+}
+.clock-face::after { height: 1.12rem; transform: rotate(116deg); }
+.scene-clock strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.scene-clock span { font-size: .9rem; }
+.scene-rewards {
+  display: flex;
+  gap: clamp(.16rem, 1vw, .7rem);
+  justify-content: space-between;
+  width: min(100%, 16rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scene-rewards li { display: grid; flex: 1; grid-template-rows: 4.4rem auto; gap: .3rem; }
+.scene-rewards i {
+  align-self: end;
+  height: calc(100% * var(--height));
+  border-radius: .24rem .24rem 0 0;
+  background: linear-gradient(0deg, #b879ac, var(--scene-accent));
+}
+.scene-rewards span { font-size: .84rem; }
+</style>

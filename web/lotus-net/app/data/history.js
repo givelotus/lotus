@@ -883,3 +883,42 @@ export const chapters = [
     ],
   },
 ]
+
+export const illustrations = {
+  'the-paper': {
+    kind: 'paper', labels: ['October 31, 2008', 'Peer-to-Peer Electronic Cash'],
+    caption: 'Satoshi’s proposal put the payment directly between two people.',
+  },
+  'first-bitcoin-payment': {
+    kind: 'exchange', labels: ['Satoshi', '10 BTC', 'Hal Finney'],
+    caption: 'Satoshi sent Hal Finney ten bitcoin in the first known person-to-person transfer.',
+  },
+  'bitcoin-cash': {
+    kind: 'branch', labels: ['Shared Bitcoin ledger', 'Bitcoin', 'Bitcoin Cash'],
+    caption: 'Both ledgers carry the same history up to the split. From there, they record different blocks.',
+  },
+  'segwit2x': {
+    kind: 'exchange', labels: ['SegWit live', '2017 plan', '2 MB shelved'],
+    caption: 'One half of the deal took effect. The planned increase to two megabytes was suspended.',
+  },
+  'coinbase-lists-bitcoin-cash': {
+    kind: 'clock', labels: ['2:40', 'BCH–USD trading on launch night'],
+    caption: 'Coinbase halted the new BCH–USD market after 160 seconds of matching.',
+  },
+  'bitcoin-sv': {
+    kind: 'branch', labels: ['Shared Bitcoin Cash ledger', 'Bitcoin Cash', 'Bitcoin SV'],
+    caption: 'Bitcoin Cash and Bitcoin SV continued from a shared transaction history.',
+  },
+  'stamp': {
+    kind: 'exchange', labels: ['Sender', 'Message + payment', 'Recipient'],
+    caption: 'Stamp explored making a payment part of the conversation.',
+  },
+  'lotus': {
+    kind: 'restart', labels: ['Bitcoin ABC software', 'Lotus · block zero'],
+    caption: 'Lotus started a ledger from its own first block using software descended from Bitcoin ABC.',
+  },
+  'lotus-v2': {
+    kind: 'reward', labels: ['Early', '', '', '', 'Later'], heights: [1, .73, .54, .43, .38],
+    caption: 'The early mining bonus tapers. Ongoing issuance still responds to mining work. This sketch shows the design, without a numeric scale.',
+  },
+}
