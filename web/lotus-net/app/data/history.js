@@ -1,20 +1,65 @@
+export const moneyHistory = [
+  {
+    id: 'grain-account', date: '3100–2900 BCE', title: 'A scribe keeps score in clay',
+    text: 'A tablet from southern Mesopotamia records malt and barley. It likely tracked what a temple handed out. A mark could stand for grain that had already changed hands.',
+    sources: [['The Met’s tablet and photograph', 'https://www.metmuseum.org/art/collection/search/327385']],
+    art: { kind: 'artifact', image: 'grain-account', alt: 'Clay tablet with rows of incised accounting signs', caption: 'Grain account · Metropolitan Museum of Art, public domain' },
+  },
+  {
+    id: 'return-to-mother', date: 'Around 2400 BCE', title: 'Cancel the debt. Let the family go home.',
+    text: 'Enmetena of Lagash left an inscription that describes canceling obligations and returning children and mothers to one another. The Sumerian term ama-gi₄, used for release or remission, is conventionally glossed “return to mother.” In a world where debt could bind a person to service, erasing what was owed could mean going home.',
+    sources: [['Enmetena’s inscription', 'https://cdli.earth/artifacts/222593'], ['The inscription and the meaning of ama-gi₄', 'https://www.divlaw.uzh.ch/dam/jcr%3Afdbda831-078c-450f-b850-066c1e864b42/Johnson%2C%2520Lawgiving%2C%2520Manuscript%2520Version.pdf']],
+    art: { kind: 'motif', motif: 'people', mark: 'Return to mother' },
+  },
+  {
+    id: 'lydian-coins', date: 'Late 600s BCE', title: 'Lydia puts a lion on money',
+    text: 'Some of the earliest coins were struck in western Anatolia. Lydian issuers stamped pieces of electrum, a mix of gold and silver. A lion’s head gave people a mark they could recognize as the piece passed from hand to hand.',
+    sources: [['British Museum money gallery', 'https://www.britishmuseum.org/sites/default/files/2021-05/Money_Gallery_LPG_2020_Room_68.pdf'], ['The Met on Sardis and Lydian coinage', 'https://www.metmuseum.org/fr/essays/sardis'], ['Coin photograph and license', 'https://commons.wikimedia.org/wiki/File:Electrum_trite,_Alyattes,_Lydia,_620-563_BC.jpg'], ['CC BY-SA 3.0', 'https://creativecommons.org/licenses/by-sa/3.0/']],
+    art: { kind: 'artifact', image: 'lydia-electrum', alt: 'Both sides of a Lydian electrum coin, with a lion’s head on one side', caption: 'Lydian electrum trite · Classical Numismatic Group, CC BY-SA 3.0' },
+  },
+  {
+    id: 'debts-and-sins', date: 'Hebrew Bible and New Testament', title: 'What does it mean to forgive a debt?',
+    text: 'In Leviticus, Jubilee means proclaiming liberty and returning to family and property. Deuteronomy calls for releasing debts. Later, Matthew’s Lord’s Prayer asks for forgiveness of debts. Luke asks for forgiveness of sins while promising to forgive people in debt to us. What people owed each other became a way to speak about what they owed God.',
+    sources: [['Leviticus 25', 'https://bible.usccb.org/bible/leviticus/25'], ['Deuteronomy 15', 'https://bible.usccb.org/bible/deuteronomy/15'], ['Matthew 6', 'https://bible.usccb.org/bible/matthew/6'], ['Luke 11', 'https://bible.usccb.org/bible/luke/11']],
+    art: { kind: 'motif', motif: 'record', mark: 'Forgive us our debts' },
+  },
+  {
+    id: 'song-paper', date: 'Early 1000s', title: 'Sichuan merchants trade heavy coins for paper',
+    text: 'In Song China, merchants issued paper notes that people could redeem for iron coins. Carrying a note was easier than carrying the iron. The government took over issuing the notes in the 1020s.',
+    sources: [['Research on paper money in Sichuan', 'https://www.cambridge.org/core/books/abs/rise-and-demise-of-paper-money-in-imperial-china/northern-song-monetary-policy-and-the-invention-of-paper-currency-in-sichuan/8D4E47993802972BFFEE47EC0DF7CD22']],
+    art: { kind: 'motif', motif: 'record', mark: 'Paper for iron' },
+  },
+  {
+    id: 'banknote-promise', date: '1690s', title: 'The Bank of England writes a promise to pay',
+    text: 'Early notes were handwritten. The bank signed a promise, and the holder could bring it back to get paid. The thing in your pocket was paper. Its value depended on what someone else would give you for it.',
+    sources: [['The Bank of England’s early note', 'https://www.bankofengland.co.uk/museum/whats-on/exhibitions/325-years-exhibition/payments-through-time'], ['The Strand Magazine reproduction', 'https://commons.wikimedia.org/wiki/File:Bank_of_England_note_1699.jpg']],
+    art: { kind: 'artifact', image: 'banknote-1699', alt: 'Bank of England note with printed text and handwriting', caption: '1699 note · The Strand Magazine, 1894, public domain' },
+  },
+  {
+    id: 'gold-window', date: '1944–1971', title: 'The dollar becomes the anchor. Nixon cuts the gold link.',
+    text: 'At Bretton Woods, countries agreed on a system that tied their currencies to the U.S. dollar, and official dollar balances could be redeemed for gold at $35 an ounce. On August 15, 1971, Nixon suspended that exchange for foreign monetary authorities.',
+    sources: [['The Bretton Woods agreement', 'https://www.federalreservehistory.org/essays/bretton-woods-launched'], ['The end of official gold convertibility', 'https://history.state.gov/milestones/1969-1976/nixon-shock']],
+    art: { kind: 'motif', motif: 'money', mark: '$35 per ounce' },
+  },
+]
+
 export const origins = [
-  { date: '1982', title: 'Private digital cash', name: 'David Chaum', kind: 'Earlier experiment',
+  { date: '1982', title: 'Private digital cash', motif: 'money', name: 'David Chaum', kind: 'Earlier experiment',
     summary: 'Blind signatures let a bank issue digital cash without seeing which of its coins a customer later spent. DigiCash built on that idea.',
     source: 'https://chaum.com/wp-content/uploads/2022/01/Chaum-blind-signatures.pdf' },
-  { date: 'January 1991', title: 'Linked timestamps', name: 'Stuart Haber and W. Scott Stornetta', kind: 'Cited in the whitepaper',
+  { date: 'January 1991', title: 'Linked timestamps', motif: 'record', name: 'Stuart Haber and W. Scott Stornetta', kind: 'Cited in the whitepaper',
     summary: 'Link a document’s timestamp to earlier records, so changes to the sequence leave evidence.',
     source: 'https://nakamotoinstitute.org/library/time-stamp-digital-document/' },
-  { date: '1998', title: 'b-money', name: 'Wei Dai', kind: 'Cited in the whitepaper',
+  { date: '1998', title: 'b-money', motif: 'money', name: 'Wei Dai', kind: 'Cited in the whitepaper',
     summary: 'Imagine people keeping their own copies of the accounts and using computing work to create money.',
     source: 'https://www.weidai.com/bmoney.txt' },
-  { date: 'August 1, 2002', title: 'Hashcash', name: 'Adam Back', kind: 'Used as a model',
+  { date: 'August 1, 2002', title: 'Hashcash', motif: 'network', name: 'Adam Back', kind: 'Used as a model',
     summary: 'Make a puzzle costly to solve and cheap to check. Hashcash used that idea against spam. Bitcoin adapted it for mining.',
     source: 'https://www.hashcash.org/papers/hashcash.pdf' },
-  { date: 'August 15, 2004', title: 'Reusable proof of work', name: 'Hal Finney', kind: 'Earlier experiment',
+  { date: 'August 15, 2004', title: 'Reusable proof of work', motif: 'network', name: 'Hal Finney', kind: 'Earlier experiment',
     summary: 'Finney made proofs of work into tokens a person could pass to someone else. A server kept track of which had been spent.',
     source: 'https://nakamotoinstitute.org/library/rpow/' },
-  { date: 'December 2005', title: 'Bit Gold', name: 'Nick Szabo', kind: 'Acknowledged later',
+  { date: 'December 2005', title: 'Bit Gold', motif: 'money', name: 'Nick Szabo', kind: 'Acknowledged later',
     summary: 'Szabo proposed chaining and timestamping proofs of work. Satoshi named Bit Gold as a predecessor in 2010.',
     source: 'https://unenumerated.blogspot.com/2005/12/bit-gold.html' },
 ]
@@ -36,13 +81,14 @@ export const chapters = [
     title: 'Two people, no cashier',
     date: 'October 31, 2008',
     paragraphs: [
-      'Satoshi Nakamoto circulated a whitepaper about sending electronic cash directly. Bitcoin’s first block followed on January 3, 2009. The software announcement went out on January 8, asking readers to run a node if they could.',
+      'An email landed on the cryptography mailing list. Its author, Satoshi Nakamoto, proposed money two people could send directly. On January 3, 2009, Bitcoin’s first block carried a newspaper headline about a possible second bank bailout. Five days later Satoshi sent out the software and asked readers to run it.',
       'When a mailing-list reader asked about scaling, Satoshi used Visa’s traffic to think through bandwidth and imagined lighter verification for users. That argument about capacity was there before the software launched.',
     ],
     quote: 'sent directly from one party to another without going through a financial institution',
     quoteCredit: 'Bitcoin whitepaper, abstract',
     sources: [
       ['Bitcoin whitepaper', 'https://bitcoin.org/bitcoin.pdf'],
+      ['Bitcoin’s first block and its embedded headline', 'https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'],
       ['Whitepaper announcement, October 2008', 'https://satoshi.nakamotoinstitute.org/emails/cryptography/1/'],
       ['Satoshi on scaling, November 2008', 'https://satoshi.nakamotoinstitute.org/emails/cryptography/2/'],
       ['Bitcoin v0.1 announcement', 'https://satoshi.nakamotoinstitute.org/emails/cryptography/16/'],
@@ -67,10 +113,35 @@ export const chapters = [
     title: 'Laszlo Hanyecz pays 10,000 bitcoin for two pizzas',
     date: 'May 22, 2010',
     paragraphs: [
-      'Laszlo Hanyecz asked the forum for a couple of pizzas in exchange for 10,000 bitcoin. On May 22 he reported the trade and thanked the user jercos. The software could already move coins. The forum helped him find someone willing to take them for dinner.',
+      'Laszlo Hanyecz wanted two pizzas delivered. He offered 10,000 bitcoin to anyone who would order them. Four days later he posted that dinner had arrived and thanked another forum user, jercos. Bitcoin could already get from one computer to another. Now it had got dinner to his door.',
     ],
     sources: [
       ['Hanyecz’s original offer and confirmation', 'https://bitcointalk.org/index.php?topic=137.0'],
+    ],
+  },
+  {
+    id: 'andresen-faucet',
+    label: 'Gavin opens the faucet',
+    title: 'Gavin Andresen gives strangers five bitcoin each',
+    date: 'June 11, 2010',
+    paragraphs: [
+      'Solve a CAPTCHA. Paste an address. Press the button. Five bitcoin would appear in your wallet. Gavin Andresen put up his own coins and invited other people to refill the faucet. A newcomer could try the software before finding anybody willing to sell them a coin.',
+    ],
+    sources: [
+      ['Andresen’s original faucet announcement', 'https://bitcointalk.org/index.php?topic=183.0'],
+    ],
+  },
+  {
+    id: 'wikileaks-debate',
+    label: 'Satoshi asks WikiLeaks to wait',
+    title: 'Forum users pitch Bitcoin for WikiLeaks. Satoshi says wait.',
+    date: 'December 5, 2010',
+    paragraphs: [
+      'When forum members talked about sending donations to WikiLeaks, Satoshi asked them to slow down. The money could move without the permission of a payment company. A small group of people still had to keep young software running under the attention that would bring.',
+    ],
+    sources: [
+      ['The original forum thread', 'https://bitcointalk.org/index.php?topic=1735.0'],
+      ['Satoshi’s December 5 reply', 'https://bitcoin-institute.pages.dev/entries/forum/bitcointalk/topic-1735/2010-12-05-re-wikileaks/'],
     ],
   },
   {
@@ -101,6 +172,21 @@ export const chapters = [
       ['Gavin’s email to Satoshi, April 26', 'https://bitcoin-institute.pages.dev/entries/aftermath/2011-04-26-andresen-to-satoshi-cia-visit/'],
       ['Gavin’s June follow-up after the presentation', 'https://bitcointalk.org/index.php?topic=6652.480'],
       ['Satoshi’s April 23 reply to Hearn', 'https://plan99.net/~mike/satoshi-emails/thread5.html'],
+    ],
+  },
+  {
+    id: 'bitcoin-foundation',
+    label: 'The Bitcoin Foundation launches',
+    title: 'Bitcoin gets a foundation and a way to pay its developers',
+    date: 'September 27, 2012',
+    paragraphs: [
+      'Gavin Andresen announced the Bitcoin Foundation on the same forum where he had given away five bitcoin. He took the Linux Foundation as his model and planned to fund the work with member dues and donations. The first reply asked whether this was a move toward centralization.',
+      'Andresen thanked Peter Vessenes, Patrick Murck, Jon Matonis and Roger Ver for helping get it started, along with BitInstant’s Charlie Shrem and Mt. Gox’s Mark Karpelès. Shrem and Karpelès held board seats. The Foundation could hire people and send witnesses to Washington. Anyone running Bitcoin still had to decide which software to run.',
+    ],
+    sources: [
+      ['Gavin’s launch post and the forum response', 'https://bitcointalk.org/index.php?topic=113400.0'],
+      ['A Foundation incorporation record listing the directors', 'https://find-and-update.company-information.service.gov.uk/company/08796802/filing-history/MzA4OTczOTY3OWFkaXF6a2N4/document'],
+      ['The Foundation’s 2014 annual members meeting', 'https://blog.bitmex.com/wp-content/uploads/2019/09/Bitcoin2014_AnnualMembersMeetingTranscript.pdf'],
     ],
   },
   {
@@ -142,6 +228,18 @@ export const chapters = [
     ],
   },
   {
+    id: 'winklevoss-trust',
+    label: 'The Winklevoss Bitcoin Trust',
+    title: 'The Winklevoss twins pitch bitcoin for a brokerage account',
+    date: 'July 1, 2013',
+    paragraphs: [
+      'Cameron and Tyler Winklevoss filed to sell shares in a trust that would hold bitcoin. Buying a share would let someone follow the price without learning how to hold or send a coin. The experiment had started with a payment from one computer to another. The brothers were pitching something a broker could put in a portfolio.',
+    ],
+    sources: [
+      ['The trust’s original filing with the SEC', 'https://www.sec.gov/Archives/edgar/data/1579346/000119312513279830/0001193125-13-279830-index.htm'],
+    ],
+  },
+  {
     id: 'silk-road',
     label: 'The Silk Road arrest',
     title: 'An arrest in a San Francisco library',
@@ -157,12 +255,25 @@ export const chapters = [
     ],
   },
   {
+    id: 'bitcoin-senate-hearing',
+    label: 'Bitcoin goes to the U.S. Senate',
+    title: 'The Senate hears from the Bitcoin Foundation after Silk Road',
+    date: 'November 18, 2013',
+    paragraphs: [
+      'A month after Silk Road went offline, senators brought the Justice Department, financial regulators and the Bitcoin Foundation into the same hearing. Foundation lawyer Patrick Murck made the case for uses beyond crime. The hearing title, Beyond Silk Road, captured the problem. In Washington, Bitcoin’s first big story was the market federal agents had just shut down.',
+    ],
+    sources: [
+      ['The Senate hearing, witnesses and testimony', 'https://www.hsgac.senate.gov/hearings/beyond-silk-road-potential-risks-threats-and-promises-of-virtual-currencies/'],
+      ['The full hearing transcript', 'https://www.govinfo.gov/app/details/CHRG-113shrg86636/context'],
+    ],
+  },
+  {
     id: 'mt-gox',
     label: 'Mt. Gox',
     title: 'Mt. Gox shuts down with customers’ bitcoin out of reach',
     date: 'February 28, 2014',
     paragraphs: [
-      'Mt. Gox halted bitcoin withdrawals and applied for civil rehabilitation in Tokyo. Customers who had left their coins on the exchange had to go through a legal claims process. Holding a balance at an exchange meant depending on that company to make good on it.',
+      'Customers at Mt. Gox could see a balance they could no longer withdraw. In Tokyo, the exchange applied for court protection and customers had to file claims. On Bitcoin, access to a coin came down to who held the key. On Mt. Gox, customers depended on the exchange to send it for them.',
     ],
     sources: [
       ['The Mt. Gox trustee’s report', 'https://www.mtgox.com/img/pdf/20140723_report_en.pdf'],
@@ -180,6 +291,21 @@ export const chapters = [
     sources: [
       ['2016 SEC filing describing the 2014 handoff', 'https://www.sec.gov/comments/sr-batsbzx-2016-30/batsbzx201630-19.pdf'],
       ['Wladimir van der Laan’s account of Gavin’s repository privileges', 'https://laanwj.github.io/2016/05/06/hostility-scams-and-moving-forward.html'],
+    ],
+  },
+  {
+    id: 'foundation-board-election',
+    label: 'Lee and Pierce join the Foundation board',
+    title: 'A Chinese exchange chief and a former child actor join the board',
+    date: 'May 9, 2014',
+    paragraphs: [
+      'Charlie Shrem and Mark Karpelès left the Foundation’s board after Shrem’s arrest and the collapse of Mt. Gox. Industry members elected two replacements in a runoff. Bobby Lee ran BTC China. Brock Pierce had acted in The Mighty Ducks and had moved into investing in Bitcoin companies.',
+      'The meeting transcript records exactly what the group had to deal with. The developers needed funding. The members wanted answers about who the Foundation represented and how it spent its money.',
+    ],
+    sources: [
+      ['The Foundation’s annual members meeting transcript', 'https://blog.bitmex.com/wp-content/uploads/2019/09/Bitcoin2014_AnnualMembersMeetingTranscript.pdf'],
+      ['Contemporary reporting on the election result', 'https://www.coindesk.com/markets/2014/05/09/bobby-lee-brock-pierce-join-bitcoin-foundations-board-of-directors'],
+      ['Pierce on acting and the Foundation, in legislative testimony', 'https://ndlegis.gov/sites/default/files/resource/67-2021/library/hcr3024.pdf'],
     ],
   },
   {
@@ -237,6 +363,20 @@ export const chapters = [
     sources: [
       ['The court’s August ruling in United States v. Faiella', 'https://sherloc.unodc.org/cld/uploads/res/case-law-doc/usa/2014/united-states-of-america_v__robert_m__faiella_aka_btcking_and_charlie_shrem_html/UnitedStatesvFaiella.pdf'],
       ['Manhattan U.S. Attorney’s account of Shrem’s sentence', 'https://www.justice.gov/archive/usao/nys/pressreleases/December14/ShremCharlieSentencingPR.php'],
+    ],
+  },
+  {
+    id: 'bitcoin-core-mit',
+    label: 'Bitcoin Core developers move to MIT',
+    title: 'MIT takes over funding three Bitcoin Core developers',
+    date: 'April 22, 2015',
+    paragraphs: [
+      'Board member Olivier Janssens called the Bitcoin Foundation effectively bankrupt. Its leadership disputed parts of his account and discussed how to keep paying for development. Within weeks, Gavin Andresen, Wladimir van der Laan and Cory Fields announced they were joining MIT’s Digital Currency Initiative.',
+      'The network kept making blocks while the people maintaining the software looked for a new home. Their salaries came from institutions that decided the work was worth paying for.',
+    ],
+    sources: [
+      ['MIT’s announcement naming the three developers', 'https://medium.com/mit-media-lab-digital-currency-initiative/welcome-to-the-mit-media-lab-gavin-wlad-and-cory-977ae418c084'],
+      ['The Foundation’s internal debate and its response', 'https://www.coindesk.com/markets/2015/04/07/bitcoin-foundation-divided-over-controversial-restructuring-proposal'],
     ],
   },
   {
@@ -830,6 +970,19 @@ export const chapters = [
     ],
   },
   {
+    id: 'tesla-bitcoin',
+    label: 'Tesla buys bitcoin',
+    title: 'Tesla puts $1.5 billion of company money into bitcoin',
+    date: 'February 8, 2021',
+    paragraphs: [
+      'Elon Musk’s Tesla told investors it had bought $1.5 billion of bitcoin and expected to try accepting it for cars. The company’s year-end filing records a brief trial and its suspension. Holding bitcoin in a company account and selling a car for it turned out to be two different decisions.',
+    ],
+    sources: [
+      ['Tesla’s first disclosure to the SEC', 'https://www.sec.gov/Archives/edgar/data/1318605/000156459021004599/tsla-10k_20201231.htm'],
+      ['Tesla’s year-end account of the payment trial', 'https://www.sec.gov/Archives/edgar/data/1318605/000156459022000796/tsla-10k_20211231.htm'],
+    ],
+  },
+  {
     id: 'tether-settlement',
     label: 'Tether and Bitfinex settle',
     title: 'Who stands behind a digital dollar?',
@@ -981,6 +1134,19 @@ export const chapters = [
     ],
     sources: [
       ['Bitcoin ABC’s account of the September upgrade', 'https://www.bitcoinabc.org/2022-09-29-avalanche-post-consensus/'],
+    ],
+  },
+  {
+    id: 'ftx-collapse',
+    label: 'FTX files for bankruptcy',
+    title: 'FTX customers find out who was holding their money',
+    date: 'November 11, 2022',
+    paragraphs: [
+      'FTX filed for bankruptcy. A balance on its website had looked like money a customer could take out any time. Prosecutors later showed that Sam Bankman-Fried used billions in customer money, including to repay debts at his trading firm, Alameda Research. A jury convicted him in 2023 and a judge sentenced him to 25 years the following March.',
+    ],
+    sources: [
+      ['The court filing recording the November 11 bankruptcy', 'https://www.justice.gov/criminal-fraud/file/1593626/dl'],
+      ['The verdict, customer deposits and the 2024 sentence', 'https://www.justice.gov/archives/opa/pr/samuel-bankman-fried-sentenced-25-years-his-orchestration-multiple-fraudulent-schemes'],
     ],
   },
   {
@@ -1179,4 +1345,81 @@ export const illustrations = {
     kind: 'reward', labels: ['Early', '', '', '', 'Later'], heights: [1, .73, .54, .43, .38],
     caption: 'The early mining bonus tapers. Ongoing issuance still responds to mining work. This sketch shows the design, without a numeric scale.',
   },
+}
+
+const sceneMotifs = {
+  'andresen-faucet': ['money', 'Five bitcoin, free'],
+  'wikileaks-debate': ['record', 'A donation without a bank'],
+  'gavin-cia-talk': ['people', 'Gavin Andresen at Langley'],
+  'bitcoin-foundation': ['people', 'Developers · businesses · members'],
+  'first-halving': ['money', '50 BTC → 25 BTC'],
+  'the-night-bitcoin-split': ['network', 'Two clients, two histories'],
+  'fincen-guidance': ['case', 'User · exchanger · administrator'],
+  'winklevoss-trust': ['money', 'Bitcoin in a brokerage account'],
+  'silk-road': ['case', 'Silk Road goes offline'],
+  'bitcoin-senate-hearing': ['people', 'Beyond Silk Road'],
+  'mt-gox': ['money', 'Balance on screen · withdrawals closed'],
+  'the-next-maintainer': ['people', 'Gavin Andresen → Wladimir van der Laan'],
+  'foundation-board-election': ['people', 'Bobby Lee + Brock Pierce'],
+  'voorhees-sec-settlement': ['case', 'Shares sold for bitcoin'],
+  'tether-on-omni': ['money', 'A dollar token on Bitcoin'],
+  'bitinstant-sentencing': ['case', 'Faiella · Shrem · BitInstant'],
+  'bitcoin-core-mit': ['people', 'Andresen · van der Laan · Fields'],
+  'bitcoin-xt': ['network', '1 MB → 8 MB proposed'],
+  'the-bitlicense': ['case', 'A license for doing business in New York'],
+  'the-forums-split': ['people', 'r/bitcoin · r/btc'],
+  'the-other-roadmap': ['network', 'SegWit + payment channels'],
+  'three-big-block-plans': ['network', 'XT · Classic · Unlimited'],
+  'gavin-loses-access': ['record', 'Repository access revoked'],
+  'bitcoin-development-grant': ['money', '$1.2 million announced'],
+  'unlimited-under-pressure': ['network', 'Rejected block · later node outages'],
+  'ico-boom': ['money', 'New tokens raise funds'],
+  'august-deadline': ['record', 'August 1 · users enforce a deadline'],
+  'calvin-ayre-coingeek': ['record', 'Bodog → CoinGeek'],
+  'segwit-activates': ['network', 'Block 481,824'],
+  'inside-abc': ['record', 'Seeder fix → automated builds'],
+  'bch-november-volume': ['money', '$5.14B BCH · $4.91B BTC'],
+  'fixing-the-block-clock': ['network', 'Compare three ways to set mining difficulty'],
+  cashaddr: ['record', 'bitcoincash:'],
+  'jason-cox-joins-abc': ['record', 'Cox reviews the opcode tests'],
+  'a-letter-before-the-upgrade': ['record', 'Agree on the rules before release day'],
+  'lightning-mainnet-beta': ['network', 'Repeat payments, settle later'],
+  'may-2018-opcodes': ['network', '32 MB · nine restored instructions'],
+  'the-avalanche-paper': ['network', 'Ask a few peers. Repeat.'],
+  'the-order-of-payments': ['network', 'Sort payments before checking them'],
+  'the-bu-compromise': ['network', 'One client, a choice of rules'],
+  'the-antitrust-suit': ['case', 'United American Corp. v. Bitmain and others'],
+  'future-of-bitcoin-meeting': ['people', 'ABC · Unlimited · BitPay'],
+  'tether-new-york-investigation': ['case', 'New York asks about the reserves'],
+  'may-2019-schnorr': ['network', 'New signatures · empty blocks'],
+  'november-2019-schnorr': ['people', 'Several keys approve one spend'],
+  'may-2020-funding-vote': ['money', 'Funding vote falls short'],
+  'tether-and-the-2017-rally': ['money', 'Did token flows move the price?'],
+  'paying-for-maintenance': ['network', '8% reward rule divides the chain'],
+  'tesla-bitcoin': ['money', '$1.5 billion on Tesla’s books'],
+  'tether-settlement': ['case', '$18.5 million settlement'],
+  'tulip-trading': ['case', 'Who can move someone else’s coins?'],
+  'beeple-auction': ['record', '5,000 images sold as one work'],
+  ecash: ['money', 'BCHA becomes XEC'],
+  'el-salvador-bitcoin-law': ['case', 'Bitcoin beside the U.S. dollar'],
+  'cftc-tether-order': ['record', 'Fiat reserves on 27.6% of sampled days'],
+  taproot: ['network', 'More ways to set spending conditions'],
+  kleiman: ['case', 'A jury weighs a claim to early bitcoin'],
+  'bitfinex-arrests': ['case', 'An old theft reaches federal court'],
+  'avalanche-on-ecash': ['network', 'Mine the block, then poll peers'],
+  'ftx-collapse': ['money', 'Deposits moved to Alameda'],
+  'keene-bitcoin-case': ['case', 'Bitcoin sales in Keene, New Hampshire'],
+  'spot-bitcoin-funds': ['money', 'Fund shares at a stockbroker'],
+  'goklu-localbitcoins': ['case', 'A cash trade in Queens'],
+  'bitcoin-kiosks-new-york': ['money', '46 New York City kiosk locations'],
+  'the-london-case': ['case', 'The High Court rules on Wright’s claim'],
+  'stablecoin-law': ['case', 'Reserves + redemption'],
+  'roger-ver-tax-agreement': ['case', 'Deferred prosecution agreement'],
+  'samourai-sentencing': ['case', 'Five years · four years'],
+  melchizedek: ['people', 'A gift someone can pass on'],
+}
+
+export const chapterVisuals = {
+  ...Object.fromEntries(Object.entries(sceneMotifs).map(([id, [motif, mark]]) => [id, { kind: 'motif', motif, mark }])),
+  ...illustrations,
 }

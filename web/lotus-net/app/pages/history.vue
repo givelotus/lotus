@@ -1,5 +1,5 @@
 <script setup>
-import { chapters, illustrations, junctions, origins } from '../data/history.js'
+import { chapters, chapterVisuals, illustrations, junctions, moneyHistory, origins } from '../data/history.js'
 
 const timeline = ref(null)
 const active = ref(-1)
@@ -94,8 +94,7 @@ onBeforeUnmount(() => stopTracking?.())
     <header class="history-opening">
       <div class="opening-copy">
         <h1>From Bitcoin<br />to <em>Lotus.</em></h1>
-        <p>A way to pay without asking permission. A fight over who gets to change the rules.
-          And the people who tried a different way to start a currency: give it away.</p>
+        <p>Someone marks a debt on clay. Thousands of years later, a stranger sends money across the internet. The fight over who gets to write the rules follows them both.</p>
         <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
       </div>
     </header>
@@ -103,9 +102,26 @@ onBeforeUnmount(() => stopTracking?.())
     <div class="history-body">
       <section id="before-bitcoin" class="history-origins" aria-labelledby="origin-title">
         <h2 id="origin-title">Before Bitcoin</h2>
-        <p>How could money move across the internet? Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
+        <p>People have kept accounts and made things they could pass from hand to hand for thousands of years. Start with a few objects you can still see.</p>
+        <ol class="money-scenes" aria-label="A short history of money">
+          <li v-for="scene in moneyHistory" :id="scene.id" :key="scene.id">
+            <HistoryIllustration :scene="scene.art" />
+            <p class="chapter-date">{{ scene.date }}</p>
+            <h3>{{ scene.title }}</h3>
+            <p>{{ scene.text }}</p>
+            <details>
+              <summary>Sources</summary>
+              <ul>
+                <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
+              </ul>
+            </details>
+          </li>
+        </ol>
+        <h3 class="origin-transition">How do you send money through a computer?</h3>
+        <p>Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
         <ol class="origin-threads">
           <li v-for="idea in origins" :key="idea.title">
+            <HistoryIllustration :scene="{ kind: 'motif', motif: idea.motif }" />
             <p class="chapter-date">{{ idea.date }} · {{ idea.name }}</p>
             <h3><a :href="idea.source">{{ idea.title }}</a></h3>
             <p>{{ idea.summary }}</p>
@@ -161,7 +177,7 @@ onBeforeUnmount(() => stopTracking?.())
               <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
             </div>
           </div>
-          <HistoryIllustration v-if="illustrations[chapter.id] && illustrations[chapter.id].kind !== 'city'" :scene="illustrations[chapter.id]" />
+          <HistoryIllustration v-if="chapterVisuals[chapter.id]?.kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
           <figure v-if="junctions[chapter.id]" class="history-junction"
             :class="{ 'junction-tentative': junctions[chapter.id].tentative, 'junction-new': junctions[chapter.id].newLedger }">
             <figcaption>{{ junctions[chapter.id].type }}</figcaption>
@@ -227,6 +243,27 @@ onBeforeUnmount(() => stopTracking?.())
   max-width: 59rem;
   scroll-margin-top: 1rem;
 }
+.money-scenes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+  gap: clamp(.8rem, 2vw, 1.45rem);
+  list-style: none;
+  padding: 0;
+  margin-block: 1.45rem 2.6rem;
+}
+.money-scenes > li {
+  padding: .8rem;
+  border-block-start: 1px solid #caa5bf;
+  scroll-margin-top: 1rem;
+}
+.money-scenes .history-illustration, .origin-threads .history-illustration { margin: 0 0 .65rem; }
+.money-scenes :deep(.scene-motif .scene-art) { min-height: 8.5rem; }
+.money-scenes h3 { margin: .25rem 0 .45rem; color: var(--timeline-ink); font-size: 1.2rem; line-height: 1.18; }
+.money-scenes p { margin: 0 0 .52rem; }
+.money-scenes summary { color: var(--purple); cursor: pointer; }
+.money-scenes details ul { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
+.origin-transition { margin-block: 1rem .4rem; text-align: center; color: var(--timeline-ink); }
+.origin-threads .history-illustration { width: 4.8rem; }
 .money-prelude {
   max-width: 52ch;
   margin: 1.2rem auto;
@@ -418,6 +455,12 @@ onBeforeUnmount(() => stopTracking?.())
 .history-chapter:nth-child(even) .history-illustration {
   --art-direction: -1;
   grid-column: 1;
+}
+.history-chapter .scene-motif {
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 14rem);
+  margin: .65rem 0;
 }
 .history-illustration :deep(.scene-art) {
   transform: translateX(calc(var(--art-shift, 0rem) * var(--art-direction)));
@@ -655,6 +698,11 @@ blockquote cite { color: #695366; }
     --art-direction: 1;
     grid-area: 3 / 2;
     margin: .55rem 0 .9rem;
+  }
+  .history-chapter:nth-child(n) .scene-motif {
+    width: min(100%, 16rem);
+    margin-block: .28rem .52rem;
+    justify-self: start;
   }
   .history-illustration :deep(.scene-art) { transform: translateX(calc(var(--art-shift, 0rem) * .26)); }
   .history-junction { grid-area: 4 / 2; }

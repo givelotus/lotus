@@ -6,8 +6,13 @@ defineProps({
 
 <template>
   <figure class="history-illustration" :class="'scene-' + scene.kind">
-    <div class="scene-art" aria-hidden="true">
-      <div v-if="scene.kind === 'portrait'" class="paper-actor">
+    <div class="scene-art" :aria-hidden="scene.kind === 'artifact' ? undefined : true">
+      <img v-if="scene.kind === 'artifact'" :src="'/assets/history/' + scene.image + '.webp'"
+        :alt="scene.alt" class="artifact-image" loading="lazy" decoding="async" />
+      <div v-else-if="scene.kind === 'motif'" class="motif" :class="'motif-' + scene.motif">
+        <div class="motif-drawing"><i></i><i></i><i></i></div>
+      </div>
+      <div v-else-if="scene.kind === 'portrait'" class="paper-actor">
         <img :src="'/assets/history/' + scene.image + '.webp'" width="220" height="260" alt="" loading="lazy" decoding="async" />
         <div class="actor-body"><i></i><i></i></div>
       </div>
@@ -51,7 +56,7 @@ defineProps({
       <small>Photo <a :href="scene.credit[1]">{{ scene.credit[0] }}</a> (cropped),
         <a :href="scene.credit[3]">{{ scene.credit[2] }}</a></small>
     </figcaption>
-    <figcaption v-else>{{ scene.caption }}</figcaption>
+    <figcaption v-else-if="scene.caption || scene.mark">{{ scene.caption || scene.mark }}</figcaption>
   </figure>
 </template>
 
@@ -71,6 +76,87 @@ defineProps({
     repeating-linear-gradient(126deg, transparent 0 17px, #ffffff0b 18px 19px),
     #28192d;
   text-align: center;
+}
+.scene-motif .scene-art {
+  min-height: auto;
+  padding: .54rem;
+  background: #ead7e5;
+  color: #734261;
+}
+.artifact-image {
+  display: block;
+  width: 100%;
+  height: 8rem;
+  object-fit: contain;
+}
+.scene-artifact .scene-art { min-height: 0; padding: .25rem; background: #3b2b3a; }
+.motif {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.8rem;
+}
+.motif-drawing { position: relative; display: flex; align-items: center; height: 1.7rem; }
+.motif i {
+  position: relative;
+  display: block;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1px solid currentColor;
+}
+.motif-money i { border-radius: 50%; background: #e6b684; box-shadow: inset 0 0 0 .15rem #f7d7a9; }
+.motif-money i + i { margin-inline-start: -.28rem; }
+.motif-record i:first-child, .motif-case i:first-child {
+  width: 1.35rem;
+  height: 1.6rem;
+  background: repeating-linear-gradient(0deg, #fbf2e6 0 .3rem, #ba8eaa .3rem .36rem);
+  transform: rotate(-12deg);
+}
+.motif-record i:nth-child(2), .motif-case i:nth-child(2) {
+  width: 1.35rem;
+  height: 1.6rem;
+  margin-inline-start: -.65rem;
+  background: #fbf2e6;
+  transform: rotate(12deg);
+}
+.motif-record i:last-child, .motif-case i:last-child {
+  position: absolute;
+  right: .12rem;
+  bottom: .13rem;
+  width: .65rem;
+  height: .65rem;
+  border-radius: 50%;
+  background: #bc6d86;
+}
+.motif-case i:last-child { background: #915482; }
+.motif-network .motif-drawing::before {
+  position: absolute;
+  inset: .8rem 0 auto;
+  height: 1px;
+  background: currentColor;
+  content: '';
+}
+.motif-network i { width: .65rem; height: .65rem; margin-inline: .2rem; border-radius: .12rem; background: #b881a9; }
+.motif-network i:nth-child(2) { background: #e6b684; }
+.motif-people i {
+  margin-inline: .15rem;
+  width: .82rem;
+  height: .72rem;
+  margin-top: .65rem;
+  border-radius: .55rem .55rem .2rem .2rem;
+  background: #b881a9;
+}
+.motif-people i::after {
+  position: absolute;
+  display: block;
+  bottom: 100%;
+  left: .15rem;
+  width: .45rem;
+  height: .45rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: #f6d4b4;
+  content: '';
 }
 .scene-portrait .scene-art {
   padding: 0;

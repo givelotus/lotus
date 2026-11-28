@@ -106,6 +106,21 @@ const personas = [
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await follow(page, 'Before Bitcoin', '/history/#before-bitcoin');
       const influences = page.locator('.origin-threads li');
+      const prehistory = page.getByRole('list', { name: 'A short history of money' });
+      assert.equal(await prehistory.locator(':scope > li').count(), 7);
+      assert.equal(await prehistory.locator('figure').count(), 7);
+      const tablet = prehistory.getByRole('img', { name: /Clay tablet/ });
+      await tablet.evaluate(el => el.decode());
+      const artworkClearsCopy = await prehistory.locator(':scope > li').evaluateAll(items => items.every(item =>
+        item.querySelector('figcaption').getBoundingClientRect().bottom <= item.querySelector('.chapter-date').getBoundingClientRect().top,
+      ));
+      assert.ok(artworkClearsCopy, 'All prehistory captions clear the text below');
+      await answer(page, 'What did release mean in Lagash?', prehistory.locator('#return-to-mother'), [
+        /Enmetena of Lagash/, /return to mother/, /debt could bind a person/,
+      ]);
+      await answer(page, 'How did biblical language connect debt and sin?', prehistory.locator('#debts-and-sins'), [
+        /Leviticus/, /Luke asks for forgiveness of sins/, /Matthew/,
+      ]);
       await page.getByText('What makes something money?', { exact: true }).click();
       await answer(page, 'What could Bitcoin invent, and what remained a choice?', page.locator('#money-before-bitcoin'), [
         /scarce digital resource/, /Mises/, /Graeber/, /L. Randall Wray/, /how coins come into circulation/,
@@ -116,7 +131,7 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 75);
+      assert.equal(await chapters.getByRole('link').count(), 84);
       const lotus = chapters.getByRole('link', { name: 'Lotus V1 begins', exact: true });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -246,6 +261,13 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
+      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 84);
+      await answer(page, 'Who built the Foundation and what could it do?', page.locator('#bitcoin-foundation'), [
+        /Gavin Andresen/, /Peter Vessenes/, /first reply asked/, /hire people/,
+      ]);
+      await answer(page, 'Who joined the Foundation board in 2014?', page.locator('#foundation-board-election'), [
+        /Bobby Lee ran BTC China/, /Brock Pierce had acted in The Mighty Ducks/,
+      ]);
       const rail = await page.waitForFunction(() => {
         const story = document.querySelector('.history-story');
         if (!story) return false;
