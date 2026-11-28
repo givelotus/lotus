@@ -12,6 +12,13 @@ const groups = ref([])
 const groupId = ref('')
 const groupHeading = ref(null)
 const group = computed(() => groups.value.find(({ id }) => id === groupId.value))
+const listingFilter = ref('all')
+const visibleListings = computed(() => (group.value?.listings ?? [])
+  .filter(item => listingFilter.value === 'all' || item.kind === listingFilter.value))
+const listingCount = computed(() => {
+  const count = visibleListings.value.length
+  return count ? count + (count === 1 ? ' listing shown.' : ' listings shown.') : 'No listings match this filter.'
+})
 const loading = ref(true)
 const signedIn = ref(false)
 const busy = ref(false)
@@ -41,6 +48,7 @@ const selectedReasons = reactive({})
 const reportedListings = computed(() => new Set(group.value?.myReports?.map(report => report.listingId)))
 
 watch(groupId, () => {
+  listingFilter.value = 'all'
   listingError.value = null
   refreshNotice.value = ''
   Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
@@ -147,6 +155,7 @@ async function joinGroup() {
 
 async function post() {
   if (await change({ action: 'post', circleId: groupId.value, ...listing }, 'Your listing is visible in this group.')) {
+    if (listingFilter.value !== 'all' && listingFilter.value !== listing.kind) listingFilter.value = 'all'
     Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
   }
 }
@@ -270,6 +279,19 @@ async function decideReport(report, outcome) {
   }
 }
 
+async function openReportedListing(event, id) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if (visibleListings.value.some(item => item.id === id)) return
+  event.preventDefault()
+  listingFilter.value = 'all'
+  await nextTick()
+  const heading = document.getElementById('listing-' + id)
+  if (heading) {
+    location.hash = heading.id
+    heading.focus()
+  }
+}
+
 function remove(item) {
   if (window.confirm('Remove this listing and its private replies?')) {
     return change({ action: 'hide', circleId: groupId.value, listingId: item.id }, 'Listing removed from this group.')
@@ -340,7 +362,7 @@ function remove(item) {
             <li v-for="report in group.reportsToReview" :key="report.id">
               <p><strong>{{ report.title }}</strong> · {{ reportReasons[report.reason] }}</p>
               <div class="controls">
-                <a :href="'#listing-' + report.listingId">View listing</a>
+                <a :href="'#listing-' + report.listingId" @click="openReportedListing($event, report.listingId)">View listing</a>
                 <button type="button" :disabled="busy" @click="decideReport(report, 'kept')">Keep listing</button>
                 <button type="button" :disabled="busy" @click="decideReport(report, 'removed')">Remove reported listing</button>
               </div>
@@ -369,7 +391,17 @@ function remove(item) {
           </form>
         </details>
         <p v-if="!group.listings.length">No listings yet.</p>
-        <article v-for="item in group.listings" :key="item.id" class="listing">
+        <div v-else class="listing-filter">
+          <label>Show listings
+            <select v-model="listingFilter">
+              <option value="all">All listings</option>
+              <option value="offer">Offers</option>
+              <option value="wanted">Requests</option>
+            </select>
+          </label>
+          <p role="status">{{ listingCount }}</p>
+        </div>
+        <article v-for="item in visibleListings" :key="item.id" class="listing">
           <p>{{ item.closed ? 'Closed listing' : item.kind === 'offer' ? 'Offering' : 'Looking for' }}
             <span v-if="item.price && !item.closed">· {{ displayPrice(item.price) }} test XPI</span>
           </p>
@@ -477,6 +509,8 @@ input, textarea, select { min-inline-size: 0; width: 100%; padding: .45rem; }
 button { justify-self: start; padding: .45rem .7rem; overflow-wrap: anywhere; }
 summary { padding-block: .55rem; cursor: pointer; }
 .controls { display: flex; flex-wrap: wrap; gap: .7rem; margin-block: .75rem; }
+.listing-filter { max-inline-size: 19rem; margin-block: 1.25rem; }
+.listing-filter p { margin-block: .4rem 0; }
 .listing { margin-block: 1.4rem; padding-block-start: .7rem; border-block-start: 1px solid #b4a3b1; }
 .listing > h3, .listing > p { margin-block: .4rem; }
 .reply { border-inline-start: .2rem solid #b4a3b1; margin-block: .7rem; padding-inline-start: .7rem; }
