@@ -9,7 +9,10 @@ const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
 assert.ok(process.env.LOTUS_MEMBER_STATE, 'Set LOTUS_MEMBER_STATE to the running pilot state directory')
 const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
 
-for (const engine of [chromium, webkit]) {
+const engines = { chromium, webkit }
+const selectedEngine = process.env.LOTUS_SITE_BROWSER
+assert.ok(!selectedEngine || Object.hasOwn(engines, selectedEngine), 'Choose chromium or webkit')
+for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(engines)) {
   const browser = await engine.launch()
   try {
     const email = `member-${randomUUID()}@example.test`
@@ -21,6 +24,9 @@ for (const engine of [chromium, webkit]) {
     await page.goto(origin + '/community/')
     await page.getByRole('link', { name: 'Open your member account' }).click()
     await page.waitForURL('**/review/account/')
+    await page.getByText(/Join Lotusia for free.*without a wallet/).waitFor()
+    assert.equal(await page.getByRole('link', { name: 'Browse meetups before joining' }).getAttribute('href'),
+      '/review/meetups/#find-a-meetup')
     await page.getByRole('textbox', { name: 'Email address' }).focus()
     await page.keyboard.type(email)
     await page.keyboard.press('Tab')
@@ -39,11 +45,23 @@ for (const engine of [chromium, webkit]) {
     const [verification] = verifications
     await page.goto(verification.url)
     await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     await page.getByRole('textbox', { name: 'Email address' }).fill(email)
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.getByText(email, { exact: true }).waitFor()
     await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
+    const findMeetup = page.getByRole('link', { name: 'Find a meetup', exact: true })
+    assert.ok(await findMeetup.evaluate(link => link === document.activeElement))
+    assert.ok(await findMeetup.evaluate(link => {
+      const bounds = link.getBoundingClientRect()
+      return bounds.top >= 0 && bounds.bottom <= innerHeight
+    }))
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.keyboard.press('Enter')
+    await page.waitForURL('**/review/meetups/#find-a-meetup')
+    await page.getByRole('heading', { name: 'Find a meetup', exact: true }).waitFor()
+    await page.goBack()
     assert.equal(await page.getByRole('link', { name: 'Follow a recorded Vase payment' }).getAttribute('href'), '/learn/payment/')
     assert.equal(await page.getByRole('link', { name: 'Plan a meetup and share a calendar invite' }).getAttribute('href'), '/community/#plan-meetup')
     await page.getByRole('heading', { name: 'Help fund Lotus development' }).waitFor()

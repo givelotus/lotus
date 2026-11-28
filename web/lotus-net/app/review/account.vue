@@ -11,6 +11,8 @@ const member = ref(null)
 const subscribed = ref(false)
 const loading = ref(true)
 const authHeading = ref(null)
+const firstSteps = ref(null)
+const meetupReturn = ref(null)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
@@ -92,8 +94,9 @@ async function switchMode(next) {
   authHeading.value?.focus()
 }
 
-async function submit() {
+async function submit(event) {
   if (busy.value) return
+  const form = event.currentTarget
   busy.value = true
   error.value = ''
   message.value = ''
@@ -118,6 +121,12 @@ async function submit() {
       })
       showMember(await $fetch('/api/member'))
       password.value = ''
+      await nextTick()
+      if (document.activeElement === document.body || form.contains(document.activeElement)) {
+        const action = (meetupReturn.value ?? firstSteps.value)?.querySelector('a')
+        action?.focus({ preventScroll: true })
+        action?.scrollIntoView({ block: 'center', behavior: 'instant' })
+      }
     }
   } catch (failure) {
     if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
@@ -229,22 +238,22 @@ async function changeSponsorRecognition(event) {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
-      <p v-if="meetupCode === 'discover'"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
-      <p v-else-if="meetupCode"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
+      <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
+      <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
       <section aria-labelledby="member-card-title" class="member-card">
         <h2 id="member-card-title">Lotusia member</h2>
         <p>Community membership · We decide what counts.</p>
         <p v-if="sponsorship?.title">{{ sponsorship.title }}</p>
       </section>
-      <MemberMeetupInbox />
-      <section class="member-form" aria-labelledby="first-step-title">
+      <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
-        <p>Think of someone you already pay. What would make a different way to pay useful for both of you?</p>
-        <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
-        <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
-        <NuxtLink to="/review/meetups/">Host or join a shared meetup</NuxtLink>
+        <NuxtLink to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
         <NuxtLink to="/review/trade/">Offer or find something in a trade group</NuxtLink>
+        <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
+        <NuxtLink to="/review/meetups/">Host or join a shared meetup</NuxtLink>
+        <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
+      <MemberMeetupInbox />
       <form class="member-form" @submit.prevent="save">
         <h2>Lotus Updates</h2>
         <p>Choose whether to hear about new releases and ways to take part. This pilot saves your choice locally.</p>
@@ -276,6 +285,10 @@ async function changeSponsorRecognition(event) {
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
       <h2 ref="authHeading" tabindex="-1">{{ mode === 'recover' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
+      <template v-if="mode === 'signup'">
+        <p>Join Lotusia for free to find or host meetups and try trading with test Lotus in invited groups. You can join without a wallet.</p>
+        <NuxtLink v-if="!meetupCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
+      </template>
       <label>Email address
         <input v-model="email" type="email" name="email" autocomplete="username" required :disabled="busy">
       </label>

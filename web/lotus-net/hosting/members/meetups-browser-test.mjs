@@ -139,11 +139,19 @@ async function register(page) {
   assert.ok(verification)
   await page.goto(verification.url)
   await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
   await page.getByLabel('Email address', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
   return email
+}
+
+function visibleKeyboardTarget(link) {
+  return link.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return element === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight
+  })
 }
 
 try {
@@ -191,6 +199,8 @@ try {
   assert.equal(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await guest.page.getByRole('link', { name: 'Sign in to RSVP' }).click()
   const guestEmail = await register(guest.page)
+  const returnToInvite = guest.page.getByRole('link', { name: 'Return to your meetup invitation' })
+  assert.ok(await visibleKeyboardTarget(returnToInvite))
   if (expectMeetupEmail) {
     const form = guest.page.getByRole('form', { name: 'Meetup schedule emails' })
     const choice = form.getByRole('checkbox', { name: 'Email me about changes to my meetups' })
@@ -212,7 +222,7 @@ try {
     await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     assert.ok(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
-  await guest.page.getByRole('link', { name: 'Return to your meetup invitation' }).click()
+  await returnToInvite.click()
   await guest.page.getByRole('button', { name: 'RSVP as going' }).click()
   await guest.page.getByText(venue, { exact: true }).waitFor()
   assert.equal(await guest.page.getByText(hostEmail, { exact: true }).count(), 0)
@@ -305,7 +315,9 @@ try {
   assert.equal(await newcomer.page.getByText(venue, { exact: true }).count(), 0)
   await newcomer.page.getByRole('link', { name: 'Sign in to ask for a spot' }).click()
   await register(newcomer.page)
-  await newcomer.page.getByRole('link', { name: 'Return to meetup listings' }).click()
+  const returnToListings = newcomer.page.getByRole('link', { name: 'Return to meetup listings' })
+  assert.ok(await visibleKeyboardTarget(returnToListings))
+  await newcomer.page.keyboard.press('Enter')
   await newcomer.page.getByRole('button', { name: 'Ask for a spot' }).click()
   await newcomer.page.getByRole('button', { name: 'Withdraw request' }).click()
   await newcomer.page.getByText('Request withdrawn.').waitFor()
