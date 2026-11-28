@@ -44,7 +44,7 @@ useHead({ title: "Home" });
             </div>
           </dl>
           <NuxtLink to="/learn/payment/">Follow this payment</NuxtLink>
-          <p v-if="localReview"><a :href="config.reviewExplorer + '#/transactions/by-id/' + txid">Open this transaction in the private explorer</a></p>
+          <p v-if="localReview && config.reviewRecordedExplorer"><a :href="config.reviewRecordedExplorer + '#/transactions/by-id/' + txid">Open this transaction in the private explorer</a></p>
         </div>
       </figure>
     </section>

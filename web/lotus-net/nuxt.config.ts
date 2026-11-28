@@ -85,6 +85,9 @@ export default defineNuxtConfig({
       reviewGcpWallet: integratedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
       reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
       reviewExplorer: reviewExplorerPort ? `http://127.0.0.1:${reviewExplorerPort}/` : "",
+      // The recorded receipt belongs to the original lab, which a custom explorer may not index.
+      reviewRecordedExplorer: reviewExplorerPort && process.env.LOTUS_REVIEW_EXPLORER_PORT === undefined
+        ? `http://127.0.0.1:${reviewExplorerPort}/` : "",
       reviewWallet: reviewWalletPort ? `http://127.0.0.1:${reviewWalletPort}/live.html` : "",
       reviewTradeWallet: memberPilot && tradeWalletPort ? `http://127.0.0.1:${tradeWalletPort}/live.html` : "",
       memberPoolWallet: memberPilot && process.env.LOTUS_MEMBER_VASE_PORT
