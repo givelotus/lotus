@@ -118,6 +118,11 @@ export function createTradeCircles(db) {
     ) STRICT;
     CREATE INDEX IF NOT EXISTS member_trade_report_circle ON member_trade_report(circle_id, status);
     CREATE INDEX IF NOT EXISTS member_trade_report_reporter ON member_trade_report(reporter_id, circle_id);
+    CREATE TRIGGER IF NOT EXISTS member_trade_report_on_listing_delete
+    AFTER DELETE ON member_trade_listing BEGIN
+      UPDATE member_trade_report SET status = 'removed'
+      WHERE circle_id = OLD.circle_id AND listing_id = OLD.id AND status = 'open';
+    END;
   `)
   const circlesFor = db.prepare(`
     SELECT circle.id, circle.name, circle.paused,
@@ -154,16 +159,13 @@ export function createTradeCircles(db) {
     WHERE report.circle_id = ? AND report.reporter_id = ?
     ORDER BY report.rowid DESC
   `)
-  const existingReport = db.prepare('SELECT id FROM member_trade_report WHERE listing_id = ? AND reporter_id = ?')
+  const existingReport = db.prepare('SELECT id FROM member_trade_report WHERE circle_id = ? AND listing_id = ? AND reporter_id = ?')
   const countReports = db.prepare('SELECT count(*) AS count FROM member_trade_report WHERE reporter_id = ? AND circle_id = ?')
   const insertReport = db.prepare(`
     INSERT INTO member_trade_report (id, circle_id, listing_id, reporter_id, reason) VALUES (?, ?, ?, ?, ?)
   `)
   const readReport = db.prepare('SELECT listing_id, status FROM member_trade_report WHERE circle_id = ? AND id = ?')
   const keepReport = db.prepare("UPDATE member_trade_report SET status = 'kept' WHERE id = ?")
-  const closeOpenReports = db.prepare(`
-    UPDATE member_trade_report SET status = 'removed' WHERE circle_id = ? AND listing_id = ? AND status = 'open'
-  `)
   const findMembership = db.prepare(`
     SELECT circle.id, circle.owner_id, circle.paused
     FROM member_trade_membership AS membership
@@ -227,11 +229,6 @@ export function createTradeCircles(db) {
     if (circle.paused) throw new TradeCircleError(409, 'This trade circle is paused.')
   }
 
-  function removeListing(circleId, listingId) {
-    closeOpenReports.run(circleId, listingId)
-    hideListing.run(listingId)
-  }
-
   const actions = {
     create(userId, input) {
       const name = plainText(input.name, 'a circle name', 80)
@@ -272,12 +269,12 @@ export function createTradeCircles(db) {
       if (circle.owner_id !== userId && listing.author_id !== userId) {
         throw new TradeCircleError(403, 'Only the listing author or circle owner can hide it.')
       }
-      removeListing(circle.id, listing.id)
+      hideListing.run(listing.id)
     },
     report(userId, input, circle, listing) {
-      if (listing.author_id === userId) throw new TradeCircleError(403, 'Remove your own listing if it needs to come down.')
       if (!REPORT_REASONS.has(input.reason)) throw new TradeCircleError(400, 'Choose a reason for the report.')
-      if (existingReport.get(listing.id, userId)) return
+      if (existingReport.get(circle.id, input.listingId, userId)) return
+      if (listing.author_id === userId) throw new TradeCircleError(403, 'Remove your own listing if it needs to come down.')
       if (countReports.get(userId, circle.id).count >= MAX_REPORTS_PER_MEMBER) {
         throw new TradeCircleError(409, 'You reached the report limit for this private pilot group.')
       }
@@ -293,7 +290,7 @@ export function createTradeCircles(db) {
       if (report.status === input.outcome) return
       if (report.status !== 'open') throw new TradeCircleError(409, 'This report has already been reviewed.')
       if (input.outcome === 'kept') keepReport.run(reportId)
-      else removeListing(circle.id, report.listing_id)
+      else hideListing.run(report.listing_id)
     },
     pause(userId, input, circle) {
       if (typeof input.paused !== 'boolean') throw new TradeCircleError(400, 'Choose whether to pause the circle.')
@@ -353,7 +350,9 @@ export function createTradeCircles(db) {
         }
         if (action === 'hide' || action === 'respond' || action === 'reply' || action === 'receiving-address' || action === 'report') {
           listing = findListing.get(circle.id, recordId(input.listingId, 'listing'))
-          if (!listing) throw new TradeCircleError(404, 'This listing is unavailable.')
+          if (!listing && !(action === 'report' && existingReport.get(circle.id, input.listingId, userId))) {
+            throw new TradeCircleError(404, 'This listing is unavailable.')
+          }
         }
       }
       actions[action](userId, input, circle, listing)

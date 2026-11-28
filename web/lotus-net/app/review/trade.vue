@@ -124,9 +124,15 @@ async function copyAddress(address) {
   }
 }
 
+function reportReference(report) {
+  return report.id.replaceAll('-', '').slice(0, 12).toUpperCase()
+}
+
 async function sendReport(item) {
   if (await change({ action: 'report', circleId: groupId.value, listingId: item.id, reason: selectedReasons[item.id] },
     'Report sent to the group host. Check Your reports for the outcome.')) {
+    const report = group.value?.myReports?.find(entry => entry.listingId === item.id)
+    if (report) message.value += ' Reference ' + reportReference(report) + '.'
     delete selectedReasons[item.id]
     await nextTick()
     groupHeading.value?.focus()
@@ -209,6 +215,7 @@ function remove(item) {
           <ul>
             <li v-for="report in group.myReports" :key="report.id">
               <strong>{{ report.title ?? reportReasons[report.reason] }}</strong> · {{ reportStatus[report.status] }}
+              <p>Reference {{ reportReference(report) }}</p>
             </li>
           </ul>
         </details>
@@ -237,7 +244,8 @@ function remove(item) {
             <form class="trade-form" @submit.prevent="sendReport(item)">
               <p>The host sees the reason you choose. The report shows no name or email.</p>
               <label>Why are you reporting this?
-                <select v-model="selectedReasons[item.id]" required>
+                <select :value="selectedReasons[item.id] ?? ''"
+                  @change="selectedReasons[item.id] = $event.target.value" required>
                   <option disabled value="">Choose a reason</option>
                   <option v-for="(label, value) in reportReasons" :key="value" :value="value">{{ label }}</option>
                 </select>
