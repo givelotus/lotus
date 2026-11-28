@@ -511,3 +511,41 @@ The build, logs and screenshots are in
 `~/repos/lotus-private-release-evidence/history-stage.rgpAeW/`.
 The generated history HTML SHA-256 is
 `ae80794b577b2b71d4a02507f6392f48c64c64d3b41548108b4767bd21517b25`.
+
+### Follow a card to its date
+
+[Private history preview](http://127.0.0.1:54639/history/#grain-account) ·
+[Modern chapter example](http://127.0.0.1:54639/history/#bitcoin-overflow).
+
+A card highlights its moving date and connector on hover or focus.
+Keyboard focus takes precedence if the pointer is parked on another
+card. If a focused card flies away, focus moves to the current card
+without changing the scroll position. Each card makes its date
+available as an accessible description. Existing artifacts, portraits,
+and skyline illustrations appear behind the rail at the relevant
+chapter. Source captions stay beside the original images in the
+reading column. Reduced motion removes the backdrop fade.
+
+The draw at `20261128235` included a keyboard reader, phone reader,
+visual reader, someone entering at a shared chapter and a first-time
+Bitcoin reader. They wanted to distinguish intersecting lines and
+understand a scene without scanning across the screen. The follow-up
+at `20261128236` included the deep-link and keyboard lenses, a laptop
+autoplay viewer and a reader at enlarged text. They wanted to keep
+their reading position and see the next active card when scrolling
+past a focused one. These are simulated reactions. Ask a real reader
+“Point to the date for this card. What helps you recognize the match?”
+
+The original generated stage failed the new artifact check. Earlier
+candidates exposed ambiguous hover-versus-focus priority and stale
+hover when a WebKit reader reversed scroll. Both independent reviews
+passed `6e5de792773211116ed07606d450fcc0cf2d1a97`. The focused desktop
+journey passed in Chromium and WebKit, as did all 18 site personas in
+each browser. Both engines loaded the linked clay tablet, Vitalik
+portrait and Hong Kong illustration and displayed the highlighted
+date for each. The narrow reading flow was checked with enlarged type.
+
+The generated history HTML SHA-256 is
+`519fb1c8e0c04644970757425e84b5cf8bb80da585459e8d34641d20dd4b3fac`.
+Generated assets, screenshots and test logs are under
+`~/repos/lotus-private-release-evidence/history-trace.uZpFUs/`.
