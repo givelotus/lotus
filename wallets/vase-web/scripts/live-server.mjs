@@ -1,3 +1,5 @@
+import { access } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, chronikUrl, testnetProfileId } from './lab-node.mjs';
 import { testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
@@ -64,7 +66,7 @@ async function gateway(request, response, next) {
       send(response, 404, { error: 'The requested testnet profile and checkpoint are unavailable.' });
       return;
     }
-    request.url = '/live.html';
+    request.url = testnetStatusPath;
     next();
     return;
   }
@@ -129,6 +131,9 @@ async function gateway(request, response, next) {
   }
 }
 
+if (launcherEntry) {
+  await access(resolve(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', testnetStatusPath.slice(1)));
+}
 await checkIdentity();
 await preview({
   configFile: 'vite.live.config.js',

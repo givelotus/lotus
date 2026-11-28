@@ -16,5 +16,7 @@ export default defineConfig({
       '#frank-lotus-wallet': resolve('node_modules/.vase-frank-lab/packages/wallet/lotus-v2'),
     },
   },
-  build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false, rollupOptions: { input: { wallet: 'live.html', ...(testnetReview ? {} : { connect: 'connect.html' }) } } },
+  build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false,
+    rollupOptions: { input: { wallet: 'live.html',
+      ...(testnetReview ? { status: 'testnet-status.html' } : { connect: 'connect.html' }) } } },
 });
