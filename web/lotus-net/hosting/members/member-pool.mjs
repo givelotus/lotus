@@ -124,7 +124,11 @@ export function openMemberPool({ env, getAddress }) {
       atoms += value
     }
     if (!indexes.length || atoms === 0n) return null
-    return { blockHash: block.hash, height: block.height, txid: coinbase.txid, outputIndexes: indexes, atoms: String(atoms) }
+    // Browser wallet and native explorer use wire order; the Bitcoin-style
+    // RPC and legacy Chronik transaction route take display order.
+    const txid = Buffer.from(coinbase.txid, 'hex').reverse().toString('hex')
+    return { blockHash: block.hash, height: block.height, txid, rpcTxid: coinbase.txid,
+      outputIndexes: indexes, atoms: String(atoms) }
   }
 
   return {

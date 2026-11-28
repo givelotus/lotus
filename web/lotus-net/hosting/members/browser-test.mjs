@@ -51,6 +51,11 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('textbox', { name: 'Vase receiving address' }).fill(address)
     await page.getByRole('button', { name: 'Link receiving address', exact: true }).click()
     await page.getByRole('status').filter({ hasText: 'Receiving address linked.' }).waitFor()
+    if (process.env.LOTUS_EXPECT_POOL_DISABLED === '1') {
+      await page.getByText(/Browser mining is unavailable in this preview/).waitFor()
+      assert.equal(await page.getByRole('button', { name: 'Review pool terms' }).count(), 0)
+      assert.equal((await context.request.get(origin + '/api/member/mining/pool')).status(), 404)
+    }
     const preference = page.getByRole('checkbox', { name: 'Send me Lotus Updates' })
     assert.equal(await preference.isChecked(), false, 'Newsletter consent begins unchecked')
     await preference.check()
