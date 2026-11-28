@@ -1019,6 +1019,24 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       const pdf = await readFile(await download.path());
       assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
       await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+      for (const [name, evidence] of [
+        ['cap', [/standard flat embroidery/i, /Cranberry/, /check the spacing between letters/i]],
+        ['mug', [/11 oz/, /keep it away from the handle/i, /dishwasher/i]],
+        ['sticker', [/3-inch square backing/, /round cut line/i, /peels cleanly/i]],
+      ]) {
+        const summary = catalog.getByText(`Set up a ${name} sample`, { exact: true });
+        const panel = catalog.locator('details').filter({ has: summary });
+        const setup = panel.getByRole('list');
+        await summary.waitFor();
+        assert.ok(!await setup.isVisible());
+        assert.ok(await summary.evaluate(element => element.getBoundingClientRect().height >= 44));
+        await summary.focus();
+        await page.keyboard.press('Enter');
+        await answer(page, `How would I set up the ${name} sample?`, setup, evidence);
+        assert.equal(await summary.evaluate(element => document.activeElement === element), true);
+        await page.keyboard.press('Enter');
+        assert.ok(!await setup.isVisible());
+      }
       const quote = catalog.locator('.sample-quote');
       const summary = quote.getByText('Get a quote for one tee', { exact: true });
       await summary.focus();

@@ -45,7 +45,10 @@ const items = [
     alt: 'Plum cap with ivory lettering above the curved brim',
     link: 'https://www.printful.com/custom/hats/dad-hats/classic-dad-cap-yupoong-6245cm',
     action: 'See the cap at Printful',
-    sampleNote: 'The cap sample uses bolder letters for embroidery.',
+    sample: [
+      'In Start designing, choose standard flat embroidery on the front. Try Cranberry if it is available for your address, and check the closest light thread color.',
+      'Use the cap PNG at its 5.5 × 2-inch canvas size. Check the spacing between letters in the proof. The mockup shows the intended color and the supplier proof will show the actual thread and stitching.',
+    ],
   },
   {
     name: 'Lotus mug',
@@ -59,19 +62,27 @@ const items = [
     alt: 'White ceramic mug with plum lettering',
     link: 'https://www.printful.com/custom/products/all/white-glossy-mug',
     action: 'See the mug at Printful',
+    sample: [
+      'Choose the 11 oz white glossy mug. Place the mug PNG once and keep it away from the handle. Check the preview for legibility and placement.',
+      'Compare the print before and after dishwasher use on the sample.',
+    ],
   },
   {
     name: 'Lotus sticker',
     shipping: 'sticker',
     artwork: 'lotus-sticker',
     line: whatCounts,
-    treatment: 'Round 3-inch kiss-cut vinyl with a plum border.',
+    treatment: 'Round kiss-cut vinyl with a plum border on a 3-inch square backing.',
     availability: 'One sticker minimum',
     price: '$2.34',
     image: stickerImage,
     alt: 'Round ivory and plum sticker on a square backing sheet',
     link: 'https://www.printful.com/custom/stickers/die-cut/kiss-cut-stickers',
     action: 'See the sticker at Printful',
+    sample: [
+      'Choose 3″ × 3″ kiss-cut and place the sticker PNG. Check that the editor shows a round cut line on a 3-inch square backing.',
+      'Check the finished circle size in the proof. Check that the sticker peels cleanly from the backing on the sample.',
+    ],
   },
 ]
 </script>
@@ -116,7 +127,6 @@ const items = [
           <p class="treatment">{{ item.treatment }}</p>
           <p class="availability">{{ item.availability }}</p>
           <p class="price">{{ item.price }}</p>
-          <p v-if="item.sampleNote" class="sample-note">{{ item.sampleNote }}</p>
           <div class="product-links">
             <a :href="'/review/merch-art/' + item.artwork + '.png'" download>Download {{ item.name }} sample art (PNG)</a>
             <a v-if="item.separation" href="/review/merch-art/lotus-tee-one-ink.pdf" download>Download tee screen-print art (PDF)</a>
@@ -130,6 +140,12 @@ const items = [
               <a href="/review/merch-art/lotus-tee-sample-brief.txt" download>Download the quote brief</a>
               <a class="supplier" href="https://battlebornclothing.com/pages/request-a-quote">Open the Battle Born quote form <span aria-hidden="true">↗</span></a>
             </div>
+          </details>
+          <details v-else-if="item.sample" class="sample-quote">
+            <summary>Set up a {{ item.shipping }} sample</summary>
+            <ol>
+              <li v-for="step in item.sample" :key="step">{{ step }}</li>
+            </ol>
           </details>
         </div>
       </article>
@@ -250,7 +266,6 @@ const items = [
   margin: 0.15rem 0 0.25rem;
   font-weight: 700;
 }
-.sample-note { margin: 0.5rem 0 0; font-size: 0.95rem; }
 .sample-quote { border-block-start: 1px solid var(--shop-line); margin-block-start: 1rem; }
 .sample-quote > summary { cursor: pointer; min-block-size: 44px; padding-block: .65rem; font-weight: 600; }
 .product-links { display: grid; justify-items: start; gap: 0.4rem; margin-top: 0.55rem; }
