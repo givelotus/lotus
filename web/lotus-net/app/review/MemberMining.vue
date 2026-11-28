@@ -17,6 +17,7 @@ const running = ref(false)
 const poolBusy = ref(false)
 const reserving = ref(false)
 const canceling = ref(false)
+const canStop = computed(() => running.value || (reviewed.value && poolBusy.value && !canceling.value))
 const releaseState = ref('idle')
 const poolStatus = ref('')
 const poolStatusElement = ref(null)
@@ -321,10 +322,10 @@ async function save(value) {
         <div class="actions">
           <button type="button" class="secondary-action" :disabled="busy || poolBusy || reserving || running"
             @click="reviewPool">Review pool terms</button>
-          <button v-if="reviewed && !running && (!reserving || canceling)" ref="startControl" type="button"
+          <button v-if="reviewed && !canStop" ref="startControl" type="button"
             :disabled="busy || poolBusy || reserving || releaseState !== 'idle' || !gpu"
             @click="startMining">Start mining</button>
-          <button v-if="running || (reserving && !canceling)" ref="stopControl" type="button" @click="stopFromControl">Stop mining</button>
+          <button v-if="canStop" ref="stopControl" type="button" @click="stopFromControl">Stop mining</button>
         </div>
         <p v-if="poolStatus" ref="poolStatusElement" tabindex="-1" role="status">{{ poolStatus }}</p>
         <template v-if="releaseState === 'failed'">

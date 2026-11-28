@@ -155,11 +155,15 @@ for (const engine of [chromium, webkit]) {
         const jobRequested = page.waitForRequest((request) => request.method() === 'POST'
           && request.url().endsWith('/api/member/mining/pool')
           && request.postDataJSON()?.action === 'getminingjob')
-        await start.click()
+        await start.focus()
+        await page.keyboard.press('Enter')
         await jobRequested
+        const stop = page.getByRole('button', { name: 'Stop mining', exact: true })
+        assert.ok(await stop.evaluate(button => document.activeElement === button),
+          'Stop stays focused between reservation and the first job')
         const stopResponse = page.waitForResponse((response) => response.url().endsWith('/api/member/mining/pool')
           && response.request().postDataJSON()?.action === 'stop')
-        await page.getByRole('button', { name: 'Stop mining', exact: true }).click()
+        await page.keyboard.press('Enter')
         assert.equal((await stopResponse).ok(), true)
         await page.getByText('Mining stopped.', { exact: true }).waitFor()
         assert.equal(calls.includes('submitminingshare'), false)
@@ -204,6 +208,9 @@ for (const engine of [chromium, webkit]) {
         const { height, top, bottom } = element.getBoundingClientRect()
         return height >= 44 && top >= 0 && bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth
       }))
+      if (process.env.LOTUS_MEMBER_POOL_SCREENSHOT) {
+        await page.screenshot({ path: process.env.LOTUS_MEMBER_POOL_SCREENSHOT.replace(/\.png$/, '-focused.png') })
+      }
       const [resultReceipt] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')])
       assert.equal(new URL(resultReceipt.url()).port, String(explorerPort))
       assert.equal(new URL(resultReceipt.url()).hash, '#/transactions/by-id/' + payout.txid)
