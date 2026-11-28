@@ -28,6 +28,10 @@ const message = ref('')
 const error = ref('')
 const meetupCode = ref('')
 const meetupKey = 'lotus.pending-meetup.v1'
+const listingCode = /^listing-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const meetupListing = computed(() => listingCode.test(meetupCode.value) ? meetupCode.value : '')
+const verificationReturn = computed(() => '/review/account/?verified=1' +
+  (meetupListing.value ? '#meetup=' + meetupListing.value : ''))
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorChoice = ref('')
 const customSponsorship = ref('')
@@ -102,11 +106,12 @@ onNuxtReady(async () => {
     setMode('signin')
   } else if (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title') setMode('signin')
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
+  const validCode = code === 'discover' || /^[a-zA-Z0-9_-]{32}$/.test(code ?? '') || listingCode.test(code ?? '')
   try {
-    if (code === 'discover' || (code && /^[a-zA-Z0-9_-]{32}$/.test(code))) sessionStorage.setItem(meetupKey, code)
+    if (validCode) sessionStorage.setItem(meetupKey, code)
     meetupCode.value = sessionStorage.getItem(meetupKey) ?? ''
   } catch {
-    if (code && /^[a-zA-Z0-9_-]{32}$/.test(code)) meetupCode.value = code
+    if (validCode) meetupCode.value = code
   }
   try {
     showMember(await $fetch('/api/member'))
@@ -162,7 +167,7 @@ async function submit(event) {
     } else if (mode.value === 'signup') {
       await $fetch('/api/auth/sign-up/email', {
         method: 'POST',
-        body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: '/review/account/?verified=1' },
+        body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: verificationReturn.value },
       })
       setMode('signin')
       message.value = 'Follow the verification link before signing in. The private pilot saves it to the local outbox.'
@@ -219,7 +224,7 @@ async function resend() {
   try {
     await $fetch('/api/auth/send-verification-email', {
       method: 'POST',
-      body: { email: email.value.trim(), callbackURL: '/review/account/?verified=1' },
+      body: { email: email.value.trim(), callbackURL: verificationReturn.value },
     })
     message.value = 'If the account still needs verification, a new link will appear in the private outbox.'
   } catch {
@@ -324,6 +329,7 @@ async function changeSponsorRecognition(event) {
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
       <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
+      <p v-else-if="meetupListing" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#' + meetupListing }" @click="clearMeetup">Return to the meetup you chose</NuxtLink></p>
       <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
       <section aria-labelledby="member-card-title" class="member-card">
         <h2 id="member-card-title">Lotusia member</h2>

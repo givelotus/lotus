@@ -18,6 +18,9 @@ const view = ref({ meetups: [], notices: [], requests: [] })
 const meetupSession = ref('')
 const discovery = ref([])
 const discoveryFailed = ref(false)
+const discoveryReady = ref(false)
+const listingTarget = computed(() => route.hash.startsWith('#listing-') ? route.hash.slice(1) : '')
+const listedTargetAvailable = computed(() => discovery.value.some(event => 'listing-' + event.id === listingTarget.value))
 const locationFilter = ref('')
 const requestedLocation = computed(() => normalizeLocation(locationFilter.value).trim())
 const matchingMeetups = computed(() => requestedLocation.value
@@ -106,6 +109,13 @@ watch([loading, signedIn, () => route.hash], async ([waiting, member, hash]) => 
   await nextTick()
   document.getElementById(selectedMeetup.value ? 'meetup-' + selectedMeetup.value : 'meetup-requests')?.focus()
 })
+watch([discoveryReady, listingTarget], async ([ready, target]) => {
+  if (!ready || !target) return
+  locationFilter.value = ''
+  await nextTick()
+  const heading = document.getElementById(listedTargetAvailable.value ? target : 'find-a-meetup')
+  heading?.focus()
+})
 onMounted(async () => {
   zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
   await readInviteHash(location.hash)
@@ -120,6 +130,7 @@ onMounted(async () => {
     loading.value = false
   }
   await listUpcoming()
+  discoveryReady.value = true
 })
 
 async function listUpcoming() {
@@ -341,10 +352,11 @@ async function cancel(event) {
     </section>
 
     <section aria-labelledby="find-a-meetup">
-      <h2 id="find-a-meetup">Find a meetup</h2>
+      <h2 id="find-a-meetup" tabindex="-1">Find a meetup</h2>
       <p>See the city and time. Ask the host for a spot. You’ll see the meeting place once they approve.</p>
       <p v-if="discoveryFailed">Meetup listings could not be loaded.</p>
       <p v-else-if="!discovery.length">No upcoming meetups are listed in this private pilot.</p>
+      <p v-if="discoveryReady && !discoveryFailed && listingTarget && !listedTargetAvailable">That meetup is no longer listed. You can look for another one here.</p>
       <template v-if="discovery.length">
         <label for="meetup-location-filter">Filter by city or Online
           <input id="meetup-location-filter" v-model="locationFilter" type="search" maxlength="80" autocomplete="off">
@@ -352,7 +364,7 @@ async function cancel(event) {
         <p role="status">{{ filterStatus }}</p>
       </template>
       <article v-for="event in matchingMeetups" :key="event.id" class="event">
-        <h3>{{ event.title }}</h3>
+        <h3 :id="'listing-' + event.id" tabindex="-1">{{ event.title }}</h3>
         <p>{{ event.city }} · Hosted by {{ event.host }}</p>
         <p>{{ dateLabel(event) }}</p>
         <p v-if="attending(event.id)">You’re {{ attending(event.id).role === 'host' ? 'hosting' : 'going to' }} this meetup.</p>
@@ -363,7 +375,7 @@ async function cancel(event) {
           </label>
           <button type="submit" :disabled="busy">Ask for a spot</button>
         </form>
-        <NuxtLink v-else-if="!loading" to="/review/account/#meetup=discover">Sign in to ask for a spot</NuxtLink>
+        <NuxtLink v-else-if="!loading" :to="{ path: '/review/account/', hash: '#meetup=listing-' + event.id }">Sign in to ask for a spot</NuxtLink>
       </article>
       <template v-if="view.requests.length">
         <h3 id="meetup-requests" tabindex="-1">Your requests</h3>
