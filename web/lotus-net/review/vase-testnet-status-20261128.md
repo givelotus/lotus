@@ -330,3 +330,35 @@ expected after seeing Vase in Safari's menu. This run qualifies the
 read-only iOS Safari launcher. The native macOS
 toolbar, physical iOS hardware, funded testnet payments, and Browser Connect
 signing remain separate checks.
+
+## Phone and keyboard access to the verified block
+
+[Private Vase status](http://127.0.0.1:54991/live.html) ·
+[Verified block 4](http://127.0.0.1:5092/#/blocks/f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000).
+
+A phone user in the iOS launcher review found the explorer link small.
+The earlier preview confirmed this at 320 px in Chromium. A seeded
+simulated draw (`20261128116`) included a longtime Lotus user, an extension
+tester, a developer looking for a checkpoint, and a wallet newcomer. The
+newcomer needed the first action to read as an invitation to look at the
+block. The developer needed to open the same block the status page had
+just verified. The revised link puts that action in a distinct target and
+keeps the existing block permalink. In the next draw (`20261128117`), a
+newcomer, keyboard user, enlarged-text reader and phone skimmer checked
+that the first action remained clear and the label readable. Ask a real
+visitor “What do you expect to happen when you tap this link?”
+
+Chromium and WebKit both opened the exact indexed block with Enter and
+with a tap at 320 × 568. The target measured 44 px high at the default
+mobile text size and 115 px at 200%, with no horizontal page overflow.
+The browser also checked that offline status clears and reconnecting
+restores the verified result. The testnet gateway reported one peer and
+the pinned block-one checkpoint. Browser Connect and broadcast returned
+404. These runs used mobile browser emulation.
+
+Both independent reviews passed `08e8d6160e01d8d3644f7871f016f10bf48d6958`
+for layout and keyboard access, test coverage, and the read-only boundary. Test logs,
+screenshots and the static build are under
+`~/repos/lotus-private-release-evidence/vase-testnet-target.WBXdZu/`.
+The SHA-256 of the build checksum manifest is
+`017298302d258095d256bfe4085caf22f279b63ab8344a1d6956c43bc9025806`.
