@@ -21,8 +21,6 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       See what Vase sent, the fee it paid, and how the recipient could check it.</p>
     <p><NuxtLink class="button" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
     <p>Network-connected Vase Web is in private testing.</p>
-    <p v-if="localReview && config.reviewGcpWallet"><a :href="config.reviewGcpWallet">Open Vase Web on the GCP regtest preview</a></p>
-    <p v-else-if="localReview"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
     <PrivateTestnetLinks />
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
     <p>Think of a payment you already make together. Say a neighbor fixes your bike.
@@ -40,10 +38,14 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <li>Share the receiving address or its QR code. Your recovery words stay with you.</li>
       <li>Check your own wallet for the payment. Confirmation means it was included in a block.</li>
     </ol>
+    <p v-if="localReview && config.reviewGcpWallet"><a :href="config.reviewGcpWallet">Open Vase Web on the GCP regtest preview</a></p>
+    <p v-else-if="localReview"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
     <p v-if="localReview && config.memberPilot">
       <NuxtLink to="/review/trade/">Try trading with a private group</NuxtLink>.
       Agree on what to trade, then try a direct payment with test XPI.
     </p>
+    <p>Looking for someone to try this with? <NuxtLink to="/community/#plan-meetup">Plan a Lotus meetup</NuxtLink>
+      and invite someone to walk through a recorded payment with you.</p>
     <h2 id="cash-out">Can I turn Lotus into cash?</h2>
     <p>Test XPI has no cash value. For the network Vase Web is testing, we
       haven’t verified a way to sell Lotus for cash. If you’re fixing a bike

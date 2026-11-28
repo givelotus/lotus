@@ -82,17 +82,26 @@ const personas = [
         /need cash for parts.*cash payment for the parts before you start/i,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Getting XPI fits at enlarged text size');
+      const meetup = page.getByRole('link', { name: 'Plan a Lotus meetup', exact: true });
       const updates = page.getByRole('link', { name: 'Read Lotus Updates', exact: true });
       const nextLink = process.env.LOTUS_SITE_BROWSER === 'webkit' ? 'Alt+Tab' : 'Tab';
-      await page.keyboard.press(nextLink);
-      const trade = page.getByRole('link', { name: 'Try trading with a private group', exact: true });
-      if (await trade.count()) {
-        assert.ok(await trade.evaluate(link => document.activeElement === link));
+      for (const link of [
+        page.getByRole('link', { name: /^Open Vase Web on (?:the GCP regtest preview|private regtest)$/ }),
+        page.getByRole('link', { name: 'Try trading with a private group', exact: true }),
+        meetup,
+      ]) {
+        if (!await link.count()) continue;
         await page.keyboard.press(nextLink);
+        assert.ok(await link.evaluate(el => document.activeElement === el), 'First-funds actions follow reading order');
       }
+      assert.equal(await meetup.getAttribute('href'), '/community/#plan-meetup');
+      await page.keyboard.press(nextLink);
       assert.ok(await updates.evaluate(link => document.activeElement === link));
-      await page.keyboard.press('Enter');
-      await page.waitForURL(url => url.pathname === '/updates/');
+      // Prefetch can still be pending when focus first arrives on WebKit.
+      await Promise.all([
+        page.waitForURL(url => url.pathname === '/updates/', { waitUntil: 'commit' }),
+        page.keyboard.press('Enter'),
+      ]);
       await page.getByRole('heading', { name: 'Lotus Updates', exact: true }).waitFor();
     },
   },
@@ -1139,7 +1148,10 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
 
 const failures = [];
 try {
-  for (const { name, width, height = 800, visit } of personas) {
+  const selected = process.env.LOTUS_PERSONA_FILTER
+    ? personas.filter(({ name }) => name.includes(process.env.LOTUS_PERSONA_FILTER)) : personas;
+  assert.ok(selected.length, 'Expected at least one matching persona');
+  for (const { name, width, height = 800, visit } of selected) {
     const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
