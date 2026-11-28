@@ -171,13 +171,29 @@ try {
   assert.equal(copiedAmount, '12.5')
 
   await neighbor.page.evaluate(() => {
+    navigator.clipboard.writeText = () => new Promise((_, reject) => {
+      window.rejectClipboard = () => reject(new Error('Clipboard permission denied'))
+    })
+  })
+  await copyAmount.focus()
+  await neighbor.page.keyboard.press('Enter')
+  await neighbor.page.waitForFunction(() => typeof window.rejectClipboard === 'function')
+  assert.equal(await copyAmount.getAttribute('aria-disabled'), 'true')
+  await neighbor.page.keyboard.press(engine === webkit ? 'Alt+Tab' : 'Tab')
+  assert.ok(await copy.evaluate(button => document.activeElement === button))
+  await neighbor.page.evaluate(() => window.rejectClipboard())
+  await handoff.getByRole('status').filter({ hasText: 'Select and copy the amount.' }).waitFor()
+  const fullAmount = handoff.getByLabel('Amount to enter in Vase', { exact: true })
+  assert.equal(await fullAmount.inputValue(), copiedAmount)
+  assert.ok(await copy.evaluate(button => document.activeElement === button))
+
+  await neighbor.page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied') }
   })
   await copyAmount.focus()
   await neighbor.page.keyboard.press('Enter')
   await handoff.getByRole('status').filter({ hasText: 'Select and copy the amount.' }).waitFor()
-  const fullAmount = handoff.getByLabel('Amount to enter in Vase', { exact: true })
-  assert.equal(await fullAmount.inputValue(), copiedAmount)
+  await neighbor.page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Amount to enter in Vase')
   assert.ok(await fullAmount.evaluate(field =>
     document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === field.value.length))
 
@@ -385,6 +401,27 @@ try {
   await checkReplies(neighbor.page)
   await handoff.waitFor()
   console.log(engine.name() + ': host suspended and restored the account, rejoin was denied, and the private reply returned without its payment address')
+
+  async function tradeAction(context, action) {
+    const response = await context.request.post(origin + '/api/member/trade', { headers: { origin }, data: { circleId, ...action } })
+    assert.equal(response.status(), 200)
+    return (await response.json()).find(group => group.id === circleId)
+  }
+  for (const [title, price] of [
+    ['Amount too long for Vase', '100000000000000.123456'],
+    ['One atom above the limit', '4611686018427.387905'],
+  ]) {
+    const groupWithListing = await tradeAction(host.context, { action: 'post', kind: 'offer', title, details: 'An existing asking price.', price })
+    const { id: listingId } = groupWithListing.listings.find(item => item.title === title)
+    const buyerGroup = await tradeAction(neighbor.context, { action: 'respond', listingId, note: 'Can we agree on a price?' })
+    const [{ id: responseId }] = buyerGroup.listings.find(item => item.id === listingId).responses
+    await tradeAction(host.context, { action: 'receiving-address', listingId, responseId, address })
+    await checkReplies(neighbor.page)
+    const oversized = neighbor.page.getByRole('article').filter({ has: neighbor.page.getByRole('heading', { name: title, exact: true }) })
+    await oversized.getByText(/This price exceeds Vase’s test payment limit/).waitFor()
+    assert.equal(await oversized.getByRole('button', { name: 'Copy amount' }).count(), 0)
+    assert.equal(await oversized.getByRole('link', { name: 'Open Vase to pay (new tab)' }).count(), 0)
+  }
 
   await host.page.getByText('Manage invitations and listings').click()
   await host.page.getByRole('button', { name: 'Pause trading' }).click()

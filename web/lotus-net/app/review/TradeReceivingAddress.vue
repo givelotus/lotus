@@ -11,6 +11,7 @@ const notice = ref('')
 const amountNotice = ref('')
 const amountField = ref(null)
 const manualAmount = ref(false)
+const amountPending = ref(false)
 
 async function copyAddress() {
   try {
@@ -28,17 +29,23 @@ function clearNoticeOnClose(event) {
   if (!event.target.open) notice.value = ''
 }
 
-async function copyAmount() {
+async function copyAmount(event) {
+  if (amountPending.value) return
+  const control = event.currentTarget
+  amountPending.value = true
   try {
     await navigator.clipboard.writeText(props.amount)
-    manualAmount.value = false
     amountNotice.value = 'Amount copied.'
   } catch {
     manualAmount.value = true
     amountNotice.value = 'Select and copy the amount.'
     await nextTick()
-    amountField.value?.focus()
-    amountField.value?.select()
+    if (document.activeElement === control || document.activeElement === document.body) {
+      amountField.value?.focus()
+      amountField.value?.select()
+    }
+  } finally {
+    amountPending.value = false
   }
 }
 </script>
@@ -46,7 +53,7 @@ async function copyAmount() {
 <template>
   <section class="receiving-address" aria-label="Vase payment details">
     <p>Price · {{ amount }} test XPI</p>
-    <button type="button" @click="copyAmount">Copy amount</button>
+    <button type="button" :aria-disabled="amountPending" @click="copyAmount">Copy amount</button>
     <input v-if="manualAmount" ref="amountField" :value="amount" aria-label="Amount to enter in Vase" readonly>
     <p class="copy-status" role="status">{{ amountNotice }}</p>
     <p>Seller’s Vase receiving address</p>

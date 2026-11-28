@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { privateKeyFromSecretBytes, signingKey } from '@frank/nakamoto';
 import {
-  LOTUS_V2_REGTEST, LOTUS_V2_REGTEST_PROFILE,
+  LOTUS_V2_MAX_MONEY, LOTUS_V2_REGTEST, LOTUS_V2_REGTEST_PROFILE,
   decodeLotusV2Transaction,
   encodeLotusV2Transaction,
   lotusV2KeyhashTemplate,
@@ -14,6 +14,13 @@ import {
 } from '@frank/nakamoto/lotus-v2';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { profile } from '../src/profile.js';
+import { parseLiveAmount } from '../src/live-amount.js';
+
+test('the shared payment amount parser matches the Nakamoto per-amount limit', () => {
+  assert.equal(parseLiveAmount('4611686018427.387904'), LOTUS_V2_MAX_MONEY);
+  assert.throws(() => parseLiveAmount('4611686018427.387905'), /within the Lotus limit/);
+  assert.throws(() => parseLiveAmount('100000000000000.123456'), /up to six decimal places/);
+});
 
 const registry = JSON.parse(await readFile(new URL('../../../docs/lotus-v2/network-profiles/v1.json', import.meta.url)));
 test('Nakamoto matches the selected Lotus registry byte-for-byte', () => {

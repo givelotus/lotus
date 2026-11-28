@@ -1,5 +1,6 @@
 <script setup>
 import TradeReceivingAddress from './TradeReceivingAddress.vue'
+import { parseLiveAmount } from '../../../../wallets/vase-web/src/live-amount.js'
 
 useHead({ title: 'Trade with people you know' })
 
@@ -178,6 +179,15 @@ async function sendNote(item, response) {
 
 function displayPrice(price) {
   return price.replace(/0+$/, '').replace(/\.$/, '')
+}
+
+function vaseAcceptsPrice(price) {
+  try {
+    parseLiveAmount(price)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function sellsItem(item, response) {
@@ -372,7 +382,10 @@ function remove(item) {
               <label>Private reply <textarea v-model="notes[response.id]" maxlength="500" rows="2" required /></label>
               <button type="submit" :disabled="busy">Reply privately</button>
             </form>
-            <template v-if="!response.suspended && !item.closed && item.price && item.price !== '0.000000'">
+            <p v-if="!response.suspended && !item.closed && item.price && item.price !== '0.000000' && !vaseAcceptsPrice(item.price)">
+              This price exceeds Vase’s test payment limit. Agree on a different price before paying.
+            </p>
+            <template v-else-if="!response.suspended && !item.closed && item.price && item.price !== '0.000000'">
               <form v-if="sellsItem(item, response) && !group.paused" class="trade-form"
                 @submit.prevent="shareAddress($event, item, response, (paymentAddresses[response.id] ?? response.receivingAddress ?? '').trim())">
                 <label>Share your Vase receiving address
