@@ -549,3 +549,26 @@ The generated history HTML SHA-256 is
 `519fb1c8e0c04644970757425e84b5cf8bb80da585459e8d34641d20dd4b3fac`.
 Generated assets, screenshots and test logs are under
 `~/repos/lotus-private-release-evidence/history-trace.uZpFUs/`.
+
+### Marketing release
+
+[Live timeline](https://lotus.net/history/#grain-account) ·
+[Live first-funds guide](https://lotus.net/get-started/#get-xpi) ·
+[Private timeline preview](http://127.0.0.1:54639/history/#grain-account).
+
+Production Pages deployment `510c3ae6-96ea-42e2-b5d0-e7798891f3a8`
+serves the reviewed static marketing build at source
+`6e5de792773211116ed07606d450fcc0cf2d1a97`. The release includes the
+moving rail and cards, the payment-history prelude, and the first-funds
+and legacy guidance. The previous production deployment
+`2f590821-8b28-4769-83a1-157f870038c3` is the rollback point. Before
+promotion, its immutable hostname returned byte-identical HTML to the
+apex on Home, History, Get started, Legacy and Updates.
+
+After promotion, History, Get started and Legacy HTML matched the
+tested build on both production hostnames. Chromium and WebKit each
+passed the 18 public browser journeys and the focused stage interaction
+checks on the apex. Both hostnames returned 404 for the tested account,
+meetups, Trade, merchandise, profile registry and member API routes.
+Pages inventory, checksums, screenshots and browser logs are under
+`~/repos/lotus-private-release-evidence/marketing-history-release.qWq8pM/`.
