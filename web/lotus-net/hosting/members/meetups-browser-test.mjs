@@ -105,8 +105,12 @@ try {
     assert.equal(await choice.isChecked(), false)
     await choice.focus()
     await guest.page.keyboard.press('Space')
-    await form.getByRole('button', { name: 'Save meetup email preference' }).click()
-    await form.getByRole('status').filter({ hasText: 'Meetup schedule emails are on in the pilot.' }).waitFor()
+    await form.getByRole('button', { name: 'Save meetup email preference' }).focus()
+    await guest.page.keyboard.press('Enter')
+    await form.getByRole('status').filter({ hasText: 'Choice saved. Meetup email drafts are on.' }).waitFor()
+    await form.getByRole('heading').evaluate(element => {
+      if (document.activeElement !== element) throw new Error('Focus should return to meetup email settings after saving')
+    })
     assert.deepEqual(await guest.context.request.get(emailEndpoint).then(response => response.json()), { enabled: true })
     const crossOrigin = await guest.context.request.put(emailEndpoint, {
       headers: { origin: 'https://untrusted.example' }, data: { enabled: false },
@@ -164,14 +168,15 @@ try {
   await guest.page.getByText('RSVP withdrawn.').waitFor()
   if (expectMeetupEmail) {
     assert.deepEqual(pendingEmails(guestEmail), [])
-    await guest.page.goto(origin + '/review/account/')
+    await guest.page.getByRole('link', { name: 'Choose emails for meetup schedule changes' }).click()
+    await guest.page.waitForURL('**/review/account/#meetup-email')
     const form = guest.page.getByRole('form', { name: 'Meetup schedule emails' })
     const choice = form.getByRole('checkbox', { name: 'Email me about changes to my meetups' })
     await choice.waitFor()
     assert.equal(await choice.isChecked(), true)
     await choice.uncheck()
     await form.getByRole('button', { name: 'Save meetup email preference' }).click()
-    await form.getByRole('status').filter({ hasText: 'Meetup schedule emails are off in the pilot.' }).waitFor()
+    await form.getByRole('status').filter({ hasText: 'Choice saved. Meetup email drafts are off.' }).waitFor()
     assert.deepEqual(await guest.context.request.get(emailEndpoint).then(response => response.json()), { enabled: false })
     console.log(engine.name() + ': separate meetup email preference, authenticated draft creation, and draft withdrawal passed')
   }

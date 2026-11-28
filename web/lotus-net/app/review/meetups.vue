@@ -247,8 +247,8 @@ async function cancel(event) {
             {{ notice.title }} {{ notice.kind === 'cancelled' ? 'was cancelled.' : 'moved to ' + dateLabel(notice) + '.' }}
           </li>
         </ul>
-        <p>Meetup updates appear here. Your Lotus Updates subscription is a separate choice.</p>
       </section>
+      <p><NuxtLink to="/review/account/#meetup-email">Choose emails for meetup schedule changes</NuxtLink></p>
 
       <details>
         <summary>Host a meetup</summary>

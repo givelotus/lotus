@@ -1,7 +1,9 @@
 <script setup>
 const endpoint = '/api/member/meetup-inbox'
 const emailEndpoint = '/api/member/meetup-email'
+const route = useRoute()
 const heading = ref(null)
+const emailHeading = ref(null)
 const inbox = ref(null)
 const busy = ref(false)
 const error = ref('')
@@ -49,7 +51,7 @@ async function load(write, focusResults = false) {
   }
 }
 
-async function loadEmail(save = false) {
+async function loadEmail(save = false, focusResults = false) {
   if (emailBusy.value) return
   emailBusy.value = true
   emailError.value = ''
@@ -60,18 +62,23 @@ async function loadEmail(save = false) {
     } : undefined)
     emailEnabled.value = preference.enabled
     if (save) emailMessage.value = preference.enabled
-      ? 'Meetup schedule emails are on in the pilot.'
-      : 'Meetup schedule emails are off in the pilot.'
+      ? 'Choice saved. Meetup email drafts are on.'
+      : 'Choice saved. Meetup email drafts are off.'
   } catch {
     emailError.value = save ? 'Your choice could not be saved. Try again.' : 'Could not load your meetup email preference.'
   } finally {
     emailBusy.value = false
+    if (focusResults) {
+      await nextTick()
+      emailHeading.value?.focus()
+    }
   }
 }
 
 onMounted(() => {
   load()
   loadEmail()
+  if (route.hash === '#meetup-email') emailHeading.value?.focus()
 })
 </script>
 
@@ -103,17 +110,17 @@ onMounted(() => {
         </ul>
       </template>
     </template>
-    <form class="email-choice" aria-labelledby="meetup-email-title" @submit.prevent="loadEmail(true)">
-      <h3 id="meetup-email-title">Meetup schedule emails</h3>
+    <form class="email-choice" aria-labelledby="meetup-email" @submit.prevent="loadEmail(true, true)">
+      <h3 id="meetup-email" ref="emailHeading" tabindex="-1">Meetup schedule emails</h3>
       <p>Choose whether to get updates when a meetup you’re going to changes time or is cancelled. This choice is separate from Lotus Updates.</p>
-      <p>The private pilot prepares email drafts locally.</p>
+      <p>The private pilot saves drafts on this machine. Email delivery is disabled.</p>
       <p v-if="emailError" role="alert">{{ emailError }}</p>
       <p v-if="emailMessage" role="status">{{ emailMessage }}</p>
       <template v-if="emailEnabled !== null">
         <label><input v-model="emailEnabled" type="checkbox" :disabled="emailBusy"> Email me about changes to my meetups</label>
         <button type="submit" :disabled="emailBusy">Save meetup email preference</button>
       </template>
-      <button v-else-if="emailError" type="button" @click="loadEmail()">Retry loading your preference</button>
+      <button v-else-if="emailError" type="button" @click="loadEmail(false, true)">Retry loading your preference</button>
     </form>
   </section>
 </template>
