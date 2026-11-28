@@ -330,3 +330,44 @@ verification, the request, host approval and venue reveal. All 55 member
 tests passed with the disposable daemon enabled. The new preview contains
 two labeled sample listings. Logs and the local database are under
 `~/repos/lotus-private-release-evidence/meetup-filter.TbZhBC/`.
+
+## Open meetup notifications from the meetup page
+
+[Private meetup pilot](http://127.0.0.1:54632/review/meetups/) ·
+[Member inbox](http://127.0.0.1:54632/review/account/#meetup-inbox-title).
+
+Signed-in members can reach their inbox from the meetup page. The link
+lands at the inbox heading so a keyboard reader can continue from there.
+Members with an expired session can sign in and resume at that heading.
+The inbox retains its existing links to the request or meetup it
+describes. Verification uses the local outbox. The preview contains
+labeled Oakland and Online sample listings.
+
+Seed `20261128233` drew an invited guest, returning host, commuter,
+keyboard host and member waiting for a decision. The baseline required
+them to infer that notices lived under Member account. The revised
+experience gives hosts and guests a clear route to their notices.
+Seed `20261128234` drew an unsigned newcomer, regular host, rural
+visitor, invited guest and member with a pending request. Their review
+highlighted the need to keep browsing open and route an expired
+session through sign-in. These are simulated reactions. Ask a returning
+guest “Where would you go to see whether the host replied?”
+
+The baseline browser reached a real request and failed on the missing
+inbox link. The final Chromium and WebKit journeys used disposable
+SQLite and separate verified host and guest accounts. They opened the
+inbox with Enter, verified visible heading focus and routing back to
+the affected meetup, changed its durable read state, and checked that
+an expired session required sign-in before the same member could see
+the notice. Both ran at 320 px and 200% text and passed the existing
+invite, RSVP, calendar, non-disclosure, cancellation and account-switch
+checks. All 63 member tests passed with the optional daemon enabled.
+Both independent reviews passed exact
+`4d8df26f341480bbdea07439c71c07e58db209cb`.
+
+The meetup HTML SHA-256 is
+`da141f3be378c49b477df249a16b39707a1403faa8a03b4406b70e2cd4c8ec60`.
+The application, logs, reproducible local runner and verification outbox
+are under `~/repos/lotus-private-release-evidence/meetup-inbox-entry.srxNRw/`.
+The next membership checkpoint is the approved provider delivery test
+for meetup reminders.
