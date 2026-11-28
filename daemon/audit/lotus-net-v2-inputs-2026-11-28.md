@@ -131,3 +131,12 @@ The testnet receipts establish proof-of-work confirmation. The ordinary
 Avalanche path still needs a reviewed native stake verifier and a
 measured operator quorum. Keep finality claims gated on that work.
 [Source and test blockers](launch-v2-qualification-2026-11-28.md)
+
+At the morning handoff, localhost port 5088 served the Vase worker's
+current provisional Chronik preview. Its indexed and authoritative
+anchors agreed at height 4. The running daemon measured
+`da8c4ac70a168dd05893d1d006d211cd731a5e07c0172d90f3e9d8867f5c96d6`.
+Use this as a loopback preview with the same profile identity. Reproduce
+the exact qualified artifact with the command above, which checks
+`4d6cf961…`. The previously listed 4191 and 4192 endpoints had stopped
+responding. [Vase worker status evidence](../../web/lotus-net/review/vase-testnet-status-20261128.md)
