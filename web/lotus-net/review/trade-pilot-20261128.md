@@ -338,3 +338,58 @@ earlier isolated regtest runs remain the receipts for funded transfers.
 The next moderation question for a host is what should happen to old private
 replies and shared receiving addresses when the host revokes a member's
 access. Invitation rotation alone only changes who can join later.
+
+## Can I use what I earn?
+
+[Live Get started](https://lotus.net/get-started/#cash-out) ·
+[Marketing build on loopback](http://127.0.0.1:4178/get-started/#cash-out) ·
+[Private member preview](http://127.0.0.1:7283/get-started/#get-xpi).
+
+The baseline browser visit from the homepage could answer how to receive and
+whether a purchase had been verified. It gave a seller no answer about
+turning the proceeds into cash. The revised page uses a neighbor's bike
+repair to ask what the recipient could spend Lotus on next. It distinguishes
+receiving on the original network from Vase's separate test network and puts
+cash-out in its own heading. The private member preview links to the trade
+pilot, which uses test XPI. The live page links to the Gameplan and the
+recorded payment. Previous marketplace and cash-out evidence above remains
+the basis for availability. The legacy network operator's identification
+page independently documents the original and new networks' different
+addresses and chains. [Network identity reference](https://lotusia.network/network/)
+
+The IMPRD brief was an English-language visit by someone considering a small
+sale, including a reader meeting a cash bill. The fixed lenses were a
+second-language seller, a short-phone skimmer, a keyboard visitor, a prose
+critic, a consumer advocate and a network reviewer. The additional pool was
+7 parent receiving payment, 8 reader meeting a rent bill, 9 bike mechanic,
+10 longtime Lotus user, 11 buyer with a wallet, 12 meetup host, 13 merchant
+with supplier bills, 14 first-time wallet owner, 15 seller expecting a market,
+16 buyer comparing checkout options. Seed `20261128109` drew 12/16/9 for
+the baseline, 13/7/8 for the first rewrite and 9/8/16 for the final wording.
+
+The first pass found an accuracy gap around the phrase “live Lotus network”
+and a comprehension gap around whether a sale could pay a cash bill. The
+first rewrite answered both but described cash-out as happening “on” a
+network. The final wording gives the answer and a practical choice in two
+sentences, with the test-payment qualification beside the receiving steps.
+The last draw could distinguish the three situations without another
+substantive change. These are simulated reactions. Ask a real seller “If you
+fix a bike and need to pay for parts tomorrow, what would you ask the buyer
+before you agree to take Lotus?” An editorial pass and navigation tests do
+not establish real willingness to accept Lotus.
+
+Product and browser assertions are in `6a329a7a805a19e76733aa9246fb82bd860074ff`.
+The 18 public journeys passed in each of Chromium and WebKit on the
+generated build and again on lotus.net. An earlier hot-reload run showed
+WebKit module-loading errors and a timeline timeout. Those issues did not
+recur in either generated-build run. Both engines opened the real private
+trade board by keyboard and reached the member sign-in entry. Screenshots
+at 320 × 568 and 200% text showed the new heading and answer fitting the
+viewport in both browsers. The private trade route and member API returned
+404 on production. Evidence lives under
+`~/repos/lotus-private-release-evidence/get-started-6a329a7a80/`.
+
+Marketing Pages deployment `762abf29-1b73-4f42-bdca-036aa3b4785f`.
+Rollback `f915ab0e-6daf-4ce4-a4be-90613c6532eb`. The rollback URL answered
+before upload and the Pages project listed it as the previous production
+deployment afterward. No new public marketplace or cash service was enabled.
