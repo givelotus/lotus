@@ -108,6 +108,22 @@ async function visitor(timezoneId) {
   return { page, context }
 }
 
+async function openMeetupInbox(page) {
+  const link = page.getByRole('link', { name: 'Open meetup notifications', exact: true })
+  await link.focus({ timeout: 5000 })
+  assert.ok((await link.boundingBox())?.height >= 44, 'The inbox link has a 44px touch target')
+  await Promise.all([
+    page.waitForURL('**/review/account/#meetup-inbox-title'),
+    page.keyboard.press('Enter'),
+  ])
+  await page.waitForFunction(() => document.activeElement?.id === 'meetup-inbox-title')
+  assert.ok(await page.getByRole('heading', { name: 'Meetup notifications' }).evaluate(heading => {
+    const box = heading.getBoundingClientRect()
+    return box.top >= 0 && box.bottom <= innerHeight
+  }))
+  return page.getByRole('region', { name: 'Meetup notifications' })
+}
+
 const calendarLink = page => page.getByRole('link', { name: /^Download calendar file/ })
 
 async function downloadCalendar(page, event, privateValues) {
@@ -196,7 +212,10 @@ try {
   const previewBody = await anonymousView.json()
   assert.deepEqual(Object.keys(previewBody).sort(), ['host', 'starts', 'status', 'title', 'zone'])
   assert.equal((await guest.context.request.get(endpoint)).status(), 401)
-  if (expectInbox) assert.equal((await guest.context.request.get(inboxEndpoint)).status(), 401)
+  if (expectInbox) {
+    assert.equal((await guest.context.request.get(inboxEndpoint)).status(), 401)
+    assert.equal(await guest.page.getByRole('link', { name: 'Open meetup notifications', exact: true }).count(), 0)
+  }
   if (expectMeetupEmail) {
     assert.equal((await guest.context.request.get(emailEndpoint)).status(), 401)
     assert.equal((await guest.context.request.put(emailEndpoint, {
@@ -394,8 +413,7 @@ try {
   await host.page.keyboard.press('Enter')
   await host.page.getByText('I’m Jo. I can help with bike repairs.').waitFor()
   if (expectInbox) {
-    await host.page.goto(origin + '/review/account/')
-    const notifications = host.page.getByRole('region', { name: 'Meetup notifications' })
+    const notifications = await openMeetupInbox(host.page)
     await notifications.getByText('Someone asked to join.').waitFor()
     assert.equal(await notifications.getByText('I’m Jo. I can help with bike repairs.').count(), 0)
     await notifications.getByRole('link', { name: 'Review guest requests' }).click()
@@ -408,8 +426,7 @@ try {
   await newcomer.page.getByRole('button', { name: 'Check for meetup updates' }).click()
   await newcomer.page.getByText(venue, { exact: true }).waitFor()
   if (expectInbox) {
-    await newcomer.page.goto(origin + '/review/account/')
-    const notifications = newcomer.page.getByRole('region', { name: 'Meetup notifications' })
+    const notifications = await openMeetupInbox(newcomer.page)
     await notifications.getByText('The host approved your request.').waitFor()
     await notifications.getByText('1 unread', { exact: true }).waitFor()
     const refresh = notifications.getByRole('button', { name: 'Refresh notifications' })
@@ -461,8 +478,21 @@ try {
   assert.equal(await newcomer.page.getByText('Your requests', { exact: true }).count(), 0)
   assert.equal(await calendarLink(newcomer.page).count(), 0)
   assert.equal(await newcomer.page.getByRole('button', { name: 'Check for meetup updates' }).count(), 0)
-  assert.equal((await newcomer.context.request.post(origin + '/api/auth/sign-in/email', { headers: { origin }, data: newcomerAccount })).status(), 200)
-  await newcomer.page.reload()
+  if (expectInbox) {
+    assert.equal(await newcomer.page.getByRole('link', { name: 'Open meetup notifications' }).count(), 0)
+    await newcomer.page.goto(origin + '/review/account/#meetup-inbox-title')
+    assert.equal(await newcomer.page.getByRole('region', { name: 'Meetup notifications' }).count(), 0)
+    await newcomer.page.getByLabel('Email address', { exact: true }).fill(newcomerAccount.email)
+    await newcomer.page.getByLabel('Password', { exact: true }).fill(newcomerAccount.password)
+    await newcomer.page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await newcomer.page.waitForFunction(() => document.activeElement?.id === 'meetup-inbox-title')
+    await newcomer.page.getByText('The host approved your request.').waitFor()
+    await newcomer.page.getByRole('link', { name: 'View meetup for Saturday repair meetup' }).click()
+    await newcomer.page.waitForURL('**/review/meetups/#meetup-*')
+  } else {
+    assert.equal((await newcomer.context.request.post(origin + '/api/auth/sign-in/email', { headers: { origin }, data: newcomerAccount })).status(), 200)
+    await newcomer.page.reload()
+  }
   await newcomer.page.getByRole('button', { name: 'Withdraw RSVP' }).click()
   await newcomer.page.getByText('Saturday repair meetup · withdrawn').waitFor()
 

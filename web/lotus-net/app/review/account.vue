@@ -73,7 +73,7 @@ onNuxtReady(async () => {
     entry.searchParams.delete('sponsorship')
     history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
     setMode('signin')
-  } else if (entry.searchParams.has('signin')) setMode('signin')
+  } else if (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title') setMode('signin')
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
   try {
     if (code === 'discover' || (code && /^[a-zA-Z0-9_-]{32}$/.test(code))) sessionStorage.setItem(meetupKey, code)

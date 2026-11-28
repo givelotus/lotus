@@ -313,7 +313,10 @@ async function cancel(event) {
     <p v-if="error" ref="errorAlert" tabindex="-1" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <div v-if="signedIn && meetupSession" class="refresh">
-      <button type="button" :aria-disabled="busy" @click="checkUpdates">Check for meetup updates</button>
+      <div class="updates-actions">
+        <button type="button" :aria-disabled="busy" @click="checkUpdates">Check for meetup updates</button>
+        <NuxtLink to="/review/account/#meetup-inbox-title">Open meetup notifications</NuxtLink>
+      </div>
       <p role="status">{{ refreshStatus }}</p>
     </div>
 
@@ -459,6 +462,8 @@ input, button, summary { box-sizing: border-box; font: inherit; min-block-size: 
 input { min-inline-size: 0; inline-size: 100%; padding: .45rem; }
 button { justify-self: start; padding: .45rem .7rem; overflow-wrap: anywhere; }
 .refresh { margin-block: 1rem; }
+.updates-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.updates-actions a { display: inline-flex; align-items: center; min-block-size: 44px; }
 .refresh p { margin-block: .45rem 0; }
 .refresh p:empty { margin: 0; }
 .calendar-link { display: inline-flex; align-items: center; min-block-size: 44px; }

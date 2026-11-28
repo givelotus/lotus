@@ -78,11 +78,21 @@ async function loadEmail(save = false, focusResults = false) {
   }
 }
 
+function focusLinkedHeading() {
+  if (route.hash === '#meetup-inbox-title' && document.activeElement === document.body) {
+    heading.value?.focus({ preventScroll: true })
+    heading.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }
+}
+
 onMounted(() => {
   load()
   loadEmail()
   if (route.hash === '#meetup-email') emailHeading.value?.focus()
+  else focusLinkedHeading()
 })
+// Nuxt can commit the new fragment after the component has mounted.
+watch(() => route.hash, focusLinkedHeading, { flush: 'post' })
 </script>
 
 <template>
