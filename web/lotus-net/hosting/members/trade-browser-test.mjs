@@ -34,7 +34,7 @@ async function createMember() {
   await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
   await page.getByLabel('Email address', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).press('Enter')
   await page.getByRole('link', { name: 'Offer or find something in a trade group' }).click()
   await page.getByRole('heading', { name: 'Trade with people you know' }).waitFor()
   return { context, page, email }
