@@ -29,7 +29,11 @@ if (pinned) {
     new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url), 'utf8'));
   const profile = registry.profiles[process.env.LOTUS_PROFILE];
   const checkpoint = process.env.LOTUS_BLOCK_ONE_RPC;
-  if (!api || registry.schema !== 'lotus-v2/network-profiles/1' ||
+  const privateTestnetReview = !deployed && registry.schema === 'lotus-v2/release-testnet-review/1'
+    && profile?.status === 'provisional-daemon' && profile.rpc_network === 'test'
+    && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
+    && profile.release_eligible === false && profile.extension_signing_enabled === false;
+  if (!api || (registry.schema !== 'lotus-v2/network-profiles/1' && !privateTestnetReview) ||
       !profile?.source_commit || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) ||
       ![profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
         checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {

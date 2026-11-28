@@ -1,9 +1,12 @@
 import { preview } from 'vite';
-import { checkIdentity, chronikUrl, testnetProfileId } from './lab-node.mjs';
+import { checkIdentity, checkpoint, chronikUrl, testnetProfileId } from './lab-node.mjs';
 
 const host = '127.0.0.1';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
 const origin = `http://${host}:${port}`;
+if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
+  throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
+}
 function send(response, status, data) {
   response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   response.end(JSON.stringify(data));
