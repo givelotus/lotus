@@ -11,6 +11,13 @@ const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, ch
 if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
   throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
 }
+let testnetIdentityCheck;
+function readIdentity() {
+  if (!testnetProfileId) return checkIdentity();
+  testnetIdentityCheck ??= checkIdentity().finally(() => { testnetIdentityCheck = undefined; });
+  return testnetIdentityCheck;
+}
+
 function send(response, status, data) {
   response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   response.end(JSON.stringify(data));
@@ -72,7 +79,7 @@ async function gateway(request, response, next) {
   }
   if (request.method === 'GET' && request.url === '/node-profile') {
     try {
-      send(response, 200, await checkIdentity());
+      send(response, 200, await readIdentity());
     } catch {
       send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' });
     }

@@ -12,6 +12,33 @@ const tip = process.env.VASE_TESTNET_EXPECTED_TIP;
 assert.match(checkpoint ?? '', /^[0-9a-f]{64}$/);
 assert.match(tip ?? '', /^[0-9a-f]{64}$/);
 const wireTip = Buffer.from(tip, 'hex').reverse().toString('hex');
+const profileUrl = new URL('/node-profile', vase).href;
+const connected = (page) => page.getByText('Connected to the private Lotus V2 testnet.', { exact: true });
+const offline = 'You’re offline. Vase will check the testnet when your connection returns.';
+
+async function checkOfflineRecovery(page) {
+  await connected(page).waitFor();
+  const link = page.getByRole('link', { name: 'View this block in the explorer' });
+  const refresh = page.getByRole('button', { name: 'Check connection' });
+  await link.focus();
+  await page.context().setOffline(true);
+  await page.getByRole('alert').filter({ hasText: offline }).waitFor({ timeout: 5000 });
+  assert.equal(await connected(page).count(), 0);
+  assert.equal(await link.count(), 0);
+  assert.ok(await refresh.evaluate(button => document.activeElement === button));
+  await page.context().setOffline(false);
+  await connected(page).waitFor({ timeout: 10000 });
+  assert.ok(await refresh.evaluate(button => document.activeElement === button));
+}
+
+const profiles = await Promise.all(Array.from({ length: 4 }, () => fetch(profileUrl)));
+for (const response of profiles) {
+  assert.equal(response.status, 200, 'Concurrent readers must be able to verify the same testnet');
+  const identity = await response.json();
+  assert.equal(identity.checkpoint.hash, checkpoint);
+  assert.equal(identity.rpcAfter.bestblockhash, tip);
+}
+console.log('Four concurrent readers verified the pinned peer testnet');
 
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch();
@@ -19,7 +46,7 @@ for (const engine of [chromium, webkit]) {
     const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    const { profileId, checkpoint: observed, rpcAfter } = await (await page.request.get(new URL('/node-profile', vase).href)).json();
+    const { profileId, checkpoint: observed, rpcAfter } = await (await page.request.get(profileUrl)).json();
     assert.equal(profileId, build);
     assert.equal(observed.hash, checkpoint);
     assert.equal(rpcAfter.bestblockhash, tip);
@@ -39,14 +66,20 @@ for (const engine of [chromium, webkit]) {
     await page.getByText(checkpoint, { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-    const refresh = page.getByRole('button', { name: 'Check connection' });
-    await page.context().setOffline(true);
-    await refresh.click();
-    await page.getByRole('alert').waitFor();
-    assert.equal(await page.getByText('Connected to the private Lotus V2 testnet.').count(), 0);
-    await page.context().setOffline(false);
-    await refresh.click();
-    await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
+    await checkOfflineRecovery(page);
+    await page.getByText(checkpoint, { exact: true }).waitFor();
+    // WebKit does not reliably route this injected response through a controlled page.
+    if (engine === chromium) {
+      const refresh = page.getByRole('button', { name: 'Check connection' });
+      await page.route(profileUrl, route => route.fulfill({ status: 503 }), { times: 1 });
+      await refresh.focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('alert').filter({ hasText: 'The testnet connection could not be verified.' }).waitFor();
+      assert.equal(await link.count(), 0);
+      assert.ok(await refresh.evaluate(button => document.activeElement === button));
+      await page.keyboard.press('Enter');
+      await connected(page).waitFor();
+    }
 
     assert.equal(await link.getAttribute('href'), new URL('#/blocks/' + wireTip, explorer).href);
     await link.focus();
@@ -67,6 +100,53 @@ const blocked = await fetch(new URL('/chronik/broadcast-tx', vase), {
 });
 assert.equal(blocked.status, 404);
 console.log('Testnet gateway rejected Browser Connect and broadcast routes');
+
+if (process.env.VASE_TESTNET_INSTALLED_PWA === '1') {
+  const home = await mkdtemp(join(tmpdir(), 'vase-testnet-pwa-'));
+  let context;
+  let cdp;
+  let installed = false;
+  try {
+    context = await chromium.launchPersistentContext(home, {
+      channel: 'chromium', executablePath: process.env.VASE_CHROMIUM_PATH, headless: false, viewport: null,
+    });
+    const launcher = context.pages()[0];
+    cdp = await context.newCDPSession(launcher);
+    const tab = await context.newPage();
+    await tab.goto(vase.href);
+    await connected(tab).waitFor();
+    await tab.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await cdp.send('PWA.install', { manifestId: vase.href, installUrlOrBundleUrl: vase.href });
+    installed = true;
+    await cdp.send('PWA.changeAppUserSettings', { manifestId: vase.href, displayMode: 'standalone' });
+    const opened = context.waitForEvent('page');
+    await cdp.send('PWA.launch', { manifestId: vase.href });
+    const app = await opened;
+    await app.waitForURL(vase.href);
+    await app.waitForFunction(() => matchMedia('(display-mode: standalone)').matches);
+    await checkOfflineRecovery(app);
+    await context.setOffline(true);
+    await app.reload();
+    await app.getByRole('alert').filter({ hasText: offline }).waitFor();
+    assert.equal(await connected(app).count(), 0);
+    const cachedPaths = await app.evaluate(async () => (await Promise.all((await caches.keys()).map(async key =>
+      (await (await caches.open(key)).keys()).map(request => new URL(request.url).pathname)))).flat());
+    assert.ok(cachedPaths.includes('/live.html'));
+    assert.ok(cachedPaths.every(path => path !== '/node-profile' && !path.startsWith('/chronik')));
+    await context.setOffline(false);
+    await connected(app).waitFor({ timeout: 10000 });
+    const link = app.getByRole('link', { name: 'View this block in the explorer' });
+    assert.equal(await link.getAttribute('href'), new URL('#/blocks/' + wireTip, explorer).href);
+    console.log('Installed Chromium PWA recovered the exact private testnet after offline use and reload');
+  } finally {
+    try {
+      if (installed) await cdp.send('PWA.uninstall', { manifestId: vase.href });
+    } finally {
+      await context?.close();
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+}
 
 if (process.env.VASE_TESTNET_LAUNCHER_DIR) {
   const launcher = resolve(process.env.VASE_TESTNET_LAUNCHER_DIR);

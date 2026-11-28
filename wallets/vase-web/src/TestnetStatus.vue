@@ -10,15 +10,36 @@ const explorer = `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_P
 const connected = ref(null);
 const busy = ref(true);
 const error = ref('');
+const verifiedPanel = ref(null);
+const checkButton = ref(null);
+const detailsOpen = ref(false);
 let attempt;
 
+function clearConnection() {
+  if (verifiedPanel.value?.contains(document.activeElement)) {
+    checkButton.value?.focus({ preventScroll: true });
+  }
+  connected.value = null;
+}
+
+function markOffline() {
+  attempt?.abort();
+  busy.value = false;
+  clearConnection();
+  error.value = 'You’re offline. Vase will check the testnet when your connection returns.';
+}
+
 async function scan() {
+  if (!navigator.onLine) {
+    markOffline();
+    return;
+  }
   attempt?.abort();
   const current = new AbortController();
   attempt = current;
   busy.value = true;
   error.value = '';
-  connected.value = null;
+  clearConnection();
   try {
     if (location.origin !== liveConnectOrigin) throw new Error('Open this preview at its configured address.');
     const response = await fetch('/node-profile', { cache: 'no-store', signal: current.signal });
@@ -36,18 +57,31 @@ async function scan() {
   }
 }
 
-onMounted(scan);
-onBeforeUnmount(() => attempt?.abort());
+function restore(event) {
+  if (event.persisted) scan();
+}
+
+onMounted(() => {
+  window.addEventListener('offline', markOffline);
+  window.addEventListener('online', scan);
+  window.addEventListener('pageshow', restore);
+  scan();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('offline', markOffline);
+  window.removeEventListener('online', scan);
+  window.removeEventListener('pageshow', restore);
+  attempt?.abort();
+});
 </script>
 
 <template>
   <main class="testnet-status" aria-labelledby="testnet-title">
     <h1 id="testnet-title">Vase testnet status</h1>
     <p>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
-    <p v-if="busy" role="status">Checking the node and explorer index…</p>
-    <p v-else-if="error" role="alert">{{ error }}</p>
-    <template v-else-if="connected">
-      <p role="status">Connected to the private Lotus V2 testnet.</p>
+    <p role="status">{{ busy ? 'Checking the node and explorer index…' : connected ? 'Connected to the private Lotus V2 testnet.' : '' }}</p>
+    <p role="alert">{{ error }}</p>
+    <div v-if="connected" ref="verifiedPanel">
       <dl>
         <dt>Latest block</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
         <dt>Connected peers</dt><dd>{{ connected.peerCount }}</dd>
@@ -55,7 +89,7 @@ onBeforeUnmount(() => attempt?.abort());
       <a class="explorer-link" :href="explorer + '#/blocks/' + connected.explorer.indexed_anchor.block_id">
         View this block in the explorer
       </a>
-      <details>
+      <details :open="detailsOpen" @toggle="detailsOpen = $event.currentTarget.open">
         <summary>Network details</summary>
         <dl>
           <dt>Profile</dt><dd>{{ profileId }}</dd>
@@ -63,14 +97,15 @@ onBeforeUnmount(() => attempt?.abort());
           <dt>Pinned profile source</dt><dd><code>{{ profile.source_commit }}</code></dd>
         </dl>
       </details>
-    </template>
-    <button type="button" :disabled="busy" @click="scan">Check connection</button>
+    </div>
+    <button ref="checkButton" type="button" :aria-disabled="busy" @click="!busy && scan()">Check connection</button>
   </main>
 </template>
 
 <style scoped>
 .testnet-status { max-inline-size: 34rem; margin: 2rem auto; padding: 0 1rem; }
 h1 { line-height: 1.12; }
+p:empty { margin: 0; }
 dt { font-weight: 600; }
 dd { margin: 0 0 .7rem; overflow-wrap: anywhere; }
 .explorer-link {
