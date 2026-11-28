@@ -673,3 +673,49 @@ Both are on loopback. Builds, screenshots and logs are under
 `~/repos/lotus-private-release-evidence/get-started-next.ryo8Dr/`.
 Public first-funds HTML SHA-256
 `c13dc134f3eb0a62441463862033886b939cfd168e74fc78e5c22a3df5303ecc`.
+
+### Open the reported payment in the seller wallet
+
+[Private Trade preview](http://127.0.0.1:59038/review/trade/) ·
+[Confirmed sample payment](http://127.0.0.1:59037/#/transactions/by-id/f9046f92bae2a47525f9e05af7d5b1dd7b154bd5293372024005bec4ae335792).
+
+The seller can choose **Find this transaction in Vase** beside the ID
+the buyer reported. After unlock, Vase applies that exact ID to the
+seller's own payment history. The link carries only the ID in the
+browser fragment. The seller still checks the amount and mined status
+in Vase. The ordinary Payments link remains available before an ID
+is shared. Removing the ID from the reply removes the exact link.
+The seeded browser preview has disposable seller and buyer logins in
+the local mode-0600 `preview-accounts.json`. The sample explorer
+receipt is available independently of wallet storage.
+
+Seed `20261128237` drew a seller opening a locked wallet, a keyboard
+trader, a buyer correcting an ID, a seller with two tabs and a moderator.
+They needed a clear result after unlock and the ability to fix a wrong ID.
+Seed `20261128238` brought a keyboard seller, a moderator, a
+link-skeptical seller, a buyer correcting an ID and a vendor with repeat
+prices. They still wanted to see the ID and check that the wallet
+observed the payment. The final path keeps the reported ID visible in
+Trade and the confirmation in Vase. These reactions are simulated.
+Ask a seller “What did the buyer tell you, and what did your wallet verify?”
+
+The baseline private board showed the reported ID but only opened the
+unfiltered history. The exact application commit
+`78c40dd3106825ff7eb02ebc8f0459575e6c2721` passed both independent
+source reviews and a funded Chromium journey. The final test commit
+`d1be1de67ba5cd8185a9c89e12d448d1e6c58166` changed only sign-in
+activation. WebKit pointer hit-testing timed out on account controls
+and reproduced on the prior preview. The full WebKit proof used
+keyboard activation for those controls and the rest of the journey.
+
+Each run sent two real 12.5 XPI payments on isolated Lotus V2 regtest
+and verified the seller's exact match after unlock, with the other
+same-price payment excluded. The browser and Chronik agreed on the
+mined ID at height 103. The WebKit explorer served the same receipt
+after restarting its daemon. A third signed-in group member could see
+neither the ID nor the link. All 63 member and 30 wallet tests passed.
+
+- Chromium receipt SHA-256 `cf218a38a68f75d121bc49bbb663d15eddf01d2e28cea01f8c9fb310aa542ec3`
+- WebKit receipt SHA-256 `6e23eecbd1e5f42d3d36f593f001a5de7514c3857cc8e859552f2c8664ef2d5b`
+- Proofs, screenshots, generated preview and private login file in
+  `~/repos/lotus-private-release-evidence/trade-exact-handoff.Q806mm/`
