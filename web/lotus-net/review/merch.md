@@ -130,3 +130,46 @@ qualifications, and checks all eight destination labels at 320 pixels with
 or checkout was submitted. Physical proofs and branded purchase paths
 remain open. Logs are in
 `~/repos/lotus-private-release-evidence/merch-shipping.meHcZG/`.
+
+## Quote one direct-screen-printed tee
+
+[Private merchandise preview](http://127.0.0.1:7783/review/merch/). The
+catalog now distinguishes UberPrints' 12-shirt run from asking Battle Born
+to quote one sample. The earlier browser showed only the batch handoff.
+The new panel puts the supplier's actual form choices next to the brief
+and the separate single-ink vector PDF. The brief requests one adult
+Gildan Ultra Cotton 2000 in Natural, front chest placement, one dark plum
+ink applied through a screen, an itemized delivered price, and a proof and
+care instructions for the wash test. A browser followed the new link and
+found the exact quantity range, print method, location count, color count
+and project details field. The supplier's artwork link field or the
+email option listed on its form can take the PDF after owner approval.
+[Battle Born quote form](https://battlebornclothing.com/pages/request-a-quote)
+· [UberPrints minimums](https://www.uberprints.com/help/minimum-order)
+
+The first reader draw at `2026112899` included a returning member, phone
+shopper on a budget, buyer washing uniforms, and privacy skeptic. They
+wanted to know if a single shirt was possible, how to get the full cost and
+whether the quote action required giving Lotus their details. The second
+draw at `20261128100` included a laundry-conscious buyer, print coordinator,
+organizer buying one tee and returning member. It favored the shorter set
+of form instructions and an exact printable specification. The opening
+and the landed panel keep branded checkout closed. These reactions are
+simulated. Ask a real buyer “Would you go to the trouble of requesting
+one screen-printed sample, and what would make it worth doing?”
+
+Two independent reviews passed `873e92b5a81aa2c02b8ceac14a851549bb5feabf`.
+Chromium and WebKit each passed all 20 journeys on the generated private
+site, including downloading the quote brief by keyboard at 320 px and
+200 percent text. The brief's served SHA-256 is
+`54a1db31e65e4163ed9c260d476172a4607a6a775e26316bb63d597394073bb0`.
+Ghostscript confirmed that the existing PDF still uses only the K plate.
+The generated public HTTP preview returned 404 for the private catalog,
+brief and PDF, and 200 for the print-at-home sticker page. A development
+run had WebKit module-load failures with shared dependencies. Generating
+with a clean lockfile install in the isolated checkout resolved them.
+Logs and build outputs are under `/tmp/lotus-tee-quote.84PAQM`.
+
+The supplier form was read without entering information, uploading artwork
+or submitting it. A written quote, accepted proof, physical wash test, and
+branded ordering and fulfillment are still open.
