@@ -4,7 +4,7 @@ import { BrowserPoolMiner } from '../../../../wallets/node-pwa/src/lib/browser-p
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const endpoint = '/api/member/mining'
-const { memberPoolWallet, reviewWallet } = useRuntimeConfig().public
+const { memberPoolWallet, memberPoolExplorer, reviewWallet } = useRuntimeConfig().public
 const link = ref(null)
 const address = ref('')
 const loading = ref(true)
@@ -326,7 +326,15 @@ async function save(value) {
           <div><dt>Shares accepted</dt><dd>{{ accepted }}</dd></div>
           <div><dt>Estimated reward on the current job</dt><dd>{{ estimate === null ? 'Unavailable' : formatAmount(estimate) + ' test XPI' }}</dd></div>
           <div><dt>Payout in the block this tab found</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : payoutStatus === 'unavailable' ? 'Could not verify' : 'None yet' }}</dd></div>
-          <div v-if="payout"><dt>Coinbase transaction at block {{ payout.height }}</dt><dd><code>{{ payout.txid }}</code></dd></div>
+          <div v-if="payout">
+            <dt>Coinbase transaction at block {{ payout.height }}</dt>
+            <dd>
+              <a v-if="memberPoolExplorer" class="payout-link"
+                :href="memberPoolExplorer + '/#/transactions/by-id/' + payout.txid"
+                target="_blank" rel="noopener noreferrer">View this payout in the explorer (new tab)</a>
+              <code>{{ payout.txid }}</code>
+            </dd>
+          </div>
         </dl>
         <p v-if="payout">Mining rewards must mature before Vase can spend them. Check Payments in Vase for other payouts.</p>
       </section>
@@ -342,6 +350,7 @@ form, dl { display: grid; gap: .5rem; }
 dt { font-weight: 600; }
 dd { margin: 0; }
 code { overflow-wrap: anywhere; }
+.payout-link { display: flex; align-items: center; min-block-size: 44px; }
 input, button {
   min-block-size: 44px;
   padding: .6rem .9rem;

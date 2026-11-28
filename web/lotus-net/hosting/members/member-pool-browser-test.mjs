@@ -81,6 +81,9 @@ for (const engine of [chromium, webkit]) {
     await page.keyboard.press('Enter')
     await page.getByText(/Pool fee 1\.25%/).waitFor()
     assert.deepEqual(calls, [], 'Connecting a wallet and reviewing terms do not start mining')
+    const mining = page.getByRole('region', { name: 'Browser mining' })
+    const resultLink = mining.getByRole('link', { name: 'View this payout in the explorer (new tab)', exact: true })
+    assert.equal(await resultLink.count(), 0, 'Reviewing pool terms cannot show an unverified payout')
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
       'Mining controls fit at 320px with enlarged text')
@@ -183,6 +186,7 @@ for (const engine of [chromium, webkit]) {
         if (!payout) {
           assert.equal(result.payoutStatus, 'none')
           await page.getByText(/This block did not pay your address/).waitFor()
+          assert.equal(await resultLink.count(), 0)
         }
       }
       assert.ok(payout && BigInt(payout.atoms) > 0n)
@@ -194,6 +198,16 @@ for (const engine of [chromium, webkit]) {
       assert.equal(indexed.block.height, payout.height)
       assert.equal(indexed.block.hash, payout.blockHash)
       assert.equal(payout.outputIndexes.reduce((sum, output) => sum + indexed.outputs[output].sats, 0n), BigInt(payout.atoms))
+      await resultLink.waitFor()
+      assert.ok(await resultLink.evaluate(element => element.getBoundingClientRect().height >= 44))
+      await resultLink.focus()
+      const [resultReceipt] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')])
+      assert.equal(new URL(resultReceipt.url()).port, String(explorerPort))
+      assert.equal(new URL(resultReceipt.url()).hash, '#/transactions/by-id/' + payout.txid)
+      await resultReceipt.getByRole('heading', { name: 'Transaction', exact: true }).waitFor()
+      await resultReceipt.getByText(payout.txid, { exact: true }).first().waitFor()
+      await resultReceipt.close()
+      await page.bringToFront()
       if (expectHistory) {
         const receiptName = 'View reward at block ' + payout.height + ', output ' + payout.outputIndexes[0] + ' in explorer'
         const payoutLink = history.getByRole('link', { name: receiptName, exact: true })
