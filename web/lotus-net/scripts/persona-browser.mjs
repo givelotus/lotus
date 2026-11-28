@@ -436,10 +436,22 @@ const personas = [
       await player.getByText('Before Bitcoin', { exact: true }).waitFor();
       await next.click();
       await player.getByText(moneyHistory[0].title, { exact: true }).waitFor();
+      await player.getByText(moneyHistory[0].date, { exact: true }).waitFor();
       await next.click();
       await player.getByText(moneyHistory[1].title, { exact: true }).waitFor();
+      await player.getByText(moneyHistory[1].date, { exact: true }).waitFor();
       await player.getByRole('button', { name: 'Previous chapter' }).click();
       await player.getByText(moneyHistory[0].title, { exact: true }).waitFor();
+      await player.getByText(moneyHistory[0].date, { exact: true }).waitFor();
+      const speed = player.getByRole('combobox', { name: 'Playback speed' });
+      const fastRate = await speed.locator('option').filter({ hasText: /^Fast$/ }).getAttribute('value');
+      await speed.selectOption({ label: 'Scan' });
+      assert.equal(Number(await speed.inputValue()), Number(fastRate) * 2);
+      const priorScroll = await page.evaluate(() => scrollY);
+      await resume.click();
+      await page.waitForFunction(y => scrollY > y + 80, priorScroll);
+      await speed.selectOption({ label: 'Fast' });
+      await resume.waitFor();
       await resume.click();
       await page.keyboard.press('Escape');
       await resume.waitFor();
@@ -515,10 +527,19 @@ const personas = [
       assert.equal(await chapter.locator('.chapter-scenery').evaluate(el => getComputedStyle(el).opacity), '1');
       const bounds = await player.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 568);
+      const rows = await player.locator('.player-buttons').evaluate(controls =>
+        new Set([...controls.children].map(control => Math.round(control.getBoundingClientRect().top))).size);
+      assert.equal(rows, 2, 'Playback controls fit in two rows with enlarged text');
       await page.evaluate(() => { location.hash = '#ethereum-london'; });
       const feeFigure = page.locator('#ethereum-london .scene-fee-split');
       await feeFigure.scrollIntoViewIfNeeded();
       await page.waitForFunction(() => document.querySelector('#ethereum-london').getAttribute('aria-current') === 'step');
+      const date = player.getByText(historyChapters.find(chapter => chapter.id === 'ethereum-london').date, { exact: true });
+      await date.waitFor();
+      assert.ok(await date.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        return el.scrollWidth <= el.clientWidth && bounds.left >= 0 && bounds.right <= innerWidth;
+      }), 'The full chapter date fits in the play controls at enlarged type');
       const beforeClose = await page.evaluate(() => scrollY);
       await player.getByRole('button', { name: 'Close timeline controls' }).focus();
       await page.keyboard.press('Enter');

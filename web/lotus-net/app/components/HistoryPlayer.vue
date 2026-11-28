@@ -10,7 +10,7 @@ const speed = ref(48)
 const controls = ref(null)
 const launch = ref(null)
 const toggle = ref(null)
-const rates = [[25, 'Slow'], [48, 'Normal'], [88, 'Fast']]
+const rates = [[25, 'Slow'], [48, 'Normal'], [88, 'Fast'], [176, 'Scan']]
 const current = computed(() => historyStops[props.active])
 const checkpoints = historyStops.length
 watch(() => props.active, index => {
@@ -165,13 +165,14 @@ onBeforeUnmount(() => {
     <div ref="controls" class="history-player" :class="{ 'player-open': expanded }" role="group" aria-label="History playback">
       <button v-if="!expanded" ref="launch" class="player-primary" type="button" :disabled="!ready" @click="togglePlayback">Play timeline</button>
       <template v-else>
+        <p v-if="current?.date" class="player-date">{{ current.date }}</p>
         <p v-if="current" class="player-chapter" :title="current.title">{{ current.title }}</p>
         <progress :value="active + 1" :max="checkpoints" aria-label="Chapter progress"></progress>
         <div class="player-buttons">
           <button type="button" :disabled="active < 0" aria-label="Previous chapter" @click="jump(-1)">‹</button>
           <button ref="toggle" type="button" class="player-primary" @click="togglePlayback">{{ playing ? 'Pause' : finished ? 'Replay' : 'Resume' }}</button>
           <button type="button" :disabled="active === checkpoints - 1" aria-label="Next chapter" @click="jump(1)">›</button>
-          <select v-model.number="speed" aria-label="Playback speed" @focus="pause">
+          <select v-model.number="speed" aria-label="Playback speed" @focus="pause" @change="pause">
             <option v-for="[rate, label] in rates" :key="rate" :value="rate">{{ label }}</option>
           </select>
           <button type="button" aria-label="Close timeline controls" @click="close">×</button>
@@ -228,6 +229,13 @@ onBeforeUnmount(() => {
   font-weight: 750;
 }
 .history-player .player-primary:only-child { box-shadow: 0 .3rem 1rem #28192d33; }
+.player-date {
+  margin: 0 0 .18rem;
+  color: #f6cfad;
+  font-size: .875rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
 .player-chapter {
   max-width: 16rem;
   margin: 0 0 .2rem;
@@ -246,6 +254,14 @@ onBeforeUnmount(() => {
   accent-color: #eab484;
 }
 .player-buttons { display: flex; flex-wrap: wrap; gap: .26rem; }
+@media (max-width: 40em) {
+  .player-buttons {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  .player-buttons button { padding-inline: .32rem; }
+  .player-buttons select { grid-column: span 2; }
+}
 .history-player button:disabled { opacity: .55; cursor: default; }
 .history-player :is(button, select):focus-visible { outline: 2px solid #edb784; outline-offset: 2px; }
 </style>

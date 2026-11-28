@@ -51,9 +51,10 @@ for (const engine of [chromium, webkit]) {
     })
     await waitForDate(early.id, 50)
     assert.equal((await scene())[early.id].dateText, early.date)
-    const artifact = stage.locator('img[data-stage-art="artifact"]')
-    assert.ok(await artifact.evaluate(img => img.decode().then(() => img.naturalWidth > 0)),
-      'The early-money scene shows its sourced artifact')
+    await page.waitForFunction(slug => {
+      const selector = '.history-stage img[data-stage-art="artifact"][src$="/' + slug + '.webp"]'
+      return [...document.querySelectorAll(selector)].some(img => img.complete && img.naturalWidth > 0)
+    }, early.art.image)
     await seek(0)
     await waitForDate(id, 50)
     const present = await scene()
@@ -129,7 +130,7 @@ for (const engine of [chromium, webkit]) {
     if (process.env.LOTUS_STAGE_SCREENSHOTS) {
       await page.evaluate(() => document.activeElement.blur())
       await seek(0)
-      await waitForDate(id, 50)
+      await stage.locator('[data-stage-chapter="' + id + '"][aria-current]').waitFor()
       await page.screenshot({ path: process.env.LOTUS_STAGE_SCREENSHOTS + '/' + engine.name() + '-desktop.png' })
     }
     await page.setViewportSize({ width: 375, height: 667 })
