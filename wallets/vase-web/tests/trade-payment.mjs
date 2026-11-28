@@ -47,7 +47,22 @@ export async function openTradePaymentProof() {
     return identity;
   }
 
+  async function requireVaseIdentity(identity) {
+    const response = await fetch(new URL('/node-profile', vase), {
+      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
+    });
+    assert.ok(response.ok, 'Expected the admitted Vase gateway');
+    const observed = await response.json();
+    assert.deepEqual(observed.checkpoint, identity.checkpoint, 'Vase gateway must match the disposable chain checkpoint');
+    assert.deepEqual(observed.rpcAfter, identity.rpcAfter);
+    assert.equal(observed.rpcGenesis, identity.rpcGenesis);
+    assert.equal(observed.chain.chainid, identity.chain.chainid);
+    assert.equal(observed.networkActive, false);
+    assert.equal(observed.peerCount, 0);
+  }
+
   const initial = await freshChain();
+  await requireVaseIdentity(initial);
   const explorerBefore = await explorer.status(AbortSignal.timeout(10_000));
   assert.equal(explorerBefore.ready, true);
   assert.equal(explorerBefore.authoritative_anchor.block_id, reversed(initial.checkpoint.hash));
@@ -81,6 +96,7 @@ export async function openTradePaymentProof() {
     assert.notEqual(buyer.address, seller.address);
     const identity = await freshChain();
     assert.equal(identity.checkpoint.hash, initial.checkpoint.hash);
+    await requireVaseIdentity(identity);
     const funded = await rpc('generatetoaddress', [profile.coinbase_maturity_blocks + 1, buyer.address]);
     assert.equal(funded.length, profile.coinbase_maturity_blocks + 1);
     await button(buyerPage, 'Refresh balance').click();
