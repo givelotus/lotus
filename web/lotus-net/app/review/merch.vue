@@ -11,6 +11,7 @@ const whatCounts = 'We decide what counts.'
 const items = [
   {
     name: 'Lotus tee',
+    artwork: 'lotus-tee',
     line: makeIt,
     treatment: 'One-color screen print on a Natural heavyweight Gildan tee.',
     availability: '12 tee minimum for screen printing',
@@ -19,9 +20,11 @@ const items = [
     alt: 'Ivory crew neck with a plum chest print',
     link: 'https://www.uberprints.com/products/gildan-ultra-cotton-tee',
     action: 'See the tee at UberPrints',
+    separation: true,
   },
   {
     name: 'Lotus cap',
+    artwork: 'lotus-cap',
     line: whatCounts,
     treatment: 'Ivory embroidery on an adjustable cotton cap.',
     availability: 'One cap minimum',
@@ -30,9 +33,11 @@ const items = [
     alt: 'Plum cap with ivory lettering above the curved brim',
     link: 'https://www.printful.com/custom/hats/dad-hats/classic-dad-cap-yupoong-6245cm',
     action: 'See the cap at Printful',
+    sampleNote: 'The cap sample uses bolder letters for embroidery.',
   },
   {
     name: 'Lotus mug',
+    artwork: 'lotus-mug',
     line: makeIt,
     treatment: 'Plum lettering on an 11 oz glossy ceramic mug.',
     availability: 'One mug minimum',
@@ -44,6 +49,7 @@ const items = [
   },
   {
     name: 'Lotus sticker',
+    artwork: 'lotus-sticker',
     line: whatCounts,
     treatment: 'Round 3-inch kiss-cut vinyl with a plum border.',
     availability: 'One sticker minimum',
@@ -65,7 +71,7 @@ const items = [
         <p class="preview">Private design preview</p>
         <h1>Lotus merch</h1>
       </div>
-      <p class="handoff">These are Lotus mockups. Supplier links open products you can customize with your own artwork. Lotus orders are closed.</p>
+      <p class="handoff">Download the sample art to check an item with a printer. Supplier links open customizable blanks. Lotus orders are closed.</p>
     </div>
 
     <div class="catalog">
@@ -77,7 +83,12 @@ const items = [
           <p class="treatment">{{ item.treatment }}</p>
           <p class="availability">{{ item.availability }}</p>
           <p class="price">{{ item.price }}</p>
-          <a class="supplier" :href="item.link">{{ item.action }} <span aria-hidden="true">↗</span></a>
+          <p v-if="item.sampleNote" class="sample-note">{{ item.sampleNote }}</p>
+          <div class="product-links">
+            <a :href="'/review/merch-art/' + item.artwork + '.png'" download>Download {{ item.name }} sample art (PNG)</a>
+            <a v-if="item.separation" href="/review/merch-art/lotus-tee-one-ink.pdf" download>Download tee screen-print art (PDF)</a>
+            <a class="supplier" :href="item.link">{{ item.action }} <span aria-hidden="true">↗</span></a>
+          </div>
         </div>
       </article>
     </div>
@@ -186,6 +197,9 @@ const items = [
   margin: 0.15rem 0 0.25rem;
   font-weight: 700;
 }
+.sample-note { margin: 0.5rem 0 0; font-size: 0.95rem; }
+.product-links { display: grid; justify-items: start; gap: 0.4rem; margin-top: 0.55rem; }
+.product-links a { display: inline-block; padding-block: 0.25rem; }
 .supplier {
   display: inline-block;
   padding: 0.35rem 0;

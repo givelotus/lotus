@@ -739,7 +739,19 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
         await image.scrollIntoViewIfNeeded();
         await image.evaluate(element => element.decode());
         assert.equal(await product.getByRole('link', { name: action }).getAttribute('href'), supplier);
+        const file = product.getByRole('link', { name: `Download ${name} sample art (PNG)`, exact: true });
+        assert.equal(await file.getAttribute('download'), '');
+        const response = await page.request.get(new URL(await file.getAttribute('href'), site).href);
+        assert.ok(response.ok());
+        assert.match(response.headers()['content-type'], /image\/png/);
+        const data = await response.body();
+        assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+        assert.ok(data.includes(Buffer.from('sRGB')));
+
       }
+      const separation = page.getByRole('link', { name: 'Download tee screen-print art (PDF)', exact: true });
+      const [download] = await Promise.all([page.waitForEvent('download'), separation.click()]);
+      assert.equal(download.suggestedFilename(), 'lotus-tee-one-ink.pdf');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Merch preview fits at enlarged text size');
       await follow(page, 'Print Lotus stickers', '/community/stickers/');
       await page.getByRole('button', { name: 'Print sticker sheet' }).waitFor();
