@@ -9,4 +9,4 @@ manifest.name = testnetReview ? 'Vase · Private testnet status' : 'Vase · Loca
 manifest.short_name = testnetReview ? 'Vase testnet' : 'Vase regtest';
 await writeFile(`${output}/wallet.webmanifest`, JSON.stringify(manifest, null, 2));
 for (const icon of manifest.icons) await copyFile('public/' + icon.src, output + '/' + icon.src);
-await writeShell(output, 'live.html');
+await writeShell(output, 'live.html', 'live.html', { statusUpdates: testnetReview });

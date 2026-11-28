@@ -2,6 +2,10 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { liveConnectOrigin, profileIdentityFailure } from './connect-check.js';
 import { selectTestnetReviewProfile } from './testnet-review-profile.js';
+import { useTestnetAppUpdate } from './testnet-app-update.js';
+
+const props = defineProps({ registration: Promise });
+const { updateReady, applying, online, updateError, updated, applyUpdate, retryUpdateCheck } = useTestnetAppUpdate(props.registration, liveConnectOrigin);
 
 const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const profile = selectTestnetReviewProfile(profileId);
@@ -81,6 +85,16 @@ onBeforeUnmount(() => {
     <p>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
     <p role="status">{{ busy ? 'Checking the node and explorer index…' : connected ? 'Connected to the private Lotus V2 testnet.' : '' }}</p>
     <p role="alert">{{ error }}</p>
+    <div :class="{ 'app-update': updateReady || applying || updateError || updated }">
+      <p role="status">{{ applying ? 'Updating Vase…' : updateReady
+        ? online ? 'An update is ready.' : 'Reconnect to update Vase.'
+        : updated ? 'Vase has updated.' : '' }}</p>
+      <p role="alert">{{ updateError }}</p>
+      <button v-if="updateReady || applying || updateError" type="button" :aria-disabled="applying || !online"
+        @click="updateReady ? applyUpdate() : retryUpdateCheck()">
+        {{ updateReady || applying ? 'Update Vase' : 'Check for app update' }}
+      </button>
+    </div>
     <div v-if="connected" ref="verifiedPanel">
       <dl>
         <dt>Latest block</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
@@ -106,6 +120,7 @@ onBeforeUnmount(() => {
 .testnet-status { max-inline-size: 34rem; margin: 2rem auto; padding: 0 1rem; }
 h1 { line-height: 1.12; }
 p:empty { margin: 0; }
+.app-update { margin-block: 1rem; }
 dt { font-weight: 600; }
 dd { margin: 0 0 .7rem; overflow-wrap: anywhere; }
 .explorer-link {
