@@ -413,6 +413,7 @@ try {
   await oakland.getByRole('button', { name: 'Ask for a spot' }).click()
   await newcomer.page.getByText('Request sent. Check your requests here for the host’s decision.').waitFor()
   assert.equal(await newcomer.page.getByText(venue, { exact: true }).count(), 0)
+  assert.equal(await newcomer.page.getByRole('link', { name: 'Open the trade board', exact: true }).count(), 0)
   assert.equal(await newcomer.page.getByText('Listing and guest requests · 1 request to review', { exact: true }).count(), 0)
   await host.page.reload()
   await host.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
@@ -436,6 +437,10 @@ try {
   await host.page.getByText('Listing and guest requests', { exact: true }).waitFor()
   await newcomer.page.getByRole('button', { name: 'Check for meetup updates' }).click()
   await newcomer.page.getByText(venue, { exact: true }).waitFor()
+  const tradeBoard = newcomer.page.getByRole('link', { name: 'Open the trade board', exact: true })
+  await tradeBoard.waitFor()
+  assert.equal(await tradeBoard.getAttribute('href'), '/review/trade/')
+  await newcomer.page.getByText(/Joining a trade group takes a separate invitation code/).waitFor()
   if (expectInbox) {
     const notifications = await openMeetupInbox(newcomer.page)
     await notifications.getByText('The host approved your request.').waitFor()

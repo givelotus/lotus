@@ -15,6 +15,8 @@ const code = ref('')
 const invited = ref(null)
 let pendingInviteHash = null
 const view = ref({ meetups: [], notices: [], requests: [] })
+const hasUpcomingMeetup = computed(() => view.value.meetups.some(event =>
+  event.status === 'scheduled' && (event.role === 'host' || event.going)))
 const meetupSession = ref('')
 const discovery = ref([])
 const discoveryFailed = ref(false)
@@ -460,6 +462,10 @@ async function cancel(event) {
           <button v-else-if="event.going && event.status === 'scheduled'" type="button" :disabled="busy"
             @click="change({ action: 'leave', id: event.id }, 'RSVP withdrawn.')">Withdraw RSVP</button>
         </article>
+        <p v-if="hasUpcomingMeetup">
+          <NuxtLink to="/review/trade/">Open the trade board</NuxtLink> to offer something or ask for what you need.
+          Joining a trade group takes a separate invitation code.
+        </p>
       </section>
     </template>
     <p v-else-if="!invited">Have an invitation code? Open it above. <NuxtLink to="/review/account/">Sign in to host a meetup</NuxtLink>.</p>
