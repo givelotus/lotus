@@ -220,7 +220,7 @@ async function sponsor(action, show) {
 </template>
 
 <style scoped>
-h1 { overflow-wrap: anywhere; }
+:is(h1, h2, p, label, button) { overflow-wrap: anywhere; }
 .member-card {
   max-inline-size: 30rem;
   border: 1px solid #775471;
@@ -231,6 +231,7 @@ h1 { overflow-wrap: anywhere; }
 .member-card > :is(h2, p) { margin-block: 0; }
 .member-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .8rem;
   max-inline-size: 30rem;
   margin-block: 1.5rem;
