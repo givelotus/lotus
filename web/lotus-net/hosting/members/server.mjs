@@ -84,8 +84,17 @@ db.exec(`
   BEGIN
     DELETE FROM verification
     WHERE value = NEW.userId AND identifier GLOB 'reset-password:*';
-  END
+  END;
+  CREATE TABLE IF NOT EXISTS member_merch_interest (
+    user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    item TEXT NOT NULL CHECK (item IN ('tee', 'cap', 'mug', 'sticker'))
+  ) STRICT;
 `)
+const merchInterestItems = new Set(['tee', 'cap', 'mug', 'sticker'])
+const readMerchInterest = db.prepare('SELECT item FROM member_merch_interest WHERE user_id = ?')
+const removeMerchInterest = db.prepare('DELETE FROM member_merch_interest WHERE user_id = ?')
+const saveMerchInterest = db.prepare(`INSERT INTO member_merch_interest (user_id, item) VALUES (?, ?)
+  ON CONFLICT (user_id) DO UPDATE SET item = excluded.item`)
 const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
 const miningProfile = createMiningProfileStore(db)
@@ -198,6 +207,24 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       if (reading) return respond(res, 200, { ...distributionAddress.read(latest.user), wallet })
       if (input?.address !== null && !wallet) return respond(res, 503, { error: 'Could not verify the Vase test network. Check again before saving.' })
       return respond(res, 200, distributionAddress.update(latest.user, input))
+    }
+    if (pathname === '/api/member/merch-interest' && ['GET', 'PUT'].includes(req.method)) {
+      const input = req.method === 'PUT' ? await readBody(req, 96) : null
+      const session = await memberSession(req)
+      if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })
+      const id = session.user.id
+      const selectionSession = createHmac('sha256', BETTER_AUTH_SECRET)
+        .update('lotus-merch-interest:' + session.session.id).digest('base64url')
+      if (input === null) return respond(res, 200, { item: readMerchInterest.get(id)?.item ?? null, selectionSession })
+      let choice
+      try { choice = JSON.parse(input) } catch { /* malformed JSON */ }
+      if (!choice || Object.keys(choice).length !== 2 || (choice.item !== null && !merchInterestItems.has(choice.item))) {
+        return respond(res, 400, { error: 'Choose one of the four designs or clear your choice.' })
+      }
+      if (choice.selectionSession !== selectionSession) return respond(res, 401, { error: 'Reload to use the current account.' })
+      if (choice.item === null) removeMerchInterest.run(id)
+      else saveMerchInterest.run(id, choice.item)
+      return respond(res, 200, { item: choice.item })
     }
     const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
     const payoutRequest = pathname === '/api/member/mining/payouts' && req.method === 'GET'

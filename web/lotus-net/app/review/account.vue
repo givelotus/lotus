@@ -375,6 +375,7 @@ async function changeSponsorRecognition(event) {
         <NuxtLink to="/review/trade/">Offer or find something in a trade group</NuxtLink>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
         <NuxtLink to="/review/meetups/">Host or join a shared meetup</NuxtLink>
+        <NuxtLink to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
       <MemberMeetupInbox />

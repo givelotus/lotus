@@ -9,6 +9,85 @@ useHead({ title: 'Lotus merch preview' })
 const makeIt = 'Money is what we make it.'
 const whatCounts = 'We decide what counts.'
 const destination = ref('us')
+const memberPilot = useRuntimeConfig().public.memberPilot
+const interest = ref('')
+const interestState = ref('loading')
+const interestBusy = ref(false)
+const interestMessage = ref('')
+const interestError = ref('')
+const interestEndpoint = '/api/member/merch-interest'
+let selectionSession = ''
+let refreshingInterest = false
+let refreshPending = false
+
+async function refreshInterest() {
+  if (refreshingInterest || interestBusy.value) {
+    refreshPending = true
+    return
+  }
+  refreshPending = false
+  refreshingInterest = true
+  try {
+    const saved = await $fetch(interestEndpoint)
+    if (saved.selectionSession !== selectionSession) {
+      interest.value = saved.item ?? ''
+      interestMessage.value = ''
+      interestError.value = ''
+    }
+    selectionSession = saved.selectionSession
+    interestState.value = 'member'
+  } catch (failure) {
+    interest.value = ''
+    selectionSession = ''
+    interestMessage.value = ''
+    interestState.value = failure.statusCode === 401 ? 'guest' : 'unavailable'
+  } finally {
+    refreshingInterest = false
+    if (refreshPending) void refreshInterest()
+  }
+}
+
+function refreshVisibleInterest() {
+  if (document.visibilityState === 'visible') void refreshInterest()
+}
+
+onMounted(() => {
+  if (!memberPilot) return
+  void refreshInterest()
+  document.addEventListener('visibilitychange', refreshVisibleInterest)
+  window.addEventListener('pageshow', refreshVisibleInterest)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', refreshVisibleInterest)
+  window.removeEventListener('pageshow', refreshVisibleInterest)
+})
+
+async function saveInterest() {
+  if (interestBusy.value) return
+  const submittedSession = selectionSession
+  interestBusy.value = true
+  interestMessage.value = ''
+  interestError.value = ''
+  try {
+    const { item } = await $fetch(interestEndpoint, {
+      method: 'PUT', body: { item: interest.value || null, selectionSession: submittedSession },
+    })
+    if (selectionSession === submittedSession) interestMessage.value = item ? 'Your choice is saved.' : 'Your choice was cleared.'
+  } catch (failure) {
+    if (selectionSession !== submittedSession) return
+    if (failure.statusCode === 401) {
+      interest.value = ''
+      selectionSession = ''
+      interestState.value = 'guest'
+      interestError.value = 'Your account changed. Reload this page before saving a choice.'
+    } else {
+      interestError.value = 'Your choice could not be saved. Try again.'
+    }
+  } finally {
+    interestBusy.value = false
+    if (refreshPending) void refreshInterest()
+  }
+}
 const delivery = {
   us: { label: 'United States', cap: '$5.09', mug: '$7.09', sticker: '$4.89' },
   canada: { label: 'Canada', cap: '$7.89', mug: '$8.09', sticker: '$5.19' },
@@ -157,6 +236,27 @@ const items = [
     </div>
     <p class="price-note">Supplier estimates in USD as of Nov 27, 2026. Shipping and tax vary by order.</p>
 
+    <section v-if="memberPilot" class="merch-interest" aria-labelledby="merch-interest-heading">
+      <h2 id="merch-interest-heading">Pick the first sample</h2>
+      <p>Your choice helps us decide which item to test. You can change or clear it any time. This saves a preference only.</p>
+      <p v-if="interestState === 'loading'" role="status">Checking your account…</p>
+      <p v-else-if="interestState === 'guest'"><NuxtLink to="/review/account/">Open your Lotus account to save a choice</NuxtLink></p>
+      <p v-else-if="interestState === 'unavailable'">Choices are unavailable right now. You can still browse the designs.</p>
+      <form v-else-if="interestState === 'member'" @submit.prevent="saveInterest">
+        <label for="merch-interest-item">Design you’d try first</label>
+        <select id="merch-interest-item" v-model="interest" :disabled="interestBusy">
+          <option value="">No preference</option>
+          <option value="tee">Lotus tee</option>
+          <option value="cap">Lotus cap</option>
+          <option value="mug">Lotus mug</option>
+          <option value="sticker">Lotus sticker</option>
+        </select>
+        <button type="submit" class="button" :aria-disabled="interestBusy">Save choice</button>
+      </form>
+      <p v-if="interestMessage" role="status">{{ interestMessage }}</p>
+      <p v-if="interestError" role="alert">{{ interestError }}</p>
+    </section>
+
     <aside class="print-at-home" aria-labelledby="print-heading">
       <div>
         <h2 id="print-heading">Stickers you can print today</h2>
@@ -168,6 +268,10 @@ const items = [
 </template>
 
 <style scoped>
+.merch-interest { margin-block: 2rem; }
+.merch-interest h2 { font-size: clamp(1.25rem, 1rem + 1vw, 1.65rem); line-height: 1.15; }
+.merch-interest form { display: grid; gap: .5rem; justify-items: start; }
+.merch-interest select { max-inline-size: 100%; min-block-size: 44px; font: inherit; }
 .stitch-art { margin: 1rem 0; }
 .stitch-art img { display: block; width: 100%; height: auto; background: #54244e; border-radius: .4rem; }
 .stitch-art figcaption { margin-block-start: .4rem; }
