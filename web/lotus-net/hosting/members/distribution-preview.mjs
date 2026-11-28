@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { constants, statSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +10,8 @@ import { distributionProfile, distributionWallet } from './distribution-address.
 const MAX_ATOMS = (1n << 63n) - 1n
 const usage = [
   'Usage: distribution-preview.mjs <issue-id> <atoms-per-member> [--approve <fingerprint>]',
-  '       distribution-preview.mjs <issue-id> --approval-status',
+  '       distribution-preview.mjs <issue-id> --approval-status | --prepared-status',
+  '       distribution-preview.mjs <issue-id> --prepare <signed-hex-file> <change-address>',
 ].join('\n')
 
 function findIssue(issueId) {
@@ -48,7 +50,7 @@ function summarize(db, issue, amountAtoms, profile) {
     'lotus-issue-distribution-preview/1', summary.issueId, summary.profileId, summary.checkpoint, summary.amountAtoms,
     recipients.map(({ user_id, address, revision }) => [user_id, address, revision]),
   ])).digest('hex')
-  return { ...summary, fingerprint }
+  return { summary: { ...summary, fingerprint }, recipients }
 }
 
 async function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoint, port }, readOnly) {
@@ -68,7 +70,7 @@ async function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoin
 export async function previewIssueDistribution(options) {
   const { issue, profile, db, amountAtoms } = await openIssueDistribution(options, true)
   try {
-    return summarize(db, issue, amountAtoms, profile)
+    return summarize(db, issue, amountAtoms, profile).summary
   } finally {
     db.close()
   }
@@ -81,20 +83,31 @@ function readApproval(db, issueId, profile) {
   `).get(issueId, profile.id, profile.checkpoint)
 }
 
-export function issueDistributionApprovalStatus({ issueId, stateDir, checkpoint }) {
+function issueDistributionStatus({ issueId, stateDir, checkpoint }, table, read) {
   const issue = findIssue(issueId)
   const profile = distributionProfile(checkpoint)
   if (!stateDir) throw new Error('Set LOTUS_MEMBER_STATE to the private member state directory.')
   const db = new DatabaseSync(resolve(stateDir, 'members.sqlite'), { readOnly: true, timeout: 3000 })
   try {
-    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'member_issue_distribution_approval' AND type = 'table'").get()) {
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ? AND type = 'table'").get(table)) {
       return null
     }
-    const approval = readApproval(db, issue.id, profile)
-    return approval ? { issueId, profileId: profile.id, checkpoint: profile.checkpoint, ...approval } : null
+    const record = read(db, issue.id, profile)
+    return record ? { issueId, profileId: profile.id, checkpoint: profile.checkpoint, ...record } : null
   } finally {
     db.close()
   }
+}
+
+export function issueDistributionApprovalStatus(options) {
+  return issueDistributionStatus(options, 'member_issue_distribution_approval', readApproval)
+}
+
+function readPrepared(db, issueId, profile) {
+  return db.prepare(`
+    SELECT fingerprint, txid, sha256 FROM member_issue_distribution_payment
+    WHERE issue_id = ? AND profile_id = ? AND checkpoint = ?
+  `).get(issueId, profile.id, profile.checkpoint)
 }
 
 export async function approveIssueDistribution(options, fingerprint) {
@@ -105,7 +118,7 @@ export async function approveIssueDistribution(options, fingerprint) {
   try {
     db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
     try {
-      const summary = summarize(db, issue, amountAtoms, profile)
+      const { summary } = summarize(db, issue, amountAtoms, profile)
       if (summary.fingerprint !== fingerprint) throw new Error('The issue preview changed. Review the current preview.')
       if (!summary.recipientCount) throw new Error('The issue preview has no eligible recipients.')
       db.exec(`
@@ -142,20 +155,114 @@ export async function approveIssueDistribution(options, fingerprint) {
   }
 }
 
+async function readSignedHex(path) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile() || stat.size > 200002) throw new Error('Use a small private signed-hex file.')
+    const buffer = Buffer.alloc(200003)
+    let length = 0
+    while (length < buffer.length) {
+      const { bytesRead } = await file.read(buffer, length, buffer.length - length)
+      if (!bytesRead) break
+      length += bytesRead
+    }
+    if (length === buffer.length) throw new Error('Use a small private signed-hex file.')
+    return buffer.toString('utf8', 0, length).trim()
+  } finally {
+    await file.close()
+  }
+}
+
+async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port }, signedHex, changeAddress) {
+  const options = { issueId, stateDir, checkpoint }
+  const approval = issueDistributionApprovalStatus(options)
+  if (!approval) throw new Error('Approve the current issue preview before preparing a payment.')
+  if (!process.env.VASE_RPC_PORT || !process.env.VASE_CHRONIK_PORT || process.env.VITE_VASE_TESTNET_REVIEW_PROFILE
+      || process.env.VASE_REGTEST_CHECKPOINT !== checkpoint) {
+    throw new Error('Configure the isolated regtest RPC and Chronik with the same checkpoint.')
+  }
+  const { inspectIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
+  const payment = inspectIssuePayout(signedHex, changeAddress)
+  const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, port, amountAtoms: approval.amountAtoms }, false)
+  function checkRoster() {
+    const { summary, recipients } = summarize(db, issue, amountAtoms, profile)
+    if (summary.fingerprint !== approval.fingerprint || summary.fingerprint !== readApproval(db, issue.id, profile)?.fingerprint) {
+      throw new Error('The authorized issue preview changed. Review the current preview.')
+    }
+    payment.assertRecipients(recipients.map(({ address }) => address), BigInt(amountAtoms))
+    return summary
+  }
+  try {
+    checkRoster()
+    const { checkIdentity, rpc } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
+    const identity = await checkIdentity()
+    if (identity.peerCount !== 0 || identity.checkpoint.hash !== checkpoint) throw new Error('Use the isolated payout node.')
+    const [verdict] = await rpc('testmempoolaccept', [[signedHex]])
+    if (verdict?.allowed !== true || verdict.txid !== payment.rpcTxid || await rpc('getblockhash', [1]) !== checkpoint) {
+      throw new Error('The isolated node did not accept this exact signed transaction.')
+    }
+    db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
+    try {
+      const summary = checkRoster()
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS member_issue_distribution_payment (
+          issue_id TEXT NOT NULL,
+          profile_id TEXT NOT NULL,
+          checkpoint TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          txid TEXT NOT NULL,
+          sha256 TEXT NOT NULL,
+          signed_hex TEXT NOT NULL,
+          PRIMARY KEY (issue_id, profile_id, checkpoint),
+          UNIQUE (profile_id, checkpoint, txid)
+        ) STRICT
+      `)
+      db.prepare(`
+        INSERT INTO member_issue_distribution_payment
+          (issue_id, profile_id, checkpoint, fingerprint, txid, sha256, signed_hex)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (issue_id, profile_id, checkpoint) DO NOTHING
+      `).run(issue.id, profile.id, profile.checkpoint, summary.fingerprint, payment.txid, payment.sha256, signedHex)
+      const recorded = readPrepared(db, issue.id, profile)
+      if (recorded.fingerprint !== summary.fingerprint || recorded.txid !== payment.txid || recorded.sha256 !== payment.sha256) {
+        throw new Error('Different signed bytes are already prepared for this issue.')
+      }
+      db.exec('COMMIT')
+      return { issueId, checkpoint, ...recorded }
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  } finally {
+    db.close()
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2)
   if (args.length === 1 && args[0] === '--help') {
     console.log(usage)
     return
   }
-  if (args.length !== 2 && !(args.length === 4 && args[2] === '--approve')) throw new Error(usage)
+  const preparing = args.length === 4 && args[1] === '--prepare'
+  if (!preparing && args.length !== 2 && !(args.length === 4 && args[2] === '--approve')) throw new Error(usage)
   const [issueId, amountAtoms, flag, fingerprint] = args
   const { LOTUS_MEMBER_STATE: stateDir, LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT: checkpoint,
     LOTUS_MEMBER_DISTRIBUTION_VASE_PORT: port } = process.env
   const options = { issueId, amountAtoms, stateDir, checkpoint, port }
-  const result = amountAtoms === '--approval-status' && args.length === 2
-    ? issueDistributionApprovalStatus(options)
-    : flag ? await approveIssueDistribution(options, fingerprint) : await previewIssueDistribution(options)
+  if (preparing) {
+    console.log(JSON.stringify(await prepareIssueDistribution(options, await readSignedHex(flag), fingerprint), null, 2))
+    return
+  }
+  let result
+  if (args.length === 2 && amountAtoms === '--approval-status') {
+    result = issueDistributionApprovalStatus(options)
+  } else if (args.length === 2 && amountAtoms === '--prepared-status') {
+    result = issueDistributionStatus(options, 'member_issue_distribution_payment', readPrepared)
+  } else {
+    result = flag ? await approveIssueDistribution(options, fingerprint) : await previewIssueDistribution(options)
+  }
   console.log(JSON.stringify(result, null, 2))
 }
 

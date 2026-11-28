@@ -204,3 +204,26 @@ to recover the historical record after a lost response. It reads the saved
 amount, count, fingerprint and UTC approval time for the configured
 checkpoint, even if the gateway is unavailable or consent has changed.
 It reports a past approval. Check the current preview before using it.
+
+To stage a transaction on the same private regtest, create and sign a v7
+transaction in a separate test funding wallet. Specify its native change
+address during funding. Use the normal Vase Web SDK preparation so the
+pinned Nakamoto decoder is available. Configure the same
+`VASE_REGTEST_CHECKPOINT`, `VASE_REGTEST_COOKIE`, `VASE_RPC_PORT`, and
+`VASE_CHRONIK_PORT` as the isolated payout node. Then run:
+
+```sh
+node hosting/members/distribution-preview.mjs a-gameplan-for-the-first-meetup --prepare /private/path/payout.hex "$change_address"
+node hosting/members/distribution-preview.mjs a-gameplan-for-the-first-meetup --prepared-status
+```
+
+Preparation checks mempool admission without broadcasting and matches
+each native output and amount against the current approved roster.
+It accepts at most one output to the specified change address. The
+private SQLite record preserves the exact signed bytes and leaves
+their public transaction ID and byte digest available through status.
+Status reports a historical record, even if the gateway is unavailable.
+Keep the private database and backup restricted. Anyone with those
+signed bytes and access to the same network can submit the transaction.
+The CLI leaves signing, broadcasting, and reconciliation to the
+operator. A live payout service needs a separate signing boundary.
