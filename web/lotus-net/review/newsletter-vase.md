@@ -29,11 +29,13 @@ The signed-in Brevo workspace now has a dedicated Lotus folder and a
 ID 5. It was empty when created. Keep this list ID in the signup service's
 configuration when the service is ready.
 
-The [sending-domain list](https://app.brevo.com/senders/domain/list) has
-`news.lotus.net` pending authentication. The dedicated subdomain avoids
-replacing the root's Google Workspace mail settings. Brevo's manual setup
-shows four DNS hosts relative to the lotus.net zone: `news`,
-`brevo1._domainkey.news`, `brevo2._domainkey.news` and `_dmarc.news`.
-Confirm current values in Brevo before authorizing a DNS change. Select a
-Lotus sender only after domain authentication. Test the sender and consent
-flow with an approved test inbox before selecting an audience in a campaign.
+Brevo authenticated `lotus.net` and verified **Lotus Updates <news@lotus.net>**.
+Use this sender for the Lotus Updates list. Google Workspace routes replies
+to `shammah@lotus.net` through the `news@lotus.net` alias.
+
+Cloudflare holds the Brevo verification TXT record at the root and the two
+DNS-only CNAMEs `brevo1._domainkey` and `brevo2._domainkey`. The existing
+`_dmarc` record retains `p=none` and reports to `rua@dmarc.brevo.com`.
+Google Workspace's MX records and DKIM selector continue to serve normal mail.
+The earlier `news.lotus.net` configuration is unused. Test the sender and
+consent flow with an approved test inbox before selecting a campaign audience.
