@@ -17,6 +17,7 @@ const error = ref('')
 const pageError = ref(null)
 const listingError = ref(null)
 const message = ref('')
+const refreshNotice = ref('')
 const name = ref('')
 const invite = ref('')
 const listing = reactive({ kind: 'offer', title: '', details: '', price: '' })
@@ -38,6 +39,7 @@ const reportedListings = computed(() => new Set(group.value?.myReports?.map(repo
 
 watch(groupId, () => {
   listingError.value = null
+  refreshNotice.value = ''
   Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
   for (const key of Object.keys(notes)) delete notes[key]
   for (const key of Object.keys(paymentAddresses)) delete paymentAddresses[key]
@@ -47,6 +49,33 @@ watch(groupId, () => {
 function updateGroups(value) {
   groups.value = value
   if (!groups.value.some(({ id }) => id === groupId.value)) groupId.value = groups.value[0]?.id ?? ''
+}
+
+function focusSessionError() {
+  pageError.value?.focus({ preventScroll: true })
+  pageError.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+}
+
+async function refreshTrade() {
+  if (busy.value) return
+  busy.value = true
+  refreshNotice.value = 'Checking for replies…'
+  try {
+    updateGroups(await $fetch(endpoint, { cache: 'no-store', retry: 0 }))
+    refreshNotice.value = 'Trade group refreshed.'
+  } catch (failure) {
+    if (failure.statusCode !== 401) {
+      refreshNotice.value = 'Could not check for replies. Try again.'
+      return
+    }
+    error.value = failure.data?.error ?? 'Sign in with a verified email first.'
+    signedIn.value = false
+    updateGroups([])
+    await nextTick()
+    if (document.activeElement === document.body) focusSessionError()
+  } finally {
+    busy.value = false
+  }
 }
 
 onMounted(async () => {
@@ -119,8 +148,7 @@ async function toggleListing(event, item) {
   await nextTick()
   if (!hadFocus || (document.activeElement !== button && document.activeElement !== document.body)) return
   if (!signedIn.value) {
-    pageError.value?.focus({ preventScroll: true })
-    pageError.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    focusSessionError()
     return
   }
   const target = !saved && button.isConnected ? button : document.getElementById('listing-' + item.id)
@@ -209,6 +237,8 @@ function remove(item) {
           <select v-model="groupId" :disabled="busy"><option v-for="entry in groups" :key="entry.id" :value="entry.id">{{ entry.name }}</option></select>
         </label>
         <h2 ref="groupHeading" tabindex="-1">{{ group.name }}</h2>
+        <button type="button" :aria-disabled="busy" @click="refreshTrade">Check for replies</button>
+        <p class="refresh-status" role="status">{{ refreshNotice }}</p>
         <p v-if="group.paused">The host has paused new listings and replies.</p>
         <details v-if="group.role === 'owner'">
           <summary>Manage invitations and listings</summary>
@@ -326,6 +356,7 @@ function remove(item) {
 <style scoped>
 .trade { overflow-wrap: anywhere; }
 .pilot { color: #655466; }
+.refresh-status:empty { margin: 0; }
 .trade-form, label { display: grid; gap: .4rem; max-inline-size: 36rem; }
 .trade-form { grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-block: 1rem; }
 input, textarea, select, button, summary { box-sizing: border-box; font: inherit; min-block-size: 44px; }

@@ -40,6 +40,14 @@ async function createMember() {
   return { context, page, email }
 }
 
+async function checkReplies(page) {
+  const check = page.getByRole('button', { name: 'Check for replies', exact: true })
+  await check.focus({ timeout: 5000 })
+  await page.keyboard.press('Enter')
+  await page.getByRole('status').filter({ hasText: 'Trade group refreshed.' }).waitFor()
+  assert.ok(await check.evaluate(button => document.activeElement === button))
+}
+
 try {
   const host = await createMember()
   const neighbor = await createMember()
@@ -84,7 +92,7 @@ try {
   await neighbor.page.getByLabel('Message to the person who posted').fill('Could you bring a 5 mm key?')
   await neighbor.page.getByRole('button', { name: 'Send interest' }).click()
   await neighbor.page.getByText('Interest sent. Check here for a reply.').waitFor()
-  await host.page.reload()
+  await checkReplies(host.page)
   await host.page.getByRole('textbox', { name: 'Private reply', exact: true }).fill('Yes, see you Saturday.')
   await host.page.getByRole('button', { name: 'Reply privately' }).click()
   await host.page.getByText('Reply sent.', { exact: true }).waitFor()
@@ -93,7 +101,26 @@ try {
   await host.page.getByLabel('Share your Vase receiving address').fill(address)
   await host.page.getByRole('button', { name: 'Share address with buyer' }).click()
   await host.page.getByText('Receiving address shared with the buyer.').waitFor()
-  await neighbor.page.reload()
+  await neighbor.page.getByText('Post an offer or request').click()
+  const draftTitle = neighbor.page.getByLabel('What is it?')
+  await draftTitle.fill('Unsent neighbor offer')
+  const delivery = Promise.withResolvers()
+  await neighbor.page.route('**/api/member/trade', async route => {
+    await delivery.promise
+    await route.fulfill({ status: 503, json: {} })
+  }, { times: 1 })
+  const check = neighbor.page.getByRole('button', { name: 'Check for replies', exact: true })
+  try {
+    await check.click()
+    await neighbor.page.getByRole('status').filter({ hasText: 'Checking for replies…' }).waitFor()
+    assert.equal(await check.getAttribute('aria-disabled'), 'true')
+  } finally {
+    delivery.resolve()
+  }
+  await neighbor.page.getByRole('status').filter({ hasText: 'Could not check for replies. Try again.' }).waitFor()
+  assert.equal(await draftTitle.inputValue(), 'Unsent neighbor offer')
+  await checkReplies(neighbor.page)
+  assert.equal(await draftTitle.inputValue(), 'Unsent neighbor offer')
   await neighbor.page.getByText('Their reply: Yes, see you Saturday.').waitFor()
   assert.equal(await neighbor.page.getByText(host.email, { exact: false }).count(), 0)
   await neighbor.page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'))
@@ -173,7 +200,7 @@ try {
   await host.page.keyboard.press('Enter')
   await sellerListing.getByText('Closed listing', { exact: true }).waitFor()
   await host.page.waitForFunction(() => document.activeElement?.tagName === 'H3' && document.activeElement.textContent === 'Fix a bike brake')
-  await neighbor.page.reload()
+  await checkReplies(neighbor.page)
   await buyerListing.getByText('Closed listing', { exact: true }).waitFor()
   await buyerListing.getByText('Their reply: Yes, see you Saturday.').waitFor()
   assert.equal(await handoff.count(), 0)
@@ -300,6 +327,20 @@ try {
     return bounds.top >= 0 && bounds.bottom <= innerHeight
   }), 'The focused session alert fits in the active viewport')
   await host.page.getByRole('link', { name: 'Open your member account to join or post' }).waitFor()
+  const neighborLogout = await neighbor.context.request.post(origin + '/api/auth/sign-out', {
+    headers: { origin }, data: {},
+  })
+  assert.ok(neighborLogout.ok())
+  await neighbor.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  await check.click()
+  const refreshSessionError = neighbor.page.getByRole('alert').filter({ hasText: 'Sign in with a verified email' })
+  await refreshSessionError.waitFor()
+  assert.ok(await refreshSessionError.evaluate(element => document.activeElement === element))
+  assert.ok(await refreshSessionError.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return bounds.top >= 0 && bounds.bottom <= innerHeight
+  }))
+  assert.equal(await buyerListing.count(), 0)
   assert.deepEqual(problems, [])
   console.log(engine.name() + ': invited trade, private payment, close/reopen, pause, sign-out recovery, and 320 px at 200% type passed')
 } finally {
