@@ -188,3 +188,19 @@ Re-run it to see whether the plan still matches. The command has no
 send or persistence step. It opens member rows and schema read-only.
 SQLite can create WAL and shared-memory sidecars alongside a stopped
 WAL-mode database, so keep the disposable directory private.
+
+After checking the preview total and recipient count, run the same command
+with `--approve` followed by the displayed fingerprint. The operator command
+uses the same private regtest instance and rechecks consent in the write
+transaction. It records one approval for that issue and checkpoint. Repeating
+the same approval while the roster is current returns the original time.
+A changed roster or amount requires review and cannot replace an existing
+approval. The record stores the amount, count and fingerprint without copying
+email addresses or wallet addresses. Signing, sending and replacing an
+approval require separate operator tooling.
+
+Use `node hosting/members/distribution-preview.mjs <issue-id> --approval-status`
+to recover the historical record after a lost response. It reads the saved
+amount, count, fingerprint and UTC approval time for the configured
+checkpoint, even if the gateway is unavailable or consent has changed.
+It reports a past approval. Check the current preview before using it.

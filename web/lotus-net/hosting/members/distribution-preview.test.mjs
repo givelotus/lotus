@@ -9,7 +9,7 @@ import test from 'node:test'
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { fixtureIdentity } from '../../../../wallets/vase-web/tests/connect-fixture.js'
 import { openDistributionAddress } from './distribution-address.mjs'
-import { previewIssueDistribution } from './distribution-preview.mjs'
+import { approveIssueDistribution, issueDistributionApprovalStatus, previewIssueDistribution } from './distribution-preview.mjs'
 import { createNewsletter } from './newsletter.mjs'
 
 const checkpoint = 'ab'.repeat(32)
@@ -54,10 +54,10 @@ async function fixture(t) {
     await new Promise(resolve => gateway.close(resolve))
   })
   const port = String(gateway.address().port)
-  function preview(overrides) {
-    return previewIssueDistribution({ issueId, checkpoint, amountAtoms: '1250000', stateDir: directory, port, ...overrides })
-  }
-  return { db, newsletter, linkAlternate, add, save, preview, setGateway: value => { served = value } }
+  const options = { issueId, checkpoint, amountAtoms: '1250000', stateDir: directory, port }
+  const preview = overrides => previewIssueDistribution({ ...options, ...overrides })
+  const approve = (fingerprint, overrides) => approveIssueDistribution({ ...options, ...overrides }, fingerprint)
+  return { db, newsletter, linkAlternate, add, save, preview, approve, options, setGateway: value => { served = value } }
 }
 
 test('an issue preview requires both current choices on the exact checkpoint and prints only aggregates', async (t) => {
@@ -116,4 +116,54 @@ test('a shared destination shows two members but one destination and total uses 
     await assert.rejects(preview({ amountAtoms }), /whole number/)
   }
   await assert.rejects(preview({ amountAtoms: '9223372036854775807' }), /total exceeds/)
+})
+
+test('approval rechecks consent, survives reopening and accepts only the approved issue fingerprint', async (t) => {
+  const { db, newsletter, add, save, preview, approve, options, setGateway } = await fixture(t)
+  assert.equal(issueDistributionApprovalStatus(options), null)
+  const blank = await preview()
+  await assert.rejects(approve(blank.fingerprint), /no eligible recipients/)
+  const user = add('approver-recipient')
+  const stale = await preview()
+  save(user, otherAddress)
+  await assert.rejects(approve(stale.fingerprint), /preview changed/)
+  await assert.rejects(approve(stale.fingerprint, { checkpoint: alternate }), /gateway could not verify/)
+  assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'member_issue_distribution_approval'").get().n, 0)
+
+  const selected = await preview()
+  const [first, repeat] = await Promise.all([approve(selected.fingerprint), approve(selected.fingerprint)])
+  assert.deepEqual(first, repeat)
+  assert.deepEqual(await approve(selected.fingerprint), first)
+  assert.equal(first.totalAtoms, '1250000')
+  assert.match(first.approvedAt, /^\d{4}-\d\d-\d\d /)
+  const rows = db.prepare('SELECT * FROM member_issue_distribution_approval').all()
+  assert.equal(rows.length, 1)
+  assert.deepEqual(Object.keys(rows[0]), [
+    'issue_id', 'profile_id', 'checkpoint', 'fingerprint', 'amount_atoms', 'recipient_count', 'approved_at',
+  ])
+  assert.equal(rows[0].amount_atoms, '1250000')
+  assert.equal(rows[0].recipient_count, 1)
+  const changedAmount = await preview({ amountAtoms: '2500000' })
+  await assert.rejects(approve(changedAmount.fingerprint, { amountAtoms: '2500000' }), /different preview is already approved/)
+  newsletter.savePreference(user, false)
+  await assert.rejects(approve(selected.fingerprint), /preview changed/)
+  setGateway(alternate)
+  assert.deepEqual(issueDistributionApprovalStatus(options), {
+    issueId, profileId: selected.profileId, checkpoint, fingerprint: selected.fingerprint,
+    amountAtoms: '1250000', recipientCount: 1, approvedAt: first.approvedAt,
+  })
+})
+
+test('the validated amount stays fixed while the gateway check is in flight', async (t) => {
+  const { add, options } = await fixture(t)
+  add('recipient')
+  const request = { ...options }
+  const pending = previewIssueDistribution(request)
+  request.amountAtoms = '-1'
+  const selected = await pending
+  assert.equal(selected.amountAtoms, options.amountAtoms)
+  const approvalRequest = { ...options }
+  const pendingApproval = approveIssueDistribution(approvalRequest, selected.fingerprint)
+  approvalRequest.amountAtoms = '0'
+  assert.equal((await pendingApproval).amountAtoms, options.amountAtoms)
 })
