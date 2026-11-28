@@ -3,6 +3,7 @@ const props = defineProps({ receipt: String })
 const explorer = useRuntimeConfig().public.memberPoolExplorer
 const heading = ref(null)
 const history = ref(null)
+const pageCursors = ref([null])
 const busy = ref(true)
 const error = ref('')
 let request
@@ -20,7 +21,8 @@ function maturityLabel(blocks) {
   return 'Matures after ' + blocks + ' more ' + (blocks === 1 ? 'block' : 'blocks')
 }
 
-async function load(cursor, moveFocus = false) {
+async function load(cursors = [null], moveFocus = false) {
+  const cursor = cursors.at(-1)
   request?.abort()
   const controller = new AbortController()
   request = controller
@@ -33,10 +35,14 @@ async function load(cursor, moveFocus = false) {
       retry: cursor ? 0 : 1,
       retryDelay: 180,
     })
-    if (!controller.signal.aborted) history.value = page
+    if (!controller.signal.aborted) {
+      history.value = page
+      pageCursors.value = cursors
+    }
   } catch (failure) {
     if (!controller.signal.aborted) {
       history.value = null
+      pageCursors.value = [null]
       error.value = failure.data?.error || 'Payout history could not be loaded.'
     }
   } finally {
@@ -59,7 +65,7 @@ onBeforeUnmount(() => request?.abort())
   <section class="payout-history" aria-labelledby="payout-history-heading">
     <h3 id="payout-history-heading" ref="heading" tabindex="-1">Mining payouts</h3>
     <p>See rewards sent to your linked address, including from blocks other people mine. Mature rewards may already have been spent. Check Vase for your available balance.</p>
-    <button type="button" :disabled="busy" @click="load(null, true)">Refresh payouts</button>
+    <button type="button" :disabled="busy" @click="load([null], true)">Refresh payouts</button>
     <p v-if="busy" role="status">Checking confirmed blocks…</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <template v-else-if="history">
@@ -75,7 +81,13 @@ onBeforeUnmount(() => request?.abort())
         </li>
       </ul>
       <p role="status">Checked through block {{ history.throughHeight }}.</p>
-      <button v-if="history.nextCursor" type="button" @click="load(history.nextCursor, true)">Next page</button>
+      <nav v-if="pageCursors.length > 1 || history.nextCursor" class="payout-pages" aria-label="Payout pages">
+        <p>Page {{ pageCursors.length }}</p>
+        <button v-if="pageCursors.length > 1" type="button"
+          @click="load(pageCursors.slice(0, -1), true)">Previous page</button>
+        <button v-if="history.nextCursor" type="button"
+          @click="load([...pageCursors, history.nextCursor], true)">Next page</button>
+      </nav>
     </template>
   </section>
 </template>
@@ -85,6 +97,8 @@ onBeforeUnmount(() => request?.abort())
 ul { padding-inline-start: 1.2rem; }
 li { padding-block: .35rem; }
 li > * { display: block; }
+.payout-pages { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.payout-pages p { margin: 0; flex-basis: 100%; }
 button {
   min-block-size: 44px;
   padding: .6rem .9rem;
