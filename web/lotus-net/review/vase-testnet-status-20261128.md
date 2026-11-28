@@ -94,3 +94,78 @@ testnet status evidence establish different checkpoints. The next wallet
 qualification needs owner approval to enable native payments on an exact
 private testnet profile. Browser Connect signing and public exposure remain
 separate approval decisions.
+
+## Find the testnet from lotus.net review
+
+[Private Wallets preview](http://127.0.0.1:5685/wallets/) ·
+[Get started](http://127.0.0.1:5685/get-started/) ·
+[Explorer overview](http://127.0.0.1:5685/developers/explorer/).
+
+The private preview now groups **Check Vase on private testnet** and
+**Browse the private testnet explorer** on all three pages. The Explorer
+navigation goes to the overview in this mode so a reviewer can choose the
+network. The existing named regtest destinations remain available. Vase
+opens the exact block it read, even if a different block later appears
+at the same height. The recorded payment still opens its own regtest
+receipt.
+
+Enable the paired testnet links with `LOTUS_PEER_TESTNET_REVIEW=1` and
+`LOTUS_INTEGRATED_REVIEW=1`. The mode uses the existing pair of dedicated
+loopback listeners on ports 5091 and 5092. The browser shows the links only
+at the configured site preview origin. `LOTUS_PUBLIC_BUILD=1` excludes
+the URL pair even with the other flags set. There is no new daemon,
+wallet signing route, or public hosting step.
+
+### What a visitor saw
+
+IMPRD v1.1.0 guided the informational copy. The audience was a tester who
+wants to verify a concrete network record. The first action is opening Vase
+or the explorer. In the earlier browser preview on port 5585, Wallets,
+Get started and the Explorer overview offered regtest only. Simulated
+visitors who came looking for the peer-enabled testnet could not reach it.
+The second round made both destinations visible and asked readers what
+they could do. An explicit “read-only” sentence let the first-time payer
+distinguish reading a block from paying. The fresh third-round readers
+could identify the status and explorer from the link names, and understood
+that a connected peer offers more evidence than a static screenshot. The
+reader can return to follow a later verified block as the testnet grows.
+The third round kept the copy after adjusting the browser test to read the
+same network response as Vase. These simulated reactions are editorial
+evidence and are ready to take to real testers.
+
+The pool contained A a second-language reader, B a phone skimmer, C a
+keyboard reviewer, D a prose critic, E a signing skeptic, F an evidence
+skeptic, G a wallet developer, H a casual payments tester, I a regtest
+operator, J a first-time explorer user, K a data privacy reader, L a
+returning member, M a wallet backup reader, N a support volunteer,
+O an extension user, P a test coordinator, and Q a small merchant.
+`Random(2026112860)` included A–F and drew I/L/N, J/H/G, and P/J/G.
+A question for a real tester is “Show me which preview you’d use to read a
+block and which link you’d try if you wanted to make a test payment.”
+
+### Exact browser and service evidence
+
+The two independent reviewers passed
+`9d34b755d9ac9fd3c4fe2a0fc4948283aa5d741e`. Chromium and WebKit passed
+21 site journeys each, including all three routes and opening the exact
+Vase-linked block at a 320 px viewport. The paired links fit at 200% text.
+Keyboard activation captured the same `/node-profile` response displayed by
+Vase, then checked the explorer against that response. The public build and
+the private files on a different web origin showed neither link in either
+engine. The earlier local regtest link remains the default when peer
+preview is off.
+
+Both daemon RPCs reported `test`, height 4, and the same block 1 and tip.
+Native Chronik independently reported indexed block 4 in native order.
+The profile is `lotus-v2-testnet-placeholder-5e8fa08f`. The gateway
+observation hashes to
+`9959858bca2b519adad950a37405d607383f344373d342244dd735b56cf0c0e8`
+with SHA-256. The receipts, 200% screenshots and test logs are in
+`/private/tmp/lotus-testnet-site.L0qGyC`.
+
+The separate Vase browser suite verified service-worker control, losing
+and recovering network status, the block link, and the installed Chromium
+launcher. The testnet gateway returned 404 for Browser Connect and
+transaction broadcast. A funded payment on this exact profile still
+requires approval for native signing. Public testnet identity and exposure
+remain separate decisions.
