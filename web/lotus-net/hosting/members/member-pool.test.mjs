@@ -116,6 +116,15 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const wrongIndex = openMemberPool({ env: { ...env, LOTUS_MEMBER_POOL_CHRONIK_PORT: String(unrelatedChronik) }, getAddress })
   await assert.rejects(wrongIndex.payoutHistory('member', null), /payout index does not match/)
 
+  await unrelated.rpc('invalidateblock', [otherCheckpoint])
+  assert.equal(await unrelated.rpc('submitblock', [await node.rpc('getblock', [checkpoint, 0])]), null)
+  const foreignTip = (await unrelated.rpc('generatetoaddress', [1, address]))[0]
+  assert.equal(await unrelated.rpc('getblockhash', [1]), checkpoint)
+  assert.equal(await unrelated.rpc('getblockcount'), await node.rpc('getblockcount'))
+  assert.notEqual(foreignTip, await node.rpc('getbestblockhash'))
+  await assert.rejects(wrongIndex.payoutHistory('member', null), /different chain tips/)
+
+
 
   const replacement = await pool.change('member', { action: 'start', ...review })
   await change('stop')

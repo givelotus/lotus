@@ -68,6 +68,11 @@ for (const engine of [chromium, webkit]) {
     if (expectHistory) {
       await history.getByText('No rewards on this page.', { exact: true }).waitFor()
       await history.getByText(/Checked through block [0-9]+/).waitFor()
+      const refresh = history.getByRole('button', { name: 'Refresh payouts' })
+      await refresh.focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement?.id === 'payout-history-heading')
+
     }
 
     const review = page.getByRole('button', { name: 'Review pool terms', exact: true })
@@ -144,6 +149,10 @@ for (const engine of [chromium, webkit]) {
         await receipt.close()
         await page.bringToFront()
         assert.equal(await history.getByRole('listitem').count(), payout.outputIndexes.length)
+        const rewardAmount = (Number(indexed.outputs[payout.outputIndexes[0]].sats) / 1_000_000)
+          .toFixed(6).replace(/\.?0+$/, '') + ' test XPI'
+        await history.getByText(rewardAmount, { exact: true }).waitFor()
+
       }
 
       await page.getByRole('button', { name: 'Start mining', exact: true }).waitFor()
