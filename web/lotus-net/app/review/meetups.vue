@@ -37,6 +37,13 @@ function sharedCalendarUrl({ id, starts, title, revision }) {
   return meetupCalendarUrl({ id, starts, title, sequence: revision - 1, duration: null })
 }
 
+function listingSummary(event) {
+  if (!event.city) return 'List this meetup'
+  const pending = event.requests.filter(({ status }) => status === 'pending').length
+  if (!pending) return 'Listing and guest requests'
+  return 'Listing and guest requests · ' + pending + (pending === 1 ? ' request to review' : ' requests to review')
+}
+
 function localTime(iso, timeZone) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
     timeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
@@ -384,7 +391,7 @@ async function cancel(event) {
           <template v-if="event.role === 'host' && event.status === 'scheduled'">
             <p>{{ event.goingCount }} {{ event.goingCount === 1 ? 'guest is' : 'guests are' }} going.</p>
             <details :open="selectedMeetup === event.id">
-              <summary>{{ event.city ? 'Listing and guest requests' : 'List this meetup' }}</summary>
+              <summary>{{ listingSummary(event) }}</summary>
               <p>The meetup name, host name, city, and time appear in listings. Enter a city or “Online.” Keep addresses and call links in the meeting place field.</p>
               <form class="meetup-form" @submit.prevent="setListing(event, cities[event.id] ?? event.city ?? '')">
                 <label>City or Online

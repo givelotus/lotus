@@ -348,6 +348,16 @@ try {
   await newcomer.page.getByRole('button', { name: 'Ask for a spot' }).click()
   await newcomer.page.getByText('Request sent. Check your requests here for the host’s decision.').waitFor()
   assert.equal(await newcomer.page.getByText(venue, { exact: true }).count(), 0)
+  assert.equal(await newcomer.page.getByText('Listing and guest requests · 1 request to review', { exact: true }).count(), 0)
+  await host.page.reload()
+  await host.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  const pendingRequests = host.page.getByText('Listing and guest requests · 1 request to review', { exact: true })
+  await pendingRequests.waitFor()
+  assert.equal(await pendingRequests.evaluate((element) => element.parentElement.open), false)
+  assert.equal(await host.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await pendingRequests.focus()
+  await host.page.keyboard.press('Enter')
+  await host.page.getByText('I’m Jo. I can help with bike repairs.').waitFor()
   if (expectInbox) {
     await host.page.goto(origin + '/review/account/')
     const notifications = host.page.getByRole('region', { name: 'Meetup notifications' })
@@ -355,13 +365,11 @@ try {
     assert.equal(await notifications.getByText('I’m Jo. I can help with bike repairs.').count(), 0)
     await notifications.getByRole('link', { name: 'Review guest requests' }).click()
     await host.page.waitForFunction(() => document.activeElement?.id?.startsWith('meetup-'))
-  } else {
-    await host.page.reload()
-    await host.page.getByText('Listing and guest requests', { exact: true }).click()
   }
   await host.page.getByText('I’m Jo. I can help with bike repairs.').waitFor()
   await host.page.getByRole('button', { name: 'Approve guest', exact: true }).click()
   await host.page.getByText('Guest approved.', { exact: true }).waitFor()
+  await host.page.getByText('Listing and guest requests', { exact: true }).waitFor()
   await newcomer.page.getByRole('button', { name: 'Check for meetup updates' }).click()
   await newcomer.page.getByText(venue, { exact: true }).waitFor()
   if (expectInbox) {
