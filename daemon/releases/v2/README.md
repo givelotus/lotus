@@ -74,9 +74,9 @@ profile through the peer-disabled same-volume restart. Review the actual
 node and test logs before approving the receipt.
 
 The workflow verifies both pins, builds with native Chronik and MDBX in
-the immutable compiler image, and checks all three binary hashes. It
-runs the standard mined-block persistent-volume regtest smoke and
-captures `lotus-seeder --help` inside the offline container. The help
+the immutable compiler image, and checks all three binary hashes. The
+mined-block persistent-volume regtest smoke and `lotus-seeder --help`
+both use the same image with external networking disabled. The help
 check covers CLI startup. DNS responses and peer discovery need their
 own qualification. The approved publication includes the launch profile,
 launch and regtest receipts, build record, archive, standalone

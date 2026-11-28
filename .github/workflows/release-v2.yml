@@ -52,25 +52,34 @@ jobs:
           docker pull --platform linux/amd64 "$TOOLCHAIN"
           mkdir -p "$RUNNER_TEMP/lotus-build"
           docker run --rm --pull=never --platform linux/amd64 --network none --cpus=4 --memory=8g \
+            --entrypoint /bin/sh \
             --mount "type=bind,src=$PWD/daemon/lotusd,dst=/test/src,readonly" \
             --mount "type=bind,src=$PWD/.git/modules/daemon/lotusd,dst=/test/git,readonly" \
             --mount "type=bind,src=$RUNNER_TEMP/lotus-build,dst=/test/build" \
             --mount "type=bind,src=$PWD/daemon/releases/v2/build-linux.sh,dst=/build-linux.sh,readonly" \
             -e GIT_DIR=/test/git -e GIT_WORK_TREE=/test/src -e GIT_OPTIONAL_LOCKS=0 \
-            "$TOOLCHAIN" sh /build-linux.sh "$(jq -er '.source.commit' "$manifest")" \
+            "$TOOLCHAIN" /build-linux.sh "$(jq -er '.source.commit' "$manifest")" \
             "$(jq -er '.source.tree' "$manifest")" "$(jq -er '.sha256["lotus-seeder"]' "$manifest")"
       - name: Recheck exact executables and persisted regtest identity
         shell: bash
+        env:
+          TOOLCHAIN: ${{ steps.pins.outputs.image }}
         run: |
           manifest=daemon/releases/v2/release.json
           bins="$RUNNER_TEMP/lotus-build/src"
-          export TMPDIR="$RUNNER_TEMP/v2-smoke"
-          mkdir -p "$TMPDIR"
+          evidence="$RUNNER_TEMP/v2-smoke"
+          mkdir -p "$evidence"
           jq '{schema:"lotus-v2/private-linux-build/1",profile:.regtest_profile,source,sha256}' \
-            "$manifest" >"$TMPDIR/build.json"
-          docs/lotus-v2/tools/smoke_network_identity.sh \
-            "$bins/lotusd" "$bins/lotus-cli" "$RUNNER_TEMP/v2-volume" "$TMPDIR/build.json"
-          receipts=("$TMPDIR"/lotus-identity.*)
+            "$manifest" >"$evidence/build.json"
+          docker run --rm --pull=never --platform linux/amd64 --network none --cpus=2 --memory=2g \
+            --entrypoint /bin/bash \
+            --user "$(id -u):$(id -g)" -e TMPDIR=/test/evidence \
+            --mount "type=bind,src=$bins,dst=/test/bin,readonly" \
+            --mount "type=bind,src=$PWD/docs/lotus-v2,dst=/test/spec,readonly" \
+            --mount "type=bind,src=$evidence,dst=/test/evidence" \
+            "$TOOLCHAIN" /test/spec/tools/smoke_network_identity.sh \
+            /test/bin/lotusd /test/bin/lotus-cli /test/evidence/volume /test/evidence/build.json
+          receipts=("$evidence"/lotus-identity.*)
           [[ ${#receipts[@]} -eq 1 ]]
           python3 daemon/releases/v2/prepare.py package "$manifest" "$bins" daemon/lotusd/COPYING \
             "${receipts[0]}/before.json" "${receipts[0]}/after.json" dist-v2 \
