@@ -3,7 +3,50 @@ import { chapters, chapterVisuals, historyStops, illustrations, junctions, money
 
 const story = ref(null)
 const active = ref(-1)
+const chapterMenu = ref(null)
+const chapterSearch = ref(null)
+const chapterQuery = ref('')
 const relatedTargets = new Set(chapters.flatMap(chapter => (chapter.related ?? []).map(([, id]) => id)))
+function chapterWords(text) {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? []
+}
+const chapterIndex = historyStops.map(chapter => ({
+  chapter, words: chapterWords([chapter.title, chapter.label, chapter.date].filter(Boolean).join(' ')),
+}))
+const chapterMatches = computed(() => {
+  const search = chapterWords(chapterQuery.value)
+  return chapterIndex.filter(({ words }) => search.every(term => words.some(word => word.startsWith(term))))
+})
+
+function openChapterFinder(event) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  showChapterFinder()
+}
+
+function showChapterFinder() {
+  chapterMenu.value.open = true
+  chapterSearch.value.focus()
+}
+
+function openFinderFromHash() {
+  if (location.hash === '#chapter-menu' && chapterMenu.value) showChapterFinder()
+}
+
+onNuxtReady(openFinderFromHash)
+
+function chooseChapter(event, chapter) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  chapterQuery.value = ''
+  chapterMenu.value.open = false
+  document.getElementById(chapter.id)?.focus({ preventScroll: true })
+}
+
+function openOnlyMatch(event) {
+  if (event.isComposing || chapterMatches.value.length !== 1) return
+  event.preventDefault()
+  chapterMenu.value.querySelector('.chapter-nav a')?.click()
+}
 
 useHead({
   title: 'From Bitcoin to Lotus',
@@ -78,6 +121,7 @@ onMounted(() => {
   graphics.forEach(figure => artworkObserver.observe(figure))
   window.addEventListener('scroll', track, { passive: true })
   window.addEventListener('resize', track)
+  window.addEventListener('hashchange', openFinderFromHash)
   reducedMotion.addEventListener('change', track)
   const observer = new ResizeObserver(track)
   observer.observe(story.value)
@@ -87,6 +131,7 @@ onMounted(() => {
     cancelAnimationFrame(frame)
     window.removeEventListener('scroll', track)
     window.removeEventListener('resize', track)
+    window.removeEventListener('hashchange', openFinderFromHash)
     reducedMotion.removeEventListener('change', track)
     observer.disconnect()
     artworkObserver.disconnect()
@@ -102,18 +147,35 @@ onBeforeUnmount(() => stopTracking?.())
       <div class="opening-copy">
         <h1 id="history-title">From Bitcoin<br />to <em>Lotus.</em></h1>
         <p>Someone marks a debt on clay. Thousands of years later, a stranger sends money across the internet. The fight over who gets to write the rules follows them both.</p>
-        <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
+        <nav class="opening-links" aria-label="Start reading">
+          <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
+          <a href="#chapter-menu" @click="openChapterFinder">Find a chapter</a>
+        </nav>
         <HistoryPlayer :active="active" />
       </div>
     </header>
 
     <div ref="story" class="history-body">
-      <section id="before-bitcoin" class="history-origins" aria-labelledby="origin-title">
+      <details id="chapter-menu" ref="chapterMenu" class="chapter-menu">
+        <summary>Jump to a chapter</summary>
+        <div class="chapter-filter">
+          <label for="chapter-filter">Filter by title or date</label>
+          <input id="chapter-filter" ref="chapterSearch" v-model="chapterQuery" type="search" autocomplete="off" @keydown.enter="openOnlyMatch">
+        </div>
+        <p v-if="chapterQuery.trim()" class="chapter-count" role="status">{{ chapterMatches.length === 1 ? '1 matching chapter'
+          : chapterMatches.length ? chapterMatches.length + ' matching chapters' : 'No matching chapters. Try a year or another word.' }}</p>
+        <nav class="chapter-nav" aria-label="History chapters">
+          <a v-for="{ chapter } in chapterMatches" :key="chapter.id" :href="'#' + chapter.id"
+            :aria-current="historyStops[active]?.id === chapter.id ? 'location' : undefined"
+            @click="chooseChapter($event, chapter)">{{ chapter.label || chapter.title }}</a>
+        </nav>
+      </details>
+      <section id="before-bitcoin" class="history-origins" tabindex="-1" aria-labelledby="origin-title">
         <h2 id="origin-title">Before Bitcoin</h2>
         <p>Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.</p>
         <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. Money lets you fix one person’s roof and buy bread from somebody you’ve never met.</p>
         <ol class="money-scenes" aria-label="A short history of money">
-          <li v-for="(scene, index) in moneyHistory" :id="scene.id" :key="scene.id"
+          <li v-for="(scene, index) in moneyHistory" :id="scene.id" :key="scene.id" tabindex="-1"
             :class="{ 'money-current': active === index + 1 }" :aria-current="active === index + 1 ? 'step' : undefined">
             <div class="money-copy">
               <p class="chapter-date">{{ scene.date }}</p>
@@ -157,18 +219,10 @@ onBeforeUnmount(() => stopTracking?.())
         <a class="origin-destination" href="#the-paper">Start in 2008</a>
       </section>
 
-      <details class="chapter-menu">
-        <summary>Jump to a chapter</summary>
-        <nav class="chapter-nav" aria-label="History chapters">
-          <a v-for="(chapter, index) in historyStops" :key="chapter.id" :href="'#' + chapter.id"
-            :aria-current="active === index ? 'location' : undefined">{{ chapter.label || chapter.title }}</a>
-        </nav>
-      </details>
-
       <div class="history-story">
         <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
           class="history-chapter" :class="{ 'chapter-reached': index + moneyHistory.length + 1 <= active, 'chapter-current': index + moneyHistory.length + 1 === active, 'chapter-reset': junctions[chapter.id]?.genesis, 'chapter-has-scenery': illustrations[chapter.id]?.kind === 'city', 'chapter-plain': !illustrations[chapter.id] && !junctions[chapter.id] && !chapter.parallel }"
-          :tabindex="relatedTargets.has(chapter.id) ? -1 : undefined"
+          tabindex="-1"
           :aria-labelledby="chapter.id + '-heading'" :aria-current="index + moneyHistory.length + 1 === active ? 'step' : undefined">
           <span v-if="chapter.previousId" :id="chapter.previousId" class="chapter-alias" aria-hidden="true"></span>
           <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
@@ -271,6 +325,8 @@ onBeforeUnmount(() => stopTracking?.())
   margin: 0 auto 1.3rem;
 }
 .history-opening a { color: #ffdbf2; }
+.opening-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem 1rem; }
+.opening-links a:last-child { border-color: #a36f98; }
 .history-body {
   width: min(92%, 76rem);
   margin-inline: auto;
@@ -403,9 +459,13 @@ onBeforeUnmount(() => stopTracking?.())
   color: var(--timeline-ink);
 }
 .chapter-menu summary { cursor: pointer; }
+.chapter-menu[open] { width: min(100%, 47rem); }
+.chapter-filter { display: grid; gap: .25rem; max-width: 26rem; margin-top: .65rem; }
+.chapter-filter input { min-width: 0; min-height: 44px; padding: .45rem .65rem; font: inherit; }
+.chapter-count { margin: .45rem 0 0; font-size: .9rem; }
 .chapter-nav {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: .2rem .55rem;
   max-width: 47rem;
   margin-top: .7rem;
@@ -837,7 +897,6 @@ blockquote cite { color: #695366; }
   .money-scenes > li:nth-child(n) .history-illustration { grid-area: 2 / 1; }
   .money-scenes :deep(.scene-art) { min-height: 4.75rem; }
 
-  .chapter-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .origin-threads { grid-template-columns: 1fr; }
   .origin-threads::before { left: .5rem; }
   .origin-threads li { padding-inline: 1.8rem 0; }

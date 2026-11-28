@@ -163,11 +163,26 @@ const personas = [
       await influences.filter({ hasText: 'Hashcash' }).getByText('Used as a model').waitFor();
       await follow(page, 'Start in 2008', '/history/#the-paper');
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
-      await page.getByText('Jump to a chapter', { exact: true }).click();
+      await page.getByRole('link', { name: 'Find a chapter', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      const chapterFilter = page.getByRole('searchbox', { name: 'Filter by title or date' });
+      await chapterFilter.waitFor();
+      assert.ok(await chapterFilter.evaluate(element => document.activeElement === element));
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
       assert.equal(await chapters.getByRole('link').count(), historyStops.length);
-      await follow(page, 'Ethereum starts burning its base fee', '/history/#ethereum-london');
+      await chapterFilter.fill('no chapter would use this phrase');
+      await page.getByRole('status').filter({ hasText: 'No matching chapters' }).waitFor();
+      await chapterFilter.fill('aug 5 2021');
+      const londonMatch = chapters.getByRole('link', { name: 'Ethereum starts burning its base fee', exact: true });
+      await londonMatch.waitFor();
+      assert.equal(await chapters.getByRole('link').count(), 1);
+      await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+      assert.ok(await londonMatch.evaluate(link => link.clientWidth >= link.parentElement.clientWidth - 1));
+      await chapterFilter.press('Enter');
+      await page.waitForURL(url => url.hash === '#ethereum-london');
       const london = page.locator('#ethereum-london');
+      assert.ok(await london.evaluate(element => document.activeElement === element));
+      assert.equal(await page.locator('#chapter-menu').evaluate(menu => menu.open), false);
       await answer(page, 'Who gets the Ethereum fee, and when did the rule change?', london, [
         /August 5, 2021/, /base fee from circulation/, /miner kept any tip/, /Lotus V1.*burned half/,
       ]);
@@ -205,12 +220,16 @@ const personas = [
       await page.waitForURL(url => url.hash === '#ethereum-london');
       await page.waitForFunction(() => document.activeElement?.id === 'ethereum-london');
       await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+      await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
+      await chapterFilter.fill('tornado cash');
       await follow(page, 'Tornado Cash opens a privacy pool', '/history/#tornado-cash-launch');
       const pool = page.locator('#tornado-cash-launch .pool-diagram');
       assert.ok(await pool.evaluate(el => {
         const { left, right } = el.getBoundingClientRect();
         return left >= 0 && right <= innerWidth && el.scrollWidth <= el.clientWidth;
       }), 'The Tornado Cash diagram fits on a phone at enlarged text size');
+      await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
+      await chapterFilter.fill('lotus v1');
       const lotus = chapters.getByRole('link', { name: 'Lotus V1 begins', exact: true });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -266,7 +285,17 @@ const personas = [
       await answer(page, 'Who creates Lotus and what determines its buying power?', page.locator('#money-that-serves-people'), [
         /Nobody has to borrow those coins into existence/, /Every computer running Lotus can check/, /Steadier buying power is the goal/,
       ]);
+      await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
       assert.equal(await chapters.getByRole('link', { name: 'Money that serves people' }).getAttribute('href'), '#money-that-serves-people');
+      await chapters.getByRole('link', { name: 'Money that serves people' }).click();
+      await page.goto(new URL('/history/#chapter-menu', site).href);
+      await page.reload();
+      await chapterFilter.waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === 'chapter-filter');
+      await chapterFilter.fill('2400 bc');
+      await chapterFilter.press('Enter');
+      await page.waitForURL(url => url.hash === '#return-to-mother');
+      await page.waitForFunction(() => document.activeElement?.id === 'return-to-mother');
       await follow(page, 'Read the Lotus Gameplan', '/gameplan/');
     },
   },
@@ -416,7 +445,8 @@ const personas = [
         const readingPosition = await page.evaluate(() => scrollY);
         await page.keyboard.press('Enter');
         await page.waitForFunction(selector => document.activeElement.matches(selector), focusSelector);
-        assert.equal(await page.evaluate(() => scrollY), readingPosition);
+        assert.ok(Math.abs(await page.evaluate(() => scrollY) - readingPosition) <= 1,
+          'Closing preserves the reading position within one pixel of scroll rounding');
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
@@ -565,6 +595,7 @@ const personas = [
       assert.equal(await page.locator('#bitcoin-cash .junction-fork li').count(), 2);
       await page.locator('#the-avalanche-paper').getByRole('link', { name: 'Share chapter', exact: true }).click();
       await page.waitForURL(url => url.hash === '#the-avalanche-paper');
+      await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
       await follow(page, 'Tulip Trading', '/history/#tulip-trading');
       await answer(page, 'Where did the two-part agreement come from?', page.locator('#hong-kong-roundtable'), [
         /SegWit/, /two megabytes/, /broad support/,
