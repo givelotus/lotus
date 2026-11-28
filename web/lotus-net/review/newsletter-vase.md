@@ -270,3 +270,38 @@ under `~/repos/lotus-private-release-evidence/issue-approval.8kMQ5i/`.
 The next private checkpoint is to recheck the current roster before
 preparing signed transaction bytes and store those bytes and their ID
 before broadcast. The approval command cannot sign or send.
+
+### Match signed bytes to the approved newsletter roster
+
+The private operator CLI at `ff2147ce103e02e0a94b1c7a4a2f667f841845cf`
+accepts a previously signed native transaction and the funding wallet's
+declared change address. It checks the live isolated regtest identity and
+matches the payout outputs to the current approved roster before passing
+the signed bytes to the node's admission check. It checks consent and
+addresses again under the SQLite write lock before saving one transaction
+per issue and checkpoint. Historical status returns the transaction ID
+and digest. The signed bytes are retained only in the private store and
+are capable of being submitted to that isolated network.
+[Operator commands](../hosting/members/README.md#preview-a-test-distribution-for-a-lotus-updates-issue)
+
+The disposable live run used two enrolled wallets and proved that a
+wrong amount stopped before any transaction-bearing RPC call. It
+also withdrew consent while admission was in progress and observed
+no prepared row. After restoring the exact reviewed choices, it
+prepared one v7 transaction for 1.25 XPI to each wallet with a 332-atom
+fee. Repeating the CLI call returned the same transaction. The mempool
+remained empty until the harness performed a separate explicit send
+using the bytes recovered from SQLite after the first restart. Native
+Chronik confirmed both outputs at height 102 after three restarts.
+
+- Exact regtest checkpoint `6ba8f8b3dd4a9fb3dc3258412f16466cec014daacb238d9c496f5f78295ff7da`
+- Explorer-order transaction ID `54f70a4e79461668029f72107a466305f52159cee6696394a3036999a6a3c472`
+- Receipt SHA-256 `5e6e38d33bf5a8178d03d3c4c677dcf279ef0714912650c00f85c54abc0eddff`
+- Reproduction, receipt, and tests in `~/repos/lotus-private-release-evidence/issue-prepared-exact.bDILRK/`
+
+Two independent reviews passed. All 62 member and targeted wire tests
+and the full 30-test Vase set passed. The command has no broadcast
+operation. The next step is a private reconcile-and-submit operation
+that checks the same transaction's status before attempting any retry,
+rechecks the operator's authorization, and preserves one settlement
+receipt even if the submission response is lost.
