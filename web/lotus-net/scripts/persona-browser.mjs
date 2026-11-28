@@ -393,7 +393,7 @@ const personas = [
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => {
         const opening = document.getElementById('history-opening').getBoundingClientRect();
-        const target = opening.top < innerHeight ? '#history-opening' : 'a[href="#content"]';
+        const target = opening.top < innerHeight ? '#history-opening' : '#site-masthead';
         return document.activeElement?.matches(target);
       });
       assert.equal(await page.evaluate(() => scrollY), 0, 'Closing before the first chapter preserves scroll');

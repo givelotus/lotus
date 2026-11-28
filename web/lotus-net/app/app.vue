@@ -16,7 +16,7 @@ const links = [
   <div>
     <NuxtRouteAnnouncer />
     <a class="skip" href="#content">Skip to content</a>
-    <header>
+    <header id="site-masthead">
       <div class="bar">
         <NuxtLink class="brand" to="/" aria-label="Lotus home">
           <img alt="Lotus" src="/assets/lotus-primary.png" />

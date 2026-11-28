@@ -99,12 +99,11 @@ async function close() {
   }
   const reading = document.getElementById(current.value?.id ?? 'history-opening')
   const bounds = reading?.getBoundingClientRect()
-  if (bounds && bounds.top < window.innerHeight && bounds.bottom > 0) {
-    if (!reading.hasAttribute('tabindex')) reading.tabIndex = -1
-    reading.focus({ preventScroll: true })
-    return
-  }
-  document.querySelector('a[href="#content"]')?.focus({ preventScroll: true })
+  const focusTarget = bounds && bounds.top < window.innerHeight && bounds.bottom > 0
+    ? reading : document.getElementById('site-masthead')
+  if (!focusTarget) return
+  if (!focusTarget.hasAttribute('tabindex')) focusTarget.tabIndex = -1
+  focusTarget.focus({ preventScroll: true })
 }
 
 function jump(offset) {
