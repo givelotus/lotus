@@ -8,6 +8,17 @@ useHead({ title: 'Lotus merch preview' })
 
 const makeIt = 'Money is what we make it.'
 const whatCounts = 'We decide what counts.'
+const destination = ref('us')
+const delivery = {
+  us: { label: 'United States', cap: '$5.09', mug: '$7.09', sticker: '$4.89' },
+  canada: { label: 'Canada', cap: '$7.89', mug: '$8.09', sticker: '$5.19' },
+  uk: { label: 'United Kingdom', cap: '$4.59', mug: '$5.19', sticker: '$4.29' },
+  europe: { label: 'Printful Europe', cap: '$4.99', mug: '$5.39', sticker: '$4.29' },
+  efta: { label: 'EFTA states', cap: '$10.39', mug: '$10.79', sticker: '$10.39' },
+  anz: { label: 'Australia / NZ', cap: '$8.09', mug: '$8.69', sticker: '$5.89' },
+  japan: { label: 'Japan', cap: '$4.89', mug: '$4.99', sticker: '$2.99' },
+  brazil: { label: 'Brazil', cap: '$12.49', mug: '$12.49', sticker: '$8.29' },
+}
 const items = [
   {
     name: 'Lotus tee',
@@ -24,6 +35,7 @@ const items = [
   },
   {
     name: 'Lotus cap',
+    shipping: 'cap',
     artwork: 'lotus-cap',
     line: whatCounts,
     treatment: 'Ivory embroidery on an adjustable cotton cap.',
@@ -37,6 +49,7 @@ const items = [
   },
   {
     name: 'Lotus mug',
+    shipping: 'mug',
     artwork: 'lotus-mug',
     line: makeIt,
     treatment: 'Plum lettering on an 11 oz glossy ceramic mug.',
@@ -49,6 +62,7 @@ const items = [
   },
   {
     name: 'Lotus sticker',
+    shipping: 'sticker',
     artwork: 'lotus-sticker',
     line: whatCounts,
     treatment: 'Round 3-inch kiss-cut vinyl with a plum border.',
@@ -73,6 +87,25 @@ const items = [
       </div>
       <p class="handoff">Download the sample art to check an item with a printer. Supplier links open customizable blanks. Lotus orders are closed.</p>
     </div>
+
+    <details class="delivery">
+      <summary>Check sample shipping</summary>
+      <p>Printful shipping estimates as of Nov 28, 2026, for one item in US dollars. Product cost, tax and any import charges are extra. Check the supplier for your address and for orders with several items.</p>
+      <label for="sample-destination">Delivery region</label>
+      <select id="sample-destination" v-model="destination">
+        <option v-for="(rates, id) in delivery" :key="id" :value="id">{{ rates.label }}</option>
+      </select>
+      <dl aria-live="polite">
+        <div v-for="item in items.filter(item => item.shipping)" :key="item.shipping">
+          <dt>{{ item.name }}</dt>
+          <dd>{{ delivery[destination][item.shipping] }}</dd>
+        </div>
+      </dl>
+      <p v-if="destination === 'us'">Includes Printful’s temporary US surcharge of $0.40 per order through Jan 17, 2027.</p>
+      <p v-if="destination === 'europe' || destination === 'efta'">Choose EFTA states for Iceland, Liechtenstein, Norway, and Switzerland. <a href="https://help.printful.com/hc/en-us/articles/50265219092753-Which-countries-apply-to-which-Printful-shipping-regions">See Printful’s region definitions</a>.</p>
+      <p><a href="https://www.printful.com/shipping">See Printful rates and more regions</a>.</p>
+      <p>UberPrints lists free standard delivery on screen-printed orders within the continental US. <a href="https://www.uberprints.com/help/shipping-and-delivery">See UberPrints shipping</a>.</p>
+    </details>
 
     <div class="catalog">
       <article v-for="(item, index) in items" :key="item.name" class="product">
@@ -145,6 +178,17 @@ const items = [
   padding-bottom: 0.15rem;
   color: #5d475e;
 }
+.delivery {
+  margin-block-start: 1.15rem;
+  max-inline-size: 37rem;
+}
+.delivery summary { font-weight: 700; cursor: pointer; }
+.delivery p { margin: .55rem 0 .85rem; }
+.delivery label { display: block; }
+.delivery select { inline-size: 100%; max-inline-size: 22rem; min-block-size: 44px; padding: .25rem; font: inherit; }
+.delivery dl { margin-block: .6rem; }
+.delivery dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
+.delivery dd { margin: 0; font-weight: 650; }
 .catalog {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

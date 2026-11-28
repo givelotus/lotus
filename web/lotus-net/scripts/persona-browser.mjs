@@ -895,6 +895,38 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       await answer(page, 'What can I get today?', catalog, [
         /Private design preview/i, /Lotus orders are closed/, /Stickers you can print today/,
       ]);
+      const shipping = catalog.locator('.delivery');
+      await shipping.getByText('Check sample shipping', { exact: true }).focus();
+      await page.keyboard.press('Enter');
+      const destination = shipping.getByLabel('Delivery region');
+      await destination.waitFor();
+      const shippingRates = () => shipping.locator('dd').allTextContents();
+      assert.deepEqual(await shippingRates(), ['$5.09', '$7.09', '$4.89']);
+      await shipping.getByText(/temporary US surcharge of \$0\.40/).waitFor();
+      await destination.selectOption('canada');
+      assert.deepEqual(await shippingRates(), ['$7.89', '$8.09', '$5.19']);
+      assert.equal(await shipping.getByText(/temporary US surcharge/).count(), 0);
+      await destination.selectOption('europe');
+      await shipping.getByText(/Choose EFTA states for Iceland, Liechtenstein, Norway, and Switzerland/).waitFor();
+      await destination.selectOption('efta');
+      assert.deepEqual(await shippingRates(), ['$10.39', '$10.79', '$10.39']);
+      await destination.selectOption('anz');
+      assert.deepEqual(await shippingRates(), ['$8.09', '$8.69', '$5.89']);
+      await answer(page, 'Does this cover the whole order?', shipping, [/for one item/, /Product cost, tax and any import charges are extra/, /continental US/]);
+      assert.equal(await shipping.getByRole('link', { name: 'See Printful rates and more regions' }).getAttribute('href'), 'https://www.printful.com/shipping');
+      assert.equal(await shipping.getByRole('link', { name: 'See UberPrints shipping' }).getAttribute('href'), 'https://www.uberprints.com/help/shipping-and-delivery');
+      await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const croppedRegions = await destination.evaluate(select => {
+        const style = getComputedStyle(select);
+        const text = document.createElement('canvas').getContext('2d');
+        text.font = style.fontSize + ' ' + style.fontFamily;
+        const available = select.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+        return [...select.options].filter(option => text.measureText(option.textContent).width + 20 > available)
+          .map(option => option.textContent);
+      });
+      assert.deepEqual(croppedRegions, [], 'Every delivery region fits alongside the dropdown arrow');
+      await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       const products = [
         ['Lotus tee', /Money is what we make it/, /12 tee minimum.*screen printing/, 'See the tee at UberPrints', 'https://www.uberprints.com/products/gildan-ultra-cotton-tee'],
         ['Lotus cap', /We decide what counts/, /One cap minimum/, 'See the cap at Printful', 'https://www.printful.com/custom/hats/dad-hats/classic-dad-cap-yupoong-6245cm'],
