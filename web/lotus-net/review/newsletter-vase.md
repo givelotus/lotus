@@ -47,3 +47,54 @@ The member pilot records explicit Lotus Updates choices for the current verified
 Run the local provider contract suite from `web/lotus-net` with `node --test hosting/members/newsletter.test.mjs`. It uses disposable addresses, a temporary SQLite database and an isolated loopback HTTP fixture. It covers missing configuration, restart after saving, startup from older preference rows, repeated choices, address changes, suppression and opt-out races. For a separately approved live pilot, set both `LOTUS_BREVO_API_KEY` and `LOTUS_BREVO_LIST_ID` in the member server environment. Leave both absent to retain local choices and jobs while pausing sync.
 
 No live Brevo workspace verification was performed because its credential and list ID were absent from the overnight environment. Before a campaign, confirm the intended workspace and list, qualify live opt-in and opt-out with an approved inbox, and reconcile the list after any request with an unknown outcome. A timed-out request can complete at the provider after the client gives up. Review unresolved jobs and Brevo suppressions before selecting recipients. See the [private issue draft](lotus-updates-2026-11-private-draft.md).
+
+### What happened after Save
+
+[Private account preview](http://127.0.0.1:55013/review/account/).
+The Lotus Updates panel shows whether email is off in this preview,
+whether a list change is pending, and the last confirmed opt-in or
+opt-out. It also reports when the provider kept email off for the
+address. The checkbox represents the member’s saved choice. It starts
+unchecked, independently of account verification or meetup emails.
+Readers can open the site’s Updates archive from the same panel.
+
+The first simulated draw at seed `20261128129` included a reader using
+English as a second language, an archive reader, a keyboard reader, an
+email-free member, a privacy reviewer, a sponsorship reader and a
+parent with a shared inbox. The previous wording left the first three
+uncertain whether Save had changed the mailing list or just the account.
+The follow-up draw at `20261128130` included a phone reader, a
+newsletter-only reader, an archive reader, a spam-conscious reader,
+an email-free member, a sponsorship reader and a parent sharing an
+inbox. The pending copy now tells them when to check again. A keyboard
+reader can complete Save and follow the archive without losing focus.
+These are simulated reactions. Ask a real member “After opting in, how
+would you tell whether you can expect an email?”
+
+The service records the provider outcome against the verified address,
+queued revision and configured Brevo destination. It stores a keyed
+digest to bind confirmation to the list and credential. The member
+endpoint exposes the status label only. A list or credential change
+and old completed jobs without confirmation metadata show unconfirmed.
+That status is a record of the last completed check. It does not query
+Brevo on each page view. Existing state can be reopened or rolled back
+with its nullable columns in place. Older workers that advance a job
+revision cannot make their result look newly confirmed. A credential
+rotation does not itself re-enroll previous rows. [Brevo contact fields](https://developers.brevo.com/reference/get-contact-info)
+· [Brevo list operations](https://developers.brevo.com/reference/update-contact)
+
+Both independent reviews passed `1121b5553fbe0e129c2b032d66414a7e50f03635`.
+Chromium and WebKit both used verified accounts and a real local member
+service. Runs without a provider and with controlled provider
+confirmation and suppression all passed at 320 px and 200% text.
+They checked pending status, reload, opt-out and the archive link.
+A held authenticated Save preserved focus and a second Enter sent no
+duplicate. The first held-request harness unloaded its route before
+delivery. The final test waits for the UI acknowledgment.
+Nine newsletter tests exercised retries, restart, legacy migration,
+provider and revision changes, simultaneous opt-out and suppression.
+The full member suite passed 55 with the disposable daemon enabled.
+Logs and the generated private build are under
+`~/repos/lotus-private-release-evidence/newsletter-status.y2ulcU/`.
+The provider responses were controlled locally. Inbox delivery through
+the real Brevo workspace still needs a separately approved test inbox.
