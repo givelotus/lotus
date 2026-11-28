@@ -401,3 +401,39 @@ Updates HTML SHA-256
 `f97eed41140ba6780687d32a6089f22a2fc6efc70f616793ea8b6b87aa995058`.
 Builds and logs are under
 `~/repos/lotus-private-release-evidence/newsletter-archive-return.mBFAKR/`.
+
+### Manage both email choices in one place
+
+[Private email preferences](http://127.0.0.1:49948/review/account/#email-preferences).
+The account has a **Manage email preferences** link beside the signed-in
+identity. Lotus Updates and meetup schedule emails each keep their own
+checkbox and save action. The meetup notification inbox remains separate and
+still shows notices without either email preference. The three email settings
+links keep their destination when account verification opens another tab.
+
+Six simulated roles per round came from this ordered pool using Python
+`Random(seed).sample`: newsletter-only reader, meetup host, guest waiting for a
+location, worker using phone mail, second-language reader, keyboard user,
+low-vision reader, privacy skeptic, infrequent visitor, reader checking
+delivery, organizer abroad and new member.
+
+| Seed | Reaction and revision |
+| --- | --- |
+| `2026112904` | The host needed to know what would reach email. The guest wanted decision notices without subscribing. The worker and new member wanted the original destination after verification. The privacy and delivery lenses wanted separate choices and an explicit preview status. Grouped the settings while retaining separate actions and the in-account inbox. |
+| `2026112905` | The infrequent visitor and new member needed a direct settings link. The low-vision reader needed the heading to fit at 200% text. The organizer and guest needed notice links to keep their position. The delivery reader wanted to distinguish a saved choice from an email sent. Added the jump, tightened the heading, and kept the inbox ahead of the forms once the browser caught a scroll shift there. |
+
+At `d76273d357e919adff5b79f8f4000c242a69d8d7`, Chromium and WebKit
+used the real local member service and separate databases. Both verified a
+fresh member through the local outbox in another tab, landed at the selected
+preference with both options unchecked, and changed and reloaded each choice
+independently at 320 px and 200% text. Both also passed the wider account suite,
+including return from the Updates archive. The full Chromium meetup suite
+passed, including inbox focus and schedule draft withdrawal. The member tests
+passed 64 with one daemon-dependent test skipped. No provider, campaign or
+outgoing email was involved in this pass.
+
+The 49948 account HTML SHA-256 is
+`83d9d31e78abc23eea53e3dc47394514c8b5cce96b543e9913a2a4e395d7be42`.
+[Private browser evidence](../../../../lotus-private-release-evidence/member-email-choices.NpWLjO/).
+Ask a real member “What would you expect to receive if you turned on only
+meetup emails?”
