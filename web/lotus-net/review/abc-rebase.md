@@ -24,6 +24,12 @@ The current parent commit `489e7ac109a2cf4dcee08173debf98e451748b81` records sha
 4. Verify fresh setup reproduces candidate gitlinks and trees. Require tree identity for mechanical changes and independent replay from the frozen base, with explicitly reviewed expected deltas against upstream. Inspect `git diff --submodule=log` and manifest/review digests. The CLI `--verify-replay` flag is compatibility-only. Run full shared and V2 C++ unit/functional and Rust/Chronik suites, interop with stock ABC for shared, Lotus-specific monetary/serialization/signature and chain replay checks, plus the wallet checkpoint and quorum finality tests. Retain full logs, skipped checks and actual build identities. A release label also requires the exact published tag and matching build assets.
 5. Keep the V1 base, gitlink, release workflow, tags and assets intact. Compare their pre/post identities. Only after owner approval publish source branches by fast-forward with the helper's tree-preserving ours bridges, verify old remote tips remain ancestors and bridge first-parent trees match, then verify published tips with `make -C daemon source-verify` and publish the parent pin update. Retire the bounded integration checkout after disposition of every change. Any regression keeps the prior wallet profile active.
 
+The November 27 disposable Vase browser run used the retained Darwin daemon
+and a fresh regtest volume. Vase signed two 287-byte payments with 287-atom
+fees. RPC and Chronik confirmed them at heights 103 and 104, the Explorer API
+returned both by transaction ID, and Vase recovered a mined receipt after
+reloading. The wallet and explorer sources match `97c4d5568f60`.
+
 ## Peer-enabled testnet checkpoint
 
 Run this with the exact candidate executables and the two encodings from the
@@ -44,12 +50,54 @@ Once it passes, use the same binary and profile on two
 separate hosts, verify the instance checkpoint and signing ChainID, and test
 block relay, Vase payment, Chronik lookup and persistence after restart.
 
-On November 27, the retained Darwin artifact at source `0464de78596d` passed
-its package checksums. The checkpoint stopped at startup on SHA-256
-`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`:
-the daemon warned about the placeholder genesis and refused to run because
-`S_linear`, `S_quad`, the compute-unit weights and `C_envelope` were unset.
-The current source still leaves those testnet values unset. The Linux
-qualification marked its last recorded build attempt `ADMISSION_TIMEOUT`.
-A testnet-specific candidate needs the real cost schedule and a mined genesis
-with its own approved identity. Keep existing regtest and V1 data separate.
+On November 27, the retained Darwin ARM64 daemon from `0464de78596d` stopped
+at startup on SHA-256
+`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`.
+It warned about the placeholder genesis and exited 1 because `S_linear`,
+`S_quad`, the compute-unit weights and `C_envelope` were unset. That source,
+the retained Linux ARM64 build source `cfd7fad8d417`, and the November 27 source
+checkout `38cfb7d27341` all use a zero genesis nonce for this profile. The
+parent gitlink `666033be0e22` carries an older placeholder genesis.
+
+`lotus-release-artifacts/v2/linux-admission.json` records `ADMISSION_TIMEOUT`
+for candidate `d213ff990312`. The later `linux-arm64-restart.mTzJpW` receipt
+records a successful private regtest restart from source `cfd7fad8d417` and
+tree `2b0869bcf39438b201209d242c2e2091ba0833dd`. Its daemon digest was
+`4327adbfa9943a95ab15ad44ac14c99fa97a7c34b7b386b2b7f18f12f6c6e054`.
+The before and after receipts are byte-identical and show the same regtest
+genesis, all-zero signing ChainID, mined block at height 1, and ready Chronik
+index. `release-rehearsal.OcJb6Z` is a separate Darwin ARM64 packaging run.
+Its two archives matched byte for byte, and the recorded negative checks
+rejected a mismatched block-1 hash and a checkpoint from another volume.
+
+For the next testnet candidate, pin the approved cost shifts, compute-unit
+weights and envelope, and make the startup check resolve that explicit cost
+schedule. Mine and verify the genesis under the approved testnet profile,
+including its signing ChainID and `txpi` address prefix. Run the checkpoint
+above on the exact Darwin and Linux binaries before testing a two-host relay.
+
+## Pool restart checkpoint
+
+From `wallets/node-pwa`, run against an exact candidate and a new evidence
+directory. The runner starts its own peer-disabled regtest node, submits a
+CPU-verified share to the real pool RPC, stops the node through RPC and
+restarts the same data directory with the same payout settings.
+
+```sh
+node test/smoke/pool-restart-proof.mjs /path/to/lotusd /path/to/new-evidence-directory
+```
+
+On the Darwin daemon above, the block and coinbase were byte-identical after
+restart. The 125-basis-point payout split yielded 62,499,996 atoms of operator
+commission and 4,937,499,714 atoms for the worker. The pool's accepted share
+and block counts, the PPLNS window size, and the worker's accepted share and
+block counts each fell from one to zero. The receipt records this as
+`share_accounting_preserved: false`. For a durable pool, define the persisted
+share record, bounded PPLNS recovery and replay rules before requiring those
+counters to survive restart.
+
+The prior opt-in browser proof ran at frontend commit `cd4ebab32833`. Parent
+commit `97c4d5568f60` rejected the retained daemon's
+`lotus-chain-bound-compact-ecdsa-v1` discovery value before opening the
+browser. The restart checkpoint uses the pool RPC directly and reuses the
+Node PWA's job decoder and CPU proof-of-work verifier.
