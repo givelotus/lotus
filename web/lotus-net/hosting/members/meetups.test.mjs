@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { createMeetups, MeetupError } from './meetups.mjs'
+import { createNewsletter } from './newsletter.mjs'
 
 const hostId = 'verified-host-id'
 const guestId = 'verified-guest-id'
@@ -20,10 +21,14 @@ const create = {
 }
 const moveTo = { starts: '2026-12-01T03:30:00.000Z', zone: 'America/Denver' }
 
+function account(id) {
+  return { id, email: id + '@example.test' }
+}
+
 function seedUsers(db) {
-  db.exec('CREATE TABLE user (id TEXT PRIMARY KEY) STRICT')
-  const add = db.prepare('INSERT INTO user (id) VALUES (?)')
-  for (const userId of [hostId, guestId, otherId, outsiderId]) add.run(userId)
+  db.exec('CREATE TABLE user (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL) STRICT')
+  const add = db.prepare('INSERT INTO user (id, email, emailVerified) VALUES (?, ?, 1)')
+  for (const userId of [hostId, guestId, otherId, outsiderId]) add.run(userId, account(userId).email)
 }
 
 function fixture(t) {
@@ -363,10 +368,10 @@ test('discovery listings and requester and meetup request histories are bounded'
   rejects(409, () => store.change(guestId, { action: 'request', id: first.id }))
   assert.equal(store.change(guestId, { action: 'request', id: rest[0].id }).requests.length, 25)
 
-  const add = db.prepare('INSERT INTO user (id) VALUES (?)')
+  const add = db.prepare('INSERT INTO user (id, email, emailVerified) VALUES (?, ?, 1)')
   for (let i = 0; i < 50; i += 1) {
     const userId = 'requester-' + i
-    add.run(userId)
+    add.run(userId, account(userId).email)
     store.change(userId, { action: 'request', id: first.id })
   }
   rejects(409, () => store.change(outsiderId, { action: 'request', id: first.id }))
@@ -472,4 +477,130 @@ test('an inbox update stays idempotent after the item moves outside the visible 
   assert.ok(!store.changeInbox(guestId, markRead).items.some(item => item.id === id))
   rejects(404, () => store.changeInbox(outsiderId, markRead))
   assert.equal(store.changeInbox(guestId, { id, read: false }).items[0].id, id)
+})
+
+function pendingMeetupEmails(db) {
+  return db.prepare('SELECT * FROM member_meetup_email_pending ORDER BY revision, user_id').all()
+    .map(row => ({ ...row }))
+}
+
+test('meetup drafts require separate consent and include only the going guest’s schedule change', t => {
+  const { db, store } = fixture(t)
+  const newsletter = createNewsletter(db)
+  const guest = account(guestId)
+  const other = account(otherId)
+  const outsider = account(outsiderId)
+  const host = account(hostId)
+  assert.deepEqual(store.emailPreference(guest), { enabled: false })
+  newsletter.savePreference(other, true)
+  assert.deepEqual(store.emailPreference(other), { enabled: false })
+  assert.deepEqual(store.changeEmailPreference(guest, { enabled: true }), { enabled: true })
+  assert.deepEqual(store.changeEmailPreference(guest, { enabled: true }), { enabled: true })
+  assert.equal(newsletter.isSubscribed(guest), false)
+  rejects(400, () => store.changeEmailPreference(guest, { enabled: true, userId: otherId }))
+  rejects(409, () => store.changeEmailPreference({ id: guestId, email: other.email }, { enabled: true }))
+  store.changeEmailPreference(outsider, { enabled: true })
+  store.changeEmailPreference(host, { enabled: true })
+
+  const [meeting] = store.change(hostId, create).meetups
+  for (const id of [guestId, otherId]) store.change(id, { action: 'rsvp', invite: meeting.invite })
+  const move = { action: 'move', id: meeting.id, revision: meeting.revision, ...moveTo }
+  assert.deepEqual(pendingMeetupEmails(db), [])
+  rejects(404, () => store.change(guestId, move))
+  store.change(hostId, move)
+  rejects(409, () => store.change(hostId, move))
+  const [moved] = pendingMeetupEmails(db)
+  assert.deepEqual(Object.keys(moved).sort(), ['body', 'meetup_id', 'recipient', 'revision', 'subject', 'user_id'])
+  assert.equal(pendingMeetupEmails(db).length, 1)
+  assert.equal(moved.user_id, guestId)
+  assert.equal(moved.recipient, guest.email)
+  assert.equal(moved.meetup_id, meeting.id)
+  assert.equal(moved.revision, 2)
+  assert.equal(moved.subject, 'A Lotus meetup moved')
+  assert.match(moved.body, /“November meetup” moved to .*America\/Denver/)
+  assert.match(moved.body, /Open your Lotusia account/)
+  for (const omitted of [meeting.invite, meeting.venue, other.email, outsider.email, host.email]) {
+    assert.ok(!moved.body.includes(omitted) && !moved.subject.includes(omitted))
+  }
+  assert.equal(store.inbox(otherId).items[0].kind, 'moved')
+
+  store.change(hostId, { action: 'cancel', id: meeting.id, revision: 2 })
+  const drafts = pendingMeetupEmails(db)
+  assert.deepEqual(drafts.map(({ revision, subject }) => [revision, subject]), [
+    [2, 'A Lotus meetup moved'], [3, 'A Lotus meetup was cancelled'],
+  ])
+  assert.match(drafts[1].body, /“November meetup” was cancelled/)
+  assert.equal(newsletter.isSubscribed(other), true)
+})
+
+test('drafts persist across reopen and opt-out, account changes, or withdrawal revoke them', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'lotus-meetup-email-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const path = join(folder, 'members.sqlite')
+  let db = new DatabaseSync(path)
+  t.after(() => db.close())
+  seedUsers(db)
+  let store = createMeetups(db)
+  const guest = account(guestId)
+  const other = account(otherId)
+  const third = account(outsiderId)
+  const optIn = (user) => store.changeEmailPreference(user, { enabled: true })
+  const [meeting] = store.change(hostId, create).meetups
+  for (const user of [guest, other, third]) {
+    optIn(user)
+    store.change(user.id, { action: 'rsvp', invite: meeting.invite })
+  }
+  store.change(hostId, { action: 'move', id: meeting.id, revision: meeting.revision, ...moveTo })
+  const beforeRestart = pendingMeetupEmails(db)
+  assert.equal(beforeRestart.length, 3)
+  db.close()
+  db = new DatabaseSync(path)
+  store = createMeetups(db)
+  assert.deepEqual(pendingMeetupEmails(db), beforeRestart)
+  assert.deepEqual(store.emailPreference(guest), { enabled: true })
+
+  assert.deepEqual(store.changeEmailPreference(guest, { enabled: false }), { enabled: false })
+  optIn(guest)
+  assert.ok(pendingMeetupEmails(db).every(row => row.user_id !== guestId))
+  assert.equal(store.inbox(guestId).items[0].kind, 'moved')
+
+  db.prepare('UPDATE user SET email = ? WHERE id = ?').run('changed@example.test', otherId)
+  assert.deepEqual(store.emailPreference({ ...other, email: 'changed@example.test' }), { enabled: false })
+  rejects(409, () => optIn(other))
+  db.prepare('UPDATE user SET email = ? WHERE id = ?').run(other.email, otherId)
+  assert.deepEqual(store.emailPreference(other), { enabled: false })
+
+  db.prepare('UPDATE user SET emailVerified = 0 WHERE id = ?').run(third.id)
+  rejects(409, () => optIn(third))
+  db.prepare('UPDATE user SET emailVerified = 1 WHERE id = ?').run(third.id)
+  assert.deepEqual(store.emailPreference(third), { enabled: false })
+  assert.deepEqual(pendingMeetupEmails(db), [])
+  assert.equal(db.prepare('SELECT count(*) AS count FROM member_meetup_email_outbox').get().count, 0)
+
+  store.change(hostId, { action: 'move', id: meeting.id, revision: 2, starts: create.starts, zone: create.zone })
+  assert.deepEqual(pendingMeetupEmails(db).map(row => row.user_id), [guestId])
+  store.change(guestId, { action: 'leave', id: meeting.id })
+  store.change(guestId, { action: 'rsvp', invite: meeting.invite })
+  assert.deepEqual(pendingMeetupEmails(db), [])
+  assert.deepEqual(store.emailPreference(guest), { enabled: true })
+  store.change(hostId, { action: 'cancel', id: meeting.id, revision: 3 })
+  assert.deepEqual(pendingMeetupEmails(db).map(row => [row.recipient, row.revision]), [[guest.email, 4]])
+})
+
+test('draft insertion failure rolls back the meetup revision and its in-account notice', t => {
+  const { db, store } = fixture(t)
+  const [meeting] = store.change(hostId, create).meetups
+  store.changeEmailPreference(account(guestId), { enabled: true })
+  store.change(guestId, { action: 'rsvp', invite: meeting.invite })
+  db.exec(`CREATE TEMP TRIGGER draft_failure BEFORE INSERT ON member_meetup_email_outbox
+    BEGIN SELECT RAISE(ABORT, 'Draft unavailable'); END;`)
+  const move = { action: 'move', id: meeting.id, revision: meeting.revision, ...moveTo }
+  assert.throws(() => store.change(hostId, move), /Draft unavailable/)
+  assert.equal(store.view(hostId).meetups[0].revision, meeting.revision)
+  assert.deepEqual(store.inbox(guestId).items, [])
+  assert.deepEqual(pendingMeetupEmails(db), [])
+  db.exec('DROP TRIGGER draft_failure')
+  store.change(hostId, move)
+  assert.equal(store.inbox(guestId).items.length, 1)
+  assert.equal(pendingMeetupEmails(db).length, 1)
 })

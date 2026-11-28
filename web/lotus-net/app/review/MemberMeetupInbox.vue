@@ -1,9 +1,14 @@
 <script setup>
 const endpoint = '/api/member/meetup-inbox'
+const emailEndpoint = '/api/member/meetup-email'
 const heading = ref(null)
 const inbox = ref(null)
 const busy = ref(false)
 const error = ref('')
+const emailEnabled = ref(null)
+const emailBusy = ref(false)
+const emailError = ref('')
+const emailMessage = ref('')
 const unread = computed(() => inbox.value?.items.filter(item => !item.read).length ?? 0)
 
 function summary(item) {
@@ -44,7 +49,30 @@ async function load(write, focusResults = false) {
   }
 }
 
-onMounted(() => load())
+async function loadEmail(save = false) {
+  if (emailBusy.value) return
+  emailBusy.value = true
+  emailError.value = ''
+  emailMessage.value = ''
+  try {
+    const preference = await $fetch(emailEndpoint, save ? {
+      method: 'PUT', body: { enabled: emailEnabled.value },
+    } : undefined)
+    emailEnabled.value = preference.enabled
+    if (save) emailMessage.value = preference.enabled
+      ? 'Meetup schedule emails are on in the pilot.'
+      : 'Meetup schedule emails are off in the pilot.'
+  } catch {
+    emailError.value = save ? 'Your choice could not be saved. Try again.' : 'Could not load your meetup email preference.'
+  } finally {
+    emailBusy.value = false
+  }
+}
+
+onMounted(() => {
+  load()
+  loadEmail()
+})
 </script>
 
 <template>
@@ -75,6 +103,18 @@ onMounted(() => load())
         </ul>
       </template>
     </template>
+    <form class="email-choice" aria-labelledby="meetup-email-title" @submit.prevent="loadEmail(true)">
+      <h3 id="meetup-email-title">Meetup schedule emails</h3>
+      <p>Choose whether to get updates when a meetup you’re going to changes time or is cancelled. This choice is separate from Lotus Updates.</p>
+      <p>The private pilot prepares email drafts locally.</p>
+      <p v-if="emailError" role="alert">{{ emailError }}</p>
+      <p v-if="emailMessage" role="status">{{ emailMessage }}</p>
+      <template v-if="emailEnabled !== null">
+        <label><input v-model="emailEnabled" type="checkbox" :disabled="emailBusy"> Email me about changes to my meetups</label>
+        <button type="submit" :disabled="emailBusy">Save meetup email preference</button>
+      </template>
+      <button v-else-if="emailError" type="button" @click="loadEmail()">Retry loading your preference</button>
+    </form>
   </section>
 </template>
 
@@ -83,6 +123,8 @@ onMounted(() => load())
 ul { padding-inline-start: 1.1rem; }
 li { padding-block: .45rem; }
 li p { margin-block: .3rem; }
+.email-choice { border-block-start: 1px solid #dfd0de; margin-block-start: 1.5rem; padding-block-start: 1rem; }
+.email-choice label { display: flex; align-items: baseline; gap: .55rem; margin-block: .85rem; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem 1rem; }
 button {
   min-block-size: 44px;

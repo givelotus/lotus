@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
 
 const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
@@ -12,6 +13,18 @@ const endpoint = origin + '/api/member/meetups'
 const errors = []
 const inboxEndpoint = origin + '/api/member/meetup-inbox'
 const expectInbox = process.env.LOTUS_EXPECT_MEETUP_INBOX === '1'
+const expectMeetupEmail = process.env.LOTUS_EXPECT_MEETUP_EMAIL === '1'
+const emailEndpoint = origin + '/api/member/meetup-email'
+
+function pendingEmails(email) {
+  const db = new DatabaseSync(path.join(process.env.LOTUS_MEMBER_STATE, 'members.sqlite'), { readOnly: true })
+  try {
+    return db.prepare(`SELECT revision, recipient, subject, body
+      FROM member_meetup_email_pending WHERE recipient = ? ORDER BY revision`).all(email)
+  } finally {
+    db.close()
+  }
+}
 
 async function visitor(timezoneId) {
   const context = await browser.newContext({ viewport: { width: 320, height: 568 }, timezoneId })
@@ -70,6 +83,12 @@ try {
   assert.deepEqual(Object.keys(previewBody).sort(), ['host', 'starts', 'status', 'title', 'zone'])
   assert.equal((await guest.context.request.get(endpoint)).status(), 401)
   if (expectInbox) assert.equal((await guest.context.request.get(inboxEndpoint)).status(), 401)
+  if (expectMeetupEmail) {
+    assert.equal((await guest.context.request.get(emailEndpoint)).status(), 401)
+    assert.equal((await guest.context.request.put(emailEndpoint, {
+      headers: { origin }, data: { enabled: true },
+    })).status(), 401)
+  }
 
   await guest.page.goto(new URL(inviteUrl, origin).href)
   await guest.page.getByRole('heading', { name: 'Saturday repair meetup' }).waitFor()
@@ -78,7 +97,26 @@ try {
   await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
   assert.equal(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await guest.page.getByRole('link', { name: 'Sign in to RSVP' }).click()
-  await register(guest.page)
+  const guestEmail = await register(guest.page)
+  if (expectMeetupEmail) {
+    const form = guest.page.getByRole('form', { name: 'Meetup schedule emails' })
+    const choice = form.getByRole('checkbox', { name: 'Email me about changes to my meetups' })
+    await choice.waitFor()
+    assert.equal(await choice.isChecked(), false)
+    await choice.focus()
+    await guest.page.keyboard.press('Space')
+    await form.getByRole('button', { name: 'Save meetup email preference' }).click()
+    await form.getByRole('status').filter({ hasText: 'Meetup schedule emails are on in the pilot.' }).waitFor()
+    assert.deepEqual(await guest.context.request.get(emailEndpoint).then(response => response.json()), { enabled: true })
+    const crossOrigin = await guest.context.request.put(emailEndpoint, {
+      headers: { origin: 'https://untrusted.example' }, data: { enabled: false },
+    })
+    assert.equal(crossOrigin.status(), 403)
+    assert.deepEqual(await host.context.request.get(emailEndpoint).then(response => response.json()), { enabled: false })
+    assert.deepEqual(pendingEmails(guestEmail), [])
+    await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    assert.ok(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
   await guest.page.getByRole('link', { name: 'Return to your meetup invitation' }).click()
   await guest.page.getByRole('button', { name: 'RSVP as going' }).click()
   await guest.page.getByText(venue, { exact: true }).waitFor()
@@ -98,6 +136,17 @@ try {
     data: { action: 'move', id: original.id, revision: original.revision, starts: original.starts, zone: original.zone },
   })
   assert.equal(stale.status(), 409)
+  if (expectMeetupEmail) {
+    const drafts = pendingEmails(guestEmail)
+    assert.equal(drafts.length, 1)
+    const [draft] = drafts
+    assert.equal(draft.recipient, guestEmail)
+    assert.equal(draft.revision, original.revision + 1)
+    assert.match(draft.subject + draft.body, /Saturday repair meetup/)
+    for (const privateValue of [venue, invite, hostEmail]) {
+      assert.ok(!draft.body.includes(privateValue))
+    }
+  }
   await guest.page.reload()
   await guest.page.getByRole('heading', { name: 'Meetup updates' }).waitFor()
   const notices = guest.page.getByRole('region', { name: 'Meetup updates' }).getByRole('listitem')
@@ -113,6 +162,19 @@ try {
   assert.equal((await guest.context.request.get(endpoint + '/invite?invite=' + invite)).status(), 404)
   await guest.page.getByRole('button', { name: 'Withdraw RSVP' }).click()
   await guest.page.getByText('RSVP withdrawn.').waitFor()
+  if (expectMeetupEmail) {
+    assert.deepEqual(pendingEmails(guestEmail), [])
+    await guest.page.goto(origin + '/review/account/')
+    const form = guest.page.getByRole('form', { name: 'Meetup schedule emails' })
+    const choice = form.getByRole('checkbox', { name: 'Email me about changes to my meetups' })
+    await choice.waitFor()
+    assert.equal(await choice.isChecked(), true)
+    await choice.uncheck()
+    await form.getByRole('button', { name: 'Save meetup email preference' }).click()
+    await form.getByRole('status').filter({ hasText: 'Meetup schedule emails are off in the pilot.' }).waitFor()
+    assert.deepEqual(await guest.context.request.get(emailEndpoint).then(response => response.json()), { enabled: false })
+    console.log(engine.name() + ': separate meetup email preference, authenticated draft creation, and draft withdrawal passed')
+  }
   assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
 
   await host.page.getByText('List this meetup', { exact: true }).click()

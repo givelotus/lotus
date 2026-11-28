@@ -60,3 +60,31 @@ Run one member service per pilot database. An unresolved Checkout request keeps
 its original Stripe idempotency key. An older unresolved request is searched
 by customer and attempt metadata before the service allows a replacement.
 [Stripe test cards](https://docs.stripe.com/testing) · [Stripe webhooks](https://docs.stripe.com/webhooks)
+
+## Meetup schedule email pilot
+
+From a verified member account, open **Meetup notifications**. The **Meetup
+schedule emails** checkbox starts off. It covers time changes and cancellations
+for meetups the member is going to. Lotus Updates has its own preference.
+The inbox still shows its usual notices whether either email preference is on.
+
+The pilot writes local drafts in the same SQLite transaction as the schedule
+revision. Eligible drafts contain the recipient, a subject, the meetup title,
+and a time and time zone for a move. A draft directs the reader to their
+account. The draft omits the venue, the invitation code and other participants.
+Inspect counts without exposing recipient addresses with:
+
+```sh
+sqlite3 "$LOTUS_MEMBER_STATE/members.sqlite" \
+  'SELECT revision, count(*) FROM member_meetup_email_pending GROUP BY revision;'
+```
+
+Use the `member_meetup_email_pending` view to inspect the current queue with
+private test data. Drafts are removed on opt-out, address or verification
+changes, or RSVP withdrawal. Turning the preference on affects future changes.
+The pilot prepares drafts locally. A real transactional delivery adapter needs
+a dispatch receipt, suppression checks, and reconciliation for ambiguous
+provider outcomes before an approved test inbox receives an email.
+
+Set `LOTUS_EXPECT_MEETUP_INBOX=1` and `LOTUS_EXPECT_MEETUP_EMAIL=1` when running
+`node hosting/members/meetups-browser-test.mjs` against this version.

@@ -119,6 +119,45 @@ export function createMeetups(db) {
       item_id TEXT NOT NULL,
       PRIMARY KEY (user_id, item_id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_meetup_email_preference (
+      user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+      email TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_meetup_email_outbox (
+      meetup_id TEXT NOT NULL,
+      user_id TEXT NOT NULL REFERENCES member_meetup_email_preference(user_id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL,
+      recipient TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      PRIMARY KEY (meetup_id, user_id, revision),
+      FOREIGN KEY (meetup_id, user_id, revision)
+        REFERENCES member_meetup_notice(meetup_id, user_id, revision) ON DELETE CASCADE
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS member_meetup_email_outbox_user
+      ON member_meetup_email_outbox (user_id, meetup_id);
+
+    CREATE TRIGGER IF NOT EXISTS member_meetup_email_revoke_on_account_change
+      AFTER UPDATE OF email, emailVerified ON user
+      WHEN OLD.email IS NOT NEW.email OR OLD.emailVerified IS NOT NEW.emailVerified
+    BEGIN
+      DELETE FROM member_meetup_email_preference WHERE user_id = OLD.id;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS member_meetup_email_revoke_on_withdrawal
+      AFTER UPDATE OF going ON member_meetup_guest WHEN OLD.going = 1 AND NEW.going = 0
+    BEGIN
+      DELETE FROM member_meetup_email_outbox WHERE meetup_id = OLD.meetup_id AND user_id = OLD.user_id;
+    END;
+
+    CREATE VIEW IF NOT EXISTS member_meetup_email_pending AS
+      SELECT draft.meetup_id, draft.user_id, draft.revision, draft.recipient, draft.subject, draft.body
+      FROM member_meetup_email_outbox AS draft
+      JOIN member_meetup_email_preference AS preference ON preference.user_id = draft.user_id
+      JOIN user AS account ON account.id = draft.user_id
+      JOIN member_meetup_guest AS guest ON guest.meetup_id = draft.meetup_id AND guest.user_id = draft.user_id
+      WHERE account.emailVerified = 1 AND account.email = draft.recipient
+        AND preference.email = draft.recipient AND guest.going = 1;
   `)
 
   const meetupsFor = db.prepare(`
@@ -167,6 +206,19 @@ export function createMeetups(db) {
   `)
   const markInboxRead = db.prepare('INSERT OR IGNORE INTO member_meetup_inbox_read (user_id, item_id) VALUES (?, ?)')
   const markInboxUnread = db.prepare('DELETE FROM member_meetup_inbox_read WHERE user_id = ? AND item_id = ?')
+
+  const currentEmail = db.prepare('SELECT email FROM user WHERE id = ? AND emailVerified = 1')
+  const optedInEmail = db.prepare('SELECT email FROM member_meetup_email_preference WHERE user_id = ?')
+  const optInEmail = db.prepare(`
+    INSERT INTO member_meetup_email_preference (user_id, email) VALUES (?, ?)
+    ON CONFLICT (user_id) DO NOTHING
+  `)
+  const optOutEmail = db.prepare('DELETE FROM member_meetup_email_preference WHERE user_id = ?')
+
+  function emailPreference(user) {
+    const verified = currentEmail.get(user.id)
+    return { enabled: Boolean(verified && verified.email === user.email && optedInEmail.get(user.id)?.email === user.email) }
+  }
 
   function inbox(userId) {
     const rows = inboxRows.all({ member: userId, now: new Date().toISOString(), item: null, limit: MAX_INBOX_ITEMS + 1 })
@@ -238,7 +290,7 @@ export function createMeetups(db) {
     SELECT id, host_id, title, host, starts, zone, status FROM member_meetup WHERE invite = ?
   `)
   const findOwned = db.prepare(`
-    SELECT id, starts, zone, status, revision, venue FROM member_meetup WHERE id = ? AND host_id = ?
+    SELECT id, title, starts, zone, status, revision, venue FROM member_meetup WHERE id = ? AND host_id = ?
   `)
   const findGuest = db.prepare('SELECT going FROM member_meetup_guest WHERE meetup_id = ? AND user_id = ?')
   const insertMeetup = db.prepare(`
@@ -259,6 +311,16 @@ export function createMeetups(db) {
     INSERT INTO member_meetup_notice (meetup_id, user_id, revision, kind, starts, zone)
     SELECT meetup_id, user_id, ?, ?, ?, ? FROM member_meetup_guest
     WHERE meetup_id = ? AND going = 1
+  `)
+  // Local inspection uses SELECT from member_meetup_email_pending. No sender
+  // consumes it, and reads from the raw outbox do not establish eligibility.
+  const addEmailDrafts = db.prepare(`
+    INSERT INTO member_meetup_email_outbox (meetup_id, user_id, revision, recipient, subject, body)
+    SELECT notice.meetup_id, notice.user_id, notice.revision, preference.email, ?, ?
+    FROM member_meetup_notice AS notice
+    JOIN member_meetup_email_preference AS preference ON preference.user_id = notice.user_id
+    JOIN user AS account ON account.id = notice.user_id
+    WHERE notice.meetup_id = ? AND notice.revision = ? AND account.emailVerified = 1 AND account.email = preference.email
   `)
 
   function snapshot(userId) {
@@ -327,6 +389,13 @@ export function createMeetups(db) {
     if (!cancel && starts === meetup.starts && zone === meetup.zone) return
     updateSchedule.run(starts, zone, cancel ? 'cancelled' : 'scheduled', meetup.id, input.revision)
     addNotices.run(input.revision + 1, cancel ? 'cancelled' : 'moved', starts, zone, meetup.id)
+    const subject = cancel ? 'A Lotus meetup was cancelled' : 'A Lotus meetup moved'
+    const details = cancel ? `“${meetup.title}” was cancelled.`
+      : `“${meetup.title}” moved to ${new Intl.DateTimeFormat('en', {
+        dateStyle: 'long', timeStyle: 'short', timeZone: zone,
+      }).format(new Date(starts))} (${zone}).`
+    addEmailDrafts.run(subject, details + '\n\nOpen your Lotusia account to see the meetup notice and change your email preferences.',
+      meetup.id, input.revision + 1)
     const now = new Date().toISOString()
     if (cancel || starts <= now || meetup.starts <= now) unlist(meetup.id)
   }
@@ -425,6 +494,20 @@ export function createMeetups(db) {
   }
 
   return {
+    emailPreference,
+    changeEmailPreference(user, input) {
+      if (typeof input?.enabled !== 'boolean' || Object.keys(input).length !== 1) {
+        throw new MeetupError(400, 'Choose whether to receive meetup update emails.')
+      }
+      return transaction('BEGIN IMMEDIATE', () => {
+        if (!user.email || currentEmail.get(user.id)?.email !== user.email) {
+          throw new MeetupError(409, 'Verify your current email before changing meetup emails.')
+        }
+        if (input.enabled) optInEmail.run(user.id, user.email)
+        else optOutEmail.run(user.id)
+        return emailPreference(user)
+      })
+    },
     inbox(userId) {
       return inbox(userId)
     },
