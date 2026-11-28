@@ -38,6 +38,7 @@ header {
 }
 .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2rem;
   min-height: 5rem;
@@ -54,6 +55,8 @@ header {
 nav {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: clamp(1rem, 2.5vw, 2.4rem);
 }

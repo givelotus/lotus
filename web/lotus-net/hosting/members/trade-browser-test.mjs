@@ -40,7 +40,7 @@ async function createMember() {
 try {
   const host = await createMember()
   const neighbor = await createMember()
-  const publicReader = await browser.newContext()
+  const publicReader = await browser.newContext({ viewport: { width: 320, height: 568 } })
   const anonymous = await publicReader.newPage()
   await anonymous.goto(origin + '/review/trade/')
   await anonymous.getByRole('link', { name: 'Open your member account to join or post' }).waitFor()
@@ -51,6 +51,8 @@ try {
   await anonymous.getByText('Show the recorded transaction IDs', { exact: true }).click()
   assert.equal(await anonymous.locator('main details code').count(), 2)
   await anonymous.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  assert.equal(await anonymous.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await anonymous.setViewportSize({ width: 1280, height: 800 })
   assert.equal(await anonymous.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   assert.equal((await publicReader.request.get(origin + '/api/member/trade')).status(), 401)
   assert.equal((await host.context.request.post(origin + '/api/member/trade', {
