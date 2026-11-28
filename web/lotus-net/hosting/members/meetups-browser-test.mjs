@@ -10,6 +10,8 @@ const engine = process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium
 const browser = await engine.launch()
 const endpoint = origin + '/api/member/meetups'
 const errors = []
+const inboxEndpoint = origin + '/api/member/meetup-inbox'
+const expectInbox = process.env.LOTUS_EXPECT_MEETUP_INBOX === '1'
 
 async function visitor(timezoneId) {
   const context = await browser.newContext({ viewport: { width: 320, height: 568 }, timezoneId })
@@ -67,6 +69,8 @@ try {
   const previewBody = await anonymousView.json()
   assert.deepEqual(Object.keys(previewBody).sort(), ['host', 'starts', 'status', 'title', 'zone'])
   assert.equal((await guest.context.request.get(endpoint)).status(), 401)
+  if (expectInbox) assert.equal((await guest.context.request.get(inboxEndpoint)).status(), 401)
+
   await guest.page.goto(new URL(inviteUrl, origin).href)
   await guest.page.getByRole('heading', { name: 'Saturday repair meetup' }).waitFor()
   await guest.page.getByText('Hosted by Eli').waitFor()
@@ -135,12 +139,46 @@ try {
   await newcomer.page.getByRole('button', { name: 'Ask for a spot' }).click()
   await newcomer.page.getByText('Request sent. Check your requests here for the host’s decision.').waitFor()
   assert.equal(await newcomer.page.getByText(venue, { exact: true }).count(), 0)
-  await host.page.reload()
-  await host.page.getByText('Listing and guest requests', { exact: true }).click()
+  if (expectInbox) {
+    await host.page.goto(origin + '/review/account/')
+    const notifications = host.page.getByRole('region', { name: 'Meetup notifications' })
+    await notifications.getByText('Someone asked to join.').waitFor()
+    assert.equal(await notifications.getByText('I’m Jo. I can help with bike repairs.').count(), 0)
+    await notifications.getByRole('link', { name: 'Review guest requests' }).click()
+    await host.page.waitForFunction(() => document.activeElement?.id?.startsWith('meetup-'))
+  } else {
+    await host.page.reload()
+    await host.page.getByText('Listing and guest requests', { exact: true }).click()
+  }
   await host.page.getByText('I’m Jo. I can help with bike repairs.').waitFor()
   await host.page.getByRole('button', { name: 'Approve guest', exact: true }).click()
   await host.page.getByText('Guest approved.', { exact: true }).waitFor()
-  await newcomer.page.reload()
+  if (expectInbox) {
+    await newcomer.page.goto(origin + '/review/account/')
+    const notifications = newcomer.page.getByRole('region', { name: 'Meetup notifications' })
+    await notifications.getByText('The host approved your request.').waitFor()
+    await notifications.getByText('1 unread', { exact: true }).waitFor()
+    assert.equal(await notifications.getByText(venue, { exact: true }).count(), 0)
+    const { items: [notice] } = await newcomer.context.request.get(inboxEndpoint).then(response => response.json())
+    assert.equal((await host.context.request.put(inboxEndpoint, { headers: { origin },
+      data: { id: notice.id, read: true },
+    })).status(), 404)
+    const mark = notifications.getByRole('button', { name: 'Mark read', exact: true })
+    await mark.focus()
+    await newcomer.page.keyboard.press('Enter')
+    await notifications.getByText('0 unread', { exact: true }).waitFor()
+    await newcomer.page.waitForFunction(() => document.activeElement?.id === 'meetup-inbox-title')
+    await newcomer.page.reload()
+    await notifications.getByText('0 unread', { exact: true }).waitFor()
+    await newcomer.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    assert.equal(await newcomer.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await notifications.getByRole('button', { name: 'Mark unread', exact: true }).click()
+    await notifications.getByText('1 unread', { exact: true }).waitFor()
+    await notifications.getByRole('link', { name: 'View meetup' }).click()
+    await newcomer.page.waitForFunction(() => document.activeElement?.id?.startsWith('meetup-'))
+  } else {
+    await newcomer.page.reload()
+  }
   await newcomer.page.getByText(venue, { exact: true }).waitFor()
   await host.page.getByRole('button', { name: 'Remove from listings' }).click()
   await host.page.getByText('Meetup removed from listings.').waitFor()
@@ -154,6 +192,13 @@ try {
   await host.page.getByText('Meetup cancelled.', { exact: true }).waitFor()
   const after = await guest.context.request.get(endpoint).then((response) => response.json())
   assert.equal(after.notices.length, 1, 'A withdrawn guest gets no subsequent cancellation notice')
+  if (expectInbox) {
+    await guest.page.goto(origin + '/review/account/')
+    const notifications = guest.page.getByRole('region', { name: 'Meetup notifications' })
+    assert.equal(await notifications.getByText('The meetup was cancelled.').count(), 0)
+    await notifications.getByText(/The meetup moved to/).waitFor()
+    console.log(engine.name() + ': host and guest inbox, private scoping, keyboard navigation and durable read state passed')
+  }
   assert.deepEqual(errors, [])
   console.log(engine.name() + ': invite, signup and return, RSVP, notices, revocation, discovery, host approval, private venue, unlisting, and 320 px at 200% type passed')
 } finally {

@@ -412,3 +412,40 @@ test('discovery listings and private requests persist across a database restart'
     reopened.close()
   }
 })
+
+test('the meetup inbox scopes request decisions and read state to the right member', t => {
+  const { db, store } = fixture(t)
+  const future = new Date(Date.now() + 5 * 86_400_000).toISOString()
+  const [meeting] = store.change(hostId, { ...create, starts: future }).meetups
+  const send = (member) => store.change(member, { action: 'request', id: meeting.id, note: 'Private note' })
+  store.change(hostId, { action: 'list', id: meeting.id, city: 'Oakland' })
+  send(guestId)
+  send(guestId)
+  assert.deepEqual(store.inbox(guestId).items, [])
+  assert.deepEqual(store.inbox(outsiderId).items, [])
+  const [hostNotice] = store.inbox(hostId).items
+  assert.equal(hostNotice.kind, 'request')
+  assert.deepEqual(Object.keys(hostNotice).sort(), ['id', 'kind', 'meetupId', 'read', 'starts', 'title', 'zone'])
+  rejects(404, () => store.changeInbox(guestId, { id: hostNotice.id, read: true }))
+  assert.equal(store.changeInbox(hostId, { id: hostNotice.id, read: true }).items[0].read, true)
+  assert.equal(store.changeInbox(hostId, { id: hostNotice.id, read: false }).items[0].read, false)
+
+  const [request] = store.view(hostId).meetups[0].requests
+  const approve = () => store.change(hostId, { action: 'decide', id: meeting.id, requestId: request.id, approved: true })
+  approve()
+  approve()
+  assert.deepEqual(store.inbox(hostId).items, [])
+  const [decision] = store.inbox(guestId).items
+  assert.equal(decision.kind, 'approved')
+  rejects(404, () => store.changeInbox(hostId, { id: decision.id, read: true }))
+  store.changeInbox(guestId, { id: decision.id, read: true })
+  assert.equal(createMeetups(db).inbox(guestId).items[0].read, true)
+  assert.equal(store.view(guestId).meetups[0].venue, create.venue)
+
+  send(otherId)
+  store.change(hostId, { action: 'cancel', id: meeting.id, revision: meeting.revision })
+  assert.deepEqual(store.inbox(otherId).items.map(item => item.kind), ['declined'])
+  assert.deepEqual(store.inbox(guestId).items.map(item => [item.kind, item.read]), [['cancelled', false], ['approved', true]])
+  assert.deepEqual(store.inbox(hostId).items, [])
+  assert.deepEqual(store.inbox(outsiderId).items, [])
+})
