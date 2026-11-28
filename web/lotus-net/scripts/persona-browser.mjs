@@ -401,6 +401,23 @@ const personas = [
         const bounds = document.activeElement.getBoundingClientRect();
         return bounds.top < innerHeight && bounds.bottom > 0;
       }), 'Focus stays within the viewport');
+      for (const [id, focusSelector] of [
+        ['money-before-bitcoin', '#money-before-bitcoin > summary'],
+        ['history-end', '#history-end > a'],
+      ]) {
+        await start.click();
+        await page.evaluate(id => { location.hash = id; }, id);
+        await page.waitForURL(url => url.hash === '#' + id);
+        await page.waitForFunction(selector => {
+          const bounds = document.querySelector(selector).getBoundingClientRect();
+          return bounds.top < innerHeight && bounds.bottom > 0;
+        }, focusSelector);
+        const readingPosition = await page.evaluate(() => scrollY);
+        await player.getByRole('button', { name: 'Close timeline controls' }).focus();
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(selector => document.activeElement.matches(selector), focusSelector);
+        assert.equal(await page.evaluate(() => scrollY), readingPosition);
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
   },

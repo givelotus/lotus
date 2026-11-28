@@ -97,12 +97,17 @@ async function close() {
     button.focus({ preventScroll: true })
     return
   }
-  const reading = document.getElementById(current.value?.id ?? 'history-opening')
-  const bounds = reading?.getBoundingClientRect()
-  const focusTarget = bounds && bounds.top < window.innerHeight && bounds.bottom > 0
-    ? reading : document.getElementById('site-masthead')
+  const focusTarget = [
+    document.getElementById(current.value?.id ?? 'history-opening'),
+    document.querySelector('#money-before-bitcoin > summary'),
+    document.querySelector('#history-end > a'),
+    ...document.querySelectorAll('#site-masthead, #before-bitcoin, .history-chapter, footer'),
+  ].find(element => {
+    const bounds = element?.getBoundingClientRect()
+    return bounds && bounds.top < window.innerHeight && bounds.bottom > 0
+  })
   if (!focusTarget) return
-  if (!focusTarget.hasAttribute('tabindex')) focusTarget.tabIndex = -1
+  if (!focusTarget.matches('a[href], summary, [tabindex]')) focusTarget.tabIndex = -1
   focusTarget.focus({ preventScroll: true })
 }
 
