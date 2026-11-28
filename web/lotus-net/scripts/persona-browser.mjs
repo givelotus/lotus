@@ -720,10 +720,12 @@ if (peerTestnetReview) {
       await page.waitForURL(url => url.pathname === '/developers/explorer/');
       const statusLink = page.getByRole('link', { name: 'Check Vase on private testnet' });
       await statusLink.focus();
-      await page.keyboard.press('Enter');
+      const [response] = await Promise.all([
+        page.waitForResponse(new URL('/node-profile', vase).href),
+        page.keyboard.press('Enter'),
+      ]);
       await page.waitForURL(vase);
       await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
-      const response = await page.request.get(new URL('/node-profile', vase).href);
       assert.ok(response.ok());
       const status = await response.json();
       assert.equal(status.profileId, process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
