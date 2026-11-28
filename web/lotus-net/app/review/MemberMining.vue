@@ -1,4 +1,5 @@
 <script setup>
+import { BrowserPoolMiner } from '../../../../wallets/node-pwa/src/lib/browser-pool-miner.js'
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const endpoint = '/api/member/mining'
@@ -9,6 +10,139 @@ const loading = ref(true)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
+const poolEndpoint = endpoint + '/pool'
+const reviewed = ref(null)
+const running = ref(false)
+const poolBusy = ref(false)
+const poolStatus = ref('')
+const poolError = ref('')
+const accepted = ref(null)
+const estimate = ref(null)
+const payout = ref(null)
+const atomicUnits = ref('1')
+const gpu = ref(false)
+let epoch = 0
+let poolSession = null
+let miner = null
+
+function poolAction(body, options = {}) {
+  return $fetch(poolEndpoint, { method: 'POST', body, ...options })
+}
+
+function releaseSession(sessionId) {
+  if (!sessionId) return
+  void poolAction({ action: 'stop', sessionId }, { keepalive: true }).catch(() => {})
+}
+
+function stopMining(status = 'Mining stopped.') {
+  ++epoch
+  const session = poolSession
+  poolSession = null
+  const activeMiner = miner
+  miner = null
+  activeMiner?.stop()
+  releaseSession(session)
+  running.value = false
+  poolBusy.value = false
+  poolStatus.value = status
+  estimate.value = null
+}
+
+function whenHidden() {
+  if (document.hidden && (running.value || poolBusy.value)) stopMining('Mining stopped when you left this tab.')
+}
+
+function whenPageHides() {
+  if (running.value || poolBusy.value) stopMining()
+}
+
+function formatAmount(value) {
+  const atoms = BigInt(value)
+  const units = BigInt(atomicUnits.value)
+  const fraction = (atoms % units).toString().padStart(atomicUnits.value.length - 1, '0').replace(/0+$/, '')
+  return (atoms / units).toString() + (fraction ? '.' + fraction : '')
+}
+
+async function reviewPool() {
+  reviewed.value = null
+  const attempt = ++epoch
+  poolBusy.value = true
+  poolError.value = ''
+  poolStatus.value = ''
+  try {
+    const response = await $fetch(poolEndpoint)
+    if (attempt === epoch) reviewed.value = response
+  } catch (failure) {
+    if (attempt === epoch) poolError.value = failure.data?.error || 'The mining pool could not be reached.'
+  } finally {
+    if (attempt === epoch) poolBusy.value = false
+  }
+}
+
+async function startMining() {
+  if (!reviewed.value || poolBusy.value || running.value || document.hidden || !gpu.value) return
+  const attempt = ++epoch
+  poolBusy.value = true
+  poolError.value = ''
+  accepted.value = null
+  payout.value = null
+  estimate.value = null
+  try {
+    const session = await poolAction({ action: 'start', ...reviewed.value })
+    if (attempt !== epoch) {
+      releaseSession(session.sessionId)
+      return
+    }
+    poolSession = session.sessionId
+    atomicUnits.value = session.atomicUnitsPerCoin
+    miner = new BrowserPoolMiner({
+      rpc: {
+        call(action, params, { signal }) {
+          const body = { action, sessionId: session.sessionId }
+          if (action === 'submitminingshare') {
+            body.jobId = params[0]
+            body.nonce = params[2]
+          }
+          return poolAction(body, { signal }).catch((failure) => {
+            throw new Error(failure.data?.error || 'The mining pool could not be reached.')
+          })
+        },
+      },
+      onState(state) {
+        if (attempt !== epoch) return
+        if (state.running) {
+          running.value = true
+          poolStatus.value = state.status
+        }
+        if (Number.isSafeInteger(state.acceptedShares)) accepted.value = state.acceptedShares
+        if (Number.isSafeInteger(state.poolJob?.worker_reward_sats)) estimate.value = state.poolJob.worker_reward_sats
+        if (state.shareResult?.block_found) {
+          payout.value = state.shareResult.payout ?? null
+        }
+        // BrowserPoolMiner.start resets its own state before starting a worker.
+        if (state.running === false && running.value) {
+          stopMining(state.status)
+          if (state.status !== 'Stopped') poolError.value = state.status
+        }
+      },
+      onBlock() {
+        stopMining(payout.value
+          ? 'The node confirmed a test payout. Mining stopped after one block.'
+          : 'The node found a block. No payout was verified for this address.')
+      },
+    })
+    await miner.start(session.workerId, session.descriptor, session.terms)
+  } catch (failure) {
+    if (attempt === epoch) {
+      reviewed.value = null
+      stopMining('Mining could not start.')
+      poolError.value = failure.data?.error || 'The mining pool could not be reached.'
+    }
+  } finally {
+    if (attempt === epoch) poolBusy.value = false
+  }
+}
+
 
 function showLink(value) {
   link.value = value
@@ -27,7 +161,17 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  gpu.value = Boolean(navigator.gpu)
+  document.addEventListener('visibilitychange', whenHidden)
+  window.addEventListener('pagehide', whenPageHides)
+  load()
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', whenHidden)
+  window.removeEventListener('pagehide', whenPageHides)
+  stopMining()
+})
 
 async function save(value) {
   if (busy.value || !link.value) return
@@ -42,6 +186,10 @@ async function save(value) {
       return
     }
   }
+  stopMining('')
+  reviewed.value = null
+  payout.value = null
+  accepted.value = null
   busy.value = true
   try {
     showLink(await $fetch(endpoint, {
@@ -62,7 +210,7 @@ async function save(value) {
 <template>
   <section class="member-mining" aria-labelledby="member-mining-heading">
     <h2 id="member-mining-heading">Mining payout address</h2>
-    <p>Linking a receiving address is optional. Mining controls are unavailable in this member pilot.</p>
+    <p>Link a Vase receiving address to try browser mining on a private test chain. Test rewards have no cash value.</p>
     <p v-if="vaseUrl"><a :href="vaseUrl" target="_blank" rel="noopener noreferrer">Open private Vase Web (new tab)</a></p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -76,7 +224,7 @@ async function save(value) {
         <div><dt>Signing ChainID</dt><dd><code>{{ link.profile.signingChainId }}</code></dd></div>
       </dl>
       <p id="member-mining-hint">Copy the <code>{{ link.profile.addressHrp }}1…</code> receiving address from a Vase wallet you control.</p>
-      <p v-if="link.address">Linked address <code>{{ link.address }}</code></p>
+      <p v-if="link.address">Linked address <code :title="link.address" :aria-label="link.address">{{ link.address.slice(0, 12) }}…{{ link.address.slice(-8) }}</code></p>
       <p v-else>No receiving address linked.</p>
       <form @submit.prevent="save(address.trim())">
         <label for="member-mining-address">Vase receiving address</label>
@@ -91,11 +239,35 @@ async function save(value) {
           </button>
         </div>
       </form>
+      <section v-if="link.address" aria-labelledby="member-pool-heading" class="mining-controls">
+        <h3 id="member-pool-heading">Browser mining</h3>
+        <p>Mining uses your graphics processor and can drain your battery. It runs only while this tab is visible and stops after one test block.</p>
+        <p v-if="!gpu">This browser does not have WebGPU available.</p>
+        <div class="actions">
+          <button type="button" class="secondary-action" :disabled="busy || poolBusy || running"
+            @click="reviewPool">Review pool terms</button>
+          <button v-if="reviewed && !running" type="button" :disabled="busy || poolBusy || !gpu"
+            @click="startMining">Start mining</button>
+          <button v-if="running" type="button" @click="stopMining()">Stop mining</button>
+        </div>
+        <p v-if="reviewed">Pool fee {{ reviewed.terms.feeBps / 100 }}%. Rewards are split using the pool’s most recent
+          {{ reviewed.terms.window }} shares. Unpaid work can be lost if this test node restarts.</p>
+        <p v-if="poolStatus" role="status">{{ poolStatus }}</p>
+        <p v-if="poolError" role="alert">{{ poolError }}</p>
+        <dl v-if="accepted !== null">
+          <div><dt>Shares accepted for this wallet</dt><dd>{{ accepted }}</dd></div>
+          <div><dt>Estimated reward on the current job</dt><dd>{{ estimate === null ? 'Unavailable' : formatAmount(estimate) + ' test XPI' }}</dd></div>
+          <div><dt>Confirmed payout from this session</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : 'None yet' }}</dd></div>
+          <div v-if="payout"><dt>Coinbase transaction at block {{ payout.height }}</dt><dd><code>{{ payout.txid }}</code></dd></div>
+        </dl>
+        <p v-if="payout">Mining rewards must mature before Vase can spend them.</p>
+      </section>
     </template>
   </section>
 </template>
 
 <style scoped>
+.mining-controls { margin-block-start: 1.5rem; }
 .member-mining { margin-block: 1.5rem; max-inline-size: 36rem; }
 form, dl { display: grid; gap: .5rem; }
 dt { font-weight: 600; }

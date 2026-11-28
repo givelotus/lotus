@@ -1,0 +1,238 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
+import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
+import { decodePoolJob, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
+
+const hashPattern = /^[a-f0-9]{64}$/
+const sessionDuration = 10 * 60 * 1000
+const maxSessions = 8
+
+export class MemberPoolError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function openMemberPool({ env, getAddress }) {
+  const {
+    LOTUS_MEMBER_POOL_RPC_PORT: port,
+    LOTUS_MEMBER_POOL_COOKIE: cookie,
+    LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
+  } = env
+  if (!port && !cookie && !checkpoint) return null
+  if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535 || !cookie || !isAbsolute(cookie)
+      || !hashPattern.test(checkpoint)) {
+    throw new Error('The private pool requires a loopback RPC port, cookie path and block 1 checkpoint.')
+  }
+
+  const rpcUrl = 'http://127.0.0.1:' + port + '/'
+  const sessions = new Map()
+
+  async function rpc(method, params = []) {
+    try {
+      const credential = (await readFile(cookie, 'utf8')).trim()
+      const response = await fetch(rpcUrl, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          Authorization: 'Basic ' + Buffer.from(credential).toString('base64'),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ jsonrpc: '1.0', id: 'member-pool', method, params }),
+        signal: AbortSignal.timeout(3500),
+      })
+      const body = await response.json()
+      if (!response.ok || body.error || body.id !== 'member-pool') throw new Error('Unexpected RPC response')
+      return body.result
+    } catch {
+      throw new MemberPoolError(503, 'The private mining node could not answer.')
+    }
+  }
+
+  async function checkNode(profile) {
+    const [chain, genesis, firstBlock, network] = await Promise.all([
+      rpc('getchainconfig'), rpc('getblockhash', [0]), rpc('getblockhash', [1]), rpc('getnetworkinfo'),
+    ])
+    let config
+    try { config = new ChainConfig(chain) }
+    catch { throw new MemberPoolError(503, 'The mining node returned an unsupported profile.') }
+    if (profile.network !== 'regtest' || config.network.kind !== 'lotus-v2'
+        || config.network.chain !== profile.network || config.network.genesis !== profile.genesis
+        || genesis !== profile.genesis || config.network.chainid !== profile.signingChainId
+        || config.address.nativeHrp !== profile.addressHrp || firstBlock !== checkpoint
+        || network.networkactive !== false) {
+      throw new MemberPoolError(503, 'The mining node no longer matches this private chain.')
+    }
+    return config
+  }
+
+  async function readTerms() {
+    const raw = await rpc('getpoolinfo')
+    let terms
+    try { terms = poolTerms(raw) }
+    catch { throw new MemberPoolError(503, 'The private pool cannot issue paying work.') }
+    return { terms, raw }
+  }
+
+  function sameTerms(left, right) {
+    return right?.poolAddress === left.poolAddress && right?.operatorAddress === left.operatorAddress
+      && right?.feeBps === left.feeBps && right?.window === left.window
+  }
+
+  function reviewLink(userId) {
+    const { profile, address } = getAddress(userId)
+    if (!address || decodeTyped(address, profile.addressHrp).type !== 1) {
+      throw new MemberPoolError(409, 'Link a native Vase key-hash receiving address before mining.')
+    }
+    return { profile, address }
+  }
+
+  function current(userId, session) {
+    if (sessions.get(userId) !== session || session.expires <= Date.now()
+        || session.address !== getAddress(userId).address) {
+      throw new MemberPoolError(409, 'This mining session ended. Review pool terms and start again.')
+    }
+  }
+
+  async function confirmPayout(result, paymentScript) {
+    if (!hashPattern.test(result.block_hash)) return null
+    const block = await rpc('getblock', [result.block_hash, 2])
+    const coinbase = block.tx?.[0]
+    if (block.hash !== result.block_hash || block.confirmations < 1 || coinbase?.version !== 7
+        || typeof coinbase.vin?.[0]?.coinbase !== 'string' || !hashPattern.test(coinbase.txid)) return null
+
+    // For a v7 native output RPC renders asset (1 byte), value (u64 LE)
+    // and the policy in scriptPubKey.hex. validateaddress uses a zero value.
+    const policy = paymentScript.slice(18)
+    const indexes = []
+    let atoms = 0n
+    for (const output of coinbase.vout) {
+      const wire = output.scriptPubKey?.hex
+      if (!/^00[0-9a-f]{16}/.test(wire) || wire.slice(18) !== policy) continue
+      indexes.push(output.n)
+      atoms += Buffer.from(wire.slice(2, 18), 'hex').readBigUInt64LE()
+    }
+    if (!indexes.length || atoms === 0n) return null
+    return { blockHash: block.hash, height: block.height, txid: coinbase.txid, outputIndexes: indexes, atoms: String(atoms) }
+  }
+
+  return {
+    async review(userId) {
+      const link = reviewLink(userId)
+      await checkNode(link.profile)
+      const { terms } = await readTerms()
+      return { terms, checkpoint, address: link.address }
+    },
+    revoke(userId) {
+      sessions.delete(userId)
+    },
+    async change(userId, input) {
+      if (input?.action === 'start') {
+        const link = reviewLink(userId)
+        for (const [id, entry] of sessions) {
+          if (entry.expires <= Date.now()) sessions.delete(id)
+        }
+        if (sessions.size >= maxSessions && !sessions.has(userId)) {
+          throw new MemberPoolError(503, 'All private mining slots are in use. Try again later.')
+        }
+        if (sessions.has(userId)) throw new MemberPoolError(409, 'A mining session is already active for this account.')
+        const session = { id: randomUUID(), expires: Date.now() + sessionDuration, ...link }
+        sessions.set(userId, session)
+        try {
+          const config = await checkNode(link.profile)
+          const { terms } = await readTerms()
+          if (input.address !== link.address || input.checkpoint !== checkpoint || !sameTerms(terms, input.terms)) {
+            throw new MemberPoolError(409, 'The address or pool terms changed. Review them before starting.')
+          }
+          const validated = await rpc('validateaddress', [link.address])
+          if (!validated.isvalid || validated.native !== true || validated.type !== 1
+              || !/^0{18}(?:[0-9a-f]{2})+$/.test(validated.scriptPubKey)) {
+            throw new MemberPoolError(409, 'The mining node cannot pay this address.')
+          }
+          current(userId, session)
+          const label = createHash('sha256').update(userId).digest('hex').slice(0, 24)
+          const workerId = poolWorkerId(link.address, label, config)
+          const descriptor = config.mining.descriptor
+          Object.assign(session, { terms, workerId, descriptor, script: validated.scriptPubKey })
+          return { sessionId: session.id, workerId, descriptor, terms, atomicUnitsPerCoin: config.currency.atomicUnitsPerCoin }
+        } catch (error) {
+          if (sessions.get(userId) === session) sessions.delete(userId)
+          throw error
+        }
+      }
+
+      const session = sessions.get(userId)
+      if (input?.action === 'stop') {
+        if (session && session.id === input.sessionId) sessions.delete(userId)
+        return { stopped: true }
+      }
+      if (!session?.workerId || session.id !== input?.sessionId) {
+        throw new MemberPoolError(409, 'Start mining in this tab before requesting work.')
+      }
+      current(userId, session)
+      switch (input.action) {
+        case 'getpoolinfo': {
+          const { raw, terms } = await readTerms()
+          if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
+          return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
+            'operator_fee_bps', 'pplns_window_max'].map((key) => [key, raw[key]]))
+        }
+        case 'getpoolworker': {
+          const stats = await rpc('getpoolworker', [session.workerId])
+          return { accepted_shares: stats.accepted_shares, rejected_shares: stats.rejected_shares }
+        }
+        case 'getminingjob': {
+          if (session.working || session.submitting) throw new MemberPoolError(409, 'The previous mining request is still active.')
+          session.working = true
+          try {
+            await checkNode(session.profile)
+            const { terms } = await readTerms()
+            if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
+            current(userId, session)
+            const job = await rpc('getminingjob', [session.workerId, false])
+            decodePoolJob(job, session.descriptor, session.workerId, terms)
+            current(userId, session)
+            session.job = job
+            return Object.fromEntries(['protocol', 'worker_id', 'job_id', 'header_hex', 'chain_id',
+              'nonce_prefix', 'operator_fee_bps', 'operator_address', 'network_target', 'share_target',
+              'prev_block_hash', 'worker_reward_sats'].map((key) => [key, job[key]]))
+          } finally {
+            session.working = false
+          }
+        }
+        case 'submitminingshare': {
+          if (session.submitting || session.working || !session.job || input.jobId !== session.job.job_id
+              || typeof input.nonce !== 'string' || !/^(0|[1-9][0-9]{0,19})$/.test(input.nonce)
+              || BigInt(input.nonce) >= 2n ** 64n || BigInt(input.nonce) >> 40n !== BigInt(session.job.nonce_prefix)) {
+            throw new MemberPoolError(400, 'Submit one nonce for this tab’s current mining job.')
+          }
+          session.submitting = true
+          const job = session.job
+          session.job = null
+          try {
+            await checkNode(session.profile)
+            const { terms } = await readTerms()
+            if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
+            current(userId, session)
+            const result = await rpc('submitminingshare', [job.job_id, session.workerId, input.nonce])
+            let payout = null
+            if (result.block_found) {
+              try { payout = await confirmPayout(result, session.script) }
+              catch (error) { if (!(error instanceof MemberPoolError)) throw error }
+              if (sessions.get(userId) === session) sessions.delete(userId)
+            }
+            const { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason } = result
+            return { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason, payout }
+          } finally {
+            session.submitting = false
+          }
+        }
+        default:
+          throw new MemberPoolError(400, 'Unknown mining action.')
+      }
+    },
+  }
+}

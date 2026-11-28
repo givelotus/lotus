@@ -72,7 +72,8 @@ for (const engine of [chromium, webkit]) {
     await page.reload()
     await preference.waitFor()
     assert.equal(await preference.isChecked(), true, 'Consent survives reload')
-    await page.getByText(address, { exact: true }).waitFor()
+    await page.getByText(address.slice(0, 12) + '…' + address.slice(-8), { exact: true }).waitFor()
+    assert.equal(await page.getByRole('textbox', { name: 'Vase receiving address' }).inputValue(), address)
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]
       .filter((element) => element.getBoundingClientRect().right > innerWidth || element.scrollWidth > element.clientWidth + 1)

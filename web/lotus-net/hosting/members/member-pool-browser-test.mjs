@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readFile, readdir } from 'node:fs/promises'
+import path from 'node:path'
+import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
+import { ChronikClient } from '../../../../wallets/vase-web/node_modules/chronik-client/dist/index.js'
+
+const state = process.env.LOTUS_MEMBER_STATE
+assert.ok(state, 'Set LOTUS_MEMBER_STATE to a disposable mining pilot directory')
+const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4783'
+const { checkpoint, chronik } = JSON.parse(await readFile(path.join(state, 'node.json')))
+const index = new ChronikClient(['http://127.0.0.1:' + chronik])
+const outbox = path.join(state, 'outbox')
+
+for (const engine of [chromium, webkit]) {
+  const browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {})
+  try {
+    const email = `mining-${randomUUID()}@example.test`
+    const password = randomUUID()
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 } })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const calls = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/member/mining/pool')) {
+        calls.push(request.postDataJSON().action)
+      }
+    })
+    assert.equal((await context.request.get(origin + '/api/member/mining/pool')).status(), 401)
+    await page.goto(origin + '/community/')
+    await page.getByRole('link', { name: 'Open your member account' }).click()
+    await page.getByRole('textbox', { name: 'Email address' }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByLabel('Password', { exact: true }).press('Enter')
+    await page.getByRole('status').filter({ hasText: 'Follow the verification link' }).waitFor()
+    const pending = await Promise.all((await readdir(outbox)).map(async (name) =>
+      JSON.parse(await readFile(path.join(outbox, name), 'utf8'))))
+    await page.goto(pending.find((entry) => entry.to === email).url)
+    await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
+    await page.getByRole('textbox', { name: 'Email address' }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+
+    const walletLink = page.getByRole('link', { name: 'Open private Vase Web (new tab)' })
+    const [vase] = await Promise.all([page.waitForEvent('popup'), walletLink.click()])
+    vase.on('pageerror', (error) => errors.push(error.message))
+    const { expectedCheckpoint } = await (await context.request.get(new URL('/node-profile', vase.url()).href)).json()
+    assert.equal(expectedCheckpoint, checkpoint, 'Vase and the mining pilot use the same instance')
+    await vase.getByLabel('Wallet password', { exact: true }).fill(password)
+    await vase.getByLabel('Confirm password', { exact: true }).fill(password)
+    await vase.getByRole('button', { name: 'Create wallet', exact: true }).click()
+    await vase.locator('#live-balance').filter({ hasText: '0.00 XPI' }).waitFor()
+    await vase.getByRole('button', { name: 'Receive', exact: true }).click()
+    await vase.getByRole('button', { name: 'Show full address', exact: true }).click()
+    const address = await vase.getByLabel('Full receiving address').inputValue()
+    assert.match(address, /^rxpi1p/)
+    await page.bringToFront()
+    await page.getByRole('textbox', { name: 'Vase receiving address' }).fill(address)
+    await page.getByRole('button', { name: 'Link receiving address', exact: true }).click()
+    await page.getByText(address.slice(0, 12) + '…' + address.slice(-8), { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Start mining', exact: true }).count(), 0)
+    const review = page.getByRole('button', { name: 'Review pool terms', exact: true })
+    await review.focus()
+    await page.keyboard.press('Enter')
+    await page.getByText(/Pool fee 1\.25%/).waitFor()
+    assert.deepEqual(calls, [], 'Connecting a wallet and reviewing terms do not start mining')
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
+      'Mining controls fit at 320px with enlarged text')
+    const start = page.getByRole('button', { name: 'Start mining', exact: true })
+    if (engine === chromium) {
+      const response = page.waitForResponse((response) => response.request().postDataJSON()?.action === 'submitminingshare')
+      await start.focus()
+      await page.keyboard.press('Enter')
+      const { payout, accepted, block_found: blockFound } = await (await response).json()
+      assert.equal(accepted, true)
+      assert.equal(blockFound, true)
+      assert.ok(payout && BigInt(payout.atoms) > 0n)
+      await page.getByText('The node confirmed a test payout. Mining stopped after one block.').waitFor()
+      await page.getByText(payout.txid, { exact: true }).waitFor()
+      const indexed = await index.tx(payout.txid)
+      assert.equal(indexed.block.height, payout.height)
+      assert.equal(indexed.block.hash, payout.blockHash)
+      assert.equal(payout.outputIndexes.reduce((sum, output) => sum + indexed.outputs[output].sats, 0n), BigInt(payout.atoms))
+      assert.equal(calls.filter((action) => action === 'submitminingshare').length, 1)
+      await vase.bringToFront()
+      await vase.getByRole('button', { name: 'Back to balance', exact: true }).click()
+      await vase.getByRole('button', { name: 'Refresh balance', exact: true }).click()
+      await vase.getByRole('button', { name: 'Payments', exact: true }).click()
+      await vase.getByRole('button', { name: /Received .*XPI/ }).waitFor()
+      if (process.env.LOTUS_MEMBER_POOL_SCREENSHOT) {
+        await page.bringToFront()
+        await page.getByRole('heading', { name: 'Browser mining' }).evaluate((element) => element.scrollIntoView())
+        await page.screenshot({ path: process.env.LOTUS_MEMBER_POOL_SCREENSHOT })
+      }
+      console.log(JSON.stringify({ engine: 'Chrome', checkpoint, ...payout }))
+    } else if (!await page.evaluate(() => Boolean(navigator.gpu))) {
+      assert.equal(await start.isDisabled(), true)
+      await page.getByText('This browser does not have WebGPU available.').waitFor()
+      assert.deepEqual(calls, [])
+    } else {
+      assert.equal(await start.isEnabled(), true)
+      assert.deepEqual(calls, [], 'WebKit requires an explicit start')
+    }
+    assert.deepEqual(errors, [], 'No uncaught browser errors')
+    console.log(engine.name() + ': verified member, matching Vase instance, opt-in, keyboard and narrow layout passed')
+  } finally {
+    await browser.close()
+  }
+}
