@@ -474,3 +474,48 @@ screenshots, and logs are under
 The next marketplace test is two equal-price incoming payments in one seller
 wallet. Observe what a seller uses to distinguish them before designing a
 listing-linked receipt flow.
+
+## Tell two payments of the same amount apart
+
+[Private Trade preview](http://127.0.0.1:51817/review/trade/) ·
+[Private Vase Payments entry](http://127.0.0.1:51815/live.html#payments) ·
+[First WebKit receipt](http://127.0.0.1:51816/#/transactions/by-id/43881abcad4ad53d758f0264848132ef98cca80c625205c0c45ccfdcde6ba3ef) ·
+[Second WebKit receipt](http://127.0.0.1:51816/#/transactions/by-id/ccd1d816103835ac5021e3fda9ac9b34222da7bfb9ce16126d9ccffc123ac46c).
+
+Two funded buyers each sent 12.5 test XPI to the same seller. On the baseline
+the two history entries read “Received 12.50 XPI” and “Mined.” The seller
+could inspect the IDs one at a time. The test reached both rows and failed
+on the missing copy action. Vase now copies the full ID from the buyer’s
+receipt and can find that exact ID in the seller’s own wallet history. The
+field is available before the first confirmation and preserves the ID on
+refresh. Trade tells the seller what to ask for. After the initial exchange
+of messages on Trade, the buyer still needs a way to send a follow-up in
+that thread. This change does not write an ID into Trade or assign a payment
+to a sale.
+
+The first simulated draw, seed `20261128141`, included a market-stall
+seller, low-bandwidth volunteer, short-phone merchant, first-time and
+second-language buyers, a shopper who lost the wallet tab, and a seller
+looking at equal amounts. They needed an identifier the buyer could relay
+without guessing from the amount or order of the rows. The second draw,
+`20261128142`, included a low-vision vendor, keyboard-only seller, support
+volunteer, consumer advocate, first-time buyer, repeat customer, and
+market-stall seller. They prompted the first-payment, invalid input,
+clipboard denial and clear-filter checks. A real reader could help answer
+“Where would you expect to send the seller this ID?”
+
+Both independent reviewers passed exact
+`5b3ecc421f6e968e23d38818c33ee96b153ecd9b`. Chromium and WebKit each sent
+two independent real payments. The browser checks exercised pre-mining
+lookup, refresh, invalid, unrelated and exact IDs, restoring the list,
+and both clipboard responses through the browser clipboard API. The
+320 px and 200% type check now rejects overlap between the back control
+and Payments heading. All 55 member tests and 29 Vase tests passed. Both
+WebKit transactions remained visible in the explorer after restarting the
+private node at height 205 and the same checkpoint.
+
+The browser builds used the private regtest daemon
+`0464de78596d78db30c769b09f7241ad15a99eb5`, binary SHA-256
+`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`.
+Both browser receipts, baseline evidence, screenshots, and restart log
+are under `~/repos/lotus-private-release-evidence/trade-exact.n5Hmrm/`.
