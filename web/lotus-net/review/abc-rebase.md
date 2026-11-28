@@ -23,3 +23,33 @@ The current parent commit `489e7ac109a2cf4dcee08173debf98e451748b81` records sha
 3. In the isolated checkout run `make -C daemon rebase-upstream SERIES=v2 COMMIT=c201a6b551185f38e5adbcd57f96c7c66af15004`. daemon_sources.py rebases shared `daemon/ecashd` and cascades to `daemon/lotusd`. Keep stock ABC consensus and P2P compatibility in the shared tier. Split out Lotus wire, VM and economics in the V2 tier. At conflicts inspect both original change and upstream replacement, resolve, continue and verify the helper's resulting refs, ancestry and base file. Its sync writes candidate manifests in the isolated checkout. Build all targets per commit, run the new tests at that commit and attach results. Never rebase across the second parents of published bridges.
 4. Verify fresh setup reproduces candidate gitlinks and trees. Require tree identity for mechanical changes and independent replay from the frozen base, with explicitly reviewed expected deltas against upstream. Inspect `git diff --submodule=log` and manifest/review digests. The CLI `--verify-replay` flag is compatibility-only. Run full shared and V2 C++ unit/functional and Rust/Chronik suites, interop with stock ABC for shared, Lotus-specific monetary/serialization/signature and chain replay checks, plus the wallet checkpoint and quorum finality tests. Retain full logs, skipped checks and actual build identities. A release label also requires the exact published tag and matching build assets.
 5. Keep the V1 base, gitlink, release workflow, tags and assets intact. Compare their pre/post identities. Only after owner approval publish source branches by fast-forward with the helper's tree-preserving ours bridges, verify old remote tips remain ancestors and bridge first-parent trees match, then verify published tips with `make -C daemon source-verify` and publish the parent pin update. Retire the bounded integration checkout after disposition of every change. Any regression keeps the prior wallet profile active.
+
+## Peer-enabled testnet checkpoint
+
+Run this with the exact candidate executables and the two encodings from the
+selected network profile. Keep the regtest wallet checkpoint available while
+qualifying the separate testnet binary.
+
+```sh
+python3 testnet-checkpoint.py /path/to/lotusd /path/to/lotus-cli \
+  --genesis "${TESTNET_RPC_GENESIS}" --chronik-genesis "${TESTNET_CHRONIK_GENESIS}" \
+  --signing-chain-id "${TESTNET_SIGNING_CHAIN_ID}" --address-prefix "${TESTNET_ADDRESS_PREFIX}"
+```
+
+The runner boots two fresh nodes with `-testnet`, independent data directories,
+and loopback-only P2P, RPC and Chronik. It checks the chain selector, genesis in
+both encodings, the RPC signing ChainID and native address prefix, and a P2P
+version handshake in both directions. It records the exact binary SHA-256.
+Once it passes, use the same binary and profile on two
+separate hosts, verify the instance checkpoint and signing ChainID, and test
+block relay, Vase payment, Chronik lookup and persistence after restart.
+
+On November 27, the retained Darwin artifact at source `0464de78596d` passed
+its package checksums. The checkpoint stopped at startup on SHA-256
+`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`:
+the daemon warned about the placeholder genesis and refused to run because
+`S_linear`, `S_quad`, the compute-unit weights and `C_envelope` were unset.
+The current source still leaves those testnet values unset. The Linux
+qualification marked its last recorded build attempt `ADMISSION_TIMEOUT`.
+A testnet-specific candidate needs the real cost schedule and a mined genesis
+with its own approved identity. Keep existing regtest and V1 data separate.
