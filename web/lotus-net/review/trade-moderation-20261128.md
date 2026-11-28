@@ -86,3 +86,52 @@ as an available route. The current trade pilot uses test XPI. Its browser
 evidence covers how a buyer and seller plan a payment and report a listing.
 Real trades, buyer demand, host workload and disposition fairness remain
 questions for a small real-participant trial before a wider launch.
+
+## Suspend and restore a member
+
+[Private trade preview](http://127.0.0.1:7483/review/trade/).
+A host can match a group-only member code next to a listing or a reply to
+the same code in Manage group members. The roster goes only to the host and
+includes neither email nor the account ID. A host can suspend one account
+even when the rest of the group continues trading. The account cannot read,
+post or rejoin that group. Its listings close and the board clears payment
+addresses in conversations involving it. Other participants keep the
+message history and their unrelated payment paths. A wallet address someone
+already copied can still receive payments.
+
+Restoring access brings the person's old conversations back. Their listings
+stay closed and a seller must explicitly share a receiving address again.
+A stale tab cannot restore or remove an address with a request prepared
+before the suspension. Suspended accounts count against the group's roster
+limit, but the group no longer uses one of their ten active memberships.
+Restoration can fail if all ten are now occupied and the host sees the reason.
+
+Seed `2026112895` drew a shared-tablet member, seller with paid trades,
+keyboard organizer and newcomer. They wanted a host to stop a specific
+participant, preserve evidence of what had already been agreed, and avoid
+sharing account identifiers. Seed `2026112896` drew sellers with prior or
+pending sales, a keyboard organizer and privacy-focused buyer. Their
+objections exposed the need to preserve unrelated trades and make a failed
+restore or stale share visible. Ask a real host “If you suspended someone
+after a disagreement, which parts of the old conversation would you expect
+both parties to keep?” These are simulated reactions.
+
+Both independent reviews passed product commit
+`841333095457ec8a51ec29893cd5b6df28e4ee89`. Chromium and WebKit exercised a
+verified buyer and seller, real suspension, renewal denial, restoration,
+and explicit reshare. A second seller tab submitted the old request and
+received the real 409. At 320 px with 200 percent text the entire focused
+alert was visible. The restoration-capacity failure used an injected
+response in the browser and a real SQLite limit test. The full member
+suite had 53 passes and one opt-in daemon skip. Tests also covered old
+databases, reopening the database, both seller roles, and unrelated buyers.
+An intermediate Chromium run hit the signup throttle. The final Chromium
+run passed on a fresh disposable database. Logs are under
+`/tmp/lotus-trade-suspend.hKtTp8`.
+
+**Rollback.** Keep the new member API serving this database during a
+frontend rollback. If the member API must go back to a version without
+suspensions, first disable both GET and POST of `/api/member/trade` at the
+routing layer. The earlier store treats retained suspended membership rows
+as active. Hiding only the page would leave the old endpoint reachable.
+Keep the database and turn the endpoints back on with a compatible API.
