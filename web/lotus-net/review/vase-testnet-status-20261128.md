@@ -169,3 +169,30 @@ launcher. The testnet gateway returned 404 for Browser Connect and
 transaction broadcast. A funded payment on this exact profile still
 requires approval for native signing. Public testnet identity and exposure
 remain separate decisions.
+
+## Explorer mobile and keyboard follow-up
+
+[Open the updated private explorer](http://127.0.0.1:6182/). It points at the
+same pinned native Chronik instance used by Vase. The Vase gateway reported
+one connected peer. RPC and Chronik agreed on the block-1 checkpoint, and
+the updated explorer returned the same binding and indexed tip as Vase.
+
+A phone visitor checking a block hit horizontal scrolling at 320 pixels
+with 200% text. A keyboard visitor could activate Branch inspector without
+getting to its fields. A reader looking up an output had to decipher
+`TxID:index` in the menu. The revised page fits the narrow viewport, opens
+and focuses the inspector, and explains the output format next to the search
+box. Independent review found that Skip to records replaced the block
+permalink. Both local jumps now preserve the record URL.
+
+Reviewed product commit `32df29c49eae5b4965916866a7a80e943b8e4709` passed all
+31 explorer tests. Chromium and WebKit both passed the narrow keyboard
+journey against the real network, opening block 4, finding a confirmed
+output by transaction ID and index, and reloading both direct jump links.
+A separate browser run submitted that output's branch root and found the
+same output through the native branch index. The browser journey uses a
+stable testnet tip. Public launch finality and funded testnet wallet signing
+still have their own qualification gates.
+
+Logs, screenshots and the checksummed preview files are under
+`~/repos/lotus-private-release-evidence/explorer-testnet-mobile.hR7ANo/`.
