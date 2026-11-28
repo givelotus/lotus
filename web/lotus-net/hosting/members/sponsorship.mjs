@@ -133,7 +133,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       line_items: [{ price: priceId, quantity: 1 }],
       customer,
       metadata: { lotus_price: priceId, lotus_attempt: pending.attempt },
-      payment_method_types: ['card'],
+      allowed_payment_method_types: ['card'],
       success_url: origin + '/review/account/?sponsorship=returned',
       cancel_url: origin + '/review/account/?sponsorship=cancelled',
     }, { idempotencyKey: 'lotus-checkout-' + pending.attempt })

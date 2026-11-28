@@ -28,8 +28,10 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
       checkout: { sessions: {
         retrieve: async (id) => sessions.get(id),
         async *list() { yield* sessions.values() },
-        create: async ({ mode, metadata }, { idempotencyKey }) => {
+        create: async ({ mode, metadata, allowed_payment_method_types, payment_method_types }, { idempotencyKey }) => {
           assert.ok(idempotencyKey.startsWith('lotus-checkout-'))
+          assert.deepEqual(allowed_payment_method_types, ['card'])
+          assert.equal(payment_method_types, undefined)
           if (attempts.has(idempotencyKey)) return attempts.get(idempotencyKey)
           created++
           const id = 'cs_test_fixture_' + created
