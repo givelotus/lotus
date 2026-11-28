@@ -109,3 +109,51 @@ Built-in image generation prompts:
 - The whitepaper, genesis block and v0.1 release have their own source and scene. The Lotus V1 and V2 diagrams display code inheritance and the first block on separate rows. The dated ledger forks retain their shared parent and two resulting ledgers. The eCash diagram shows its continuing ledger through the rename.
 
 The browser journeys exercise both sides of the desktop rail, the phone’s single column, links across the prelude and modern timeline, and separate code and ledger diagrams. They also check wheel and Escape pause, reverse movement, chapter jumps into and out of prelude scenes, and reduced-motion playback at 150% type on a 320-pixel viewport.
+
+## Ethereum London and the destination of fees
+
+[Private London chapter](http://127.0.0.1:5785/history/#ethereum-london).
+The timeline now dates Ethereum's London activation independently of the
+April 2019 proposal. London activated on August 5, 2021, at block
+12,965,000, after Lotus V1 had started in June. The chapter explains the
+base fee's response to block use and shows the two destinations. Ethereum
+removes the base fee from circulation. The optional tip went to the miner
+at activation. The miner could still collect the block reward. Lotus V1's
+different rule burned half of transaction fees. Earlier dates and similar
+mechanisms establish a parallel. The review found no basis to attribute the
+Lotus V1 rule directly to Ethereum. [Ethereum's fork record](https://ethereum.org/ethereum-forks/#london)
+· [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559)
+· [Lotus V1 fee rules](/legacy/specs/00505898/subsidy/)
+
+IMPRD v1.1.0 targeted a reader who has paid a service fee and has never
+studied a blockchain's monetary rules. The first action is opening the
+dated chapter. The useful question to take away is “When you pay to use a
+network, who gets that money?” The first browser round on port 5685 found
+no dated London entry, so the reader had to infer whether and when the
+2019 proposal became an actual rule. The draft answered the date question.
+Independent readers found that the link wording implied direct influence,
+and at large text the visual broke words across lines. Revised copy labels
+the two systems as different designs. The visual stacks at narrow
+effective widths. The proposal and activation links now focus their
+exact destinations with keyboard activation. The last readers could
+explain what the miner gets and why the two dates matter.
+
+The simulated reader pool was A a second-language reader, B a phone
+skimmer, C a keyboard reader, D a prose critic, E an attribution skeptic,
+F a fee-mechanics skeptic, G a worker splitting a payment, H a repeat
+timeline visitor, I a merchant, J an accessibility reviewer, K a museum
+reader, L a researcher, M a skeptic reading the fee diagram for the first
+time, N a translator, O a miner, P an Ethereum developer, and Q a Lotus
+user. A–F were present in all rounds. Seed `2026112872` drew H/P/I,
+Q/P/M, and H/I/K. These are simulated reactions with observed browser
+behavior. Ask a real reader to trace a base fee and a tip with their
+finger, then describe what changes in the Lotus V1 comparison.
+
+The source and accessibility reviewers both passed
+`5736d0ecc2da7594ff756743a9f6a89e0aef4ebc`. Chromium and WebKit each
+passed all 21 site journeys, including autoplay, manual reverse,
+reduced motion, and the source crosslinks. The separate visual check
+covered a 320 px phone at 200% text and 1280 px desktop. The Lotus V1
+source link opened the rendered subsidy rule in both engines. The
+public-mode build includes the chapter and excludes private testnet
+addresses. Browser logs and images are in `/private/tmp/lotus-history-fees.jWStE6`.
