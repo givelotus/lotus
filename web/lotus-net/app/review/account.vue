@@ -2,6 +2,7 @@
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMining from './MemberMining.vue'
 import MemberDistributionAddress from './MemberDistributionAddress.vue'
+import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invitation.js'
 
 useHead({ title: 'Your Lotus account' })
 const route = useRoute()
@@ -27,6 +28,8 @@ const loading = ref(true)
 const authHeading = ref(null)
 const firstSteps = ref(null)
 const meetupReturn = ref(null)
+const tradeReturn = ref(null)
+const tradeCode = ref('')
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
@@ -102,6 +105,13 @@ function showMember(value) {
 
 onNuxtReady(async () => {
   const entry = new URL(location.href)
+  const tradeInvitation = tradeInvitationFromHash(entry.hash)
+  tradeCode.value = tradeInvitation
+  try {
+    if (tradeInvitation) sessionStorage.setItem(pendingTradeInvitationKey, tradeInvitation)
+    else if (entry.searchParams.has('verified')) tradeCode.value = sessionStorage.getItem(pendingTradeInvitationKey) ?? ''
+    else sessionStorage.removeItem(pendingTradeInvitationKey)
+  } catch { /* Keep the link usable when storage is unavailable. */ }
   const returnKind = entry.searchParams.get('sponsorship')
   if (stripeReturns.includes(returnKind)) {
     stripeReturn = returnKind
@@ -153,6 +163,10 @@ function clearMeetup() {
   try { sessionStorage.removeItem(meetupKey) } catch { /* Storage may be unavailable. */ }
 }
 
+function clearTradeInvitation() {
+  try { sessionStorage.removeItem(pendingTradeInvitationKey) } catch { /* Storage may be unavailable. */ }
+}
+
 function setMode(next) {
   mode.value = next
   password.value = ''
@@ -198,7 +212,7 @@ async function submit(event) {
       if (stripeReturn) await showStripeReturn(mayMoveFocus)
       else if (mayMoveFocus && wantsNewsletter.value) focusNewsletter()
       else if (mayMoveFocus) {
-        const action = (meetupReturn.value ?? firstSteps.value)?.querySelector('a')
+        const action = (tradeReturn.value ?? meetupReturn.value ?? firstSteps.value)?.querySelector('a')
         action?.focus({ preventScroll: true })
         action?.scrollIntoView({ block: 'center', behavior: 'instant' })
       }
@@ -261,6 +275,8 @@ async function signOut() {
     sponsorError.value = ''
     clearMeetup()
     meetupCode.value = ''
+    clearTradeInvitation()
+    tradeCode.value = ''
     email.value = ''
     setMode('signin')
     message.value = 'You signed out.'
@@ -344,6 +360,7 @@ async function changeSponsorRecognition(event) {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
+      <p v-if="tradeCode" ref="tradeReturn"><NuxtLink class="button" :to="{ path: '/review/trade/', hash: '#trade=' + tradeCode }" @click="clearTradeInvitation">Return to your trade invitation</NuxtLink></p>
       <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
       <p v-else-if="meetupListing" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#' + meetupListing }" @click="clearMeetup">Return to the meetup you chose</NuxtLink></p>
       <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
@@ -415,9 +432,13 @@ async function changeSponsorRecognition(event) {
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
       <h2 ref="authHeading" tabindex="-1">{{ mode === 'recover' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
+      <template v-if="tradeCode">
+        <p>Once you sign in, you can return to the trade invitation and choose whether to join.</p>
+        <p>If you verify your email in another tab, sign in there and reopen the original invitation.</p>
+      </template>
       <template v-if="mode === 'signup'">
         <p>Join Lotusia for free to find or host meetups and try trading with test Lotus in invited groups. You can join without a wallet.</p>
-        <NuxtLink v-if="!meetupCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
+        <NuxtLink v-if="!meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
       </template>
       <label>Email address
         <input v-model="email" type="email" name="email" autocomplete="username" required :disabled="busy">

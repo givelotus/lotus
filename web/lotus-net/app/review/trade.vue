@@ -1,10 +1,12 @@
 <script setup>
 import TradeReceivingAddress from './TradeReceivingAddress.vue'
 import { parseLiveAmount } from '../../../../wallets/vase-web/src/live-amount.js'
+import { tradeInvitationFromHash } from './trade-invitation.js'
 
 useHead({ title: 'Trade with people you know' })
 
 const endpoint = '/api/member/trade'
+const route = useRoute()
 const config = useRuntimeConfig().public
 const wallet = config.reviewTradeWallet || config.reviewWallet
 const walletPayments = wallet ? wallet + '#payments' : ''
@@ -29,6 +31,10 @@ const message = ref('')
 const refreshNotice = ref('')
 const name = ref('')
 const invite = ref('')
+const inviteFromLink = computed(() => tradeInvitationFromHash(route.hash))
+const invitationUrl = ref(null)
+const siteOrigin = ref('')
+const inviteCopied = ref('')
 const listing = reactive({ kind: 'offer', title: '', details: '', price: '' })
 const notes = reactive({})
 const paymentAddresses = reactive({})
@@ -104,7 +110,13 @@ async function refreshTrade(event) {
   }
 }
 
+watch(inviteFromLink, code => {
+  invite.value = code
+}, { immediate: true })
+watch(() => group.value?.invite, () => { inviteCopied.value = '' })
+
 onMounted(async () => {
+  siteOrigin.value = location.origin
   try {
     updateGroups(await $fetch(endpoint))
     signedIn.value = true
@@ -121,7 +133,9 @@ async function change(input, confirmation, onFailure) {
   error.value = ''
   message.value = ''
   try {
-    updateGroups(await $fetch(endpoint, { method: 'POST', body: input }))
+    const result = await $fetch(endpoint, { method: 'POST', body: input })
+    updateGroups(result.groups ?? result)
+    if (result.joinedGroupId) groupId.value = result.joinedGroupId
     message.value = confirmation
     return true
   } catch (failure) {
@@ -145,11 +159,30 @@ async function createGroup() {
   }
 }
 
-async function joinGroup() {
-  const previous = new Set(groups.value.map(({ id }) => id))
-  if (await change({ action: 'join', invite: invite.value.trim() }, 'You joined the group.')) {
-    groupId.value = groups.value.find(({ id }) => !previous.has(id))?.id ?? groupId.value
+async function joinGroup(event) {
+  const form = event.currentTarget
+  if (await change({ action: 'join', invite: invite.value.trim(), returnJoinedGroup: true }, 'Trade group opened.')) {
     invite.value = ''
+    if (inviteFromLink.value) {
+      await navigateTo({ path: route.path, query: route.query, hash: '#trade-group-heading' }, { replace: true })
+      await nextTick()
+      if (document.activeElement === document.body || form.contains(document.activeElement)) {
+        groupHeading.value?.focus({ preventScroll: true })
+        groupHeading.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+      }
+    }
+  }
+}
+
+async function copyInvitationLink() {
+  const field = invitationUrl.value
+  try {
+    await navigator.clipboard.writeText(field.value)
+    inviteCopied.value = 'Invitation link copied.'
+  } catch {
+    field.focus()
+    field.select()
+    inviteCopied.value = 'Copy the selected link from the field.'
   }
 }
 
@@ -310,9 +343,13 @@ function remove(item) {
     <p v-if="error" ref="pageError" tabindex="-1" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="loading">Opening the trade pilot…</p>
-    <p v-else-if="!signedIn"><NuxtLink class="button" to="/review/account/">Open your member account to join or post</NuxtLink></p>
+    <p v-else-if="!signedIn">
+      <NuxtLink v-if="inviteFromLink" class="button" :to="{ path: '/review/account/', hash: '#trade=' + inviteFromLink }">Sign in or join Lotusia to use this invitation</NuxtLink>
+      <NuxtLink v-else class="button" to="/review/account/">Open your member account to join or post</NuxtLink>
+    </p>
     <template v-else>
-      <p>To join an existing group, ask a host for its invitation code.</p>
+      <p v-if="inviteFromLink">This link filled in your invitation code. Choose Join a group to use it.</p>
+      <p v-else>To join an existing group, ask a host for an invitation link or code.</p>
       <form class="trade-form" @submit.prevent="joinGroup">
         <label>Invitation code <input v-model="invite" spellcheck="false" maxlength="96" required :disabled="busy"></label>
         <button type="submit" :disabled="busy">Join a group</button>
@@ -329,12 +366,16 @@ function remove(item) {
         <label v-if="groups.length > 1">Trade group
           <select v-model="groupId" :disabled="busy"><option v-for="entry in groups" :key="entry.id" :value="entry.id">{{ entry.name }}</option></select>
         </label>
-        <h2 ref="groupHeading" tabindex="-1">{{ group.name }}</h2>
+        <h2 id="trade-group-heading" ref="groupHeading" tabindex="-1">{{ group.name }}</h2>
         <button type="button" :aria-disabled="busy" @click="refreshTrade">Check for replies</button>
         <p class="refresh-status" role="status">{{ refreshNotice }}</p>
         <p v-if="group.paused">The host has paused new listings and replies.</p>
         <details v-if="group.role === 'owner'">
           <summary>Manage invitations and listings</summary>
+          <label>Invitation link <input ref="invitationUrl" :value="siteOrigin + '/review/trade/#trade=' + group.invite" readonly></label>
+          <button type="button" @click="copyInvitationLink">Copy invitation link</button>
+          <p v-if="inviteCopied" role="status">{{ inviteCopied }}</p>
+          <p>Share only with people you want to invite. Anyone with this link and a verified account can join.</p>
           <label>Code to share <input :value="group.invite" readonly></label>
           <div class="controls">
             <button type="button" :disabled="busy" @click="change({ action: 'rotate', circleId: groupId }, 'Invitation code replaced.')">Replace code</button>

@@ -362,13 +362,14 @@ export function createTradeCircles(db) {
       if (!circle) throw new TradeCircleError(404, 'That trade circle invite has expired or is invalid.')
       const access = findAccess.get(circle.id, userId)
       if (access?.suspended) throw new TradeCircleError(403, 'The host suspended your access to this trade group.')
-      if (access) return
+      if (access) return circle.id
       requireActive(circle)
       checkCircleLimit(userId)
       if (countMembers.get(circle.id).count >= MAX_MEMBERS) {
         throw new TradeCircleError(409, 'This trade circle has reached its member limit.')
       }
       insertMember.run(circle.id, userId)
+      return circle.id
     },
     post(userId, input, circle) {
       requireActive(circle)
@@ -522,9 +523,10 @@ export function createTradeCircles(db) {
           }
         }
       }
-      actions[action](userId, input, circle, listing)
+      const target = actions[action](userId, input, circle, listing)
       const result = view(userId)
       db.exec('COMMIT')
+      if (action === 'join' && input.returnJoinedGroup === true) return { groups: result, joinedGroupId: target }
       return result
     } catch (error) {
       db.exec('ROLLBACK')

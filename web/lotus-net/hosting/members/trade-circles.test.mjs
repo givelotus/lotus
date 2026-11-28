@@ -38,6 +38,17 @@ function failsWith(status) {
   return error => error instanceof TradeCircleError && error.status === status
 }
 
+test('join returns the requested group for a new or existing member when asked', t => {
+  const store = openStore(t)
+  const first = createCircle(store, 'Garden circle')
+  const second = createCircle(store, 'Bike circle')
+  const join = invite => store.change(reader, { action: 'join', invite, returnJoinedGroup: true })
+  assert.equal(join(first.invite).joinedGroupId, first.id)
+  assert.equal(join(second.invite).joinedGroupId, second.id)
+  assert.deepEqual(join(first.invite), { groups: store.view(reader), joinedGroupId: first.id })
+  assert.deepEqual(joinCircle(store, reader, first.invite), store.view(reader))
+})
+
 test('the seller in an offer or wanted listing can share a regtest receiving address only with their buyer', t => {
   const store = openStore(t)
   const { id: circleId, invite } = createCircle(store)
