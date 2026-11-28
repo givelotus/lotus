@@ -138,3 +138,73 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
     db.close()
   }
 })
+
+test('chosen monthly amount survives a lost response and bounds subsequent Checkout attempts', async () => {
+  const env = {
+    LOTUS_STRIPE_TEST_KEY: 'rkcs_test_fixture',
+    LOTUS_STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+    LOTUS_STRIPE_PRICE: 'price_fixed',
+    LOTUS_STRIPE_CUSTOM_AMOUNTS: '1',
+  }
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec("CREATE TABLE user (id TEXT PRIMARY KEY); INSERT INTO user VALUES ('member');")
+    let current = [], customerCalls = 0, lost = true
+    let currentProduct = 'prod_lotus'
+    const created = []
+    const returned = { id: 'cs_test_custom', status: 'open', url: 'https://checkout.stripe.com/c/pay/cs_test_custom' }
+    const terms = { livemode: false, currency: 'usd', recurring: { interval: 'month', interval_count: 1 } }
+    const stripe = {
+      prices: { retrieve: async () => ({ ...terms, active: true, product: currentProduct, unit_amount: 500 }) },
+      customers: { create: async () => { customerCalls++; return { id: 'cus_member' } } },
+      subscriptions: { async *list() { yield* current } },
+      checkout: { sessions: {
+        retrieve: async () => returned,
+        create: async (request, options) => {
+          created.push({ request, options })
+          if (lost) { lost = false; throw new Error('lost reply') }
+          return returned
+        },
+      } },
+    }
+    const origin = 'http://127.0.0.1:4283'
+    const open = () => openSponsorship({ db, origin, env, stripe })
+    let funding = await open()
+    const user = { id: 'member', email: 'member@example.test' }
+    for (const invalid of [null, 99, 1_500.1, 100_001, '1500']) {
+      assert.match((await funding.checkout(user, invalid)).error, /valid monthly/)
+    }
+    assert.equal(customerCalls, 0)
+    await assert.rejects(funding.checkout(user, 1_275), /lost reply/)
+    assert.equal(created.length, 1)
+    funding = await open()
+    assert.match((await funding.checkout(user, 1_500)).error, /\$12\.75 per month/)
+    assert.equal(created.length, 1)
+    currentProduct = 'prod_other'
+    const otherFunding = await open()
+    await assert.rejects(otherFunding.checkout(user, 1_275), /original sponsorship Product/)
+    currentProduct = 'prod_lotus'
+    const [first, second] = await Promise.all([funding.checkout(user, 1_275), funding.checkout(user, 1_275)])
+    assert.equal(first.url, returned.url)
+    assert.deepEqual(first, second)
+    assert.equal(created.length, 2)
+    assert.deepEqual(created[0], created[1])
+    assert.deepEqual(created[0].request.line_items, [{
+      quantity: 1,
+      price_data: { product: 'prod_lotus', currency: 'usd', unit_amount: 1_275, recurring: { interval: 'month' } },
+    }])
+    assert.match((await funding.checkout(user, 1_500)).error, /\$12\.75 per month/)
+    assert.equal(funding.state(user.id).status, 'none')
+
+    const line = { quantity: 1, price: { ...terms, id: 'price_custom', product: 'prod_lotus', unit_amount: 1_275 } }
+    current = [{ livemode: false, status: 'active', items: { data: [line], has_more: false } }]
+    const refresh = await funding.refresh(user.id)
+    assert.equal(refresh.status, 'active')
+    assert.equal(refresh.amountCents, 1_275)
+    assert.equal((await open()).state(user.id).amountCents, 1_275)
+    const fixedOnly = await openSponsorship({ db, origin, stripe, env: { ...env, LOTUS_STRIPE_CUSTOM_AMOUNTS: '0' } })
+    assert.equal((await fixedOnly.refresh(user.id)).amountCents, 1_275, 'A flag rollback keeps recognizing the verified custom subscription')
+    line.quantity = 2
+    await assert.rejects(funding.refresh(user.id), /Unexpected sponsorship subscription terms/)
+  } finally { db.close() }
+})

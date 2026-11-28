@@ -29,6 +29,8 @@ const error = ref('')
 const meetupCode = ref('')
 const meetupKey = 'lotus.pending-meetup.v1'
 const sponsorship = computed(() => member.value?.sponsorship)
+const sponsorChoice = ref('')
+const customSponsorship = ref('')
 const sponsorMessage = ref('')
 const sponsorError = ref('')
 const stripeCheck = ref('stored')
@@ -56,8 +58,26 @@ const sponsorshipStatus = computed(() => {
   if (plan.status === 'none') return 'No sponsorship has started.'
   return 'Open Stripe to check your sponsorship payment.'
 })
-const monthly = computed(() => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-  .format((sponsorship.value?.amountCents ?? 0) / 100))
+const usd = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
+const monthly = computed(() => usd(sponsorship.value?.amountCents ?? 0))
+const suggestions = computed(() => {
+  const configured = sponsorship.value?.customAmounts
+  if (!configured) return []
+  return [...new Set([configured.defaultCents, 500, 1500, 5000])].sort((a, b) => a - b)
+})
+const chosenMonthlyCents = computed(() => {
+  const configured = sponsorship.value?.customAmounts
+  if (!configured) return null
+  if (sponsorChoice.value !== 'other') return Number(sponsorChoice.value || configured.defaultCents)
+  const parts = /^(\d{1,4})(?:\.(\d{1,2}))?$/.exec(customSponsorship.value.trim())
+  if (!parts) return null
+  const cents = Number(parts[1]) * 100 + Number((parts[2] ?? '').padEnd(2, '0'))
+  return cents >= configured.minCents && cents <= configured.maxCents ? cents : null
+})
+
+function beginSponsorship() {
+  if (chosenMonthlyCents.value !== null) sponsor('checkout', { amountCents: chosenMonthlyCents.value })
+}
 
 function showMember(value) {
   if (member.value?.email !== value?.email) stripeCheck.value = 'stored'
@@ -240,14 +260,14 @@ async function showStripeReturn(mayMoveFocus) {
   if (checkStatus) await sponsor('refresh', undefined, kind)
 }
 
-async function sponsor(action, show, returnKind = '') {
+async function sponsor(action, body = {}, returnKind = '') {
   if (busy.value && !returnKind) return
   busy.value = true
   if (action === 'refresh') stripeCheck.value = 'unavailable'
   sponsorError.value = ''
   if (!returnKind) sponsorMessage.value = ''
   try {
-    const result = await $fetch('/api/member/sponsorship/' + action, { method: 'POST', body: { show } })
+    const result = await $fetch('/api/member/sponsorship/' + action, { method: 'POST', body })
     if (result.url) {
       location.assign(result.url)
     } else {
@@ -257,7 +277,7 @@ async function sponsor(action, show, returnKind = '') {
         sponsorMessage.value = 'Waiting for Stripe confirmation.'
       } else {
         sponsorMessage.value = action === 'refresh' ? 'Sponsorship status refreshed.'
-          : show ? 'Sponsor added to your card.' : 'Sponsor removed from your card.'
+          : body.show ? 'Sponsor added to your card.' : 'Sponsor removed from your card.'
       }
     }
   } catch (failure) {
@@ -278,7 +298,7 @@ async function sponsor(action, show, returnKind = '') {
 async function changeSponsorRecognition(event) {
   const checkbox = event.currentTarget
   const hadFocus = document.activeElement === checkbox
-  await sponsor('title', checkbox.checked)
+  await sponsor('title', { show: checkbox.checked })
   checkbox.checked = sponsorship.value?.showTitle ?? false
   await nextTick()
   if (hadFocus && checkbox.isConnected && document.activeElement === document.body) {
@@ -330,7 +350,8 @@ async function changeSponsorRecognition(event) {
         </div>
         <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Membership is free and every member has the same voice.</p>
         <template v-if="sponsorship">
-          <p>Stripe test mode · {{ monthly }} per month · No real charge</p>
+          <p v-if="!sponsorship.customAmounts || !sponsorship.canSubscribe">Stripe test mode · {{ monthly }} per month · No real charge</p>
+          <p v-else>Stripe test mode · No real charge</p>
           <p>You can cancel in Stripe and keep your Lotusia membership.</p>
           <template v-if="sponsorship.hasCustomer">
             <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
@@ -340,7 +361,23 @@ async function changeSponsorRecognition(event) {
                 @change="changeSponsorRecognition"> Show Sponsor on my card
             </label>
           </template>
-          <button v-if="sponsorship.canSubscribe" type="button" :disabled="busy" @click="sponsor('checkout')">Try monthly sponsorship</button>
+          <form v-if="sponsorship.canSubscribe && sponsorship.customAmounts" class="member-form" @submit.prevent="beginSponsorship">
+            <label>Monthly amount in USD
+              <select v-model="sponsorChoice">
+                <option value="">Default ({{ usd(sponsorship.customAmounts.defaultCents) }})</option>
+                <option v-for="cents in suggestions.filter(value => value !== sponsorship.customAmounts.defaultCents)"
+                  :key="cents" :value="String(cents)">{{ usd(cents) }}</option>
+                <option value="other">Other amount</option>
+              </select>
+            </label>
+            <label v-if="sponsorChoice === 'other'">Other amount in USD
+              <input v-model="customSponsorship" inputmode="decimal" maxlength="7" required>
+            </label>
+            <p v-if="sponsorChoice === 'other' && chosenMonthlyCents === null">Enter {{ usd(sponsorship.customAmounts.minCents) }}
+              to {{ usd(sponsorship.customAmounts.maxCents) }} with up to two decimal places.</p>
+            <button type="submit" :disabled="busy || chosenMonthlyCents === null">Try monthly sponsorship</button>
+          </form>
+          <button v-else-if="sponsorship.canSubscribe" type="button" :disabled="busy" @click="sponsor('checkout')">Try monthly sponsorship</button>
         </template>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>

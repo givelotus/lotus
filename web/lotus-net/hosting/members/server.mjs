@@ -290,8 +290,19 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
         return respond(res, 200, await sponsorship.refresh(user.id))
       }
       if (action === 'checkout' || action === 'portal') {
-        await readBody(req, 128)
-        const result = await (action === 'checkout' ? sponsorship.checkout(user) : sponsorship.portal(user.id))
+        const value = await readBody(req, 128)
+        let amountCents
+        if (action === 'checkout' && value.length) {
+          try {
+            const body = JSON.parse(value)
+            if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'amountCents')) throw new Error()
+            amountCents = body.amountCents
+            if (amountCents !== undefined && !Number.isSafeInteger(amountCents)) throw new Error()
+          } catch {
+            return respond(res, 400, { error: 'Choose a valid monthly test sponsorship amount.' })
+          }
+        }
+        const result = await (action === 'checkout' ? sponsorship.checkout(user, amountCents) : sponsorship.portal(user.id))
         return respond(res, result.error ? 409 : 200, result)
       }
       if (action === 'title') {
