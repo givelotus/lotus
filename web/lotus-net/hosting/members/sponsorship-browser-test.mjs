@@ -103,7 +103,7 @@ for (const engine of [chromium, webkit]) {
         return element === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight
       })
     }
-    member.sponsorship = { ...member.sponsorship, status: 'none', canSubscribe: true, showTitle: false }
+    member.sponsorship = { ...member.sponsorship, status: 'none', ending: false, canSubscribe: true, showTitle: false }
     paidAfterCheckout = true
     refreshLoad = Promise.withResolvers()
     try {

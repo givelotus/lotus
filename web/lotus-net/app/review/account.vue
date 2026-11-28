@@ -53,7 +53,7 @@ function showMember(value) {
   subscribed.value = value?.subscribed ?? false
 }
 
-onMounted(async () => {
+onNuxtReady(async () => {
   const entry = new URL(location.href)
   const returnKind = entry.searchParams.get('sponsorship')
   if (stripeReturns.includes(returnKind)) {
