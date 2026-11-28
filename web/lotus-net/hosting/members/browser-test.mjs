@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
 
-const origin = 'http://127.0.0.1:4183'
+const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
 assert.ok(process.env.LOTUS_MEMBER_STATE, 'Set LOTUS_MEMBER_STATE to the running pilot state directory')
 const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
 
@@ -42,6 +42,8 @@ for (const engine of [chromium, webkit]) {
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.getByText(email, { exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
+    await page.getByRole('heading', { name: 'Help fund Lotus development' }).waitFor()
     const preference = page.getByRole('checkbox', { name: 'Send me Lotus Updates' })
     assert.equal(await preference.isChecked(), false, 'Newsletter consent begins unchecked')
     await preference.check()

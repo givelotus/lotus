@@ -36,3 +36,24 @@ and backup. Exercise the Brevo sync and suppression flow with its dedicated
 list before sending a campaign. The local preference does not sync contacts or
 send mail. Passkeys, shared groups and wallet linking are separate follow-on
 work. [Newsletter and payouts plan](../../review/newsletter-vase.md)
+
+## Stripe test sponsorship
+
+Set `LOTUS_STRIPE_TEST_KEY`, `LOTUS_STRIPE_PRICE` (an active monthly USD
+test price), and `LOTUS_STRIPE_WEBHOOK_SECRET` to connect a dedicated
+Lotus sandbox. Keep these values outside the repo. Enable subscription changes
+and cancellation in the sandbox’s Customer Portal. Use `stripe listen` in
+that sandbox to forward `checkout.session.completed` and
+`customer.subscription.created`, `.updated` and `.deleted` events to
+`http://127.0.0.1:4184/api/member/sponsorship/webhook`. Pass the listener’s
+signing secret as the webhook secret. Use the supported test card from Stripe’s
+test documentation. The preview rejects live keys, prices and events.
+
+Check two states after returning from Checkout. The return page confirms only
+that the browser is back. The account adds management controls after a verified
+event has been reconciled with Stripe. The title takes a separate opt-in.
+Test the portal's change and cancellation controls, event replay and the title
+after cancellation. The app's local contract test (`node --test sponsorship.test.mjs`)
+uses the Stripe SDK for signing and verification and an isolated provider
+fixture. Use an actual Lotus sandbox to qualify hosted Checkout and Portal.
+[Stripe test cards](https://docs.stripe.com/testing) · [Stripe webhooks](https://docs.stripe.com/webhooks)

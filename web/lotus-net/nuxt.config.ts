@@ -1,7 +1,8 @@
 const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
 const integratedReview = !publicBuild && process.env.LOTUS_INTEGRATED_REVIEW === "1"
 const memberPilot = integratedReview && process.env.LOTUS_MEMBER_PILOT === "1"
-const port = memberPilot ? 4183 : integratedReview ? 4179 : 4178
+const port = memberPilot ? Number(process.env.LOTUS_MEMBER_WEB_PORT ?? 4183) : integratedReview ? 4179 : 4178
+const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PORT ?? 4184)}`
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-26",
@@ -30,8 +31,8 @@ export default defineNuxtConfig({
   // scripts/specs.mjs writes the versioned reference directly into public/.
   nitro: {
     devProxy: memberPilot ? {
-      "/api/auth": { target: "http://127.0.0.1:4184/api/auth" },
-      "/api/member": { target: "http://127.0.0.1:4184/api/member" },
+      "/api/auth": { target: memberBackend + "/api/auth" },
+      "/api/member": { target: memberBackend + "/api/member" },
     } : {},
     prerender: { ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//] },
     publicAssets: [{

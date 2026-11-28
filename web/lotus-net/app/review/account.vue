@@ -10,6 +10,9 @@ const loading = ref(true)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
+const sponsorship = computed(() => member.value?.sponsorship)
+const monthly = computed(() => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+  .format((sponsorship.value?.amountCents ?? 0) / 100))
 
 function showMember(value) {
   member.value = value
@@ -32,6 +35,13 @@ onMounted(async () => {
       mode.value = 'signin'
       message.value = 'Email verified. Sign in to open your account.'
     }
+    history.replaceState(history.state, '', '/review/account/')
+  }
+  const checkout = new URL(location.href).searchParams.get('sponsorship')
+  if (checkout) {
+    message.value = checkout === 'returned'
+      ? 'Back from Stripe. Your sponsorship appears here when Stripe confirms it.'
+      : 'You closed Stripe Checkout. You can return whenever you like.'
     history.replaceState(history.state, '', '/review/account/')
   }
 })
@@ -126,6 +136,26 @@ async function signOut() {
     busy.value = false
   }
 }
+
+async function sponsor(action, show) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    const result = await $fetch('/api/member/sponsorship/' + action, { method: 'POST', body: { show } })
+    if (result.url) {
+      location.assign(result.url)
+    } else {
+      member.value.sponsorship = result
+      message.value = show ? 'Sponsor added to your card.' : 'Sponsor removed from your card.'
+    }
+  } catch (failure) {
+    error.value = failure.data?.error ?? 'Sponsorship is temporarily unavailable. Try again.'
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -137,12 +167,34 @@ async function signOut() {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
+      <section aria-labelledby="member-card-title" class="member-card">
+        <h2 id="member-card-title">Lotusia member</h2>
+        <p>Community membership · We decide what counts.</p>
+        <p v-if="sponsorship?.title">{{ sponsorship.title }}</p>
+      </section>
       <form class="member-form" @submit.prevent="save">
         <h2>Lotus Updates</h2>
         <p>Choose whether to hear about new releases and ways to take part. This pilot saves your choice locally.</p>
         <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
         <button type="submit" :disabled="busy">Save email preference</button>
       </form>
+      <section class="member-form" aria-labelledby="support-title">
+        <h2 id="support-title">Help fund Lotus development</h2>
+        <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Every member has the same voice.</p>
+        <template v-if="sponsorship">
+          <p>Stripe test mode · {{ monthly }} per month · No real charge</p>
+          <template v-if="sponsorship.canManage">
+            <p v-if="sponsorship.ending">Stripe has scheduled this sponsorship to end.</p>
+            <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
+            <label v-if="['active', 'trialing'].includes(sponsorship.status)" class="choice">
+              <input type="checkbox" :checked="sponsorship.showTitle" :disabled="busy"
+                @change="sponsor('title', $event.target.checked)"> Show Sponsor on my card
+            </label>
+          </template>
+          <button v-else type="button" :disabled="busy" @click="sponsor('checkout')">Try monthly sponsorship</button>
+        </template>
+        <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
+      </section>
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
@@ -167,6 +219,14 @@ async function signOut() {
 
 <style scoped>
 h1 { overflow-wrap: anywhere; }
+.member-card {
+  max-inline-size: 30rem;
+  border: 1px solid #775471;
+  border-radius: .7rem;
+  padding: 1rem;
+  background: #f4e9f1;
+}
+.member-card > :is(h2, p) { margin-block: 0; }
 .member-form {
   display: grid;
   gap: .8rem;

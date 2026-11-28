@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node'
+import { openSponsorship } from './sponsorship.mjs'
 
 const { LOTUS_MEMBER_STATE, LOTUS_MEMBER_ORIGIN, BETTER_AUTH_SECRET } = process.env
 const origin = new URL(LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183')
@@ -48,6 +49,7 @@ const options = {
   },
 }
 await (await getMigrations(options)).runMigrations()
+const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
 db.exec(`
   CREATE TABLE IF NOT EXISTS newsletter_preference (
     user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
@@ -82,9 +84,29 @@ function respond(res, status, value) {
   res.end(JSON.stringify(value))
 }
 
+async function readBody(req, limit) {
+  const parts = []
+  let length = 0
+  for await (const part of req) {
+    length += part.length
+    if (length > limit) throw new RangeError('Request body too large')
+    parts.push(part)
+  }
+  return Buffer.concat(parts)
+}
+
 const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
   try {
     const { pathname } = new URL(req.url, origin)
+    if (pathname === '/api/member/sponsorship/webhook' && req.method === 'POST') {
+      if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
+      const payload = await readBody(req, 256 * 1024)
+      let event
+      try { event = sponsorship.verify(payload, req.headers['stripe-signature']) }
+      catch { return respond(res, 400, { error: 'Invalid Stripe test event.' }) }
+      await sponsorship.update(event)
+      return respond(res, 200, { received: true })
+    }
     if (req.method === 'POST' || req.method === 'PUT') {
       if (req.headers.origin !== origin.origin || req.headers['content-type'] !== 'application/json') {
         return respond(res, 403, { error: 'Use the member site to make this change.' })
@@ -94,7 +116,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       res.setHeader('Cache-Control', 'no-store')
       return await authHandler(req, res)
     }
-    if (pathname !== '/api/member' || !['GET', 'PUT'].includes(req.method)) {
+    const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
+    const sponsorshipAction = pathname.startsWith('/api/member/sponsorship/') && req.method === 'POST'
+    if (!memberRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
@@ -102,6 +126,24 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
     }
     const user = session.user
+    if (sponsorshipAction) {
+      if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
+      const action = pathname.split('/').at(-1)
+      if (action === 'checkout' || action === 'portal') {
+        await readBody(req, 128)
+        const result = await (action === 'checkout' ? sponsorship.checkout(user) : sponsorship.portal(user.id))
+        return respond(res, result.error ? 409 : 200, result)
+      }
+      if (action === 'title') {
+        const value = await readBody(req, 128)
+        let show
+        try { show = JSON.parse(value)?.show } catch { /* malformed JSON */ }
+        if (typeof show !== 'boolean') return respond(res, 400, { error: 'Choose whether to show your title.' })
+        if (!sponsorship.setTitle(user.id, show)) return respond(res, 409, { error: 'An active sponsorship is required.' })
+        return respond(res, 200, sponsorship.state(user.id))
+      }
+      return respond(res, 404, { error: 'Page unavailable.' })
+    }
     if (req.method === 'PUT') {
       let input = ''
       for await (const chunk of req) {
@@ -118,8 +160,10 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     return respond(res, 200, {
       email: user.email,
       subscribed: readPreference.get(user.id)?.subscribed === 1,
+      sponsorship: sponsorship?.state(user.id) ?? null,
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof RangeError && !res.headersSent) return respond(res, 413, { error: 'Request is too large.' })
     if (!res.headersSent) respond(res, 500, { error: 'The member service is unavailable.' })
     else res.destroy()
   }

@@ -56,6 +56,7 @@ useHead({
     <p><NuxtLink to="/writing/money-allegiance-and-the-kingdom/">Read Money, Allegiance, and the Kingdom of Heaven</NuxtLink></p>
 
     <h2 id="membership">Membership and sponsorship</h2>
+    <p v-if="localReview && config.memberPilot"><NuxtLink class="button" to="/review/account/">Open your member account</NuxtLink></p>
     <p>The plan is for people to join Lotusia for free and have the option of a community membership card.
       People who want to contribute monthly could sponsor work like wallet development, local events or
       printed materials. Sponsors could choose a title for their card. Every member would have the
