@@ -199,8 +199,11 @@ for (const engine of [chromium, webkit]) {
       assert.equal(indexed.block.hash, payout.blockHash)
       assert.equal(payout.outputIndexes.reduce((sum, output) => sum + indexed.outputs[output].sats, 0n), BigInt(payout.atoms))
       await resultLink.waitFor()
-      assert.ok(await resultLink.evaluate(element => element.getBoundingClientRect().height >= 44))
-      await resultLink.focus()
+      await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'View this payout in the explorer (new tab)')
+      assert.ok(await resultLink.evaluate(element => {
+        const { height, top, bottom } = element.getBoundingClientRect()
+        return height >= 44 && top >= 0 && bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth
+      }))
       const [resultReceipt] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')])
       assert.equal(new URL(resultReceipt.url()).port, String(explorerPort))
       assert.equal(new URL(resultReceipt.url()).hash, '#/transactions/by-id/' + payout.txid)

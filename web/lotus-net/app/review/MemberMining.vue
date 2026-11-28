@@ -20,6 +20,7 @@ const canceling = ref(false)
 const releaseState = ref('idle')
 const poolStatus = ref('')
 const poolStatusElement = ref(null)
+const payoutLink = ref(null)
 const stopControl = ref(null)
 const startControl = ref(null)
 const retryControl = ref(null)
@@ -183,13 +184,24 @@ async function startMining(event) {
           if (state.status !== 'Stopped') poolError.value = state.status
         }
       },
-      onBlock() {
+      async onBlock() {
+        if (attempt !== epoch) return
+        const hadFocus = document.activeElement === stopControl.value
         const status = {
           confirmed: 'The node confirmed a test payout. Mining stopped after one block.',
           none: 'The node accepted your work. This block did not pay your address. Your share can count toward a later block.',
           unavailable: 'The node found a block. The payout could not be checked.',
         }
         stopMining(status[payoutStatus.value] ?? status.unavailable)
+        const stopped = epoch
+        if (hadFocus) {
+          await nextTick()
+          if (epoch === stopped && document.activeElement === document.body) {
+            const target = payoutLink.value ?? poolStatusElement.value
+            target?.focus({ preventScroll: true })
+            target?.scrollIntoView({ block: 'center', behavior: 'instant' })
+          }
+        }
       },
     })
     await miner.start(session.workerId, session.descriptor, session.terms)
@@ -327,9 +339,9 @@ async function save(value) {
           <div><dt>Estimated reward on the current job</dt><dd>{{ estimate === null ? 'Unavailable' : formatAmount(estimate) + ' test XPI' }}</dd></div>
           <div><dt>Payout in the block this tab found</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : payoutStatus === 'unavailable' ? 'Could not verify' : 'None yet' }}</dd></div>
           <div v-if="payout">
-            <dt>Coinbase transaction at block {{ payout.height }}</dt>
+            <dt>Reward transaction at block {{ payout.height }}</dt>
             <dd>
-              <a v-if="memberPoolExplorer" class="payout-link"
+              <a v-if="memberPoolExplorer" ref="payoutLink" class="payout-link"
                 :href="memberPoolExplorer + '/#/transactions/by-id/' + payout.txid"
                 target="_blank" rel="noopener noreferrer">View this payout in the explorer (new tab)</a>
               <code>{{ payout.txid }}</code>
