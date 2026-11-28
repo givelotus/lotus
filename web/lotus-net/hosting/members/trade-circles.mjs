@@ -124,6 +124,10 @@ export function createTradeCircles(db) {
       WHERE circle_id = OLD.circle_id AND listing_id = OLD.id AND status = 'open';
     END;
   `)
+  const listingColumns = db.prepare('PRAGMA table_info(member_trade_listing)').all()
+  if (!listingColumns.some(({ name }) => name === 'closed')) {
+    db.exec('ALTER TABLE member_trade_listing ADD COLUMN closed INTEGER NOT NULL DEFAULT 0 CHECK (closed IN (0, 1))')
+  }
   const circlesFor = db.prepare(`
     SELECT circle.id, circle.name, circle.paused,
       CASE WHEN circle.owner_id = membership.user_id THEN 'owner' ELSE 'member' END AS role,
@@ -134,7 +138,7 @@ export function createTradeCircles(db) {
     ORDER BY circle.rowid
   `)
   const listingsFor = db.prepare(`
-    SELECT id, kind, title, details, price, author_id = ? AS mine
+    SELECT id, kind, title, details, price, closed, author_id = ? AS mine
     FROM member_trade_listing WHERE circle_id = ? ORDER BY rowid DESC
   `)
   const responsesFor = db.prepare(`
@@ -142,7 +146,8 @@ export function createTradeCircles(db) {
       CASE listing.kind WHEN 'offer' THEN listing.author_id = ? ELSE responder_id = ? END AS seller
     FROM member_trade_response AS response
     JOIN member_trade_listing AS listing ON listing.id = response.listing_id
-    LEFT JOIN member_trade_payment_address AS payment ON payment.response_id = response.id AND payment.profile_id = ?
+    LEFT JOIN member_trade_payment_address AS payment
+      ON payment.response_id = response.id AND payment.profile_id = ? AND listing.closed = 0
     WHERE listing.circle_id = ? AND (listing.author_id = ? OR response.responder_id = ?)
     ORDER BY response.rowid
   `)
@@ -173,13 +178,17 @@ export function createTradeCircles(db) {
     WHERE membership.circle_id = ? AND membership.user_id = ?
   `)
   const findInvite = db.prepare('SELECT id, paused FROM member_trade_circle WHERE invite = ?')
-  const findListing = db.prepare('SELECT id, author_id, kind, price FROM member_trade_listing WHERE circle_id = ? AND id = ?')
+  const findListing = db.prepare('SELECT id, author_id, kind, price, closed FROM member_trade_listing WHERE circle_id = ? AND id = ?')
   const findResponse = db.prepare('SELECT responder_id FROM member_trade_response WHERE listing_id = ? AND id = ?')
   const saveAddress = db.prepare(`
     INSERT INTO member_trade_payment_address (response_id, profile_id, address) VALUES (?, ?, ?)
     ON CONFLICT (response_id) DO UPDATE SET profile_id = excluded.profile_id, address = excluded.address
   `)
   const removeAddress = db.prepare('DELETE FROM member_trade_payment_address WHERE response_id = ?')
+  const clearListingAddresses = db.prepare(`
+    DELETE FROM member_trade_payment_address
+    WHERE response_id IN (SELECT id FROM member_trade_response WHERE listing_id = ?)
+  `)
   const countCircles = db.prepare('SELECT count(*) AS count FROM member_trade_membership WHERE user_id = ?')
   const countMembers = db.prepare('SELECT count(*) AS count FROM member_trade_membership WHERE circle_id = ?')
   const countListings = db.prepare('SELECT count(*) AS count FROM member_trade_listing WHERE circle_id = ?')
@@ -190,6 +199,7 @@ export function createTradeCircles(db) {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `)
   const hideListing = db.prepare('DELETE FROM member_trade_listing WHERE id = ?')
+  const setListingClosed = db.prepare('UPDATE member_trade_listing SET closed = ? WHERE id = ?')
   const pauseCircle = db.prepare('UPDATE member_trade_circle SET paused = ? WHERE id = ?')
   const rotateInvite = db.prepare('UPDATE member_trade_circle SET invite = ? WHERE id = ?')
   const insertResponse = db.prepare(`
@@ -210,6 +220,7 @@ export function createTradeCircles(db) {
       const listings = listingsFor.all(userId, circle.id).map(listing => ({
         ...listing,
         mine: Boolean(listing.mine),
+        closed: Boolean(listing.closed),
         responses: responses.get(listing.id) ?? [],
       }))
       const reportsToReview = circle.role === 'owner' ? queuedReports.all(circle.id) : []
@@ -227,6 +238,11 @@ export function createTradeCircles(db) {
 
   function requireActive(circle) {
     if (circle.paused) throw new TradeCircleError(409, 'This trade circle is paused.')
+  }
+
+  function requireOpenListing(circle, listing) {
+    requireActive(circle)
+    if (listing.closed) throw new TradeCircleError(409, 'This listing is closed.')
   }
 
   const actions = {
@@ -271,6 +287,14 @@ export function createTradeCircles(db) {
       }
       hideListing.run(listing.id)
     },
+    'set-listing-closed'(userId, input, circle, listing) {
+      if (listing.author_id !== userId) throw new TradeCircleError(403, 'Only the listing author can close or reopen it.')
+      if (typeof input.closed !== 'boolean') throw new TradeCircleError(400, 'Choose whether to close the listing.')
+      if (Boolean(listing.closed) === input.closed) return
+      if (input.closed) clearListingAddresses.run(listing.id)
+      else requireActive(circle)
+      setListingClosed.run(Number(input.closed), listing.id)
+    },
     report(userId, input, circle, listing) {
       if (!REPORT_REASONS.has(input.reason)) throw new TradeCircleError(400, 'Choose a reason for the report.')
       if (existingReport.get(circle.id, input.listingId, userId)) return
@@ -300,7 +324,7 @@ export function createTradeCircles(db) {
       rotateInvite.run(newInvite(), circle.id)
     },
     respond(userId, input, circle, listing) {
-      requireActive(circle)
+      requireOpenListing(circle, listing)
       if (listing.author_id === userId) throw new TradeCircleError(403, 'You can respond to other members’ listings.')
       const note = plainText(input.note, 'a response', 500, true)
       if (!insertResponse.run(randomUUID(), listing.id, userId, note).changes) {
@@ -308,7 +332,7 @@ export function createTradeCircles(db) {
       }
     },
     reply(userId, input, circle, listing) {
-      requireActive(circle)
+      requireOpenListing(circle, listing)
       if (listing.author_id !== userId) throw new TradeCircleError(403, 'Only the listing author can reply.')
       const responseId = recordId(input.responseId, 'listing response')
       const note = plainText(input.note, 'a reply', 500, true)
@@ -325,7 +349,7 @@ export function createTradeCircles(db) {
         removeAddress.run(id)
         return
       }
-      requireActive(circle)
+      requireOpenListing(circle, listing)
       if (!listing.price || listing.price === '0.000000') {
         throw new TradeCircleError(409, 'Sharing a payment address requires a listing with a price.')
       }
@@ -348,7 +372,7 @@ export function createTradeCircles(db) {
         if ((action === 'pause' || action === 'rotate' || action === 'review-report') && circle.owner_id !== userId) {
           throw new TradeCircleError(403, 'Only the circle owner can manage the circle.')
         }
-        if (action === 'hide' || action === 'respond' || action === 'reply' || action === 'receiving-address' || action === 'report') {
+        if (['hide', 'set-listing-closed', 'respond', 'reply', 'receiving-address', 'report'].includes(action)) {
           listing = findListing.get(circle.id, recordId(input.listingId, 'listing'))
           if (!listing && !(action === 'report' && existingReport.get(circle.id, input.listingId, userId))) {
             throw new TradeCircleError(404, 'This listing is unavailable.')

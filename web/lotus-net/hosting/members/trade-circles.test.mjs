@@ -88,6 +88,7 @@ test('only circle members see listings, and only the owner sees the current invi
     title: post.title,
     details: post.details,
     price: '4.200000',
+    closed: false,
     mine: true,
     responses: [],
   }
@@ -100,6 +101,56 @@ test('only circle members see listings, and only the owner sees the current invi
   assert.notEqual(rotated.invite, invite)
   assert.throws(() => joinCircle(store, outsider, invite), failsWith(404))
   assert.equal(joinCircle(store, outsider, rotated.invite)[0].id, circleId)
+})
+
+test('only the author can close a listing, retaining replies and retiring its payment addresses', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  joinCircle(store, author, invite)
+  joinCircle(store, reader, invite)
+  const listing = store.change(author, { ...post, circleId, price: '2' })[0].listings[0]
+  const ref = { circleId, listingId: listing.id }
+  const interest = { ...ref, action: 'respond', note: 'Can we meet on Saturday?' }
+  const response = store.change(reader, interest)[0].listings[0].responses[0]
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(11), 1)
+  const share = { ...ref, action: 'receiving-address', responseId: response.id, address }
+  const close = { ...ref, action: 'set-listing-closed', closed: true }
+  const get = user => store.view(user)[0].listings[0]
+  store.change(author, share)
+  assert.throws(() => store.change(owner, close), failsWith(403))
+  assert.throws(() => store.change(outsider, close), failsWith(404))
+  assert.equal(get(reader).responses[0].receivingAddress, address)
+  store.change(author, close)
+  store.change(author, close)
+  assert.equal(get(reader).closed, true)
+  assert.equal(get(reader).responses[0].note, interest.note)
+  assert.equal(get(reader).responses[0].receivingAddress, undefined)
+  assert.equal(get(author).responses[0].receivingAddress, undefined)
+  assert.throws(() => store.change(author, share), failsWith(409))
+  assert.throws(() => store.change(reader, interest), failsWith(409))
+  assert.throws(() => store.change(author, { ...ref, action: 'reply', responseId: response.id, note: 'Yes' }), failsWith(409))
+
+  store.change(owner, { action: 'pause', circleId, paused: true })
+  assert.throws(() => store.change(author, { ...close, closed: false }), failsWith(409))
+  store.change(owner, { action: 'pause', circleId, paused: false })
+  store.change(author, { ...close, closed: false })
+  assert.equal(get(reader).closed, false)
+  assert.equal(get(reader).responses[0].receivingAddress, undefined)
+  store.change(author, share)
+  assert.equal(get(reader).responses[0].receivingAddress, address)
+})
+
+test('an existing listing without the closed column opens after migration', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  seedUsers(db)
+  const original = createTradeCircles(db)
+  const { id: circleId } = createCircle(original)
+  original.change(owner, { ...post, circleId })
+  db.exec('ALTER TABLE member_trade_listing DROP COLUMN closed')
+  const reopened = createTradeCircles(db)
+  assert.equal(reopened.view(owner)[0].listings[0].closed, false)
+  assert.equal(reopened.view(owner)[0].listings[0].title, post.title)
 })
 
 test('the owner can pause and moderate, while members can hide their own listings', t => {

@@ -14,6 +14,8 @@ const loading = ref(true)
 const signedIn = ref(false)
 const busy = ref(false)
 const error = ref('')
+const pageError = ref(null)
+const listingError = ref(null)
 const message = ref('')
 const name = ref('')
 const invite = ref('')
@@ -35,6 +37,7 @@ const selectedReasons = reactive({})
 const reportedListings = computed(() => new Set(group.value?.myReports?.map(report => report.listingId)))
 
 watch(groupId, () => {
+  listingError.value = null
   Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
   for (const key of Object.keys(notes)) delete notes[key]
   for (const key of Object.keys(paymentAddresses)) delete paymentAddresses[key]
@@ -57,7 +60,7 @@ onMounted(async () => {
   }
 })
 
-async function change(input, confirmation) {
+async function change(input, confirmation, onFailure) {
   if (busy.value) return false
   busy.value = true
   error.value = ''
@@ -67,8 +70,12 @@ async function change(input, confirmation) {
     message.value = confirmation
     return true
   } catch (failure) {
-    if (failure.statusCode === 401) signedIn.value = false
-    error.value = failure.data?.error ?? 'The change could not be saved.'
+    const explanation = failure.data?.error ?? 'The change could not be saved.'
+    if (failure.statusCode === 401) {
+      error.value = explanation
+      signedIn.value = false
+    } else if (onFailure) onFailure(explanation)
+    else error.value = explanation
     return false
   } finally {
     busy.value = false
@@ -95,6 +102,28 @@ async function post() {
   if (await change({ action: 'post', circleId: groupId.value, ...listing }, 'Your listing is visible in this group.')) {
     Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
   }
+}
+
+async function toggleListing(event, item) {
+  const button = event.currentTarget
+  const hadFocus = document.activeElement === button
+  const closed = !item.closed
+  if (closed && !window.confirm('Close this listing? Its replies will stay. Any shared payment addresses will be removed from the listing.')) return
+  listingError.value = null
+  const saved = await change({ action: 'set-listing-closed', circleId: groupId.value, listingId: item.id, closed },
+    closed ? 'Listing closed. Its replies are still here.' : 'Listing reopened. Share a payment address again if needed.',
+    explanation => { listingError.value = { id: item.id, explanation } })
+  if (saved && closed) {
+    for (const response of item.responses) delete paymentAddresses[response.id]
+  }
+  await nextTick()
+  if (!hadFocus || (document.activeElement !== button && document.activeElement !== document.body)) return
+  if (!signedIn.value) {
+    pageError.value?.focus()
+    return
+  }
+  const target = !saved && button.isConnected ? button : document.getElementById('listing-' + item.id)
+  target?.focus({ preventScroll: true })
 }
 
 async function sendNote(item, response) {
@@ -156,7 +185,7 @@ function remove(item) {
     <p class="pilot">Private pilot · Test XPI only. Share a receiving address in a private reply and send the payment yourself in Vase. This pilot offers no cash withdrawal.</p>
     <p v-if="wallet"><a :href="wallet">Open Vase on private regtest</a></p>
     <p><NuxtLink to="/review/circulation/">See a test payment spent again</NuxtLink></p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error" ref="pageError" tabindex="-1" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="loading">Opening the trade pilot…</p>
     <p v-else-if="!signedIn"><NuxtLink class="button" to="/review/account/">Open your member account to join or post</NuxtLink></p>
@@ -226,12 +255,18 @@ function remove(item) {
         </details>
         <p v-if="!group.listings.length">No listings yet.</p>
         <article v-for="item in group.listings" :key="item.id" class="listing">
-          <p>{{ item.kind === 'offer' ? 'Offering' : 'Looking for' }} <span v-if="item.price">· {{ displayPrice(item.price) }} test XPI</span></p>
+          <p>{{ item.closed ? 'Closed listing' : item.kind === 'offer' ? 'Offering' : 'Looking for' }}
+            <span v-if="item.price && !item.closed">· {{ displayPrice(item.price) }} test XPI</span>
+          </p>
           <h3 :id="'listing-' + item.id" tabindex="-1">{{ item.title }}</h3>
           <p class="user-text">{{ item.details }}</p>
-          <button v-if="item.mine || group.role === 'owner'" type="button" :disabled="busy" @click="remove(item)">
-            Remove listing
-          </button>
+          <div v-if="item.mine || group.role === 'owner'" class="controls">
+            <button v-if="item.mine && (!item.closed || !group.paused)" type="button" :disabled="busy" @click="toggleListing($event, item)">
+              {{ item.closed ? 'Reopen listing' : 'Close listing' }}
+            </button>
+            <button type="button" :disabled="busy" @click="remove(item)">Remove listing</button>
+          </div>
+          <p v-if="listingError?.id === item.id" role="alert">{{ listingError.explanation }}</p>
           <details v-if="!item.mine && !reportedListings.has(item.id)">
             <summary>Report listing</summary>
             <form class="trade-form" @submit.prevent="sendReport(item)">
@@ -249,11 +284,11 @@ function remove(item) {
           <section v-for="response in item.responses" :key="response.id" class="reply" aria-label="Private reply">
             <p class="user-text">{{ response.mine ? 'You wrote: ' : 'A member wrote: ' }}{{ response.note }}</p>
             <p v-if="response.reply" class="user-text">{{ item.mine ? 'Your reply: ' : 'Their reply: ' }}{{ response.reply }}</p>
-            <form v-if="item.mine && !group.paused" class="trade-form" @submit.prevent="sendNote(item, response)">
+            <form v-if="item.mine && !item.closed && !group.paused" class="trade-form" @submit.prevent="sendNote(item, response)">
               <label>Private reply <textarea v-model="notes[response.id]" maxlength="500" rows="2" required /></label>
               <button type="submit" :disabled="busy">Reply privately</button>
             </form>
-            <template v-if="item.price && item.price !== '0.000000'">
+            <template v-if="!item.closed && item.price && item.price !== '0.000000'">
               <form v-if="sellsItem(item, response) && !group.paused" class="trade-form"
                 @submit.prevent="shareAddress(item, response, (paymentAddresses[response.id] ?? response.receivingAddress ?? '').trim())">
                 <label>Share your Vase receiving address
@@ -274,7 +309,7 @@ function remove(item) {
               </template>
             </template>
           </section>
-          <details v-if="!item.mine && !item.responses.length && !group.paused">
+          <details v-if="!item.mine && !item.closed && !item.responses.length && !group.paused">
             <summary>Express interest</summary>
             <form class="trade-form" @submit.prevent="sendNote(item)">
               <label>Message to the person who posted <textarea v-model="notes[item.id]" maxlength="500" rows="2" required /></label>

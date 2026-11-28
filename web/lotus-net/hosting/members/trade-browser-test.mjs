@@ -165,6 +165,46 @@ try {
     console.log(engine.name() + ': actual trade reply funded, paid in Vase, and verified by the seller and Chronik')
   }
 
+  const sellerListing = host.page.getByRole('article').filter({ hasText: 'Fix a bike brake' })
+  const buyerListing = neighbor.page.getByRole('article').filter({ hasText: 'Fix a bike brake' })
+  const closeListing = sellerListing.getByRole('button', { name: 'Close listing' })
+  await closeListing.focus()
+  host.page.once('dialog', dialog => dialog.accept())
+  await host.page.keyboard.press('Enter')
+  await sellerListing.getByText('Closed listing', { exact: true }).waitFor()
+  await host.page.waitForFunction(() => document.activeElement?.tagName === 'H3' && document.activeElement.textContent === 'Fix a bike brake')
+  await neighbor.page.reload()
+  await buyerListing.getByText('Closed listing', { exact: true }).waitFor()
+  await buyerListing.getByText('Their reply: Yes, see you Saturday.').waitFor()
+  assert.equal(await handoff.count(), 0)
+  assert.equal(await buyerListing.getByRole('link', { name: 'Open Vase to pay (new tab)' }).count(), 0)
+  assert.equal(await buyerListing.getByRole('button', { name: 'Reopen listing' }).count(), 0)
+  const groups = await host.context.request.get(origin + '/api/member/trade').then(result => result.json())
+  const circleId = groups.find(group => group.name === 'Saturday repair group').id
+  async function pauseGroup(paused) {
+    const response = await host.context.request.post(origin + '/api/member/trade', {
+      headers: { origin }, data: { action: 'pause', circleId, paused },
+    })
+    assert.ok(response.ok())
+  }
+  const reopenListing = sellerListing.getByRole('button', { name: 'Reopen listing' })
+  await pauseGroup(true)
+  await reopenListing.focus()
+  await host.page.keyboard.press('Enter')
+  await sellerListing.getByRole('alert').filter({ hasText: 'This trade circle is paused.' }).waitFor()
+  assert.ok(await reopenListing.evaluate(button => document.activeElement === button))
+  await pauseGroup(false)
+  await reopenListing.click()
+  await host.page.getByText('Listing reopened. Share a payment address again if needed.').waitFor()
+  await neighbor.page.reload()
+  await buyerListing.getByText('Offering · 12.5 test XPI').waitFor()
+  assert.equal(await handoff.count(), 0)
+  await sellerListing.getByLabel('Share your Vase receiving address').fill(address)
+  await sellerListing.getByRole('button', { name: 'Share address with buyer' }).click()
+  await host.page.getByText('Receiving address shared with the buyer.').waitFor()
+  await neighbor.page.reload()
+  await handoff.waitFor()
+
   if (testReports) {
     const bike = neighbor.page.getByRole('article').filter({ hasText: 'Fix a bike brake' })
     await bike.getByText('Report listing', { exact: true }).click()
@@ -244,8 +284,19 @@ try {
   assert.equal(await neighbor.page.getByText('Post an offer or request').count(), 0)
   assert.equal(await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).count(), 0)
   assert.equal(await neighbor.page.getByRole('region', { name: 'Seller’s Vase receiving address' }).count(), 0)
+  const logout = await host.context.request.post(origin + '/api/auth/sign-out', {
+    headers: { origin }, data: {},
+  })
+  assert.ok(logout.ok())
+  await closeListing.focus()
+  host.page.once('dialog', dialog => dialog.accept())
+  await host.page.keyboard.press('Enter')
+  const sessionError = host.page.getByRole('alert').filter({ hasText: 'Sign in with a verified email' })
+  await sessionError.waitFor()
+  assert.ok(await sessionError.evaluate(element => document.activeElement === element))
+  await host.page.getByRole('link', { name: 'Open your member account to join or post' }).waitFor()
   assert.deepEqual(problems, [])
-  console.log(engine.name() + ': verified host and buyer, invite-only visibility, offer and wanted posts, private payment handoff, remove, pause, and 320 px at 200% type passed')
+  console.log(engine.name() + ': invited trade, private payment, close/reopen, pause, sign-out recovery, and 320 px at 200% type passed')
 } finally {
   await browser.close()
 }
