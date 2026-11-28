@@ -154,6 +154,20 @@ function visibleKeyboardTarget(link) {
   })
 }
 
+async function holdMeetupRead(page) {
+  let release
+  let receive
+  const received = new Promise(resolve => { receive = resolve })
+  const released = new Promise(resolve => { release = resolve })
+  await page.route(endpoint, async route => {
+    const response = await route.fetch()
+    receive(response.status())
+    await released
+    await route.fulfill({ response })
+  }, { times: 1 })
+  return { received, release }
+}
+
 try {
   const host = await visitor('America/Los_Angeles')
   const guest = await visitor('America/New_York')
@@ -387,24 +401,15 @@ try {
   const signOut = await newcomer.context.request.post(origin + '/api/auth/sign-out', { headers: { origin }, data: {} })
   assert.equal(signOut.status(), 200)
   await newcomer.page.getByText('Host a meetup', { exact: true }).click()
-  let releaseExpired
-  let receivedExpired
-  const responsePending = new Promise(resolve => { receivedExpired = resolve })
-  const responseReleased = new Promise(resolve => { releaseExpired = resolve })
-  await newcomer.page.route(endpoint, async route => {
-    const response = await route.fetch()
-    receivedExpired(response.status())
-    await responseReleased
-    await route.fulfill({ response })
-  }, { times: 1 })
+  const expiredRead = await holdMeetupRead(newcomer.page)
   const afterSignOut = newcomer.page.getByRole('button', { name: 'Check for meetup updates' })
   await afterSignOut.focus()
   await newcomer.page.keyboard.press('Enter')
   try {
-    assert.equal(await responsePending, 401)
+    assert.equal(await expiredRead.received, 401)
     await newcomer.page.getByLabel('Meetup name', { exact: true }).focus()
   } finally {
-    releaseExpired()
+    expiredRead.release()
   }
   const expired = newcomer.page.getByRole('alert').filter({ hasText: 'Sign in again to see your meetups.' })
   await expired.waitFor()
@@ -430,8 +435,17 @@ try {
   } })
   assert.equal(externalMove.status(), 200)
   const hostRefresh = host.page.getByRole('button', { name: 'Check for meetup updates' })
+  const hostRead = await holdMeetupRead(host.page)
   await hostRefresh.click()
+  try {
+    assert.equal(await hostRead.received, 200)
+    await host.page.getByRole('link', { name: 'Open guest invitation' }).click()
+    await host.page.waitForURL(url => url.hash.startsWith('#invite='))
+  } finally {
+    hostRead.release()
+  }
   await host.page.getByRole('status').filter({ hasText: 'Your meetups and requests are up to date.' }).waitFor()
+  await host.page.getByText('You’re hosting this meetup. Share this invitation with a guest.').waitFor()
   assert.equal(await draftName.inputValue(), 'An unfinished idea')
   assert.equal(await timeEdit.inputValue(), startDay + 'T13:00')
   await host.page.getByRole('button', { name: 'Save new time' }).click()

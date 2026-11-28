@@ -13,6 +13,7 @@ const message = ref('')
 const refreshStatus = ref('')
 const code = ref('')
 const invited = ref(null)
+let pendingInviteHash = null
 const view = ref({ meetups: [], notices: [], requests: [] })
 const meetupSession = ref('')
 const discovery = ref([])
@@ -61,6 +62,10 @@ async function openInvite() {
 }
 
 async function readInviteHash(hash) {
+  if (busy.value) {
+    pendingInviteHash = hash
+    return
+  }
   const invite = new URLSearchParams(hash.slice(1)).get('invite')
   if (!invite) return
   code.value = invite
@@ -68,6 +73,12 @@ async function readInviteHash(hash) {
 }
 
 watch(() => route.hash, readInviteHash)
+watch(busy, (isBusy) => {
+  if (isBusy || pendingInviteHash === null) return
+  const hash = pendingInviteHash
+  pendingInviteHash = null
+  void readInviteHash(hash)
+})
 watch([loading, signedIn, () => route.hash], async ([waiting, member, hash]) => {
   if (waiting || !member || (!selectedMeetup.value && hash !== '#meetup-requests')) return
   await nextTick()
@@ -101,6 +112,9 @@ async function listUpcoming() {
 function endSession() {
   signedIn.value = false
   meetupSession.value = ''
+  pendingInviteHash = null
+  code.value = ''
+  invited.value = null
   view.value = { meetups: [], notices: [], requests: [] }
   editId.value = ''
   editTime.value = ''
