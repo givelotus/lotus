@@ -267,3 +267,44 @@ The cap PNG SHA-256 is
 `b99fc1b92429fe721b5f5e9cbe49d7a3af249be234722d33f83ba13ef6809742`.
 Geometry measurements, 320 px screenshots and test logs are under
 `~/repos/lotus-private-release-evidence/merch-cap-proof.RCRnpi/`.
+
+## Pick the first sample
+
+The [private catalog](http://127.0.0.1:49818/review/merch/#merch-interest-heading)
+lets a verified member choose a tee, cap, mug, or sticker. The member can
+replace or clear the choice. Signup starts without a choice. The form accepts
+no payment, shipping address, or free text. It does not change the member’s
+Lotus Updates preference. An operator can inspect aggregate choices without
+selecting account IDs. Counts from the browser fixture databases are test data.
+
+```sh
+sqlite3 -readonly "$LOTUS_MEMBER_STATE/members.sqlite" \
+  'SELECT item, count(*) AS choices FROM member_merch_interest GROUP BY item ORDER BY choices DESC, item;'
+```
+
+For the two simulated rounds, six readers were drawn from this ordered pool
+with Python `Random(seed).sample`: budget shopper, meeting organizer, small
+merchant, shopper abroad, phone-only member, privacy-minded buyer, keyboard
+user, print volunteer, gift buyer, member who shares a laptop, shirt collector,
+shop operator, second-language reader and skeptical supporter.
+
+| Seed | Reaction and revision |
+| --- | --- |
+| `2026112898` | The shop operator, merchant and organizer could compare blanks but had no way to tell Lotus what they would try. The privacy-minded reader and shared-laptop member wanted to know what was saved. The shirt collector still needed quality evidence. The revision added one optional choice and a way to clear it. |
+| `2026112899` | The keyboard reader and gift buyer needed a quick return from account verification and clarity that this was a preference. The shop operator wanted aggregate demand. The shared-laptop reader, skeptical supporter and merchant wanted distinct choices and no subscription side effect. The account gained a direct link, and the browser checks covered two members, account switching and opt-in independence. The enlarged-text screenshot led to a shorter heading and smaller type. |
+
+The next real participant question is “Which would you try first, and what
+would you need to see before paying for one?” Count choices as sample interest.
+Pricing, fulfillment and willingness to buy still need evidence from buyers
+and an actual sample. No supplier upload, quote request, or purchase was made.
+
+Application commit `b0e8adbeae`. Chromium and WebKit each passed the saved-state,
+clear, replacement, and two-account journeys at 320 px and 200% text. Both
+verified rejection of an anonymous request, off-origin write, unknown item,
+and stale write after switching accounts. Both held a previous account’s GET
+response while switching accounts and confirmed that the subsequent read
+replaced the old choice. The independent source re-review passed this fix.
+The member suite passed 64 tests. Its daemon-dependent test was skipped in
+this run. The public artifact check excluded the private catalog and art
+and retained the free sticker page. The current local copies, final browser
+logs and screenshots are in `~/repos/lotus-private-release-evidence/merch-interest.k2JXuV/`.
