@@ -393,3 +393,34 @@ Marketing Pages deployment `762abf29-1b73-4f42-bdca-036aa3b4785f`.
 Rollback `f915ab0e-6daf-4ce4-a4be-90613c6532eb`. The rollback URL answered
 before upload and the Pages project listed it as the previous production
 deployment afterward. No new public marketplace or cash service was enabled.
+
+## Copy the agreed payment amount
+
+[Private trade board](http://127.0.0.1:54262/review/trade/) ·
+[Vase Web](http://127.0.0.1:54260/live.html) ·
+[Confirmed WebKit payment](http://127.0.0.1:54261/#/transactions/by-id/746bbf672af2f2dd4dcd3cb7fb92df09eae4886833022415ba45e4e026cc91d2).
+
+The buyer can copy the receiving address and exact amount from an agreed
+listing, then review and send in Vase. The simulated readers included a
+skeptical buyer, a first-time wallet user, a merchant and a reader paying in
+their second language. A reader who could copy the address still had to
+retype the price. Ask a real buyer “Which part of this payment would you
+double-check before you press Send?”
+
+Review found that a delayed clipboard denial took keyboard focus away from
+the next control, and that older listings could have prices outside Vase’s
+supported range. The copy fallback now keeps the user’s focus, and Trade
+uses the wallet’s amount parser before offering payment. Sellers can still
+revoke an address already shared for an older listing. The amount limit is
+checked in the Trade interface. The member API still accepts such prices.
+
+Both independent reviewers passed
+`e97ad8c94d31189e1c0eb04c035f4a849e3b9209`. Chromium and WebKit exercised the
+board at 320 px and 200% text, including keyboard navigation and simulated
+clipboard success and denial. Each browser used the copied amount to send
+12.5 test XPI with a 287 atom fee on its isolated Lotus V2 regtest node.
+Both transfers confirmed at block 103. WebKit reopened the transaction in the
+explorer after restart. The Chromium transaction ID was
+`a6c26d83f37cdd0ce3537caf92e3b74bd30dc240b80854871ebe2ad793a328c5`.
+All 54 member tests and 29 Vase tests passed. Logs, receipts and screenshots
+are under `~/repos/lotus-private-release-evidence/trade-amount.MP22wS/`.
