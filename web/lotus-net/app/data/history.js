@@ -83,6 +83,7 @@ export const origins = [
 ]
 
 export const junctions = {
+  'ethereum-dao-fork': { type: 'Ledger split', from: 'Ethereum before the DAO fork', to: ['Ethereum (ETH)', 'Ethereum Classic (ETC)'] },
   'bitcoin-cash': { type: 'Ledger split', from: 'Bitcoin', to: ['Bitcoin (BTC)', 'Bitcoin Cash (BCH)'] },
   'segwit2x': { type: 'Planned split suspended', from: 'Bitcoin (BTC)', to: ['Bitcoin (BTC) continues', 'SegWit2x plan shelved'], tentative: true },
   'bitcoin-sv': { type: 'Ledger split', from: 'Bitcoin Cash', to: ['Bitcoin Cash (BCH)', 'Bitcoin SV (BSV)'] },
@@ -286,6 +287,21 @@ export const chapters = [
     ],
   },
   {
+    id: 'vitalik-proposes-ethereum',
+    label: 'Vitalik Buterin proposes Ethereum',
+    title: 'A new prophet appears. Vitalik Buterin wants a world computer.',
+    date: 'January 23, 2014',
+    paragraphs: [
+      'At nineteen, Bitcoin Magazine co-founder Vitalik Buterin took Ethereum public. He had drafted the idea the previous November. What if people could put a program on a shared ledger and have computers around the world enforce it?',
+      'Imagine a group pooling money under a rule that says three members have to approve a withdrawal. Ethereum would let a developer write that rule into a program that holds the funds. Buterin wanted one network where people could publish their own rules for new applications.',
+    ],
+    sources: [
+      ['Buterin’s announcement and account of the first draft', 'https://blog.ethereum.org/2014/01/23/ethereum-now-going-public'],
+      ['Watch Buterin present Ethereum in Miami', 'https://www.youtube.com/watch?v=l9dpjN3Mwps'],
+      ['The Ethereum whitepaper', 'https://ethereum.org/whitepaper/'],
+    ],
+  },
+  {
     id: 'mt-gox',
     label: 'Mt. Gox',
     title: 'Mt. Gox shuts down with customers’ bitcoin out of reach',
@@ -466,6 +482,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'ethereum-frontier',
+    label: 'Ethereum starts its own ledger',
+    title: 'Ethereum turns on the world computer',
+    date: 'July 30, 2015',
+    paragraphs: [
+      'Ethereum’s team released Frontier and started a ledger of its own. Developers could publish programs called smart contracts. The computers running Ethereum would check the results, and users paid in ether for the work they asked the network to do.',
+      'Buterin wrote the original proposal. Co-founder Gavin Wood formalized the rules the software would follow. The network started out using proof of work, so miners competed to add blocks.',
+    ],
+    sources: [
+      ['The Ethereum Foundation’s Frontier launch announcement', 'https://blog.ethereum.org/2015/07/30/ethereum-launches'],
+      ['Ethereum’s account of its founders and early network', 'https://ethereum.org/ethereum-history-founder-and-ownership/'],
+    ],
+  },
+  {
     id: 'the-forums-split',
     label: 'The forums split',
     title: 'Who gets to talk about Bitcoin?',
@@ -535,6 +565,34 @@ export const chapters = [
       ['Peter Todd’s May 2 announcement, preserved by Bitcoin.com', 'https://news.bitcoin.com/andresen-denies-hacking-github-limited/'],
       ['Wladimir’s account, written that week', 'https://laanwj.github.io/2016/05/06/hostility-scams-and-moving-forward.html'],
       ['Gavin’s original post and later correction, preserved in the archive', 'https://bitcoin-institute.pages.dev/entries/web-document/gavin-andresen/2016-05-02-satoshi/'],
+    ],
+  },
+  {
+    id: 'ethereum-dao-drain',
+    label: 'The DAO loses control of its ether',
+    title: 'A bug drains more than 3.6 million ether from The DAO',
+    date: 'June 17, 2016',
+    paragraphs: [
+      'The DAO was an investment fund whose rules were written as Ethereum programs. A flaw let someone move more than 3.6 million ether out of the shared fund. A waiting period gave the community time to decide whether to intervene.',
+      'The network executed the program as written. What should happen when the rules people agreed to in plain language diverge from the rules their software actually runs?',
+    ],
+    sources: [
+      ['Buterin’s warning published during the attack', 'https://blog.ethereum.org/2016/06/17/critical-update-re-dao-vulnerability'],
+      ['Ethereum’s timeline of the DAO fork', 'https://ethereum.org/ethereum-forks/#dao-fork'],
+    ],
+  },
+  {
+    id: 'ethereum-dao-fork',
+    label: 'Ethereum and Ethereum Classic split',
+    title: 'Ethereum splits over who can move the money back',
+    date: 'July 20, 2016',
+    paragraphs: [
+      'An Ethereum upgrade moved the affected ether into a recovery contract so DAO token holders could claim it. Some miners and users continued under the previous rules. Their chain became Ethereum Classic.',
+      'Both chains shared the same history up to the split. The community had to decide what to do about the lost funds and then choose which rules to run.',
+    ],
+    sources: [
+      ['Buterin’s announcement after the hard fork', 'https://blog.ethereum.org/en/2016/07/20/hard-fork-completed'],
+      ['Ethereum’s timeline of the fork and the split', 'https://ethereum.org/ethereum-forks/#dao-fork'],
     ],
   },
   {
@@ -902,6 +960,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'uniswap-launch',
+    label: 'Uniswap opens',
+    title: 'Hayden Adams puts an exchange inside Ethereum',
+    date: 'November 2, 2018',
+    paragraphs: [
+      'Uniswap let people trade one token for another by drawing on a shared pool. People who supplied the pool could collect part of the trading fees. A program worked out the price from what the pool held.',
+      'At launch, Adams recalls, a single provider put in about $30,000 across three tokens. That was enough for people to try trades of about $100.',
+    ],
+    sources: [
+      ['Hayden Adams on the launch and the first deposits', 'https://blog.uniswap.org/uniswap-history'],
+      ['The Uniswap V1 contracts', 'https://github.com/Uniswap/v1-contracts'],
+    ],
+  },
+  {
     id: 'bitcoin-sv',
     label: 'Bitcoin SV',
     title: 'The big-block camp splits',
@@ -987,6 +1059,20 @@ export const chapters = [
     sources: [
       ['The May 2019 upgrade specification', 'https://github.com/bitcoincashorg/bitcoincash.org/blob/master/spec/2019-05-15-upgrade.md'],
       ['Bitcoin ABC’s upgrade-day incident report', 'https://www.bitcoinabc.org/2019-05-28-incident-report/'],
+    ],
+  },
+  {
+    id: 'tornado-cash-launch',
+    label: 'Tornado Cash opens a privacy pool',
+    title: 'Tornado Cash tries to keep public payments from telling your whole story',
+    date: 'Around August 2019',
+    paragraphs: [
+      'Ethereum’s public ledger makes it easy to follow the money from one address to the next. Alexey Pertsev, Roman Semenov and Roman Storm built Tornado Cash to make it harder to tell which deposit funded which withdrawal. A shared pool let someone prove they had a right to withdraw without revealing their particular deposit.',
+      'The same privacy could help a person who wanted to keep their financial activity to themselves or someone trying to hide stolen funds. The dispute over those uses would move from the software to the courts.',
+    ],
+    sources: [
+      ['The founders’ Tornado Cash paper', 'https://berkeley-defi.github.io/assets/material/Tornado%20Cash%20Whitepaper.pdf'],
+      ['Federal indictment dating the first public pool', 'https://www.justice.gov/d9/2023-08/u.s._v._storm_and_semenov_indictment.pdf'],
     ],
   },
   {
@@ -1109,7 +1195,7 @@ export const chapters = [
     title: 'Beeple’s digital collage sells for $69.3 million',
     date: 'March 11, 2021',
     paragraphs: [
-      'Christie’s auctioned Beeple’s collage of 5,000 images along with an NFT, a unique token whose owner can be recorded on a public ledger. Anyone could see the image, while only the buyer received the token. A kind of software many people knew for payments now had an auction room talking about digital ownership.',
+      'Christie’s auctioned Beeple’s collage of 5,000 images along with an NFT, a unique token whose owner can be recorded on Ethereum. Anyone could see the image, while only the buyer received the token. A kind of software many people knew for payments now had an auction room talking about digital ownership.',
     ],
     sources: [
       ['Christie’s auction result', 'https://press.christies.com/results-beeples-purely-digital-nft-based-work-of-art-achieves-693-million-at-christies-1/?lang=eng'],
@@ -1217,6 +1303,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'tornado-cash-sanctions',
+    label: 'U.S. Treasury sanctions Tornado Cash',
+    title: 'U.S. sanctions reach a privacy tool on Ethereum',
+    date: 'August 8, 2022',
+    paragraphs: [
+      'The U.S. Treasury sanctioned Tornado Cash and listed addresses of its programs. Treasury cited stolen funds it said had passed through the service, including funds taken by the North Korean Lazarus Group. The listing restricted what people subject to U.S. sanctions law could do with those addresses.',
+      'A law could tell people to stay away, while the programs themselves still ran on Ethereum. Were those programs property that Treasury had the power to block?',
+    ],
+    sources: [
+      ['Treasury’s original sanctions announcement', 'https://home.treasury.gov/news/press-releases/jy0916'],
+      ['The Fifth Circuit’s account of the designation and the contracts', 'https://www.ca5.uscourts.gov/opinions/pub/23/23-50669-CV0.pdf'],
+    ],
+  },
+  {
     id: 'avalanche-on-ecash',
     label: 'Avalanche on eCash',
     title: 'A second way to agree on a block',
@@ -1226,6 +1326,19 @@ export const chapters = [
     ],
     sources: [
       ['Bitcoin ABC’s account of the September upgrade', 'https://www.bitcoinabc.org/2022-09-29-avalanche-post-consensus/'],
+    ],
+  },
+  {
+    id: 'ethereum-merge',
+    label: 'Ethereum switches from mining to staking',
+    title: 'Ethereum turns off mining and keeps its ledger',
+    date: 'September 15, 2022',
+    paragraphs: [
+      'Ethereum kept its accounts, programs and transaction history. It changed who could add the next block. Mining machines had competed by doing computing work. Under the new rules, validators would lock up ether and could lose part of it for certain violations.',
+      'The Ethereum project estimates that the change cut the network’s energy use by more than 99.9%. The immediate change was who secured the ledger and what it cost them to do it.',
+    ],
+    sources: [
+      ['Ethereum’s record and explanation of The Merge', 'https://ethereum.org/roadmap/merge/'],
     ],
   },
   {
@@ -1306,6 +1419,31 @@ export const chapters = [
     ],
   },
   {
+    id: 'tornado-cash-appeal',
+    label: 'Court rules on the Tornado Cash contracts',
+    title: 'A U.S. appeals court draws a line around code nobody controls',
+    date: 'November 26, 2024',
+    paragraphs: [
+      'The Fifth Circuit ruled that Tornado Cash’s unchangeable smart contracts fell outside Treasury’s authority to sanction property under the law it had used. Nobody could own or control those particular contracts in the way the statute required.',
+      'The case turned on those contracts and that sanctions law. A separate criminal case against a co-founder would put different conduct before a jury.',
+    ],
+    sources: [
+      ['The Fifth Circuit’s opinion in Van Loon v. Treasury', 'https://www.ca5.uscourts.gov/opinions/pub/23/23-50669-CV0.pdf'],
+    ],
+  },
+  {
+    id: 'tornado-cash-delisting',
+    label: 'Treasury removes Tornado Cash from the sanctions list',
+    title: 'U.S. Treasury lifts the Tornado Cash sanctions',
+    date: 'March 21, 2025',
+    paragraphs: [
+      'Treasury removed Tornado Cash from its sanctions list. It cited a review of the legal and policy questions raised by financial software. The department reiterated its concern about North Korean theft and money laundering.',
+    ],
+    sources: [
+      ['Treasury’s delisting announcement', 'https://home.treasury.gov/news/press-releases/sb0057'],
+    ],
+  },
+  {
     id: 'stablecoin-law',
     label: 'The U.S. stablecoin law',
     title: 'The U.S. writes rules for dollars that move as tokens',
@@ -1315,6 +1453,20 @@ export const chapters = [
     ],
     sources: [
       ['The GENIUS Act as enacted', 'https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm'],
+    ],
+  },
+  {
+    id: 'tornado-cash-verdict',
+    label: 'Roman Storm’s jury returns a split verdict',
+    title: 'Tornado Cash co-founder Roman Storm is convicted on one count',
+    date: 'August 6, 2025',
+    paragraphs: [
+      'A federal jury found Roman Storm guilty of conspiring to operate an unlicensed money-transmitting business. The jury could not agree on the money laundering or sanctions conspiracy counts.',
+      'The case asked what Storm did in operating the service. The earlier appeals ruling had asked whether Treasury could sanction the unchangeable programs as property.',
+    ],
+    sources: [
+      ['The Justice Department’s announcement of the conviction', 'https://www.justice.gov/usao-sdny/pr/founder-tornado-cash-crypto-mixing-service-convicted-knowingly-transmitting-criminal'],
+      ['The jury’s signed verdict form', 'https://complianceconcourse.willkie.com/app/uploads/2025/08/20250807-Roman-Storm-Tornado-Cash-Verdict.pdf'],
     ],
   },
   {
@@ -1379,6 +1531,51 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  'vitalik-proposes-ethereum': {
+    kind: 'portrait', image: 'vitalik-buterin', name: 'Vitalik Buterin at TechCrunch Disrupt London, 2015',
+    credit: ['John Phillips for TechCrunch', 'https://commons.wikimedia.org/wiki/File:Vitalik_Buterin_TechCrunch_London_2015.jpg', 'CC BY 2.0', 'https://creativecommons.org/licenses/by/2.0/'],
+  },
+  'ethereum-frontier': {
+    kind: 'paper', labels: ['Frontier · Block 0', 'Ethereum goes live'],
+    caption: 'The first block started Ethereum’s own ledger.',
+  },
+  'ethereum-dao-drain': {
+    kind: 'transfer', labels: ['The DAO', '3.6M ETH', 'Separate fund'],
+    caption: 'A flaw in The DAO’s program let ether flow out of the shared fund.',
+  },
+  'ethereum-dao-fork': {
+    kind: 'branch', labels: ['Shared Ethereum history', 'Recovery rules', 'Previous rules'],
+    caption: 'The recovery upgrade split the ledger. Both sides continued making blocks.',
+  },
+  'uniswap-launch': {
+    kind: 'exchange', labels: ['One token in', 'Shared pool', 'Another token out'],
+    caption: 'The program calculated the price from the assets in the pool.',
+  },
+  'tornado-cash-launch': {
+    kind: 'pool',
+    caption: 'Deposits and withdrawals were public. The program checked a withdrawal without asking which deposit it came from.',
+  },
+  'tornado-cash-sanctions': {
+    kind: 'paper', labels: ['U.S. Treasury · August 2022', 'Addresses added to the sanctions list'],
+    caption: 'Treasury listed contract addresses alongside the service.',
+  },
+  'ethereum-merge': {
+    kind: 'transfer', labels: ['Mining', 'Ledger', 'Staking'],
+    caption: 'Ethereum changed how blocks were produced. The transaction history continued.',
+  },
+  'tornado-cash-appeal': {
+    kind: 'paper', labels: ['Fifth Circuit · No. 23-50669', 'Van Loon v. Treasury'],
+    caption: 'The judges ruled on Treasury’s authority over immutable programs.',
+  },
+  'tornado-cash-delisting': {
+    kind: 'paper', labels: ['U.S. Treasury · March 2025', 'Tornado Cash removed from the list'],
+    caption: 'Treasury announced the delisting in March 2025.',
+  },
+  'tornado-cash-verdict': {
+    kind: 'ballot', names: ['1 guilty count', '2 unresolved counts'],
+    label: 'Jury verdict',
+    caption: 'The federal jury reached agreement on one of the three counts.',
+  },
   'the-handoff': {
     kind: 'portrait', image: 'gavin-andresen', name: 'Gavin Andresen',
     credit: ['Stephen McCarthy / SPORTSFILE / Web Summit', 'https://commons.wikimedia.org/wiki/File:Gavin_Andresen_at_2014_Web_Summit.jpg', 'CC BY 2.0', 'https://creativecommons.org/licenses/by/2.0/'],

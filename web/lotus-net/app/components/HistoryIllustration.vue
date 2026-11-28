@@ -50,8 +50,13 @@ defineProps({
         <span>{{ scene.labels[0] }}</span>
         <span>{{ scene.labels[2] }}</span>
       </div>
+      <div v-else-if="scene.kind === 'pool'" class="pool-diagram">
+        <div class="pool-edge"><span>Deposits</span><i></i><i></i><i></i></div>
+        <strong>Shared pool</strong>
+        <div class="pool-edge"><span>Withdrawals</span><i></i><i></i><i></i></div>
+      </div>
       <div v-else-if="scene.kind === 'ballot'" class="ballot-layout">
-        <strong>Industry runoff</strong>
+        <strong>{{ scene.label || 'Industry runoff' }}</strong>
         <span v-for="name in scene.names" :key="name" class="ballot-seat">{{ name }}</span>
       </div>
       <div v-else class="scene-exchange">
@@ -292,6 +297,42 @@ figcaption {
   padding: .3rem .25rem;
   border: 1px solid #d89bb8;
   border-radius: .38rem;
+}
+.pool-diagram {
+  display: grid;
+  justify-items: center;
+  gap: .55rem;
+  width: 100%;
+}
+.pool-edge {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  justify-items: center;
+  gap: .35rem;
+  width: min(100%, 9rem);
+  font-size: .8rem;
+}
+.pool-edge > span { grid-column: 1 / -1; }
+.pool-edge:last-child > span { grid-row: 2; }
+.pool-edge > i {
+  width: .6rem;
+  height: .6rem;
+  border: 1px solid var(--scene-accent);
+  border-radius: 50%;
+  background: var(--scene-accent);
+  transform: translateY(calc((1 - var(--prop-progress, 1)) * -1rem));
+  opacity: calc(.35 + .65 * var(--prop-progress, 1));
+}
+.pool-edge:last-child > i {
+  background: transparent;
+  transform: translateY(calc((1 - var(--prop-progress, 1)) * 1rem));
+}
+.pool-diagram > strong {
+  width: min(100%, 12rem);
+  border: 1px dashed var(--scene-accent);
+  border-radius: .4rem;
+  padding: .35rem .6rem;
+  color: var(--scene-accent);
 }
 .ballot-layout > strong { color: var(--scene-accent); }
 .ballot-seat {

@@ -152,7 +152,13 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 89);
+      assert.equal(await chapters.getByRole('link').count(), 100);
+      await follow(page, 'Tornado Cash opens a privacy pool', '/history/#tornado-cash-launch');
+      const pool = page.locator('#tornado-cash-launch .pool-diagram');
+      assert.ok(await pool.evaluate(el => {
+        const { left, right } = el.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth && el.scrollWidth <= el.clientWidth;
+      }), 'The Tornado Cash diagram fits on a phone at enlarged text size');
       const lotus = chapters.getByRole('link', { name: 'Lotus V1 begins', exact: true });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -302,7 +308,22 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
-      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 89);
+      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 100);
+      await answer(page, 'What did Vitalik want people to be able to do?', page.locator('#vitalik-proposes-ethereum'), [
+        /Vitalik Buterin/, /put a program on a shared ledger/, /three members have to approve a withdrawal/,
+      ]);
+      const portrait = page.locator('#vitalik-proposes-ethereum .paper-actor img');
+      await portrait.scrollIntoViewIfNeeded();
+      assert.ok(await portrait.evaluate(el => el.decode().then(() => el.naturalWidth > 0)));
+      assert.match(await page.locator('#ethereum-dao-fork .history-junction').innerText(), /Ethereum \(ETH\)[\s\S]*Ethereum Classic \(ETC\)/);
+      assert.equal(await page.locator('#ethereum-dao-drain .chapter-marker').innerText(), 'June 17, 2016');
+      assert.equal(await page.locator('#ethereum-dao-fork .chapter-marker').innerText(), 'July 20, 2016');
+      await answer(page, 'What did the Tornado Cash court cases decide?', page.locator('#tornado-cash-appeal'), [
+        /Fifth Circuit/, /unchangeable smart contracts/, /authority to sanction property/,
+      ]);
+      await answer(page, 'What did the jury decide about Roman Storm?', page.locator('#tornado-cash-verdict'), [
+        /unlicensed money-transmitting business/, /could not agree on the money laundering or sanctions conspiracy counts/,
+      ]);
       await answer(page, 'Who built the Foundation and what could it do?', page.locator('#bitcoin-foundation'), [
         /Gavin Andresen/, /Peter Vessenes/, /first reply asked/, /hire people/,
       ]);
