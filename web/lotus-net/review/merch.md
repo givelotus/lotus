@@ -173,3 +173,53 @@ Logs and build outputs are under `/tmp/lotus-tee-quote.84PAQM`.
 The supplier form was read without entering information, uploading artwork
 or submitting it. A written quote, accepted proof, physical wash test, and
 branded ordering and fulfillment are still open.
+
+## Set up one cap, mug or sticker
+
+[Private merchandise preview](http://127.0.0.1:4179/review/merch/).
+Each Printful sample card now gives the choices to make in the supplier's
+editor and the check to perform on a physical sample. The cap calls for
+standard flat embroidery on the front, with Cranberry as a color to try
+where available. An approval sheet is conditional on Printful needing
+adjustments. The mug uses a single placement on the 11 oz blank away from
+the handle. The sticker gives the sheet size and asks for a round cut and
+clean peel. [Cap front placement](https://help.printful.com/hc/en-us/articles/50263202274705-Does-the-new-larger-embroidery-area-of-the-hat-front-panel-change-anything-for-me)
+· [Embroidery approval](https://help.printful.com/hc/en-us/articles/50264003645073-What-is-embroidery-digitization)
+· [Mug](https://www.printful.com/custom/products/all/white-glossy-mug)
+· [Sticker](https://www.printful.com/custom/products/all/kiss-cut-stickers)
+
+The cap PNG is 1650 × 600 at 300 DPI, matching the 5.5 × 2 in canvas.
+Some gaps between its glyphs measure around 15 pixels in the raster.
+Printful's spacing guidance is 0.25 in, or 75 pixels at that resolution.
+Check digitization and the physical sample before approving a run.
+The sticker PNG is 900 × 900 with an approximately 860-pixel visible
+circle. Confirm the finished diameter in the editor. The art itself spans
+about 2.87 in before any supplier scaling or cut margin.
+[Embroidery size guidance](https://help.printful.com/hc/en-us/articles/50263985175953-How-should-I-prepare-my-design-for-embroidery)
+
+Seed `20261128122` drew a cap shopper, sticker buyer, budget shopper,
+supplier operator, shop volunteer, price-conscious parent and merchant
+handling defects. The baseline left the first buyer to work out which
+option stitched the design and the sticker buyer to infer what the listed
+size measured. Seed `20261128123` drew a keyboard reader, enlarged-text
+reader, phone organizer, shopkeeper, merchant, skeptical buyer and budget
+shopper. They could follow the choices and identify the physical check.
+Review removed the implied guarantee of an approval sheet. The phone
+screenshot led to more room between step numbers and the text. These are
+simulated reactions. Ask a real reviewer “Which sample would you approve
+first, and what would you need to see before ordering it?”
+
+The baseline Chromium journey reached the catalog and timed out at the
+missing cap instructions. The updated generated review lets visitors
+open and close each panel with Enter at 320 × 568 and 200% text and keeps
+the existing artwork and tee quote handoffs. Chromium opened all three
+current supplier pages and found their product names, techniques and
+design entry. The generated public check returned 404 for the catalog
+and sample art and 200 for the print-at-home stickers. No supplier forms
+were submitted and no physical samples were ordered. Browser and build
+evidence is under `~/repos/lotus-private-release-evidence/merch-setup.c7VK0k/`.
+Chromium and WebKit each passed 20 persona journeys at
+`18fb296f8dc5fe8eb038add5eb5fd7c624534715`. Both independent reviews passed.
+WebKit's native step markers sit closer to the text than Chromium's.
+The generated catalog HTML has
+SHA-256 `3154dd98ff63fc32c7f3929c355f1f2d7b22a37d8fcbeb4e970bc96cb03522ea`.
