@@ -175,6 +175,12 @@ async function sponsor(action, show) {
         <p>Community membership · We decide what counts.</p>
         <p v-if="sponsorship?.title">{{ sponsorship.title }}</p>
       </section>
+      <section class="member-form" aria-labelledby="first-step-title">
+        <h2 id="first-step-title">Pick a first step</h2>
+        <p>Think of someone you already pay. What would make a different way to pay useful for both of you?</p>
+        <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
+        <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
+      </section>
       <form class="member-form" @submit.prevent="save">
         <h2>Lotus Updates</h2>
         <p>Choose whether to hear about new releases and ways to take part. This pilot saves your choice locally.</p>

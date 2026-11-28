@@ -90,3 +90,34 @@ The method uses AI-simulated Western English digital readers. It can flag likely
 The selected wording informed the homepage, Gameplan and Community edits. The short record label uses “private test network”. The technical payment page retains regtest. The gift is a goal beside the existing payment example. The Gameplan links to the planner and gives the current calendar-file action before the reader leaves the page. The revised review-only shop works as a vendor comparison and design preview. Live orders remain closed.
 
 The destination page now focuses the planner heading on in-app navigation. The browser journey checks both destination focus and that the next Tab reaches the meetup-name input. The pilot account and merch use separate browser journeys.
+
+## Next product round
+
+Evaluate the story and the reason to join before measuring whether the form works.
+Recruit a fresh simulated sample and give each reader the same decision sequence.
+Ask questions before explaining the intended answer.
+
+1. After the first screen, what do you think Lotus does? Which idea or sentence
+   would you repeat, if any? What feels unlikely or makes you want to stop?
+2. What would you expect to get for opening a free account? At what point would
+   you give Lotus an email address? Review the offer, the effort, the privacy
+   expectation, and the reason someone might decide to leave without signing up.
+3. After sign-in, choose one useful thing to do. Observe whether the reader can
+   complete it and name what they accomplished. The current candidate offers
+   a recorded payment and the calendar planner before account settings.
+4. Return as the same reader later. What would give them a reason to return?
+   Compare a relevant release update, a plan they can share, and a voluntary
+   wallet milestone. Only count something that the current product can verify.
+
+Score comprehension, excitement, trust, willingness to join, and a concrete
+reason to return separately. Record verbs people actually used, places they
+hesitated, and their reasons for leaving. A browser journey proves what the
+site did. Simulated scores supply hypotheses about people. Ask real readers to
+choose and explain their first action before using the results for launch.
+
+For progress experiments, start with plain acknowledgements for meaningful
+steps such as exporting a first calendar plan or getting a test payment
+confirmed. Avoid measuring elapsed time in the account as success. Keep visible
+progress voluntary and keep gifts, purchase, sponsorship, and mining terms
+clear. Ask whether a progress marker helps the person finish a task or share
+something useful before making it prominent.

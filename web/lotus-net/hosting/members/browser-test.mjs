@@ -44,6 +44,8 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.getByText(email, { exact: true }).waitFor()
     await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
+    assert.equal(await page.getByRole('link', { name: 'Follow a recorded Vase payment' }).getAttribute('href'), '/learn/payment/')
+    assert.equal(await page.getByRole('link', { name: 'Plan a meetup and share a calendar invite' }).getAttribute('href'), '/community/#plan-meetup')
     await page.getByRole('heading', { name: 'Help fund Lotus development' }).waitFor()
     const address = encodeTyped('rxpi', new Uint8Array(32).fill(44), 1)
     await page.getByRole('textbox', { name: 'Vase receiving address' }).fill(address)
