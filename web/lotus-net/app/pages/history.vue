@@ -8,6 +8,12 @@ const stageReducedMotion = ref(false)
 const chapterMenu = ref(null)
 const chapterSearch = ref(null)
 const chapterQuery = ref('')
+const route = useRoute()
+const savedChapterId = ref('')
+const showSavedPlace = computed(() => !route.hash)
+const bookmarkFeedback = ref(null)
+const bookmarkKey = 'lotus.history.saved-chapter.v1'
+const savedChapter = computed(() => historyStops.find(chapter => chapter.id === savedChapterId.value))
 const relatedTargets = new Set(chapters.flatMap(chapter => (chapter.related ?? []).map(([, id]) => id)))
 function chapterWords(text) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? []
@@ -44,6 +50,30 @@ function chooseChapter(event, chapter) {
   document.getElementById(chapter.id)?.focus({ preventScroll: true })
 }
 
+function readBookmark() {
+  try { savedChapterId.value = localStorage.getItem(bookmarkKey) ?? '' }
+  catch { savedChapterId.value = '' }
+}
+
+function toggleBookmark(id) {
+  const removing = savedChapterId.value === id
+  try {
+    if (removing) localStorage.removeItem(bookmarkKey)
+    else localStorage.setItem(bookmarkKey, id)
+    savedChapterId.value = removing ? '' : id
+    bookmarkFeedback.value = { id, message: removing ? 'Saved place cleared.' : 'Place saved in this browser.' }
+  } catch {
+    bookmarkFeedback.value = { id, message: 'This browser could not save your place.' }
+  }
+}
+
+function bookmarkChanged(event) {
+  if (event.key === bookmarkKey || event.key === null) {
+    readBookmark()
+    bookmarkFeedback.value = null
+  }
+}
+
 function openOnlyMatch(event) {
   if (event.isComposing || chapterMatches.value.length !== 1) return
   event.preventDefault()
@@ -73,6 +103,7 @@ function copyChapter(event, id) {
 let stopTracking
 
 onMounted(() => {
+  readBookmark()
   const sections = historyStops.map(({ id }) => document.getElementById(id))
   const graphics = story.value.querySelectorAll('.history-chapter .scene-art, .chapter-marker, .chapter-scenery')
   const visible = new Set()
@@ -134,6 +165,7 @@ onMounted(() => {
   window.addEventListener('scroll', track, { passive: true })
   window.addEventListener('resize', track)
   window.addEventListener('hashchange', openFinderFromHash)
+  window.addEventListener('storage', bookmarkChanged)
   reducedMotion.addEventListener('change', track)
   const observer = new ResizeObserver(track)
   observer.observe(story.value)
@@ -144,6 +176,7 @@ onMounted(() => {
     window.removeEventListener('scroll', track)
     window.removeEventListener('resize', track)
     window.removeEventListener('hashchange', openFinderFromHash)
+    window.removeEventListener('storage', bookmarkChanged)
     reducedMotion.removeEventListener('change', track)
     observer.disconnect()
     artworkObserver.disconnect()
@@ -163,6 +196,11 @@ onBeforeUnmount(() => stopTracking?.())
           <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
           <a href="#chapter-menu" @click="openChapterFinder">Find a chapter</a>
         </nav>
+        <p v-if="showSavedPlace && savedChapter" class="saved-place">
+          <a :href="'#' + savedChapter.id" @click="chooseChapter($event, savedChapter)">
+            <strong>Continue reading</strong> {{ savedChapter.title }}
+          </a>
+        </p>
         <HistoryPlayer :active="active" />
       </div>
     </header>
@@ -203,6 +241,11 @@ onBeforeUnmount(() => stopTracking?.())
                       <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
                     </ul>
                   </details>
+                  <button type="button" class="bookmark" @click="toggleBookmark(scene.id)"
+                    :aria-label="(savedChapterId === scene.id ? 'Clear saved place at ' : 'Save my place at ') + scene.title">
+                    {{ savedChapterId === scene.id ? 'Clear saved place' : 'Save my place' }}
+                  </button>
+                  <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === scene.id ? bookmarkFeedback.message : '' }}</span>
                 </div>
                 <HistoryIllustration :scene="scene.art" />
               </li>
@@ -265,7 +308,12 @@ onBeforeUnmount(() => stopTracking?.())
                       </ul>
                     </details>
                     <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
+                    <button type="button" class="bookmark" @click="toggleBookmark(chapter.id)"
+                      :aria-label="(savedChapterId === chapter.id ? 'Clear saved place at ' : 'Save my place at ') + chapter.title">
+                      {{ savedChapterId === chapter.id ? 'Clear saved place' : 'Save my place' }}
+                    </button>
                     <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
+                    <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === chapter.id ? bookmarkFeedback.message : '' }}</span>
                   </div>
                 </div>
                 <HistoryIllustration v-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
@@ -345,6 +393,20 @@ onBeforeUnmount(() => stopTracking?.())
 .history-opening a { color: #ffdbf2; }
 .opening-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem 1rem; }
 .opening-links a:last-child { border-color: #a36f98; }
+.saved-place a { display: inline-block; color: inherit; text-underline-offset: .18em; }
+.saved-place strong { display: block; }
+.bookmark-feedback:empty { position: absolute; }
+.bookmark {
+  min-block-size: 44px;
+  padding: .35rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--timeline-ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  cursor: pointer;
+}
 .history-body {
   width: min(92%, 76rem);
   margin-inline: auto;

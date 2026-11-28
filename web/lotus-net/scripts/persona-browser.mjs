@@ -600,6 +600,32 @@ const personas = [
     },
   },
   {
+    name: 'Reader returns to a saved chapter', width: 320, height: 568,
+    async visit(page) {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.setProperty('font-size', '200%', 'important');
+      }));
+      const history = new URL('/history/', site).href;
+      const saved = page.getByRole('link', { name: /^Continue reading/ });
+      await page.goto(history + '#grain-account');
+      await page.locator('#grain-account').getByRole('button', { name: /^Save my place at / }).press('Enter');
+      await page.getByRole('status').filter({ hasText: 'Place saved in this browser.' }).waitFor();
+      await page.goto(history + '#ethereum-london');
+      await page.waitForFunction(() => document.querySelector('#ethereum-london').getAttribute('aria-current') === 'step');
+      await saved.waitFor({ state: 'hidden' });
+      await page.goto(history);
+      await saved.waitFor();
+      assert.equal(await saved.getAttribute('href'), '#grain-account');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await saved.press('Enter');
+      await page.waitForURL(history + '#grain-account');
+      await page.waitForFunction(() => document.activeElement?.id === 'grain-account');
+      await page.locator('#grain-account').getByRole('button', { name: /^Clear saved place at / }).press('Enter');
+      await page.getByRole('status').filter({ hasText: 'Saved place cleared.' }).waitFor();
+    },
+  },
+  {
     name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1120, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
