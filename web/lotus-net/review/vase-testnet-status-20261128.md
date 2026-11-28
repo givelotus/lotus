@@ -526,3 +526,48 @@ The private preview manifest SHA-256 is
 `f01a967fed85ae475692f961e79d16641004b6fc24ac0dd1774598f7e2c41701`.
 The exact built artifacts, checksums, and browser logs are under
 `~/repos/lotus-private-release-evidence/vase-status-update.ZH8COD/`.
+
+## Peer status and a separate funded review lab
+
+[Peer-enabled status preview](http://127.0.0.1:54893/live.html) ·
+[Private first-funds journey](http://127.0.0.1:54640/get-started/#get-xpi) ·
+[Isolated Vase wallet](http://127.0.0.1:54641/live.html) ·
+[Confirmed wallet payment](http://127.0.0.1:54642/#/transactions/by-id/fe294e535b1150045084d7b2bbba1c2edcc2a8df54b3e1f5773bc7f77ec227a6).
+
+The provisional peer-enabled testnet reported profile
+`lotus-v2-testnet-placeholder-5e8fa08f`, one connected peer, height 4,
+and block-one checkpoint
+`000020f309c801f2999afc2feea6c541b2c1954fd36f32470bb9c36d7cbb39a2`.
+Four concurrent status reads and the narrow Chromium and WebKit
+journeys verified the same checkpoint and the block in its explorer.
+Both Browser Connect and the broadcast route remained unavailable.
+
+The private first-funds review now points to its own running wallet
+and explorer. Set `LOTUS_REVIEW_WALLET_PORT` and
+`LOTUS_REVIEW_EXPLORER_PORT` when generating the review site at a
+custom loopback origin. The public build excludes these destinations.
+The custom review continues to offer the saved historical receipt
+without linking it to a different ledger. Two independent reviewers
+passed application commit `91ed707a71982a64508a203cd391c47b10042772`.
+Chromium and WebKit followed Get started into the working wallet and
+used the same explorer to locate its exact transactions.
+
+The funded lab used a new disposable datadir, zero peers and disabled
+networking, with block-one checkpoint
+`32ba55687af17d859f9e67871beb6c8bd87107178e262df16d21d16c92a480cb`.
+Chromium signed and submitted two direct wallet transactions. The
+unpacked Chromium extension also opened the wallet, where the tester
+authorized two more. Native Chronik confirmed all four at heights
+103, 104, 206 and 207. Each run checked the signed bytes, recipient and
+fee against RPC and Chronik, and recovered the first receipt after
+reload. This funded run used regtest. The peer-enabled preview serves
+status only.
+
+- Daemon SHA-256 `fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`
+- Wallet direct run log SHA-256 `c1d7a882ff469b60481e6ce738fe8d2e67cdc8118f0805281089c1141c3904be`
+- Runtime configuration, launcher, exact transaction IDs, logs and isolated state in
+  `~/repos/lotus-private-release-evidence/private-funds-live.yGz2tJ/`
+
+The next funded testnet checkpoint requires approval for native
+wallet signing on the exact peer-enabled profile. The public network
+identity and Browser Connect signing remain separate decisions.
