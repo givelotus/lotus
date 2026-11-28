@@ -469,3 +469,60 @@ Set `VASE_PWA_TESTNET_GATEWAY` to a separate active loopback read-only
 gateway. Set `VASE_TESTNET_EXPLORER_ORIGIN` and
 `VASE_TESTNET_EXPECTED_TIP` to its explorer origin and pinned RPC tip.
 From `wallets/vase-web` run `node tests/pwa-update.mjs`.
+
+## Apply the next status update without quitting the browser
+
+[Private Vase status preview](http://127.0.0.1:54893/live.html) ·
+[Verified explorer block](http://127.0.0.1:6182/#/blocks/f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000).
+
+The read-only status app now offers **Update Vase** when a release is waiting.
+The action refreshes only the window that chose it. Another open window can
+keep using its existing view and update when ready, even if it misses
+the browser's `controllerchange` event. The confirmation appears when the
+worker controlling the reloaded page reports the exact expected release.
+This update command is absent from the regtest and practice workers.
+The status launcher cannot send the update command.
+
+The worker records its active build and the previous active build separately
+from any downloading releases. It serves the previous build's static assets
+to a window that started opening just before promotion. A failed download
+leaves the running app usable. A rollback keeps files from the build it
+replaces. Network identity and transaction endpoints are outside the
+offline cache.
+
+The first simulated draw at `20261128181` included returning wallet
+owners, a keyboard reader, a support volunteer, a maintainer, a person
+helping family, a privacy-sensitive member and someone who never quits
+Chromium. They wanted a visible action and a way to know it had taken
+effect. At `20261128182`, the second draw included a merchant with several
+tabs, a Safari-only visitor, a shared-laptop reader, an extension tester,
+a keyboard reader, a second-language reader and a volunteer. They wanted
+to keep the other tab open and know what happens if the connection drops.
+These reactions are simulated. Ask a real visitor to update after the
+connection drops once and explain how they know the new version is running.
+
+Two independent reviewers passed exact
+`1d80be0e983127a676dd1d95e036d522b3024cbe`. The installed Chromium
+journey verified detection after reconnect, keyboard activation, offline
+feedback, a lost activation message and retry, an incomplete precache,
+an unrelated cache left intact during activation, and rollback with the
+prior bundle retained. Playwright WebKit updated two live tabs with
+`controllerchange` suppressed at 320 px and 200% text. Both loaded the
+expected upgraded bundle, retained origin storage, and reverified
+the same private peer and explorer block. Regtest's prior install and
+update behavior and all 29 identity and parity tests passed.
+
+The two action-capable builds used the same source and profile, with
+different explorer ports reaching the same native index. The separate
+rollout check migrated the older build, which has no **Update Vase**
+button, after restarting Chromium. Immediate relaunch of that older
+build remains unqualified. Installed Safari still needs a native update
+test. The preview remains read-only.
+
+The packaged checksum manifest SHA-256s are
+`35e3afc8d7769266761928c06abae8285fb6fea17a2dbf909e0a1afc9215a4bf`
+and `7c023caeb95e855d41f93df244c3864e068985ef6d1a30c36703e8563034a48e`.
+The private preview manifest SHA-256 is
+`f01a967fed85ae475692f961e79d16641004b6fc24ac0dd1774598f7e2c41701`.
+The exact built artifacts, checksums, and browser logs are under
+`~/repos/lotus-private-release-evidence/vase-status-update.ZH8COD/`.
