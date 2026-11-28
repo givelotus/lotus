@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
 import { decodePoolJob, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
@@ -149,6 +150,10 @@ export function openMemberPool({ env, getAddress }) {
       throw new MemberPoolError(503, 'The payout index returned an incomplete page.')
     }
     const payouts = []
+    const tipHeight = BigInt(anchor.snapshot.height)
+    const maturity = profile.network === regtestFixture.network && profile.genesis === regtestFixture.genesis_rpc_hex
+      && profile.signingChainId === regtestFixture.signing_chain_id_hex && profile.addressHrp === regtestFixture.address_hrp
+      ? BigInt(regtestFixture.coinbase_maturity_blocks) : null
     for (const item of items) {
       const record = item?.record
       if (record?.creation?.tx_index !== '0' || record.flags !== '0' || record.branches?.length !== 1
@@ -157,12 +162,17 @@ export function openMemberPool({ env, getAddress }) {
       if (!hashPattern.test(record.txid) || record.creation.txid !== record.txid
           || !decimalPattern.test(record.value) || !decimalPattern.test(record.out_idx)
           || !decimalPattern.test(record.creation.height)
-          || BigInt(record.creation.height) > BigInt(anchor.snapshot.height)) {
+          || BigInt(record.creation.height) > tipHeight) {
         throw new MemberPoolError(503, 'The payout index returned an invalid reward.')
       }
-      if (record.value !== '0') payouts.push({
-        txid: record.txid, output: record.out_idx, height: record.creation.height, atoms: record.value,
-      })
+      if (record.value !== '0') {
+        // A candidate payment spends at the next height, not at the indexed tip.
+        const blocksRemaining = maturity === null ? null : maturity + BigInt(record.creation.height) - (tipHeight + 1n)
+        payouts.push({
+          txid: record.txid, output: record.out_idx, height: record.creation.height, atoms: record.value,
+          blocksToMaturity: blocksRemaining === null ? null : Number(blocksRemaining > 0n ? blocksRemaining : 0n),
+        })
+      }
     }
     const rpcAfter = await rpc('getblockchaininfo')
     if (rpcAfter.bestblockhash !== rpcBefore.bestblockhash || rpcAfter.blocks !== rpcBefore.blocks) {

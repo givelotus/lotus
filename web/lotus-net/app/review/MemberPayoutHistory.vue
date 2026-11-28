@@ -14,6 +14,12 @@ function formatXpi(atoms, units) {
   return (value / divisor).toString() + (fraction ? '.' + fraction : '')
 }
 
+function maturityLabel(blocks) {
+  if (blocks == null) return 'Maturity unavailable'
+  if (blocks === 0) return 'Mature'
+  return 'Matures after ' + blocks + ' more ' + (blocks === 1 ? 'block' : 'blocks')
+}
+
 async function load(cursor, moveFocus = false) {
   request?.abort()
   const controller = new AbortController()
@@ -52,7 +58,7 @@ onBeforeUnmount(() => request?.abort())
 <template>
   <section class="payout-history" aria-labelledby="payout-history-heading">
     <h3 id="payout-history-heading" ref="heading" tabindex="-1">Mining payouts</h3>
-    <p>See rewards sent to the address you linked, including from blocks other people mine. Vase shows what you can spend.</p>
+    <p>See rewards sent to your linked address, including from blocks other people mine. Mature rewards may already have been spent. Check Vase for your available balance.</p>
     <button type="button" :disabled="busy" @click="load(null, true)">Refresh payouts</button>
     <p v-if="busy" role="status">Checking confirmed blocks…</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
@@ -62,6 +68,7 @@ onBeforeUnmount(() => request?.abort())
         <li v-for="reward in history.payouts" :key="reward.txid + ':' + reward.output">
           <strong>{{ formatXpi(reward.atoms, history.atomicUnitsPerCoin) }} test XPI</strong>
           <span>Block {{ reward.height }} · output {{ reward.output }}</span>
+          <span>{{ maturityLabel(reward.blocksToMaturity) }}</span>
           <a v-if="explorer" :href="explorer + '/#/transactions/by-id/' + reward.txid"
             :aria-label="'View reward at block ' + reward.height + ', output ' + reward.output + ' in explorer'"
             target="_blank" rel="noopener noreferrer">View in explorer</a>

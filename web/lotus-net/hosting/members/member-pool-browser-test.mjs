@@ -4,6 +4,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
 import { ChronikClient } from '../../../../wallets/vase-web/node_modules/chronik-client/dist/index.js'
+import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 
 const state = process.env.LOTUS_MEMBER_STATE
 assert.ok(state, 'Set LOTUS_MEMBER_STATE to a disposable mining pilot directory')
@@ -194,8 +195,8 @@ for (const engine of [chromium, webkit]) {
       assert.equal(indexed.block.hash, payout.blockHash)
       assert.equal(payout.outputIndexes.reduce((sum, output) => sum + indexed.outputs[output].sats, 0n), BigInt(payout.atoms))
       if (expectHistory) {
-        const payoutLink = history.getByRole('link', { name: 'View reward at block ' + payout.height
-          + ', output ' + payout.outputIndexes[0] + ' in explorer', exact: true })
+        const receiptName = 'View reward at block ' + payout.height + ', output ' + payout.outputIndexes[0] + ' in explorer'
+        const payoutLink = history.getByRole('link', { name: receiptName, exact: true })
         const [receipt] = await Promise.all([page.waitForEvent('popup'), payoutLink.click()])
         assert.equal(new URL(receipt.url()).port, String(explorerPort))
         await receipt.getByText(payout.txid, { exact: true }).first().waitFor()
@@ -205,6 +206,8 @@ for (const engine of [chromium, webkit]) {
         const rewardAmount = (Number(indexed.outputs[payout.outputIndexes[0]].sats) / 1_000_000)
           .toFixed(6).replace(/\.?0+$/, '') + ' test XPI'
         await history.getByText(rewardAmount, { exact: true }).waitFor()
+        const reward = history.getByRole('listitem').filter({ has: page.getByRole('link', { name: receiptName, exact: true }) })
+        await reward.getByText('Matures after ' + (regtestFixture.coinbase_maturity_blocks - 1) + ' more blocks', { exact: true }).waitFor()
 
       }
 

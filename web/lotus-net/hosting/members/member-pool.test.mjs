@@ -5,6 +5,7 @@ import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-p
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { openMemberPool } from './member-pool.mjs'
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 
 const binary = process.env.LOTUS_MEMBER_POOL_TEST_BINARY
 const selected = registry.profiles[registry.active_profiles.regtest]
@@ -93,7 +94,7 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(firstHistory.throughHeight, '3')
   assert.equal(firstHistory.payouts.length, 2, 'A second miner’s block paid the first member')
   assert.deepEqual(firstHistory.payouts.find((payout) => payout.height === '2'), { txid: result.payout.txid, output: String(index),
-    height: '2', atoms: result.payout.atoms })
+    height: '2', atoms: result.payout.atoms, blocksToMaturity: 98 })
   const paidBySecond = await node.rpc('getblock', [secondResult.block_hash, 2])
   assert.equal(firstHistory.payouts.find((payout) => payout.height === '3').txid, Buffer.from(paidBySecond.tx[0].txid, 'hex').reverse().toString('hex'))
   assert.deepEqual((await pool.payoutHistory('different', null)).payouts, [])
@@ -102,8 +103,10 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   await node.rpc('invalidateblock', [secondResult.block_hash])
   const reorganized = await pool.payoutHistory('member', null)
   assert.equal(reorganized.throughHeight, '2')
-  assert.deepEqual(reorganized.payouts, firstHistory.payouts.filter((payout) => payout.height === '2'))
+  assert.deepEqual(reorganized.payouts, firstHistory.payouts.filter((payout) => payout.height === '2')
+    .map((payout) => ({ ...payout, blocksToMaturity: 99 })))
   await node.restart()
+  await node.rpc('loadwallet', ['member'])
   assert.deepEqual(await pool.payoutHistory('member', null), reorganized)
 
   const unrelatedChronik = await freePort()
@@ -146,4 +149,28 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   await node.rpc('generatetoaddress', [1, address])
   await assert.rejects(pool.payoutHistory('member', pageOne.nextCursor), /chain changed/)
 
+  const boundary = Number(result.payout.height) + regtestFixture.coinbase_maturity_blocks - 1
+  const tip = await node.rpc('getblockcount')
+  await node.rpc('generatetoaddress', [boundary - 1 - tip, operator])
+  async function firstReward() {
+    const first = await pool.payoutHistory('member', null)
+    const last = first.nextCursor ? await pool.payoutHistory('member', first.nextCursor) : null
+    const confirmed = [...first.payouts, ...(last?.payouts ?? [])].find((payout) => payout.txid === result.payout.txid)
+    assert.ok(confirmed, 'The original payout remains indexed across the maturity boundary')
+    return confirmed
+  }
+  const walletCategory = async () => {
+    const entry = await node.rpc('gettransaction', [result.payout.rpcTxid], 'member')
+    return entry.details.find(detail => detail.vout === index)?.category
+  }
+  assert.equal((await firstReward()).blocksToMaturity, 1)
+  assert.equal(await walletCategory(), 'immature')
+  const [maturityBlock] = await node.rpc('generatetoaddress', [1, operator])
+  assert.equal((await firstReward()).blocksToMaturity, 0)
+  assert.equal(await walletCategory(), 'immature', 'The legacy daemon wallet waits one extra block')
+  await node.rpc('generatetoaddress', [1, operator])
+  assert.equal(await walletCategory(), 'generate')
+  await node.rpc('invalidateblock', [maturityBlock])
+  assert.equal((await firstReward()).blocksToMaturity, 1)
+  assert.equal(await walletCategory(), 'immature')
 })
