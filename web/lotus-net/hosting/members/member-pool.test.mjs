@@ -67,7 +67,8 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(result.payout.height, 2)
   const block = await node.rpc('getblock', [result.block_hash, 2])
   const script = (await node.rpc('validateaddress', [address])).scriptPubKey
-  assert.equal(result.payout.txid, block.tx[0].txid)
+  assert.equal(result.payout.rpcTxid, block.tx[0].txid)
+  assert.equal(result.payout.txid, Buffer.from(block.tx[0].txid, 'hex').reverse().toString('hex'))
   const [index] = result.payout.outputIndexes
   assert.equal(block.tx[0].vout[index].scriptPubKey.hex.slice(18), script.slice(18))
   assert.equal(Math.round(block.tx[0].vout[index].value * Number(session.atomicUnitsPerCoin)), Number(result.payout.atoms))

@@ -71,18 +71,18 @@ for (const engine of [chromium, webkit]) {
     const start = page.getByRole('button', { name: 'Start mining', exact: true })
     if (engine === chromium) {
       const poolRoute = '**/api/member/mining/pool'
-      let sawJob
       let releaseJob
-      const jobRequested = new Promise((resolve) => { sawJob = resolve })
       const jobHeld = new Promise((resolve) => { releaseJob = resolve })
       const holdJob = async (route) => {
         if (route.request().postDataJSON()?.action !== 'getminingjob') return route.continue()
-        sawJob()
         await jobHeld
         await route.abort().catch(() => {})
       }
       await context.route(poolRoute, holdJob)
       try {
+        const jobRequested = page.waitForRequest((request) => request.method() === 'POST'
+          && request.url().endsWith('/api/member/mining/pool')
+          && request.postDataJSON()?.action === 'getminingjob')
         await start.click()
         await jobRequested
         const stopResponse = page.waitForResponse((response) => response.url().endsWith('/api/member/mining/pool')
@@ -121,7 +121,7 @@ for (const engine of [chromium, webkit]) {
       await page.getByText(payout.txid, { exact: true }).waitFor()
       const submitted = calls.filter((action) => action === 'submitminingshare').length
       assert.ok(submitted >= blocks.length)
-      const indexed = await index.tx(payout.txid)
+      const indexed = await index.tx(payout.rpcTxid)
       assert.equal(indexed.block.height, payout.height)
       assert.equal(indexed.block.hash, payout.blockHash)
       assert.equal(payout.outputIndexes.reduce((sum, output) => sum + indexed.outputs[output].sats, 0n), BigInt(payout.atoms))
