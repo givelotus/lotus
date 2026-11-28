@@ -297,3 +297,36 @@ This qualifies Firefox's native toolbar action for the private read-only
 launcher. Funded testnet wallet signing and Browser Connect still require
 their own approval and verification. Safari native toolbar activation
 also remains open.
+
+## iOS Safari native extension
+
+Xcode 27.2 installed the Vase wrapper on a clean iPhone 17e simulator
+running iOS 27.0. XCTest started on the separate Get started preview,
+selected Safari's Page Menu and Manage Extensions, enabled the initially
+off Vase switch, and activated the real extension entry. From its popup it
+tapped Open Vase testnet status. The status page reported one peer and
+showed profile `lotus-v2-testnet-placeholder-5e8fa08f` and block-one
+checkpoint `000020f309c801f2999afc2feea6c541b2c1954fd36f32470bb9c36d7cbb39a2`.
+The browser then tapped through to Chronik block
+`f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000` at height 4.
+The gateway reported matching RPC and Chronik checkpoints and the same
+authoritative and indexed anchor. The iOS extension's manifest and popup
+matched the previously reviewed ZIP byte for byte. Xcode optimized the
+embedded PNG during the build. The ZIP SHA-256 remains
+`357a7cafefe2a672b66095a06d8093048d4f42d44e94787e81f2500079f9a8f2`.
+
+The first run on an already enabled extension and the clean install each
+passed. Build and simulator tests used the shared heavy-build lock. The
+XCTest source is in `wallets/vase-web/tests/safari-native/`. The generated
+project, result bundle, three screenshots, and profile and resource checks
+are under `~/repos/lotus-private-release-evidence/vase-safari-native.pfZQ0f/`.
+The clean run is `clean-native.xcresult`. Safari's sheet shows a repeated
+Vase heading and a small text link. In a seeded simulated draw
+(`20261128111`), the phone reader found the first action but wanted a larger
+target. The merchant wanted to know whether tapping could move money. The
+returning wallet user initially expected a balance. The wallet developer
+found the checkpoint under Network details. Ask a real user what they
+expected after seeing Vase in Safari's menu. This run qualifies the
+read-only iOS Safari launcher. The native macOS
+toolbar, physical iOS hardware, funded testnet payments, and Browser Connect
+signing remain separate checks.

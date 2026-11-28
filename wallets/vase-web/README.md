@@ -110,8 +110,19 @@ The generated project includes macOS and iOS targets. After the macOS
 build, point `VASE_SAFARI_EXTENSION_RESOURCES` at the extension bundle's
 `Contents/Resources` and run `node tests/testnet-safari-launcher.mjs` to
 follow the embedded popup into the real testnet status and explorer in
-WebKit. Native Safari enablement is a separate check.
+WebKit.
 [Apple's Xcode packaging instructions](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+
+For the pinned iOS simulator check, add [SafariLauncherTests.swift](tests/safari-native/SafariLauncherTests.swift)
+to an iOS UI Testing Bundle targeting the generated **Vase Testnet Status
+(iOS)** app. Install and launch that wrapper on a clean iPhone simulator.
+Open `http://127.0.0.1:4178/get-started/` in Safari with the marketing preview
+running. Run the test on that exact simulator with parallel testing off so it
+uses the Safari state you prepared. The test enables Vase through Safari's
+Manage Extensions screen, opens its native popup, follows its link, checks
+the pinned testnet profile and checkpoint, and opens the indexed block.
+Its expected values are for the private fixture on ports 6891 and 5092.
+[Exact fixture and clean-install evidence](../../web/lotus-net/review/vase-testnet-status-20261128.md#ios-safari-native-extension)
 
 ## Live regtest lab
 
