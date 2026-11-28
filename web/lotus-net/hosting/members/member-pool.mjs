@@ -121,8 +121,8 @@ export function openMemberPool({ env, getAddress }) {
       throw new MemberPoolError(400, 'The payout history page is invalid.')
     }
     const { profile, address } = reviewLink(userId)
-    const [config, policy, anchor] = await Promise.all([
-      checkNode(profile), addressPolicy(address), readHistory('/blocks/by-height/1'),
+    const [config, policy, anchor, rpcBefore] = await Promise.all([
+      checkNode(profile), addressPolicy(address), readHistory('/blocks/by-height/1'), rpc('getblockchaininfo'),
     ])
     const selected = registry.profiles[profile.id]
     const checkpointWire = Buffer.from(checkpoint, 'hex').reverse().toString('hex')
@@ -134,6 +134,10 @@ export function openMemberPool({ env, getAddress }) {
       throw new MemberPoolError(503, 'The payout index does not match this private chain.')
     }
 
+    if (!hashPattern.test(rpcBefore.bestblockhash) || String(rpcBefore.blocks) !== anchor.snapshot.height
+        || Buffer.from(rpcBefore.bestblockhash, 'hex').reverse().toString('hex') !== anchor.snapshot.tip) {
+      throw new MemberPoolError(503, 'The payout index and mining node are on different chain tips.')
+    }
     const [, root] = nativeKeyPolicy.exec(policy)
     const page = await readHistory('/branches/outputs',
       { any_branch: [root], page_size: '25', ...(cursor === null ? {} : { cursor }) }, anchor.snapshot_token)
@@ -145,7 +149,8 @@ export function openMemberPool({ env, getAddress }) {
       throw new MemberPoolError(503, 'The payout index returned an incomplete page.')
     }
     const payouts = []
-    for (const { record } of items) {
+    for (const item of items) {
+      const record = item?.record
       if (record?.creation?.tx_index !== '0' || record.flags !== '0' || record.branches?.length !== 1
           || record.branches[0] !== root || record.paths?.length !== 1
           || record.paths[0]?.length !== 1 || record.paths[0][0] !== '0') continue
@@ -158,6 +163,10 @@ export function openMemberPool({ env, getAddress }) {
       if (record.value !== '0') payouts.push({
         txid: record.txid, output: record.out_idx, height: record.creation.height, atoms: record.value,
       })
+    }
+    const rpcAfter = await rpc('getblockchaininfo')
+    if (rpcAfter.bestblockhash !== rpcBefore.bestblockhash || rpcAfter.blocks !== rpcBefore.blocks) {
+      throw new MemberPoolError(409, 'The chain changed. Reload payout history.')
     }
     if (getAddress(userId).address !== address) throw new MemberPoolError(409, 'The linked address changed. Reload payout history.')
     return { payouts, nextCursor, throughHeight: anchor.snapshot.height, atomicUnitsPerCoin: config.currency.atomicUnitsPerCoin }

@@ -1,6 +1,7 @@
 <script setup>
 const props = defineProps({ receipt: String })
 const explorer = useRuntimeConfig().public.memberPoolExplorer
+const heading = ref(null)
 const history = ref(null)
 const busy = ref(true)
 const error = ref('')
@@ -13,7 +14,7 @@ function formatXpi(atoms, units) {
   return (value / divisor).toString() + (fraction ? '.' + fraction : '')
 }
 
-async function load(cursor) {
+async function load(cursor, moveFocus = false) {
   request?.abort()
   const controller = new AbortController()
   request = controller
@@ -23,6 +24,8 @@ async function load(cursor) {
     const page = await $fetch('/api/member/mining/payouts', {
       query: cursor ? { cursor } : undefined,
       signal: controller.signal,
+      retry: cursor ? 0 : 1,
+      retryDelay: 180,
     })
     if (!controller.signal.aborted) history.value = page
   } catch (failure) {
@@ -31,7 +34,13 @@ async function load(cursor) {
       error.value = failure.data?.error || 'Payout history could not be loaded.'
     }
   } finally {
-    if (!controller.signal.aborted) busy.value = false
+    if (!controller.signal.aborted) {
+      busy.value = false
+      if (moveFocus) {
+        await nextTick()
+        if (!controller.signal.aborted) heading.value?.focus()
+      }
+    }
   }
 }
 
@@ -42,9 +51,9 @@ onBeforeUnmount(() => request?.abort())
 
 <template>
   <section class="payout-history" aria-labelledby="payout-history-heading">
-    <h3 id="payout-history-heading">Mining payouts</h3>
+    <h3 id="payout-history-heading" ref="heading" tabindex="-1">Mining payouts</h3>
     <p>See rewards sent to the address you linked, including from blocks other people mine. Vase shows what you can spend.</p>
-    <button type="button" :disabled="busy" @click="load()">Refresh payouts</button>
+    <button type="button" :disabled="busy" @click="load(null, true)">Refresh payouts</button>
     <p v-if="busy" role="status">Checking confirmed blocks…</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <template v-else-if="history">
@@ -58,8 +67,8 @@ onBeforeUnmount(() => request?.abort())
             target="_blank" rel="noopener noreferrer">View in explorer</a>
         </li>
       </ul>
-      <p>Checked through block {{ history.throughHeight }}.</p>
-      <button v-if="history.nextCursor" type="button" @click="load(history.nextCursor)">Next page</button>
+      <p role="status">Checked through block {{ history.throughHeight }}.</p>
+      <button v-if="history.nextCursor" type="button" @click="load(history.nextCursor, true)">Next page</button>
     </template>
   </section>
 </template>
