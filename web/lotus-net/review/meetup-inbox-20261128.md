@@ -298,3 +298,35 @@ covering host-only visibility, request-state filtering, layout and keyboard
 access. Member tests passed 53 with one optional
 daemon check skipped. Local verification links used the disposable outbox.
 Logs are in `~/repos/lotus-private-release-evidence/meetup-pending.EITb7x/`.
+
+## Find a meetup by city or Online
+
+[Private meetup listings](http://127.0.0.1:55015/review/meetups/#find-a-meetup).
+Visitors can filter upcoming listings before signing in. The search matches
+partial public city names and Online regardless of case or accents. A live
+count reports one match, no matches, or the restored total when cleared.
+The filter is local to the current page visit. Listed meeting places still
+follow the existing guest invitation or host approval flow.
+
+Seed `20261128131` drew a second-language reader, first host, traveler,
+repeat organizer, privacy skeptic, enlarged-text reader and visitor without
+an account. The baseline left visitors to scan every listing for a place.
+Seed `20261128132` drew a rural member, phone commuter, traveler, unsigned
+visitor, keyboard visitor, newcomer to town and second-language reader.
+The initial filter let them narrow the list, but a screen-reader visitor
+would get no result count after clearing it. The final filter announces
+the restored count and keeps focus on the search box. These are simulated
+reactions. Ask a real visitor “If there’s nothing near you, what would you
+do next from this page?”
+
+The baseline Chromium journey reached actual Oakland and Online listings
+and timed out at the missing filter. Both independent reviews passed
+`a4ac6bf9dc11cc2519862bf205fc678b14170b6b`. Chromium and WebKit exercised
+the exact generated site and authenticated host and guest service at
+320 px and 200% text. An unsigned visitor found Online, matched Oakland
+with an accented search, reached no results, and restored both cards.
+The private example call URL stayed hidden. Both browsers then completed
+verification, the request, host approval and venue reveal. All 55 member
+tests passed with the disposable daemon enabled. The new preview contains
+two labeled sample listings. Logs and the local database are under
+`~/repos/lotus-private-release-evidence/meetup-filter.TbZhBC/`.
