@@ -148,7 +148,8 @@ export async function openSponsorship({ db, origin, env, stripe }) {
     const offeredAmount = requestedAmount ?? price.unit_amount
     function retryAmount(amount) {
       return offeredAmount === amount ? null : {
-        error: `Your earlier Checkout is for ${usd.format(amount / 100)} per month. Resume it at that amount or wait for it to expire.`,
+        error: `Your earlier Checkout is for ${usd.format(amount / 100)} per month. ` + (customAmounts
+          ? 'Resume it at that amount or wait for it to expire.' : 'Wait for it to expire before starting a new Checkout.'),
       }
     }
     if (pending?.session_id) {

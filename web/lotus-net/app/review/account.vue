@@ -371,7 +371,7 @@ async function changeSponsorRecognition(event) {
           <form v-if="sponsorship.canSubscribe && sponsorship.customAmounts" class="member-form" @submit.prevent="beginSponsorship">
             <label>Monthly amount in USD
               <select v-model="sponsorChoice">
-                <option value="">Default ({{ usd(sponsorship.customAmounts.defaultCents) }})</option>
+                <option value="">{{ usd(sponsorship.customAmounts.defaultCents) }}</option>
                 <option v-for="cents in suggestions.filter(value => value !== sponsorship.customAmounts.defaultCents)"
                   :key="cents" :value="String(cents)">{{ usd(cents) }}</option>
                 <option value="other">Other amount</option>
