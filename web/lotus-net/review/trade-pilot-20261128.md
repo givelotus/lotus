@@ -301,3 +301,40 @@ and WebKit passed the real sign-out regression with the entire alert visible
 at 320 × 568 and 200% text. The prior WebKit build failed the same viewport
 assertion. The two independent reviews passed. Logs are in
 `~/repos/lotus-private-release-evidence/trade-alert.HoEul1/`.
+
+## Check for replies without losing a draft
+
+[Private trade preview](http://127.0.0.1:7283/review/trade/).
+A member can check the current board for new replies, receiving addresses
+and listing changes. The same group stays selected and drafts stay in the
+browser while the request runs. The control announces the check and offers
+a retry after a temporary failure. If the session has ended, the private
+board and its drafts are cleared and the sign-in alert appears.
+
+The first draw, seed `2026112893`, included a returning seller, privacy
+skeptic, phone repairer and meetup organizer. The seller wanted to see if
+anyone had answered, and the repairer needed to read a reply and payment
+details without starting over. The baseline two-account browser journey
+reached the real private-reply screen but found no check button. The fresh
+draw at `2026112894` included a member on a shared tablet, meetup organizer,
+low-bandwidth shopper and member in several groups. Their concerns were
+session expiry, retry feedback and keeping the selected group. Review
+added feedback while the request is pending. These reactions are simulated.
+Ask a real member “If you had an offer up, what would make you come back
+here for a reply?”
+
+Both independent reviewers passed
+`a50bd3155531293f84a95c80a8b3108c49d3baf4`. Chromium and WebKit used verified
+buyer and seller accounts. They confirmed the seller can read new interest,
+the buyer can load the response and receiving address, an unsent draft
+survives a held request, 503 and retry, and a closed listing removes the
+payment action without reloading. Pointer activation after real sign-out
+put the full alert in view at 320 px and 200 percent text. Both engines ran
+the reporting and host-decision journey. The 12 store tests passed. Logs
+are in `/tmp/lotus-trade-refresh.NifLLI`. The existing Vase destination
+returned HTTP 200. This run exercised the board and payment entry; the
+earlier isolated regtest runs remain the receipts for funded transfers.
+
+The next moderation question for a host is what should happen to old private
+replies and shared receiving addresses when the host revokes a member's
+access. Invitation rotation alone only changes who can join later.
