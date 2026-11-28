@@ -424,3 +424,53 @@ explorer after restart. The Chromium transaction ID was
 `a6c26d83f37cdd0ce3537caf92e3b74bd30dc240b80854871ebe2ad793a328c5`.
 All 54 member tests and 29 Vase tests passed. Logs, receipts and screenshots
 are under `~/repos/lotus-private-release-evidence/trade-amount.MP22wS/`.
+
+## Check whether a sale was paid
+
+[Private Trade preview](http://127.0.0.1:64704/review/trade/) ·
+[Private Vase Payments entry](http://127.0.0.1:64702/live.html#payments) ·
+[Confirmed WebKit payment](http://127.0.0.1:64703/#/transactions/by-id/712e12e82331857fad52651add8c98bf11a448f81a93f55a835d5c1bcead3c63).
+
+A seller who has shared an address can open Payments from the private reply.
+The mined payment appears in Vase so the seller can open the receipt and check
+it in the explorer. The Trade reply gives access to the wallet’s history. It
+does not match a payment to a listing, identify the buyer from the payment, or
+mark a sale as paid. Incoming payments appear in Vase after confirmation.
+
+The baseline draw at seed `20261128131` included a casual cash seller, a
+low-bandwidth meetup organizer, a volunteer checking receipts later, and a
+seller using a shared laptop. The bare board link required finding Payments
+separately. The first draft added the direct link. The next draw at
+`20261128132` included a casual seller, a buyer on a short phone, a first-time
+wallet seller, and a seller on a shared laptop. The biggest ambiguities were
+what to do with an already-unlocked tab and whether an empty list meant the
+buyer had never sent the payment. The revised copy names the existing tab and
+explains when to expect incoming payments. The browser runs checked the actual
+interactions. These reactions are simulated. Ask a real seller “What would
+you look at before handing over the bike?”
+
+The exact reviewed and tested change is
+`cec9f2f1a1e305b83f303cbfcab6ac623510a764`. The Chromium baseline failed
+at the missing seller link. Two independent reviewers passed the final
+candidate following corrections for the other-tab lock, confirmed-only
+history, retry on Payments, and receipt selection during refresh. Chromium
+159 and WebKit 27.2 completed the funded journey. Both checked the existing
+tab lock and recovery, a one-time 503 on unlock, keyboard focus through
+retry, a held Chronik refresh, and the seller view before and after mining.
+The Trade journey checked 320 px at 200% text. All 55 member tests and 29 Vase
+tests passed.
+
+Each run used the private `lotus-v2-regtest-0464de78` profile, whose daemon
+commit was `0464de78596d78db30c769b09f7241ad15a99eb5` and binary SHA-256 was
+`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`.
+Each payment sent 12,500,000 atoms with a 287 atom fee and confirmed at block
+103. The Chromium transaction ID was
+`58ba8fcf0948d12aa255439a2c3aad7e556aaf1ac44cd9995bb493d2af8570f6`.
+WebKit’s explorer rendered the confirmed transaction again after the private
+node restarted with the same checkpoint. The runner, exact chain receipts,
+screenshots, and logs are under
+`~/repos/lotus-private-release-evidence/trade-seller.tcRtBl/`.
+
+The next marketplace test is two equal-price incoming payments in one seller
+wallet. Observe what a seller uses to distinguish them before designing a
+listing-linked receipt flow.
