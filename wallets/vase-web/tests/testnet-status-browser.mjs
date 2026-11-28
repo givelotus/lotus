@@ -27,17 +27,29 @@ for (const engine of [chromium, webkit]) {
     await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
     await page.getByText('Wallet setup and payments require separate approval.', { exact: false }).waitFor();
     assert.equal(await page.getByLabel('Wallet password', { exact: true }).count(), 0);
-    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('font-size', '200%', 'important');
+    });
     const details = page.getByText('Network details', { exact: true });
     await details.focus();
     await page.keyboard.press('Enter');
     await page.getByText(checkpoint, { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    const refresh = page.getByRole('button', { name: 'Check connection' });
+    await page.context().setOffline(true);
+    await refresh.click();
+    await page.getByRole('alert').waitFor();
+    assert.equal(await page.getByText('Connected to the private Lotus V2 testnet.').count(), 0);
+    await page.context().setOffline(false);
+    await refresh.click();
+    await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
+
     const link = page.getByRole('link', { name: 'View this block in the explorer' });
     assert.equal(await link.getAttribute('href'), new URL('#/blocks/' + wireTip, explorer).href);
     await link.click();
     await page.getByRole('heading', { name: 'Block', exact: true }).waitFor();
-    await page.getByText(wireTip, { exact: true }).first().waitFor();
+    await page.locator('#results').getByText(wireTip, { exact: true }).first().waitFor();
     assert.deepEqual(errors, []);
     console.log(engine.name() + ': checkpoint, peer status, explorer link and narrow keyboard journey passed');
   } finally {
