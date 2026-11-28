@@ -118,3 +118,11 @@ LOTUS_TOPOLOGY_IMAGE="$(cat "$build/toolchain-image")" \
 This result supports private native WebSocket and Chronik tip agreement on
 the provisional profile. The public proposal remains separately gated.
 [Release decision and binary checksums](launch-v2-qualification-2026-11-28.md)
+
+The exact testnet candidate also passed the isolated four-node crawler,
+DNS discovery, reorg, retained-volume restart and Chronik catch-up
+trial. The exact regtest artifact archive SHA-256 is
+`3368bf2ec8ab970d4c45614d8f915bbf026b515a6fbaae1b97f9109f86aa3119`.
+The same candidate passed the 287-byte, 287-atom Frank payment smoke on
+its source-pinned regtest profile. Use these inputs for provisional
+integration and internal release review. [Extended network verdict](../../../lotus-release-artifacts/v2/private-topology-runner-20261128/5e8fa08f-network-verdict.json) · [Exact archive, SDK and checksums](../../../lotus-release-artifacts/v2/workflow-20261128.D28dpoOj/REVIEW.md)
