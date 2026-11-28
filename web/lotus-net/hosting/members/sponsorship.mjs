@@ -12,12 +12,12 @@ const activeStatuses = new Set(['active', 'trialing'])
 export async function openSponsorship({ db, origin, env, stripe }) {
   const { LOTUS_STRIPE_TEST_KEY: key, LOTUS_STRIPE_WEBHOOK_SECRET: secret, LOTUS_STRIPE_PRICE: priceId } = env
   if (!key && !secret && !priceId) return null
-  if (!/^(?:sk|rk)_test_/.test(key) || !secret?.startsWith('whsec_') || !priceId?.startsWith('price_')) {
+  if (!/^(?:sk|rk|rkcs)_test_/.test(key) || !secret?.startsWith('whsec_') || !priceId?.startsWith('price_')) {
     throw new Error('Set a Stripe test key, webhook secret and recurring test Price together.')
   }
   stripe ??= new Stripe(key, { timeout: 8000, maxNetworkRetries: 1 })
   const price = await stripe.prices.retrieve(priceId)
-  if (price.livemode || !price.active || price.currency !== 'usd' || !Number.isSafeInteger(price.unit_amount)
+  if (price.livemode !== false || !price.active || price.currency !== 'usd' || !Number.isSafeInteger(price.unit_amount)
       || price.unit_amount <= 0 || price.recurring?.interval !== 'month' || price.recurring.interval_count !== 1) {
     throw new Error('The sponsorship pilot requires an active monthly USD test Price.')
   }

@@ -105,7 +105,14 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
     `)
     assert.ok((await funding.checkout({ id: 'other' })).url, 'An exhaustive search can clear an old attempt absent from Stripe')
     assert.equal(created, 3)
-    await assert.rejects(openSponsorship({ db, origin, env: { ...env, LOTUS_STRIPE_TEST_KEY: 'sk_live_fixture' }, stripe }), /test key/)
+    await openSponsorship({ db, origin, env: { ...env, LOTUS_STRIPE_TEST_KEY: 'rkcs_test_fixture' }, stripe })
+    for (const key of ['sk_live_fixture', 'rk_live_fixture', 'rkcs_live_fixture', 'pk_test_fixture']) {
+      await assert.rejects(openSponsorship({ db, origin, env: { ...env, LOTUS_STRIPE_TEST_KEY: key }, stripe }), /test key/)
+    }
+    for (const livemode of [true, undefined]) {
+      const unverifiedPrice = { ...stripe, prices: { retrieve: async () => ({ ...await stripe.prices.retrieve(), livemode }) } }
+      await assert.rejects(openSponsorship({ db, origin, env, stripe: unverifiedPrice }), /monthly USD test Price/)
+    }
   } finally {
     db.close()
   }
