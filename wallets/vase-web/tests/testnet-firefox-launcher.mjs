@@ -67,28 +67,47 @@ const execute = (script, args = []) => command(session + '/execute/sync', 'POST'
 
 try {
   assert.equal(await command(session + '/moz/addon/install', 'POST', { path: archive, temporary: true }), addonId);
-  const first = await command(session + '/window');
+  const initialTabs = new Set(await command(session + '/window/handles'));
   await command(session + '/moz/context', 'POST', { context: 'chrome' });
-  const popupUrl = await execute(`
+  const { popupUrl, buttonId } = await execute(`
     const policy = WebExtensionPolicy.getByID(arguments[0]);
     if (policy.id !== arguments[0]) throw new Error('Wrong extension.');
-    const url = policy.getURL(arguments[1]);
-    gBrowser.addTrustedTab(url);
-    return url;
+    const widget = arguments[0].toLowerCase().replace(/[^a-z0-9_-]/g, '_') + '-browser-action';
+    CustomizableUI.addWidgetToArea(widget, CustomizableUI.AREA_NAVBAR);
+    const button = document.getElementById(widget)?.querySelector('toolbarbutton');
+    if (!button) throw new Error('The installed extension has no toolbar button.');
+    return { popupUrl: policy.getURL(arguments[1]), buttonId: button.id };
   `, [addonId, manifest.action.default_popup]);
+  const button = await command(session + '/element', 'POST', { using: 'css selector', value: '#' + buttonId });
+  await command(session + '/element/' + Object.values(button)[0] + '/click', 'POST', {});
+  const popupContext = await until(() => execute(`
+    return [...document.querySelectorAll('panel browser')].find(browser =>
+      browser.currentURI?.spec === arguments[0] && browser.isRemoteBrowser
+      && browser.closest('panel').state === 'open' && browser.getBoundingClientRect().width > 0
+    )?.browsingContext.id ?? null;
+  `, [popupUrl]), 'Firefox must show the installed extension’s real toolbar panel.');
+  const popupResult = await command(session + '/execute/async', 'POST', { script: `
+    const [contextId, expectedHref, done] = arguments;
+    const actor = BrowsingContext.get(contextId).currentWindowGlobal.getActor('MarionetteCommands');
+    (async () => {
+      const [link] = await actor.findElements('css selector', 'a', { all: false, timeout: 5000 });
+      const [body, href] = await actor.executeScript(
+        'return [document.body.innerText, document.querySelector("a")?.href]', [],
+        { sandboxName: null, timeout: 5000 }
+      );
+      if (!body.includes('Private testnet · Read-only status') || href !== expectedHref) {
+        throw new Error('The toolbar popup did not show the expected read-only testnet link.');
+      }
+      const settings = new Map([['moz:webdriverClick', true], ['moz:accessibilityChecks', false]]);
+      settings.toJSON = () => Object.fromEntries(settings);
+      await actor.clickElement(link, settings);
+      return { href };
+    })().then(done, error => done({ error: error.message }));
+  `, args: [popupContext, vase.href] });
+  assert.deepEqual(popupResult, { href: vase.href });
   await command(session + '/moz/context', 'POST', { context: 'content' });
-  const popup = await until(async () => (await command(session + '/window/handles')).find(handle => handle !== first),
-    'Firefox must open the installed popup document.');
-  await command(session + '/window', 'POST', { handle: popup });
-  await until(async () => await command(session + '/url') === popupUrl, 'The installed popup must load.');
-  await until(async () => (await execute('return document.body?.innerText ?? ""')).includes('Read-only status'),
-    'The popup must identify its read-only scope.');
-  assert.equal(await execute('return document.querySelector("a").href'), vase.href);
-
-  const element = await command(session + '/element', 'POST', { using: 'css selector', value: 'a' });
-  await command(session + '/element/' + Object.values(element)[0] + '/click', 'POST', {});
-  const opened = await until(async () => (await command(session + '/window/handles')).find(handle => handle !== first && handle !== popup),
-    'The add-on must open a new browser tab.');
+  const opened = await until(async () => (await command(session + '/window/handles')).find(handle => !initialTabs.has(handle)),
+    'The toolbar popup link must open a new browser tab.');
   await command(session + '/window', 'POST', { handle: opened });
   await until(async () => await command(session + '/url') === vase.href, 'The pinned Vase page must open.');
   await until(async () => (await execute('return document.body?.innerText ?? ""')).includes('Connected to the private Lotus V2 testnet.'),
@@ -113,7 +132,7 @@ try {
   await until(async () => (await execute('return document.querySelector("#results")?.innerText ?? ""')).includes(blockId),
     'The exact block must be present in the explorer.');
   console.log(JSON.stringify({ firefox: capabilities.browserVersion, addonId, expectedProfile, checkpoint,
-    peers: profile.peerCount, blockId, status: 'read-only launcher passed' }));
+    peers: profile.peerCount, blockId, extensionAction: 'native-toolbar-popup', status: 'read-only launcher passed' }));
 } finally {
   await command(session, 'DELETE');
 }

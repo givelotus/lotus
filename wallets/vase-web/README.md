@@ -74,8 +74,12 @@ The gateway rejects a different profile or checkpoint. Vase checks the
 network and links to the indexed block. [Firefox temporary installation](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Your_first_WebExtension#installing)
 
 To qualify the ZIP on desktop Firefox, run geckodriver on loopback with
-`--allow-system-access`. The test creates its own headless Firefox session
-and uses Firefox’s browser UI context to open the installed popup document.
+`--allow-system-access`. The test creates its own headless Firefox session,
+pins the temporary add-on in that session's toolbar, and clicks its real
+toolbar button. It follows the link from the remote extension popup into
+the pinned testnet and explorer. The popup check uses Firefox's version-specific
+Marionette actor because the toolbar popup is outside the page tab. The
+review used Firefox 159.0 and geckodriver 0.37.1.
 Set `VASE_GECKODRIVER_ORIGIN` if its port differs from 4444. Set
 `VITE_VASE_TESTNET_REVIEW_CHECKPOINT` to the gateway's pinned block-1 hash,
 then run `node tests/testnet-firefox-launcher.mjs`. The test defaults to
