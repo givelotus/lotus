@@ -98,3 +98,74 @@ Logs and the generated private build are under
 `~/repos/lotus-private-release-evidence/newsletter-status.y2ulcU/`.
 The provider responses were controlled locally. Inbox delivery through
 the real Brevo workspace still needs a separately approved test inbox.
+
+## Private member receiving-address pilot
+
+[Open the private account preview](http://127.0.0.1:52431/review/account/).
+Create a disposable account and use the local verification outbox at
+`~/repos/lotus-private-release-evidence/member-receive.fF96Dl/webkit-dev2/members/outbox/`.
+Once signed in, open Vase from the test distribution panel, choose
+**Receive**, and copy the address. Save it or remove it at any time.
+The field starts blank and changes neither the member's Lotus Updates
+choice nor their mining address. This stores a test receiving address.
+There is no campaign payout scheduler or live distribution.
+
+The candidate `746a01261603420e2325573e889eff1420e7b759` uses the admitted
+Lotus V2 regtest daemon `0464de78596d78db30c769b09f7241ad15a99eb5` with
+binary SHA-256
+`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`.
+The pilot is switched on only when `LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT`
+specifies block one of that regtest instance. Set
+`LOTUS_MEMBER_DISTRIBUTION_VASE_PORT` to its loopback Vase gateway; RPC
+and Chronik must agree before the service offers the link or accepts an
+address. Removal is available while the gateway is down. The verified
+account, profile, checkpoint, and latest revision govern updates. Email
+changes or verification revocation discard the previous enrollment.
+
+Independent boundary and UX reviews passed the exact feature commit.
+All 57 member tests passed with the daemon configured. The live HTTP
+check verified that an unavailable gateway returned 503 for enrollment,
+removal still returned 200, and signing out during an in-flight network
+check returned 401. Chromium and WebKit each funded a separate Vase
+wallet and signed a 1.25 XPI payment to the enrolled address. The
+recipient's history and Chronik agreed. Chromium also rejected
+enrollment when the gateway itself was healthy on a different block one.
+
+| Browser | Vase transaction ID | Receipt SHA-256 |
+|---|---|---|
+| Chromium | `44a2c53eae0800f1e8e74411e2ef22585e2033b2d76623a51605fa9fbcf6a30d` | `8464a75bae14df0cd41f4150e5c269d8685b45c3dd67ad2ad9a62dd5bd19857e` |
+| WebKit | `6ba8f0b5b3fd2b8be6eb26f0a109fb63cd09f11c3eafd1c523523a3673fd354f` | `3bb5f34c6e1873737ccc4f7d032efc2be4bcd6c299dfaa396ddcb629c94ffedf` |
+
+After reopening the same daemon volume, Chromium and WebKit each
+opened the WebKit transaction in the private explorer at block 103 and
+checked the live response used to render it. One earlier redundant API
+request returned 503 while the daemon suite held the host build lock.
+The successful browser responses identified native block
+`2ac44d92d9fcd31e09af4b57e69c979a84298cd37b8347dc6ff6d4bb5518f67b`.
+Evidence and logs are under
+`~/repos/lotus-private-release-evidence/member-receive.fF96Dl/`.
+The browser proofs above use Nuxt's loopback development server with the
+existing Vase build. The generated static preview check is queued under
+the shared build lock.
+
+The fresh simulated draw `202611280943` included a small merchant,
+second-language reader, parent sharing an inbox, and privacy-conscious
+wallet holder, plus a keyboard-only meetup organizer. They looked for
+what the address was for, where they could find it, whether it would
+change their email setting, and whether it would sign them up for a
+payment. The early browser pass showed unnecessary empty rows after the
+Vase link, and the copy assumed the reader knew where Vase shows an
+address. At `cabb96e3cd783a9b5f05ba2456010414ba8b7265`, the text gives the
+Receive instruction and conditions any payment on an actual test
+distribution. The second pass opened the wallet or the checkpoint
+details, confirmed the newsletter choice was off, and observed no page
+overflow at 320 px and 200% text. The fifth reader reached the checkpoint
+details and address with the keyboard. The shared preview rate-limited
+the fourth rapid signup. That lens and the keyboard lens ran successfully
+after the limit cleared. These are simulated reactions. Ask a real
+member, “If you save that address, what do you expect to happen next?”
+
+The next distribution slice is to define a reviewed issue-specific
+recipient list and idempotent payment record using a separate funded
+wallet, then verify resumption after interruption on a private network.
+The browser action here was a manually initiated regtest payment.
