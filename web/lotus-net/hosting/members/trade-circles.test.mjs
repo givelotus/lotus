@@ -139,7 +139,7 @@ test('validates plain text and exact XPI prices without reflecting rejected inpu
   assert.equal(store.view(owner)[0].name, 'Workshop')
   joinCircle(store, author, invite)
   const send = input => store.change(owner, { ...post, circleId, ...input })
-  for (const price of [null, 1, '-1.000000', '1.00000', '1.0000000', '1e6', '00.000000', '1.000000\n', '1234567890123456.000000']) {
+  for (const price of [null, 1, '-1.000000', '1.0000000', '1e6', '00.000000', '1.000000\n', '1234567890123456.000000']) {
     assert.throws(() => send({ price }), failsWith(400))
   }
   for (const input of [
@@ -152,6 +152,8 @@ test('validates plain text and exact XPI prices without reflecting rejected inpu
   const [{ listings: [listing] }] = send({ price: '0.000000', details })
   assert.equal(listing.details, '<b>Text</b>\nSecond line')
   assert.equal(listing.price, '0.000000')
+  assert.equal(send({ price: '12.5' })[0].listings[0].price, '12.500000')
+  assert.equal(send({ price: '12' })[0].listings[0].price, '12.000000')
   assert.equal(send({ price: '' })[0].listings[0].price, '')
   for (const note of ['', 'a'.repeat(501), 'person@example.test']) {
     assert.throws(() => store.change(author, { action: 'respond', circleId, listingId: listing.id, note }), failsWith(400))

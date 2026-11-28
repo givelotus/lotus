@@ -82,6 +82,10 @@ async function sendNote(item, response) {
   if (response) Object.assign(input, { action: 'reply', responseId: response.id })
   if (await change(input, response ? 'Reply sent.' : 'Interest sent. Check here for a reply.')) notes[key] = ''
 }
+
+function displayPrice(price) {
+  return price.replace(/0+$/, '').replace(/\.$/, '')
+}
 </script>
 
 <template>
@@ -137,7 +141,7 @@ async function sendNote(item, response) {
         </details>
         <p v-if="!group.listings.length">No listings yet.</p>
         <article v-for="item in group.listings" :key="item.id" class="listing">
-          <p>{{ item.kind === 'offer' ? 'Offering' : 'Looking for' }} <span v-if="item.price">· {{ item.price }} test XPI</span></p>
+          <p>{{ item.kind === 'offer' ? 'Offering' : 'Looking for' }} <span v-if="item.price">· {{ displayPrice(item.price) }} test XPI</span></p>
           <h3>{{ item.title }}</h3>
           <p class="user-text">{{ item.details }}</p>
           <button v-if="item.mine || group.role === 'owner'" type="button" :disabled="busy"

@@ -28,11 +28,13 @@ function plainText(value, label, max, multiline = false) {
 
 function xpiPrice(value = '') {
   if (value === '') return value
-  if (typeof value !== 'string' || value.trim() !== value
-      || !/^(?:0|[1-9][0-9]{0,14})\.[0-9]{6}$/.test(value)) {
-    throw new TradeCircleError(400, 'Enter a nonnegative XPI price with six decimal places, or leave it blank.')
+  const parts = typeof value === 'string' && value.trim() === value
+    ? /^(0|[1-9][0-9]{0,14})(?:\.([0-9]{1,6}))?$/.exec(value) : null
+  if (!parts) {
+    throw new TradeCircleError(400, 'Enter a nonnegative XPI price with up to six decimal places, or leave it blank.')
   }
-  return value
+  const [, whole, fraction = ''] = parts
+  return whole + '.' + fraction.padEnd(6, '0')
 }
 
 function recordId(value, label) {
