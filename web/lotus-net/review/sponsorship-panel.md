@@ -294,3 +294,150 @@ accepting live money.
 [Update subscription](https://docs.stripe.com/api/subscriptions/update) ·
 [Portal controls](https://docs.stripe.com/customer-management) ·
 [Stripe restricted businesses](https://stripe.com/legal/restricted-businesses)
+
+## Developer access and a physical Lotusia edition
+
+Try a group Q&A with the developers for every recurring supporter. A
+short studio note can preview the work and collect questions in advance.
+A higher tier could add a small milestone roundtable or an opt-in thank-you
+in a release note. Community decisions, meetup access, and mining eligibility
+stay with free membership. Use the first small Q&A to learn how many people
+show up and whether a monthly cadence fits the team's time.
+
+The working names are **Keeper of the Lamps**, **Knight of the Folding
+Chair**, and **Patron of the Realm**. The first carries the invitation to
+the developer Q&A. The second can earn an artist's print or an embroidered
+patch. The third can earn the physical edition of the Lotusia card. Titles
+are optional. A supporter can claim an item once their contributions cover
+it, and choose a shipping address at claim. The member can enjoy their card
+without showing a title.
+
+Commission the artistic card as a small edition that would be worth
+keeping before any software can use it. Give the artist room for an
+original illustration, border, typography and a tactile finish. Ask the
+printer to confirm that the exact lamination, foil and antenna stack work
+together. Quote the plate or setup cost, unit manufacturing,
+personalization, freight, duties where applicable, fulfilment, outbound
+shipping, and a replacement allowance. Do a physical proof before
+promising a delivery date or a threshold.
+
+Reserve from settled contributions after fees, refunds and the portion
+committed to development. Unlock one claim when the reserve covers
+the landed cost for the member's shipping region. Show the threshold and
+how much has accrued. A placement might say “Ready to claim” or “Two
+more settled months at this amount.” An amount change recalculates the
+estimate. Sending should follow an explicit claim with a confirmed address
+and a deduplicated fulfilment order. Set amounts only after a quote and
+one sample run. No orders or membership benefits have been activated.
+
+### Two card roles
+
+**Artist's card.** Consider a contactless secure element that could
+eventually sign on a phone or a Lotus-aware point of sale. Request
+samples and exact chip, firmware, applet and update policy details.
+Ask whether a member can enroll an already shipped card later, and
+whether applet installation or updates require a reader or factory
+credentials. Retain an art-only ordering option if no candidate meets
+the upgrade and cost requirements.
+
+Tobias Ruck demonstrated be.cash as an offline Bitcoin Cash signing and
+tap-to-pay project in 2019. This is a precedent for the interaction.
+Lotus V2 spending requires the exact BIP340 Schnorr signature over its
+own signing message. An NFC card that supports secp256k1 ECDSA alone
+will need a different applet or a different design. Satochip's published
+applet is a sample candidate because its documentation describes
+hardware Schnorr tests. Keycard's reference documents a Schnorr
+algorithm code but says its current card implementation only supports
+ECDSA in that command. Request evidence from the exact physical revision
+before selecting stock.
+[Tobias Ruck's demo](https://www.youtube.com/watch?v=0qKhrOAfKlQ) ·
+[be.cash card use](https://be.cash/) ·
+[Satochip applet](https://github.com/Toporin/SatoChipApplet) ·
+[Keycard signing command](https://docs.keycard.tech/en/developers/apdu/sign) ·
+[Lotus V2 signing rules](../../../docs/lotus-v2/decisions/encoding-and-signatures.md).
+
+For the first later test, a local reader or native Vase app prepares a
+disposable transaction and lets the member confirm amount, fee and
+recipient before the card signs. The wallet verifies the signature and
+exact script before any authorized submission. Qualify the trust
+boundary for a screenless card, the loss and recovery paths, and a
+hardware-to-Chronik test payment before a production claim. Native iOS
+can exchange ISO 7816 commands through Core NFC. Chrome Web NFC is
+limited to NDEF. A compatible Lotus checkout reader is a separate project
+from acceptance on existing payment networks.
+[Apple Core NFC](https://developer.apple.com/documentation/corenfc/nfciso7816tag) ·
+[Chrome Web NFC](https://developer.chrome.com/docs/capabilities/nfc).
+
+**Plain security card.** A certified FIDO2 NFC authenticator is the
+candidate for stronger member-account verification. Let members register
+their own compatible key. An optional plain card could be supplied with
+a physical bundle if it fits the quote. Enroll the two devices
+independently. Use the account key for fresh verification before changing
+recovery settings or administering a group. Keep a second enrolled key
+or a recovery path. Wallet spending has its own approval and recovery
+rules.
+[FIDO2 and NFC transport](https://fidoalliance.org/specifications/).
+
+### Two taps and recovery
+
+For a high-security action, the normal ceremony can require the artistic
+ID card plus either of two independently enrolled plain cards. Label this
+**ID plus one**. An unrestricted two-of-three rule would also let the two
+plain cards authorize an ordinary action together. Reserve that pair for
+an explicit recovery process if loss of the ID should be recoverable.
+A recovery can replace the ID after a delay, notify the member and revoke
+the old credential. A lost plain card can be replaced using the ID and
+the remaining plain card.
+
+Store credentials in separate places and enroll distinct keys. Both taps
+must approve the same short-lived challenge and action. The system has
+to reject reusing the same card twice. The member account can enforce
+role-based approval if the ID has its own supported authentication
+credential. A later wallet policy would need separately qualified
+signing keys, independent recovery and an exact on-chain approval
+policy. Get the hardware samples and verify enrollability first.
+
+### A monthly amount the member chooses
+
+[Private sandbox account](http://127.0.0.1:54647/review/account/#support-title).
+The account offers $5, $15 and $50 alongside the configured default
+and an Other amount field. The choices describe a monthly US dollar
+test sponsorship. The names, Q&A and physical rewards above are
+proposed benefits. The chooser is enabled using
+`LOTUS_STRIPE_CUSTOM_AMOUNTS=1` with the dedicated test configuration.
+
+The first simulated readers were a member on a tight budget, a person
+returning to an interrupted checkout, a keyboard-only reader and a
+supporter who wanted to suggest a different amount. They wanted to
+know exactly what Stripe would charge and what a retry would do. A
+second pass found that the price displayed after cancellation must
+describe the new offer and that the amount menu must enlarge with the
+rest of the page. These are qualitative simulated reactions. Ask a
+real member “How much would Stripe charge each month if you continue?”
+
+The server records the original Price ID, amount and, for an inline
+price, the Product before making a Checkout request. An unresolved
+attempt cannot retry with a different price or amount. The account
+shows the configured offer for an eligible new checkout and the
+verified subscription amount for an existing one. Two independent
+reviews passed `2a01d3b2c9fe5b9b35dd1fa29f49d74b80beeaf8`. The
+local tests cover a lost provider response, reuse across reopen and
+Price rotation, legacy attempts, and disabling new custom amounts.
+Keep the same configured site origin during an unresolved Checkout
+attempt because the return URLs also participate in idempotency.
+
+The hosted sandbox accepted an open $12.75 monthly session, reused
+it for the same choice and declined a different amount while it was
+pending. Chromium and WebKit reached hosted test Checkout from the
+verified member account at 320 px and 200% text. The new route was
+exercised through session creation. Custom-price subscription
+completion and Portal cancellation still need a hosted run. The
+existing fixed-price hosted run covers those actions separately.
+All 64 member tests passed.
+
+The receipt SHA-256 is
+`1ba7f814acb1d833cb5f06c429cf4a1ed4a5249236615c479cb5fdfd86c82c1f`.
+Browser logs, sandbox receipt, generated preview and local verification
+outbox are under
+`~/repos/lotus-private-release-evidence/sponsor-chosen-amount.WzQOlS/`.
+[Stripe inline Price documentation](https://docs.stripe.com/products-prices/manage-prices#create-inline-prices).
