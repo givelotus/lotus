@@ -2,6 +2,8 @@
 const props = defineProps({ receipt: String })
 const explorer = useRuntimeConfig().public.memberPoolExplorer
 const heading = ref(null)
+const pageLabel = ref(null)
+const errorAlert = ref(null)
 const history = ref(null)
 const pageCursors = ref([null])
 const busy = ref(true)
@@ -23,6 +25,7 @@ function maturityLabel(blocks) {
 
 async function load(cursors = [null], moveFocus = false) {
   const cursor = cursors.at(-1)
+  const trigger = moveFocus ? document.activeElement : null
   request?.abort()
   const controller = new AbortController()
   request = controller
@@ -50,7 +53,10 @@ async function load(cursors = [null], moveFocus = false) {
       busy.value = false
       if (moveFocus) {
         await nextTick()
-        if (!controller.signal.aborted) heading.value?.focus()
+        if (!controller.signal.aborted && (document.activeElement === document.body || document.activeElement === trigger)) {
+          const target = errorAlert.value ?? (moveFocus === 'page' ? pageLabel.value : null) ?? heading.value
+          target?.focus()
+        }
       }
     }
   }
@@ -64,11 +70,18 @@ onBeforeUnmount(() => request?.abort())
 <template>
   <section class="payout-history" aria-labelledby="payout-history-heading">
     <h3 id="payout-history-heading" ref="heading" tabindex="-1">Mining payouts</h3>
-    <p>See rewards sent to your linked address, including from blocks other people mine. Mature rewards may already have been spent. Check Vase for your available balance.</p>
+    <p v-if="error" ref="errorAlert" role="alert" tabindex="-1">{{ error }}</p>
     <button type="button" :disabled="busy" @click="load([null], true)">Refresh payouts</button>
     <p v-if="busy" role="status">Checking confirmed blocks…</p>
-    <p v-else-if="error" role="alert">{{ error }}</p>
     <template v-else-if="history">
+      <nav v-if="pageCursors.length > 1 || history.nextCursor" class="payout-pages" aria-label="Payout pages">
+        <p ref="pageLabel" tabindex="-1">Page {{ pageCursors.length }}</p>
+        <button v-if="pageCursors.length > 1" type="button"
+          @click="load(pageCursors.slice(0, -1), 'page')">Previous page</button>
+        <button v-if="history.nextCursor" type="button"
+          @click="load([...pageCursors, history.nextCursor], 'page')">Next page</button>
+      </nav>
+      <p>See rewards sent to your linked address, including from blocks other people mine. Mature rewards may already have been spent. Check Vase for your available balance.</p>
       <p v-if="history.payouts.length === 0">No rewards on this page.</p>
       <ul v-else>
         <li v-for="reward in history.payouts" :key="reward.txid + ':' + reward.output">
@@ -81,13 +94,6 @@ onBeforeUnmount(() => request?.abort())
         </li>
       </ul>
       <p role="status">Checked through block {{ history.throughHeight }}.</p>
-      <nav v-if="pageCursors.length > 1 || history.nextCursor" class="payout-pages" aria-label="Payout pages">
-        <p>Page {{ pageCursors.length }}</p>
-        <button v-if="pageCursors.length > 1" type="button"
-          @click="load(pageCursors.slice(0, -1), true)">Previous page</button>
-        <button v-if="history.nextCursor" type="button"
-          @click="load([...pageCursors, history.nextCursor], true)">Next page</button>
-      </nav>
     </template>
   </section>
 </template>
@@ -97,7 +103,7 @@ onBeforeUnmount(() => request?.abort())
 ul { padding-inline-start: 1.2rem; }
 li { padding-block: .35rem; }
 li > * { display: block; }
-.payout-pages { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.payout-pages { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-block-start: .75rem; }
 .payout-pages p { margin: 0; flex-basis: 100%; }
 button {
   min-block-size: 44px;
