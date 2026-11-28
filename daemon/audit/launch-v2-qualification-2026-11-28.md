@@ -178,6 +178,21 @@ failures and skips the empty symlink. Supervisor PID `38901` owns the
 test queue under the existing lock and memory guard.
 [Live functional log](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/tests-functional-5e8fa08f-with-deps.log) · [Original reporter failure](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/suite-functional-reporter-failure/tests-functional-5e8fa08f-with-deps.log)
 
+The retry hit its 5 GiB Linux cgroup ceiling. An in-run snapshot recorded four
+OOM kills. The compact-block case reconstructed the block and then lost its peer
+during validation. Its result is inconclusive under that resource limit. The
+separate full-block case reached the header size check and rejected the block
+before requesting its payload. The fixture still waits for a payload request
+before checking the rejection.
+[Memory observation](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/functional-memory-observation-1.txt) · [Review-only fixture patches](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS)
+
+The native-stake trial now has a default-policy runner that checks a real
+consolidated native stake at 2,015 and 2,016 confirmations. Its supervisor
+PID `66121` waits for the functional job to exit before seeking the same
+heavy-work lock. A separate quorum mode is staged and requires its own
+memory and runtime qualification.
+[Default-policy runner](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/run.sh) · [Trial supervisor log](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/after-functional.log)
+
 ## What lotus.net can use
 
 The site record includes the admitted historical regtest fixture, loopback
