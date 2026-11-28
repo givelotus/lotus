@@ -252,3 +252,41 @@ The evidence archive is
 It contains both 320 px, 200% address screenshots and the exact receipts.
 Chromium transaction `f5c0bbcf4a2a88321a36b9df451b39a698d62b5893f18c7cb7ef74ee459f9e11`.
 WebKit transaction `65965542980bb6efad6ed786be714d7405e13f22f8c023fa58ec37b4d6d8dc86`.
+
+## Close a listing and keep the conversation
+
+[Private trade board](http://127.0.0.1:6485/review/trade/). Authors can close
+their listings when they are no longer taking offers or requests. Members can
+still see that a listing has closed. The original participants retain their
+private messages. Closing removes shared payment addresses in the same SQLite
+transaction and stops new replies and address sharing. Reopening never
+restores an earlier address. A buyer who copied an address beforehand still
+has an ordinary wallet address.
+
+A simulated draw (seed `202611280320`) selected a returning buyer, a seller
+with one item, a moderator, and a seller with several buyers. The returning
+buyer needed to keep the conversation without reaching an old payment action.
+The seller needed to close an offer without deleting what was agreed. The
+moderator still needed ordinary report and removal controls. The seller with
+several buyers expected closure to cover every private reply. Browser and
+store checks exercised those cases. Ask real participants whether they would
+reopen a listing for the next available item or keep each sale separate.
+
+Both browsers ran the exact candidate `db80e2cfe4c2d4d0d2ce56033beb34f0b2456888`
+against disposable SQLite accounts and an isolated regtest daemon. Each paid
+12.5 test XPI in Vase and matched the transaction to RPC, Chronik and the
+explorer before closing the listing. Both then verified the retained reply,
+lost payment handoff, explicit resharing on reopen, keyboard focus at a stale
+paused-group rejection, and the sign-in alert after real sign-out. The 12
+store tests passed, including the migration for listings created before this
+change. [Private evidence folder](../../../../lotus-private-release-evidence/trade-close.rfN1UJ/).
+The native transaction IDs were
+`84dd79b3f909b135d0de5a9fd7505dcf232e7c24cbaa6e6f2afcc4c423a6955b`
+and `abb05ec6b40fcb4a77851e4bfea803001359ab509e307343f8c37e182193bd19`.
+
+The renewed cash-out search found the same Exbitron listing reference for
+the 2021 chain. It found no venue with verified deposits, sales and fiat
+withdrawals for the current Lotus chain. The next evidence needed is an
+operator-confirmed exact chain and an end-to-end withdrawal for an eligible
+user. [Legacy exchange reference](https://lotusia.network/faq/) ·
+[Published network identifiers](https://lotusia.network/network/)
