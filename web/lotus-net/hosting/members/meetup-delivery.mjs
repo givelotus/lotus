@@ -17,7 +17,8 @@ function isDomain(value) {
 function isMailbox(value) {
   if (typeof value !== 'string' || value.length > 254) return false
   const [local, domain, extra] = value.split('@')
-  return extra === undefined && /^[\w.!#$%&'*+/=?^{}|~-]{1,64}$/.test(local) && isDomain(domain)
+  return extra === undefined && local === local.trim()
+    && /^[\w.!#$%&'*+/=?^{}|~-]{1,64}$/.test(local) && isDomain(domain)
 }
 
 function isMessageId(value) {

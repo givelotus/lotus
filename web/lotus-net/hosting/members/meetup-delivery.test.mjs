@@ -111,11 +111,10 @@ test('only the configured inbox is sent the exact authorized plain-text draft, o
   const { db, path, meeting } = memberState(t)
   const { provider, calls } = await fixture(t)
   const second = new DatabaseSync(path)
-  t.after(() => second.close())
   const twoAttempts = await Promise.all([
     createMeetupDelivery(db, { provider, inbox }).sendNext(),
     createMeetupDelivery(second, { provider, inbox }).sendNext(),
-  ])
+  ]).finally(() => second.close())
   assert.deepEqual(twoAttempts.map(result => result.state).sort(), ['accepted', 'empty'])
   const [post] = calls.filter(call => call.method === 'POST')
   assert.equal(calls.filter(call => call.method === 'POST').length, 1)
@@ -241,6 +240,10 @@ test('provider duplicate or malformed send response stays on hold and never trig
       }
       return { messageId: '\n' }
     },
+    events({ url }) {
+      const [tag] = JSON.parse(url.searchParams.get('tags'))
+      return { events: tag === receipts(db)[1].tag ? [{ email: inbox, tag, messageId, event: 'request' }] : [] }
+    },
   })
   const delivery = createMeetupDelivery(db, { provider, inbox })
   assert.equal((await delivery.sendNext()).state, 'hold')
@@ -248,7 +251,11 @@ test('provider duplicate or malformed send response stays on hold and never trig
   meetups.change('host', { action: 'cancel', id: meeting.id, revision: 2 })
   assert.equal((await delivery.sendNext()).state, 'hold')
   assert.deepEqual(await delivery.sendNext(), { state: 'empty' })
-  assert.deepEqual(receipts(db).map(row => row.state), ['hold', 'hold'])
+  const [first, second] = receipts(db)
+  assert.equal(first.state, 'hold')
+  assert.equal(second.state, 'hold')
+  assert.deepEqual(await delivery.reconcileNext(), { state: 'hold', tag: first.tag })
+  assert.deepEqual(await delivery.reconcileNext(second.tag), { state: 'accepted', tag: second.tag, messageId })
   assert.equal(calls.filter(call => call.method === 'POST').length, 2)
 })
 
