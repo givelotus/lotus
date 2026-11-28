@@ -207,3 +207,48 @@ privacy while paused, and the 320 px enlarged-text trade journey.
 A payment on the peer-enabled testnet still requires native-signing
 approval for that exact profile. The private trade result gives a
 working regtest journey to show prospective participants.
+
+## Check the seller’s receiving address on a phone
+
+[Private trade preview](http://127.0.0.1:5985/review/trade/).
+The old phone screenshot showed the start of the seller’s address in a
+read-only field and clipped the checksum at the other end. The buyer’s
+reply now reuses Vase’s compact display. At 320 px with 200% text it shows
+six starting characters, the ellipsis, and all eight checksum characters.
+The copy action passes the entire address to the clipboard API. The
+keyboard-accessible **Full address** disclosure provides an independent
+way to see the exact value. If copying is denied, the disclosure opens
+and selects the whole read-only field. Closing it clears the instruction.
+Vase’s existing calls keep their ten-character prefix.
+
+The reader task was comparing the board address with the address in Vase,
+then copying it or obtaining it with the keyboard when permission fails.
+The audience pool was A second-language reader, B short-phone skimmer,
+C keyboard-only buyer, D prose critic, E address-checking skeptic,
+F permission skeptic, G wallet expert, H repairer, I low-vision shopper,
+J newcomer, K privacy-conscious seller, L shift worker, M merchant,
+N Android wallet user, O returning buyer, P accessibility reviewer,
+and Q market host. `Random(2026112891)` sampled M/N/H, P/L/K, and H/O/P
+alongside A–F. The first after-state made the checksum readable but the
+copy label wrapped to three lines at 200% text. The final labels,
+**Copy address** and **Full address**, fit in one line and preserve the
+seller context. These findings come from simulated readers and actual
+browser screenshots. Ask an actual buyer “Which characters would you
+compare before sending, and what would you do if Copy were blocked?”
+
+Both independent reviewers passed exact
+`f52abc4d489921e508d796211303d1f79308a701`. Chromium and WebKit exercised
+keyboard disclosure, the exact clipboard payload through a controlled
+test replacement, and selection/focus after a simulated permission
+failure. Both repeated the real trade-wallet test on fresh independent
+regtest nodes and verified 12.5 test XPI at block 103 with a 287-atom fee.
+The focused Vase suite passed all 28 tests. Nuxt generated the private
+and public builds without the Vase package dependencies installed. The
+public build omitted the trade route and the test wallet target. Chromium
+also passed the ordinary private trade journey with the default Vase link.
+
+The evidence archive is
+`~/repos/lotus-private-release-evidence/trade-compact-address.rOXGd0/`.
+It contains both 320 px, 200% address screenshots and the exact receipts.
+Chromium transaction `f5c0bbcf4a2a88321a36b9df451b39a698d62b5893f18c7cb7ef74ee459f9e11`.
+WebKit transaction `65965542980bb6efad6ed786be714d7405e13f22f8c023fa58ec37b4d6d8dc86`.
