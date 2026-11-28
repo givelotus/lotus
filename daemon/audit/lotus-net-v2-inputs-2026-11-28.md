@@ -126,3 +126,8 @@ trial. The exact regtest artifact archive SHA-256 is
 The same candidate passed the 287-byte, 287-atom Frank payment smoke on
 its source-pinned regtest profile. Use these inputs for provisional
 integration and internal release review. [Extended network verdict](../../../lotus-release-artifacts/v2/private-topology-runner-20261128/5e8fa08f-network-verdict.json) · [Exact archive, SDK and checksums](../../../lotus-release-artifacts/v2/workflow-20261128.D28dpoOj/REVIEW.md)
+
+The testnet receipts establish proof-of-work confirmation. The ordinary
+Avalanche path still needs a reviewed native stake verifier and a
+measured operator quorum. Keep finality claims gated on that work.
+[Source and test blockers](launch-v2-qualification-2026-11-28.md)
