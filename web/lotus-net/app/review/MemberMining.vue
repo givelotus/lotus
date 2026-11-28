@@ -173,7 +173,9 @@ async function startMining(event) {
           running.value = true
           poolStatus.value = state.status
         }
-        if (Number.isSafeInteger(state.acceptedShares)) accepted.value = state.acceptedShares
+        if ((state.workerStats || state.shareResult) && Number.isSafeInteger(state.acceptedShares)) {
+          accepted.value = state.acceptedShares
+        }
         if (/^[0-9]+$/.test(state.poolJob?.estimatedAtoms ?? '')) estimate.value = state.poolJob.estimatedAtoms
         if (state.shareResult?.block_found) {
           payout.value = state.shareResult.payout ?? null
@@ -333,11 +335,11 @@ async function save(value) {
           <button ref="retryControl" type="button" class="secondary-action" @click="retryRelease">Retry releasing session</button>
         </template>
         <p v-if="reviewed">Pool fee {{ reviewed.terms.feeBps / 100 }}%. Rewards are split using the pool’s most recent
-          {{ reviewed.terms.window }} shares. Unpaid work can be lost if this test node restarts.</p>
+          {{ reviewed.terms.window }} shares. If the test node restarts, the share count resets and unpaid work can be lost.</p>
         <p v-if="poolError" role="alert">{{ poolError }}</p>
         <dl v-if="accepted !== null">
-          <div><dt>Shares accepted</dt><dd>{{ accepted }}</dd></div>
-          <div><dt>Estimated reward on the current job</dt><dd>{{ estimate === null ? 'Unavailable' : formatAmount(estimate) + ' test XPI' }}</dd></div>
+          <div><dt>Shares accepted for this worker</dt><dd>{{ accepted }}</dd></div>
+          <div v-if="estimate !== null"><dt>Estimated reward on the current job</dt><dd>{{ formatAmount(estimate) }} test XPI</dd></div>
           <div><dt>Payout in the block this tab found</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : payoutStatus === 'unavailable' ? 'Could not verify' : 'None yet' }}</dd></div>
           <div v-if="payout">
             <dt>Reward transaction at block {{ payout.height }}</dt>

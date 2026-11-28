@@ -82,6 +82,9 @@ for (const engine of [chromium, webkit]) {
     await page.getByText(/Pool fee 1\.25%/).waitFor()
     assert.deepEqual(calls, [], 'Connecting a wallet and reviewing terms do not start mining')
     const mining = page.getByRole('region', { name: 'Browser mining' })
+    await mining.getByText(/the share count resets and unpaid work can be lost/).waitFor()
+    const shareCount = mining.getByText('Shares accepted for this worker', { exact: true })
+    const estimate = mining.getByText('Estimated reward on the current job', { exact: true })
     const resultLink = mining.getByRole('link', { name: 'View this payout in the explorer (new tab)', exact: true })
     assert.equal(await resultLink.count(), 0, 'Reviewing pool terms cannot show an unverified payout')
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
@@ -158,6 +161,8 @@ for (const engine of [chromium, webkit]) {
         await start.focus()
         await page.keyboard.press('Enter')
         await jobRequested
+        assert.equal(await shareCount.count(), 0, 'Wait for the node before showing a share count')
+        assert.equal(await estimate.count(), 0, 'No estimate before the first job')
         const stop = page.getByRole('button', { name: 'Stop mining', exact: true })
         assert.ok(await stop.evaluate(button => document.activeElement === button),
           'Stop stays focused between reservation and the first job')
@@ -173,6 +178,7 @@ for (const engine of [chromium, webkit]) {
       }
 
       let payout
+      let acceptedShares
       const blocks = []
       for (let attempt = 0; attempt < 2 && !payout; attempt++) {
         const response = page.waitForResponse(async (response) => {
@@ -186,6 +192,7 @@ for (const engine of [chromium, webkit]) {
         await page.keyboard.press('Enter')
         const result = await (await response).json()
         payout = result.payout
+        acceptedShares = result.accepted_shares
         blocks.push({ status: result.payoutStatus, hash: result.block_hash })
         if (!payout) {
           assert.equal(result.payoutStatus, 'none')
@@ -195,6 +202,8 @@ for (const engine of [chromium, webkit]) {
       }
       assert.ok(payout && BigInt(payout.atoms) > 0n)
       await page.getByText('The node confirmed a test payout. Mining stopped after one block.').waitFor()
+      assert.equal(await shareCount.locator('xpath=following-sibling::dd').textContent(), String(acceptedShares))
+      assert.equal(await estimate.count(), 0, 'A stopped miner keeps the receipt without a job estimate')
       await page.getByText(payout.txid, { exact: true }).waitFor()
       const submitted = calls.filter((action) => action === 'submitminingshare').length
       assert.ok(submitted >= blocks.length)
