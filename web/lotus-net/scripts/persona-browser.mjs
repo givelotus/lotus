@@ -386,6 +386,14 @@ const personas = [
       assert.ok(Math.abs(await page.evaluate(() => scrollY) - beforeClose) <= 1, 'Closing keeps the current reading position');
       assert.equal(await introHeight(), closedHeight, 'Closing the player keeps chapter positions');
       assert.ok(await player.evaluate(el => el.getBoundingClientRect().bottom <= 0), 'The idle control does not cover the fee diagram');
+      await start.click();
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.waitForFunction(() => scrollY === 0 && document.querySelector('.history-player progress').value === 0);
+      await player.getByRole('button', { name: 'Close timeline controls' }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'history-opening');
+      assert.equal(await page.evaluate(() => scrollY), 0, 'Closing before the first chapter keeps the opening in view');
+      assert.ok(await page.evaluate(() => document.activeElement.getBoundingClientRect().top < innerHeight));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
   },

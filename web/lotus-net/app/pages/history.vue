@@ -98,9 +98,9 @@ onBeforeUnmount(() => stopTracking?.())
 
 <template>
   <main id="content" class="history">
-    <header class="history-opening">
+    <header id="history-opening" class="history-opening" aria-labelledby="history-title">
       <div class="opening-copy">
-        <h1>From Bitcoin<br />to <em>Lotus.</em></h1>
+        <h1 id="history-title">From Bitcoin<br />to <em>Lotus.</em></h1>
         <p>Someone marks a debt on clay. Thousands of years later, a stranger sends money across the internet. The fight over who gets to write the rules follows them both.</p>
         <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
         <HistoryPlayer :active="active" />

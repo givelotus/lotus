@@ -93,9 +93,9 @@ async function close() {
   await nextTick()
   const button = launch.value
   const { top, bottom } = button.getBoundingClientRect()
-  const chapter = document.getElementById(current.value?.id ?? '')
-  const focusTarget = (top >= 0 && bottom <= window.innerHeight) || !chapter ? button : chapter
-  if (focusTarget === chapter && !chapter.hasAttribute('tabindex')) chapter.tabIndex = -1
+  const inView = top >= 0 && bottom <= window.innerHeight
+  const focusTarget = inView ? button : document.getElementById(current.value?.id ?? 'history-opening') ?? button
+  if (focusTarget !== button && !focusTarget.hasAttribute('tabindex')) focusTarget.tabIndex = -1
   focusTarget.focus({ preventScroll: true })
 }
 
