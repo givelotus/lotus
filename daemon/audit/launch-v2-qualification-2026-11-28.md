@@ -201,12 +201,15 @@ The separate fixture patch uses RPC currency metadata. Offline checks preserve
 the 1,000-atom fee for both XPI and XEC.
 [Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS)
 
-The native-stake trial now has a default-policy runner that checks a real
-consolidated native stake at 2,015 and 2,016 confirmations. Supervisor
-PID `66121` started the trial under the same heavy-work lock after the
-functional job exited. A separate quorum mode is staged and requires its
-own memory and runtime qualification.
-[Default-policy runner](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/run.sh) · [Trial supervisor log](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/after-functional.log)
+The separate `a6d79759` default-policy trial consolidated a 14,990 XPI
+native stake on fresh `-testnet`. It rejected the proof at 2,015
+confirmations, then verified, registered and retrieved it at 2,016
+confirmations. RPC and native Chronik matched at height 2,118. Release
+thresholds were unchanged and the node remained below quorum with one proof.
+The event receipt SHA-256 is
+`b4f7977ab500c7e1a045805d49b7e814197b8dd4200c72acc3984edf1427dde0`.
+The supervisor exited zero and released the heavy-work lock.
+[Default-policy runner](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/README.md) · [Default-policy receipt checksums](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/mature-20261128T175829Z-1/RECEIPT.SHA256)
 
 ## What lotus.net can use
 
