@@ -245,3 +245,28 @@ The input recipients were two fresh wallets in the payout lab. Wiring
 the reviewed issue roster to durable operator authorization and a payout
 record is the next step. No contact records or email provider were
 involved in the payout rehearsal.
+
+### Recover the operator's issue approval
+
+At `0bda4f028303a7bbeb2643dfb69f6ea11b73454a`, the CLI accepts the
+exact preview fingerprint and rechecks eligibility in the same SQLite
+transaction as it records the approval. The record is keyed by issue,
+profile and checkpoint. It carries the approved per-member amount and
+recipient count without copying account, email or receiving-address
+fields. A repeat for the same roster returns the original approval time.
+The status command recovers the historical record when consent has
+changed or the wallet gateway is unavailable. It uses the pinned
+pilot's current archive and registry. A future archive or profile
+retirement needs an explicit historical lookup path.
+
+Both independent reviews passed. All 61 member tests passed with the
+disposable daemon enabled. In a separate CLI run with the actual Vase
+gateway and a private SQLite backup from the browser pilot, the reviewed
+count was one and the amount was 1,250,000 atoms. Two processes returned
+the same approval. A third recovered the record with the gateway port
+deliberately set to an unusable value. The backup and aggregate logs are
+under `~/repos/lotus-private-release-evidence/issue-approval.8kMQ5i/`.
+
+The next private checkpoint is to recheck the current roster before
+preparing signed transaction bytes and store those bytes and their ID
+before broadcast. The approval command cannot sign or send.

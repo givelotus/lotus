@@ -438,3 +438,50 @@ The established phone reader and play-and-scrub journeys each passed in
 Chromium and WebKit. This build used a fresh dependency directory after
 a shared Nuxt dependency cache produced a prerender import error.
 It was generated with private review routes and serves loopback only.
+
+### The case for leaving the monetary rules alone
+
+The founder's hypothesis is that households and businesses can make
+better long-term plans if the money they use follows a rule people can
+check without guessing whether officials will encourage spending or
+borrowing next year. A protocol rule can respond to mining work without
+giving an official the power to change it for a target level of spending.
+The current Lotus design uses a declining bootstrap component and a
+work-responsive tail. Its price and effects on saving remain open.
+[Lotus issuance design](../../../docs/lotus-v2/decisions/issuance-and-time.md)
+
+- In 1752, David Hume separated the temporary effects of new money
+  arriving from the effects once prices had adjusted. In 1898, Knut
+  Wicksell separated the bank rate from a benchmark rate tied to real
+  opportunities and price stability. Irving Fisher later distinguished
+  impatience and investment opportunity as determinants of interest.
+  [Hume](https://davidhume.org/texts/pld/) ·
+  [Wicksell](https://mises.org/library/book/interest-and-prices) ·
+  [Fisher](https://www.econlib.org/library/YPDBooks/Fisher/fshToI.html?chapter_num=8)
+- Keynes asked why employment can remain depressed when people and
+  businesses hold back spending. Hayek argued that credit conditions
+  can distort what investments look worthwhile and later proposed
+  currency competition. Friedman advocated steady monetary growth
+  and warned against trying to steer employment permanently.
+  Kydland and Prescott showed why a government can have reasons to
+  break even a well-intentioned policy promise once people act on it.
+  [Keynes](https://www.hetwebsite.net/het/texts/keynes/gt/chap15.htm) ·
+  [Hayek](https://iea.org.uk/publications/research/choice-in-currency-a-way-to-stop-inflation) ·
+  [Friedman](https://fraser.stlouisfed.org/files/docs/publications/aer/aer_1968_friedman_role_monetary_policy.pdf) ·
+  [Kydland and Prescott](https://www.journals.uchicago.edu/doi/10.1086/260580)
+- Research on Spanish bank lending finds a channel from lower policy
+  rates to riskier credit. A long historical comparison finds deeper
+  recessions after more credit-intensive booms. A counterexample to
+  a universal claim about stimulus is the Great Depression. Countries
+  that left gold earlier generally recovered earlier, and Christina
+  Romer attributes much of the U.S. recovery to monetary expansion.
+  [Bank lending study](https://doi.org/10.3982/ECTA10104) ·
+  [Credit booms and recessions](https://www.nber.org/papers/w17621) ·
+  [Gold standard comparison](https://www.nber.org/papers/w3488) ·
+  [U.S. recovery](https://www.nber.org/papers/w3829)
+
+For Lotus, test whether people can quote prices farther ahead, save for
+known expenses and keep paying during a shock. Follow debts and access
+to credit as well as spending. Changes in behavior could come from
+buying power, income, risk, trust or tight budgets. They do not directly
+measure a person's underlying preference for the present.
