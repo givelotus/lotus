@@ -1024,7 +1024,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
         ['mug', [/11 oz/, /keep it away from the handle/i, /dishwasher/i]],
         ['sticker', [/3-inch square backing/, /round cut line/i, /peels cleanly/i]],
       ]) {
-        const summary = catalog.getByText(`Set up a ${name} sample`, { exact: true });
+        const summary = page.getByText(`Set up a ${name} sample`, { exact: true });
         const panel = catalog.locator('details').filter({ has: summary });
         const setup = panel.getByRole('list');
         await summary.waitFor();
@@ -1037,7 +1037,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
         await page.keyboard.press('Enter');
         assert.ok(!await setup.isVisible());
       }
-      const summary = catalog.getByText('Get a quote for one tee', { exact: true });
+      const summary = page.getByText('Get a quote for one tee', { exact: true });
       const quote = catalog.locator('details').filter({ has: summary });
       await summary.focus();
       await page.keyboard.press('Enter');
