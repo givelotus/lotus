@@ -181,6 +181,7 @@ onBeforeUnmount(() => stopTracking?.())
               <cite>{{ chapter.quoteCredit }}</cite>
             </blockquote>
             <p v-for="paragraph in chapter.paragraphs" :key="paragraph">{{ paragraph }}</p>
+            <p v-for="[label, id] in chapter.related" :key="id"><a :href="'#' + id">{{ label }}</a></p>
             <div class="chapter-actions">
               <details class="chapter-sources">
                 <summary>Sources and recordings</summary>

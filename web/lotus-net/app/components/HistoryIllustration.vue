@@ -6,7 +6,7 @@ defineProps({
 
 <template>
   <figure class="history-illustration" :class="'scene-' + scene.kind">
-    <div class="scene-art" :aria-hidden="['artifact', 'exchange', 'paper'].includes(scene.kind) ? undefined : true">
+    <div class="scene-art" :aria-hidden="['artifact', 'exchange', 'fee-split', 'paper'].includes(scene.kind) ? undefined : true">
       <img v-if="scene.kind === 'artifact'" :src="'/assets/history/' + scene.image + '.webp'"
         :alt="scene.alt" class="artifact-image" loading="lazy" decoding="async" />
       <div v-else-if="scene.kind === 'motif'" class="motif" :class="'motif-' + scene.motif">
@@ -34,6 +34,15 @@ defineProps({
             <span class="branch-blocks"><i></i><i></i><i></i></span>
           </span>
         </div>
+      </div>
+      <div v-else-if="scene.kind === 'fee-split'" class="scene-lineage fee-split">
+        <strong>{{ scene.label }}</strong>
+        <dl class="lineage-paths">
+          <div v-for="[part, destination] in scene.paths" :key="part">
+            <dt>{{ part }}</dt>
+            <dd>{{ destination }}</dd>
+          </div>
+        </dl>
       </div>
       <div v-else-if="scene.kind === 'pizza'" class="pizza-prop">
         <span class="pizza-price">{{ scene.labels[0] }}</span>
@@ -357,7 +366,7 @@ figcaption {
   border-inline-start: 1px solid var(--scene-accent);
   content: '';
 }
-.lineage-paths > span {
+.lineage-paths > span, .fee-split .lineage-paths > div {
   position: relative;
   flex: 1;
   padding: .35rem;
@@ -366,7 +375,7 @@ figcaption {
   font-size: .9rem;
   line-height: 1.2;
 }
-.scene-branch .lineage-paths > span::before {
+.scene-branch .lineage-paths > span::before, .fee-split .lineage-paths > div::before {
   position: absolute;
   bottom: 100%;
   left: 50%;
@@ -376,11 +385,15 @@ figcaption {
   border-width: 1px 0 0 1px;
   content: '';
 }
-.scene-branch .lineage-paths > span:last-child::before {
+.scene-branch .lineage-paths > span:last-child::before, .fee-split .lineage-paths > div:last-child::before {
   left: -.4rem;
   right: 50%;
   border-width: 1px 1px 0 0;
 }
+.fee-split .lineage-paths { margin-block-end: 0; }
+.fee-split .lineage-paths > div { min-inline-size: 0; overflow-wrap: anywhere; }
+.fee-split dt { color: var(--scene-accent); font-weight: 700; }
+.fee-split dd { margin: .3em 0 0; }
 .branch-blocks {
   display: flex;
   justify-content: center;

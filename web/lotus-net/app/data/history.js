@@ -1398,6 +1398,22 @@ export const chapters = [
     ],
   },
   {
+    id: 'ethereum-london',
+    label: 'Ethereum starts burning its base fee',
+    title: 'Ethereum starts burning part of every transaction fee',
+    date: 'August 5, 2021',
+    paragraphs: [
+      'Ethereum users had been bidding against one another to get into a block. The London upgrade introduced a price the network could calculate. When a block used more capacity than its target, the base price went up for the next block. When it used less, the price went down.',
+      'Ethereum removed the base fee from circulation. The miner kept any tip and could still collect the block reward. Lotus V1, which started that June, used a different rule. It burned half of transaction fees. Both designs raised the same question. When you pay to use a network, who gets that money?',
+    ],
+    related: [['Read the 2019 base-fee proposal in the Lotus design lineage', 'lotus-lineage-fee-burn']],
+    sources: [
+      ['Ethereum’s record of the London activation', 'https://ethereum.org/ethereum-forks/#london'],
+      ['The original transaction fee proposal, EIP-1559', 'https://eips.ethereum.org/EIPS/eip-1559'],
+      ['The Lotus V1 reward and fee rules', '/legacy/specs/00505898/subsidy/'],
+    ],
+  },
+  {
     id: 'el-salvador-bitcoin-law',
     label: 'El Salvador’s Bitcoin Law',
     title: 'A country makes Bitcoin legal tender',
@@ -1770,6 +1786,7 @@ export const chapters = [
       'Vase is the wallet for paying someone. Rapture gives small payments another job as postage for messages. That needs a simple coin that can carry many tiny payments. If the fee costs more than the stamp or a payment takes too long to check, the design stops working for a busy inbox.',
       'The current development effort works from the earlier code and designs a separate network with its own starting block. A development build has recorded a real wallet payment on a private network. The public network and its launch settings are still in development.',
     ],
+    related: [['See when Ethereum started burning the base fee', 'ethereum-london']],
     sources: [
       ['Chancellor’s January 18 essay', '/writing/what-comes-after-bitcoin/'],
       ['Development rules for issuance and genesis', '/developers/specs/00505898/consensus/'],
@@ -1837,6 +1854,11 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  'ethereum-london': {
+    kind: 'fee-split', label: 'Ethereum transaction fee',
+    paths: [['Base fee', 'Removed from circulation'], ['Optional tip', 'Paid to the miner']],
+    caption: 'This fee split took effect at Ethereum block 12,965,000.',
+  },
   'bitcoin-overflow': { kind: 'branch', labels: ['184,467,440,737 BTC', 'Bad block left behind', 'Corrected chain continues'],
     caption: 'A block created more than 184 billion bitcoin before the network adopted the fix.' },
   'bitcoin-android-wallet': { kind: 'paper', labels: ['Android · March 2011', 'Scan to pay'],
