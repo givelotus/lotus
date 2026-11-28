@@ -8,6 +8,15 @@ if (memberPilot && process.env.LOTUS_TRADE_VASE_PORT !== undefined
     && (!Number.isInteger(tradeWalletPort) || tradeWalletPort < 1024 || tradeWalletPort > 65535)) {
   throw new Error('Set LOTUS_TRADE_VASE_PORT to a local port between 1024 and 65535.')
 }
+function reviewPort(variable: string, fallback: number) {
+  const configured = Number(process.env[variable] ?? fallback)
+  if (!Number.isInteger(configured) || configured < 1024 || configured > 65535) {
+    throw new Error(`Set ${variable} to a local port between 1024 and 65535.`)
+  }
+  return configured
+}
+const reviewWalletPort = publicBuild ? null : reviewPort('LOTUS_REVIEW_WALLET_PORT', integratedReview ? 4191 : 4181)
+const reviewExplorerPort = publicBuild ? null : reviewPort('LOTUS_REVIEW_EXPLORER_PORT', integratedReview ? 4192 : 4182)
 const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PORT ?? 4184)}`
 
 export default defineNuxtConfig({
@@ -75,8 +84,8 @@ export default defineNuxtConfig({
       reviewPeerExplorer: peerTestnetReview ? "http://127.0.0.1:5092/" : "",
       reviewGcpWallet: integratedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
       reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
-      reviewExplorer: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4192 : 4182}/`,
-      reviewWallet: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4191 : 4181}/live.html`,
+      reviewExplorer: reviewExplorerPort ? `http://127.0.0.1:${reviewExplorerPort}/` : "",
+      reviewWallet: reviewWalletPort ? `http://127.0.0.1:${reviewWalletPort}/live.html` : "",
       reviewTradeWallet: memberPilot && tradeWalletPort ? `http://127.0.0.1:${tradeWalletPort}/live.html` : "",
       memberPoolWallet: memberPilot && process.env.LOTUS_MEMBER_VASE_PORT
         ? `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_VASE_PORT)}/live.html` : "",
