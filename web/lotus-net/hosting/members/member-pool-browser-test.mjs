@@ -86,6 +86,59 @@ for (const engine of [chromium, webkit]) {
     const start = page.getByRole('button', { name: 'Start mining', exact: true })
     if (engine === chromium) {
       const poolRoute = '**/api/member/mining/pool'
+      let releaseStart
+      let poolReserved
+      let firstStop = true
+      const startHeld = new Promise(resolve => { releaseStart = resolve })
+      const reservation = new Promise(resolve => { poolReserved = resolve })
+      const holdStart = async route => {
+        const action = route.request().postDataJSON()?.action
+        if (action === 'stop' && firstStop) {
+          firstStop = false
+          return route.fulfill({ status: 429, json: { error: 'The pool is busy.' } })
+        }
+        if (action !== 'start') return route.continue()
+        const response = await route.fetch()
+        poolReserved(response.ok())
+        await startHeld
+        await route.fulfill({ response })
+      }
+      await context.route(poolRoute, holdStart)
+      try {
+        await start.focus()
+        await page.keyboard.press('Enter')
+        assert.equal(await reservation, true, 'The real pool reserved a session')
+        await page.getByText('Requesting a mining session…').waitFor()
+        const stop = page.getByRole('button', { name: 'Stop mining', exact: true })
+        assert.ok(await stop.evaluate(button => document.activeElement === button))
+        await page.keyboard.press('Enter')
+        const canceled = page.getByRole('status').filter({ hasText: 'Mining canceled before it started.' })
+        await canceled.waitFor()
+        assert.ok(await canceled.evaluate(element => {
+          const bounds = element.getBoundingClientRect()
+          return document.activeElement === element && bounds.top >= 0 && bounds.bottom <= innerHeight
+        }))
+        assert.ok(await start.isDisabled(), 'Wait for the canceled reservation to be released')
+        releaseStart()
+        const retry = page.getByRole('button', { name: 'Retry releasing session' })
+        await retry.waitFor()
+        assert.ok(await start.isDisabled(), 'A failed release must keep Start disabled')
+        await page.getByRole('alert').filter({ hasText: 'The pool did not confirm' }).waitFor()
+        const released = page.waitForResponse(response => response.url().endsWith('/api/member/mining/pool')
+          && response.request().postDataJSON()?.action === 'stop')
+        await page.keyboard.press('Tab')
+        assert.ok(await retry.evaluate(button => document.activeElement === button))
+        await page.keyboard.press('Enter')
+        assert.ok((await released).ok())
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Start mining' && !button.disabled))
+        assert.ok(await start.evaluate(button => document.activeElement === button))
+        assert.deepEqual(calls, ['start', 'stop', 'stop'], 'Canceled startup neither requested work nor submitted shares')
+      } finally {
+        releaseStart()
+        await context.unroute(poolRoute, holdStart)
+      }
+
       let releaseJob
       const jobHeld = new Promise((resolve) => { releaseJob = resolve })
       const holdJob = async (route) => {

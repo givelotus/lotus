@@ -15,7 +15,14 @@ const poolEndpoint = endpoint + '/pool'
 const reviewed = ref(null)
 const running = ref(false)
 const poolBusy = ref(false)
+const reserving = ref(false)
+const canceling = ref(false)
+const releaseState = ref('idle')
 const poolStatus = ref('')
+const poolStatusElement = ref(null)
+const stopControl = ref(null)
+const startControl = ref(null)
+const retryControl = ref(null)
 const poolError = ref('')
 const accepted = ref(null)
 const estimate = ref(null)
@@ -25,15 +32,34 @@ const atomicUnits = ref('1')
 const gpu = ref(false)
 let epoch = 0
 let poolSession = null
+let sessionToRelease = null
 let miner = null
 
 function poolAction(body, options = {}) {
   return $fetch(poolEndpoint, { method: 'POST', body, ...options })
 }
 
-function releaseSession(sessionId) {
+async function releaseSession(sessionId) {
   if (!sessionId) return
-  void poolAction({ action: 'stop', sessionId }, { keepalive: true }).catch(() => {})
+  sessionToRelease = sessionId
+  releaseState.value = 'releasing'
+  try {
+    await poolAction({ action: 'stop', sessionId }, { keepalive: true })
+    sessionToRelease = null
+    releaseState.value = 'idle'
+  } catch {
+    releaseState.value = 'failed'
+  }
+}
+
+async function retryRelease(event) {
+  if (releaseState.value !== 'failed') return
+  const hadFocus = document.activeElement === event.currentTarget
+  await releaseSession(sessionToRelease)
+  await nextTick()
+  if (hadFocus && document.activeElement === document.body) {
+    (retryControl.value ?? startControl.value ?? poolStatusElement.value)?.focus()
+  }
 }
 
 function stopMining(status = 'Mining stopped.') {
@@ -43,11 +69,19 @@ function stopMining(status = 'Mining stopped.') {
   const activeMiner = miner
   miner = null
   activeMiner?.stop()
-  releaseSession(session)
+  void releaseSession(session)
+  if (reserving.value) canceling.value = true
   running.value = false
   poolBusy.value = false
   poolStatus.value = status
   estimate.value = null
+}
+
+async function stopFromControl() {
+  stopMining(reserving.value ? 'Mining canceled before it started.' : 'Mining stopped.')
+  await nextTick()
+  poolStatusElement.value?.focus({ preventScroll: true })
+  poolStatusElement.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
 
 function whenHidden() {
@@ -81,22 +115,42 @@ async function reviewPool() {
   }
 }
 
-async function startMining() {
-  if (!reviewed.value || poolBusy.value || running.value || document.hidden || !gpu.value) return
+async function reserveSession(attempt) {
+  reserving.value = true
+  try {
+    const session = await poolAction({ action: 'start', ...reviewed.value })
+    if (attempt === epoch) {
+      poolSession = session.sessionId
+      return session
+    }
+    await releaseSession(session.sessionId)
+    return null
+  } finally {
+    reserving.value = false
+    canceling.value = false
+  }
+}
+
+async function startMining(event) {
+  if (!reviewed.value || poolBusy.value || reserving.value || releaseState.value !== 'idle' ||
+      running.value || document.hidden || !gpu.value) return
   const attempt = ++epoch
+  const hadFocus = document.activeElement === event.currentTarget
   poolBusy.value = true
   poolError.value = ''
+  poolStatus.value = 'Requesting a mining session…'
   accepted.value = null
   payout.value = null
   payoutStatus.value = null
   estimate.value = null
   try {
-    const session = await poolAction({ action: 'start', ...reviewed.value })
-    if (attempt !== epoch) {
-      releaseSession(session.sessionId)
-      return
+    const reservation = reserveSession(attempt)
+    if (hadFocus) {
+      await nextTick()
+      if (document.activeElement === document.body && attempt === epoch) stopControl.value?.focus()
     }
-    poolSession = session.sessionId
+    const session = await reservation
+    if (!session || attempt !== epoch) return
     atomicUnits.value = session.atomicUnitsPerCoin
     miner = new BrowserPoolMiner({
       rpc: {
@@ -253,15 +307,20 @@ async function save(value) {
         <p>Mining uses your graphics processor and can drain your battery. It runs only while this tab is visible and stops after one test block. Work already sent to the node can still settle after you stop.</p>
         <p v-if="!gpu">This browser does not have WebGPU available.</p>
         <div class="actions">
-          <button type="button" class="secondary-action" :disabled="busy || poolBusy || running"
+          <button type="button" class="secondary-action" :disabled="busy || poolBusy || reserving || running"
             @click="reviewPool">Review pool terms</button>
-          <button v-if="reviewed && !running" type="button" :disabled="busy || poolBusy || !gpu"
+          <button v-if="reviewed && !running && (!reserving || canceling)" ref="startControl" type="button"
+            :disabled="busy || poolBusy || reserving || releaseState !== 'idle' || !gpu"
             @click="startMining">Start mining</button>
-          <button v-if="running" type="button" @click="stopMining()">Stop mining</button>
+          <button v-if="running || (reserving && !canceling)" ref="stopControl" type="button" @click="stopFromControl">Stop mining</button>
         </div>
+        <p v-if="poolStatus" ref="poolStatusElement" tabindex="-1" role="status">{{ poolStatus }}</p>
+        <template v-if="releaseState === 'failed'">
+          <p role="alert">Mining has stopped here. The pool did not confirm that it released this session.</p>
+          <button ref="retryControl" type="button" class="secondary-action" @click="retryRelease">Retry releasing session</button>
+        </template>
         <p v-if="reviewed">Pool fee {{ reviewed.terms.feeBps / 100 }}%. Rewards are split using the pool’s most recent
           {{ reviewed.terms.window }} shares. Unpaid work can be lost if this test node restarts.</p>
-        <p v-if="poolStatus" role="status">{{ poolStatus }}</p>
         <p v-if="poolError" role="alert">{{ poolError }}</p>
         <dl v-if="accepted !== null">
           <div><dt>Shares accepted</dt><dd>{{ accepted }}</dd></div>
