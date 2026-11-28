@@ -429,11 +429,28 @@ attempt because the return URLs also participate in idempotency.
 The hosted sandbox accepted an open $12.75 monthly session, reused
 it for the same choice and declined a different amount while it was
 pending. Chromium and WebKit reached hosted test Checkout from the
-verified member account at 320 px and 200% text. The new route was
-exercised through session creation. Custom-price subscription
-completion and Portal cancellation still need a hosted run. The
-existing fixed-price hosted run covers those actions separately.
-All 64 member tests passed.
+verified member account at 320 px and 200% text. All 64 member tests
+passed.
+
+A follow-up Chromium run completed the $12.75 Checkout with Stripe’s
+test card. The account and Stripe agreed on the active amount. Through
+the hosted Portal the member scheduled cancellation and Stripe showed
+the subscription ending on December 28, 2026. A second visit to the
+Portal and return to Lotus triggered the account refresh. Its
+`endsAt` matched Stripe’s `cancel_at` and survived reload. Sponsor
+recognition and the free account stayed available through the scheduled
+end. Immediately ending the same sandbox subscription through Stripe’s
+API and refreshing in Lotus removed the end date and Sponsor title.
+The free member account stayed accessible and newsletter status stayed
+unsubscribed through the Portal return.
+
+The original cancellation click reached Stripe, but the first return
+was not verified by the browser harness. The follow-up checked the
+actual return response and persisted date. This used provider
+reconciliation. Webhook delivery for this particular custom subscription
+still needs an end-to-end check. See `hosted-custom.log`,
+`custom-portal.log`, and `custom-portal-return.log` in the evidence
+directory below.
 
 The receipt SHA-256 is
 `1ba7f814acb1d833cb5f06c429cf4a1ed4a5249236615c479cb5fdfd86c82c1f`.
