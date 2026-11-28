@@ -5,7 +5,6 @@ import { DatabaseSync } from 'node:sqlite'
 
 const brevoOrigin = 'https://api.brevo.com'
 const pageSize = 100
-const maxBlockedContacts = 1000
 const tagPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const acceptedEvents = new Set(['request', 'requests', 'sent', 'delivered'])
 
@@ -61,22 +60,18 @@ export function createBrevoMeetupProvider({ apiKey, sender, fetchImpl = fetch })
         return host === domain || host.endsWith('.' + domain)
       })) return true
 
-      // Brevo documents offset pagination without a recipient filter.
-      let expectedCount
-      for (let offset = 0; ; offset += pageSize) {
-        const { contacts, count } = await request('/v3/smtp/blockedContacts', {
-          query: { limit: pageSize, offset },
-        })
-        if (!Number.isSafeInteger(count) || count < 0 || count > maxBlockedContacts
-            || (expectedCount !== undefined && count !== expectedCount)
-            || !Array.isArray(contacts) || contacts.length !== Math.min(pageSize, count - offset)
-            || !contacts.every(entry => isMailbox(entry?.email))) {
-          throw new Error('Brevo suppression could not be checked completely.')
-        }
-        if (contacts.some(entry => entry.email.toLowerCase() === inbox.toLowerCase())) return true
-        if (offset + contacts.length === count) return false
-        expectedCount = count
+      // Brevo has no recipient filter or snapshot cursor for this list.
+      const { contacts, count } = await request('/v3/smtp/blockedContacts', {
+        query: { limit: pageSize, offset: 0 },
+      })
+      if (!Number.isSafeInteger(count) || count < 0
+          || !Array.isArray(contacts) || contacts.length !== Math.min(pageSize, count)
+          || !contacts.every(entry => isMailbox(entry?.email))) {
+        throw new Error('Brevo suppression could not be checked completely.')
       }
+      if (contacts.some(entry => entry.email.toLowerCase() === inbox.toLowerCase())) return true
+      if (contacts.length !== count) throw new Error('Brevo suppression could not be checked completely.')
+      return false
     },
     async send({ recipient, subject, body, tag }) {
       const { messageId } = await request('/v3/smtp/email', {
@@ -131,8 +126,16 @@ export function createMeetupDelivery(db, { provider, inbox }) {
       ON member_meetup_email_delivery (inbox_hash, state);
   `)
 
+  // The account keeps every notice, but deferred email only announces the
+  // current schedule. Check it again after the provider suppression request.
+  const currentDrafts = `
+    FROM member_meetup_email_pending AS draft
+    JOIN member_meetup AS meetup
+      ON meetup.id = draft.meetup_id AND meetup.revision = draft.revision
+  `
+  const draftIdentity = 'draft.meetup_id = ? AND draft.user_id = ? AND draft.revision = ? AND draft.recipient = ?'
   const nextDraft = db.prepare(`
-    SELECT draft.meetup_id, draft.user_id, draft.revision FROM member_meetup_email_pending AS draft
+    SELECT draft.meetup_id, draft.user_id, draft.revision ${currentDrafts}
     WHERE draft.recipient = ? AND NOT EXISTS (
       SELECT 1 FROM member_meetup_email_delivery AS receipt
       WHERE receipt.meetup_id = draft.meetup_id AND receipt.user_id = draft.user_id AND receipt.revision = draft.revision
@@ -141,13 +144,13 @@ export function createMeetupDelivery(db, { provider, inbox }) {
   `)
   const reserve = db.prepare(`
     INSERT INTO member_meetup_email_delivery (meetup_id, user_id, revision, inbox_hash, tag)
-    SELECT meetup_id, user_id, revision, ?, ? FROM member_meetup_email_pending
-    WHERE meetup_id = ? AND user_id = ? AND revision = ? AND recipient = ?
+    SELECT draft.meetup_id, draft.user_id, draft.revision, ?, ? ${currentDrafts}
+    WHERE ${draftIdentity}
     ON CONFLICT (meetup_id, user_id, revision) DO NOTHING
   `)
   const draftFor = db.prepare(`
-    SELECT subject, body FROM member_meetup_email_pending
-    WHERE meetup_id = ? AND user_id = ? AND revision = ? AND recipient = ?
+    SELECT draft.subject, draft.body ${currentDrafts}
+    WHERE ${draftIdentity}
   `)
   const firstHold = db.prepare(`
     SELECT tag FROM member_meetup_email_delivery

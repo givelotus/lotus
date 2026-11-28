@@ -164,25 +164,61 @@ test('domain suppression stops before the contact lookup and fails closed on mis
   assert.deepEqual(receipts(db), [])
 })
 
-test('the complete suppression scan finds a match on page two and treats inconsistent pagination as unavailable', { timeout: 10000 }, async t => {
+test('suppression holds an incomplete contact page even when its count looks consistent', { timeout: 10000 }, async t => {
   const { db } = memberState(t)
-  let inconsistent = false
   const firstPage = Array.from({ length: 100 }, (_, index) => ({ email: 'blocked-' + index + '@example.test' }))
+  let blockedInboxOnPage = false
   const { provider, calls } = await fixture(t, {
     blocked({ url }) {
-      assert.deepEqual([...url.searchParams.keys()].sort(), ['limit', 'offset'])
       assert.equal(url.searchParams.get('limit'), '100')
-      if (url.searchParams.get('offset') === '0') return { contacts: firstPage, count: 101 }
-      assert.equal(url.searchParams.get('offset'), '100')
-      return { contacts: [{ email: inbox.toUpperCase() }], count: inconsistent ? 102 : 101 }
+      assert.equal(url.searchParams.get('offset'), '0')
+      const contacts = blockedInboxOnPage ? [{ email: inbox.toUpperCase() }, ...firstPage.slice(1)] : firstPage
+      return { contacts, count: 101 }
     },
   })
   const delivery = createMeetupDelivery(db, { provider, inbox })
-  assert.deepEqual(await delivery.sendNext(), { state: 'suppressed' })
-  inconsistent = true
   assert.deepEqual(await delivery.sendNext(), { state: 'unavailable' })
+  blockedInboxOnPage = true
+  assert.deepEqual(await delivery.sendNext(), { state: 'suppressed' })
   assert.equal(calls.filter(call => call.method === 'POST').length, 0)
   assert.deepEqual(receipts(db), [])
+})
+
+test('a queued move is never sent after the meetup is cancelled', { timeout: 10000 }, async t => {
+  const { db, meetups, meeting, guest } = memberState(t)
+  const { provider, calls } = await fixture(t)
+  meetups.change('host', { action: 'cancel', id: meeting.id, revision: 2 })
+  const delivery = createMeetupDelivery(db, { provider, inbox })
+  assert.equal((await delivery.sendNext()).state, 'accepted')
+  assert.deepEqual(await delivery.sendNext(), { state: 'empty' })
+  assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.body.subject), [
+    'A Lotus meetup was cancelled',
+  ])
+  assert.equal(receipts(db)[0].revision, 3)
+  assert.equal(meetups.view(guest.id).notices.length, 2)
+})
+
+test('a new schedule during suppression disqualifies the previously selected revision', { timeout: 10000 }, async t => {
+  const { db, meetups, meeting } = memberState(t)
+  let moved = false
+  const { provider, calls } = await fixture(t, {
+    blocked() {
+      if (!moved) {
+        moved = true
+        meetups.change('host', {
+          action: 'move', id: meeting.id, revision: 2, starts: '2030-05-01T12:00:00Z', zone: 'UTC',
+        })
+      }
+      return { contacts: [], count: 0 }
+    },
+  })
+  const delivery = createMeetupDelivery(db, { provider, inbox })
+  assert.deepEqual(await delivery.sendNext(), { state: 'empty' })
+  assert.equal(calls.filter(call => call.method === 'POST').length, 0)
+  assert.deepEqual(receipts(db), [])
+  assert.equal((await delivery.sendNext()).state, 'accepted')
+  assert.equal(receipts(db)[0].revision, 3)
+  assert.match(calls.find(call => call.method === 'POST').body.textContent, /12:00/)
 })
 
 for (const revoke of ['opt out', 'withdraw', 'lose verification']) {

@@ -111,8 +111,10 @@ node hosting/members/meetup-delivery.mjs reconcile "$MEETUP_RECEIPT_TAG"
 ```
 
 The first command checks the recipient and domain against Brevo's suppression
-lists, rechecks current consent and attendance, and reserves one draft before
-making a send request. It stops when suppression cannot be checked completely.
+lists, rechecks current consent, attendance, and schedule revision, and reserves one draft before
+making a send request. Superseded notices remain in the account inbox. The
+sender stops if the suppression list would need more than one page to clear
+the recipient. Offset pagination has no stable snapshot for this check.
 An accepted receipt is stored with the provider message
 ID and a random tag. Confirm actual delivery in the test inbox or Brevo's
 transactional logs. If a request is held, the second command looks for matching
