@@ -171,3 +171,45 @@ The logs, browser screenshot and retained private node are under
 `~/repos/lotus-private-release-evidence/mining-reward-link.IGuxBv/`.
 The browser receipt log has SHA-256
 `6527f1eb6deea6696c0b417599c6ae8361d0bd3b790f7d3a10c7241a2af8e1f2`.
+
+## Show what the worker and node have actually reported
+
+[Private mining account](http://127.0.0.1:49478/review/account/) ·
+[Confirmed WebGPU payout](http://127.0.0.1:49477/#/transactions/by-id/676fed8d43aad4b8e5f89988a0e5a37fb819ebe8b4ca124b1269c3a4e9be3941).
+
+The browser waits for an observed worker counter. The initial UI state
+from the mining client can no longer appear as an accepted share count.
+The job estimate is shown only while a job is known and clears when
+mining stops. The result keeps the reported worker count and distinguishes
+it from the payout in that block. The terms explain that a node restart
+resets the count and can lose unpaid work. A first-time miner looking for
+income needs to know which amount is an estimate. A returning miner needs
+a confirmed receipt even after a worker counter resets. Ask a real miner
+“Which number would you rely on after restarting?”
+
+In a new private regtest browser run, Chrome withheld delivery of the
+first job and checked that neither the count nor estimate appeared before
+the node responded. The next explicit start mined one real WebGPU block.
+The displayed worker count matched the actual share response. The
+estimate disappeared and Vase, RPC, Chronik and the explorer agreed on
+4,937.499714 test XPI at block 2. WebKit passed the opt-in, account and
+narrow layout checks. Both engines opened the same native receipt after
+restarting the same daemon and data directory.
+
+A separate real pool RPC rehearsal compared the accepted-share and
+block counters and PPLNS window before and after a graceful restart.
+All five sampled counters went from one to zero. Block and coinbase
+bytes survived unchanged. This establishes the volatility of the
+tested daemon's accounting. A durable shared payout policy still
+needs an operator-level share ledger, a replay-safe payout calculation,
+and a handoff between that ledger and a selected block candidate.
+All 64 member tests passed with the disposable daemon enabled.
+
+- Application commit `c233cd831e641aff893f12008e9a8eb7f32fb81e`
+- Daemon SHA-256 `fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`
+- Browser regtest checkpoint `69e81aab63fc20405e503109065ada1e9e81225fd5a5252ec44584ee4bed6f6e`
+- Browser log SHA-256 `f15a252ec1eceaeed378c1b7e76dc340ebe8b473edc5b0b8b98cece90f197ca1`
+- Restart accounting receipt SHA-256 `1198e5f3ada530a5b0b25808b855e433fa975f1de71bab602100b44c86a9d042`
+
+The retained preview volume, screenshots and receipts are under
+`~/repos/lotus-private-release-evidence/mining-worker-count.xiBehG/`.
