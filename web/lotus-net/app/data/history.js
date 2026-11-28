@@ -1,18 +1,18 @@
 export const moneyHistory = [
   {
-    id: 'grain-account', date: '3100–2900 BCE', title: 'A scribe keeps score in clay',
+    id: 'grain-account', date: '3100–2900 BC', title: 'A scribe keeps score in clay',
     text: 'A tablet from southern Mesopotamia records malt and barley. It likely tracked what a temple handed out. A mark could stand for grain that had already changed hands.',
     sources: [['The Met’s tablet and photograph', 'https://www.metmuseum.org/art/collection/search/327385']],
     art: { kind: 'artifact', image: 'grain-account', alt: 'Clay tablet with rows of incised accounting signs', caption: 'Grain account · Metropolitan Museum of Art, public domain' },
   },
   {
-    id: 'return-to-mother', date: 'Around 2400 BCE', title: 'Cancel the debt. Let the family go home.',
+    id: 'return-to-mother', date: 'Around 2400 BC', title: 'Cancel the debt. Let the family go home.',
     text: 'Enmetena of Lagash left an inscription that describes canceling obligations and returning children and mothers to one another. The Sumerian term ama-gi₄, used for release or remission, is conventionally glossed “return to mother.” In a world where debt could bind a person to service, erasing what was owed could mean going home.',
     sources: [['Enmetena’s inscription', 'https://cdli.earth/artifacts/222593'], ['The inscription and the meaning of ama-gi₄', 'https://www.divlaw.uzh.ch/dam/jcr%3Afdbda831-078c-450f-b850-066c1e864b42/Johnson%2C%2520Lawgiving%2C%2520Manuscript%2520Version.pdf']],
     art: { kind: 'motif', motif: 'people', mark: 'Return to mother' },
   },
   {
-    id: 'lydian-coins', date: 'Late 600s BCE', title: 'Lydia puts a lion on money',
+    id: 'lydian-coins', date: 'Late 600s BC', title: 'Lydia puts a lion on money',
     text: 'Some of the earliest coins were struck in western Anatolia. Lydian issuers stamped pieces of electrum, a mix of gold and silver. A lion’s head gave people a mark they could recognize as the piece passed from hand to hand.',
     sources: [['British Museum money gallery', 'https://www.britishmuseum.org/sites/default/files/2021-05/Money_Gallery_LPG_2020_Room_68.pdf'], ['The Met on Sardis and Lydian coinage', 'https://www.metmuseum.org/fr/essays/sardis'], ['Coin photograph and license', 'https://commons.wikimedia.org/wiki/File:Electrum_trite,_Alyattes,_Lydia,_620-563_BC.jpg'], ['CC BY-SA 3.0', 'https://creativecommons.org/licenses/by-sa/3.0/']],
     art: { kind: 'artifact', image: 'lydia-electrum', alt: 'Both sides of a Lydian electrum coin, with a lion’s head on one side', caption: 'Lydian electrum trite · Classical Numismatic Group, CC BY-SA 3.0' },
@@ -24,40 +24,100 @@ export const moneyHistory = [
     art: { kind: 'motif', motif: 'record', mark: 'Forgive us our debts' },
   },
   {
-    id: 'roman-debasement', date: '215–260s CE', title: 'Rome puts less silver in the money',
-    text: 'Caracalla issued a coin worth two denarii with only about one and a half denarii’s worth of silver. Later emperors cut the silver further. By the 260s, many of these coins were mostly copper. Prices rose as the empire faced wars and political upheaval.',
-    sources: [['American Numismatic Society on Roman coinage', 'https://numismatics.org/rome-a-thousand-years-of-monetary-history/'], ['Manchester Museum on coinage and rising prices', 'https://money-in-a-time-of-crisis.museum.manchester.ac.uk/'], ['Ghent University coin photograph and license', 'https://commons.wikimedia.org/wiki/File:Antoninianus,_Rome,_Gallienus_(alleen),_Romeins_keizerrijk_260-268_barcode_800000086952.jpg']],
+    id: 'roman-debasement', date: 'AD 215', title: 'Caracalla puts two denarii on one coin',
+    text: 'Caracalla introduced the antoninianus. It was valued at two denarii but contained only about one and a half denarii’s worth of silver. The new coin’s face value and silver content told two different stories about what it was worth.',
+    sources: [['American Numismatic Society on Roman coinage', 'https://numismatics.org/rome-a-thousand-years-of-monetary-history/'], ['Manchester Museum on the antoninianus', 'https://money-in-a-time-of-crisis.museum.manchester.ac.uk/']],
+    art: { kind: 'exchange', labels: ['Two denarii', 'Face value', 'One coin'], caption: 'The new coin contained about one and a half denarii’s worth of silver.' },
+  },
+  {
+    id: 'gallienus-coinage', date: 'AD 260–268', title: 'A Roman silver coin turns mostly copper',
+    text: 'Later emperors cut the silver content further. A coin of Gallienus from the 260s shows where that led. These coins were mostly copper, sometimes with a silver finish. Prices also rose in an empire under pressure from war and political upheaval. A familiar face on a coin could outlast its old metal content and its old buying power.',
+    sources: [['Manchester Museum on coinage and rising prices', 'https://money-in-a-time-of-crisis.museum.manchester.ac.uk/'], ['Ghent University coin photograph and license', 'https://commons.wikimedia.org/wiki/File:Antoninianus,_Rome,_Gallienus_(alleen),_Romeins_keizerrijk_260-268_barcode_800000086952.jpg']],
     art: { kind: 'artifact', image: 'rome-gallienus', alt: 'A copper coin showing the emperor Gallienus in a spiked crown', caption: 'Coin of Gallienus · Ghent University, CC0' },
   },
   {
-    id: 'song-paper', date: 'c. 1010–early 1100s', title: 'Sichuan trades iron for paper, then prints too much',
-    text: 'Merchants issued notes you could trade for iron coins. A note was much easier to carry. The Song government took over in 1023. It later printed more notes than its coin reserves could support to pay its bills. The notes lost value, and in the early 1100s the government replaced them with a new paper currency.',
-    sources: [['Research on how the notes got started', 'https://www.cambridge.org/core/books/abs/rise-and-demise-of-paper-money-in-imperial-china/northern-song-monetary-policy-and-the-invention-of-paper-currency-in-sichuan/8D4E47993802972BFFEE47EC0DF7CD22'], ['Journal of Financial Research on over-issuance', 'https://www.jryj.org.cn/CN/abstract/abstract1233.shtml'], ['Economic History Review on the replacement notes', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305'], ['Oxford’s cabinet on the pictured Song note', 'https://www.cabinet.ox.ac.uk/printing-and-state-first-paper-money'], ['Note scan and license', 'https://commons.wikimedia.org/wiki/File:Jiao_zi.jpg']],
-    art: { kind: 'artifact', image: 'song-paper', alt: 'Song paper money printed with Chinese characters and a scene of people carrying goods', caption: 'Song paper money · public-domain scan' },
+    id: 'song-paper', date: 'Late AD 900s to early 1000s', title: 'Sichuan merchants trade heavy iron for paper',
+    text: 'Iron coins weighed a lot. Merchants in Sichuan issued paper jiaozi redeemable in iron coin. People could pass a note around town instead of hauling the metal. When some issuers could no longer pay, holders discovered how much the convenience depended on the merchant behind the note.',
+    sources: [['Richard von Glahn on private jiaozi and issuer insolvency', 'https://www.cambridge.org/core/books/abs/rise-and-demise-of-paper-money-in-imperial-china/northern-song-monetary-policy-and-the-invention-of-paper-currency-in-sichuan/8D4E47993802972BFFEE47EC0DF7CD22'], ['The coin redemption terms', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
+    related: [['Who can redeem a stablecoin today?', 'stablecoin-law']],
+    art: { kind: 'exchange', labels: ['Paper jiaozi', 'Redeem for', 'Iron coin'], caption: 'The paper was a claim on the merchant’s coins.' },
   },
   {
-    id: 'venetian-bank-money', date: '1629–1631', title: 'Venice pays bills with money its bank creates',
-    text: 'Famine and plague put Venice under pressure. The republic paid bills by adding spendable balances at the Banco del Giro. Prices rose and bank money lost value. The government took some balances back out of circulation, but people still could not turn them into coin on demand.',
+    id: 'song-state-issuance', date: 'AD 1023–1024', title: 'The Northern Song takes over the printing',
+    text: 'Regulation did little to restore confidence after private issuers failed. The Song established an office for the notes in 1023 and issued its own in 1024. It generally issued batches with a three-year circulation period and exchanged expired notes for new ones. The renewal date now depended on a public issuer and its rules.',
+    sources: [['Journal of Financial Research dates the Jiaozi office', 'https://www.jryj.org.cn/CN/abstract/abstract1233.shtml'], ['Von Glahn dates the first government issuance', 'https://www.cambridge.org/core/books/abs/rise-and-demise-of-paper-money-in-imperial-china/northern-song-monetary-policy-and-the-invention-of-paper-currency-in-sichuan/8D4E47993802972BFFEE47EC0DF7CD22'], ['Guan and colleagues on the issue cycle', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305'], ['National Museum of China on the office and first official issue', 'https://en.chnmuseum.cn/Portals/0/web/exhibition/exhibitions/161120Chines-Epic/en.html'], ['Oxford’s cabinet on early paper money', 'https://www.cabinet.ox.ac.uk/printing-and-state-first-paper-money'], ['Reproduction and license', 'https://commons.wikimedia.org/wiki/File:Jiao_zi.jpg']],
+    art: { kind: 'artifact', image: 'song-paper', alt: 'The print shows Chinese characters above people carrying goods', caption: 'A print associated with Song paper money · public domain' },
+  },
+  {
+    id: 'song-unbacked-notes', date: 'AD 1070s', title: 'The Song issues paper without matching coin',
+    text: 'As spending on the northern frontier grew, the Song put out more jiaozi without taking in a matching amount of coin. Larger issues paid for grain purchases and recruitment. As the notes lost value, people who had already accepted them carried the loss into their next purchase.',
+    sources: [['History of Song, chapter 181, on the issues and frontier spending', 'https://deltoi.com/zh/twenty-four-histories/songshi/chapter-181'], ['Research on coin received and notes issued from 1073', 'https://epress.lib.uts.edu.au/journals/index.php/provincial_china/article/download/2844/pdf'], ['Journal of Financial Research on fiscal over-issuance', 'https://www.jryj.org.cn/CN/abstract/abstract1233.shtml']],
+    related: [['How much fiat did Tether hold against its tokens?', 'cftc-tether-order']],
+    art: { kind: 'paper', labels: ['Song frontier spending', 'New notes, no matching coin'], caption: 'The government could spend newly issued notes. Holders faced a weaker exchange value.' },
+  },
+  {
+    id: 'song-competing-notes', date: 'AD 1105', title: 'Another Song note enters circulation',
+    text: 'The Song added the qianyin while jiaozi still circulated. The new note was tied to copper and iron coins and to goods the government controlled, including salt. Its use spread beyond Sichuan. A merchant now had to know which paper a customer offered and what they could exchange it for.',
+    sources: [['The Economic History Review on qianyin and its backing', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
+    art: { kind: 'exchange', labels: ['Jiaozi', 'Circulate alongside', 'Qianyin'], caption: 'Two notes could circulate with different exchange rules.' },
+  },
+  {
+    id: 'yuan-paper-standard', date: 'AD 1260', title: 'Kublai Khan puts paper on a silver standard',
+    text: 'The new Mongol ruler issued zhongtongchao, paper money pegged to silver that displaced earlier notes. Its reach grew with his territory. In the early years the silver constraint helped hold issuance and the price of the note in check.',
+    sources: [['Guan and colleagues on the new note and silver standard', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
+    art: { kind: 'exchange', labels: ['Zhongtongchao', 'Pegged to', 'Silver'], caption: 'The Yuan paper standard began with a silver anchor.' },
+  },
+  {
+    id: 'yuan-paper-inflation', date: 'AD 1352–1355', title: 'Late Yuan printing accelerates',
+    text: 'By the 1350s the Yuan government was issuing vastly more paper, and holders lost purchasing power. Researchers who reconstructed prices and issuance found that warfare was associated with more printing, particularly after the silver constraint was gone. The loss for a shopkeeper showed up in what the same note bought.',
+    sources: [['The reconstruction of Yuan issuance, inflation and military spending', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
+    related: [['Who checks new coin issuance in Lotus?', 'money-that-serves-people']],
+    art: { kind: 'paper', labels: ['Yuan currency reform', 'More notes, less buying power'], caption: 'The late Yuan issue was called zhizhengchao.' },
+  },
+  {
+    id: 'venetian-bank-money', date: 'AD 1629–1631', title: 'Venice pays bills with money its bank creates',
+    text: 'Famine and plague put Venice under pressure. The republic paid bills by adding spendable balances at the Banco del Giro. At the height of the plague the bank balances were worth about a quarter less in silver than before the crisis. These balances could still be transferred on the ledger. The exchange rate told holders how much coin their balance could buy.',
     sources: [['Financial History Review on the Giro’s accounts and the price shock', 'https://www.cambridge.org/core/journals/financial-history-review/article/pandemic-recession-and-helicopter-money-venice-16291631/57BC92A7134CD5076C1AA34BD865EBDF']],
     art: { kind: 'motif', motif: 'record', mark: 'Banco del Giro ledger' },
   },
   {
-    id: 'stockholm-banknotes', date: '1661–1668', title: 'A Swedish bank promises more coin than it has',
-    text: 'Johan Palmstruch’s bank lent out paper notes. They were easier to carry than Sweden’s heavy copper money. The bank issued more than it could redeem. When enough people came to trade their notes for coins, it could not pay them all, and the bank failed.',
-    sources: [['Sweden’s central bank on Palmstruch and the bank run', 'https://www.riksbank.se/en-gb/about-the-riksbank/history/historical-timeline/1600-1699/first-banknotes-in-europe'], ['Bank of Canada study on note issuance and copper reserves', 'https://publications.gc.ca/collections/collection_2018/banque-bank-canada/FB3-5-2018-27-eng.pdf'], ['1666 note and license', 'https://commons.wikimedia.org/wiki/File:Sweden-Credityf-Zedels.jpg']],
+    id: 'stockholm-banknotes', date: 'AD 1661', title: 'A Swedish bank lends in paper',
+    text: 'After Sweden introduced lighter copper coins, depositors asked for their heavier ones back. Johan Palmstruch’s bank began issuing credit notes as loans. A borrower could spend them, while a holder could claim coins from the bank. The bank could create a new loan and a new means of payment together.',
+    sources: [['Sweden’s central bank on the first credit notes', 'https://www.riksbank.se/en-gb/about-the-riksbank/history/historical-timeline/1600-1699/first-banknotes-in-europe'], ['Bank of Canada study on note issuance and copper reserves', 'https://publications.gc.ca/collections/collection_2018/banque-bank-canada/FB3-5-2018-27-eng.pdf'], ['1666 note and license', 'https://commons.wikimedia.org/wiki/File:Sweden-Credityf-Zedels.jpg']],
     art: { kind: 'artifact', image: 'stockholm-note', alt: 'A 1666 Stockholms Banco note with signatures and seals', caption: 'Stockholms Banco credit note · public domain' },
   },
   {
-    id: 'banknote-promise', date: '1690s', title: 'The Bank of England writes a promise to pay',
-    text: 'Early notes were handwritten. The bank signed a promise, and the holder could bring it back to get paid. The thing in your pocket was paper. Its value depended on what someone else would give you for it.',
+    id: 'stockholm-bank-failure', date: 'AD 1667', title: 'Stockholms Banco runs out of coin',
+    text: 'The bank issued more notes than it could pay out in coin. As people demanded redemption, it called in loans. The bank was liquidated in 1667. A note that had been easy to spend had become a claim on a failing bank. The Swedish parliament founded a successor bank the next year.',
+    sources: [['Sweden’s central bank on the redemption run', 'https://www.riksbank.se/en-gb/about-the-riksbank/history/historical-timeline/1600-1699/first-banknotes-in-europe'], ['Deputy Governor Skingsley dates liquidation to 1667', 'https://www.riksbank.se/globalassets/media/tal/engelska/skingsley/2021/skingsley-building-payment-systems-for-our-grandchildren.pdf']],
+    related: [['When exchange customers could no longer withdraw', 'mt-gox']],
+    art: { kind: 'exchange', labels: ['Credit note', 'Redemption fails', 'Copper coin'], caption: 'A rush to redeem exposed the mismatch between notes and coins.' },
+  },
+  {
+    id: 'banknote-promise', date: 'AD 1690s', title: 'The Bank of England writes a promise to pay',
+    text: 'Some of the Bank of England’s first notes recorded a deposit and could circulate between people. The holder could claim payment from the bank. A merchant accepting the note took a bank’s promise in place of a bag of coin.',
     sources: [['The Bank of England’s early note', 'https://www.bankofengland.co.uk/museum/whats-on/exhibitions/325-years-exhibition/payments-through-time'], ['The Strand Magazine reproduction', 'https://commons.wikimedia.org/wiki/File:Bank_of_England_note_1699.jpg']],
     art: { kind: 'artifact', image: 'banknote-1699', alt: 'Bank of England note with printed text and handwriting', caption: '1699 note · The Strand Magazine, 1894, public domain' },
   },
   {
-    id: 'gold-window', date: '1944–1971', title: 'The dollar becomes the anchor. Nixon cuts the gold link.',
-    text: 'At Bretton Woods, countries agreed on a system that tied their currencies to the U.S. dollar, and official dollar balances could be redeemed for gold at $35 an ounce. On August 15, 1971, Nixon suspended that exchange for foreign monetary authorities.',
-    sources: [['The Bretton Woods agreement', 'https://www.federalreservehistory.org/essays/bretton-woods-launched'], ['The end of official gold convertibility', 'https://history.state.gov/milestones/1969-1976/nixon-shock']],
-    art: { kind: 'motif', motif: 'money', mark: '$35 per ounce' },
+    id: 'us-deposit-insurance', date: 'January 1, AD 1934', title: 'Deposit insurance changes who takes the loss',
+    text: 'After waves of bank failures, the United States opened its national deposit-insurance program. It initially covered up to $2,500 per depositor at insured banks. If a covered bank failed, insured depositors could recover their money through a fund financed by bank assessments. The protection depended on what kind of balance they held and where.',
+    sources: [['The FDIC dates the first coverage and records its limit', 'https://www.fdic.gov/90years'], ['How the FDIC finances deposit insurance', 'https://www.fdic.gov/about/what-we-do']],
+    related: [['What happened to customer balances at FTX?', 'ftx-collapse']],
+    art: { kind: 'paper', labels: ['First federal coverage', 'Up to $2,500 per depositor'], caption: 'The initial limit applied at banks covered by the program.' },
+  },
+  {
+    id: 'bretton-woods', date: 'July AD 1944', title: 'Delegates put the dollar at the center',
+    text: 'Delegates from 44 countries agreed on the framework for a postwar currency system. Other countries would peg their currencies to the dollar, with room for adjustments. Foreign monetary authorities could convert dollars to U.S. gold at $35 an ounce. That last promise mattered when other countries accumulated dollars faster than the United States accumulated gold.',
+    sources: [['Federal Reserve History on Bretton Woods', 'https://www.federalreservehistory.org/essays/bretton-woods-launched'], ['Conference photograph and public-domain status', 'https://commons.wikimedia.org/wiki/File:Coe_Bretton_Woods_1944.jpg']],
+    art: { kind: 'artifact', image: 'bretton-woods', alt: 'Attendees gather after the opening ceremonies at Bretton Woods', caption: 'Bretton Woods opening ceremonies · National Archives, public domain' },
+  },
+  {
+    id: 'gold-window', date: 'August 15, AD 1971', title: 'Nixon closes the gold window',
+    text: 'With confidence in the U.S. gold commitment weakening, President Nixon suspended gold conversion for foreign monetary authorities. They still held dollars. What changed was what they could demand from the United States for those dollars. Attempts to preserve fixed exchange rates continued before major currencies floated in 1973.',
+    sources: [['Nixon’s message to other governments', 'https://history.state.gov/historicaldocuments/frus1969-76v03/d169'], ['Federal Reserve History on the end of convertibility', 'https://www.federalreservehistory.org/essays/gold-convertibility-ends']],
+    related: [['What did Tether hold against its tokens?', 'cftc-tether-order']],
+    art: { kind: 'exchange', labels: ['Official dollars', 'Conversion suspended', 'U.S. gold'], caption: 'The $35-per-ounce official exchange ended.' },
   },
 ]
 
@@ -91,8 +151,8 @@ export const junctions = {
   'segwit2x': { type: 'Planned split suspended', from: 'Bitcoin (BTC)', to: ['Bitcoin (BTC) continues', 'SegWit2x plan shelved'], tentative: true },
   'bitcoin-sv': { type: 'Ledger split', from: 'Bitcoin Cash', to: ['Bitcoin Cash (BCH)', 'Bitcoin SV (BSV)'] },
   'paying-for-maintenance': { type: 'Ledger split', from: 'Bitcoin Cash', to: ['Bitcoin Cash (BCH)', 'Bitcoin Cash ABC (BCHA)'] },
-  lotus: { type: 'Code fork · new ledger', from: 'Bitcoin ABC software', to: ['Lotus V1 begins at its own first block'], newLedger: true },
-  'lotus-v2': { type: 'Code lineage · new network in development', from: 'Lotus and Bitcoin ABC software', to: ['Lotus V2 · separate genesis in development'], newLedger: true },
+  lotus: { code: ['Bitcoin ABC source', 'Lotus V1 source'], genesis: 'Lotus V1 starts at its own block zero' },
+  'lotus-v2': { code: ['Lotus V1 and Bitcoin ABC source', 'Lotus V2 source'], genesis: 'Lotus V2 is designed to start at its own block zero' },
   ecash: { type: 'Rename · same ledger', from: 'Bitcoin Cash ABC (BCHA)', to: ['eCash (XEC)'] },
 }
 
@@ -103,18 +163,36 @@ export const chapters = [
     title: 'Two people, no cashier',
     date: 'October 31, 2008',
     paragraphs: [
-      'An email landed on the cryptography mailing list. Its author, Satoshi Nakamoto, proposed money two people could send directly. On January 3, 2009, Bitcoin’s first block carried a newspaper headline about a possible second bank bailout. Five days later Satoshi sent out the software and asked readers to run it.',
+      'An email landed on the cryptography mailing list. Its author, Satoshi Nakamoto, proposed money two people could send directly. Anyone running the software could check the record and the rules for issuing new coins.',
       'When a mailing-list reader asked about scaling, Satoshi used Visa’s traffic to think through bandwidth and imagined lighter verification for users. That argument about capacity was there before the software launched.',
     ],
     quote: 'sent directly from one party to another without going through a financial institution',
     quoteCredit: 'Bitcoin whitepaper, abstract',
     sources: [
       ['Bitcoin whitepaper', 'https://bitcoin.org/bitcoin.pdf'],
-      ['Bitcoin’s first block and its embedded headline', 'https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'],
       ['Whitepaper announcement, October 2008', 'https://satoshi.nakamotoinstitute.org/emails/cryptography/1/'],
       ['Satoshi on scaling, November 2008', 'https://satoshi.nakamotoinstitute.org/emails/cryptography/2/'],
-      ['Bitcoin v0.1 announcement', 'https://satoshi.nakamotoinstitute.org/emails/cryptography/16/'],
     ],
+  },
+  {
+    id: 'bitcoin-genesis',
+    label: 'Bitcoin’s first block',
+    title: 'The first block carries a newspaper headline',
+    date: 'January 3, 2009',
+    paragraphs: [
+      'The first Bitcoin block records a Times headline about a possible second bailout for banks. By dating the block with a fresh headline, Satoshi left a public marker at the start of the ledger. The headline gives the launch its setting. The software release came several days later.',
+    ],
+    sources: [['Bitcoin’s first block and its embedded headline', 'https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f']],
+  },
+  {
+    id: 'bitcoin-first-release',
+    label: 'Bitcoin v0.1',
+    title: 'Satoshi publishes the software',
+    date: 'January 8, 2009',
+    paragraphs: [
+      'Satoshi announced Bitcoin v0.1 on the cryptography mailing list. Readers could download the program, connect to peers and try generating coins. The release put the ideas about checking transactions and issuing coins into software other people could run.',
+    ],
+    sources: [['Bitcoin v0.1 announcement', 'https://satoshi.nakamotoinstitute.org/emails/cryptography/16/']],
   },
   {
     id: 'first-bitcoin-payment',
@@ -1292,7 +1370,7 @@ export const chapters = [
     title: 'Start it by giving it away',
     date: 'June 21, 2021',
     paragraphs: [
-      'Lotus started a new chain from the Bitcoin ABC codebase on June 21. Its first block carried a line from John 1:1 about the Logos. The original Lotus site described giving Lotus as a way to show appreciation. On July 1, Bitcoin Cash ABC renamed its own continuing chain eCash.',
+      'Lotus started a new chain from the Bitcoin ABC codebase on June 21. Its first block carried a line from John 1:1 about the Logos. The original Lotus site described giving Lotus as a way to show appreciation.',
       'Tobias Ruck contributed to lotusd and wrote Chronik. Maff built the explorer. Mags maintained Vase and built the blog. Nghia Cao built SendLotus and ran GiveLotus2Vietnam. Sean Ballard kept people coming together at online meetings. The chain was new. The relationships that made it useful had to be built by hand.',
       'V1 was the smallest version that could test the idea. It tied new issuance to mining difficulty and burned part of transaction fees. Chancellor later wrote that the community lacked the resources to keep momentum, and users had few reasons to come back. Looking back, he also sees a missing financial reason to take a chance early. V1 had no dedicated early issuance schedule.',
     ],
@@ -1902,13 +1980,32 @@ export const illustrations = {
     kind: 'transfer', labels: ['Sender', 'Stamp', 'Recipient'],
     caption: 'A sender attached a small payment to an encrypted message.',
   },
-  'lotus': {
-    kind: 'restart', labels: ['Bitcoin ABC software', 'Lotus · block zero'],
-    caption: 'Lotus started a ledger from its own first block using software descended from Bitcoin ABC.',
-  },
   'lotus-v2': {
     kind: 'reward', labels: ['Early', '', '', '', 'Later'], heights: [1, .73, .54, .43, .38],
     caption: 'The early mining bonus tapers. Ongoing issuance still responds to mining work. This sketch shows the design, without a numeric scale.',
+  },
+}
+
+const milestoneVisuals = {
+  'bitcoin-genesis': {
+    kind: 'paper', labels: ['Bitcoin block zero', 'The Times · January 3, 2009'],
+    caption: 'A newspaper headline is recorded inside Bitcoin’s first block.',
+  },
+  'bitcoin-first-release': {
+    kind: 'paper', labels: ['Bitcoin v0.1', 'Source code and first download'],
+    caption: 'The mailing-list announcement invited people to run Bitcoin.',
+  },
+  'mt-gox': {
+    kind: 'exchange', labels: ['Exchange balance', 'Withdrawals stop', 'Bitcoin wallet'],
+    caption: 'A balance on the exchange depended on Mt. Gox honoring withdrawals.',
+  },
+  'cftc-tether-order': {
+    kind: 'paper', labels: ['CFTC reserve findings', '27.6% of sampled days'],
+    caption: 'Tether held sufficient fiat reserves in its accounts on 27.6% of days in the period the CFTC sampled.',
+  },
+  'ftx-collapse': {
+    kind: 'exchange', labels: ['Customer deposits', 'Funds diverted to', 'Alameda Research'],
+    caption: 'Customers saw account balances while their funds were used elsewhere.',
   },
 }
 
@@ -1922,7 +2019,6 @@ const sceneMotifs = {
   'winklevoss-trust': ['money', 'Bitcoin in a brokerage account'],
   'silk-road': ['case', 'Silk Road goes offline'],
   'bitcoin-senate-hearing': ['people', 'Beyond Silk Road'],
-  'mt-gox': ['money', 'Balance on screen · withdrawals closed'],
   'the-next-maintainer': ['people', 'Gavin Andresen → Wladimir van der Laan'],
   'foundation-member-resignations': ['record', 'Members post their resignations'],
   'ito-funding-email': ['record', 'The April 25 email'],
@@ -1968,12 +2064,10 @@ const sceneMotifs = {
   'beeple-auction': ['record', '5,000 images sold as one work'],
   ecash: ['money', 'BCHA becomes XEC'],
   'el-salvador-bitcoin-law': ['case', 'Bitcoin beside the U.S. dollar'],
-  'cftc-tether-order': ['record', 'Fiat reserves on 27.6% of sampled days'],
   taproot: ['network', 'More ways to set spending conditions'],
   kleiman: ['case', 'A jury weighs a claim to early bitcoin'],
   'bitfinex-arrests': ['case', 'An old theft reaches federal court'],
   'avalanche-on-ecash': ['network', 'Mine the block, then poll peers'],
-  'ftx-collapse': ['money', 'Deposits moved to Alameda'],
   'keene-bitcoin-case': ['case', 'Bitcoin sales in Keene, New Hampshire'],
   'spot-bitcoin-funds': ['money', 'Fund shares at a stockbroker'],
   'goklu-localbitcoins': ['case', 'A cash trade in Queens'],
@@ -1988,4 +2082,11 @@ const sceneMotifs = {
 export const chapterVisuals = {
   ...Object.fromEntries(Object.entries(sceneMotifs).map(([id, [motif, mark]]) => [id, { kind: 'motif', motif, mark }])),
   ...illustrations,
+  ...milestoneVisuals,
 }
+
+export const historyStops = [
+  { id: 'before-bitcoin', title: 'Before Bitcoin' },
+  ...moneyHistory,
+  ...chapters,
+]

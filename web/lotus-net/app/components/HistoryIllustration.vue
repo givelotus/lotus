@@ -6,7 +6,7 @@ defineProps({
 
 <template>
   <figure class="history-illustration" :class="'scene-' + scene.kind">
-    <div class="scene-art" :aria-hidden="scene.kind === 'artifact' ? undefined : true">
+    <div class="scene-art" :aria-hidden="['artifact', 'exchange', 'paper'].includes(scene.kind) ? undefined : true">
       <img v-if="scene.kind === 'artifact'" :src="'/assets/history/' + scene.image + '.webp'"
         :alt="scene.alt" class="artifact-image" loading="lazy" decoding="async" />
       <div v-else-if="scene.kind === 'motif'" class="motif" :class="'motif-' + scene.motif">
@@ -26,12 +26,12 @@ defineProps({
           <i></i><span>{{ label }}</span>
         </li>
       </ol>
-      <div v-else-if="scene.kind === 'branch' || scene.kind === 'restart'" class="scene-lineage">
+      <div v-else-if="scene.kind === 'branch'" class="scene-lineage">
         <strong>{{ scene.labels[0] }}</strong>
         <div class="lineage-paths">
           <span v-for="label in scene.labels.slice(1)" :key="label">
             {{ label }}
-            <span v-if="scene.kind === 'branch'" class="branch-blocks"><i></i><i></i><i></i></span>
+            <span class="branch-blocks"><i></i><i></i><i></i></span>
           </span>
         </div>
       </div>
@@ -59,7 +59,7 @@ defineProps({
         <strong>{{ scene.label || 'Industry runoff' }}</strong>
         <span v-for="name in scene.names" :key="name" class="ballot-seat">{{ name }}</span>
       </div>
-      <div v-else class="scene-exchange">
+      <div v-else-if="scene.kind === 'exchange'" class="scene-exchange">
         <span>{{ scene.labels[0] }}</span>
         <strong>{{ scene.labels[1] }}</strong>
         <span>{{ scene.labels[2] }}</span>
@@ -93,7 +93,7 @@ defineProps({
 }
 .scene-motif .scene-art {
   min-height: auto;
-  padding: .54rem;
+  padding: .8rem;
   background: #ead7e5;
   color: #734261;
 }
@@ -393,8 +393,6 @@ figcaption {
   background: #c991b9;
 }
 .lineage-paths > span:nth-child(2) .branch-blocks i { background: var(--scene-accent); }
-.scene-restart .lineage-paths::before { height: 1.2rem; border-inline-start-style: dashed; }
-.scene-restart .lineage-paths > span { flex: 0 1 auto; border-radius: 999px; }
 .pizza-prop { display: grid; justify-items: center; gap: .4rem; }
 .pizza-price { color: var(--scene-accent); font-weight: 750; }
 .pizza-pies {

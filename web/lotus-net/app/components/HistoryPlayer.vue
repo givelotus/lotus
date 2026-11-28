@@ -1,16 +1,21 @@
 <script setup>
-import { chapters } from '../data/history.js'
+import { historyStops } from '../data/history.js'
 
 const props = defineProps({ active: { type: Number, required: true } })
 const ready = ref(false)
 const expanded = ref(false)
 const playing = ref(false)
 const finished = ref(false)
-const speed = ref(130)
+const speed = ref(48)
 const controls = ref(null)
 const launch = ref(null)
 const toggle = ref(null)
-const rates = [[65, 'Slow'], [130, 'Normal'], [220, 'Fast']]
+const rates = [[25, 'Slow'], [48, 'Normal'], [88, 'Fast']]
+const current = computed(() => historyStops[props.active])
+const checkpoints = historyStops.length
+watch(() => props.active, index => {
+  if (index < checkpoints - 1) finished.value = false
+})
 let frame = 0
 let at = 0
 let target = 0
@@ -70,7 +75,7 @@ async function togglePlayback() {
   const opening = !expanded.value
   expanded.value = true
   await nextTick()
-  if (finished.value || window.scrollY >= scrollEnd()) {
+  if (window.scrollY >= scrollEnd() - 2) {
     document.getElementById('before-bitcoin').scrollIntoView({ behavior: 'instant' })
   }
   target = lastScroll = window.scrollY
@@ -92,8 +97,14 @@ async function close() {
 function jump(offset) {
   pause()
   finished.value = false
-  const next = chapters[props.active + offset]?.id ?? 'before-bitcoin'
-  document.getElementById(next).scrollIntoView({ behavior: 'instant' })
+  if (props.active === 0 && offset < 0) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    return
+  }
+  const next = document.getElementById(historyStops[props.active + offset].id)
+  // Leave room for subpixel rounding and the tail of an interrupted trackpad scroll.
+  const top = next.getBoundingClientRect().top + window.scrollY - window.innerHeight * .25 + 24
+  window.scrollTo({ top, behavior: 'instant' })
 }
 
 function byKey(event) {
@@ -106,7 +117,7 @@ function whenHidden() {
 }
 
 function yieldFocus(event) {
-  if (playing.value && !controls.value.contains(event.target)) pause()
+  if (playing.value && !controls.value?.contains(event.target)) pause()
 }
 
 onMounted(() => {
@@ -117,6 +128,7 @@ onMounted(() => {
   window.addEventListener('keydown', byKey)
   window.addEventListener('hashchange', pause)
   window.addEventListener('focusin', yieldFocus)
+  window.addEventListener('pointerdown', yieldFocus)
   document.addEventListener('visibilitychange', whenHidden)
 })
 onBeforeUnmount(() => {
@@ -126,6 +138,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', byKey)
   window.removeEventListener('hashchange', pause)
   window.removeEventListener('focusin', yieldFocus)
+  window.removeEventListener('pointerdown', yieldFocus)
   document.removeEventListener('visibilitychange', whenHidden)
 })
 </script>
@@ -134,12 +147,13 @@ onBeforeUnmount(() => {
   <div ref="controls" class="history-player" :class="{ 'player-open': expanded }" role="group" aria-label="History playback">
     <button v-if="!expanded" ref="launch" class="player-primary" type="button" :disabled="!ready" @click="togglePlayback">Play timeline</button>
     <template v-else>
-      <progress :value="active + 1" :max="chapters.length" aria-label="Chapter progress"></progress>
+      <p v-if="current" class="player-chapter" :title="current.title">{{ current.title }}</p>
+      <progress :value="active + 1" :max="checkpoints" aria-label="Chapter progress"></progress>
       <div class="player-buttons">
         <button type="button" :disabled="active < 0" aria-label="Previous chapter" @click="jump(-1)">‹</button>
         <button ref="toggle" type="button" class="player-primary" @click="togglePlayback">{{ playing ? 'Pause' : finished ? 'Replay' : 'Resume' }}</button>
-        <button type="button" :disabled="active === chapters.length - 1" aria-label="Next chapter" @click="jump(1)">›</button>
-        <select v-model.number="speed" aria-label="Playback speed">
+        <button type="button" :disabled="active === checkpoints - 1" aria-label="Next chapter" @click="jump(1)">›</button>
+        <select v-model.number="speed" aria-label="Playback speed" @focus="pause">
           <option v-for="[rate, label] in rates" :key="rate" :value="rate">{{ label }}</option>
         </select>
         <button type="button" aria-label="Close timeline controls" @click="close">×</button>
@@ -180,6 +194,16 @@ onBeforeUnmount(() => {
   font-weight: 750;
 }
 .history-player .player-primary:only-child { box-shadow: 0 .3rem 1rem #28192d33; }
+.player-chapter {
+  max-width: 16rem;
+  margin: 0 0 .2rem;
+  color: #fff3e6;
+  font-size: .78rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
 .history-player progress {
   display: block;
   width: 100%;

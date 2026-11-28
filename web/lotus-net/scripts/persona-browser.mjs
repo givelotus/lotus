@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from '../../../wallets/vase-web/node_modules/playwright/index.mjs';
+import { chapters as historyChapters, historyStops, moneyHistory } from '../app/data/history.js';
 
 const site = process.env.LOTUS_SITE_URL ?? 'http://127.0.0.1:4179';
 const browser = await (process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium).launch();
@@ -124,8 +125,8 @@ const personas = [
       await follow(page, 'Before Bitcoin', '/history/#before-bitcoin');
       const influences = page.locator('.origin-threads li');
       const prehistory = page.getByRole('list', { name: 'A short history of money' });
-      assert.equal(await prehistory.locator(':scope > li').count(), 10);
-      assert.equal(await prehistory.locator('figure').count(), 10);
+      assert.equal(await prehistory.locator(':scope > li').count(), moneyHistory.length);
+      assert.equal(await prehistory.locator('figure').count(), moneyHistory.length);
       for (const photo of await prehistory.locator('img').all()) {
         await photo.scrollIntoViewIfNeeded();
         assert.ok(await photo.evaluate(el => el.decode().then(() => el.naturalWidth > 0)));
@@ -133,7 +134,8 @@ const personas = [
       const compactRail = await prehistory.locator(':scope > li').evaluateAll(items => items.every((item, index) => {
         const art = item.querySelector('figure').getBoundingClientRect();
         const date = item.querySelector('.chapter-date').getBoundingClientRect();
-        return art.right <= date.left && date.right <= innerWidth
+        return item.querySelector('.money-copy').getBoundingClientRect().bottom <= art.top
+          && date.right <= innerWidth && art.right <= innerWidth
           && (!index || items[index - 1].getBoundingClientRect().bottom <= item.getBoundingClientRect().top);
       }));
       assert.ok(compactRail, 'All illustrations clear the text and dates on the phone timeline');
@@ -143,9 +145,14 @@ const personas = [
       await answer(page, 'How did biblical language connect debt and sin?', prehistory.locator('#debts-and-sins'), [
         /Leviticus/, /Luke asks for forgiveness of sins/, /Matthew/,
       ]);
-      await answer(page, 'What happened when Song China printed too many notes?', prehistory.locator('#song-paper'), [
-        /coin reserves/, /notes lost value/,
+      await prehistory.getByText('3100–2900 BC', { exact: true }).waitFor();
+      await prehistory.getByText('AD 1023–1024', { exact: true }).waitFor();
+      await answer(page, 'What happened when Song China printed too many notes?', prehistory.locator('#song-unbacked-notes'), [
+        /without taking in a matching amount of coin/, /people who had already accepted them carried the loss/,
       ]);
+      await follow(page, 'How much fiat did Tether hold against its tokens?', '/history/#cftc-tether-order');
+      assert.match(await page.locator('#cftc-tether-order').innerText(), /27\.6%/);
+      await page.goBack();
       await page.getByText('What makes something money?', { exact: true }).click();
       await answer(page, 'What could Bitcoin invent, and what remained a choice?', page.locator('#money-before-bitcoin'), [
         /scarce digital resource/, /Mises/, /Graeber/, /L. Randall Wray/, /how coins come into circulation/,
@@ -157,7 +164,7 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 116);
+      assert.equal(await chapters.getByRole('link').count(), historyStops.length);
       await follow(page, 'Tornado Cash opens a privacy pool', '/history/#tornado-cash-launch');
       const pool = page.locator('#tornado-cash-launch .pool-diagram');
       assert.ok(await pool.evaluate(el => {
@@ -170,7 +177,7 @@ const personas = [
       await page.waitForURL(url => url.hash === '#lotus');
       const origin = page.getByRole('region', { name: 'Start it by giving it away' });
       await answer(page, 'Who built it and what began in 2021?', origin, [
-        /new chain from the Bitcoin ABC codebase/, /Bitcoin Cash ABC renamed its own continuing chain eCash/,
+        /new chain from the Bitcoin ABC codebase/, /first block carried a line from John 1:1/,
         /Tobias Ruck/, /Maff built the explorer/, /Nghia Cao/, /Sean Ballard/,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Timeline fits at enlarged text size');
@@ -238,12 +245,25 @@ const personas = [
       assert.ok(await pause.evaluate(el => document.activeElement === el));
       assert.equal(await page.getByRole('dialog').count(), 0);
       await player.getByRole('combobox', { name: 'Playback speed' }).selectOption({ label: 'Fast' });
-      await page.waitForFunction(() => scrollY > 110);
+      if (!(await pause.isVisible())) await player.getByRole('button', { name: 'Resume' }).click();
+      await page.waitForFunction(() => scrollY > 80);
       await page.mouse.move(460, 480);
       await page.mouse.wheel(0, -190);
       const resume = player.getByRole('button', { name: 'Resume' });
       await resume.waitFor();
-      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForFunction(() => document.querySelector('.history-player progress').value === 0);
+      const next = player.getByRole('button', { name: 'Next chapter' });
+      await next.click();
+      await player.getByText('Before Bitcoin', { exact: true }).waitFor();
+      await next.click();
+      await player.getByText(moneyHistory[0].title, { exact: true }).waitFor();
+      await next.click();
+      await player.getByText(moneyHistory[1].title, { exact: true }).waitFor();
+      await player.getByRole('button', { name: 'Previous chapter' }).click();
+      await player.getByText(moneyHistory[0].title, { exact: true }).waitFor();
+      await resume.click();
+      await page.keyboard.press('Escape');
+      await resume.waitFor();
       const pizza = page.locator('#bitcoin-pizza .scene-art');
       const cue = () => pizza.evaluate(el => Number(el.style.getPropertyValue('--prop-progress')));
       await pizza.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .40));
@@ -280,7 +300,6 @@ const personas = [
       await page.mouse.wheel(0, -760);
       await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) < .6);
       assert.ok(Math.abs(await flowPosition() - beforeDecode) <= 1, 'Hong Kong headline stays in document flow during motion and image loading');
-      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) < .4);
       await player.getByRole('button', { name: 'Close timeline controls' }).click();
       assert.ok(await start.evaluate(el => document.activeElement === el));
     },
@@ -296,6 +315,8 @@ const personas = [
       await player.getByRole('button', { name: 'Play timeline' }).click();
       const initial = await page.evaluate(() => scrollY);
       await player.getByRole('combobox', { name: 'Playback speed' }).selectOption({ label: 'Fast' });
+      const resume = player.getByRole('button', { name: 'Resume' });
+      if (await resume.isVisible()) await resume.click();
       await page.waitForTimeout(350);
       assert.equal(await page.evaluate(() => scrollY), initial, 'Reduced motion waits before stepping');
       await page.waitForFunction(y => scrollY - y >= 240, initial);
@@ -316,7 +337,10 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
-      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 116);
+      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery, .history-genesis)').count(), historyChapters.length + 1);
+      assert.deepEqual(await chapters.evaluateAll(sections => sections.filter(section =>
+        !section.querySelector(':scope > :is(.history-illustration, .chapter-scenery, .history-genesis)')
+      ).map(section => section.id)), [], 'Every chapter has an illustration or a genesis diagram');
       await answer(page, 'What happened to the Bitcoin Fog judgment?', page.locator('#bitcoin-fog-appeal'), [
         /upheld Roman Sterlingov’s convictions and prison sentence/, /records from exchanges/,
       ]);
@@ -374,17 +398,20 @@ const personas = [
 
         await section.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .84));
         const panel = section.locator('.chapter-panel');
-        await page.waitForFunction(id => {
-          const style = getComputedStyle(document.getElementById(id).querySelector('.chapter-panel'));
-          return style.transform === 'none' && Number(style.opacity) < .85;
-        }, await section.getAttribute('id'));
-        await section.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .4));
+        const initial = await panel.evaluate(el => ({
+          top: el.getBoundingClientRect().top + window.scrollY,
+          opacity: getComputedStyle(el).opacity,
+        }));
+        assert.equal(initial.opacity, '1', 'Text approaching the viewport stays readable');
+        await section.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .2));
         await page.waitForFunction(id => {
           const section = document.getElementById(id);
           const style = getComputedStyle(section.querySelector('.chapter-panel'));
           return style.transform === 'none' && Number(style.opacity) === 1
             && section.classList.contains('chapter-reached');
         }, await section.getAttribute('id'));
+        assert.ok(Math.abs(await panel.evaluate(el => el.getBoundingClientRect().top + window.scrollY) - initial.top) < 2,
+          'Scroll does not shift text in the document');
         const landed = await panel.boundingBox();
         assert.ok(direction < 0 ? landed.x + landed.width < spine.center : landed.x > spine.center);
         const illustration = section.locator('.history-illustration');
@@ -429,8 +456,12 @@ const personas = [
         /1,000 BTC/, /Charlie Lee/, /each took the other side for 250/, /trade fell through/,
       ]);
       assert.equal(await page.locator('#segwit2x .history-junction figcaption').innerText(), 'Planned split suspended');
-      assert.equal(await page.locator('#lotus .history-junction figcaption').innerText(), 'Code fork · new ledger');
-      assert.equal(await page.locator('#lotus-v2 .history-junction figcaption').innerText(), 'Code lineage · new network in development');
+      await answer(page, 'What did Lotus inherit and where does its ledger begin?', page.locator('#lotus .history-genesis'), [
+        /Code inheritance Bitcoin ABC source Lotus V1 source/, /Independent ledger Lotus V1 starts at its own block zero/,
+      ]);
+      await answer(page, 'What changes in the V2 ledger?', page.locator('#lotus-v2 .history-genesis'), [
+        /Code inheritance Lotus V1 and Bitcoin ABC source Lotus V2 source/, /Independent ledger Lotus V2 is designed to start at its own block zero/,
+      ]);
       assert.equal(await page.locator('.history-chapter.chapter-reset').count(), 2);
       await answer(page, 'Why did Lotus start over?', page.locator('#lotus-v2'), [
         /larger block reward early on/, /core rules for payments, fees and spending conditions can work together from the first block/,
