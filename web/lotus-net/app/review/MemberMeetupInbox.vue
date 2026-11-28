@@ -21,7 +21,13 @@ function summary(item) {
   }
 }
 
-async function load(write) {
+function actionLabel(item) {
+  if (item.kind === 'request') return 'Review guest requests'
+  if (item.kind === 'declined') return 'View your requests'
+  return 'View meetup'
+}
+
+async function load(write, focusResults = false) {
   if (busy.value) return
   busy.value = true
   error.value = ''
@@ -31,7 +37,7 @@ async function load(write) {
     error.value = failure.data?.error ?? 'Meetup notifications are temporarily unavailable.'
   } finally {
     busy.value = false
-    if (write) {
+    if (focusResults) {
       await nextTick()
       heading.value?.focus()
     }
@@ -47,7 +53,7 @@ onMounted(() => load())
     <p>See replies to your requests, new requests for meetups you host, and schedule changes. These appear in your account.</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="busy && !inbox" role="status">Checking notifications…</p>
-    <button type="button" :disabled="busy" @click="load()">Refresh notifications</button>
+    <button type="button" :disabled="busy" @click="load(null, true)">Refresh notifications</button>
     <template v-if="inbox">
       <p v-if="!inbox.items.length">You have no meetup notifications.</p>
       <template v-else>
@@ -57,11 +63,13 @@ onMounted(() => load())
             <p><strong>{{ item.title }}</strong><span v-if="!item.read"> · Unread</span></p>
             <p>{{ summary(item) }}</p>
             <div class="actions">
-              <NuxtLink :to="{ path: '/review/meetups/', hash: item.kind === 'declined' ? '#meetup-requests' : '#meetup-' + item.meetupId }">
-                {{ item.kind === 'request' ? 'Review guest requests' : item.kind === 'declined' ? 'View your requests' : 'View meetup' }}
+              <NuxtLink :to="{ path: '/review/meetups/', hash: item.kind === 'declined' ? '#meetup-requests' : '#meetup-' + item.meetupId }"
+                :aria-label="actionLabel(item) + ' for ' + item.title">
+                {{ actionLabel(item) }}
               </NuxtLink>
               <button type="button" :disabled="busy"
-                @click="load({ id: item.id, read: !item.read })">{{ item.read ? 'Mark unread' : 'Mark read' }}</button>
+                :aria-label="(item.read ? 'Mark unread' : 'Mark read') + ' for ' + item.title"
+                @click="load({ id: item.id, read: !item.read }, true)">{{ item.read ? 'Mark unread' : 'Mark read' }}</button>
             </div>
           </li>
         </ul>

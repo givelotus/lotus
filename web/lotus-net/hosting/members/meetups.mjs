@@ -161,6 +161,7 @@ export function createMeetups(db) {
     )
     SELECT event.id, event.meetupId, event.title, event.kind, event.starts, event.zone, receipt.item_id IS NOT NULL AS read
     FROM event LEFT JOIN member_meetup_inbox_read AS receipt ON receipt.user_id = :member AND receipt.item_id = event.id
+    WHERE :item IS NULL OR event.id = :item
     ORDER BY read, category, sequence DESC, event.id
     LIMIT :limit
   `)
@@ -168,7 +169,7 @@ export function createMeetups(db) {
   const markInboxUnread = db.prepare('DELETE FROM member_meetup_inbox_read WHERE user_id = ? AND item_id = ?')
 
   function inbox(userId) {
-    const rows = inboxRows.all({ member: userId, now: new Date().toISOString(), limit: MAX_INBOX_ITEMS + 1 })
+    const rows = inboxRows.all({ member: userId, now: new Date().toISOString(), item: null, limit: MAX_INBOX_ITEMS + 1 })
     return {
       items: rows.slice(0, MAX_INBOX_ITEMS).map(row => ({ ...row, read: Boolean(row.read) })),
       limited: rows.length > MAX_INBOX_ITEMS,
@@ -432,7 +433,7 @@ export function createMeetups(db) {
         throw new MeetupError(400, 'Choose a notification and its read state.')
       }
       return transaction('BEGIN IMMEDIATE', () => {
-        if (!inbox(userId).items.some(item => item.id === input.id)) {
+        if (!inboxRows.get({ member: userId, now: new Date().toISOString(), item: input.id, limit: 1 })) {
           throw new MeetupError(404, 'That notification is no longer in your inbox.')
         }
         const update = input.read ? markInboxRead : markInboxUnread

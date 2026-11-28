@@ -158,12 +158,16 @@ try {
     const notifications = newcomer.page.getByRole('region', { name: 'Meetup notifications' })
     await notifications.getByText('The host approved your request.').waitFor()
     await notifications.getByText('1 unread', { exact: true }).waitFor()
+    const refresh = notifications.getByRole('button', { name: 'Refresh notifications' })
+    await refresh.focus()
+    await newcomer.page.keyboard.press('Enter')
+    await newcomer.page.waitForFunction(() => document.activeElement?.id === 'meetup-inbox-title')
     assert.equal(await notifications.getByText(venue, { exact: true }).count(), 0)
     const { items: [notice] } = await newcomer.context.request.get(inboxEndpoint).then(response => response.json())
     assert.equal((await host.context.request.put(inboxEndpoint, { headers: { origin },
       data: { id: notice.id, read: true },
     })).status(), 404)
-    const mark = notifications.getByRole('button', { name: 'Mark read', exact: true })
+    const mark = notifications.getByRole('button', { name: 'Mark read for Saturday repair meetup', exact: true })
     await mark.focus()
     await newcomer.page.keyboard.press('Enter')
     await notifications.getByText('0 unread', { exact: true }).waitFor()
@@ -172,7 +176,7 @@ try {
     await notifications.getByText('0 unread', { exact: true }).waitFor()
     await newcomer.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     assert.equal(await newcomer.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-    await notifications.getByRole('button', { name: 'Mark unread', exact: true }).click()
+    await notifications.getByRole('button', { name: 'Mark unread for Saturday repair meetup', exact: true }).click()
     await notifications.getByText('1 unread', { exact: true }).waitFor()
     await notifications.getByRole('link', { name: 'View meetup' }).click()
     await newcomer.page.waitForFunction(() => document.activeElement?.id?.startsWith('meetup-'))
@@ -195,8 +199,8 @@ try {
   if (expectInbox) {
     await guest.page.goto(origin + '/review/account/')
     const notifications = guest.page.getByRole('region', { name: 'Meetup notifications' })
-    assert.equal(await notifications.getByText('The meetup was cancelled.').count(), 0)
     await notifications.getByText(/The meetup moved to/).waitFor()
+    assert.equal(await notifications.getByText('The meetup was cancelled.').count(), 0)
     console.log(engine.name() + ': host and guest inbox, private scoping, keyboard navigation and durable read state passed')
   }
   assert.deepEqual(errors, [])
