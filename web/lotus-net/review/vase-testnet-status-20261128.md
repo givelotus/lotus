@@ -411,3 +411,61 @@ Build, identity, baseline logs and browser results are under
 This checks a single installed status build and connectivity recovery.
 An installed update across two peer-testnet builds, physical devices, and
 funded peer-testnet wallet qualification remain open.
+
+## Installed PWA upgrade between two peer-testnet builds
+
+[Private Vase status preview](http://127.0.0.1:54894/live.html) ·
+[Verified block 4](http://127.0.0.1:6182/#/blocks/f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000).
+
+The new upgrade test uses two sealed status builds on one disposable
+loopback origin. It checks the HTML entry module and the loaded status
+bundle in the actual app window, along with the active worker and cache.
+The build markers must distinguish the releases before the server starts.
+The test forwards only the live `GET /node-profile` read to the pinned
+gateway. The alternate origin has no signing or broadcast routes.
+
+The installed Chromium app kept the old build while the new worker waited.
+After quitting Chromium and relaunching the installed app in the same
+profile, it loaded the new bundle and retained origin storage. The app
+then opened its offline shell without showing a verified block. On
+reconnect it made a fresh identity read and linked to the same indexed
+block. WebKit loaded the new build after closing the old tab and
+reloading, with origin storage retained. This was a WebKit tab journey.
+The installed macOS or iOS Safari update remains unverified. This preview
+has no wallet balances or keys to retain during an update.
+
+Closing and immediately relaunching just the Chromium app window is
+still broken. The first probe saw the old bundle with the new cache
+already present. DevTools showed the old worker still handling the
+document navigation as the new worker had been installed. The exact
+reproduction can also stall before rendering a verified status.
+Enable `VASE_PWA_REQUIRE_FAST_REOPEN=1` to run that check. The normal
+restart test does not prove a seamless background upgrade.
+
+The first simulated draw at `20261128171` included a first-time app
+installer, a Safari-only visitor, a support volunteer, a screen magnifier
+reader, an occasional extension user, a privacy-sensitive member and a
+browser app developer. They expected the first reopening to show the
+new build. The second draw at `20261128172` included someone who rarely
+quits Chrome and someone returning to the app after a commute. They
+would need a clear way to update from inside the app if closing only
+the window could leave it stale. Ask a real tester “How would you tell
+whether the app has updated without opening DevTools?”
+
+Both reviewers passed the test at `75e741968e28c29384c6f5bae37b29a5d0a9ff04`.
+The two build sources were `80bc07df7b265b9d1e4f6c0fcc8b506f408a1c75`
+and `d4015df236cdb64255ff86dfa588db5f242aac0c`. Both used the exact peer
+profile and checkpoint in the previous section. Their checksum manifest
+SHA-256s are `af5808f400f1547f3e9b4e38a1423ba312ccab02071644e5b3fa7a78dd240441`
+and `d5ba2ddb06d113f483ed2bf7655d401ca80def8977d98f14c79d9c10178e8b45`.
+The regtest upgrade comparison and all 29 identity and parity tests passed.
+The artifacts, exact passes, and fast-reopen failure are under
+`~/repos/lotus-private-release-evidence/vase-peer-upgrade.iSuKKn/`.
+
+To repeat, build both status packages with the same disposable
+`VITE_VASE_LIVE_PORT` and the same testnet profile, checkpoint, and explorer
+origin. Set `VASE_PREVIOUS_SHELL` and `VASE_LIVE_OUT_DIR` to those packages.
+Set `VASE_PWA_TESTNET_GATEWAY` to a separate active loopback read-only
+gateway. Set `VASE_TESTNET_EXPLORER_ORIGIN` and
+`VASE_TESTNET_EXPECTED_TIP` to its explorer origin and pinned RPC tip.
+From `wallets/vase-web` run `node tests/pwa-update.mjs`.
