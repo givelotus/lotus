@@ -61,11 +61,12 @@ async function verifyDistributionWallet(checkpoint, port) {
   }
 }
 
-function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoint }, readOnly) {
+async function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoint, port }, readOnly, verifyGateway = true) {
   const issue = findIssue(issueId)
   validateAmount(amountAtoms)
   if (!stateDir) throw new Error('Set LOTUS_MEMBER_STATE to the private member state directory.')
   const profile = distributionProfile(checkpoint)
+  if (verifyGateway) await verifyDistributionWallet(profile.checkpoint, port)
   const path = resolve(stateDir, 'members.sqlite')
   if (!readOnly && !statSync(path).isFile()) throw new Error('Use the existing private member database.')
   const db = new DatabaseSync(path, { readOnly, timeout: 3000 })
@@ -73,8 +74,7 @@ function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoint }, r
 }
 
 export async function previewIssueDistribution(options) {
-  await verifyDistributionWallet(options.checkpoint, options.port)
-  const { issue, profile, db, amountAtoms } = openIssueDistribution(options, true)
+  const { issue, profile, db, amountAtoms } = await openIssueDistribution(options, true)
   try {
     return summarize(db, issue, amountAtoms, profile).summary
   } finally {
@@ -120,8 +120,7 @@ export async function approveIssueDistribution(options, fingerprint) {
   if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) {
     throw new Error('Provide the exact fingerprint shown by the issue preview.')
   }
-  await verifyDistributionWallet(options.checkpoint, options.port)
-  const { issue, profile, db, amountAtoms } = openIssueDistribution(options, false)
+  const { issue, profile, db, amountAtoms } = await openIssueDistribution(options, false)
   try {
     db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
     try {
@@ -209,8 +208,7 @@ async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port },
   if (!approval) throw new Error('Approve the current issue preview before preparing a payment.')
   const { inspectIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
   const payment = inspectIssuePayout(signedHex, changeAddress)
-  await verifyDistributionWallet(checkpoint, port)
-  const { issue, profile, db, amountAtoms } = openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false)
+  const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, port, amountAtoms: approval.amountAtoms }, false)
   function checkRoster() {
     const { summary, recipients } = summarize(db, issue, amountAtoms, profile)
     if (summary.fingerprint !== approval.fingerprint || summary.fingerprint !== readApproval(db, issue.id, profile)?.fingerprint) {
@@ -279,7 +277,8 @@ async function submitIssueDistribution(options, txid) {
   const approval = issueDistributionApprovalStatus(options)
   if (approval?.fingerprint !== record.fingerprint) throw new Error('The prepared payout has no matching approval.')
   const { decodeIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
-  const { issue, profile, db, amountAtoms } = openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false)
+  // Verify the gateway under the submission lock, after checking for an existing payment.
+  const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false, false)
   try {
     // Serialize submission with roster changes and other operator commands.
     db.exec('BEGIN IMMEDIATE')
