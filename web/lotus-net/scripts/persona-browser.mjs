@@ -85,11 +85,13 @@ const personas = [
       const meetup = page.getByRole('link', { name: 'Plan a Lotus meetup', exact: true });
       const updates = page.getByRole('link', { name: 'Read Lotus Updates', exact: true });
       const nextLink = process.env.LOTUS_SITE_BROWSER === 'webkit' ? 'Alt+Tab' : 'Tab';
-      for (const link of [
-        page.getByRole('link', { name: /^Open Vase Web on (?:the GCP regtest preview|private regtest)$/ }),
-        page.getByRole('link', { name: 'Try trading with a private group', exact: true }),
-        meetup,
-      ]) {
+      const wallet = page.getByRole('link', { name: /^Open Vase Web on (?:the GCP regtest preview|private regtest)$/ });
+      const trade = page.getByRole('link', { name: 'Try trading with a private group', exact: true });
+      if (process.env.LOTUS_PERSONA_MEMBER_PILOT === '1') {
+        await wallet.waitFor();
+        await trade.waitFor();
+      }
+      for (const link of [wallet, trade, meetup]) {
         if (!await link.count()) continue;
         await page.keyboard.press(nextLink);
         assert.ok(await link.evaluate(el => document.activeElement === el), 'First-funds actions follow reading order');
