@@ -9,6 +9,7 @@ import { fromNodeHeaders, toNodeHandler } from 'better-auth/node'
 import { openSponsorship } from './sponsorship.mjs'
 import { createBrevoNewsletterProvider, createNewsletter } from './newsletter.mjs'
 import { createMiningProfileStore, InvalidMiningLink } from './mining-profile.mjs'
+import { MemberPoolError, openMemberPool } from './member-pool.mjs'
 import { createTradeCircles, TradeCircleError } from './trade-circles.mjs'
 import { createMeetups, MeetupError } from './meetups.mjs'
 
@@ -56,6 +57,7 @@ await (await getMigrations(options)).runMigrations()
 const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
 const miningProfile = createMiningProfileStore(db)
+const memberPool = openMemberPool({ env: process.env, getAddress: miningProfile.get })
 const tradeCircles = createTradeCircles(db)
 const meetups = createMeetups(db)
 const auth = betterAuth(options)
@@ -108,15 +110,20 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       }
     }
     if (authRoutes.has(req.method + ' ' + pathname)) {
+      if (memberPool && pathname === '/api/auth/sign-out') {
+        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+        if (session) memberPool.revoke(session.user.id)
+      }
       res.setHeader('Cache-Control', 'no-store')
       return await authHandler(req, res)
     }
     const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
+    const poolRequest = pathname === '/api/member/mining/pool' && ['GET', 'POST'].includes(req.method)
     const miningRequest = pathname === '/api/member/mining' && ['GET', 'PUT'].includes(req.method)
     const tradeRequest = pathname === '/api/member/trade' && ['GET', 'POST'].includes(req.method)
     const meetupRequest = pathname === '/api/member/meetups' && ['GET', 'POST'].includes(req.method)
     const sponsorshipAction = pathname.startsWith('/api/member/sponsorship/') && req.method === 'POST'
-    if (!memberRequest && !miningRequest && !tradeRequest && !meetupRequest && !sponsorshipAction) {
+    if (!memberRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
@@ -132,12 +139,23 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid details.' }) }
       return respond(res, 200, feature.change(user.id, input))
     }
+    if (poolRequest) {
+      if (!memberPool) return respond(res, 404, { error: 'Private mining is unavailable.' })
+      if (req.method === 'GET') return respond(res, 200, await memberPool.review(user.id))
+      const body = await readBody(req, 1024)
+      let input
+      try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter a valid mining action.' }) }
+      return respond(res, 200, await memberPool.change(user.id, input))
+    }
     if (miningRequest) {
       if (req.method === 'GET') return respond(res, 200, miningProfile.get(user.id))
       const value = await readBody(req, 256)
       let input
       try { input = JSON.parse(value) } catch { return respond(res, 400, { error: 'Enter a valid receiving address.' }) }
-      return respond(res, 200, miningProfile.update(user.id, input))
+      const previous = miningProfile.get(user.id).address
+      const updated = miningProfile.update(user.id, input)
+      if (updated.address !== previous) memberPool?.revoke(user.id)
+      return respond(res, 200, updated)
     }
     if (sponsorshipAction) {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
@@ -180,7 +198,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       sponsorship: sponsorship?.state(user.id) ?? null,
     })
   } catch (error) {
-    if ((error instanceof MeetupError || error instanceof TradeCircleError) && !res.headersSent) {
+    if ((error instanceof MeetupError || error instanceof TradeCircleError || error instanceof MemberPoolError) && !res.headersSent) {
       return respond(res, error.status, { error: error.message })
     }
     if (error instanceof InvalidMiningLink && !res.headersSent) return respond(res, 400, { error: error.message })
