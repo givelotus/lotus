@@ -27,9 +27,9 @@ function clearNoticeOnClose(event) {
   <section class="receiving-address" aria-label="Seller’s Vase receiving address">
     <p>Seller’s Vase receiving address</p>
     <CompactAddress :address="address" :leading-chars="6" />
-    <button type="button" @click="copyAddress">Copy receiving address</button>
+    <button type="button" @click="copyAddress">Copy address</button>
     <details ref="details" @toggle="clearNoticeOnClose">
-      <summary>Full receiving address</summary>
+      <summary>Full address</summary>
       <textarea ref="fullAddress" :value="address" aria-label="Full receiving address" readonly rows="5"></textarea>
     </details>
     <p class="copy-status" role="status">{{ notice }}</p>

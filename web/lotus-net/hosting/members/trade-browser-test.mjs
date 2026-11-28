@@ -116,7 +116,7 @@ try {
   }
   const fullAddress = handoff.getByLabel('Full receiving address')
   assert.equal(await fullAddress.isVisible(), false)
-  const fullToggle = handoff.getByText('Full receiving address', { exact: true })
+  const fullToggle = handoff.getByText('Full address', { exact: true })
   await fullToggle.focus()
   await neighbor.page.keyboard.press('Enter')
   await fullAddress.waitFor()
@@ -131,7 +131,7 @@ try {
       value: { writeText: async value => { window.testCopiedAddress = value } },
     })
   })
-  const copy = handoff.getByRole('button', { name: 'Copy receiving address' })
+  const copy = handoff.getByRole('button', { name: 'Copy address' })
   await copy.click()
   await handoff.getByRole('status').filter({ hasText: 'Receiving address copied.' }).waitFor()
   assert.equal(await neighbor.page.evaluate(() => window.testCopiedAddress), address)
