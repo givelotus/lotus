@@ -446,9 +446,8 @@ unsubscribed through the Portal return.
 
 The original cancellation click reached Stripe, but the first return
 was not verified by the browser harness. The follow-up checked the
-actual return response and persisted date. This used provider
-reconciliation. Webhook delivery for this particular custom subscription
-still needs an end-to-end check. See `hosted-custom.log`,
+actual return response and persisted date using provider
+reconciliation. See `hosted-custom.log`,
 `custom-portal.log`, and `custom-portal-return.log` in the evidence
 directory below.
 
@@ -458,3 +457,23 @@ Browser logs, sandbox receipt, generated preview and local verification
 outbox are under
 `~/repos/lotus-private-release-evidence/sponsor-chosen-amount.WzQOlS/`.
 [Stripe inline Price documentation](https://docs.stripe.com/products-prices/manage-prices#create-inline-prices).
+
+
+A separate $13.42 monthly sandbox subscription used the same application
+commit, a fresh member database and Stripe CLI forwarding to the
+loopback webhook handler. Stripe delivered `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated`,
+and `customer.subscription.deleted`. Each returned HTTP 200 and was
+recorded once. Stripe’s API confirmed all four events belonged to the
+same test subscription. A local signed replay of the original checkout
+event returned HTTP 200 and preserved the canceled state and all four
+event records. The unsigned copy returned HTTP 400. Chromium verified
+the amount, the cancellation date through a reload, and access to the
+free member account after recognition was removed.
+
+The delivery receipt and browser log are under
+`~/repos/lotus-private-release-evidence/sponsor-custom-webhook/`.
+`delivery-receipt.json` SHA-256 is
+`6c78da18c54edc2b5de8ba36fbe962f55c1c68f535807ba0c93308480687880b`.
+The listener used the sandbox only. Verify the live event destination
+and signing configuration if live sponsorship is approved.
