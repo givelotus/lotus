@@ -21,7 +21,11 @@ const recipient = ref('');
 const amount = ref('');
 const payment = ref();
 const history = ref();
+const paymentId = ref('');
+const hasFilteredPayments = ref(false);
 const receipt = ref();
+const receiptIdField = ref(null);
+const copyStatus = ref('');
 const unresolved = ref('');
 const busy = ref(false);
 const error = ref('');
@@ -31,6 +35,12 @@ let mounted = true;
 const screenTitle = computed(() => ({
   receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', receipt: 'Chronik receipt',
 })[screen.value]);
+const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
+const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
+const visiblePayments = computed(() => {
+  if (!normalizedPaymentId.value) return history.value;
+  return validPaymentId.value ? history.value?.filter(({ txid }) => txid === normalizedPaymentId.value) : [];
+});
 const statusText = {
   pending: 'Accepted in mempool', confirmed: 'Mined', unknown: 'Submission outcome unknown',
   checking: 'Checking Chronik…',
@@ -38,6 +48,7 @@ const statusText = {
 
 async function show(next) {
   error.value = '';
+  copyStatus.value = '';
   screen.value = next;
   await nextTick();
   title.value?.focus();
@@ -177,6 +188,25 @@ async function send() {
   });
 }
 
+async function copyTransactionId(event) {
+  const control = event.currentTarget;
+  const field = receiptIdField.value;
+  if (!field) return;
+  try {
+    await navigator.clipboard.writeText(field.value);
+    if (field.isConnected) copyStatus.value = 'Transaction ID copied.';
+  } catch {
+    if (!field.isConnected) return;
+    if (document.activeElement === control || document.activeElement === document.body) {
+      field.focus();
+      field.select();
+      copyStatus.value = 'Transaction ID selected. Copy it to share.';
+    } else {
+      copyStatus.value = 'Select and copy the transaction ID to share.';
+    }
+  }
+}
+
 async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
@@ -263,13 +293,28 @@ onBeforeUnmount(() => {
         <p>Incoming payments appear here after the network confirms them.</p>
         <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
         <p role="status">{{ busy ? 'Checking for payments…' : history && !error ? 'Payment history is up to date.' : '' }}</p>
-        <ActivityList v-if="history" :records="history" :disabled="busy" @open="openReceipt" />
+        <label for="payment-id-filter">Find by transaction ID</label>
+        <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
+          autocomplete="off" autocapitalize="off" @input="hasFilteredPayments = true">
+        <p role="status" class="inline-status">
+          <template v-if="normalizedPaymentId">
+            <template v-if="!validPaymentId">Enter all 64 characters of the transaction ID.</template>
+            <template v-else-if="visiblePayments?.length">One matching payment.</template>
+            <template v-else-if="error && !history">Payment history is unavailable. Try refreshing.</template>
+            <template v-else-if="!busy && history">{{ error ? 'No match in the last loaded history.' : 'No payment in this wallet matches that ID.' }}</template>
+          </template>
+          <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
+        </p>
+        <ActivityList v-if="visiblePayments && (!normalizedPaymentId || visiblePayments.length)"
+          :records="visiblePayments" :disabled="busy" @open="openReceipt" />
       </template>
 
       <template v-else-if="screen === 'receipt'">
         <p role="status">{{ statusText[receipt.status] }}</p>
         <label for="live-txid">Transaction ID</label>
-        <textarea id="live-txid" readonly rows="2" :value="receipt.txid"></textarea>
+        <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
+        <button type="button" class="text-button" @click="copyTransactionId">Copy transaction ID</button>
+        <p role="status" class="inline-status">{{ copyStatus }}</p>
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" />
         <p v-else-if="receipt.record?.direction === 'received'">Received {{ formatXpi(receipt.record.value) }}</p>
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
@@ -287,5 +332,16 @@ onBeforeUnmount(() => {
 .live-wallet button:disabled { opacity: .55; cursor: default; }
 .home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .7rem; }
 .home-links button { font-size: .85rem; }
+.live-wallet .toolbar {
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: .35rem;
+}
+.live-wallet .toolbar button {
+  position: static;
+  width: 44px;
+  padding: 0;
+}
+.live-wallet .toolbar h1 { text-align: center; overflow-wrap: anywhere; }
+.inline-status:empty { margin: 0; }
 .explorer-link { display: inline-flex; min-height: 44px; align-items: center; color: white; }
 </style>

@@ -85,6 +85,24 @@ export async function openTradePaymentProof() {
     return { page, password, address, root: decoded.value.root };
   }
 
+  async function sendFromVase(page, recipient, displayAmount, amountAtoms) {
+    await button(page, 'Refresh balance').click();
+    await page.locator('#live-balance').filter({ hasText: /^(?!0\.00 XPI$).+ XPI$/ }).waitFor();
+    await button(page, 'Send').click();
+    await page.getByLabel('Recipient address').fill(recipient);
+    await page.getByLabel('Amount in XPI').fill(displayAmount);
+    await button(page, 'Review payment').click();
+    await page.getByRole('heading', { name: 'Review payment' }).waitFor();
+    const definitions = page.getByRole('definition');
+    assert.equal(await definitions.nth(2).textContent(), formatXpi(amountAtoms));
+    const quotedFee = await definitions.nth(3).textContent();
+    await button(page, 'Send payment').click();
+    await status(page, 'Accepted in mempool').waitFor();
+    const txid = await page.getByLabel('Transaction ID').inputValue();
+    assert.match(txid, /^[a-f0-9]{64}$/);
+    return { txid, quotedFee };
+  }
+
   async function verifyPurchase({ buyerPage, seller, recipientAddress, amount, openSellerPayments }) {
     await buyerPage.waitForURL(vase);
     assert.equal(buyerPage.url(), vase, 'Expected the Vase popup opened from the board');
@@ -101,20 +119,7 @@ export async function openTradePaymentProof() {
     await requireVaseIdentity(identity);
     const funded = await rpc('generatetoaddress', [profile.coinbase_maturity_blocks + 1, buyer.address]);
     assert.equal(funded.length, profile.coinbase_maturity_blocks + 1);
-    await button(buyerPage, 'Refresh balance').click();
-    await buyerPage.locator('#live-balance').filter({ hasText: /^(?!0\.00 XPI$).+ XPI$/ }).waitFor();
-    await button(buyerPage, 'Send').click();
-    await buyerPage.getByLabel('Recipient address').fill(recipientAddress);
-    await buyerPage.getByLabel('Amount in XPI').fill(displayAmount);
-    await button(buyerPage, 'Review payment').click();
-    await buyerPage.getByRole('heading', { name: 'Review payment' }).waitFor();
-    const definitions = buyerPage.getByRole('definition');
-    assert.equal(await definitions.nth(2).textContent(), formatXpi(amountAtoms));
-    const quotedFee = await definitions.nth(3).textContent();
-    await button(buyerPage, 'Send payment').click();
-    await status(buyerPage, 'Accepted in mempool').waitFor();
-    const txid = await buyerPage.getByLabel('Transaction ID').inputValue();
-    assert.match(txid, /^[a-f0-9]{64}$/);
+    const { txid, quotedFee } = await sendFromVase(buyerPage, recipientAddress, displayAmount, amountAtoms);
     const rpcTxid = reversed(txid);
     const wire = await rpc('getrawtransaction', [rpcTxid]);
     const bytes = Uint8Array.from(Buffer.from(wire, 'hex'));
@@ -140,6 +145,10 @@ export async function openTradePaymentProof() {
     await sellerPage.getByText('No payments yet.', { exact: true }).waitFor();
     assert.equal(await sellerPage.getByRole('button').filter({ hasText: received }).count(), 0);
 
+    const filter = sellerPage.getByRole('searchbox', { name: 'Find by transaction ID', exact: true });
+    await filter.fill(txid);
+    await status(sellerPage, 'No payment in this wallet matches that ID.').waitFor();
+
     const [block] = await rpc('generatetoaddress', [1, buyer.address]);
     const indexed = await chronik.tx(rpcTxid);
     assert.equal(indexed.block?.hash, block);
@@ -158,6 +167,8 @@ export async function openTradePaymentProof() {
     const incoming = sellerPage.getByRole('button').filter({ hasText: received });
     await refresh.click();
     await incoming.waitFor();
+    await status(sellerPage, 'One matching payment.').waitFor();
+    assert.equal(await filter.inputValue(), txid);
 
     const release = Promise.withResolvers();
     await sellerPage.route('**/chronik/**', async route => {
@@ -203,6 +214,85 @@ export async function openTradePaymentProof() {
     await explorerPage.getByRole('link', { name: `Transaction ID ${txid}` }).waitFor();
     await explorerPage.screenshot({ path: join(evidence, 'explorer-confirmed.png'), fullPage: true });
 
+    const otherContext = await buyerPage.context().browser().newContext();
+    let otherTxid;
+    try {
+      const otherBuyer = await setupWallet(await otherContext.newPage());
+      assert.notEqual(otherBuyer.address, buyer.address);
+      const funding = await rpc('generatetoaddress', [profile.coinbase_maturity_blocks + 1, otherBuyer.address]);
+      assert.equal(funding.length, profile.coinbase_maturity_blocks + 1);
+      ({ txid: otherTxid } = await sendFromVase(otherBuyer.page, recipientAddress, displayAmount, amountAtoms));
+      assert.notEqual(otherTxid, txid);
+      const [otherBlock] = await rpc('generatetoaddress', [1, otherBuyer.address]);
+      const otherRecord = await chronik.tx(reversed(otherTxid));
+      assert.equal(otherRecord.block?.hash, otherBlock);
+      const otherWire = await rpc('getrawtransaction', [reversed(otherTxid), false, otherBlock]);
+      const otherDecoded = decodeLotusV2Transaction(LOTUS_V2_REGTEST, Uint8Array.from(Buffer.from(otherWire, 'hex')));
+      const otherIndex = otherDecoded.outputs.findIndex(({ value, branches }) =>
+        value === amountAtoms && hex(branches[0]) === hex(seller.root));
+      assert.notEqual(otherIndex, -1);
+      assert.equal(otherRecord.outputs[otherIndex].sats, amountAtoms);
+    } finally {
+      await otherContext.close();
+    }
+
+    await button(sellerPage, 'Back to balance').click();
+    await button(sellerPage, 'Refresh balance').click();
+    await button(sellerPage, 'Payments').click();
+    await filter.fill('');
+    await incoming.nth(1).waitFor();
+    assert.equal(await incoming.count(), 2);
+    await sellerPage.screenshot({ path: join(evidence, 'same-price-history.png'), fullPage: true });
+
+    const copyId = button(buyerPage, 'Copy transaction ID');
+    // Exercise both browser clipboard responses without relying on host permissions.
+    await buyerPage.evaluate(() => {
+      navigator.clipboard.writeText = async value => { window.copiedTransactionId = value; };
+    });
+    await copyId.click({ timeout: 5000 });
+    await status(buyerPage, 'Transaction ID copied.').waitFor();
+    assert.equal(await buyerPage.evaluate(() => window.copiedTransactionId), txid);
+
+    await buyerPage.evaluate(() => {
+      navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied'); };
+    });
+    await copyId.focus();
+    await buyerPage.keyboard.press('Enter');
+    await status(buyerPage, 'Transaction ID selected. Copy it to share.').waitFor();
+    const suppliedId = await buyerPage.getByLabel('Transaction ID', { exact: true }).evaluate(field =>
+      field.value.slice(field.selectionStart, field.selectionEnd));
+    assert.equal(suppliedId, txid);
+    assert.ok(await buyerPage.getByLabel('Transaction ID', { exact: true }).evaluate(field => document.activeElement === field));
+
+    await filter.fill(suppliedId.slice(0, 8));
+    await status(sellerPage, 'Enter all 64 characters of the transaction ID.').waitFor();
+    assert.equal(await incoming.count(), 0);
+    await filter.fill('1'.repeat(64));
+    await status(sellerPage, 'No payment in this wallet matches that ID.').waitFor();
+    assert.equal(await incoming.count(), 0);
+    await filter.fill(' ' + suppliedId.toUpperCase() + ' ');
+    await status(sellerPage, 'One matching payment.').waitFor();
+    assert.equal(await incoming.count(), 1);
+    await sellerPage.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    assert.equal(await sellerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const headingBox = await sellerPage.getByRole('heading', { name: 'Payments', exact: true }).boundingBox();
+    const backBox = await button(sellerPage, 'Back to balance').boundingBox();
+    assert.ok(backBox.x + backBox.width <= headingBox.x, 'Back control must leave room for the enlarged heading');
+    await sellerPage.screenshot({ path: join(evidence, 'exact-payment.png'), fullPage: true });
+    await incoming.focus();
+    await sellerPage.keyboard.press('Enter');
+    await status(sellerPage, /^Mined$/).waitFor();
+    assert.equal(await sellerPage.getByLabel('Transaction ID', { exact: true }).inputValue(), suppliedId);
+    await button(sellerPage, 'Back to balance').click();
+    await button(sellerPage, 'Payments').click();
+    await filter.fill('');
+    await status(sellerPage, 'Showing all payments.').waitFor();
+    assert.equal(await incoming.count(), 2);
+    await filter.fill(otherTxid);
+    await incoming.click();
+    await status(sellerPage, /^Mined$/).waitFor();
+    assert.equal(await sellerPage.getByLabel('Transaction ID', { exact: true }).inputValue(), otherTxid);
+
     const receipt = {
       status: 'passed',
       source_commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
@@ -212,6 +302,7 @@ export async function openTradePaymentProof() {
         signing_chain_id: identity.chain.chainid, checkpoint: identity.checkpoint.hash, peer_networking: identity.networkActive },
       payment: { recipient: recipientAddress, amount_atoms: Number(amountAtoms), fee_atoms: Number(fee), bytes: bytes.length,
         txid, rpc_txid: rpcTxid, vout, height: indexed.block.height, block_rpc: block },
+      same_price_payment: { txid: otherTxid, amount_atoms: Number(amountAtoms) },
       rpc: { txid: confirmed.txid, block: confirmed.blockhash, confirmations: confirmed.confirmations, wire },
       chronik: { txid: indexed.txid, block: indexed.block, amount_atoms: Number(indexed.outputs[vout].sats) },
       explorer: { transaction: record.data, output: outpoint.data },

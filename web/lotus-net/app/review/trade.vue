@@ -395,6 +395,7 @@ function remove(item) {
               </form>
               <template v-if="sellsItem(item, response) && response.receivingAddress">
                 <p v-if="walletPayments">Check Payments in the Vase wallet you used to share this address. If it’s already unlocked in another tab, you can check there.</p>
+                <p v-if="walletPayments">Ask the buyer for the transaction ID to find a specific payment in Vase.</p>
                 <div class="controls">
                   <a v-if="walletPayments" :href="walletPayments" target="_blank" rel="noopener noreferrer">Check for payment in Vase (new tab)</a>
                   <button type="button" :disabled="busy"
