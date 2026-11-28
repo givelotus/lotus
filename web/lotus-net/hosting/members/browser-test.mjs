@@ -95,8 +95,32 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     }
     assert.equal(await preference.isChecked(), false, 'Newsletter consent begins unchecked')
     await preference.check()
-    await page.getByRole('button', { name: 'Save email preference' }).click()
+    const savePreference = newsletter.getByRole('button', { name: 'Save email preference' })
+    const consentSaved = Promise.withResolvers()
+    const publishConsent = Promise.withResolvers()
+    let saveCalls = 0
+    const holdSave = async route => {
+      if (route.request().method() !== 'PUT') return route.continue()
+      saveCalls++
+      const response = await route.fetch()
+      consentSaved.resolve(response.status())
+      await publishConsent.promise
+      await route.fulfill({ response })
+    }
+    await page.route(origin + '/api/member', holdSave)
+    try {
+      await savePreference.focus()
+      await page.keyboard.press('Enter')
+      assert.equal(await consentSaved.promise, 200)
+      assert.ok(await savePreference.evaluate(el => el === document.activeElement && el.getAttribute('aria-disabled') === 'true'))
+      await page.keyboard.press('Enter')
+      assert.equal(saveCalls, 1)
+    } finally {
+      publishConsent.resolve()
+      await page.unroute(origin + '/api/member', holdSave)
+    }
     await page.getByRole('status').filter({ hasText: 'You opted in' }).waitFor()
+    assert.ok(await savePreference.evaluate(el => el === document.activeElement))
     if (providerConfigured) {
       await newsletter.getByText('Your choice is saved. The mailing list update is pending.').waitFor()
     }
@@ -137,6 +161,11 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     await preference.waitFor()
     assert.equal(await preference.isChecked(), false, 'Opt-out survives reload')
     if (providerConfigured) await waitForMailingList('The mailing list confirmed your last opt-out.')
+    await archive.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForURL('**/updates/')
+    await page.getByRole('heading', { name: 'Lotus Updates', exact: true }).waitFor()
+    await page.goBack()
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.getByRole('status').filter({ hasText: 'You signed out' }).waitFor()
     assert.equal((await context.request.get(origin + '/api/member')).status(), 401)

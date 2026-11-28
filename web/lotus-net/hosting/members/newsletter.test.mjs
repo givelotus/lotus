@@ -192,7 +192,17 @@ test('a completion from an older worker does not confirm a new choice', async t 
   const first = createNewsletter(db, { provider })
   first.savePreference(member, true)
   await first.flush()
-  db.exec('ALTER TABLE newsletter_sync DROP COLUMN outcome_revision; ALTER TABLE newsletter_sync DROP COLUMN outcome')
+  for (const other of [{ LOTUS_BREVO_LIST_ID: '8' }, { LOTUS_BREVO_API_KEY: 'different-key' }]) {
+    const otherProvider = createBrevoNewsletterProvider({ ...env, ...other }, () => {
+      throw new Error('A status read must not request the provider')
+    })
+    assert.equal(createNewsletter(db, { provider: otherProvider }).deliveryStatus(member), 'unconfirmed')
+  }
+  db.exec(`
+    ALTER TABLE newsletter_sync DROP COLUMN outcome_scope;
+    ALTER TABLE newsletter_sync DROP COLUMN outcome_revision;
+    ALTER TABLE newsletter_sync DROP COLUMN outcome;
+  `)
   db.close()
   const restored = open()
   const second = createNewsletter(restored, { provider })

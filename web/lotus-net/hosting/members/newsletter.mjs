@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { createHmac } from 'node:crypto'
 
 const consentVersion = 'lotus-updates-pilot/1'
 const maxRetryDelay = 60 * 60 * 1000
@@ -28,6 +29,7 @@ export function createBrevoNewsletterProvider(env = process.env, fetchRequest = 
   }
 
   return {
+    scope: createHmac('sha256', apiKey).update('lotus-newsletter-list:' + listId).digest('hex'),
     async setSubscribed(email, subscribed, isCurrent = () => true) {
       const path = '/' + encodeURIComponent(email) + '?identifierType=email_id'
       if (!subscribed) {
@@ -95,7 +97,8 @@ export function createNewsletter(db, {
         next_attempt_at INTEGER,
         attempts INTEGER NOT NULL DEFAULT 0,
         outcome TEXT CHECK (outcome IN ('applied', 'suppressed')),
-        outcome_revision INTEGER
+        outcome_revision INTEGER,
+        outcome_scope TEXT
       ) STRICT;
       CREATE INDEX IF NOT EXISTS newsletter_sync_due ON newsletter_sync (next_attempt_at)
         WHERE next_attempt_at IS NOT NULL;
@@ -111,12 +114,15 @@ export function createNewsletter(db, {
     if (!syncColumns.some(column => column.name === 'outcome_revision')) {
       db.exec('ALTER TABLE newsletter_sync ADD COLUMN outcome_revision INTEGER')
     }
+    if (!syncColumns.some(column => column.name === 'outcome_scope')) {
+      db.exec('ALTER TABLE newsletter_sync ADD COLUMN outcome_scope TEXT')
+    }
   })
 
   const readAccount = db.prepare('SELECT email, emailVerified FROM user WHERE id = ?')
   const readPreference = db.prepare('SELECT subscribed, consent_email FROM newsletter_preference WHERE user_id = ?')
   const readDelivery = db.prepare(`
-    SELECT job.subscribed, job.revision, job.next_attempt_at, job.outcome, job.outcome_revision
+    SELECT job.subscribed, job.revision, job.next_attempt_at, job.outcome, job.outcome_revision, job.outcome_scope
     FROM newsletter_sync AS job JOIN user AS account ON account.id = job.user_id
     WHERE job.email = ? AND job.user_id = ? AND account.email = job.email AND account.emailVerified = 1
   `)
@@ -165,7 +171,8 @@ export function createNewsletter(db, {
       AND account.email = job.email AND preference.subscribed = 1 AND preference.consent_email = job.email
   `)
   const completeJob = db.prepare(`
-    UPDATE newsletter_sync SET next_attempt_at = NULL, attempts = 0, outcome = ?, outcome_revision = revision
+    UPDATE newsletter_sync SET next_attempt_at = NULL, attempts = 0, outcome = ?,
+      outcome_revision = revision, outcome_scope = ?
     WHERE email = ? AND revision = ?
   `)
   const retryJob = db.prepare(`
@@ -183,7 +190,7 @@ export function createNewsletter(db, {
     const job = readDelivery.get(user.email, user.id)
     if (!job) return 'off'
     if (job.next_attempt_at !== null) return 'pending'
-    if (job.outcome_revision !== job.revision) return 'unconfirmed'
+    if (job.outcome_revision !== job.revision || job.outcome_scope !== provider.scope) return 'unconfirmed'
     if (job.outcome === 'suppressed') return 'suppressed'
     if (job.outcome === 'applied') return job.subscribed === 1 ? 'subscribed' : 'unsubscribed'
     return 'unconfirmed'
@@ -234,7 +241,7 @@ export function createNewsletter(db, {
           retryJob.run(now() + retryDelay, job.email, job.revision)
           continue
         }
-        completeJob.run(outcome ?? null, job.email, job.revision)
+        completeJob.run(outcome ?? null, provider.scope, job.email, job.revision)
       }
     } finally {
       lock.close()

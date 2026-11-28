@@ -12,11 +12,11 @@ const subscribed = ref(false)
 const newsletterStatus = computed(() => ({
   local: 'Email delivery is paused in this preview. You can still save your choice.',
   off: 'Email updates are off.',
-  pending: 'Your choice is saved. The mailing list update is pending.',
+  pending: 'Your choice is saved. The mailing list update is pending. Reload to check again.',
   subscribed: 'The mailing list confirmed your last opt-in.',
   unsubscribed: 'The mailing list confirmed your last opt-out.',
   suppressed: 'The mailing list kept email updates off for this address.',
-  unconfirmed: 'The mailing list has yet to confirm your saved choice.',
+  unconfirmed: 'Your choice is saved. Mailing list confirmation is unavailable.',
 }[member.value?.newsletterDelivery]))
 const loading = ref(true)
 const authHeading = ref(null)
@@ -317,7 +317,7 @@ async function changeSponsorRecognition(event) {
         <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
         <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
         <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
-        <button type="submit" :disabled="busy">Save email preference</button>
+        <button type="submit" :aria-disabled="busy">Save email preference</button>
       </form>
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
