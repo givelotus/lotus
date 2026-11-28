@@ -148,14 +148,14 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return respond(res, 200, await memberPool.change(user.id, input))
     }
     if (miningRequest) {
-      if (req.method === 'GET') return respond(res, 200, miningProfile.get(user.id))
+      if (req.method === 'GET') return respond(res, 200, { ...miningProfile.get(user.id), poolAvailable: Boolean(memberPool) })
       const value = await readBody(req, 256)
       let input
       try { input = JSON.parse(value) } catch { return respond(res, 400, { error: 'Enter a valid receiving address.' }) }
       const previous = miningProfile.get(user.id).address
       const updated = miningProfile.update(user.id, input)
       if (updated.address !== previous) memberPool?.revoke(user.id)
-      return respond(res, 200, updated)
+      return respond(res, 200, { ...updated, poolAvailable: Boolean(memberPool) })
     }
     if (sponsorshipAction) {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })

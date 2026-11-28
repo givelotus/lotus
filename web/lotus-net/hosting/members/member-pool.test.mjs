@@ -11,6 +11,16 @@ const selected = registry.profiles[registry.active_profiles.regtest]
 const profile = { network: selected.rpc_network, genesis: selected.genesis_rpc_hex,
   signingChainId: selected.signing_chain_id_hex, addressHrp: selected.native_address_hrp }
 
+function blockNonce(work) {
+  let nonce = work.nonceStart
+  while (nonce < work.nonceStart + 1000n) {
+    try { if (validatePoolCandidate(work, nonce).blockCandidate) break } catch { /* next nonce */ }
+    nonce++
+  }
+  assert.ok(nonce < work.nonceStart + 1000n, 'find a regtest block candidate')
+  return String(nonce)
+}
+
 test('pool configuration is disabled by default and rejects incomplete configuration', () => {
   assert.equal(openMemberPool({ env: {} }), null)
   assert.throws(() => openMemberPool({ env: { LOTUS_MEMBER_POOL_RPC_PORT: '8332' } }), /requires a loopback/)
@@ -51,13 +61,7 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(raw.coinbase_tx_hex, undefined)
   const work = decodePoolJob(raw, session.descriptor, session.workerId, session.terms)
   await assert.rejects(change('submitminingshare', { jobId: raw.job_id, nonce: '0' }), /current mining job/)
-  let nonce = work.nonceStart
-  while (nonce < work.nonceStart + 1000n) {
-    try { if (validatePoolCandidate(work, nonce).blockCandidate) break } catch { /* next nonce */ }
-    nonce++
-  }
-  assert.ok(nonce < work.nonceStart + 1000n, 'find a regtest block candidate')
-  const result = await change('submitminingshare', { jobId: raw.job_id, nonce: String(nonce) })
+  const result = await change('submitminingshare', { jobId: raw.job_id, nonce: blockNonce(work) })
   assert.equal(result.accepted, true)
   assert.equal(result.block_found, true)
   assert.equal(result.payout.height, 2)
@@ -68,6 +72,19 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(block.tx[0].vout[index].scriptPubKey.hex.slice(18), script.slice(18))
   assert.equal(Math.round(block.tx[0].vout[index].value * Number(session.atomicUnitsPerCoin)), Number(result.payout.atoms))
   await assert.rejects(change('getminingjob'), /Start mining/)
+
+  // The first block found by a second worker pays the previous window.
+  const secondReview = await pool.review('different')
+  const second = await pool.change('different', { action: 'start', ...secondReview })
+  const secondAction = (action, input) => pool.change('different', { action, sessionId: second.sessionId, ...input })
+  const secondJob = await secondAction('getminingjob')
+  assert.equal(secondJob.estimatedAtoms, '0')
+  const secondWork = decodePoolJob(secondJob, second.descriptor, second.workerId, second.terms)
+  const secondResult = await secondAction('submitminingshare', { jobId: secondJob.job_id, nonce: blockNonce(secondWork) })
+  assert.equal(secondResult.accepted, true)
+  assert.equal(secondResult.block_found, true)
+  assert.equal(secondResult.payoutStatus, 'none')
+  assert.equal(secondResult.payout, null)
 
   const replacement = await pool.change('member', { action: 'start', ...review })
   await change('stop')

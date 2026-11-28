@@ -3,7 +3,7 @@ import { BrowserPoolMiner } from '../../../../wallets/node-pwa/src/lib/browser-p
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const endpoint = '/api/member/mining'
-const vaseUrl = useRuntimeConfig().public.reviewWallet
+const { memberPoolWallet, reviewWallet } = useRuntimeConfig().public
 const link = ref(null)
 const address = ref('')
 const loading = ref(true)
@@ -19,6 +19,7 @@ const poolError = ref('')
 const accepted = ref(null)
 const estimate = ref(null)
 const payout = ref(null)
+const payoutStatus = ref(null)
 const atomicUnits = ref('1')
 const gpu = ref(false)
 let epoch = 0
@@ -86,6 +87,7 @@ async function startMining() {
   poolError.value = ''
   accepted.value = null
   payout.value = null
+  payoutStatus.value = null
   estimate.value = null
   try {
     const session = await poolAction({ action: 'start', ...reviewed.value })
@@ -115,9 +117,10 @@ async function startMining() {
           poolStatus.value = state.status
         }
         if (Number.isSafeInteger(state.acceptedShares)) accepted.value = state.acceptedShares
-        if (Number.isSafeInteger(state.poolJob?.worker_reward_sats)) estimate.value = state.poolJob.worker_reward_sats
+        if (/^[0-9]+$/.test(state.poolJob?.estimatedAtoms ?? '')) estimate.value = state.poolJob.estimatedAtoms
         if (state.shareResult?.block_found) {
           payout.value = state.shareResult.payout ?? null
+          payoutStatus.value = state.shareResult.payoutStatus
         }
         // BrowserPoolMiner.start resets its own state before starting a worker.
         if (state.running === false && running.value) {
@@ -126,9 +129,12 @@ async function startMining() {
         }
       },
       onBlock() {
-        stopMining(payout.value
-          ? 'The node confirmed a test payout. Mining stopped after one block.'
-          : 'The node found a block. No payout was verified for this address.')
+        const status = {
+          confirmed: 'The node confirmed a test payout. Mining stopped after one block.',
+          none: 'The node accepted your work. This block did not pay your address. Your share can count toward a later block.',
+          unavailable: 'The node found a block. The payout could not be checked.',
+        }
+        stopMining(status[payoutStatus.value] ?? status.unavailable)
       },
     })
     await miner.start(session.workerId, session.descriptor, session.terms)
@@ -189,6 +195,7 @@ async function save(value) {
   stopMining('')
   reviewed.value = null
   payout.value = null
+  payoutStatus.value = null
   accepted.value = null
   busy.value = true
   try {
@@ -210,8 +217,9 @@ async function save(value) {
 <template>
   <section class="member-mining" aria-labelledby="member-mining-heading">
     <h2 id="member-mining-heading">Mining payout address</h2>
-    <p>Link a Vase receiving address to try browser mining on a private test chain. Test rewards have no cash value.</p>
-    <p v-if="vaseUrl"><a :href="vaseUrl" target="_blank" rel="noopener noreferrer">Open private Vase Web (new tab)</a></p>
+    <p v-if="link?.poolAvailable">Link a Vase receiving address to try browser mining on a private test chain. Test rewards have no cash value.</p>
+    <p v-else>Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
+    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">Open private Vase Web (new tab)</a></p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Loading mining profile…</p>
@@ -239,9 +247,9 @@ async function save(value) {
           </button>
         </div>
       </form>
-      <section v-if="link.address" aria-labelledby="member-pool-heading" class="mining-controls">
+      <section v-if="link.address && link.poolAvailable" aria-labelledby="member-pool-heading" class="mining-controls">
         <h3 id="member-pool-heading">Browser mining</h3>
-        <p>Mining uses your graphics processor and can drain your battery. It runs only while this tab is visible and stops after one test block.</p>
+        <p>Mining uses your graphics processor and can drain your battery. It runs only while this tab is visible and stops after one test block. Work already sent to the node can still settle after you stop.</p>
         <p v-if="!gpu">This browser does not have WebGPU available.</p>
         <div class="actions">
           <button type="button" class="secondary-action" :disabled="busy || poolBusy || running"
@@ -255,12 +263,12 @@ async function save(value) {
         <p v-if="poolStatus" role="status">{{ poolStatus }}</p>
         <p v-if="poolError" role="alert">{{ poolError }}</p>
         <dl v-if="accepted !== null">
-          <div><dt>Shares accepted for this wallet</dt><dd>{{ accepted }}</dd></div>
+          <div><dt>Shares accepted</dt><dd>{{ accepted }}</dd></div>
           <div><dt>Estimated reward on the current job</dt><dd>{{ estimate === null ? 'Unavailable' : formatAmount(estimate) + ' test XPI' }}</dd></div>
-          <div><dt>Confirmed payout from this session</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : 'None yet' }}</dd></div>
+          <div><dt>Payout in the block this tab found</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : payoutStatus === 'unavailable' ? 'Could not verify' : 'None yet' }}</dd></div>
           <div v-if="payout"><dt>Coinbase transaction at block {{ payout.height }}</dt><dd><code>{{ payout.txid }}</code></dd></div>
         </dl>
-        <p v-if="payout">Mining rewards must mature before Vase can spend them.</p>
+        <p v-if="payout">Mining rewards must mature before Vase can spend them. Check Payments in Vase for other payouts.</p>
       </section>
     </template>
   </section>
