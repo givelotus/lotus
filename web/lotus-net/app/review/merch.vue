@@ -1,85 +1,221 @@
 <script setup>
+import teeImage from '~/assets/merch/tee.webp'
+import capImage from '~/assets/merch/cap.webp'
+import mugImage from '~/assets/merch/mug.webp'
+import stickerImage from '~/assets/merch/sticker.webp'
+
 useHead({ title: 'Lotus merch preview' })
 
+const makeIt = 'Money is what we make it.'
+const whatCounts = 'We decide what counts.'
 const items = [
-  { name: 'Lotus tee', treatment: 'One-color screen print on a heavyweight cotton tee', line: 'Money is what we make it.' },
-  { name: 'Lotus cap', treatment: 'Embroidered Lotus mark on a cotton cap', line: 'We decide what counts.' },
-  { name: 'Lotus mug', treatment: 'Ceramic mug with the Lotus wordmark', line: 'Money is what we make it.' },
+  {
+    name: 'Lotus tee',
+    line: makeIt,
+    treatment: 'One-color screen print on a Natural heavyweight Gildan tee.',
+    availability: '12 tee minimum for screen printing',
+    price: '$15.54 each at 12',
+    image: teeImage,
+    alt: 'Ivory crew neck with a plum chest print',
+    link: 'https://www.uberprints.com/products/gildan-ultra-cotton-tee',
+    action: 'See the tee at UberPrints',
+  },
+  {
+    name: 'Lotus cap',
+    line: whatCounts,
+    treatment: 'Ivory embroidery on an adjustable cotton cap.',
+    availability: 'One cap minimum',
+    price: '$14.94 plus digitization',
+    image: capImage,
+    alt: 'Plum cap with ivory lettering above the curved brim',
+    link: 'https://www.printful.com/custom/hats/dad-hats/classic-dad-cap-yupoong-6245cm',
+    action: 'See the cap at Printful',
+  },
+  {
+    name: 'Lotus mug',
+    line: makeIt,
+    treatment: 'Plum lettering on an 11 oz glossy ceramic mug.',
+    availability: 'One mug minimum',
+    price: '$6.07',
+    image: mugImage,
+    alt: 'White ceramic mug with plum lettering',
+    link: 'https://www.printful.com/custom/products/all/white-glossy-mug',
+    action: 'See the mug at Printful',
+  },
+  {
+    name: 'Lotus sticker',
+    line: whatCounts,
+    treatment: 'Round 3-inch kiss-cut vinyl with a plum border.',
+    availability: 'One sticker minimum',
+    price: '$2.34',
+    image: stickerImage,
+    alt: 'Round ivory and plum sticker on a square backing sheet',
+    link: 'https://www.printful.com/custom/stickers/die-cut/kiss-cut-stickers',
+    action: 'See the sticker at Printful',
+  },
 ]
 </script>
 
 <template>
-  <main id="content" class="article merch">
-    <NuxtLink to="/community/">Back to Lotus Community</NuxtLink>
-    <h1>Lotus merch</h1>
-    <p>Private design preview. The tee, cap, and mug are concepts for review. You can print the stickers today.</p>
+  <main id="content" class="merch">
+    <NuxtLink class="back" to="/community/">← Back to Lotus Community</NuxtLink>
 
-    <div class="catalog">
-      <article v-for="item in items" :key="item.name" class="item">
-        <div class="art">
-          <img src="/assets/lotus-icon.png" alt="" width="42" height="42" />
-          <p>{{ item.line }}</p>
-        </div>
-        <h2>{{ item.name }}</h2>
-        <p>{{ item.treatment }}</p>
-      </article>
+    <div class="intro">
+      <div>
+        <p class="preview">Private design preview</p>
+        <h1>Lotus merch</h1>
+      </div>
+      <p class="handoff">These are Lotus mockups. Supplier links open products you can customize with your own artwork. Lotus orders are closed.</p>
     </div>
 
-    <NuxtLink class="button stickers" to="/community/stickers/">Print Lotus stickers</NuxtLink>
+    <div class="catalog">
+      <article v-for="(item, index) in items" :key="item.name" class="product">
+        <img :src="item.image" :alt="item.alt" width="880" height="660" :loading="index < 2 ? 'eager' : 'lazy'" />
+        <div class="product-copy">
+          <h2>{{ item.name }}</h2>
+          <p class="slogan">{{ item.line }}</p>
+          <p class="treatment">{{ item.treatment }}</p>
+          <p class="availability">{{ item.availability }}</p>
+          <p class="price">{{ item.price }}</p>
+          <a class="supplier" :href="item.link">{{ item.action }} <span aria-hidden="true">↗</span></a>
+        </div>
+      </article>
+    </div>
+    <p class="price-note">Supplier estimates in USD as of Nov 27, 2026. Shipping and tax vary by order.</p>
+
+    <aside class="print-at-home" aria-labelledby="print-heading">
+      <div>
+        <h2 id="print-heading">Stickers you can print today</h2>
+        <p>Print the free Lotus logo sheet at home in US Letter or A4.</p>
+      </div>
+      <NuxtLink class="button" to="/community/stickers/">Print Lotus stickers</NuxtLink>
+    </aside>
   </main>
 </template>
 
 <style scoped>
 .merch {
-  width: min(88%, 65rem);
+  --shop-ink: #332338;
+  --shop-line: #ded1dd;
+  width: min(90%, 72rem);
+  margin: clamp(2rem, 5vw, 4rem) auto 6rem;
+  color: var(--shop-ink);
+}
+.back {
+  display: inline-block;
+  font-size: 0.94rem;
+}
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 0.8rem 2rem;
+  align-items: end;
+  padding: clamp(1.8rem, 5vw, 3.8rem) 0 clamp(1.6rem, 4vw, 2.9rem);
+  border-bottom: 1px solid var(--shop-line);
+}
+.preview {
+  margin: 0 0 0.35rem;
+  color: #623a67;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.intro h1 {
+  font-family: Georgia, serif;
+  font-size: clamp(2.6rem, 7vw, 5.75rem);
+  font-weight: 400;
+  letter-spacing: -0.055em;
+  text-wrap: wrap;
+}
+.handoff {
+  max-width: 40ch;
+  margin: 0;
+  padding-bottom: 0.15rem;
+  color: #5d475e;
 }
 .catalog {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 1.2rem;
-  margin: 2.2rem 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.4rem, 4vw, 3rem);
+  margin: clamp(1.6rem, 4vw, 3rem) 0 0;
 }
-.item {
-  border: 1px solid var(--line);
-  border-radius: 0.8rem;
+.product {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--shop-line);
+  border-radius: 0.7rem;
   overflow: hidden;
+  background: #fcf9fc;
 }
-.art {
-  min-height: 12rem;
-  padding: 1.2rem;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 0.5rem;
-  text-align: center;
-  background: #f1eaf5;
-  color: var(--purple);
+.product img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #ede2ed;
 }
-.item:nth-child(2) .art {
-  background: #eeeaf0;
+.product-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(1rem, 3vw, 1.7rem);
 }
-.item:nth-child(3) .art {
-  background: #f7ece2;
+.product h2,
+.print-at-home h2 {
+  font-size: clamp(1.4rem, 3vw, 2.1rem);
+  letter-spacing: -0.035em;
+  text-wrap: wrap;
 }
-.art p {
-  margin: 0;
-  max-width: 10ch;
-  font-size: clamp(1.8rem, 4vw, 2.4rem);
-  line-height: 1.07;
+.slogan {
+  margin: 0.5rem 0 0;
+  font-family: Georgia, serif;
+  font-size: 1.12rem;
+  color: #623a67;
+}
+.treatment {
+  margin: 0.6rem 0 0.85rem;
+}
+.availability {
+  margin: auto 0 0;
+  padding-top: 0.35rem;
+  color: #5d475e;
+  font-size: 0.9rem;
+}
+.price {
+  margin: 0.15rem 0 0.25rem;
   font-weight: 700;
-  letter-spacing: -0.045em;
 }
-.item h2 {
-  border: 0;
-  padding: 0;
-  margin: 0.8rem 1.15rem 0.25rem;
-  font-size: 1.45rem;
-  line-height: 1.15;
-}
-.item > p {
-  margin: 0 1.15rem 1.15rem;
-}
-.stickers {
+.supplier {
   display: inline-block;
+  padding: 0.35rem 0;
+  font-weight: 700;
+}
+.price-note {
+  margin: 0.8rem 0 clamp(1.6rem, 4vw, 3rem);
+  color: #5d475e;
+  font-size: 0.9rem;
+}
+.print-at-home {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  border-block: 1px solid var(--shop-line);
+  padding: 1.35rem 0;
+}
+.print-at-home p {
+  margin: 0.35rem 0 0;
+}
+.print-at-home .button {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 37rem) {
+  .intro,
+  .catalog {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
