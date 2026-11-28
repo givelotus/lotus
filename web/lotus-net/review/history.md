@@ -197,7 +197,7 @@ trade-off is that a reader who has closed playback starts it again from
 the introduction. Keep the question “If you stopped to read a chapter,
 where would you expect to find Play again?” for actual participants.
 
-Exact product and test revision `6e2f73575bbccdb91cfe1f78315284d00b33b1c3`.
+Exact product and test revision `6a3f08e9ba6c76925e38684d75edc9dd28b29813`.
 All 21 site journeys passed in both browsers. The public-mode build passed.
 Browser logs and comparison images are in
 `/private/tmp/lotus-history-player.NzVDPP`.
