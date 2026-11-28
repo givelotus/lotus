@@ -7,10 +7,13 @@ useHead({ title: "Get started" });
 
 async function focusFundsHeading() {
   await nextTick()
-  if (route.hash === '#get-xpi') fundsHeading.value?.focus({ preventScroll: true })
+  const heading = fundsHeading.value
+  if (route.hash === '#get-xpi' && heading && !heading.parentElement.contains(document.activeElement)) {
+    heading.focus({ preventScroll: true })
+  }
 }
 
-onMounted(focusFundsHeading)
+onNuxtReady(focusFundsHeading)
 watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 </script>
 
