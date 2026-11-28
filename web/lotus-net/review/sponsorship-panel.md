@@ -130,3 +130,60 @@ alias. With a canonical path it fell back to device sign-in. No test card was
 submitted and no live billing was enabled. Hosted Checkout and Portal still
 need a dedicated sandbox with its monthly test Price, signed test delivery,
 and portal cancellation settings. [Stripe sandbox guide](https://stripe.dev/blog/claimable-sandboxes-frictionless-stripe-accounts-for-agents)
+
+## Hosted Stripe sandbox
+
+[Private Sponsorship preview](http://127.0.0.1:7793/review/account/#support-title).
+A fresh CLI project provisioned a restricted claimable sandbox expiring
+December 5, 2026. Stripe accepted a monthly US$5 test Price and a
+Customer Portal with cancellation at the end of the billing period. The
+pilot now accepts the sandbox's explicit test-key format and requires the
+Price to report `livemode: false`.
+
+The initial real Checkout request returned 400 because the Stripe SDK's
+API version `2026-11-18.endive` removed `payment_method_types` from this
+request. With the supported `allowed_payment_method_types` field, the
+provider created an open test Checkout session with card in its eligible
+methods. The old failed request kept its reserved idempotency key. Stripe
+rejected a retry with changed parameters under that same key, so the
+attempt remains on the existing aged-attempt reconciliation path. The
+successful browser run used a fresh disposable member.
+[Stripe Checkout API change](https://docs.stripe.com/changelog/endive/2026-09-30/remove-payment-method-types-checkout-sessions)
+
+Chromium verified a new local member, opened hosted Checkout from their
+account, selected Card, submitted Stripe's test card and returned to
+an active sponsorship. The Sponsor title appeared after the separate
+opt-in. A later signed-in visit opened the actual Customer Portal,
+scheduled cancellation, then returned to an ending plan with the member
+card still visible. Stripe supplied `cancel_at` for the scheduled end.
+To test the eventual ended state without waiting a month, the test ended
+that same disposable subscription through Stripe's test API. On reload,
+the Sponsor label disappeared and the Lotusia member card remained.
+
+Stripe's listener forwarded Checkout completion, subscription creation,
+scheduled cancellation and deletion to the local signed endpoint. All four
+received HTTP 200. The subscription ID was `sub_1UglovA3JbzC9zigtXOgF52B`.
+A replay of the actual `evt_1UglowA3JbzC9zigs8SDPps3` completion payload,
+signed for the local listener, returned 200 and left one event record and
+the canceled state. The unsigned replay returned 400. Replay passed again
+after restarting the private member service with its existing database.
+
+Seed `20261128113` drew a receipt-focused reader, careful first sponsor,
+phone reader and member on a budget for Checkout. The group wanted the
+amount and monthly cadence visible before the button. The next draw drew
+a returning sponsor, privacy skeptic, receipt-focused reader and careful
+first sponsor. They wanted the dated decision under their control and
+confirmation that ending sponsorship leaves membership intact. The
+return screen and card gave them that distinction. These are simulated
+reactions. Ask a real sponsor “Where would you look to tell whether you
+will be charged again?”
+
+Both independent reviews passed exact product commit
+`be358cfe3f042ae348519fdc927bf0c47eb21497`. All 54 member tests passed.
+Chromium and WebKit both passed the 320 px, 200 percent account UI test
+using explicit response fixtures. The hosted payment and cancellation
+used Chromium. The retained logs and screenshots are under
+`~/repos/lotus-private-release-evidence/sponsorship-sandbox.aL4OAh/`.
+The checkout used test card data and the private service accepts test
+events. Sandbox expiry ends this preview's provider access. A persistent
+owner-approved sandbox or live rollout remains a separate decision.

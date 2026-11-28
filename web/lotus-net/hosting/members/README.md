@@ -74,6 +74,12 @@ that sandbox to forward `checkout.session.completed` and
 `http://127.0.0.1:4184/api/member/sponsorship/webhook`. Pass the listener’s
 signing secret as the webhook secret. Use the supported test card from Stripe’s
 test documentation. The preview rejects live keys, prices and events.
+The pilot also accepts a restricted `rkcs_test_` key from Stripe's
+claimable-sandbox CLI. Use a separate CLI project and config file in a
+private directory. The same project must create the price and run the
+listener. Check that the sandbox has an expiry date and that the returned
+price reports `livemode: false`. Keep the claim URL alongside the other
+private credentials. [Stripe claimable sandboxes](https://stripe.dev/blog/claimable-sandboxes-frictionless-stripe-accounts-for-agents)
 
 After returning from Checkout, the account offers the portal and status refresh
 once the customer record exists. An active Stripe subscription makes the
@@ -81,7 +87,8 @@ separate supporter-title choice available.
 Test the portal's change and cancellation controls, event replay and the title
 after cancellation. The app's local contract test (`node --test sponsorship.test.mjs`)
 uses the Stripe SDK for signing and verification and an isolated provider
-fixture. Use an actual Lotus sandbox to qualify hosted Checkout and Portal.
+fixture. The [hosted sandbox run](../../review/sponsorship-panel.md#hosted-stripe-sandbox)
+records the browser and webhook checkpoints for repeating qualification.
 Run one member service per pilot database. An unresolved Checkout request keeps
 its original Stripe idempotency key. An older unresolved request is searched
 by customer and attempt metadata before the service allows a replacement.
