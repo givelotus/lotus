@@ -1742,18 +1742,18 @@ export const chapters = [
     ],
   },
   {
-    id: 'melchizedek',
-    label: 'The order of Melchizedek',
-    title: 'Bitcoin, in the order of Melchizedek',
+    id: 'money-that-serves-people',
+    previousId: 'melchizedek',
+    label: 'Money that serves people',
+    title: 'Money should serve people',
     date: 'Today',
     paragraphs: [
-      'Lotus inherited the code and began with its own first block. Its claim to the tradition is in what it does: give two people a way to pay directly and give more people a way in. The fights over Bitcoin showed what happens when a system rewards one kind of work and depends on other people to do the rest.',
-      'The name Melchizedek comes from a biblical image of righteousness and peace. For Lotus, that means starting with a gift and letting people choose what they accept from each other. Vase makes a payment tangible. Rapture brings the conversation back into it.',
+      'Lotus began with its own first block so people could choose to use money with different rules. Under the new design, coins come into circulation as mining rewards. Nobody has to borrow those coins into existence. Every computer running Lotus can check how much the rules allow miners to create.',
+      'Steadier buying power is the goal. What a day’s pay will buy still depends on how many coins are in circulation and what people are willing to accept for them. A roofer can fix a neighbor’s home, get paid, and spend that money at the market. The roof and the groceries are what the money is for.',
     ],
     sources: [
-      ['Hebrews 7', 'https://bible.usccb.org/bible/hebrews/7'],
-      ['Why Lotus began with a gift', '/writing/the-need-for-ethical-money/'],
-      ['Money, Allegiance, and the Kingdom of Heaven', '/writing/money-allegiance-and-the-kingdom/'],
+      ['Why Lotus and how it works', '/why-lotus/'],
+      ['The Lotus issuance rules', '/developers/specs/00505898/consensus/'],
     ],
   },
 ]
@@ -1982,7 +1982,7 @@ const sceneMotifs = {
   'stablecoin-law': ['case', 'Reserves + redemption'],
   'roger-ver-tax-agreement': ['case', 'Deferred prosecution agreement'],
   'samourai-sentencing': ['case', 'Five years · four years'],
-  melchizedek: ['people', 'A gift someone can pass on'],
+  'money-that-serves-people': ['people', 'Money earned and passed on'],
 }
 
 export const chapterVisuals = {

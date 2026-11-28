@@ -210,9 +210,12 @@ const personas = [
       ]);
       await abc.getByText('Sources and recordings', { exact: true }).click();
       assert.equal(await abc.getByRole('link', { name: /present Bitcoin ABC in Arnhem/ }).getAttribute('href'), 'https://www.youtube.com/watch?v=By0w43NQdiY');
-      await page.locator('#melchizedek').evaluate(section => section.scrollIntoView());
-      await chapters.getByRole('link', { name: 'The order of Melchizedek' }).waitFor({ state: 'attached' });
-      await page.waitForFunction(() => document.querySelector('.chapter-nav a[aria-current]')?.getAttribute('href') === '#melchizedek');
+      await page.evaluate(() => { location.hash = '#melchizedek'; });
+      await page.waitForFunction(() => document.querySelector('.chapter-nav a[aria-current]')?.getAttribute('href') === '#money-that-serves-people');
+      await answer(page, 'Who creates Lotus and what determines its buying power?', page.locator('#money-that-serves-people'), [
+        /Nobody has to borrow those coins into existence/, /Every computer running Lotus can check/, /Steadier buying power is the goal/,
+      ]);
+      assert.equal(await chapters.getByRole('link', { name: 'Money that serves people' }).getAttribute('href'), '#money-that-serves-people');
       await follow(page, 'Read the Lotus Gameplan', '/gameplan/');
     },
   },

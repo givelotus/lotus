@@ -158,6 +158,7 @@ onBeforeUnmount(() => stopTracking?.())
         <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
           class="history-chapter" :class="{ 'chapter-reached': index <= active, 'chapter-reset': junctions[chapter.id]?.newLedger, 'chapter-has-scenery': illustrations[chapter.id]?.kind === 'city', 'chapter-plain': !illustrations[chapter.id] && !junctions[chapter.id] && !chapter.parallel }"
           :aria-labelledby="chapter.id + '-heading'">
+          <span v-if="chapter.previousId" :id="chapter.previousId" class="chapter-alias" aria-hidden="true"></span>
           <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
             <img :src="'/assets/history/' + illustrations[chapter.id].image + '.webp'" width="1050" height="700"
               alt="" loading="lazy" decoding="async" />
@@ -385,6 +386,7 @@ onBeforeUnmount(() => stopTracking?.())
   scroll-margin-top: 1.25rem;
 }
 .history-chapter:last-child { padding-block-end: 0; }
+.chapter-alias { position: absolute; inset: 0 auto auto 0; scroll-margin-top: 1.25rem; }
 .chapter-reset::before {
   position: absolute;
   z-index: 2;
@@ -463,7 +465,8 @@ onBeforeUnmount(() => stopTracking?.())
   opacity: calc(1 - var(--approach, 0) * .8);
 }
 .history-chapter:nth-child(even) .chapter-panel { grid-column: 3; }
-.chapter-panel:focus-within, .history-chapter:target .chapter-panel {
+.chapter-panel:focus-within, .history-chapter:target .chapter-panel,
+.history-chapter:has(.chapter-alias:target) .chapter-panel {
   transform: none;
   opacity: 1;
 }
