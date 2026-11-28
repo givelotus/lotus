@@ -14,8 +14,20 @@ if (!cookiePath || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {
 }
 const chronik = new ChronikClient([chronikUrl]);
 
+async function readAuthorization() {
+  return `Basic ${Buffer.from((await readFile(cookiePath, 'utf8')).trim()).toString('base64')}`;
+}
+
 export async function rpc(method, params = []) {
-  const authorization = `Basic ${Buffer.from((await readFile(cookiePath, 'utf8')).trim()).toString('base64')}`;
+  return requestRpc(await readAuthorization(), method, params);
+}
+
+export async function openRpcSession() {
+  const authorization = await readAuthorization();
+  return (method, params) => requestRpc(authorization, method, params);
+}
+
+async function requestRpc(authorization, method, params = []) {
   const response = await fetch(rpcUrl, {
     method: 'POST',
     headers: { authorization, 'content-type': 'application/json' },
@@ -36,21 +48,21 @@ async function chronikStatus(path) {
   return response.json();
 }
 
-export async function checkIdentity() {
-  const rpcBefore = await rpc('getblockchaininfo');
+export async function checkIdentity(request = rpc) {
+  const rpcBefore = await request('getblockchaininfo');
   const [configuration, network, genesis, blockOne, indexedGenesis, indexedBlock] =
     await Promise.all([
-      rpc('getchainconfig'),
-      rpc('getnetworkinfo'),
-      rpc('getblockhash', [0]),
-      rpc('getblockhash', [1]),
+      request('getchainconfig'),
+      request('getnetworkinfo'),
+      request('getblockhash', [0]),
+      request('getblockhash', [1]),
       chronik.block(0),
       chronik.block(1),
     ]);
   // Native index snapshots require a coherent read. Parallel snapshot requests can contend.
   const snapshot = await chronikStatus('/v2/status');
   const explorer = await chronikStatus('/v2/explorer/v1/status');
-  const rpcAfter = await rpc('getblockchaininfo');
+  const rpcAfter = await request('getblockchaininfo');
   const tip = ({ chain, blocks, bestblockhash }) => ({ chain, blocks, bestblockhash });
   const identity = {
     configVersion: configuration.version,

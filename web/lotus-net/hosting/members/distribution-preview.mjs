@@ -55,14 +55,17 @@ function summarize(db, issue, amountAtoms, profile) {
   return { summary: { ...summary, fingerprint }, recipients }
 }
 
-async function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoint, port }, readOnly) {
+async function verifyDistributionWallet(checkpoint, port) {
+  if (!await distributionWallet(checkpoint, port)()) {
+    throw new Error('The live Vase gateway could not verify the selected private regtest checkpoint.')
+  }
+}
+
+function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoint }, readOnly) {
   const issue = findIssue(issueId)
   validateAmount(amountAtoms)
   if (!stateDir) throw new Error('Set LOTUS_MEMBER_STATE to the private member state directory.')
   const profile = distributionProfile(checkpoint)
-  if (!await distributionWallet(profile.checkpoint, port)()) {
-    throw new Error('The live Vase gateway could not verify the selected private regtest checkpoint.')
-  }
   const path = resolve(stateDir, 'members.sqlite')
   if (!readOnly && !statSync(path).isFile()) throw new Error('Use the existing private member database.')
   const db = new DatabaseSync(path, { readOnly, timeout: 3000 })
@@ -70,7 +73,8 @@ async function openIssueDistribution({ issueId, amountAtoms, stateDir, checkpoin
 }
 
 export async function previewIssueDistribution(options) {
-  const { issue, profile, db, amountAtoms } = await openIssueDistribution(options, true)
+  await verifyDistributionWallet(options.checkpoint, options.port)
+  const { issue, profile, db, amountAtoms } = openIssueDistribution(options, true)
   try {
     return summarize(db, issue, amountAtoms, profile).summary
   } finally {
@@ -116,7 +120,8 @@ export async function approveIssueDistribution(options, fingerprint) {
   if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) {
     throw new Error('Provide the exact fingerprint shown by the issue preview.')
   }
-  const { issue, profile, db, amountAtoms } = await openIssueDistribution(options, false)
+  await verifyDistributionWallet(options.checkpoint, options.port)
+  const { issue, profile, db, amountAtoms } = openIssueDistribution(options, false)
   try {
     db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
     try {
@@ -181,9 +186,10 @@ async function openIssuePayoutNode(checkpoint) {
       || process.env.VASE_REGTEST_CHECKPOINT !== checkpoint) {
     throw new Error('Configure the isolated regtest RPC and Chronik with the same checkpoint.')
   }
-  const { checkIdentity, rpc, chronikUrl } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
+  const { checkIdentity, openRpcSession, chronikUrl } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
+  const rpc = await openRpcSession()
   async function identity() {
-    const status = await checkIdentity()
+    const status = await checkIdentity(rpc)
     if (status.peerCount !== 0 || status.checkpoint.hash !== checkpoint) throw new Error('Use the isolated payout node.')
     return status
   }
@@ -203,7 +209,8 @@ async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port },
   if (!approval) throw new Error('Approve the current issue preview before preparing a payment.')
   const { inspectIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
   const payment = inspectIssuePayout(signedHex, changeAddress)
-  const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, port, amountAtoms: approval.amountAtoms }, false)
+  await verifyDistributionWallet(checkpoint, port)
+  const { issue, profile, db, amountAtoms } = openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false)
   function checkRoster() {
     const { summary, recipients } = summarize(db, issue, amountAtoms, profile)
     if (summary.fingerprint !== approval.fingerprint || summary.fingerprint !== readApproval(db, issue.id, profile)?.fingerprint) {
@@ -269,16 +276,17 @@ async function submitIssueDistribution(options, txid) {
     if (status.state === 'wire-mismatch') throw new Error('The node has this transaction ID with different bytes. Review the payout.')
     return status
   }
-  const initial = await observe()
-  if (initial.state !== 'unseen') return { ...record, ...initial }
-
   const approval = issueDistributionApprovalStatus(options)
   if (approval?.fingerprint !== record.fingerprint) throw new Error('The prepared payout has no matching approval.')
-  const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false)
+  const { decodeIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
+  const { issue, profile, db, amountAtoms } = openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false)
   try {
     // Serialize submission with roster changes and other operator commands.
     db.exec('BEGIN IMMEDIATE')
     try {
+      const current = await observe()
+      if (current.state !== 'unseen') return { ...record, ...current }
+      await verifyDistributionWallet(profile.checkpoint, options.port)
       const { summary } = summarize(db, issue, amountAtoms, profile)
       if (summary.fingerprint !== record.fingerprint || summary.fingerprint !== readApproval(db, issue.id, profile)?.fingerprint) {
         throw new Error('The authorized issue preview changed. Review the current preview.')
@@ -287,15 +295,14 @@ async function submitIssueDistribution(options, txid) {
         SELECT signed_hex FROM member_issue_distribution_payment
         WHERE issue_id = ? AND profile_id = ? AND checkpoint = ? AND txid = ? AND sha256 = ? AND fingerprint = ?
       `).get(issue.id, profile.id, profile.checkpoint, txid, record.sha256, record.fingerprint)?.signed_hex
-      if (typeof signed !== 'string' || !/^(?:[a-f0-9]{2}){1,100000}$/.test(signed)
-          || createHash('sha256').update(Buffer.from(signed, 'hex')).digest('hex') !== record.sha256) {
+      const payment = decodeIssuePayout(signed)
+      if (payment.txid !== txid || payment.sha256 !== record.sha256) {
         throw new Error('The saved transaction differs from the prepared payout.')
       }
-      const current = await observe()
-      if (current.state !== 'unseen') return { ...record, ...current }
-      const rpcTxid = Buffer.from(txid, 'hex').reverse().toString('hex')
+      const network = await node.rpc('getnetworkinfo')
+      if (network.networkactive !== false || network.connections !== 0) throw new Error('Use the isolated payout node.')
       try {
-        if (await node.rpc('sendrawtransaction', [signed]) !== rpcTxid) throw new Error('Unexpected transaction ID.')
+        if (await node.rpc('sendrawtransaction', [signed]) !== payment.rpcTxid) throw new Error('Unexpected transaction ID.')
       } catch {
         throw new Error('Submission outcome is unknown. Reconcile this transaction before trying again.')
       }

@@ -11,13 +11,22 @@ function keyRoot(address) {
   return hex(decoded.value.root)
 }
 
-export function inspectIssuePayout(signedHex, changeAddress) {
+export function decodeIssuePayout(signedHex) {
   if (typeof signedHex !== 'string' || !/^(?:[a-f0-9]{2}){1,100000}$/.test(signedHex)) {
     throw new Error('Provide a lowercase hex file containing one signed transaction.')
   }
-  const changeRoot = keyRoot(changeAddress)
   const bytes = Uint8Array.from(Buffer.from(signedHex, 'hex'))
   const tx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, bytes)
+  const { txid } = lotusV2TransactionIdentities(LOTUS_V2_REGTEST, tx)
+  return {
+    tx, txid: hex(txid), rpcTxid: hex(Uint8Array.from(txid).reverse()),
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  }
+}
+
+export function inspectIssuePayout(signedHex, changeAddress) {
+  const { tx, ...identifiers } = decodeIssuePayout(signedHex)
+  const changeRoot = keyRoot(changeAddress)
   if (tx.lock.kind !== 0 || !tx.inputs.length || tx.inputs.some(input => input.kind !== 'spend')) {
     throw new Error('The payout must spend existing coins without a time lock.')
   }
@@ -29,11 +38,8 @@ export function inspectIssuePayout(signedHex, changeAddress) {
     return { amount: value, root: hex(branches[0]) }
   })
 
-  const { txid } = lotusV2TransactionIdentities(LOTUS_V2_REGTEST, tx)
   return {
-    txid: hex(txid),
-    rpcTxid: hex(Uint8Array.from(txid).reverse()),
-    sha256: createHash('sha256').update(bytes).digest('hex'),
+    ...identifiers,
     assertRecipients(addresses, amount) {
       const expected = new Map()
       for (const root of addresses.map(keyRoot)) {
