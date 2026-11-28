@@ -7,9 +7,7 @@ defineProps({
 <template>
   <figure class="history-illustration" :class="'scene-' + scene.kind">
     <div class="scene-art" aria-hidden="true">
-      <img v-if="scene.kind === 'city'" class="city-backdrop" :src="'/assets/history/' + scene.image + '.webp'"
-        width="1050" height="700" alt="" loading="lazy" decoding="async" />
-      <div v-else-if="scene.kind === 'portrait'" class="paper-actor">
+      <div v-if="scene.kind === 'portrait'" class="paper-actor">
         <img :src="'/assets/history/' + scene.image + '.webp'" width="220" height="260" alt="" loading="lazy" decoding="async" />
         <div class="actor-body"><i></i><i></i></div>
       </div>
@@ -32,12 +30,17 @@ defineProps({
           </span>
         </div>
       </div>
+      <div v-else-if="scene.kind === 'pizza'" class="pizza-prop">
+        <span class="pizza-price">{{ scene.labels[0] }}</span>
+        <div class="pizza-pies"><i></i><i></i></div>
+        <strong>{{ scene.labels[1] }}</strong>
+      </div>
       <div v-else-if="scene.kind === 'clock'" class="scene-clock">
         <div class="clock-face"></div>
         <strong>{{ scene.labels[0] }}</strong>
         <span>{{ scene.labels[1] }}</span>
       </div>
-      <div v-else class="scene-exchange">
+      <div v-else class="scene-exchange" :class="{ 'scene-coins': scene.labels[1] === '10 BTC' }">
         <span>{{ scene.labels[0] }}</span>
         <strong>{{ scene.labels[1] }}</strong>
         <span>{{ scene.labels[2] }}</span>
@@ -69,15 +72,9 @@ defineProps({
     #28192d;
   text-align: center;
 }
-.scene-city .scene-art, .scene-portrait .scene-art {
+.scene-portrait .scene-art {
   padding: 0;
   background: none;
-}
-.city-backdrop {
-  width: 100%;
-  height: auto;
-  border-radius: .35rem;
-  box-shadow: 0 .7rem 1.6rem #29162a2b;
 }
 .paper-actor {
   display: grid;
@@ -217,6 +214,28 @@ figcaption {
 .lineage-paths > span:nth-child(2) .branch-blocks i { background: var(--scene-accent); }
 .scene-restart .lineage-paths::before { height: 1.2rem; border-inline-start-style: dashed; }
 .scene-restart .lineage-paths > span { flex: 0 1 auto; border-radius: 999px; }
+.pizza-prop { display: grid; justify-items: center; gap: .4rem; }
+.pizza-price { color: var(--scene-accent); font-weight: 750; }
+.pizza-pies {
+  display: flex;
+  justify-content: center;
+  padding-inline: .75rem;
+}
+.pizza-pies i {
+  width: clamp(2.7rem, 9vw, 4.4rem);
+  aspect-ratio: 1;
+  border: .24rem solid #b96841;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 29% 30%, #b4454c 0 9%, transparent 10%),
+    radial-gradient(circle at 72% 35%, #b4454c 0 9%, transparent 10%),
+    radial-gradient(circle at 53% 61%, #b4454c 0 9%, transparent 10%),
+    radial-gradient(circle at 26% 73%, #b4454c 0 8%, transparent 9%),
+    radial-gradient(circle at 77% 73%, #b4454c 0 8%, transparent 9%),
+    #f4b454;
+  box-shadow: 0 .25rem 0 #7c3f42, 0 .4rem .45rem #20111d77;
+}
+.pizza-pies i + i { margin-inline-start: -.65rem; margin-block-start: .45rem; }
 .scene-clock { display: grid; justify-items: center; gap: .22rem; }
 .clock-face {
   position: relative;

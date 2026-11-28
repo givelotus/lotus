@@ -106,13 +106,17 @@ const personas = [
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await follow(page, 'Before Bitcoin', '/history/#before-bitcoin');
       const influences = page.locator('.origin-threads li');
+      await page.getByText('What makes something money?', { exact: true }).click();
+      await answer(page, 'What could Bitcoin invent, and what remained a choice?', page.locator('#money-before-bitcoin'), [
+        /scarce digital resource/, /Mises/, /Graeber/, /L. Randall Wray/, /how coins come into circulation/,
+      ]);
       assert.equal(await influences.count(), 6);
       await influences.filter({ hasText: 'Hashcash' }).getByText('Used as a model').waitFor();
       await follow(page, 'Start in 2008', '/history/#the-paper');
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 58);
+      assert.equal(await chapters.getByRole('link').count(), 69);
       const lotus = chapters.getByRole('link', { name: 'Lotus V1 begins', exact: true });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -162,58 +166,45 @@ const personas = [
     },
   },
   {
-    name: 'Viewer playing the history timeline', width: 1240, height: 850,
+    name: 'Viewer plays and scrubs the same history page', width: 1240, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
-      const start = page.getByRole('button', { name: 'Play timeline' });
+      const player = page.getByRole('group', { name: 'History playback' });
+      const start = player.getByRole('button', { name: 'Play timeline' });
       await page.waitForFunction(() => scrollY === 0);
       await start.click({ trial: true });
       await start.focus();
       await page.keyboard.press('Enter');
-      const stage = page.getByRole('dialog', { name: 'Timeline playback' });
-      const player = stage.getByRole('group', { name: 'History playback' });
       const pause = player.getByRole('button', { name: 'Pause', exact: true });
       await pause.waitFor();
-      assert.ok(await pause.evaluate(el => document.activeElement === el), 'Playback opens with keyboard focus on Pause');
-      const introduction = stage.getByRole('heading', { name: 'Before Bitcoin', exact: true });
-      await introduction.waitFor();
-      const location = await introduction.boundingBox();
-      const rail = stage.locator('.stage-rail');
-      assert.ok(Math.abs((await rail.boundingBox()).x - 620) <= 2, 'The stage rail is centered');
-      assert.equal(await rail.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
-      await player.getByRole('combobox', { name: 'Playback speed' }).selectOption('fast');
-      await page.waitForTimeout(350);
-      const reread = await introduction.boundingBox();
-      assert.deepEqual([reread.x, reread.y], [location.x, location.y], 'The text holds still while the rail runs');
-      await stage.getByRole('heading', { name: 'Two people, no cashier' }).waitFor({ timeout: 3100 });
-      assert.equal(await player.getByRole('progressbar').getAttribute('value'), '1');
-      assert.equal(await player.getByRole('progressbar').getAttribute('max'), '58');
-      await page.keyboard.press('Escape');
+      assert.ok(await pause.evaluate(el => document.activeElement === el));
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      await player.getByRole('combobox', { name: 'Playback speed' }).selectOption({ label: 'Fast' });
+      await page.waitForFunction(() => scrollY > 110);
+      await page.mouse.move(460, 480);
+      await page.mouse.wheel(0, -190);
       const resume = player.getByRole('button', { name: 'Resume' });
       await resume.waitFor();
-      assert.equal(await rail.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
-      await player.getByRole('button', { name: 'Next chapter' }).click();
-      await stage.getByRole('heading', { name: 'Satoshi sends Hal ten bitcoin' }).waitFor();
-      await stage.getByRole('link', { name: 'Read full chapter' }).click();
-      await page.waitForURL(url => url.hash === '#first-bitcoin-payment');
-      await stage.waitFor({ state: 'hidden' });
-      assert.ok(await start.evaluate(el => document.activeElement === el || document.activeElement === document.body));
-      for (const [id, artwork, caption] of [
-        ['who-pays', 'adam-back', /Adam Back.*CC BY 2.0/s],
-        ['hong-kong-roundtable', 'hong-kong', /Victoria Harbour.*skyline illustration/],
-      ]) {
-        await page.goto(new URL('/history/#' + id, page.url()).href);
-        await start.click();
-        await player.getByRole('button', { name: 'Pause', exact: true }).click();
-        const image = stage.locator('img[src$="' + artwork + '.webp"]');
-        await image.evaluate(el => el.decode());
-        assert.match(await stage.locator('figcaption').innerText(), caption);
-        await player.getByRole('button', { name: 'Close timeline player' }).click();
-      }
-      await page.goto(new URL('/history/#melchizedek', page.url()).href);
-      await start.click();
-      await player.getByRole('button', { name: 'Replay' }).waitFor();
-      await player.getByRole('button', { name: 'Close timeline player' }).click();
+      await page.evaluate(() => scrollTo(0, 0));
+      const pizza = page.locator('#bitcoin-pizza .scene-art');
+      const cue = () => pizza.evaluate(el => Number(el.style.getPropertyValue('--prop-progress')));
+      await pizza.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .40));
+      await page.waitForFunction(() => Number(document.querySelector('#bitcoin-pizza .scene-art').style.getPropertyValue('--prop-progress')) > .75);
+      const forward = await cue();
+      const movingArrow = page.locator('#bitcoin-pizza .chapter-marker');
+      const arrow = () => movingArrow.evaluate(el => getComputedStyle(el, '::before').backgroundPosition);
+      const initial = await arrow();
+      await page.mouse.wheel(0, -357);
+      await page.waitForFunction(before => Number(document.querySelector('#bitcoin-pizza .scene-art').style.getPropertyValue('--prop-progress')) < before - .30, forward);
+      assert.notEqual(await arrow(), initial, 'Connector responds to the same scroll as the prop');
+      const city = page.locator('#hong-kong-roundtable .chapter-scenery');
+      await city.evaluate(el => el.closest('section').scrollIntoView());
+      await city.locator('img').evaluate(el => el.decode());
+      assert.match(await city.innerText(), /Victoria Harbour.*skyline illustration/);
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) > .85);
+      await page.mouse.wheel(0, -760);
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) < .4);
+      await player.getByRole('button', { name: 'Close timeline controls' }).click();
       assert.ok(await start.evaluate(el => document.activeElement === el));
     },
   },
@@ -223,22 +214,22 @@ const personas = [
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(new URL('/history/#new-york-agreement', page.url()).href);
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
-      await page.getByRole('button', { name: 'Play timeline' }).click();
-      const stage = page.getByRole('dialog', { name: 'Timeline playback' });
-      const player = stage.getByRole('group', { name: 'History playback' });
+      const player = page.getByRole('group', { name: 'History playback' });
+      await player.getByRole('button', { name: 'Play timeline' }).click();
+      const initial = await page.evaluate(() => scrollY);
+      await player.getByRole('combobox', { name: 'Playback speed' }).selectOption({ label: 'Fast' });
+      await page.waitForTimeout(350);
+      assert.equal(await page.evaluate(() => scrollY), initial, 'Reduced motion waits before stepping');
+      await page.waitForFunction(y => scrollY - y >= 240, initial);
       await player.getByRole('button', { name: 'Pause', exact: true }).click();
-      await stage.getByRole('heading', { name: 'The New York Agreement revives the two-part deal' }).waitFor();
-      const image = stage.locator('img[src$="new-york.webp"]');
-      await image.scrollIntoViewIfNeeded();
+      const chapter = page.locator('#new-york-agreement');
+      const image = chapter.locator('img[src$="new-york.webp"]');
       await image.evaluate(el => el.decode());
-      assert.match(await stage.locator('figcaption').innerText(), /Brooklyn Bridge/);
-      assert.equal(await stage.locator('.stage-rail').evaluate(el => getComputedStyle(el).animationName), 'none');
+      assert.match(await chapter.locator('figcaption').innerText(), /Brooklyn Bridge/);
+      assert.equal(await chapter.locator('.chapter-scenery').evaluate(el => getComputedStyle(el).opacity), '1');
       const bounds = await player.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 568);
-      const fits = await stage.locator('.stage-scroll').evaluate(el => el.scrollWidth <= el.clientWidth);
-      assert.ok(fits, 'Large type and the skyline fit without sideways scrolling');
-      await page.keyboard.press('Escape');
-      await stage.waitFor({ state: 'hidden' });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
   },
   {
@@ -302,7 +293,7 @@ const personas = [
       assert.equal(await page.locator('#lotus-v2 .history-junction figcaption').innerText(), 'Code lineage · new network in development');
       assert.equal(await page.locator('.history-chapter.chapter-reset').count(), 2);
       await answer(page, 'Why did Lotus start over?', page.locator('#lotus-v2'), [
-        /larger block reward early on/, /own starting block/, /launch settings are still in development/,
+        /larger block reward early on/, /complete core protocol/, /own starting block/, /launch settings are still in development/,
       ]);
       assert.equal(await page.locator('#bitcoin-cash .junction-fork li').count(), 2);
       await page.locator('#the-avalanche-paper').getByRole('link', { name: 'Share chapter', exact: true }).click();

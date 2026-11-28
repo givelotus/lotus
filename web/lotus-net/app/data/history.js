@@ -64,7 +64,7 @@ export const chapters = [
   {
     id: 'bitcoin-pizza',
     label: 'The pizza trade',
-    title: 'What will someone take it for?',
+    title: 'Laszlo Hanyecz pays 10,000 bitcoin for two pizzas',
     date: 'May 22, 2010',
     paragraphs: [
       'Laszlo Hanyecz asked the forum for a couple of pizzas in exchange for 10,000 bitcoin. On May 22 he reported the trade and thanked the user jercos. The software could already move coins. The forum helped him find someone willing to take them for dinner.',
@@ -76,7 +76,7 @@ export const chapters = [
   {
     id: 'the-handoff',
     label: 'Satoshi steps away',
-    title: 'Who gets the keys when the founder leaves?',
+    title: 'Satoshi hands the alert key to Gavin Andresen',
     date: 'April 23–26, 2011',
     paragraphs: [
       'Satoshi told Mike Hearn that Bitcoin was in good hands with Gavin Andresen and the other contributors. Around the same time, Satoshi sent Gavin the key used to warn Bitcoin users about emergencies.',
@@ -106,7 +106,7 @@ export const chapters = [
   {
     id: 'first-halving',
     label: 'The first halving',
-    title: 'The issuance rule gets its first test',
+    title: 'Bitcoin cuts the reward for mining a block in half',
     date: 'November 28, 2012',
     paragraphs: [
       'At block 210,000, Bitcoin’s block subsidy dropped from 50 to 25 bitcoin. Miners still collected transaction fees. The schedule had been written into the software before Bitcoin had a market price.',
@@ -159,7 +159,7 @@ export const chapters = [
   {
     id: 'mt-gox',
     label: 'Mt. Gox',
-    title: 'The exchange fails. Bitcoin keeps running.',
+    title: 'Mt. Gox shuts down with customers’ bitcoin out of reach',
     date: 'February 28, 2014',
     paragraphs: [
       'Mt. Gox halted bitcoin withdrawals and applied for civil rehabilitation in Tokyo. Customers who had left their coins on the exchange had to go through a legal claims process. Holding a balance at an exchange meant depending on that company to make good on it.',
@@ -183,6 +183,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'voorhees-sec-settlement',
+    label: 'Erik Voorhees and the SEC',
+    title: 'Erik Voorhees settles with the SEC over shares sold for bitcoin',
+    date: 'June 3, 2014',
+    paragraphs: [
+      'Erik Voorhees raised money for FeedZeBirds and SatoshiDICE by selling shares to people who paid in bitcoin. The SEC said he needed to register the offerings. Voorhees agreed to pay more than $50,000 in penalties and surrendered profits, without admitting or denying the findings.',
+      'Voorhees and Charlie Shrem had both appeared in The Rise and Rise of Bitcoin. The same year the documentary reached audiences, their businesses faced different U.S. enforcement actions.',
+    ],
+    sources: [
+      ['The SEC’s Voorhees settlement', 'https://www.sec.gov/newsroom/press-releases/2014-111'],
+      ['Tribeca’s listing for The Rise and Rise of Bitcoin', 'https://tribecafilm.com/festival/archive/53286d0ab57ce982ad000163-rise-and-rise-of-bitcoin'],
+    ],
+  },
+  {
     id: 'tether-on-omni',
     label: 'Tether on Omni',
     title: 'A dollar token rides on Bitcoin',
@@ -199,7 +213,7 @@ export const chapters = [
   {
     id: 'who-pays',
     label: 'Who funds the work?',
-    title: 'Who pays to change Bitcoin?',
+    title: 'Adam Back and fellow researchers start Blockstream',
     date: 'October 23, 2014',
     paragraphs: [
       'Adam Back, Gregory Maxwell (nullc), Pieter Wuille and other researchers published a sidechains paper. Its pitch was to let other networks experiment while changes to Bitcoin’s base rules stayed conservative. Several of the authors founded Blockstream. The company raised $21 million in seed funding in 2014. Some of its engineers also maintained Bitcoin Core.',
@@ -213,12 +227,25 @@ export const chapters = [
     ],
   },
   {
+    id: 'bitinstant-sentencing',
+    label: 'The BitInstant case',
+    title: 'A New York judge sends BitInstant’s Charlie Shrem to prison',
+    date: 'December 19, 2014',
+    paragraphs: [
+      'Robert Faiella sold bitcoin to buyers on Silk Road under the name BTCKing. He filled orders through the New York exchange BitInstant. Charlie Shrem, its former chief executive, pleaded guilty to helping operate an unlicensed money-transmitting business and received a two-year prison sentence. In Faiella’s case, the judge ruled that bitcoin could count as money under that federal law.',
+    ],
+    sources: [
+      ['The court’s August ruling in United States v. Faiella', 'https://sherloc.unodc.org/cld/uploads/res/case-law-doc/usa/2014/united-states-of-america_v__robert_m__faiella_aka_btcking_and_charlie_shrem_html/UnitedStatesvFaiella.pdf'],
+      ['Manhattan U.S. Attorney’s account of Shrem’s sentence', 'https://www.justice.gov/archive/usao/nys/pressreleases/December14/ShremCharlieSentencingPR.php'],
+    ],
+  },
+  {
     id: 'bitcoin-xt',
     label: 'Bitcoin XT',
-    title: 'The limit stops being theoretical',
+    title: 'Gavin Andresen and Mike Hearn propose room for more payments',
     date: 'June 22–August 15, 2015',
     paragraphs: [
-      'Bitcoin put a cap on how much payment data could fit in each block. Gavin proposed raising it to eight megabytes, with increases on a schedule. Mike Hearn released Bitcoin XT with the proposal built in.',
+      'Bitcoin records payments in batches called blocks. Each block could hold only one megabyte of data. When a block filled up, a payment that missed it had to wait. Gavin Andresen proposed raising the limit to eight megabytes. Mike Hearn built the proposal into Bitcoin XT.',
       'XT could make new rules available for people to run. It still needed miners to signal for the change. Publishing code and getting a network to follow it were very different jobs.',
     ],
     sources: [
@@ -284,7 +311,7 @@ export const chapters = [
   {
     id: 'hong-kong-roundtable',
     label: 'The Hong Kong agreement',
-    title: 'Hong Kong tries a two-part deal',
+    title: 'Hong Kong miners and developers agree on a plan to fit more payments',
     date: 'February 21, 2016',
     paragraphs: [
       'Participants in Hong Kong backed SegWit and work on a later hard fork that was expected to allow roughly two megabytes of data excluding signatures. The signers included Jihan Wu, Luke Dashjr, Matt Corallo and Peter Todd. Adoption was conditional on broad support.',
@@ -313,10 +340,11 @@ export const chapters = [
   {
     id: 'bitcoin-development-grant',
     label: 'The Bitcoin Development Grant',
-    title: 'Who can afford to work on scaling?',
+    title: 'Backers announce $1.2 million for Bitcoin development',
     date: 'November 17, 2016',
     paragraphs: [
-      'Bitmain, Bitcoin.com and other industry participants backed the $1.2 million Bitcoin Development Grant to support protocol work across different teams. Bitcoin paid people to mine blocks. Funding someone to study how the network could handle more transactions took a separate decision.',
+      'Bitmain, Bitcoin.com and other industry participants backed the $1.2 million Bitcoin Development Grant to support protocol work across different teams.',
+      'Bitcoin paid miners for finding blocks. It paid nothing automatically to the people working out how more payments could fit. Better rules would benefit every miner, exchange and wallet, even the ones that paid nothing to build them. Each business could wait for someone else to foot the bill. That is a public-goods problem and a market failure.',
       'By August 2017, Amaury Séchet said the grant had sponsored his scaling research. He described it as support for the research itself, which gave him room to pursue the work that preceded Bitcoin ABC.',
     ],
     sources: [
@@ -327,7 +355,7 @@ export const chapters = [
   {
     id: 'unlimited-under-pressure',
     label: 'Bitcoin Unlimited under pressure',
-    title: 'The bugs make the stakes real',
+    title: 'Bitcoin Unlimited bugs cost a block reward and knock hundreds of nodes offline',
     date: 'January 29–March 14, 2017',
     paragraphs: [
       'Bitcoin Unlimited had won support from large mining pools. In January, its software produced a block for Bitcoin.com that the network rejected. The pool lost the reward and fees for that block. In March, a separate vulnerability took hundreds of Bitcoin Unlimited nodes offline. Bitcoin.com’s pool reported that it kept mining through the outage.',
@@ -342,13 +370,25 @@ export const chapters = [
   {
     id: 'new-york-agreement',
     label: 'The New York Agreement',
-    title: 'The New York Agreement revives the two-part deal',
+    title: 'New York companies and miners back two ways to fit more payments',
     date: 'May 23, 2017',
     paragraphs: [
-      'Digital Currency Group published a new agreement among businesses and miners. The signers backed a way to speed up SegWit activation and a two-megabyte hard fork within six months. That pairing became SegWit2x. Meanwhile, node operators were organizing around the August deadline, and a separate group was preparing Bitcoin Cash.',
+      'Digital Currency Group published a deal to make room for more Bitcoin payments. Businesses and miners backed speeding up SegWit, a change in how payment records fit into a block. They also wanted to double the block-size limit within six months. Together those changes were called SegWit2x. Another group was already preparing Bitcoin Cash.',
     ],
     sources: [
       ['Digital Currency Group’s statement and signers', 'https://dcgco.medium.com/bitcoin-scaling-agreement-at-consensus-2017-133521fe9a77'],
+    ],
+  },
+  {
+    id: 'ico-boom',
+    label: 'The ICO boom',
+    title: 'Projects sell tokens to raise money. The SEC weighs in.',
+    date: 'July 25, 2017',
+    paragraphs: [
+      'An initial coin offering, or ICO, let a project raise money by selling newly created tokens. Ethereum made it easy to sell them against ether. In the middle of the ICO boom, the U.S. Securities and Exchange Commission concluded that the tokens sold by one project, The DAO, were securities. Selling a token over the internet could still count as selling an investment.',
+    ],
+    sources: [
+      ['The SEC’s July 2017 report and announcement', 'https://www.sec.gov/newsroom/press-releases/2017-131'],
     ],
   },
   {
@@ -408,6 +448,22 @@ export const chapters = [
         },
       ],
     },
+  },
+  {
+    id: 'calvin-ayre-coingeek',
+    label: 'Calvin Ayre buys CoinGeek',
+    title: 'After the Bodog case, Calvin Ayre buys a Bitcoin news site',
+    date: 'August 21, 2017',
+    paragraphs: [
+      'U.S. prosecutors unsealed an indictment against Bodog founder Calvin Ayre in 2012. While Ayre was living in Antigua, his lawyers negotiated a deal. In July 2017 he pleaded guilty to one misdemeanor and received a fine and a year of unsupervised probation.',
+      'The next month, Ayre’s media company announced that it had bought CoinGeek. His involvement in Bitcoin predated the deal. The English High Court later placed him among the people supporting Craig Wright’s 2016 public attempt to prove he was Satoshi. CoinGeek went on to back Bitcoin SV in the split of 2018.',
+    ],
+    sources: [
+      ['The U.S. indictment announcement', 'https://www.justice.gov/archive/usao/md/news/2012/BodogandFourCanadiansIndictedforConductingInternetGamblingBusinessGeneratingover100Million.html'],
+      ['Ayre’s counsel on the resolution', 'https://www.cozen.com/news-resources/news/2017/bodog-black-friday-cases-winding-down-with-a-whimper'],
+      ['The August 2017 acquisition announcement', 'https://calvinayre.com/2017/08/21/bitcoin/calvinayre-com-acquires-coingeek-com'],
+      ['The High Court on Wright’s 2016 attempt, paragraph 886', 'https://www.judiciary.uk/wp-content/uploads/2024/05/COPA-v-Wright-Judgment.pdf'],
+    ],
   },
   {
     id: 'segwit-activates',
@@ -486,7 +542,7 @@ export const chapters = [
   {
     id: 'fixing-the-block-clock',
     label: 'Fixing the block clock',
-    title: 'The chain survives. Now it needs steady blocks.',
+    title: 'Bitcoin Cash changes its mining rules after blocks come in bursts',
     date: 'November 13, 2017',
     paragraphs: [
       'Bitcoin Cash’s emergency rule had helped the chain survive with a small share of Bitcoin’s mining power. It also made block production swing between bursts and long waits. Neil Booth, Tom Harding and Amaury Séchet each proposed a replacement.',
@@ -591,7 +647,7 @@ export const chapters = [
     date: 'November 15, 2018',
     paragraphs: [
       'Bitcoin ABC’s upgrade included a common transaction order and a way for scripts to verify signed messages. Bitcoin SV took a different set of rules. Two groups that wanted bigger blocks still disagreed about what the network should become.',
-      'Miners backed competing chains. Exchanges and market-data services had to distinguish them. The ABC-aligned chain kept the BCH ticker, while Bitcoin SV continued as BSV. In December, Shammah stepped down as a Bitcoin ABC maintainer.',
+      'Craig Wright backed the Bitcoin SV effort, and Calvin Ayre’s CoinGeek backed it with mining power. Miners backed competing chains. Exchanges and market-data services had to distinguish them. The ABC-aligned chain kept the BCH ticker, while Bitcoin SV continued as BSV. In December, Shammah stepped down as a Bitcoin ABC maintainer.',
     ],
     sources: [
       ['Bitcoin ABC’s November upgrade', 'https://www.bitcoinabc.org/2018-08-20-announcing-bitcoin-abc-0-18-0/'],
@@ -712,6 +768,18 @@ export const chapters = [
     ],
   },
   {
+    id: 'beeple-auction',
+    label: 'Beeple sells at Christie’s',
+    title: 'Beeple’s digital collage sells for $69.3 million',
+    date: 'March 11, 2021',
+    paragraphs: [
+      'Christie’s auctioned Beeple’s collage of 5,000 images along with an NFT, a unique token whose owner can be recorded on a public ledger. Anyone could see the image, while only the buyer received the token. A kind of software many people knew for payments now had an auction room talking about digital ownership.',
+    ],
+    sources: [
+      ['Christie’s auction result', 'https://press.christies.com/results-beeples-purely-digital-nft-based-work-of-art-achieves-693-million-at-christies-1/?lang=eng'],
+    ],
+  },
+  {
     id: 'lotus',
     label: 'Lotus V1 begins',
     title: 'Start it by giving it away',
@@ -733,7 +801,7 @@ export const chapters = [
   {
     id: 'ecash',
     label: 'Bitcoin Cash ABC becomes eCash',
-    title: 'Same ledger, different name',
+    title: 'Bitcoin Cash ABC changes its name to eCash',
     date: 'July 1, 2021',
     paragraphs: [
       'Bitcoin Cash ABC became eCash. People holding coins on that chain kept their holdings through the rename. Lotus, launched just days before, had borrowed the ABC code and started its own ledger.',
@@ -825,6 +893,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'keene-bitcoin-case',
+    label: 'The Keene bitcoin case',
+    title: 'Aria DiMezzo gets 18 months over bitcoin sales in New Hampshire',
+    date: 'April 25, 2023',
+    paragraphs: [
+      'Aria DiMezzo sold bitcoin for dollars through bank accounts in her name and in the name of the Reformed Satanic Church, which she founded. She was sentenced to 18 months for running an unlicensed money-transmitting business. In the same case, Nobody, formerly Richard Paul, pleaded guilty to wire fraud. Ian Freeman later received an eight-year sentence, which a federal appeals court upheld in 2025.',
+    ],
+    sources: [
+      ['DiMezzo’s sentence and the name of her organization', 'https://www.justice.gov/usao-nh/pr/keene-woman-sentenced-18-months-operating-unlicensed-money-transmitting-business'],
+      ['Nobody’s plea', 'https://www.justice.gov/usao-nh/pr/three-plead-guilty-wire-fraud-connection-unlawful-virtual-currency-sales-business'],
+      ['The federal appeals court’s Freeman ruling', 'https://www.govinfo.gov/content/pkg/USCOURTS-ca1-23-01839/pdf/USCOURTS-ca1-23-01839-0.pdf'],
+    ],
+  },
+  {
     id: 'spot-bitcoin-funds',
     label: 'U.S. spot Bitcoin funds',
     title: 'Bitcoin reaches ordinary brokerage accounts',
@@ -834,6 +916,30 @@ export const chapters = [
     ],
     sources: [
       ['The SEC’s January 10 order', 'https://www.sec.gov/files/rules/sro/nysearca/2024/34-99306.pdf'],
+    ],
+  },
+  {
+    id: 'goklu-localbitcoins',
+    label: 'The LocalBitcoins case in Queens',
+    title: 'A Queens trader gets 16 months after trading bitcoin with an undercover agent',
+    date: 'March 14, 2024',
+    paragraphs: [
+      'Mustafa Goklu offered cash for bitcoin on LocalBitcoins under the name Mustangy. He exchanged about $133,000 with an undercover DEA agent after being told the bitcoin came from drug trafficking. A jury convicted him of money laundering and running an unlicensed money-transmitting business. A federal judge in Brooklyn sentenced him to 16 months.',
+    ],
+    sources: [
+      ['Brooklyn federal prosecutors’ account of the sentence', 'https://www.justice.gov/usao-edny/pr/queens-man-sentenced-16-months-prison-laundering-bitcoin-and-operating-unlicensed'],
+    ],
+  },
+  {
+    id: 'bitcoin-kiosks-new-york',
+    label: 'Bitcoin ATMs in New York laundromats',
+    title: 'A New York jury convicts the operator of dozens of bitcoin ATMs',
+    date: 'May 16, 2024',
+    paragraphs: [
+      'Robert Taylor had bitcoin kiosks in at least 46 New York City locations, mostly laundromats. Manhattan prosecutors said the machines turned more than $5.6 million in cash into bitcoin from 2017 to 2018. A state jury convicted Taylor on seven counts, including operating an unlicensed money-transmission business, tax fraud and filing false documents.',
+    ],
+    sources: [
+      ['Manhattan district attorney’s announcement of the trial verdict', 'https://manhattanda.org/d-a-bragg-announces-trial-conviction-in-citywide-illegal-bitcoin-atm-operation/'],
     ],
   },
   {
@@ -851,12 +957,51 @@ export const chapters = [
     ],
   },
   {
+    id: 'stablecoin-law',
+    label: 'The U.S. stablecoin law',
+    title: 'The U.S. writes rules for dollars that move as tokens',
+    date: 'July 18, 2025',
+    paragraphs: [
+      'A dollar stablecoin is a token meant to stay worth one dollar. Tether had already put the idea to work on Bitcoin years before. By 2025, U.S. lawmakers treated the tokens as a possible payment system. The GENIUS Act set federal rules for payment stablecoin issuers, including requirements for reserves and redemption.',
+    ],
+    sources: [
+      ['The GENIUS Act as enacted', 'https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm'],
+    ],
+  },
+  {
+    id: 'roger-ver-tax-agreement',
+    label: 'Roger Ver’s tax agreement',
+    title: 'Roger Ver and U.S. prosecutors reach a tax agreement',
+    date: 'October 14, 2025',
+    paragraphs: [
+      'After his 2024 arrest in Spain on U.S. tax charges, early Bitcoin promoter Roger Ver reached a deferred prosecution agreement. Under its terms, he acknowledged that his 2016 filings did not report all his bitcoin and agreed to pay back taxes, interest and penalties.',
+    ],
+    sources: [
+      ['The Justice Department’s account of the agreement', 'https://www.justice.gov/opa/pr/roger-ver-admits-misconduct-and-enters-deferred-prosecution-agreement'],
+      ['The agreement filed in court', 'https://www.justice.gov/opa/media/1416281/dl'],
+    ],
+  },
+  {
+    id: 'samourai-sentencing',
+    label: 'Samourai Wallet sentencing',
+    title: 'Samourai Wallet’s founders receive federal prison sentences',
+    date: 'November 6–19, 2025',
+    paragraphs: [
+      'Samourai Wallet operated a service that made it harder to trace which bitcoin payments belonged together. New York federal prosecutors charged its two founders in April 2024. Keonne Rodriguez and William Lonergan Hill later pleaded guilty to conspiring to operate an unlicensed money-transmitting business that knowingly handled criminal proceeds. Rodriguez received five years and Hill four.',
+    ],
+    sources: [
+      ['The April 2024 indictment', 'https://www.justice.gov/usao-sdny/media/1349321/dl'],
+      ['The Southern District of New York’s sentencing announcement', 'https://www.justice.gov/usao-sdny/pr/founders-samourai-wallet-cryptocurrency-mixing-service-sentenced-five-and-four-years'],
+    ],
+  },
+  {
     id: 'lotus-v2',
     label: 'Lotus V2 takes shape',
     title: 'What would make people show up early and come back?',
     date: 'January 18, 2026',
     paragraphs: [
       'In What Comes After Bitcoin, Chancellor described a second attempt. The monetary design adds a larger block reward early on which gradually declines. Continued issuance still responds to mining work. The idea is to give early miners more reason to help start the network, while making it possible to keep getting Lotus into people’s hands over time.',
+      'Lotus aims to launch with a complete core protocol. The rules for handling more payments, setting fees and attaching conditions to payments are designed into the first release. The goal is to avoid making people wait for another fight over the basic rules once the network grows. The public launch is still ahead, and bugs will still need fixing.',
       'The other change is to give people a reason to return. Vase is the wallet for paying someone. Rapture explores using payment inside a conversation, so the money has a job even before a shop takes it.',
       'The current development effort works from the earlier code and designs a separate network with its own starting block. A development build has recorded a real wallet payment on a private network. The public network and its launch settings are still in development.',
     ],
@@ -910,6 +1055,10 @@ export const illustrations = {
   'first-bitcoin-payment': {
     kind: 'exchange', labels: ['Satoshi', '10 BTC', 'Hal Finney'],
     caption: 'Satoshi sent Hal Finney ten bitcoin in the first known person-to-person transfer.',
+  },
+  'bitcoin-pizza': {
+    kind: 'pizza', labels: ['10,000 BTC', 'Two pizzas'],
+    caption: 'Laszlo Hanyecz paid 10,000 bitcoin for two pizzas in May 2010.',
   },
   'bitcoin-cash': {
     kind: 'branch', labels: ['Shared Bitcoin ledger', 'Bitcoin', 'Bitcoin Cash'],

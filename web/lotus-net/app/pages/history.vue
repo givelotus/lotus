@@ -30,6 +30,8 @@ onMounted(() => {
   const sections = [...timeline.value.querySelectorAll('.history-chapter')]
   const panels = sections.map(section => section.querySelector('.chapter-panel'))
   const graphics = [...timeline.value.querySelectorAll('.history-illustration')]
+  const scenery = [...timeline.value.querySelectorAll('.chapter-scenery')]
+  const clamp = progress => Math.max(0, Math.min(1, progress))
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame = 0
 
@@ -40,6 +42,13 @@ onMounted(() => {
       const height = window.innerHeight
       const tops = sections.map(section => section.getBoundingClientRect().top)
       const illustrationBounds = graphics.map(figure => figure.getBoundingClientRect())
+      const sceneryBounds = scenery.map(figure => figure.getBoundingClientRect())
+      const reduced = reducedMotion.matches
+      timeline.value.style.setProperty('--rail-cursor', (reduced ? 0 : window.scrollY % 16) + 'px')
+      sceneryBounds.forEach(({ top, bottom }, index) => {
+        const visible = Math.min(clamp((height - top) / (height * .54)), clamp(bottom / (height * .40)))
+        scenery[index].style.setProperty('--painting-opacity', reduced ? 1 : visible)
+      })
       active.value = tops.findLastIndex(top => top <= height * .48)
       illustrationBounds.forEach(({ top, bottom }, index) => {
         const entering = Math.min(1, Math.max(0, (top / height - .72) / .36))
@@ -49,6 +58,9 @@ onMounted(() => {
         const graphic = graphics[index].firstElementChild
         graphic.style.setProperty('--art-shift', offset + 'rem')
         graphic.style.setProperty('--art-opacity', opacity)
+        const cue = reduced ? 1 : clamp((.96 - top / height) / .65)
+        graphic.style.setProperty('--prop-progress', cue)
+        graphic.style.setProperty('--coin-hop', Math.sin(cue * Math.PI))
       })
       tops.forEach((top, index) => {
         const approach = reducedMotion.matches ? 0 : Math.min(1, Math.max(0, (top / height - .62) / .37))
@@ -100,6 +112,16 @@ onBeforeUnmount(() => stopTracking?.())
             <p class="origin-kind">{{ idea.kind }}</p>
           </li>
         </ol>
+        <details id="money-before-bitcoin" class="money-prelude">
+          <summary>What makes something money?</summary>
+          <p>Bitcoin was a big bang. It created a scarce digital resource people could send directly. That settled a technical question and left a monetary one. How should new money reach people, and what would make them want to earn it, accept it and spend it?</p>
+          <ul>
+            <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
+            <li><strong>Graeber starts with who owes whom.</strong> In <em>Debt: The First 5,000 Years</em>, he challenges the story that people first bartered, then invented money. He looks at how people recorded debts and settled obligations long before modern cash. <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">See Graeber’s book</a>.</li>
+            <li><strong>Modern Monetary Theory starts with who issues the money.</strong> L. Randall Wray argues that a government spending its own currency faces a different constraint from a household. It can issue money, but that cannot create more workers, fuel or food on demand. <a href="https://doi.org/10.1057%2F9781137265142">See Wray’s introduction</a>.</li>
+          </ul>
+          <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
+        </details>
         <a class="origin-destination" href="#the-paper">Start in 2008</a>
       </section>
 
@@ -113,8 +135,13 @@ onBeforeUnmount(() => stopTracking?.())
 
       <div ref="timeline" class="history-story">
         <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
-          class="history-chapter" :class="{ 'chapter-reached': index <= active, 'chapter-reset': junctions[chapter.id]?.newLedger }"
+          class="history-chapter" :class="{ 'chapter-reached': index <= active, 'chapter-reset': junctions[chapter.id]?.newLedger, 'chapter-has-scenery': illustrations[chapter.id]?.kind === 'city', 'chapter-plain': !illustrations[chapter.id] && !junctions[chapter.id] && !chapter.parallel }"
           :aria-labelledby="chapter.id + '-heading'">
+          <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
+            <img :src="'/assets/history/' + illustrations[chapter.id].image + '.webp'" width="1050" height="700"
+              alt="" loading="lazy" decoding="async" />
+            <figcaption>{{ illustrations[chapter.id].caption }}</figcaption>
+          </figure>
           <div class="chapter-marker"><span>{{ chapter.date }}</span></div>
           <div class="chapter-panel">
             <h2 :id="chapter.id + '-heading'">{{ chapter.title }}</h2>
@@ -134,7 +161,7 @@ onBeforeUnmount(() => stopTracking?.())
               <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
             </div>
           </div>
-          <HistoryIllustration v-if="illustrations[chapter.id]" :scene="illustrations[chapter.id]" />
+          <HistoryIllustration v-if="illustrations[chapter.id] && illustrations[chapter.id].kind !== 'city'" :scene="illustrations[chapter.id]" />
           <figure v-if="junctions[chapter.id]" class="history-junction"
             :class="{ 'junction-tentative': junctions[chapter.id].tentative, 'junction-new': junctions[chapter.id].newLedger }">
             <figcaption>{{ junctions[chapter.id].type }}</figcaption>
@@ -155,7 +182,7 @@ onBeforeUnmount(() => stopTracking?.())
           </div>
         </section>
       </div>
-      <p class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
+      <p id="history-end" class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
     </div>
 
     <HistoryPlayer :active="active" />
@@ -200,6 +227,13 @@ onBeforeUnmount(() => stopTracking?.())
   max-width: 59rem;
   scroll-margin-top: 1rem;
 }
+.money-prelude {
+  max-width: 52ch;
+  margin: 1.2rem auto;
+}
+.money-prelude summary { color: var(--purple); cursor: pointer; font-weight: 700; }
+.money-prelude ul { padding-inline-start: 1.35rem; }
+.money-prelude li { margin-block: .65rem; }
 .history-origins > h2 {
   color: var(--timeline-ink);
   font-size: clamp(2rem, 5vw, 4rem);
@@ -274,6 +308,8 @@ onBeforeUnmount(() => stopTracking?.())
 }
 .history-story::before {
   position: absolute;
+  z-index: 1;
+  pointer-events: none;
   inset: 0 auto 0 50%;
   width: 2px;
   transform: translateX(-50%);
@@ -292,6 +328,8 @@ onBeforeUnmount(() => stopTracking?.())
 .history-chapter:last-child { padding-block-end: 0; }
 .chapter-reset::before {
   position: absolute;
+  z-index: 2;
+  pointer-events: none;
   top: -1.15rem;
   left: 50%;
   width: .5rem;
@@ -305,16 +343,38 @@ onBeforeUnmount(() => stopTracking?.())
   display: grid;
   place-items: center;
   position: relative;
+  z-index: 2;
   min-height: 3.25rem;
   margin-top: 1.1rem;
 }
 .chapter-marker::before {
   position: absolute;
   inset-inline: 0 50%;
-  border-top: 1px solid var(--timeline-line);
+  top: 50%;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #915284 0 5px, transparent 5px 8px) var(--rail-cursor, 0px) 0;
   content: '';
 }
-.history-chapter:nth-child(even) .chapter-marker::before { inset-inline: 50% 0; }
+.history-chapter:nth-child(even) .chapter-marker::before {
+  inset-inline: 50% 0;
+  background-position-x: calc(-1 * var(--rail-cursor, 0px));
+}
+.chapter-marker::after {
+  position: absolute;
+  top: calc(50% - .19rem);
+  left: 0;
+  width: .42rem;
+  height: .42rem;
+  border: solid #915284;
+  border-width: 2px 2px 0 0;
+  transform: rotate(-135deg);
+  content: '';
+}
+.history-chapter:nth-child(even) .chapter-marker::after {
+  right: 0;
+  left: auto;
+  transform: rotate(45deg);
+}
 .chapter-marker span {
   position: relative;
   z-index: 1;
@@ -338,6 +398,7 @@ onBeforeUnmount(() => stopTracking?.())
 }
 .chapter-panel {
   grid-area: 1 / 1;
+  position: relative;
   padding: clamp(.5rem, 2.4vw, 1.9rem);
   overflow-wrap: anywhere;
   opacity: calc(1 - var(--approach, 0) * .8);
@@ -350,9 +411,9 @@ onBeforeUnmount(() => stopTracking?.())
 .history-illustration {
   --art-direction: 1;
   grid-area: 1 / 3;
-  align-self: center;
+  align-self: end;
   min-width: 0;
-  margin: clamp(.45rem, 2vw, 1.25rem);
+  margin: clamp(3.5rem, 8vh, 6rem) clamp(.45rem, 2vw, 1.25rem) .6rem;
 }
 .history-chapter:nth-child(even) .history-illustration {
   --art-direction: -1;
@@ -361,6 +422,64 @@ onBeforeUnmount(() => stopTracking?.())
 .history-illustration :deep(.scene-art) {
   transform: translateX(calc(var(--art-shift, 0rem) * var(--art-direction)));
   opacity: var(--art-opacity, 1);
+}
+.history-illustration :deep(.paper-actor) {
+  transform-origin: center bottom;
+  transform: translateY(calc((1 - var(--prop-progress, 1)) * 3rem)) rotate(calc(-5deg - (1 - var(--prop-progress, 1)) * 24deg));
+}
+.history-illustration :deep(.scene-coins strong) {
+  transform: translateX(calc((var(--prop-progress, 1) - .65) * 4rem)) translateY(calc(-1.45rem * var(--coin-hop, 0)));
+}
+.history-illustration :deep(.pizza-pies i) {
+  transform: translateX(calc((1 - var(--prop-progress, 1)) * -3rem)) rotate(calc((1 - var(--prop-progress, 1)) * -160deg));
+}
+.history-illustration :deep(.pizza-pies i + i) {
+  transform: translateX(calc((1 - var(--prop-progress, 1)) * 3rem)) rotate(calc((1 - var(--prop-progress, 1)) * 180deg));
+}
+.history-illustration :deep(.lineage-paths > span) {
+  transform: translateY(calc((1 - var(--prop-progress, 1)) * 1.8rem));
+}
+.history-illustration :deep(.scene-rewards i) {
+  transform-origin: bottom;
+  transform: scaleY(calc(.10 + .9 * var(--prop-progress, 1)));
+}
+.chapter-has-scenery { min-height: clamp(24rem, 63vh, 35rem); }
+.chapter-scenery {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  margin: 0;
+  opacity: var(--painting-opacity, 1);
+}
+.chapter-scenery img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 65%; }
+.chapter-scenery::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, var(--timeline-paper), transparent 21%, transparent 74%, var(--timeline-paper)),
+    linear-gradient(90deg, var(--timeline-paper) 39%, #fbf7f3db 53%, #fbf7f300 77%);
+  content: '';
+}
+.history-chapter:nth-child(even) .chapter-scenery::after {
+  background:
+    linear-gradient(0deg, var(--timeline-paper), transparent 21%, transparent 74%, var(--timeline-paper)),
+    linear-gradient(270deg, var(--timeline-paper) 39%, #fbf7f3db 53%, #fbf7f300 77%);
+}
+.chapter-scenery figcaption {
+  position: absolute;
+  z-index: 1;
+  inset: auto 1rem 1.25rem auto;
+  padding: .22rem .55rem;
+  border-radius: .25rem;
+  background: var(--timeline-paper);
+  color: var(--timeline-ink);
+  font-size: .86rem;
+}
+.history-chapter:nth-child(even) .chapter-scenery figcaption { inset-inline: 1rem auto; }
+@media (min-width: 60.01rem) {
+  .chapter-has-scenery .chapter-panel { position: sticky; top: 1.25rem; }
+  .chapter-plain + .chapter-plain { margin-block-start: -2.7rem; }
 }
 .chapter-panel h2 {
   color: var(--timeline-ink);
@@ -388,7 +507,7 @@ blockquote cite { color: #695366; }
 .chapter-actions [role="status"] { color: var(--timeline-ink); }
 .history-junction {
   grid-area: 2 / 1 / auto / -1;
-  z-index: 1;
+  z-index: 2;
   width: min(100%, 28rem);
   margin: 1rem auto 1.8rem;
   padding: .75rem;
@@ -450,6 +569,7 @@ blockquote cite { color: #695366; }
 .parallel-events {
   grid-area: 3 / 1 / auto / -1;
   position: relative;
+  z-index: 2;
   margin: 1rem auto .4rem;
   width: min(100%, 61rem);
 }
@@ -519,6 +639,16 @@ blockquote cite { color: #695366; }
   .chapter-marker::before, .history-chapter:nth-child(even) .chapter-marker::before {
     inset-inline: -1.25rem 50%;
   }
+  .chapter-marker::after, .history-chapter:nth-child(even) .chapter-marker::after {
+    inset-inline: -1.2rem auto;
+    transform: rotate(45deg);
+  }
+  .chapter-has-scenery { padding-block-end: clamp(7rem, 27vh, 12rem); }
+  .chapter-scenery img { object-position: 62% bottom; }
+  .chapter-has-scenery .chapter-scenery::after {
+    background: linear-gradient(180deg, var(--timeline-paper) 5%, #fbf7f3f4 46%, #fbf7f3be 65%, transparent 87%, var(--timeline-paper));
+  }
+  .chapter-scenery figcaption { max-width: calc(100% - 2rem); }
   .chapter-marker span { max-width: 100%; }
   .chapter-panel, .history-chapter:nth-child(even) .chapter-panel { grid-area: 2 / 2; }
   .history-chapter:nth-child(n) .history-illustration {
