@@ -58,7 +58,13 @@ const personas = [
       await follow(page, 'How to get XPI', '/get-started/#get-xpi');
       await answer(page, 'Can I buy XPI, and what can I safely share?', page.getByRole('main'), [
         /share the receiving address or its QR code/i, /recovery words stay with you/i,
-        /haven’t verified a service where you can buy XPI/i,
+        /original Lotus network, someone on that same network/i,
+        /recorded Vase payment above uses test XPI on a separate network/i,
+        /haven’t verified a service where you can buy XPI.*network Vase Web is testing/i,
+      ]);
+      await answer(page, 'Can I count on cash from a sale to pay a bill?', page.locator('#cash-out + p'), [
+        /for the new Lotus network, we haven’t verified a way to sell Lotus for cash/i,
+        /agree to be paid in money you can use for it/i,
       ]);
     },
   },
@@ -715,9 +721,10 @@ const personas = [
       await page.getByRole('heading', { name: 'Money is what we make it.' }).waitFor();
       await follow(page, 'Talk it over with someone you know', '/get-started/#try-with-someone');
       await answer(page, 'What can we actually try together?', page.getByRole('main'), [
-        /payment you already make together/, /what would the person getting paid need/i,
+        /payment you already make together/, /would they take Lotus for the repair/i,
+        /ask what they could spend it on next/i,
       ]);
-      await follow(page, 'Follow a payment confirmed on private regtest', '/learn/payment/');
+      await follow(page, 'See how a local group could start', '/gameplan/');
     },
   },
   {
