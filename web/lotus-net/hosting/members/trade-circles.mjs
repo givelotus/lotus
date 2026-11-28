@@ -124,7 +124,9 @@ export function createTradeCircles(db) {
     CREATE TABLE IF NOT EXISTS member_trade_payment_address (
       response_id TEXT PRIMARY KEY REFERENCES member_trade_response(id) ON DELETE CASCADE,
       profile_id TEXT NOT NULL,
-      address TEXT NOT NULL
+      address TEXT NOT NULL,
+      version TEXT NOT NULL DEFAULT '',
+      transaction_id TEXT
     ) STRICT;
     CREATE TABLE IF NOT EXISTS member_trade_report (
       id TEXT PRIMARY KEY,
@@ -151,6 +153,36 @@ export function createTradeCircles(db) {
   if (!responseColumns.some(({ name }) => name === 'address_epoch')) {
     db.exec('ALTER TABLE member_trade_response ADD COLUMN address_epoch INTEGER NOT NULL DEFAULT 0 CHECK (address_epoch >= 0)')
   }
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const paymentColumns = db.prepare('PRAGMA table_info(member_trade_payment_address)').all()
+    if (!paymentColumns.some(({ name }) => name === 'version')) {
+      db.exec(`
+        ALTER TABLE member_trade_payment_address ADD COLUMN version TEXT NOT NULL DEFAULT '';
+        UPDATE member_trade_payment_address SET version = hex(randomblob(16));
+      `)
+    }
+    if (!paymentColumns.some(({ name }) => name === 'transaction_id')) {
+      db.exec('ALTER TABLE member_trade_payment_address ADD COLUMN transaction_id TEXT')
+    }
+    db.exec(`
+      CREATE TRIGGER IF NOT EXISTS member_trade_payment_version_on_insert
+      AFTER INSERT ON member_trade_payment_address WHEN NEW.version = '' BEGIN
+        UPDATE member_trade_payment_address SET version = hex(randomblob(16)) WHERE response_id = NEW.response_id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS member_trade_payment_version_on_address_change
+      AFTER UPDATE OF address, profile_id ON member_trade_payment_address
+      WHEN OLD.address != NEW.address OR OLD.profile_id != NEW.profile_id BEGIN
+        UPDATE member_trade_payment_address SET version = hex(randomblob(16)), transaction_id = NULL
+        WHERE response_id = NEW.response_id;
+      END;
+    `)
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+
   const circlesFor = db.prepare(`
     SELECT circle.id, circle.name, circle.paused,
       CASE WHEN circle.owner_id = membership.user_id THEN 'owner' ELSE 'member' END AS role,
@@ -169,6 +201,7 @@ export function createTradeCircles(db) {
   const responsesFor = db.prepare(`
     SELECT listing_id, response.id, note, reply, responder_id = ? AS mine, payment.address AS receivingAddress,
       access.member_ref AS responderRef, access.suspended, response.address_epoch AS addressEpoch,
+      payment.version AS paymentVersion, payment.transaction_id AS transactionId,
       CASE listing.kind WHEN 'offer' THEN listing.author_id = ? ELSE responder_id = ? END AS seller
     FROM member_trade_response AS response
     JOIN member_trade_listing AS listing ON listing.id = response.listing_id
@@ -222,6 +255,14 @@ export function createTradeCircles(db) {
   const saveAddress = db.prepare(`
     INSERT INTO member_trade_payment_address (response_id, profile_id, address) VALUES (?, ?, ?)
     ON CONFLICT (response_id) DO UPDATE SET profile_id = excluded.profile_id, address = excluded.address
+    WHERE profile_id != excluded.profile_id OR address != excluded.address
+  `)
+  const findPayment = db.prepare(`
+    SELECT version, transaction_id AS transactionId FROM member_trade_payment_address WHERE response_id = ? AND profile_id = ?
+  `)
+  const savePaymentReference = db.prepare(`
+    UPDATE member_trade_payment_address SET transaction_id = ?, version = hex(randomblob(16))
+    WHERE response_id = ? AND profile_id = ?
   `)
   const removeAddress = db.prepare('DELETE FROM member_trade_payment_address WHERE response_id = ?')
   const clearListingAddresses = db.prepare(`
@@ -263,12 +304,15 @@ export function createTradeCircles(db) {
     return circlesFor.all(userId).map(circle => {
       const isOwner = circle.role === 'owner'
       const responses = new Map()
-      for (const { listing_id, mine, receivingAddress, seller, responderRef, suspended, addressEpoch, ...response } of
+      for (const { listing_id, mine, receivingAddress, seller, responderRef, suspended, addressEpoch, paymentVersion,
+        transactionId, ...response } of
         responsesFor.all(userId, userId, userId, paymentProfileId, circle.id, userId, userId)) {
         if (!responses.has(listing_id)) responses.set(listing_id, [])
         const visibleAddress = receivingAddress && !suspended && (!circle.paused || seller)
         responses.get(listing_id).push({ ...response, mine: Boolean(mine),
           ...(isOwner && { responderRef }), ...(suspended && { suspended: true }), ...(visibleAddress && { receivingAddress }),
+          ...(visibleAddress && transactionId && { transactionId }),
+          ...(visibleAddress && !seller && { paymentVersion }),
           ...(seller && addressEpoch > 0 && { addressEpoch }) })
       }
       const listings = listingsFor.all(userId, circle.id).map(({ authorRef, ...listing }) => ({
@@ -417,6 +461,23 @@ export function createTradeCircles(db) {
         throw new TradeCircleError(404, 'This listing response is unavailable.')
       }
     },
+    'payment-reference'(userId, input, circle, listing) {
+      const id = recordId(input.responseId, 'listing response')
+      const response = findResponse.get(listing.id, id)
+      const buyer = listing.kind === 'offer' ? response?.responder_id : listing.author_id
+      if (!response || buyer !== userId) throw new TradeCircleError(404, 'This listing response is unavailable.')
+      if (response.suspended) throw new TradeCircleError(409, 'This trade group member is suspended.')
+      requireOpenListing(circle, listing)
+      const payment = findPayment.get(id, paymentProfileId)
+      if (!payment || payment.version !== input.paymentVersion) {
+        throw new TradeCircleError(409, 'The payment details changed. Check for replies before sharing a transaction ID.')
+      }
+      const transactionId = typeof input.transactionId === 'string' ? input.transactionId.trim().toLowerCase() : input.transactionId
+      if (transactionId !== null && (typeof transactionId !== 'string' || !/^[0-9a-f]{64}$/.test(transactionId))) {
+        throw new TradeCircleError(400, 'Enter the full transaction ID from your Vase receipt.')
+      }
+      if (payment.transactionId !== transactionId) savePaymentReference.run(transactionId, id, paymentProfileId)
+    },
     'receiving-address'(userId, input, circle, listing) {
       const id = recordId(input.responseId, 'listing response')
       const response = findResponse.get(listing.id, id)
@@ -454,7 +515,7 @@ export function createTradeCircles(db) {
         if (['pause', 'rotate', 'review-report', 'set-member-suspended'].includes(action) && circle.owner_id !== userId) {
           throw new TradeCircleError(403, 'Only the circle owner can manage the circle.')
         }
-        if (['hide', 'set-listing-closed', 'respond', 'reply', 'receiving-address', 'report'].includes(action)) {
+        if (['hide', 'set-listing-closed', 'respond', 'reply', 'receiving-address', 'payment-reference', 'report'].includes(action)) {
           listing = findListing.get(circle.id, recordId(input.listingId, 'listing'))
           if (!listing && !(action === 'report' && existingReport.get(circle.id, input.listingId, userId))) {
             throw new TradeCircleError(404, 'This listing is unavailable.')

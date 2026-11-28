@@ -261,8 +261,54 @@ try {
       return page
     }
 
-    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount: copiedAmount, openSellerPayments })
-    console.log(engine.name() + ': actual trade reply funded, paid in Vase, and verified by the seller and Chronik')
+    async function shareTradeReference(id) {
+      const entry = neighbor.page.getByLabel('Transaction ID from Vase', { exact: true })
+      const share = neighbor.page.getByRole('button', { name: 'Share transaction ID with seller', exact: true })
+      await entry.fill(id)
+      const delivery = Promise.withResolvers()
+      await neighbor.page.route('**/api/member/trade', async route => {
+        await delivery.promise
+        await route.continue()
+      }, { times: 1 })
+      const shared = neighbor.page.getByRole('status').filter({ hasText: 'Transaction ID shared with the seller.' })
+      try {
+        await share.focus()
+        await neighbor.page.keyboard.press('Enter')
+        await share.waitFor()
+        await neighbor.page.waitForFunction(() =>
+          document.activeElement?.getAttribute('aria-disabled') === 'true')
+        assert.ok(await entry.evaluate(field => field.readOnly))
+      } finally {
+        delivery.resolve()
+      }
+      await shared.waitFor()
+      assert.ok(await share.evaluate(button => document.activeElement === button))
+      await checkReplies(host.page)
+      const reported = sellerReply.getByLabel('Transaction ID reported by the buyer', { exact: true })
+      assert.equal(await reported.inputValue(), id)
+      const remove = neighbor.page.getByRole('button', { name: 'Remove shared transaction ID', exact: true })
+      await remove.focus()
+      await neighbor.page.keyboard.press('Enter')
+      await neighbor.page.getByRole('status').filter({ hasText: 'Transaction ID removed from this reply.' }).waitFor()
+      assert.ok(await entry.evaluate(field => document.activeElement === field))
+      await checkReplies(host.page)
+      assert.equal(await reported.count(), 0)
+      await entry.fill(id)
+      await share.click()
+      await shared.waitFor()
+      await checkReplies(host.page)
+      await reported.focus()
+      assert.ok(await reported.evaluate(field =>
+        field.readOnly && document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === 64))
+      await host.page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+      assert.equal(await host.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      await sellerReply.screenshot({ path: path.join(process.env.LOTUS_TRADE_PAYMENT_EVIDENCE, 'seller-trade-reference.png') })
+      await host.page.evaluate(() => document.documentElement.style.removeProperty('font-size'))
+      return reported.inputValue()
+    }
+
+    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount: copiedAmount, openSellerPayments, shareTradeReference })
+    console.log(engine.name() + ': funded Trade payment reported in a private reply and verified in Vase and Chronik')
   }
 
   const sellerListing = host.page.getByRole('article').filter({ hasText: 'Fix a bike brake' })

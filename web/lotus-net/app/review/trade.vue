@@ -25,6 +25,7 @@ const invite = ref('')
 const listing = reactive({ kind: 'offer', title: '', details: '', price: '' })
 const notes = reactive({})
 const paymentAddresses = reactive({})
+const paymentReferences = reactive({})
 const reportReasons = {
   misleading: 'Misleading offer or payment request',
   'private-info': 'Shares private information',
@@ -45,6 +46,7 @@ watch(groupId, () => {
   Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
   for (const key of Object.keys(notes)) delete notes[key]
   for (const key of Object.keys(paymentAddresses)) delete paymentAddresses[key]
+  for (const key of Object.keys(paymentReferences)) delete paymentReferences[key]
   for (const key of Object.keys(selectedReasons)) delete selectedReasons[key]
 })
 
@@ -203,6 +205,26 @@ async function shareAddress(event, item, response, address) {
     address ? 'Receiving address shared with the buyer.' : 'Receiving address removed from this reply.')
   if (saved) delete paymentAddresses[response.id]
   else await focusActionError(control)
+}
+
+function referenceDraft(response) {
+  const draft = paymentReferences[response.id]
+  return draft && draft.version === response.paymentVersion ? draft.value : (response.transactionId ?? '')
+}
+
+async function sharePaymentReference(event, item, response, transactionId) {
+  if (busy.value) return
+  const form = event.currentTarget.closest('form')
+  const control = form?.contains(document.activeElement) ? document.activeElement : event.currentTarget
+  const saved = await change({
+    action: 'payment-reference', circleId: groupId.value, listingId: item.id, responseId: response.id,
+    paymentVersion: response.paymentVersion, transactionId,
+  }, transactionId ? 'Transaction ID shared with the seller.' : 'Transaction ID removed from this reply.')
+  if (!saved) return await focusActionError(control)
+  delete paymentReferences[response.id]
+  if (transactionId !== null) return
+  await nextTick()
+  if (document.activeElement === control || document.activeElement === document.body) form?.querySelector('input')?.focus()
 }
 
 async function changeMemberAccess(event, member) {
@@ -394,8 +416,14 @@ function remove(item) {
                 <button type="submit" :disabled="busy">Share address with buyer</button>
               </form>
               <template v-if="sellsItem(item, response) && response.receivingAddress">
-                <p v-if="walletPayments">Check Payments in the Vase wallet you used to share this address. If it’s already unlocked in another tab, you can check there.</p>
-                <p v-if="walletPayments">Ask the buyer for the transaction ID to find a specific payment in Vase.</p>
+                <p v-if="walletPayments && !group.paused && !response.transactionId">Ask the buyer to share the transaction ID in this reply.</p>
+                <template v-if="response.transactionId">
+                  <label>Transaction ID reported by the buyer
+                    <textarea :value="response.transactionId" readonly rows="3" @focus="$event.target.select()"></textarea>
+                  </label>
+                  <p>Find this ID in Vase and check what you received before treating the sale as paid.</p>
+                </template>
+                <p v-if="walletPayments">If Vase is already unlocked in another tab, check Payments there.</p>
                 <div class="controls">
                   <a v-if="walletPayments" :href="walletPayments" target="_blank" rel="noopener noreferrer">Check for payment in Vase (new tab)</a>
                   <button type="button" :disabled="busy"
@@ -409,6 +437,17 @@ function remove(item) {
                   <a v-if="wallet" :href="wallet" target="_blank" rel="noopener noreferrer">Open Vase to pay (new tab)</a>
                 </div>
                 <p>Check the address and amount in Vase before sending.</p>
+                <form v-if="response.paymentVersion" class="trade-form"
+                  @submit.prevent="sharePaymentReference($event, item, response, referenceDraft(response))">
+                  <p>After you send the payment, copy the transaction ID from your Vase receipt and share it here.</p>
+                  <label>Transaction ID from Vase
+                    <input :value="referenceDraft(response)" :readonly="busy" spellcheck="false" autocomplete="off" autocapitalize="off"
+                      @input="paymentReferences[response.id] = { version: response.paymentVersion, value: $event.target.value }" required>
+                  </label>
+                  <button type="submit" :aria-disabled="busy">Share transaction ID with seller</button>
+                  <button v-if="response.transactionId" type="button" :aria-disabled="busy"
+                    @click="sharePaymentReference($event, item, response, null)">Remove shared transaction ID</button>
+                </form>
               </template>
             </template>
           </section>

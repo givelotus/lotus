@@ -72,6 +72,75 @@ test('the seller in an offer or wanted listing can share a regtest receiving add
   }
 })
 
+test('buyer references are private and bound to the active shared address and revision', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  for (const user of [author, reader, outsider]) joinCircle(store, user, invite)
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(41), 1)
+  const otherAddress = encodeTyped('rxpi', new Uint8Array(32).fill(42), 1)
+  const transactionId = 'ab'.repeat(32)
+  for (const kind of ['offer', 'wanted']) {
+    const [{ listings: [{ id: listingId }] }] = store.change(author, { ...post, circleId, kind, price: '12.5' })
+    const respond = user => store.change(user, { action: 'respond', circleId, listingId, note: 'See you Saturday.' })
+    const [{ listings: [{ responses: [{ id: responseId }] }] }] = respond(reader)
+    if (kind === 'offer') respond(outsider)
+    const buyer = kind === 'offer' ? reader : author
+    const seller = kind === 'offer' ? author : reader
+    const thread = user => store.view(user)[0]?.listings.find(({ id }) => id === listingId)
+      .responses.find(({ id }) => id === responseId)
+    const reference = { action: 'payment-reference', circleId, listingId, responseId, transactionId }
+    const share = { action: 'receiving-address', circleId, listingId, responseId }
+    assert.throws(() => store.change(buyer, reference), failsWith(409))
+    store.change(seller, { ...share, address })
+    const submit = { ...reference, paymentVersion: thread(buyer).paymentVersion }
+    assert.match(submit.paymentVersion, /^[0-9A-F]{32}$/)
+    for (const user of [seller, owner, outsider]) assert.throws(() => store.change(user, submit), failsWith(404))
+    for (const invalid of ['abc', 'g'.repeat(64), 'a'.repeat(65), undefined]) {
+      assert.throws(() => store.change(buyer, { ...submit, transactionId: invalid }), failsWith(400))
+    }
+    store.change(buyer, { ...submit, transactionId: ' ' + transactionId.toUpperCase() + ' ' })
+    assert.equal(thread(seller).transactionId, transactionId)
+    assert.equal(thread(seller).paymentVersion, undefined)
+    assert.equal(thread(buyer).transactionId, transactionId)
+    for (const user of [owner, outsider]) assert.equal(thread(user), undefined)
+    assert.throws(() => store.change(buyer, { ...submit, transactionId: null }), failsWith(409))
+    store.change(seller, { ...share, address })
+    assert.equal(thread(seller).transactionId, transactionId)
+    const current = { ...submit, paymentVersion: thread(buyer).paymentVersion }
+    store.change(owner, { action: 'pause', circleId, paused: true })
+    assert.equal(thread(buyer).transactionId, undefined)
+    assert.equal(thread(seller).transactionId, transactionId)
+    assert.throws(() => store.change(buyer, current), failsWith(409))
+    store.change(owner, { action: 'pause', circleId, paused: false })
+    store.change(buyer, { ...current, transactionId: null })
+    assert.equal(thread(seller).transactionId, undefined)
+    store.change(buyer, { ...current, paymentVersion: thread(buyer).paymentVersion })
+
+    const stale = { ...current, paymentVersion: thread(buyer).paymentVersion }
+    store.change(seller, { ...share, address: otherAddress })
+    store.change(seller, { ...share, address })
+    assert.equal(thread(seller).transactionId, undefined)
+    assert.throws(() => store.change(buyer, stale), failsWith(409))
+    store.change(buyer, { ...current, paymentVersion: thread(buyer).paymentVersion })
+    const beforeClose = thread(buyer).paymentVersion
+    const close = { action: 'set-listing-closed', circleId, listingId, closed: true }
+    store.change(author, close)
+    assert.equal(thread(seller).transactionId, undefined)
+    store.change(author, { ...close, closed: false })
+    assert.equal(thread(buyer).transactionId, undefined)
+    assert.throws(() => store.change(buyer, { ...current, paymentVersion: beforeClose }), failsWith(409))
+    store.change(seller, { ...share, address })
+    assert.throws(() => store.change(buyer, { ...current, paymentVersion: beforeClose }), failsWith(409))
+    store.change(buyer, { ...current, paymentVersion: thread(buyer).paymentVersion })
+    const memberRef = store.view(owner)[0].members.find(member =>
+      member.memberRef === store.view(owner)[0].listings.find(({ id }) => id === listingId).authorRef).memberRef
+    store.change(owner, { action: 'set-member-suspended', circleId, memberRef, suspended: true })
+    assert.equal(thread(reader).transactionId, undefined)
+    store.change(owner, { action: 'set-member-suspended', circleId, memberRef, suspended: false })
+    assert.equal(thread(author).transactionId, undefined)
+  }
+})
+
 test('only circle members see listings, and only the owner sees the current invite', t => {
   const store = openStore(t)
   const { id: circleId, invite } = createCircle(store)
@@ -219,15 +288,28 @@ test('only the author can close a listing, retaining replies and retiring its pa
   assert.equal(get(reader).responses[0].receivingAddress, address)
 })
 
-test('existing listings and memberships open after schema migration', t => {
-  const db = new DatabaseSync(':memory:')
-  t.after(() => db.close())
+test('existing listings and payment addresses migrate, and the new reference survives reopen', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'lotus-member-trade-migration-'))
+  const file = join(dir, 'members.sqlite')
+  let db = new DatabaseSync(file)
+  t.after(() => {
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
   seedUsers(db)
   const original = createTradeCircles(db)
   const { id: circleId, invite } = createCircle(original)
   joinCircle(original, reader, invite)
-  original.change(owner, { ...post, circleId })
+  const [{ listings: [{ id: listingId }] }] = original.change(owner, { ...post, circleId, price: '12.5' })
+  const [{ listings: [{ responses: [{ id: responseId }] }] }] =
+    original.change(reader, { action: 'respond', circleId, listingId, note: 'See you Saturday.' })
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(41), 1)
+  original.change(owner, { action: 'receiving-address', circleId, listingId, responseId, address })
   db.exec(`
+    DROP TRIGGER member_trade_payment_version_on_insert;
+    DROP TRIGGER member_trade_payment_version_on_address_change;
+    ALTER TABLE member_trade_payment_address DROP COLUMN version;
+    ALTER TABLE member_trade_payment_address DROP COLUMN transaction_id;
     DROP TRIGGER member_trade_access_on_join;
     DROP TABLE member_trade_access;
     ALTER TABLE member_trade_listing DROP COLUMN closed;
@@ -238,6 +320,25 @@ test('existing listings and memberships open after schema migration', t => {
   assert.equal(reopened.view(owner)[0].listings[0].title, post.title)
   assert.equal(reopened.view(reader)[0].id, circleId)
   assert.match(reopened.view(owner)[0].members[0].memberRef, /^[A-F0-9]{12}$/)
+  const [thread] = reopened.view(reader)[0].listings[0].responses
+  assert.equal(thread.receivingAddress, address)
+  assert.match(thread.paymentVersion, /^[A-F0-9]{32}$/)
+  const transactionId = 'cd'.repeat(32)
+  reopened.change(reader, { action: 'payment-reference', circleId, listingId, responseId,
+    paymentVersion: thread.paymentVersion, transactionId })
+  db.close()
+  db = new DatabaseSync(file)
+  const restored = createTradeCircles(db)
+  assert.equal(restored.view(owner)[0].listings[0].responses[0].transactionId, transactionId)
+  const legacyWrite = db.prepare(`
+    INSERT INTO member_trade_payment_address (response_id, profile_id, address)
+    SELECT ?, profile_id, ? FROM member_trade_payment_address WHERE response_id = ?
+    ON CONFLICT (response_id) DO UPDATE SET profile_id = excluded.profile_id, address = excluded.address
+  `)
+  legacyWrite.run(responseId, encodeTyped('rxpi', new Uint8Array(32).fill(42), 1), responseId)
+  const [replaced] = restored.view(reader)[0].listings[0].responses
+  assert.equal(replaced.transactionId, undefined)
+  assert.notEqual(replaced.paymentVersion, thread.paymentVersion)
 })
 
 test('the owner can pause and moderate, while members can hide their own listings', t => {

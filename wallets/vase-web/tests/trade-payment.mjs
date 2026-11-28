@@ -103,7 +103,7 @@ export async function openTradePaymentProof() {
     return { txid, quotedFee };
   }
 
-  async function verifyPurchase({ buyerPage, seller, recipientAddress, amount, openSellerPayments }) {
+  async function verifyPurchase({ buyerPage, seller, recipientAddress, amount, openSellerPayments, shareTradeReference }) {
     await buyerPage.waitForURL(vase);
     assert.equal(buyerPage.url(), vase, 'Expected the Vase popup opened from the board');
     assert.notEqual(buyerPage.context(), seller.page.context(), 'Seller and buyer require distinct wallets');
@@ -264,13 +264,15 @@ export async function openTradePaymentProof() {
     assert.equal(suppliedId, txid);
     assert.ok(await buyerPage.getByLabel('Transaction ID', { exact: true }).evaluate(field => document.activeElement === field));
 
-    await filter.fill(suppliedId.slice(0, 8));
+    const reportedId = await shareTradeReference(suppliedId);
+    assert.equal(reportedId, txid);
+    await filter.fill(reportedId.slice(0, 8));
     await status(sellerPage, 'Enter all 64 characters of the transaction ID.').waitFor();
     assert.equal(await incoming.count(), 0);
     await filter.fill('1'.repeat(64));
     await status(sellerPage, 'No payment in this wallet matches that ID.').waitFor();
     assert.equal(await incoming.count(), 0);
-    await filter.fill(' ' + suppliedId.toUpperCase() + ' ');
+    await filter.fill(' ' + reportedId.toUpperCase() + ' ');
     await status(sellerPage, 'One matching payment.').waitFor();
     assert.equal(await incoming.count(), 1);
     await sellerPage.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
