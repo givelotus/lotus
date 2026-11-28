@@ -96,8 +96,57 @@ try {
   await neighbor.page.reload()
   await neighbor.page.getByText('Their reply: Yes, see you Saturday.').waitFor()
   assert.equal(await neighbor.page.getByText(host.email, { exact: false }).count(), 0)
-  const recipientAddress = await neighbor.page.getByLabel('Seller’s Vase receiving address').inputValue()
+  await neighbor.page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'))
+  const handoff = neighbor.page.getByRole('region', { name: 'Seller’s Vase receiving address' })
+  const compact = handoff.locator('.compact-address')
+  await compact.waitFor()
+  assert.equal(await compact.locator('.address-start').textContent(), address.slice(0, 6))
+  assert.equal(await compact.locator('.address-end').textContent(), address.slice(-8))
+  assert.ok(await compact.evaluate(element => {
+    const [start, middle, end] = [...element.children]
+    const endsFit = [start, end].every(part => {
+      const bounds = part.getBoundingClientRect()
+      return bounds.left >= 0 && bounds.right <= innerWidth && part.scrollWidth <= part.clientWidth
+    })
+    return endsFit && middle.scrollWidth > middle.clientWidth && getComputedStyle(middle).textOverflow === 'ellipsis'
+  }), 'Only the middle of the address is clipped at 320 px and 200% text')
+
+  if (proof) {
+    await handoff.screenshot({ path: path.join(process.env.LOTUS_TRADE_PAYMENT_EVIDENCE, 'trade-address-320-200.png') })
+  }
+  const fullAddress = handoff.getByLabel('Full receiving address')
+  assert.equal(await fullAddress.isVisible(), false)
+  const fullToggle = handoff.getByText('Full receiving address', { exact: true })
+  await fullToggle.focus()
+  await neighbor.page.keyboard.press('Enter')
+  await fullAddress.waitFor()
+  const recipientAddress = await fullAddress.inputValue()
   assert.equal(recipientAddress, address)
+  await neighbor.page.keyboard.press('Enter')
+  assert.equal(await fullAddress.isVisible(), false)
+
+  await neighbor.page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async value => { window.testCopiedAddress = value } },
+    })
+  })
+  const copy = handoff.getByRole('button', { name: 'Copy receiving address' })
+  await copy.click()
+  await handoff.getByRole('status').filter({ hasText: 'Receiving address copied.' }).waitFor()
+  assert.equal(await neighbor.page.evaluate(() => window.testCopiedAddress), address)
+
+  await neighbor.page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied') }
+  })
+  await copy.focus()
+  await neighbor.page.keyboard.press('Enter')
+  await handoff.getByRole('status').filter({ hasText: 'Select and copy the full receiving address.' }).waitFor()
+  assert.ok(await fullAddress.evaluate(field =>
+    document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === field.value.length))
+  await fullToggle.click()
+  await handoff.getByRole('status').filter({ hasText: 'Select and copy the full receiving address.' }).waitFor({ state: 'hidden' })
+  await neighbor.page.evaluate(() => document.documentElement.style.removeProperty('font-size'))
   const displayedPrice = await neighbor.page.getByText('Price · 12.5 test XPI', { exact: true }).innerText()
   const wallet = await neighbor.page.getByRole('link', { name: 'Open Vase on private regtest' }).getAttribute('href')
   assert.equal(wallet, proof?.vase ?? 'http://127.0.0.1:4191/live.html')
@@ -194,7 +243,7 @@ try {
   await neighbor.page.getByText('The host has paused new listings and replies.').waitFor()
   assert.equal(await neighbor.page.getByText('Post an offer or request').count(), 0)
   assert.equal(await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).count(), 0)
-  assert.equal(await neighbor.page.getByLabel('Seller’s Vase receiving address').count(), 0)
+  assert.equal(await neighbor.page.getByRole('region', { name: 'Seller’s Vase receiving address' }).count(), 0)
   assert.deepEqual(problems, [])
   console.log(engine.name() + ': verified host and buyer, invite-only visibility, offer and wanted posts, private payment handoff, remove, pause, and 320 px at 200% type passed')
 } finally {

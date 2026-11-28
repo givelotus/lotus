@@ -1,4 +1,6 @@
 <script setup>
+import TradeReceivingAddress from './TradeReceivingAddress.vue'
+
 useHead({ title: 'Trade with people you know' })
 
 const endpoint = '/api/member/trade'
@@ -113,16 +115,6 @@ function sellsItem(item, response) {
 async function shareAddress(item, response, address) {
   if (await change({ action: 'receiving-address', circleId: groupId.value, listingId: item.id, responseId: response.id, address },
     address ? 'Receiving address shared with the buyer.' : 'Receiving address removed from this reply.')) delete paymentAddresses[response.id]
-}
-
-async function copyAddress(address) {
-  try {
-    await navigator.clipboard.writeText(address)
-    message.value = 'Receiving address copied.'
-    error.value = ''
-  } catch {
-    error.value = 'Copy the receiving address from the field.'
-  }
 }
 
 function reportReference(report) {
@@ -274,9 +266,8 @@ function remove(item) {
                 @click="shareAddress(item, response, null)">Remove shared address</button>
               <template v-else-if="!sellsItem(item, response) && response.receivingAddress">
                 <p>Price · {{ displayPrice(item.price) }} test XPI</p>
-                <label>Seller’s Vase receiving address <input :value="response.receivingAddress" readonly></label>
+                <TradeReceivingAddress :key="response.receivingAddress" :address="response.receivingAddress" />
                 <div class="controls">
-                  <button type="button" @click="copyAddress(response.receivingAddress)">Copy receiving address</button>
                   <a v-if="wallet" :href="wallet" target="_blank" rel="noopener noreferrer">Open Vase to pay (new tab)</a>
                 </div>
                 <p>Check the address and amount in Vase before sending.</p>

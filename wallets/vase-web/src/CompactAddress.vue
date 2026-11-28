@@ -1,9 +1,12 @@
 <script setup>
-defineProps({ address: { type: String, required: true } });
+defineProps({
+  address: { type: String, required: true },
+  leadingChars: { type: Number, default: 10 },
+});
 </script>
 
 <template>
-  <code v-if="address.length > 18" class="compact-address" :title="address"><span class="address-start">{{ address.slice(0, 10) }}</span><span class="address-middle">{{ address.slice(10, -8) }}</span><span class="address-end">{{ address.slice(-8) }}</span></code>
+  <code v-if="address.length > leadingChars + 8" class="compact-address" :title="address"><span class="address-start">{{ address.slice(0, leadingChars) }}</span><span class="address-middle">{{ address.slice(leadingChars, -8) }}</span><span class="address-end">{{ address.slice(-8) }}</span></code>
   <code v-else class="compact-address">{{ address }}</code>
 </template>
 
