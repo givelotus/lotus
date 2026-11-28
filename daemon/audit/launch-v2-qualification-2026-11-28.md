@@ -168,15 +168,16 @@ observer reconnect to the RPC and Chronik catch-up checkpoint, including
 polling. Sustained downstream rates and quorum finality remain unmeasured.
 [Benchmark ledger](launch-v2-benchmark-2026-11-28.md) · [Admission chart](../../../lotus-release-artifacts/v2/benchmark-2026-11-28/paired-steady-1/paired-admission.svg) · [Read latency](../../../lotus-release-artifacts/v2/benchmark-2026-11-28/paired-steady-1/loaded-read-latency.svg) · [Recovery chart](../../../lotus-release-artifacts/v2/benchmark-2026-11-28/topology-5e8fa08f-extended-observations/recovery-checkpoints.svg)
 
-At morning handoff the extended functional suite is incomplete. The first
-admission was deferred by the shared lock. The next run passed all 108
-test-framework checks, then `p2p_webtransport_limits.py` failed to import
-`parse` from `interface_http_metrics`. The reporter tried to link an empty
-test directory and its result thread exited. The retry runs the unmodified
-daemon and test cases with a reporter-only copy that preserves import
-failures and skips the empty symlink. Supervisor PID `38901` owns the
-test queue under the existing lock and memory guard.
-[Live functional log](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/tests-functional-5e8fa08f-with-deps.log) · [Original reporter failure](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/suite-functional-reporter-failure/tests-functional-5e8fa08f-with-deps.log)
+The extended functional run finished with exit 1 and reported 212 passed,
+99 failed and 121 skipped out of 432 cases. Skips include 89 wallet cases
+because this artifact disables the embedded wallet. The WebSocket seeder,
+WebSocket-only peering and parallel admission tests passed. The earlier
+attempt had passed all 108 test-framework checks, then a metrics import
+failure caused the reporter to create a symlink with an empty target and
+exit its result thread. The completed retry ran the original daemon and
+test cases with a reporter copy that skipped that symlink and retained the
+import failure as a test result.
+[JUnit and log checksums](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/FUNCTIONAL-5e8fa08f.SHA256) · [Per-test functional results](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/functional-5e8fa08f-results.tsv) · [Extended functional log](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/tests-functional-5e8fa08f-with-deps.log)
 
 The retry hit its 5 GiB Linux cgroup ceiling. An in-run snapshot recorded four
 OOM kills. The compact-block case reconstructed the block and then lost its peer
@@ -201,10 +202,10 @@ the 1,000-atom fee for both XPI and XEC.
 [Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS)
 
 The native-stake trial now has a default-policy runner that checks a real
-consolidated native stake at 2,015 and 2,016 confirmations. Its supervisor
-PID `66121` waits for the functional job to exit before seeking the same
-heavy-work lock. A separate quorum mode is staged and requires its own
-memory and runtime qualification.
+consolidated native stake at 2,015 and 2,016 confirmations. Supervisor
+PID `66121` started the trial under the same heavy-work lock after the
+functional job exited. A separate quorum mode is staged and requires its
+own memory and runtime qualification.
 [Default-policy runner](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/run.sh) · [Trial supervisor log](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/after-functional.log)
 
 ## What lotus.net can use
