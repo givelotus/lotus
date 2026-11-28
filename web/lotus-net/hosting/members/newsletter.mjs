@@ -33,7 +33,7 @@ export function createBrevoNewsletterProvider(env = process.env, fetchRequest = 
       if (!subscribed) {
         const response = await request('PUT', path, { unlinkListIds: [listId] })
         await response.body?.cancel()
-        return
+        return 'applied'
       }
 
       const response = await request('GET', path)
@@ -42,21 +42,23 @@ export function createBrevoNewsletterProvider(env = process.env, fetchRequest = 
         if (!isCurrent()) return
         const created = await request('POST', '', { email, listIds: [listId] })
         await created.body?.cancel()
-        return
+        return 'applied'
       }
       const contact = await response.json()
       if (typeof contact.emailBlacklisted !== 'boolean' || !Array.isArray(contact.listIds)
         || (contact.listUnsubscribed !== undefined && !Array.isArray(contact.listUnsubscribed))) {
         throw new Error('Brevo returned an invalid contact.')
       }
-      if (contact.emailBlacklisted || contact.listUnsubscribed?.includes(listId)
-        || contact.listIds.includes(listId) || !isCurrent()) return
+      if (!isCurrent()) return
+      if (contact.emailBlacklisted || contact.listUnsubscribed?.includes(listId)) return 'suppressed'
+      if (contact.listIds.includes(listId)) return 'applied'
       const updated = await request('PUT', path, { listIds: [listId] })
       if (updated.status === 404) {
         await updated.body?.cancel()
         throw new Error('Brevo contact disappeared before list assignment.')
       }
       await updated.body?.cancel()
+      return 'applied'
     },
   }
 }
@@ -91,7 +93,9 @@ export function createNewsletter(db, {
         subscribed INTEGER NOT NULL CHECK (subscribed IN (0, 1)),
         revision INTEGER NOT NULL,
         next_attempt_at INTEGER,
-        attempts INTEGER NOT NULL DEFAULT 0
+        attempts INTEGER NOT NULL DEFAULT 0,
+        outcome TEXT CHECK (outcome IN ('applied', 'suppressed')),
+        outcome_revision INTEGER
       ) STRICT;
       CREATE INDEX IF NOT EXISTS newsletter_sync_due ON newsletter_sync (next_attempt_at)
         WHERE next_attempt_at IS NOT NULL;
@@ -100,10 +104,22 @@ export function createNewsletter(db, {
     if (!columns.some(column => column.name === 'consent_email')) {
       db.exec('ALTER TABLE newsletter_preference ADD COLUMN consent_email TEXT')
     }
+    const syncColumns = db.prepare('PRAGMA table_info(newsletter_sync)').all()
+    if (!syncColumns.some(column => column.name === 'outcome')) {
+      db.exec("ALTER TABLE newsletter_sync ADD COLUMN outcome TEXT CHECK (outcome IN ('applied', 'suppressed'))")
+    }
+    if (!syncColumns.some(column => column.name === 'outcome_revision')) {
+      db.exec('ALTER TABLE newsletter_sync ADD COLUMN outcome_revision INTEGER')
+    }
   })
 
   const readAccount = db.prepare('SELECT email, emailVerified FROM user WHERE id = ?')
   const readPreference = db.prepare('SELECT subscribed, consent_email FROM newsletter_preference WHERE user_id = ?')
+  const readDelivery = db.prepare(`
+    SELECT job.subscribed, job.revision, job.next_attempt_at, job.outcome, job.outcome_revision
+    FROM newsletter_sync AS job JOIN user AS account ON account.id = job.user_id
+    WHERE job.email = ? AND job.user_id = ? AND account.email = job.email AND account.emailVerified = 1
+  `)
   const writePreference = db.prepare(`
     INSERT INTO newsletter_preference (user_id, subscribed, consent_version, changed_at, consent_email)
     VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)
@@ -149,7 +165,8 @@ export function createNewsletter(db, {
       AND account.email = job.email AND preference.subscribed = 1 AND preference.consent_email = job.email
   `)
   const completeJob = db.prepare(`
-    UPDATE newsletter_sync SET next_attempt_at = NULL, attempts = 0 WHERE email = ? AND revision = ?
+    UPDATE newsletter_sync SET next_attempt_at = NULL, attempts = 0, outcome = ?, outcome_revision = revision
+    WHERE email = ? AND revision = ?
   `)
   const retryJob = db.prepare(`
     UPDATE newsletter_sync SET next_attempt_at = ?, attempts = attempts + 1
@@ -159,6 +176,17 @@ export function createNewsletter(db, {
   function isSubscribed(user) {
     const preference = readPreference.get(user.id)
     return preference?.subscribed === 1 && preference.consent_email === user.email
+  }
+
+  function deliveryStatus(user) {
+    if (!provider) return 'local'
+    const job = readDelivery.get(user.email, user.id)
+    if (!job) return 'off'
+    if (job.next_attempt_at !== null) return 'pending'
+    if (job.outcome_revision !== job.revision) return 'unconfirmed'
+    if (job.outcome === 'suppressed') return 'suppressed'
+    if (job.outcome === 'applied') return job.subscribed === 1 ? 'subscribed' : 'unsubscribed'
+    return 'unconfirmed'
   }
 
   function savePreference(user, subscribed) {
@@ -197,15 +225,16 @@ export function createNewsletter(db, {
           return nextJob.get(now())
         })
         if (!job) return
+        let outcome
         try {
-          await provider.setSubscribed(job.email, job.subscribed === 1,
+          outcome = await provider.setSubscribed(job.email, job.subscribed === 1,
             () => currentOptIn.get(job.email, job.revision) !== undefined)
         } catch {
           const retryDelay = Math.min(1000 * 2 ** Math.min(job.attempts, 12), maxRetryDelay)
           retryJob.run(now() + retryDelay, job.email, job.revision)
           continue
         }
-        completeJob.run(job.email, job.revision)
+        completeJob.run(outcome ?? null, job.email, job.revision)
       }
     } finally {
       lock.close()
@@ -232,5 +261,5 @@ export function createNewsletter(db, {
     return draining
   }
 
-  return { isSubscribed, savePreference, flush, start, stop }
+  return { isSubscribed, deliveryStatus, savePreference, flush, start, stop }
 }

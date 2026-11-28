@@ -8,6 +8,7 @@ import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
 assert.ok(process.env.LOTUS_MEMBER_STATE, 'Set LOTUS_MEMBER_STATE to the running pilot state directory')
 const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
+const newsletterCase = process.env.LOTUS_EXPECT_NEWSLETTER_DELIVERY
 
 const engines = { chromium, webkit }
 const selectedEngine = process.env.LOTUS_SITE_BROWSER
@@ -75,10 +76,30 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
       assert.equal((await context.request.get(origin + '/api/member/mining/pool')).status(), 404)
     }
     const preference = page.getByRole('checkbox', { name: 'Send me Lotus Updates' })
+    const newsletter = page.getByRole('form', { name: 'Lotus Updates' })
+    const archive = newsletter.getByRole('link', { name: 'Read Lotus Updates on the site' })
+    assert.equal(await archive.getAttribute('href'), '/updates/')
+    const providerConfigured = newsletterCase === 'subscribed' || newsletterCase === 'suppressed'
+    async function waitForMailingList(copy) {
+      const status = newsletter.getByText(copy, { exact: true })
+      for (let attempts = 0; attempts < 10 && !(await status.isVisible()); attempts++) {
+        await page.waitForTimeout(250)
+        await page.reload()
+        await preference.waitFor()
+      }
+      await status.waitFor()
+    }
+    if (newsletterCase) {
+      await newsletter.getByRole('status').filter({ hasText: newsletterCase === 'local'
+        ? 'Email delivery is paused' : 'Email updates are off.' }).waitFor()
+    }
     assert.equal(await preference.isChecked(), false, 'Newsletter consent begins unchecked')
     await preference.check()
     await page.getByRole('button', { name: 'Save email preference' }).click()
     await page.getByRole('status').filter({ hasText: 'You opted in' }).waitFor()
+    if (providerConfigured) {
+      await newsletter.getByText('Your choice is saved. The mailing list update is pending.').waitFor()
+    }
     const foreignWrite = await context.request.put(origin + '/api/member', {
       headers: { origin: 'https://example.test' },
       data: { subscribed: false },
@@ -95,6 +116,10 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     await page.reload()
     await preference.waitFor()
     assert.equal(await preference.isChecked(), true, 'Consent survives reload')
+    if (providerConfigured) {
+      await waitForMailingList(newsletterCase === 'subscribed'
+        ? 'The mailing list confirmed your last opt-in.' : 'The mailing list kept email updates off for this address.')
+    }
     await page.getByText(address.slice(0, 12) + '…' + address.slice(-8), { exact: true }).waitFor()
     assert.equal(await page.getByRole('textbox', { name: 'Vase receiving address' }).inputValue(), address)
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
@@ -111,6 +136,7 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     await page.reload()
     await preference.waitFor()
     assert.equal(await preference.isChecked(), false, 'Opt-out survives reload')
+    if (providerConfigured) await waitForMailingList('The mailing list confirmed your last opt-out.')
     await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.getByRole('status').filter({ hasText: 'You signed out' }).waitFor()
     assert.equal((await context.request.get(origin + '/api/member')).status(), 401)

@@ -296,6 +296,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     return respond(res, 200, {
       email: user.email,
       subscribed: newsletter.isSubscribed(user),
+      newsletterDelivery: newsletter.deliveryStatus(user),
       sponsorship: sponsorship?.state(user.id) ?? null,
     })
   } catch (error) {

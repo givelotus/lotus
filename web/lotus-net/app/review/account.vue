@@ -9,6 +9,15 @@ const email = ref('')
 const password = ref('')
 const member = ref(null)
 const subscribed = ref(false)
+const newsletterStatus = computed(() => ({
+  local: 'Email delivery is paused in this preview. You can still save your choice.',
+  off: 'Email updates are off.',
+  pending: 'Your choice is saved. The mailing list update is pending.',
+  subscribed: 'The mailing list confirmed your last opt-in.',
+  unsubscribed: 'The mailing list confirmed your last opt-out.',
+  suppressed: 'The mailing list kept email updates off for this address.',
+  unconfirmed: 'The mailing list has yet to confirm your saved choice.',
+}[member.value?.newsletterDelivery]))
 const loading = ref(true)
 const authHeading = ref(null)
 const firstSteps = ref(null)
@@ -302,9 +311,11 @@ async function changeSponsorRecognition(event) {
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
       <MemberMeetupInbox />
-      <form class="member-form" @submit.prevent="save">
-        <h2>Lotus Updates</h2>
-        <p>Choose whether to hear about new releases and ways to take part. This pilot saves your choice locally.</p>
+      <form class="member-form" aria-labelledby="newsletter-heading" @submit.prevent="save">
+        <h2 id="newsletter-heading">Lotus Updates</h2>
+        <p>Choose whether to hear about new releases and ways to take part.</p>
+        <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
+        <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
         <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
         <button type="submit" :disabled="busy">Save email preference</button>
       </form>

@@ -126,12 +126,15 @@ test('signup, verification, first opt-out and legacy preference cause no provide
   verify()
   await newsletter.flush()
   assert.equal(newsletter.isSubscribed(member), false)
+  assert.equal(newsletter.deliveryStatus(member), 'off')
   newsletter.savePreference(member, false)
   await newsletter.flush()
   assert.deepEqual(brevo.requests, [])
   newsletter.savePreference(member, true)
   assert.equal(newsletter.isSubscribed(member), true)
+  assert.equal(newsletter.deliveryStatus(member), 'pending')
   await newsletter.flush()
+  assert.equal(newsletter.deliveryStatus(member), 'subscribed')
   assert.deepEqual(brevo.contacts.get(member.email)?.listIds, [pilotList])
   const requestCount = brevo.requests.length
   newsletter.savePreference(member, true)
@@ -162,6 +165,7 @@ test('pending choice survives restart, failure, and a missing credential configu
   verify()
   const offline = createNewsletter(db)
   offline.savePreference(member, true)
+  assert.equal(offline.deliveryStatus(member), 'local')
   await offline.flush()
   db.close()
 
@@ -170,6 +174,7 @@ test('pending choice survives restart, failure, and a missing credential configu
   brevo.beforeRequest = async () => 429
   await restarted.flush()
   assert.equal(brevo.requests.length, 1)
+  assert.equal(restarted.deliveryStatus(member), 'pending')
   brevo.beforeRequest = async () => undefined
   await restarted.flush()
   assert.equal(brevo.requests.length, 1)
@@ -177,6 +182,27 @@ test('pending choice survives restart, failure, and a missing credential configu
   await restarted.flush()
   assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'GET', 'POST'])
   assert.deepEqual(brevo.contacts.get(member.email)?.listIds, [pilotList])
+  assert.equal(restarted.deliveryStatus(member), 'subscribed')
+})
+
+test('a completion from an older worker does not confirm a new choice', async t => {
+  const { db, open, verify } = fixture(t)
+  const { provider } = await fakeBrevo(t)
+  verify()
+  const first = createNewsletter(db, { provider })
+  first.savePreference(member, true)
+  await first.flush()
+  db.exec('ALTER TABLE newsletter_sync DROP COLUMN outcome_revision; ALTER TABLE newsletter_sync DROP COLUMN outcome')
+  db.close()
+  const restored = open()
+  const second = createNewsletter(restored, { provider })
+  assert.equal(second.isSubscribed(member), true)
+  assert.equal(second.deliveryStatus(member), 'unconfirmed')
+  second.savePreference(member, false)
+  await second.flush()
+  assert.equal(second.deliveryStatus(member), 'unsubscribed')
+  restored.exec('UPDATE newsletter_sync SET revision = revision + 1')
+  assert.equal(second.deliveryStatus(member), 'unconfirmed')
 })
 
 test('a concurrent opt-out supersedes an in-flight opt-in across SQLite connections', async t => {
@@ -198,6 +224,7 @@ test('a concurrent opt-out supersedes an in-flight opt-in across SQLite connecti
   await entered.promise
   try {
     second.savePreference(member, false)
+    assert.equal(second.deliveryStatus(member), 'pending')
     await second.flush()
     assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'POST'])
   } finally {
@@ -205,6 +232,7 @@ test('a concurrent opt-out supersedes an in-flight opt-in across SQLite connecti
     await initialDrain
   }
   assert.equal(second.isSubscribed(member), false)
+  assert.equal(second.deliveryStatus(member), 'unsubscribed')
   assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'POST', 'PUT'])
   assert.deepEqual(brevo.contacts.get(member.email)?.listIds, [])
 })
@@ -264,13 +292,21 @@ test('verified address replacement removes the old address and requires new cons
 })
 
 test('Brevo list mutations preserve other lists and existing marketing suppression', async t => {
+  const { db, open, verify } = fixture(t)
   const { fixture: brevo, provider } = await fakeBrevo(t)
   const contact = { listIds: [otherList], emailBlacklisted: true, listUnsubscribed: [] }
   brevo.contacts.set(member.email, contact)
-  await provider.setSubscribed(member.email, true)
+  verify()
+  const newsletter = createNewsletter(db, { provider })
+  newsletter.savePreference(member, true)
+  await newsletter.flush()
+  assert.equal(newsletter.isSubscribed(member), true)
+  db.close()
+  const restarted = createNewsletter(open(), { provider })
+  assert.equal(restarted.deliveryStatus(member), 'suppressed')
   contact.emailBlacklisted = false
   contact.listUnsubscribed = [pilotList]
-  await provider.setSubscribed(member.email, true)
+  assert.equal(await provider.setSubscribed(member.email, true), 'suppressed')
   assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'GET'])
   assert.deepEqual(contact.listIds, [otherList])
 
