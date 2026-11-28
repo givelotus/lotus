@@ -39,3 +39,11 @@ DNS-only CNAMEs `brevo1._domainkey` and `brevo2._domainkey`. The existing
 Google Workspace's MX records and DKIM selector continue to serve normal mail.
 The earlier `news.lotus.net` configuration is unused. Test the sender and
 consent flow with an approved test inbox before selecting a campaign audience.
+
+### Private consent sync checkpoint
+
+The member pilot records explicit Lotus Updates choices for the current verified email and saves the latest desired list membership in the same SQLite transaction. Existing pilot choices without a recorded address require a fresh Save. A replaceable worker job keeps retrying failures with backoff. The worker removes an old address if verification is withdrawn or the account changes addresses, and requires fresh consent for the new one. SQLite serializes workers sharing the pilot state directory while allowing preferences to change during a provider request. Brevo additions check for campaign blocklisting and unsubscribes from the dedicated list. Opt-out only removes membership from that list. [Read a contact](https://developers.brevo.com/reference/get-contact-info) · [Update list membership](https://developers.brevo.com/reference/update-contact)
+
+Run the local provider contract suite from `web/lotus-net` with `node --test hosting/members/newsletter.test.mjs`. It uses disposable addresses, a temporary SQLite database and an isolated loopback HTTP fixture. It covers missing configuration, restart after saving, startup from older preference rows, repeated choices, address changes, suppression and opt-out races. For a separately approved live pilot, set both `LOTUS_BREVO_API_KEY` and `LOTUS_BREVO_LIST_ID` in the member server environment. Leave both absent to retain local choices and jobs while pausing sync.
+
+No live Brevo workspace verification was performed because its credential and list ID were absent from the overnight environment. Before a campaign, confirm the intended workspace and list, qualify live opt-in and opt-out with an approved inbox, and reconcile the list after any request with an unknown outcome. A timed-out request can complete at the provider after the client gives up. Review unresolved jobs and Brevo suppressions before selecting recipients. See the [private issue draft](lotus-updates-2026-11-private-draft.md).
