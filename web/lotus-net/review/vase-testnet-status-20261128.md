@@ -196,3 +196,34 @@ still have their own qualification gates.
 
 Logs, screenshots and the checksummed preview files are under
 `~/repos/lotus-private-release-evidence/explorer-testnet-mobile.hR7ANo/`.
+
+## Firefox temporary launcher
+
+The local Firefox ZIP is
+`~/repos/lotus-private-release-evidence/vase-firefox.BSdUjF/vase-firefox-testnet-status.zip`.
+Its SHA-256 is
+`b016d735b6d898ea24112d22a5535cec6a4ec872bceb5dc2e23276f425def995`.
+The artifact contains an icon, a popup document and the manifest. It
+requests no permissions and has no content or background script.
+
+The launcher targets the dedicated status page on loopback port 6891,
+with the exact profile `lotus-v2-testnet-placeholder-5e8fa08f` and block-1
+checkpoint `000020f309c801f2999afc2feea6c541b2c1954fd36f32470bb9c36d7cbb39a2`.
+Missing pins, wrong pins and the same route on regtest returned 404.
+The testnet gateway also refused to start with the known regtest build,
+which lacks the dedicated status page.
+
+Firefox 159.0 with geckodriver 0.37.1 installed the ZIP temporarily in an
+isolated session, opened its popup document as a tab, and followed the
+launcher through Vase to Chronik block
+`f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000`.
+The gateway reported one connected peer. Chromium and WebKit passed
+the associated status, offline and narrow-screen checks. Chromium
+also loaded its unpacked launcher. Browser Connect and transaction
+broadcast checks remained blocked. The reviewed implementation tip is
+`f8950e62599458b0c49298b5321cdc017f5e6a53`.
+
+A tester can now install a Firefox artifact and see the exact network and
+block it opens. Testnet wallet payments, the Firefox toolbar panel itself
+and Safari extension behavior remain open. The downloaded ZIP and the
+supporting gateway remained private. [Temporary install and qualification](../../../wallets/vase-web/README.md)
