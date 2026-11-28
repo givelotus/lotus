@@ -159,6 +159,24 @@ separate owner decisions.
   waiting for local build admission. No other V2 VM appeared in that project's
   Compute Engine inventory.
 
+## Rebased V2 Linux compiler retry
+
+After Docker recovered, the private Linux AMD64 retry on `4d310308` got
+through CMake and reached step 225 of 500 before the structured logger's
+old `CFeeRate` storage assumption triggered compile errors. Full source
+and compiler output are under `v2-linux-native-4d310308.P1JwLKNL/run.T66PXw70`
+in the launch scratch directory.
+
+The isolated correction is source commit
+`819cb7eebd7301f25020f1bd748632d2c5fcdd50`. It captures the exact
+fraction for the deferred log and explicitly creates the chain interface's
+zero admission rate. Syntax checks passed on the failing addrman unit,
+the node interfaces and the revised logging test. Patch application
+reproduces the committed tree. The exact patched Linux build and runtime
+suite remain open. Rapture's Rust, Dart and Frank generated bindings
+passed the read-only drift checker. The result covers the current
+private registry.
+
 ## Release decisions
 
 - December V1 qualification follows Maff’s Lotusia v12.1.0. The published
