@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
+import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
 assert.ok(process.env.LOTUS_MEMBER_STATE, 'Set LOTUS_MEMBER_STATE to the running pilot state directory')
@@ -44,6 +45,10 @@ for (const engine of [chromium, webkit]) {
     await page.getByText(email, { exact: true }).waitFor()
     await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
     await page.getByRole('heading', { name: 'Help fund Lotus development' }).waitFor()
+    const address = encodeTyped('rxpi', new Uint8Array(32).fill(44), 1)
+    await page.getByRole('textbox', { name: 'Vase receiving address' }).fill(address)
+    await page.getByRole('button', { name: 'Link receiving address', exact: true }).click()
+    await page.getByRole('status').filter({ hasText: 'Receiving address linked.' }).waitFor()
     const preference = page.getByRole('checkbox', { name: 'Send me Lotus Updates' })
     assert.equal(await preference.isChecked(), false, 'Newsletter consent begins unchecked')
     await preference.check()
@@ -58,12 +63,14 @@ for (const engine of [chromium, webkit]) {
     const privateContext = await browser.newContext()
     try {
       assert.equal((await privateContext.request.get(origin + '/api/member')).status(), 401)
+      assert.equal((await privateContext.request.get(origin + '/api/member/mining')).status(), 401)
     } finally {
       await privateContext.close()
     }
     await page.reload()
     await preference.waitFor()
     assert.equal(await preference.isChecked(), true, 'Consent survives reload')
+    await page.getByText(address, { exact: true }).waitFor()
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]
       .filter((element) => element.getBoundingClientRect().right > innerWidth || element.scrollWidth > element.clientWidth + 1)
@@ -73,6 +80,8 @@ for (const engine of [chromium, webkit]) {
     await preference.uncheck()
     await page.getByRole('button', { name: 'Save email preference' }).click()
     await page.getByRole('status').filter({ hasText: 'You opted out' }).waitFor()
+    await page.getByRole('button', { name: 'Unlink receiving address' }).click()
+    await page.getByText('No receiving address linked.').waitFor()
     await page.reload()
     await preference.waitFor()
     assert.equal(await preference.isChecked(), false, 'Opt-out survives reload')
@@ -80,7 +89,7 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('status').filter({ hasText: 'You signed out' }).waitFor()
     assert.equal((await context.request.get(origin + '/api/member')).status(), 401)
     assert.deepEqual(errors, [], 'No browser runtime errors')
-    console.log(engine.name() + ': signup, verification, sign-in, privacy, opt-in, opt-out, sign-out and narrow layout passed')
+    console.log(engine.name() + ': signup, verification, sign-in, privacy, opt-in, opt-out, wallet link/unlink, sign-out and narrow layout passed')
   } finally {
     await browser.close()
   }

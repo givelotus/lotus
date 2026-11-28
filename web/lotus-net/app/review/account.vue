@@ -1,4 +1,6 @@
 <script setup>
+import MemberMining from './MemberMining.vue'
+
 useHead({ title: 'Your Lotus account' })
 
 const mode = ref('signup')
@@ -197,6 +199,7 @@ async function sponsor(action, show) {
         </template>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>
+      <MemberMining />
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
     <form v-else class="member-form" @submit.prevent="submit">

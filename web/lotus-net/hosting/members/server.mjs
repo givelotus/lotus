@@ -8,6 +8,7 @@ import { getMigrations } from 'better-auth/db/migration'
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node'
 import { openSponsorship } from './sponsorship.mjs'
 import { createBrevoNewsletterProvider, createNewsletter } from './newsletter.mjs'
+import { createMiningProfileStore, InvalidMiningLink } from './mining-profile.mjs'
 
 const { LOTUS_MEMBER_STATE, LOTUS_MEMBER_ORIGIN, BETTER_AUTH_SECRET } = process.env
 const origin = new URL(LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183')
@@ -52,6 +53,7 @@ const options = {
 await (await getMigrations(options)).runMigrations()
 const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
+const miningProfile = createMiningProfileStore(db)
 const auth = betterAuth(options)
 const authHandler = toNodeHandler(auth)
 const authRoutes = new Set([
@@ -100,8 +102,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return await authHandler(req, res)
     }
     const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
+    const miningRequest = pathname === '/api/member/mining' && ['GET', 'PUT'].includes(req.method)
     const sponsorshipAction = pathname.startsWith('/api/member/sponsorship/') && req.method === 'POST'
-    if (!memberRequest && !sponsorshipAction) {
+    if (!memberRequest && !miningRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
@@ -109,6 +112,13 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
     }
     const user = session.user
+    if (miningRequest) {
+      if (req.method === 'GET') return respond(res, 200, miningProfile.get(user.id))
+      const value = await readBody(req, 256)
+      let input
+      try { input = JSON.parse(value) } catch { return respond(res, 400, { error: 'Enter a valid receiving address.' }) }
+      return respond(res, 200, miningProfile.update(user.id, input))
+    }
     if (sponsorshipAction) {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
       const action = pathname.split('/').at(-1)
@@ -150,6 +160,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       sponsorship: sponsorship?.state(user.id) ?? null,
     })
   } catch (error) {
+    if (error instanceof InvalidMiningLink && !res.headersSent) return respond(res, 400, { error: error.message })
     if (error instanceof RangeError && !res.headersSent) return respond(res, 413, { error: 'Request is too large.' })
     if (!res.headersSent) respond(res, 500, { error: 'The member service is unavailable.' })
     else res.destroy()
