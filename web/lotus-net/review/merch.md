@@ -59,3 +59,45 @@ The browser suite targets the review server on port 4179 by default. The two wal
 The updated merchandise journey passed in Chromium and WebKit against a generated integrated preview. At a 320 px viewport with 150% text size it verified four mockups, both slogans, the four supplier links and unit minimums, and the print-at-home handoff. A separate public-mode browser check found no merchandise link on Community and received a 404 for `/review/merch/`.
 
 The independent review passed code candidate `33e9490dbfc7bdfd37dfacda0339ce814852b141` after the wallet and explorer entry-point fix. The preview passed 11 browser journeys in each engine. Chromium reported no PWA installability errors and a registered service worker. A fresh full run from the Chromium wallet launcher created a wallet and signed and mined two 287-byte transactions at GCP regtest blocks 667 and 668. The transaction IDs were `83c81c1e27854cee815a24aaef319db840e7ebbe50639803ee73a22136c1821e` and `9f5af3625481ce4cc14b691cdabaef033ea4879c692bae828ba461b936cbf65e`. The wallet suite read each result from RPC and Chronik.
+
+## Private sample kit, November 28, 2026
+
+[Open the loopback preview](http://127.0.0.1:5385/review/merch/). The previous preview on port 5285 had zero art downloads. The new preview gives organizers and suppliers five files to inspect. Each supplier link opens the specified blank product. The free paper sticker sheet remains available from Community.
+
+| Item | Upload artwork | Size and intended treatment |
+| --- | --- | --- |
+| Tee | `lotus-tee.png`, `lotus-tee-one-ink.pdf` | 10.5 × 7.2 in. The PDF is a single black CMYK plate for a one-ink screen-print proof on Natural. Ask the printer to match the plum ink in the PNG. |
+| Cap | `lotus-cap.png` | 5.5 × 2 in. The editable layout uses bold ivory lettering for the Yupoong 6245CM front panel. Printful digitizes the stitching and confirms fabric and thread colors. |
+| Mug | `lotus-mug.png` | 3 × 2.4 in placement artwork for the 11 oz sublimated mug. Position it in the supplier's mug editor. |
+| Sticker | `lotus-sticker.png` | 3 × 3 in canvas with a round mark and a small clear margin. Confirm cut line, actual finished size, and square backing in the supplier proof. |
+
+Each PNG has transparent pixels around the art, 300 DPI metadata, and an sRGB chunk. Four corresponding SVGs keep the outlined designs editable without the original fonts installed. The archived mockups still illustrate the products. The cap sample has bolder lettering than the mockup. [Printful print-file guide](https://help.printful.com/hc/en-us/articles/50264019148177-How-should-I-prepare-my-print-file-for-the-best-results) · [Embroidery file guide](https://help.printful.com/hc/en-us/articles/50263985175953-How-should-I-prepare-my-design-for-embroidery) · [Yupoong front panel](https://help.printful.com/hc/en-us/articles/50263202274705-Does-the-new-larger-embroidery-area-of-the-hat-front-panel-change-anything-for-me)
+
+### Reader and browser evidence
+
+The IMPRD v1.1.0 brief targeted organizers and members finding a useful physical item, with low-stakes informational copy. The intended first action was to find something they could use today, or take a specific sample to a supplier. The manipulation and accuracy audits retained both slogans, printed supplier estimates with dates, and gave no order or availability promise. The viral audit was inapplicable. The accessibility audit checked concise sentences, product-named download links, visible keyboard focus, and enlarged text. “Customizable blanks” still takes a moment for someone who has never ordered a print sample. A keyboard reader could activate the tee PNG by pressing Enter.
+
+The simulated audience used a pool of 17 with seeded draws using Python `Random(2026112826)`. Every round included A a second-language reader, B a distracted meetup organizer on a phone, C an assistive-technology shopper, D a copy critic, E a consumer advocate checking implied availability, and F a fulfillment auditor looking for hidden conditions. The remaining pool was G screen printer, H gift buyer, I embroidery operator, J parent helping a meetup, K event treasurer, L tight-budget visitor, M privacy-focused shopper, N community newcomer, O skeptical sponsor, P one-person print shop, Q repeat sticker buyer. Draws were P/L/H, G/N/H, and K/J/G. These are simulated editorial judgments using actual browser evidence. No real visitors, screen-reader users, or suppliers evaluated the copy.
+
+| Round | Weighted clarity, style, and voice | Main observation |
+| --- | --- | --- |
+| Baseline on 5285 | 6.69/10 | The free sticker sheet was usable, but a print shop had to invent or recreate the product artwork. A budget shopper could not tell what action followed a supplier link. |
+| Sample files on 5385 | 8.09/10 | “Download the sample art” gives the organizer a task. “Lotus orders are closed” answers the consumer advocate's concern. The price is the supplier estimate and the supplier opens a blank. |
+| Fresh sample, same copy | 8.13/10 | Readers could identify the free item and the files a printer could use. The cap remains a proofing question because the sample uses heavier letters. No further copy change earned its space. |
+
+All accessibility readers scored at least 8 on understanding in both revised rounds, and weighted voice held at 8.0. A question for a real organizer is “Pick the item you'd want for your first meetup. What would you do next to get it?”
+
+### Reproduction and release boundary
+
+`merch-art/generate.py` uses CairoSVG 2.9.0, fontTools 4.63.0, Pillow 12.2.0 and pypdf 6.13.1. Obtain Fraunces and Poppins Bold from the Open Font License font directories at the pinned Google Fonts tree. Use SHA-256 `177ff6c0f14e5550a3c624247cd1189611d4eb65d000b14944c63d967958abbb` for Fraunces and `983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c` for Poppins Bold. The generator pins the Fraunces design axes and converts glyphs to paths. Two runs in the same environment produced identical files. [Fraunces](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/fraunces) · [Poppins](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/poppins)
+
+```sh
+python review/merch-art/generate.py --fraunces /path/to/Fraunces.ttf --poppins /path/to/Poppins-Bold.ttf
+gs -q -o - -sDEVICE=inkcov review/merch-art/downloads/lotus-tee-one-ink.pdf
+```
+
+The tee PDF has one 10.5 × 7.2 in page, outlined shapes, and no raster images or font resources. Independent review caught RGB black separating onto all four plates in the first candidate. Exact revision `fd7aec2dd4e0594ac52fdf0948da87c5ff3c2904` uses explicit K. Ghostscript measured `0.00000 0.00000 0.00000 0.29565 CMYK`. Its SHA-256 is `44466a3e86eafc2d97d726c65e56aa324d36047e01781c0c05b1605b7914f5ef`.
+
+The activated public build omits the catalog and all sample files, even when both review flags are set. The next supplier step is to approve the blanks and obtain proofs with delivered prices. Physical samples still need tee wash cycles, embroidery inspection, a mug dishwasher cycle, and a sticker cut check before Lotus offers a finished product.
+
+Independent publication-boundary and test-quality reviewers both passed `fd7aec2dd4e0594ac52fdf0948da87c5ff3c2904`. Chromium and WebKit each passed all 20 browser journeys. The merchandise journey clicked all five downloads and read the file signatures at 320 × 568 with 150% text. Independent review repeated the five clicks at 200% with zero horizontal overflow and matched the served PDF hash. The public-mode HTTP check gave 404 for the private page, sample PNG, and tee PDF in both engines. It retained the Community sticker link.
