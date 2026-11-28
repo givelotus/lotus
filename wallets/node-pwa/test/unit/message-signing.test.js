@@ -29,8 +29,12 @@ test('adapter chooses unchanged legacy scheme, wallet provider retains custody, 
 });
 test('native message signing remains unsupported and never calls a wallet provider', async () => {
   let signs = 0;
-  const adaptor = new ChainAdaptor({ rpc: { async call() { return chainDiscovery({ native: true }); } } });
+  const discovery = chainDiscovery({ native: true });
+  discovery.features.message_signing = 'lotus-chain-bound-compact-ecdsa-v1';
+  discovery.features.native_keyhash_message_signing = true;
+  const adaptor = new ChainAdaptor({ rpc: { async call() { return discovery; } } });
   const caps = await adaptor.messageSigningCapabilities(); assert.equal(caps.native.supported, false);
+  assert.equal(caps.legacy.supported, false);
   assert.equal(adaptor.config.features.nativeMessageSigning, false);
   await assert.rejects(adaptor.signMessage({ address: 'not-an-implemented-native-address', message: 'x', addressKind: 'native-keyhash', walletProvider: { signMessage() { signs++; } } }), /not implemented/);
   assert.equal(signs, 0);
