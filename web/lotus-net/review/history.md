@@ -274,3 +274,54 @@ finder, the phone playback controls and fee diagram updates. The private
 member API, trade board and merch brief each returned 404 on both the
 new Pages hostname and the apex. Build, browser and deployment logs
 are under `/tmp/lotus-history-overflow-proof`.
+
+## After El Salvador’s $30 bonus
+
+[Live chapter](https://lotus.net/history/#chivo-after-the-bonus) ·
+[Loopback preview](http://127.0.0.1:7893/history/#chivo-after-the-bonus).
+The prior browser visit reached the 2021 Bitcoin Law and then jumped in
+the prose to the 2025 reform. The new entry dates the release of the
+April 2022 study separately, links back to the wallet launch, and shows an
+illustration of the survey estimate. About one in five Salvadoran adults
+reported continuing to use Chivo after spending the government’s $30
+bonus. Among people who continued, payments and transfers were made
+more often in dollars than in bitcoin. The figure caption includes its
+denominator so it makes sense without the five drawn phones.
+[Original working paper](https://www.nber.org/system/files/working_papers/w29968/revisions/w29968.rev0.pdf) ·
+[Revised paper, Section 3 and Table 2](https://www.nber.org/system/files/working_papers/w29968/w29968.pdf) ·
+[IMF staff report, paragraphs 45–46](https://www.imf.org/-/media/files/publications/cr/2022/english/1slvea2022001.pdf)
+
+The IMPRD brief was an English-language visitor comparing reasons to
+try a wallet and reasons to use it again. The six fixed lenses were a
+second-language merchant, phone skimmer, screen-reader visitor, prose
+critic, statistics reviewer and skeptical historian. The supplemental pool
+was 7 Bitcoin enthusiast, 8 shopkeeper paid in dollars, 9 shopper paying
+for groceries, 10 project backer, 11 reader looking for the survey, 12
+teacher, 13 reader using reduced motion, 14 skeptical holder, 15 reporter
+and 16 remote worker. Seed `20261128114` drew 12/9/11 at baseline,
+15/13/12 for the initial chapter and 15/9/13 for the final copy. The
+baseline gave these readers no evidence about repeat use. The initial
+chapter risked implying every continuing user sent a payment. Review
+also found that the illustrated count was missing from the figure’s
+accessible text. The final pass qualified when the comparison applies,
+put the denominator in the caption, and kept the grocery question as
+the connection to everyday use. These reactions are simulated. Ask a
+real visitor “What would make you open the wallet again after the gift
+was gone?”
+
+Both independent reviewers passed product source
+`eaa8729277aeac229e65795dd83c57003e94347a`. Chromium and WebKit each passed
+18 journeys on the generated preview and on lotus.net. The new journey
+uses Enter to follow the chapter link at 320 px and 200% text, checks all
+five figures and the survey denominator, and runs with reduced motion.
+Separate browser checks exposed the complete caption in the accessibility
+tree at 320 and 1366 px. The first live WebKit run queried playback layout
+before its controls appeared. The passing run waits for the Pause button
+after the same click. That test-only revision is
+`6570cbfa27837938c75aa230cb9e546a89e11ef8`.
+
+Cloudflare Pages production deployment `25a184cb-b3f1-4ef6-b011-a5006c82ce70`.
+Rollback is `762abf29-1b73-4f42-bdca-036aa3b4785f`. The private trade route,
+member API and registry returned 404 on lotus.net. Build logs, deployment
+receipts, and browser screenshots are under
+`~/repos/lotus-private-release-evidence/history-chivo-20261128/`.
