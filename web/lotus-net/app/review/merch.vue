@@ -47,7 +47,7 @@ const items = [
     action: 'See the cap at Printful',
     sample: [
       'In Start designing, choose standard flat embroidery on the front. Try Cranberry if it is available for your address, and check the closest light thread color.',
-      'Use the cap PNG at its 5.5 × 2-inch canvas size. Check the spacing between letters in the proof. The mockup shows the intended color and the supplier proof will show the actual thread and stitching.',
+      'Use the cap PNG at its 5.5 × 2-inch canvas size. Check the spacing between letters in the editor and review any changes Printful sends for approval. Check the thread color and stitching on the sample.',
     ],
   },
   {
@@ -81,7 +81,7 @@ const items = [
     action: 'See the sticker at Printful',
     sample: [
       'Choose 3″ × 3″ kiss-cut and place the sticker PNG. Check that the editor shows a round cut line on a 3-inch square backing.',
-      'Check the finished circle size in the proof. Check that the sticker peels cleanly from the backing on the sample.',
+      'Check the finished circle size in the editor preview. Check that the sticker peels cleanly from the backing on the sample.',
     ],
   },
 ]
