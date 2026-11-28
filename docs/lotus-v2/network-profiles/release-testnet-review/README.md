@@ -5,9 +5,9 @@ No owner-approved testnet profile was found in the release execution record, the
 | Profile | RPC genesis | CAIP-2 | Evidence |
 | --- | --- | --- | --- |
 | Ordinary wallet regtest | `1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe` | `bip122:1974af31d01f0a6fdc73ce1d3cd26074` | Historical regtest with on-disk restart and wallet evidence. |
-| Rebased private regtest | `5297d8c90656af6365bd4c2280f100b13b6fee2e9d909cd29eb509fa3feb7605` | `bip122:5297d8c90656af6365bd4c2280f100b1` | Source-derived on current provisional retry `6a05ff0b`. |
+| Rebased private regtest | `5297d8c90656af6365bd4c2280f100b13b6fee2e9d909cd29eb509fa3feb7605` | `bip122:5297d8c90656af6365bd4c2280f100b1` | Source-derived on current provisional retry `01ee783e`. |
 | Proposed October devnet | `b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15` | `bip122:b585aa892e1c53863bcb5810074a187f` | Separate reference-only development proposal. |
-| Placeholder testnet | `00000000847b57404820e16c3f539f35b56a75b8312d7d0f0bafa3f971563873` | `bip122:00000000847b57404820e16c3f539f35` | Source-derived on current provisional retry `6a05ff0b`. Isolated topology testing can use this identity. |
+| Placeholder testnet | `00000000847b57404820e16c3f539f35b56a75b8312d7d0f0bafa3f971563873` | `bip122:00000000847b57404820e16c3f539f35` | Source-derived on current provisional retry `01ee783e`. Isolated topology testing can use this identity. |
 | Proposed public testnet | `521d3eb412e23caa89167d624df2a69923c98ce5bbb73a3780563c36823e0000` | `bip122:521d3eb412e23caa89167d624df2a699` | Offline complete genesis and vectors. Daemon implementation and owner approval pending. |
 
 All rows keep Browser Connect signing disabled. The online checker admits only the observer paths for the provisional rows in this review. The application's generated [active registry](../v1.json) still controls its intended profiles.
@@ -27,7 +27,7 @@ The nominal active-regtest source has independent limits, denomination and cost 
 
 ## Checks
 
-Run the generator from the release review root. It searches from nonce zero and tests the round trip, proof of work, genesis domain separation and 24 identity vectors. The generated JSON includes the exact complete block, roots, coinbase IDs, network settings and initial monetary bytes.
+Run the generator from the release review root. It searches from nonce zero and tests the round trip, proof of work, genesis domain separation and 26 identity vectors. The generated JSON includes the exact complete block, roots, coinbase IDs, network settings and initial monetary bytes.
 
 ```sh
 PYTHONPATH=tools/lotus-v2-reference uv run --offline --no-project \
@@ -39,7 +39,7 @@ Use the [provisional checker](check.py) after verifying both binary hashes again
 
 ```sh
 python3 docs/lotus-v2/network-profiles/release-testnet-review/check.py \
-  --profile lotus-v2-testnet-placeholder-6a05ff0b \
+  --profile lotus-v2-testnet-placeholder-01ee783e \
   --caip2 bip122:00000000847b57404820e16c3f539f35 \
   --rpc-port "$LOTUS_RPC_PORT" --chronik-port "$LOTUS_CHRONIK_PORT" \
   --cookie "$LOTUS_REVIEW_VOLUME/testnet3/.cookie" \
@@ -50,7 +50,7 @@ For the restarted process add `--match-receipt before.json` and write `after.jso
 
 The source-derived rows first use `4d3103083789dba8a313f793faeb4af2b120f303` and tree `32a01299d1192fd6f7a31ec3e6cbe0bc344bb450`. Comparing every Git tree entry to `0181586ad43c8c903964aaa08640c81150ec41d5`, tree `afc33eb923a15be792b5d311f0d144933e223935`, showed 19 deltas in the fee-rate log and interface repair, seeder changes, build registration and related tests or documentation. Its Linux build stopped on an obsolete `lotus_v2/blocksnap.h` include. The first retry `46f92f16282bbe7010c6a46e34b90010a61299e9`, tree `faa263f756fcec835a4b02eb165ae153799114ed`, removed that include. Its Linux build exposed more compatibility errors.
 
-Current provisional source `6a05ff0b02eed8d13a7c301d3f92a16e951b8796`, tree `1a0cf85eac8d4c0bc6e04b59a97c85cc38f9250c`, changes six paths for network delivery, snapshot types, clocks and native Protobuf generation. The underlying Chronik schema and identity paths match byte for byte across these source pins. The approvals and release-eligibility fields stay false through a successful provisional receipt.
+The second retry `6a05ff0b02eed8d13a7c301d3f92a16e951b8796`, tree `1a0cf85eac8d4c0bc6e04b59a97c85cc38f9250c`, changed six paths for network delivery, snapshot types, clocks and native Protobuf generation. It reached linking and failed on static archive dependencies. Current provisional source `01ee783e801606c1ccc08a23e875bffa56b17096`, tree `ff20ca92cf90e7fdb3c6b25f88c8bf94f65c2c51`, adds the two missing CMake link dependencies. The underlying Chronik schema and identity paths match byte for byte across these source pins. The approvals and release-eligibility fields stay false through a successful provisional receipt.
 
 The [artifact-rehearsal registry](artifact-rehearsal-registry-v1.json) adapts the exact rebased regtest to the original artifact-only restart script. Use it as `network-profiles/v1.json` inside the isolated rehearsal inputs. Its regtest selector identifies the fixture for that script. Its release-eligibility and signing fields remain false.
 

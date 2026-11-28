@@ -3,14 +3,14 @@
   "status": "private artifact rehearsal only",
   "caip2_derivation": "bip122:first-32-lowercase-hex-of-rpc-getblockhash-0",
   "active_profiles": {
-    "regtest": "lotus-v2-regtest-6a05ff0b",
+    "regtest": "lotus-v2-regtest-01ee783e",
     "devnet": "lotus-v2-devnet-20261015-absolute1"
   },
   "profiles": {
-    "lotus-v2-regtest-6a05ff0b": {
+    "lotus-v2-regtest-01ee783e": {
       "status": "implemented-regtest",
-      "source_commit": "6a05ff0b02eed8d13a7c301d3f92a16e951b8796",
-      "source_tree": "1a0cf85eac8d4c0bc6e04b59a97c85cc38f9250c",
+      "source_commit": "01ee783e801606c1ccc08a23e875bffa56b17096",
+      "source_tree": "ff20ca92cf90e7fdb3c6b25f88c8bf94f65c2c51",
       "owner_approved": false,
       "release_eligible": false,
       "rpc_network": "regtest",

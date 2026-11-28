@@ -43,10 +43,15 @@ SOURCE_VARIANTS = {
     },
     "6a05ff0b02eed8d13a7c301d3f92a16e951b8796": {
         "source_tree": "1a0cf85eac8d4c0bc6e04b59a97c85cc38f9250c",
+        "status": "link-failed",
+        "link_failure": "missing daemon and seeder static archive dependencies",
+    },
+    "01ee783e801606c1ccc08a23e875bffa56b17096": {
+        "source_tree": "ff20ca92cf90e7fdb3c6b25f88c8bf94f65c2c51",
         "status": "provisional-daemon",
     },
 }
-ARTIFACT_SOURCE_COMMIT = "6a05ff0b02eed8d13a7c301d3f92a16e951b8796"
+ARTIFACT_SOURCE_COMMIT = "01ee783e801606c1ccc08a23e875bffa56b17096"
 REGTEST = "lotus-v2-regtest-4d310308"
 PLACEHOLDER = "lotus-v2-testnet-placeholder-4d310308"
 RELEASE = "lotus-v2-public-testnet-1"
