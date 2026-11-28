@@ -45,12 +45,15 @@ for (const engine of [chromium, webkit]) {
       }))
     })
 
-    const early = moneyHistory[1]
+    const early = moneyHistory[0]
     await page.locator('#' + early.id).evaluate(el => {
       window.scrollBy({ top: el.getBoundingClientRect().top - innerHeight * .25, behavior: 'instant' })
     })
     await waitForDate(early.id, 50)
     assert.equal((await scene())[early.id].dateText, early.date)
+    const artifact = stage.locator('img[data-stage-art="artifact"]')
+    assert.ok(await artifact.evaluate(img => img.decode().then(() => img.naturalWidth > 0)),
+      'The early-money scene shows its sourced artifact')
     await seek(0)
     await waitForDate(id, 50)
     const present = await scene()
@@ -64,8 +67,20 @@ for (const engine of [chromium, webkit]) {
     }
     assert.equal(present[id].dateText, chapters[index].date)
     assert.ok(cards.some(card => Math.abs(card.lineStart - card.lineY) > 6), 'Connectors can be diagonal')
+    const card = target => stage.locator('[data-stage-chapter="' + target + '"]')
+    const wire = target => stage.locator('[data-connector="' + target + '"]')
+    const date = target => stage.locator('[data-tick="' + target + '"]')
+    await card(departing).hover()
+    assert.equal(await wire(departing).getAttribute('data-traced'), 'true')
+    assert.equal(await date(departing).getAttribute('data-traced'), 'true')
+    await page.mouse.move(0, 0)
+    await card(departing).focus()
+    assert.equal(await wire(departing).getAttribute('data-traced'), 'true')
+    assert.equal(await card(departing).evaluate(link => document.getElementById(link.getAttribute('aria-describedby')).textContent.trim()),
+      chapters[index - 1].date)
     await seek(.38)
     await waitForDate(id, 50 - .38 * 27)
+    await page.waitForFunction(id => document.activeElement?.dataset.stageChapter === id, id)
     const forward = await scene()
     assert.ok(near(forward[id].left, present[id].left) && near(forward[id].top, present[id].top), 'Reading position stays put')
     const departureDirection = present[departing].isLeft ? -1 : 1
@@ -78,6 +93,7 @@ for (const engine of [chromium, webkit]) {
     await waitForDate(id, 50)
     const reversed = await scene()
     assert.ok(near(reversed[departing].left, present[departing].left))
+    assert.equal(await card(id).evaluate(link => link === document.activeElement), true)
 
     const player = page.getByRole('group', { name: 'History playback' })
     const play = player.getByRole('button', { name: 'Play timeline' })
@@ -110,7 +126,7 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('heading', { name: chapters[index].title, exact: true }).waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])
-    console.log('PASS', engine.name(), 'stationary cards, moving dates, diagonal connectors, reverse, autoplay, reduced motion, keyboard, and narrow enlarged text')
+    console.log('PASS', engine.name(), 'stationary cards, traceable dates, sourced artwork, keyboard focus during flight, autoplay, reverse and reduced motion')
   } finally {
     await browser.close()
   }
