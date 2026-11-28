@@ -572,3 +572,40 @@ checks on the apex. Both hostnames returned 404 for the tested account,
 meetups, Trade, merchandise, profile registry and member API routes.
 Pages inventory, checksums, screenshots and browser logs are under
 `~/repos/lotus-private-release-evidence/marketing-history-release.qWq8pM/`.
+
+### Keep the chapter date visible during playback
+
+[Private timeline preview](http://127.0.0.1:55805/history/#bitcoin-overflow).
+The player now shows the active chapter's full date. A fourth speed,
+Scan, moves at twice the Fast setting. Changing speed pauses the page
+until the reader resumes. At narrow widths, the player groups Previous,
+Resume and Next into one row and the speed and close controls into a
+second row. Manual scrolling still drives the same date rail and scenes.
+
+A viewer starting in ancient money wanted to see the BC date without
+stopping to look down the reading column. Someone looking for a
+particular fork found Fast useful for watching a chapter but slow for
+skimming. The first revised phone screenshot showed that three wrapped
+rows covered too much of the page at 200% text. The final controls take
+two rows and keep the full date visible. A fresh random draw followed
+the August 2021 Ethereum fee change, the August 2010 overflow, the Hong
+Kong agreement, the first Bitcoin payment and SegWit2x. The browser
+checked the date and title in each case. These are simulated reader
+tasks. Ask a real reader “How would you scan to a chapter and tell when
+it happened without stopping the page?”
+
+Baseline Chromium failed at the absent `3100–2900 BC` label.
+Chromium and WebKit passed the playback, reduced-motion phone at
+320 px and 200% text, and desktop chapter journeys. The observed
+Fast/Scan pace was 87/175 CSS pixels per second in Chromium and 87/174
+in WebKit. Both engines passed the focused stage journey. An initial
+WebKit stage run hit an image-decode race while the backdrop changed.
+That test now waits for the exact clay tablet image to load and uses
+the selected card to frame its optional screenshot. Date and connector
+geometry are still checked separately.
+
+Application commit `4d61c39e72f3ca860ebb386b5a775a00b37bd95b`.
+The private HTML SHA-256 is
+`5055fc5beb13b558308dece36306470f64b158d3994b73b6c7056a91cdcd04fc`.
+The generated site, browser logs and screenshots are under
+`~/repos/lotus-private-release-evidence/history-player-date.enOWwx/`.
