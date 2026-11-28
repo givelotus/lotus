@@ -1,6 +1,5 @@
 <script setup>
 const config = useRuntimeConfig().public
-const localReview = useLocalReview()
 const storageKey = 'lotus.meetups.v1'
 const meetups = ref([])
 const form = ref(emptyForm())
@@ -10,6 +9,8 @@ const formHeading = ref(null)
 const timeZone = ref('')
 
 useHead({ title: 'Community' })
+const memberPilot = useRuntimeConfig().public.memberPilot
+const localReview = useLocalReview()
 
 function emptyForm() {
   return { id: '', title: '', starts: '', location: '', agenda: '' }
@@ -88,6 +89,7 @@ function remove(meetup) {
     <h1>Start a Lotus meetup</h1>
     <p>Meet at a library, a café, or online. Ask what would make Lotus worth using for a payment
       you already make. Group signup and automatic meetup emails are still in development.</p>
+    <p v-if="localReview && memberPilot"><NuxtLink to="/review/account/">Open your member account</NuxtLink></p>
     <p><a class="button planner-link" href="#plan-meetup">Plan a meetup in this browser</a></p>
     <p>Ask someone to host, someone to take notes, and everyone to bring one question.
       <NuxtLink to="/learn/payment/">Walk through a recorded payment together</NuxtLink>,

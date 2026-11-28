@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readFile, readdir } from 'node:fs/promises'
+import path from 'node:path'
+import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
+
+const origin = 'http://127.0.0.1:4183'
+assert.ok(process.env.LOTUS_MEMBER_STATE, 'Set LOTUS_MEMBER_STATE to the running pilot state directory')
+const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
+
+for (const engine of [chromium, webkit]) {
+  const browser = await engine.launch()
+  try {
+    const email = `member-${randomUUID()}@example.test`
+    const password = randomUUID()
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 } })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(origin + '/community/')
+    await page.getByRole('link', { name: 'Open your member account' }).click()
+    await page.waitForURL('**/review/account/')
+    await page.getByRole('textbox', { name: 'Email address' }).focus()
+    await page.keyboard.type(email)
+    await page.keyboard.press('Tab')
+    await page.keyboard.type(password)
+    await page.keyboard.press('Enter')
+    await page.getByRole('status').filter({ hasText: 'Follow the verification link' }).waitFor()
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByRole('alert').filter({ hasText: 'Verify your email before signing in.' }).waitFor()
+    await page.getByRole('button', { name: 'Request a new verification link' }).click()
+    await page.getByRole('status').filter({ hasText: 'a new link will appear' }).waitFor()
+    const pending = await Promise.all((await readdir(outbox)).map(async (name) =>
+      JSON.parse(await readFile(path.join(outbox, name), 'utf8'))))
+    const verifications = pending.filter((entry) => entry.to === email)
+    assert.ok(verifications.length >= 2, 'Signup and resend each stored a verification message')
+    const [verification] = verifications
+    await page.goto(verification.url)
+    await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
+    await page.getByRole('textbox', { name: 'Email address' }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByText(email, { exact: true }).waitFor()
+    const preference = page.getByRole('checkbox', { name: 'Send me Lotus Updates' })
+    assert.equal(await preference.isChecked(), false, 'Newsletter consent begins unchecked')
+    await preference.check()
+    await page.getByRole('button', { name: 'Save email preference' }).click()
+    await page.getByRole('status').filter({ hasText: 'You opted in' }).waitFor()
+    const foreignWrite = await context.request.put(origin + '/api/member', {
+      headers: { origin: 'https://example.test' },
+      data: { subscribed: false },
+    })
+    assert.equal(foreignWrite.status(), 403)
+
+    const privateContext = await browser.newContext()
+    try {
+      assert.equal((await privateContext.request.get(origin + '/api/member')).status(), 401)
+    } finally {
+      await privateContext.close()
+    }
+    await page.reload()
+    await preference.waitFor()
+    assert.equal(await preference.isChecked(), true, 'Consent survives reload')
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')]
+      .filter((element) => element.getBoundingClientRect().right > innerWidth || element.scrollWidth > element.clientWidth + 1)
+      .filter((element) => element.getBoundingClientRect().width > 1 && getComputedStyle(element).position !== 'absolute')
+      .map((element) => element.tagName + ' ' + (element.className?.baseVal ?? element.className)))
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Horizontal overflow at enlarged text: ' + overflow.join(', '))
+    await preference.uncheck()
+    await page.getByRole('button', { name: 'Save email preference' }).click()
+    await page.getByRole('status').filter({ hasText: 'You opted out' }).waitFor()
+    await page.reload()
+    await preference.waitFor()
+    assert.equal(await preference.isChecked(), false, 'Opt-out survives reload')
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await page.getByRole('status').filter({ hasText: 'You signed out' }).waitFor()
+    assert.equal((await context.request.get(origin + '/api/member')).status(), 401)
+    assert.deepEqual(errors, [], 'No browser runtime errors')
+    console.log(engine.name() + ': signup, verification, sign-in, privacy, opt-in, opt-out, sign-out and narrow layout passed')
+  } finally {
+    await browser.close()
+  }
+}
