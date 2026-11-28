@@ -384,8 +384,8 @@ function remove(item) {
               <button v-if="sellsItem(item, response) && response.receivingAddress" type="button" :disabled="busy"
                 @click="shareAddress($event, item, response, null)">Remove shared address</button>
               <template v-else-if="!sellsItem(item, response) && response.receivingAddress">
-                <p>Price · {{ displayPrice(item.price) }} test XPI</p>
-                <TradeReceivingAddress :key="response.receivingAddress" :address="response.receivingAddress" />
+                <TradeReceivingAddress :key="response.receivingAddress" :address="response.receivingAddress"
+                  :amount="displayPrice(item.price)" />
                 <div class="controls">
                   <a v-if="wallet" :href="wallet" target="_blank" rel="noopener noreferrer">Open Vase to pay (new tab)</a>
                 </div>

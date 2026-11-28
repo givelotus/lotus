@@ -124,7 +124,7 @@ try {
   await neighbor.page.getByText('Their reply: Yes, see you Saturday.').waitFor()
   assert.equal(await neighbor.page.getByText(host.email, { exact: false }).count(), 0)
   await neighbor.page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'))
-  const handoff = neighbor.page.getByRole('region', { name: 'Seller’s Vase receiving address' })
+  const handoff = neighbor.page.getByRole('region', { name: 'Vase payment details' })
   const compact = handoff.locator('.compact-address')
   await compact.waitFor()
   assert.equal(await compact.locator('.address-start').textContent(), address.slice(0, 6))
@@ -155,17 +155,32 @@ try {
   await neighbor.page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
-      value: { writeText: async value => { window.testCopiedAddress = value } },
+      value: { writeText: async value => { window.testCopiedText = value } },
     })
   })
   const copy = handoff.getByRole('button', { name: 'Copy address' })
   await copy.click()
   await handoff.getByRole('status').filter({ hasText: 'Receiving address copied.' }).waitFor()
-  assert.equal(await neighbor.page.evaluate(() => window.testCopiedAddress), address)
+  assert.equal(await neighbor.page.evaluate(() => window.testCopiedText), address)
+
+  const copyAmount = handoff.getByRole('button', { name: 'Copy amount' })
+  await copyAmount.focus()
+  await neighbor.page.keyboard.press('Enter')
+  await handoff.getByRole('status').filter({ hasText: 'Amount copied.' }).waitFor()
+  const copiedAmount = await neighbor.page.evaluate(() => window.testCopiedText)
+  assert.equal(copiedAmount, '12.5')
 
   await neighbor.page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw new Error('Clipboard permission denied') }
   })
+  await copyAmount.focus()
+  await neighbor.page.keyboard.press('Enter')
+  await handoff.getByRole('status').filter({ hasText: 'Select and copy the amount.' }).waitFor()
+  const fullAmount = handoff.getByLabel('Amount to enter in Vase', { exact: true })
+  assert.equal(await fullAmount.inputValue(), copiedAmount)
+  assert.ok(await fullAmount.evaluate(field =>
+    document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === field.value.length))
+
   await copy.focus()
   await neighbor.page.keyboard.press('Enter')
   await handoff.getByRole('status').filter({ hasText: 'Select and copy the full receiving address.' }).waitFor()
@@ -188,7 +203,8 @@ try {
     assert.equal(await link.getAttribute('href'), wallet)
     const [buyerPage] = await Promise.all([neighbor.page.waitForEvent('popup'), link.click()])
     await buyerPage.waitForURL(wallet)
-    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount })
+    assert.equal(copiedAmount, amount, 'The copied amount matches the displayed price')
+    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount: copiedAmount })
     console.log(engine.name() + ': actual trade reply funded, paid in Vase, and verified by the seller and Chronik')
   }
 
@@ -377,7 +393,7 @@ try {
   await neighbor.page.getByText('The host has paused new listings and replies.').waitFor()
   assert.equal(await neighbor.page.getByText('Post an offer or request').count(), 0)
   assert.equal(await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).count(), 0)
-  assert.equal(await neighbor.page.getByRole('region', { name: 'Seller’s Vase receiving address' }).count(), 0)
+  assert.equal(await neighbor.page.getByRole('region', { name: 'Vase payment details' }).count(), 0)
   await host.page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'))
   const logout = await host.context.request.post(origin + '/api/auth/sign-out', {
     headers: { origin }, data: {},

@@ -1,10 +1,16 @@
 <script setup>
 import CompactAddress from '../../../../wallets/vase-web/src/CompactAddress.vue'
 
-const props = defineProps({ address: { type: String, required: true } })
+const props = defineProps({
+  address: { type: String, required: true },
+  amount: { type: String, required: true },
+})
 const details = ref(null)
 const fullAddress = ref(null)
 const notice = ref('')
+const amountNotice = ref('')
+const amountField = ref(null)
+const manualAmount = ref(false)
 
 async function copyAddress() {
   try {
@@ -21,10 +27,28 @@ async function copyAddress() {
 function clearNoticeOnClose(event) {
   if (!event.target.open) notice.value = ''
 }
+
+async function copyAmount() {
+  try {
+    await navigator.clipboard.writeText(props.amount)
+    manualAmount.value = false
+    amountNotice.value = 'Amount copied.'
+  } catch {
+    manualAmount.value = true
+    amountNotice.value = 'Select and copy the amount.'
+    await nextTick()
+    amountField.value?.focus()
+    amountField.value?.select()
+  }
+}
 </script>
 
 <template>
-  <section class="receiving-address" aria-label="Seller’s Vase receiving address">
+  <section class="receiving-address" aria-label="Vase payment details">
+    <p>Price · {{ amount }} test XPI</p>
+    <button type="button" @click="copyAmount">Copy amount</button>
+    <input v-if="manualAmount" ref="amountField" :value="amount" aria-label="Amount to enter in Vase" readonly>
+    <p class="copy-status" role="status">{{ amountNotice }}</p>
     <p>Seller’s Vase receiving address</p>
     <CompactAddress :address="address" :leading-chars="6" />
     <button type="button" @click="copyAddress">Copy address</button>
@@ -46,7 +70,7 @@ function clearNoticeOnClose(event) {
   font: inherit;
 }
 .receiving-address summary { padding-block: .55rem; cursor: pointer; }
-.receiving-address textarea {
+.receiving-address :is(input, textarea) {
   box-sizing: border-box;
   display: block;
   width: 100%;
@@ -55,5 +79,6 @@ function clearNoticeOnClose(event) {
   font: .8rem/1.5 ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
+.receiving-address input { margin-block-start: .5rem; }
 .receiving-address .copy-status:empty { margin: 0; }
 </style>
