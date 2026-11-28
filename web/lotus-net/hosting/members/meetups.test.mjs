@@ -235,7 +235,7 @@ test('discovery includes only opted-in upcoming meetups and exposes city instead
   assert.deepEqual(store.view(outsiderId), { meetups: [], notices: [], requests: [] })
   rejects(404, () => store.change(outsiderId, { action: 'request', id: privateMeeting.id }))
   rejects(404, () => store.change(outsiderId, { action: 'list', id: privateMeeting.id, city }))
-  for (const invalid of ['x'.repeat(81), 'city@example.org']) {
+  for (const invalid of ['x'.repeat(81), 'city@example.org', '24 Valley Street', 'https://meet.example/room', future.venue]) {
     rejects(400, () => store.change(hostId, { action: 'list', id: privateMeeting.id, city: invalid }))
   }
 
@@ -275,6 +275,11 @@ test('requests are private and only a host approval grants attendance and venue 
     rejects(400, () => store.change(guestId, { ...ask, note }))
   }
   const note = 'I am nearby and new to Lotus.'
+  const withdrawn = { action: 'withdraw-request', id: meeting.id }
+  const firstRequest = store.change(guestId, { ...ask, note }).requests[0]
+  rejects(404, () => store.change(outsiderId, withdrawn))
+  assert.deepEqual(store.change(guestId, withdrawn).requests, [])
+  rejects(404, () => store.change(hostId, { action: 'decide', id: meeting.id, requestId: firstRequest.id, approved: true }))
   const { requests: [pending], meetups } = store.change(guestId, { ...ask, note })
   assert.deepEqual(meetups, [])
   assert.deepEqual(pending, { id: pending.id, meetupId: meeting.id, title: future.title, status: 'pending', note })
@@ -318,12 +323,13 @@ test('requests are private and only a host approval grants attendance and venue 
     meetups: [], notices: [], requests: [{ ...otherRequest, status: 'declined' }],
   })
   rejects(409, () => store.change(hostId, { ...decide, requestId: otherRequest.id }))
-  const withdrawn = store.change(guestId, { action: 'leave', id: meeting.id })
-  assert.equal(withdrawn.meetups[0].venue, null)
-  assert.equal(withdrawn.meetups[0].going, false)
-  assert.deepEqual(store.change(guestId, ask), withdrawn)
+  rejects(404, () => store.change(guestId, withdrawn))
+  const left = store.change(guestId, { action: 'leave', id: meeting.id })
+  assert.equal(left.meetups[0].venue, null)
+  assert.equal(left.meetups[0].going, false)
+  assert.deepEqual(store.change(guestId, ask), left)
   store.change(hostId, decide)
-  assert.deepEqual(store.view(guestId), withdrawn)
+  assert.deepEqual(store.view(guestId), left)
   assert.equal(hosted().goingCount, 0)
 })
 

@@ -90,6 +90,11 @@ function attending(id) {
   return view.value.meetups.find((event) => event.id === id && event.going)
 }
 
+function requestStatus(request) {
+  const saved = view.value.meetups.find(({ id }) => id === request.meetupId)
+  return request.status === 'approved' && saved && !saved.going ? 'withdrawn' : request.status
+}
+
 async function askToJoin(event) {
   const note = requestNotes[event.id]?.trim()
   if (await change({ action: 'request', id: event.id, note: note || '' }, 'Request sent. Check your requests here for the host’s decision.')) {
@@ -98,7 +103,7 @@ async function askToJoin(event) {
 }
 
 async function setListing(event, city) {
-  if (await change({ action: 'list', id: event.id, city }, city ? 'Meetup listed. The meeting place stays private.' : 'Meetup removed from listings.')) {
+  if (await change({ action: 'list', id: event.id, city }, city ? 'Meetup listed under ' + city.trim() + '.' : 'Meetup removed from listings.')) {
     delete cities[event.id]
     await listUpcoming()
   }
@@ -206,7 +211,7 @@ async function cancel(event) {
         <p>{{ event.city }} · Hosted by {{ event.host }}</p>
         <p>{{ dateLabel(event) }}</p>
         <p v-if="attending(event.id)">You’re {{ attending(event.id).role === 'host' ? 'hosting' : 'going to' }} this meetup.</p>
-        <p v-else-if="requestFor(event.id)">Your request is {{ requestFor(event.id).status }}.</p>
+        <p v-else-if="requestFor(event.id)">Your request is {{ requestStatus(requestFor(event.id)) }}.</p>
         <form v-else-if="signedIn" class="meetup-form" @submit.prevent="askToJoin(event)">
           <label>Note for the host (optional)
             <input v-model="requestNotes[event.id]" maxlength="240" placeholder="Your first name or why you’d like to join">
@@ -217,7 +222,13 @@ async function cancel(event) {
       </article>
       <template v-if="view.requests.length">
         <h3>Your requests</h3>
-        <ul><li v-for="request in view.requests" :key="request.id">{{ request.title }} · {{ request.status }}</li></ul>
+        <ul>
+          <li v-for="request in view.requests" :key="request.id">
+            {{ request.title }} · {{ requestStatus(request) }}
+            <button v-if="request.status === 'pending'" type="button" :disabled="busy"
+              @click="change({ action: 'withdraw-request', id: request.meetupId }, 'Request withdrawn.')">Withdraw request</button>
+          </li>
+        </ul>
       </template>
     </section>
 

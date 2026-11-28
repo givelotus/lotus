@@ -158,6 +158,9 @@ export function createMeetups(db) {
     ON CONFLICT (meetup_id) DO UPDATE SET city = excluded.city
   `)
   const removeListing = db.prepare('DELETE FROM member_meetup_listing WHERE meetup_id = ?')
+  const withdrawRequest = db.prepare(`
+    DELETE FROM member_meetup_request WHERE meetup_id = ? AND requester_id = ? AND status = 'pending'
+  `)
   const hostedRequests = db.prepare(`
     SELECT id, status, note FROM member_meetup_request WHERE meetup_id = ? ORDER BY rowid
   `)
@@ -196,7 +199,7 @@ export function createMeetups(db) {
     SELECT id, host_id, title, host, starts, zone, status FROM member_meetup WHERE invite = ?
   `)
   const findOwned = db.prepare(`
-    SELECT id, starts, zone, status, revision FROM member_meetup WHERE id = ? AND host_id = ?
+    SELECT id, starts, zone, status, revision, venue FROM member_meetup WHERE id = ? AND host_id = ?
   `)
   const findGuest = db.prepare('SELECT going FROM member_meetup_guest WHERE meetup_id = ? AND user_id = ?')
   const insertMeetup = db.prepare(`
@@ -318,6 +321,10 @@ export function createMeetups(db) {
       }
 
       const city = plainText(input.city, 'a city', 80)
+      const normalize = (value) => value.normalize('NFKC').replace(/\s+/gu, ' ').toLowerCase()
+      if (!/^[\p{L}\p{M}][\p{L}\p{M} .,'’()-]*$/u.test(city) || normalize(city) === normalize(meetup.venue)) {
+        throw new MeetupError(400, 'Use a city name or Online. Keep the address or call link in the meeting place field.')
+      }
       const now = new Date().toISOString()
       requireScheduled(meetup)
       if (meetup.starts <= now) throw new MeetupError(409, 'Choose an upcoming meetup to list.')
@@ -344,6 +351,10 @@ export function createMeetups(db) {
         throw new MeetupError(409, `You reached the pilot limit of ${MAX_REQUESTS_PER_MEMBER} discovery requests.`)
       }
       addRequest.run(randomUUID(), id, userId, note)
+    },
+    'withdraw-request'(userId, input) {
+      const id = recordId(input.id, 'meetup')
+      if (!withdrawRequest.run(id, userId).changes) throw new MeetupError(404, 'No pending meetup request was found.')
     },
     decide(userId, input) {
       const meetup = requireHost(userId, input.id)
