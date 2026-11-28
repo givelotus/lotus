@@ -630,3 +630,46 @@ publication build passed the cash and Legacy checks at 320 px and
 kept private Trade and its API off the public build. Logs, screenshots
 and both generated builds are under
 `~/repos/lotus-private-release-evidence/first-funds.gQCjf1/`.
+
+### A next step at first funds
+
+At `2b90443ad7e53638435ffe637ba440b762388a6d`, private participants
+can open Vase from the receiving instructions. A public reader can
+plan a meetup with someone they already know and walk through a
+recorded payment together. The private trade link keeps its existing
+membership-preview gate. The Updates link remains available after
+the cash-out answer.
+
+For the new simulated panel, seed `20261128231` drew an original-
+network holder, rural host, uninvited newcomer, keyboard-only Safari
+reader and family remittance sender. The earlier page made the host
+return through Gameplan to reach the meetup planner, and the wallet
+link was above the section reached by the first-funds shortcut. The
+remittance and original-network readers needed the same-network
+condition to stay by the address instructions. Seed `20261128232`
+drew the original-network holder, a developer, a skeptical repair
+seller, a newsletter reader and an uninvited newcomer. On the revision
+they could distinguish planning a recorded walk-through from obtaining
+test funds. The uninvited newcomer still needed clearer wording about
+whether the site provided someone to meet. The final copy says to
+bring someone you know and plan in your browser. These are simulated
+reactions. Ask a real visitor “What could you do from here this week?”
+
+The baseline browser journey failed at the missing meetup link. Both
+Chromium and WebKit passed the 18 public persona journeys against
+the final application assets. With the private build, both engines
+traversed the receiving wallet, Trade, Meetup and Updates in order
+at 200% text. Separate 320 px checks opened the planner by keyboard
+and verified the exact wallet and Trade destinations in private,
+their absence in public, and a public 404 for the private Trade
+route. Independent review found that on a cold WebKit load, a very
+fast Tab can reach Meetup before the private links finish loading.
+The focus guard preserves the action the reader reached. Once the
+links are visible, the required order and focus restoration pass.
+
+[Private first-funds preview](http://127.0.0.1:54623/get-started/#get-xpi) ·
+[Public-build first-funds preview](http://127.0.0.1:54624/get-started/#get-xpi).
+Both are on loopback. Builds, screenshots and logs are under
+`~/repos/lotus-private-release-evidence/get-started-next.ryo8Dr/`.
+Public first-funds HTML SHA-256
+`c13dc134f3eb0a62441463862033886b939cfd168e74fc78e5c22a3df5303ecc`.
