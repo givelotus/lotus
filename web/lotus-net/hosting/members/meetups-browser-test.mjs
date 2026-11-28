@@ -108,6 +108,24 @@ async function visitor(timezoneId) {
   return { page, context }
 }
 
+const calendarLink = page => page.getByRole('link', { name: /^Download calendar file/ })
+
+async function downloadCalendar(page, event, privateValues) {
+  const link = page.getByRole('link', { name: 'Download calendar file for ' + event.title, exact: true })
+  await link.focus({ timeout: 5000 })
+  assert.ok((await link.boundingBox())?.height >= 44, 'Calendar link has a 44px touch target')
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
+  assert.equal(download.suggestedFilename(), 'lotus-meetup.ics')
+  const contents = await readFile(await download.path(), 'utf8')
+  const lines = contents.split('\r\n')
+  assert.ok(lines.includes('UID:' + event.id + '@lotus.net'))
+  assert.ok(lines.includes('DTSTART:' + new Date(event.starts).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')))
+  assert.ok(lines.includes('SEQUENCE:' + (event.revision - 1)))
+  assert.ok(lines.includes('SUMMARY:' + event.title))
+  assert.doesNotMatch(contents, /^(LOCATION|DURATION|DTEND)[:;]/m)
+  for (const value of privateValues) assert.ok(!contents.includes(value))
+}
+
 async function register(page) {
   const email = 'meetup-' + randomUUID() + '@example.test'
   const password = randomUUID()
@@ -168,6 +186,7 @@ try {
   await guest.page.getByRole('heading', { name: 'Saturday repair meetup' }).waitFor()
   await guest.page.getByText('Hosted by Eli').waitFor()
   assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
+  assert.equal(await calendarLink(guest.page).count(), 0)
   await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
   assert.equal(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await guest.page.getByRole('link', { name: 'Sign in to RSVP' }).click()
@@ -200,6 +219,9 @@ try {
   assert.equal((await guest.context.request.get(origin + '/api/member').then((response) => response.json())).subscribed, false)
 
   const { meetups: [original] } = await host.context.request.get(endpoint).then((response) => response.json())
+  await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  await downloadCalendar(guest.page, original, [venue, invite, hostEmail])
+  assert.ok(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await host.page.reload()
   await host.page.getByText('1 guest is going.').waitFor()
   await host.page.getByRole('button', { name: 'Change time' }).click()
@@ -231,8 +253,12 @@ try {
   assert.match(await notices.first().innerText(), /moved to/)
   const current = await guest.context.request.get(endpoint).then((response) => response.json())
   assert.equal(Date.parse(current.meetups[0].starts) - Date.parse(original.starts), 3_600_000)
+  assert.equal(current.meetups[0].id, original.id)
+  assert.equal(current.meetups[0].revision, original.revision + 1)
   assert.equal(current.meetups[0].invite, null)
   assert.equal(current.meetups[0].goingCount, null)
+  await downloadCalendar(guest.page, current.meetups[0], [venue, invite, hostEmail])
+  console.log(engine.name() + ': downloaded the scheduled and rescheduled calendar files with the same UID and no venue or invite')
 
   await host.page.getByRole('button', { name: 'Replace invitation code' }).click()
   await host.page.getByText('New invitation code created.').waitFor()
@@ -240,6 +266,7 @@ try {
   await guest.page.getByRole('button', { name: 'Withdraw RSVP' }).click()
   await guest.page.getByText('RSVP withdrawn.').waitFor()
   assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
+  assert.equal(await calendarLink(guest.page).count(), 0)
   if (expectMeetupEmail) {
     assert.deepEqual(pendingEmails(guestEmail), [])
     const failPreference = route => route.fulfill({ status: 400, json: { error: 'Test failure' } })
@@ -341,6 +368,7 @@ try {
   host.page.once('dialog', (dialog) => dialog.accept())
   await host.page.getByRole('button', { name: 'Cancel meetup', exact: true }).click()
   await host.page.getByText('Meetup cancelled.', { exact: true }).waitFor()
+  assert.equal(await calendarLink(host.page).count(), 0)
   const after = await guest.context.request.get(endpoint).then((response) => response.json())
   assert.equal(after.notices.length, 1, 'A withdrawn guest gets no subsequent cancellation notice')
   if (expectInbox) {

@@ -28,6 +28,10 @@ function dateLabel(event) {
   }).format(new Date(event.starts)) + ' (' + event.zone + ')'
 }
 
+function sharedCalendarUrl({ id, starts, title, revision }) {
+  return meetupCalendarUrl({ id, starts, title, sequence: revision - 1, duration: null })
+}
+
 function localTime(iso, timeZone) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
     timeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
@@ -268,6 +272,11 @@ async function cancel(event) {
           <h3 :id="'meetup-' + event.id" tabindex="-1">{{ event.title }}</h3>
           <p>{{ event.status === 'scheduled' ? dateLabel(event) : 'Cancelled' }}</p>
           <p v-if="event.venue && event.status === 'scheduled'">{{ event.venue }}</p>
+          <div v-if="event.status === 'scheduled' && event.going">
+            <a :href="sharedCalendarUrl(event)" :aria-label="'Download calendar file for ' + event.title"
+              class="calendar-link" download="lotus-meetup.ics">Download calendar file</a>
+            <p class="hint">The file leaves out the meeting place. Check here for schedule changes and update your calendar if needed.</p>
+          </div>
           <template v-if="event.role === 'host' && event.status === 'scheduled'">
             <p>{{ event.goingCount }} {{ event.goingCount === 1 ? 'guest is' : 'guests are' }} going.</p>
             <details :open="selectedMeetup === event.id">
@@ -317,6 +326,7 @@ async function cancel(event) {
 input, button, summary { box-sizing: border-box; font: inherit; min-block-size: 44px; }
 input { min-inline-size: 0; inline-size: 100%; padding: .45rem; }
 button { justify-self: start; padding: .45rem .7rem; overflow-wrap: anywhere; }
+.calendar-link { display: inline-flex; align-items: center; min-block-size: 44px; }
 summary { padding-block: .55rem; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: .7rem; }
 .event { margin-block: 1.2rem; padding: .9rem; border: 1px solid #b4a3b1; border-radius: .45rem; }
