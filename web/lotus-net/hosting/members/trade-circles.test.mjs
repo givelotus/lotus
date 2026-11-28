@@ -93,7 +93,8 @@ test('only circle members see listings, and only the owner sees the current invi
     responses: [],
   }
   assert.deepEqual(listing, publicFields)
-  assert.deepEqual(store.view(owner)[0].listings, [{ ...publicFields, mine: false }])
+  const [ownerView] = store.view(owner)
+  assert.deepEqual(ownerView.listings, [{ ...publicFields, mine: false, authorRef: ownerView.members[0].memberRef }])
   assert.deepEqual(store.view(outsider), [])
   assert.throws(() => store.change(outsider, { ...post, circleId }), failsWith(404))
   assert.throws(() => store.change(author, { action: 'rotate', circleId }), failsWith(403))
@@ -101,6 +102,84 @@ test('only circle members see listings, and only the owner sees the current invi
   assert.notEqual(rotated.invite, invite)
   assert.throws(() => joinCircle(store, outsider, invite), failsWith(404))
   assert.equal(joinCircle(store, outsider, rotated.invite)[0].id, circleId)
+})
+
+test('only a host can suspend a group member, with closed listings and retired payment addresses', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  const other = createCircle(store, 'Other group')
+  for (const user of [author, reader, outsider]) joinCircle(store, user, invite)
+  joinCircle(store, author, other.invite)
+  const [{ memberRef }, { memberRef: readerRef }] = store.view(owner)[0].members
+  assert.notEqual(memberRef, store.view(owner)[1].members[0].memberRef)
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(41), 1)
+  const command = { action: 'set-member-suspended', circleId, memberRef, suspended: true }
+  const listingFor = (user, id) => store.view(user)[0].listings.find(item => item.id === id)
+  const addListing = (user, kind) => store.change(user, { ...post, kind, circleId, price: '12.5' })[0].listings[0].id
+  const addResponse = (user, listingId) => {
+    store.change(user, { action: 'respond', circleId, listingId, note: 'Keep this message.' })
+    return listingFor(user, listingId).responses[0].id
+  }
+  const hostOffer = addListing(owner, 'offer')
+  const authorOffer = addListing(author, 'offer')
+  const readerWanted = addListing(reader, 'wanted')
+  const authorBuy = addResponse(author, hostOffer)
+  const readerBuy = addResponse(reader, authorOffer)
+  const authorSell = addResponse(author, readerWanted)
+  const outsiderBuy = addResponse(outsider, hostOffer)
+  const payment = (listingId, responseId) => ({ action: 'receiving-address', circleId, listingId, responseId, address })
+  store.change(owner, payment(hostOffer, authorBuy))
+  store.change(owner, payment(hostOffer, outsiderBuy))
+  store.change(author, payment(authorOffer, readerBuy))
+  store.change(author, payment(readerWanted, authorSell))
+  const reply = { action: 'reply', circleId, listingId: hostOffer, responseId: authorBuy, note: 'You can keep this reply.' }
+  store.change(owner, reply)
+  assert.throws(() => store.change(reader, command), failsWith(403))
+  assert.throws(() => store.change(owner, { ...command, memberRef: { toString: null } }), failsWith(400))
+  assert.throws(() => store.change(owner, { ...command, circleId: other.id, memberRef: readerRef }), failsWith(404))
+  store.change(owner, command)
+  store.change(owner, command)
+  assert.deepEqual(store.view(author).map(circle => circle.id), [other.id])
+  assert.throws(() => joinCircle(store, author, invite), failsWith(403))
+  const { invite: rotated } = store.change(owner, { action: 'rotate', circleId })[0]
+  assert.throws(() => joinCircle(store, author, rotated), failsWith(403))
+  assert.throws(() => store.change(author, { ...post, circleId }), failsWith(404))
+  assert.throws(() => store.change(owner, reply), failsWith(409))
+  assert.throws(() => store.change(owner, payment(hostOffer, authorBuy)), failsWith(409))
+  assert.equal(listingFor(reader, authorOffer).closed, true)
+  assert.equal(listingFor(reader, authorOffer).responses[0].note, 'Keep this message.')
+  assert.equal(listingFor(reader, readerWanted).responses[0].receivingAddress, undefined)
+  assert.equal(listingFor(outsider, hostOffer).responses[0].receivingAddress, address)
+  assert.equal(listingFor(owner, hostOffer).responses.find(item => item.id === authorBuy).suspended, true)
+  store.change(owner, { ...command, suspended: false })
+  assert.equal(listingFor(author, authorOffer).closed, true)
+  const original = listingFor(author, hostOffer).responses[0]
+  assert.equal(original.receivingAddress, undefined)
+  assert.equal(original.reply, reply.note)
+  assert.equal(listingFor(reader, readerWanted).responses[0].receivingAddress, undefined)
+  assert.equal(store.view(reader)[0].members, undefined)
+  for (const [seller, listingId, responseId] of [[owner, hostOffer, authorBuy], [author, readerWanted, authorSell]]) {
+    const stale = payment(listingId, responseId)
+    assert.throws(() => store.change(seller, stale), failsWith(409))
+    const { addressEpoch } = listingFor(seller, listingId).responses.find(item => item.id === responseId)
+    store.change(seller, { ...stale, addressEpoch })
+    assert.equal(listingFor(seller, listingId).responses.find(item => item.id === responseId).receivingAddress, address)
+    assert.throws(() => store.change(seller, { ...stale, address: null }), failsWith(409))
+  }
+})
+
+test('a suspended membership frees an active group place but restoring it respects the limit', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  joinCircle(store, author, invite)
+  const { memberRef } = store.view(owner)[0].members[0]
+  const suspend = { action: 'set-member-suspended', circleId, memberRef, suspended: true }
+  store.change(owner, suspend)
+  for (let i = 0; i < 10; i++) store.change(author, { action: 'create', name: 'Active group ' + (i + 1) })
+  assert.throws(() => store.change(owner, { ...suspend, suspended: false }),
+    { status: 409, message: 'This member already belongs to 10 active trade groups.' })
+  assert.equal(store.view(owner)[0].members[0].suspended, true)
+  assert.equal(store.view(author).length, 10)
 })
 
 test('only the author can close a listing, retaining replies and retiring its payment addresses', t => {
@@ -140,17 +219,25 @@ test('only the author can close a listing, retaining replies and retiring its pa
   assert.equal(get(reader).responses[0].receivingAddress, address)
 })
 
-test('an existing listing without the closed column opens after migration', t => {
+test('existing listings and memberships open after schema migration', t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   seedUsers(db)
   const original = createTradeCircles(db)
-  const { id: circleId } = createCircle(original)
+  const { id: circleId, invite } = createCircle(original)
+  joinCircle(original, reader, invite)
   original.change(owner, { ...post, circleId })
-  db.exec('ALTER TABLE member_trade_listing DROP COLUMN closed')
+  db.exec(`
+    DROP TRIGGER member_trade_access_on_join;
+    DROP TABLE member_trade_access;
+    ALTER TABLE member_trade_listing DROP COLUMN closed;
+    ALTER TABLE member_trade_response DROP COLUMN address_epoch;
+  `)
   const reopened = createTradeCircles(db)
   assert.equal(reopened.view(owner)[0].listings[0].closed, false)
   assert.equal(reopened.view(owner)[0].listings[0].title, post.title)
+  assert.equal(reopened.view(reader)[0].id, circleId)
+  assert.match(reopened.view(owner)[0].members[0].memberRef, /^[A-F0-9]{12}$/)
 })
 
 test('the owner can pause and moderate, while members can hide their own listings', t => {
@@ -274,7 +361,9 @@ test('memberships, listings, private responses, and settings survive reopening t
   joinCircle(store, author, invite)
   const [{ listings: [listing] }] = store.change(author, { ...post, circleId })
   store.change(owner, { action: 'respond', circleId, listingId: listing.id, note: 'Two spades.' })
-  const expected = store.change(owner, { action: 'pause', circleId, paused: true })
+  const { memberRef } = store.change(owner, { action: 'pause', circleId, paused: true })[0].members[0]
+  const suspend = { action: 'set-member-suspended', circleId, memberRef, suspended: true }
+  const expected = store.change(owner, suspend)
   db.close()
 
   const reopened = new DatabaseSync(file)
@@ -282,6 +371,9 @@ test('memberships, listings, private responses, and settings survive reopening t
     const restored = createTradeCircles(reopened)
     assert.deepEqual(restored.view(owner), expected)
     assert.deepEqual(restored.view(outsider), [])
+    assert.deepEqual(restored.view(author), [])
+    assert.throws(() => joinCircle(restored, author, invite), failsWith(403))
+    restored.change(owner, { ...suspend, suspended: false })
     assert.equal(restored.view(author)[0].listings[0].responses[0].note, 'Two spades.')
   } finally {
     reopened.close()

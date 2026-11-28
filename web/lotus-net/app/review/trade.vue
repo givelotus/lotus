@@ -51,17 +51,31 @@ function updateGroups(value) {
   if (!groups.value.some(({ id }) => id === groupId.value)) groupId.value = groups.value[0]?.id ?? ''
 }
 
-function focusSessionError() {
+function focusPageError() {
   pageError.value?.focus({ preventScroll: true })
   pageError.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
 
-async function refreshTrade() {
+async function focusActionError(control) {
+  await nextTick()
+  if (document.activeElement === control || document.activeElement === document.body) focusPageError()
+}
+
+async function refreshTrade(event) {
   if (busy.value) return
+  const button = event.currentTarget
+  const previousGroup = groupId.value
   busy.value = true
+  error.value = ''
   refreshNotice.value = 'Checking for replies…'
   try {
     updateGroups(await $fetch(endpoint, { cache: 'no-store', retry: 0 }))
+    if (previousGroup !== groupId.value) {
+      error.value = 'You no longer have access to that trade group.'
+      await nextTick()
+      if (document.activeElement === button || document.activeElement === document.body) focusPageError()
+      return
+    }
     refreshNotice.value = 'Trade group refreshed.'
   } catch (failure) {
     if (failure.statusCode !== 401) {
@@ -72,7 +86,7 @@ async function refreshTrade() {
     signedIn.value = false
     updateGroups([])
     await nextTick()
-    if (document.activeElement === document.body) focusSessionError()
+    if (document.activeElement === document.body) focusPageError()
   } finally {
     busy.value = false
   }
@@ -148,7 +162,7 @@ async function toggleListing(event, item) {
   await nextTick()
   if (!hadFocus || (document.activeElement !== button && document.activeElement !== document.body)) return
   if (!signedIn.value) {
-    focusSessionError()
+    focusPageError()
     return
   }
   const target = !saved && button.isConnected ? button : document.getElementById('listing-' + item.id)
@@ -170,9 +184,33 @@ function sellsItem(item, response) {
   return item.kind === 'offer' ? item.mine : response.mine
 }
 
-async function shareAddress(item, response, address) {
-  if (await change({ action: 'receiving-address', circleId: groupId.value, listingId: item.id, responseId: response.id, address },
-    address ? 'Receiving address shared with the buyer.' : 'Receiving address removed from this reply.')) delete paymentAddresses[response.id]
+async function shareAddress(event, item, response, address) {
+  if (busy.value) return
+  const control = event.currentTarget.contains(document.activeElement) ? document.activeElement : event.currentTarget
+  const saved = await change({ action: 'receiving-address', circleId: groupId.value, listingId: item.id, responseId: response.id,
+    addressEpoch: response.addressEpoch ?? 0, address },
+    address ? 'Receiving address shared with the buyer.' : 'Receiving address removed from this reply.')
+  if (saved) delete paymentAddresses[response.id]
+  else await focusActionError(control)
+}
+
+async function changeMemberAccess(event, member) {
+  if (busy.value) return
+  const button = event.currentTarget
+  const suspended = !member.suspended
+  if (suspended && !window.confirm('Suspend this member? Their listings will close and shared payment addresses involving them will be removed from the board. Other participants keep their messages.')) return
+  const saved = await change({ action: 'set-member-suspended', circleId: groupId.value, memberRef: member.memberRef, suspended },
+    suspended ? 'Member suspended.' : 'Member access restored. Their old listings stay closed.')
+  if (saved && suspended) {
+    for (const listing of group.value.listings) {
+      for (const response of listing.responses) {
+        if (response.responderRef === member.memberRef || listing.authorRef === member.memberRef) {
+          delete paymentAddresses[response.id]
+        }
+      }
+    }
+  }
+  if (!saved) await focusActionError(button)
 }
 
 function reportReference(report) {
@@ -250,6 +288,19 @@ function remove(item) {
             </button>
           </div>
         </details>
+        <details v-if="group.members?.length">
+          <summary>Manage group members</summary>
+          <p>Match a member’s code here to the one by their listing or reply. These codes belong to this group.</p>
+          <p>Suspending a member closes their listings and removes their group access. It removes payment addresses shared in conversations involving them. An address already copied can still receive payments.</p>
+          <ul>
+            <li v-for="member in group.members" :key="member.memberRef">
+              <p>Member {{ member.memberRef }} · {{ member.suspended ? 'Suspended' : 'Active' }}</p>
+              <button type="button" :aria-disabled="busy"
+                :aria-label="(member.suspended ? 'Restore access for member ' : 'Suspend member ') + member.memberRef"
+                @click="changeMemberAccess($event, member)">{{ member.suspended ? 'Restore access' : 'Suspend member' }}</button>
+            </li>
+          </ul>
+        </details>
         <section v-if="group.reportsToReview?.length" aria-labelledby="report-queue-title">
           <h3 id="report-queue-title">Reports to review</h3>
           <ul>
@@ -290,6 +341,7 @@ function remove(item) {
             <span v-if="item.price && !item.closed">· {{ displayPrice(item.price) }} test XPI</span>
           </p>
           <h3 :id="'listing-' + item.id" tabindex="-1">{{ item.title }}</h3>
+          <p v-if="item.authorRef && !item.mine">Posted by Member {{ item.authorRef }}</p>
           <p class="user-text">{{ item.details }}</p>
           <div v-if="item.mine || group.role === 'owner'" class="controls">
             <button v-if="item.mine && (!item.closed || !group.paused)" type="button" :disabled="busy" @click="toggleListing($event, item)">
@@ -313,15 +365,16 @@ function remove(item) {
             </form>
           </details>
           <section v-for="response in item.responses" :key="response.id" class="reply" aria-label="Private reply">
-            <p class="user-text">{{ response.mine ? 'You wrote: ' : 'A member wrote: ' }}{{ response.note }}</p>
+            <p class="user-text">{{ response.mine ? 'You wrote: ' : response.responderRef ? 'Member ' + response.responderRef + ' wrote: ' : 'A member wrote: ' }}{{ response.note }}</p>
             <p v-if="response.reply" class="user-text">{{ item.mine ? 'Your reply: ' : 'Their reply: ' }}{{ response.reply }}</p>
-            <form v-if="item.mine && !item.closed && !group.paused" class="trade-form" @submit.prevent="sendNote(item, response)">
+            <p v-if="response.suspended">This member’s access is suspended.</p>
+            <form v-else-if="item.mine && !item.closed && !group.paused" class="trade-form" @submit.prevent="sendNote(item, response)">
               <label>Private reply <textarea v-model="notes[response.id]" maxlength="500" rows="2" required /></label>
               <button type="submit" :disabled="busy">Reply privately</button>
             </form>
-            <template v-if="!item.closed && item.price && item.price !== '0.000000'">
+            <template v-if="!response.suspended && !item.closed && item.price && item.price !== '0.000000'">
               <form v-if="sellsItem(item, response) && !group.paused" class="trade-form"
-                @submit.prevent="shareAddress(item, response, (paymentAddresses[response.id] ?? response.receivingAddress ?? '').trim())">
+                @submit.prevent="shareAddress($event, item, response, (paymentAddresses[response.id] ?? response.receivingAddress ?? '').trim())">
                 <label>Share your Vase receiving address
                   <input :value="paymentAddresses[response.id] ?? response.receivingAddress ?? ''"
                     @input="paymentAddresses[response.id] = $event.target.value" maxlength="96" spellcheck="false" autocomplete="off" required>
@@ -329,7 +382,7 @@ function remove(item) {
                 <button type="submit" :disabled="busy">Share address with buyer</button>
               </form>
               <button v-if="sellsItem(item, response) && response.receivingAddress" type="button" :disabled="busy"
-                @click="shareAddress(item, response, null)">Remove shared address</button>
+                @click="shareAddress($event, item, response, null)">Remove shared address</button>
               <template v-else-if="!sellsItem(item, response) && response.receivingAddress">
                 <p>Price · {{ displayPrice(item.price) }} test XPI</p>
                 <TradeReceivingAddress :key="response.receivingAddress" :address="response.receivingAddress" />
