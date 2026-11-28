@@ -193,7 +193,11 @@ RPC values, inflating the fees paid by several old Chronik fixtures. Its staged
 patch uses the node's currency metadata. Both patches passed syntax and apply
 checks. The currency helper returned identical atom counts for mocked XEC and
 XPI. Live fixture reruns are open. The distinct Chronik legacy-bridge fixture
-also returned a max-fee rejection on broadcast. It needs separate triage.
+had a second XEC conversion in its own wallet helper. The failing 100-byte
+transaction was reconstructed from the retained block and matched its logged
+transaction ID. It paid 4,999,501,000 atoms against a 1,000,000-atom cap.
+The separate fixture patch uses RPC currency metadata. Offline checks preserve
+the 1,000-atom fee for both XPI and XEC.
 [Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS)
 
 The native-stake trial now has a default-policy runner that checks a real
