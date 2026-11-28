@@ -50,6 +50,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(profileId, build);
     assert.equal(observed.hash, checkpoint);
     assert.equal(rpcAfter.bestblockhash, tip);
+    if (engine === chromium) await page.clock.install();
     await page.goto(vase.href);
     await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
     await page.getByText('Wallet setup and payments require separate approval.', { exact: false }).waitFor();
@@ -72,8 +73,8 @@ for (const engine of [chromium, webkit]) {
     if (engine === chromium) {
       const refresh = page.getByRole('button', { name: 'Check connection' });
       await page.route(profileUrl, route => route.fulfill({ status: 503 }), { times: 1 });
-      await refresh.focus();
-      await page.keyboard.press('Enter');
+      await link.focus();
+      await page.clock.fastForward(20_100);
       await page.getByRole('alert').filter({ hasText: 'The testnet connection could not be verified.' }).waitFor();
       assert.equal(await link.count(), 0);
       assert.ok(await refresh.evaluate(button => document.activeElement === button));

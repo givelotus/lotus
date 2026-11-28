@@ -17,7 +17,25 @@ const error = ref('');
 const verifiedPanel = ref(null);
 const checkButton = ref(null);
 const detailsOpen = ref(false);
+const recheckDelay = 20_000;
 let attempt;
+let nextCheck;
+
+function stopRechecking() {
+  clearTimeout(nextCheck);
+  const previous = attempt;
+  attempt = undefined;
+  previous?.abort();
+}
+
+function checkWhenVisible() {
+  if (document.visibilityState !== 'visible') {
+    stopRechecking();
+    return;
+  }
+  clearConnection();
+  scan();
+}
 
 function clearConnection() {
   if (verifiedPanel.value?.contains(document.activeElement)) {
@@ -27,23 +45,27 @@ function clearConnection() {
 }
 
 function markOffline() {
-  attempt?.abort();
+  stopRechecking();
   busy.value = false;
   clearConnection();
   error.value = 'You’re offline. Vase will check the testnet when your connection returns.';
 }
 
 async function scan() {
+  stopRechecking();
   if (!navigator.onLine) {
     markOffline();
     return;
   }
-  attempt?.abort();
   const current = new AbortController();
   attempt = current;
   busy.value = true;
   error.value = '';
-  clearConnection();
+  let timedOut = false;
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    current.abort();
+  }, 15_000);
   try {
     if (location.origin !== liveConnectOrigin) throw new Error('Open this preview at its configured address.');
     const response = await fetch('/node-profile', { cache: 'no-store', signal: current.signal });
@@ -55,27 +77,41 @@ async function scan() {
     }
     if (!current.signal.aborted) connected.value = result;
   } catch (failure) {
-    if (!current.signal.aborted) error.value = failure.message;
+    if (attempt === current && (!current.signal.aborted || timedOut)) {
+      clearConnection();
+      error.value = timedOut || failure.name === 'TypeError'
+        ? 'The testnet connection could not be verified.' : failure.message;
+    }
   } finally {
-    if (!current.signal.aborted) busy.value = false;
+    clearTimeout(deadline);
+    if (attempt === current && (!current.signal.aborted || timedOut)) {
+      busy.value = false;
+      if (document.visibilityState === 'visible') {
+        nextCheck = setTimeout(() => {
+          if (document.visibilityState === 'visible') scan();
+        }, recheckDelay);
+      }
+    }
   }
 }
 
 function restore(event) {
-  if (event.persisted) scan();
+  if (event.persisted) checkWhenVisible();
 }
 
 onMounted(() => {
   window.addEventListener('offline', markOffline);
-  window.addEventListener('online', scan);
+  window.addEventListener('online', checkWhenVisible);
   window.addEventListener('pageshow', restore);
-  scan();
+  document.addEventListener('visibilitychange', checkWhenVisible);
+  checkWhenVisible();
 });
 onBeforeUnmount(() => {
   window.removeEventListener('offline', markOffline);
-  window.removeEventListener('online', scan);
+  window.removeEventListener('online', checkWhenVisible);
   window.removeEventListener('pageshow', restore);
-  attempt?.abort();
+  document.removeEventListener('visibilitychange', checkWhenVisible);
+  stopRechecking();
 });
 </script>
 
@@ -83,7 +119,9 @@ onBeforeUnmount(() => {
   <main class="testnet-status" aria-labelledby="testnet-title">
     <h1 id="testnet-title">Vase testnet status</h1>
     <p>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
-    <p role="status">{{ busy ? 'Checking the node and explorer index…' : connected ? 'Connected to the private Lotus V2 testnet.' : '' }}</p>
+    <p role="status">{{ busy
+      ? connected ? 'Checking again. The explorer link opens the last verified block.' : 'Checking the node and explorer index…'
+      : connected ? 'Connected to the private Lotus V2 testnet.' : '' }}</p>
     <p role="alert">{{ error }}</p>
     <div :class="{ 'app-update': updateReady || applying || updateError || updated }">
       <p role="status">{{ applying ? 'Updating Vase…' : updateReady
@@ -97,7 +135,7 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="connected" ref="verifiedPanel">
       <dl>
-        <dt>Latest block</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
+        <dt>{{ busy ? 'Last verified block' : 'Latest block' }}</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
         <dt>Connected peers</dt><dd>{{ connected.peerCount }}</dd>
       </dl>
       <a class="explorer-link" :href="explorer + '#/blocks/' + connected.explorer.indexed_anchor.block_id">
