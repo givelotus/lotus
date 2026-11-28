@@ -123,3 +123,56 @@ stale retry, revocation, and withdrawal journey. They checked venue privacy
 and 200% type at a 320 px viewport. Rescheduling produced one notice and
 cancelling after withdrawal added none for that guest. The public URL returned
 404. Hosted mail delivery, co-hosts, capacity and public discovery are open.
+
+## Finding a meetup without a code
+
+The [private discovery pilot](http://127.0.0.1:4583/review/meetups/#find-a-meetup)
+lets a visitor browse an opt-in list of upcoming meetups before signing in.
+A host supplies a city or “Online” and decides each request. The listing
+shows the meetup name, host name, city, and time. A verified visitor can
+leave a short note for the host. Approval creates their RSVP and allows
+them to see the meeting place. Removing a listing closes pending requests
+and preserves existing RSVPs. Guests can withdraw at any time.
+
+On the previous preview, a 320 px visitor could open an invitation but
+could not find a meetup without a code in either Chromium or WebKit. Two
+fresh simulated draws used Python `Random(seed).sample(pool, 7)` over this
+ordered pool: new resident, shift worker, privacy cautious attendee,
+reliability-minded host, reader with 200% type, keyboard-only guest, first-time
+sponsor, volunteer moderator, local repairer, skeptical first-time reader,
+reader who wants remote meetups, parent planning childcare, guest without a
+wallet, person returning after one event, local merchant.
+
+- Seed `2026112805` drew a returning attendee, repairer, shift worker,
+  moderator, remote attendee, new resident, and guest without a wallet.
+  The newcomer wanted a first meetup without already knowing a host.
+  The shift worker needed to see when it would happen. The moderator
+  wanted the host to decide who could see the venue.
+- Seed `2026112806` drew a local merchant, guest without a wallet, parent
+  planning childcare, skeptical first-time reader, reliability-minded
+  host, remote attendee, and keyboard-only guest. Their proposed reasons
+  to sign in were an actual meetup with a named host and a way to return to
+  the request. The host wanted to know who was asking, so the form offers
+  a short optional note scoped to the requester and host.
+
+Copy puts the city, time, purpose of signup, and venue access decision
+beside the action. The pilot has no signup reward, payment or participation
+promise. The empty list honestly describes an empty pilot. The measures
+above describe simulated friction and expectations. Actual attendance,
+repeat participation, moderation effort and provider delivery need their
+own live evidence.
+
+Private discovery source `37952005fe`, served corrections `e413d29c2b`.
+Independent review caught a paste of the saved venue into the city field
+and an approved label that persisted after attendance was withdrawn.
+The field now rejects an exact normalized venue, numbered addresses and
+full URLs. The confirmation names the published city. This checks the
+shape of the text. A host still chooses and verifies what they publish.
+Pending requests can be withdrawn before a host decides. An approved guest
+who withdraws loses venue access and sees withdrawn on their request.
+
+All 28 member tests passed. An independent upgrade probe preserved a
+pre-discovery invitation, RSVP, venue access and notice. Chromium and
+WebKit exercised opening the list without a code, returning after signup,
+unlisting, withdrawing a request and RSVP, and reaching the meeting place
+only after the host approves. The public meetup review page returned 404.
