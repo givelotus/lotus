@@ -34,7 +34,7 @@ for (const engine of [chromium, webkit]) {
     await page.getByText(checkpoint, { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const link = page.getByRole('link', { name: 'View this block in the explorer' });
-    assert.equal(await link.getAttribute('href'), new URL('#/blocks/by-height/' + rpcAfter.blocks, explorer).href);
+    assert.equal(await link.getAttribute('href'), new URL('#/blocks/' + wireTip, explorer).href);
     await link.click();
     await page.getByRole('heading', { name: 'Block', exact: true }).waitFor();
     await page.getByText(wireTip, { exact: true }).first().waitFor();

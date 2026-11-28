@@ -52,13 +52,13 @@ onBeforeUnmount(() => attempt?.abort());
         <dt>Latest block</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
         <dt>Connected peers</dt><dd>{{ connected.peerCount }}</dd>
       </dl>
-      <a :href="explorer + '#/blocks/by-height/' + connected.rpcAfter.blocks">View this block in the explorer</a>
+      <a :href="explorer + '#/blocks/' + connected.explorer.indexed_anchor.block_id">View this block in the explorer</a>
       <details>
         <summary>Network details</summary>
         <dl>
           <dt>Profile</dt><dd>{{ profileId }}</dd>
           <dt>Block 1 checkpoint</dt><dd><code>{{ connected.checkpoint.hash }}</code></dd>
-          <dt>Daemon source</dt><dd><code>{{ profile.source_commit }}</code></dd>
+          <dt>Pinned profile source</dt><dd><code>{{ profile.source_commit }}</code></dd>
         </dl>
       </details>
     </template>
