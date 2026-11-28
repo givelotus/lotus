@@ -569,3 +569,64 @@ passed. Logs, screenshots and exact receipts are under
 The migration preserves addresses created on the prior review branch tip.
 The sole intermediate review schema at `1259b14011` used throwaway test
 volumes. Use the final seeded preview or migrate from the accepted branch.
+
+## Getting test funds and checking the way back to cash
+
+[Private Get started preview](http://127.0.0.1:54698/get-started/#get-xpi) ·
+[Cash-out answer](http://127.0.0.1:54698/get-started/#cash-out).
+
+Exbitron’s own indexed announcement says it is shutting down and asks
+existing customers to withdraw. The older Lotusia FAQ still lists its
+XPI/USDT pair. The announcement removes the last candidate previously
+recorded here for the original network. The direct announcement host
+failed DNS resolution during the check. Record the status as the
+operator’s announced shutdown. No other provider was verified for
+buying, wallet withdrawal, or cash settlement. This check did not
+attempt a trade, deposit, or withdrawal. The original chain’s own
+identity page independently documents why a balance on that chain
+cannot fund the separate Vase preview. [Exbitron announcement](https://app.exbitron.com/) ·
+[Older listing reference](https://lotusia.network/faq/) ·
+[Original network identity](https://lotusia.network/network/)
+
+The revised onboarding puts the private test-funds answer before the
+instructions. Someone who is already taking part asks the group running
+the test. Test funds have no cash value. A visitor who needs money to
+buy parts gets a concrete example of agreeing on a cash payment for
+those parts first. The public next action is to read testing news.
+The old exchange mention is on Legacy. Neither page offers a Buy
+button or a third-party wallet referral.
+
+IMPRD used English informational copy for a first-time wallet reader
+or a seller planning to cover real costs. The fixed lenses in order
+were a second-language phone reader, a keyboard visitor, a skimmer,
+a consumer advocate, a ledger-identity skeptic, and an AI prose critic.
+Seed `20261128191` drew an exchange reviewer, skeptical former buyer,
+and family remittance sender. They found that the first paragraph
+described the original network, leaving the preview reader unclear
+about what to ask for. Seed `20261128192` drew a merchant, exchange
+reviewer and first-time wallet user. They could find test funds and
+the withdrawal limit, but asked whether an identical ticker meant
+the balances could cross chains and what to do about a bill. Seed
+`20261128193` drew a community organizer, original-network holder
+and first-time wallet user. The final wording passed those checks.
+Confidence-weighted mean comprehension moved `5.91 → 8.18 → 8.69`.
+The composite with extra weight for voice fidelity moved
+`6.58 → 7.99 → 8.16`. The final two rounds stabilized. The simulated
+copy audits moved the answer ahead of the procedures, kept the
+bike-and-parts example, and retained an evidence-qualified market claim
+without a return or giveaway promise. Sharing mechanics were outside
+this informational task. The ratings are editorial judgments based on
+simulated readers. Ask real visitors “If someone offers to pay you in
+Lotus for a repair today, what could you do with it next?”
+
+Both independent reviews passed exact
+`81e537af856ae95993897f762537b887f204de08`. Both engines passed all 18
+preview journeys. The old page failed the new first-funds assertion.
+Review reproduced the missing keyboard focus and caught a browser test
+whose zoom rule had lost to the site stylesheet. The revised journey
+uses Enter from Home, puts focus at the destination heading, verifies
+computed 200% size, and uses Tab to reach Updates. The separate
+publication build passed the cash and Legacy checks at 320 px and
+kept private Trade and its API off the public build. Logs, screenshots
+and both generated builds are under
+`~/repos/lotus-private-release-evidence/first-funds.gQCjf1/`.
