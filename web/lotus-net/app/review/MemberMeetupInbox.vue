@@ -53,6 +53,7 @@ async function load(write, focusResults = false) {
 
 async function loadEmail(save = false, focusResults = false) {
   if (emailBusy.value) return
+  const previousFocus = focusResults ? document.activeElement : null
   emailBusy.value = true
   emailError.value = ''
   emailMessage.value = ''
@@ -70,7 +71,9 @@ async function loadEmail(save = false, focusResults = false) {
     emailBusy.value = false
     if (focusResults) {
       await nextTick()
-      emailHeading.value?.focus()
+      if (document.activeElement === previousFocus || document.activeElement === document.body) {
+        emailHeading.value?.focus()
+      }
     }
   }
 }
