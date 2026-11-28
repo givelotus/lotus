@@ -102,8 +102,10 @@ try {
   if (testReports) {
     const bike = neighbor.page.getByRole('article').filter({ hasText: 'Fix a bike brake' })
     await bike.getByText('Report listing', { exact: true }).click()
+    await neighbor.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    assert.equal(await neighbor.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     const reason = bike.getByLabel('Why are you reporting this?')
-    assert.equal(await reason.inputValue(), '')
+    assert.equal(await reason.evaluate(select => select.selectedOptions[0]?.textContent), 'Choose a reason')
     await reason.selectOption('misleading')
     const send = bike.getByRole('button', { name: 'Send report', exact: true })
     await send.focus()
@@ -149,6 +151,8 @@ try {
     const outcome = neighbor.page.getByRole('listitem').filter({ hasText: 'Reference ' + reference })
     await outcome.getByText('The listing was removed', { exact: false }).waitFor()
     assert.equal(await neighbor.page.getByRole('heading', { name: 'Borrow my second pump' }).count(), 0)
+    console.log(engine.name() + ': private reporting, keep and remove decisions, keyboard focus and matching receipt passed')
+
 
   }
 
