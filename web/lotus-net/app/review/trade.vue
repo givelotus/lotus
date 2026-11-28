@@ -2,6 +2,7 @@
 useHead({ title: 'Trade with people you know' })
 
 const endpoint = '/api/member/trade'
+const wallet = useRuntimeConfig().public.reviewWallet
 const groups = ref([])
 const groupId = ref('')
 const group = computed(() => groups.value.find(({ id }) => id === groupId.value))
@@ -100,11 +101,13 @@ function remove(item) {
     <h1>Trade with people you know</h1>
     <p>Offer something you can make or do, or ask for something you need. Only members of your invited group can see its listings.</p>
     <p class="pilot">Private pilot · Test XPI only. Arrange a trade here and use Vase separately for any test payment. This pilot offers no cash withdrawal.</p>
+    <p v-if="wallet"><a :href="wallet">Open Vase on private regtest</a></p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="loading">Opening the trade pilot…</p>
     <p v-else-if="!signedIn"><NuxtLink class="button" to="/review/account/">Open your member account to join or post</NuxtLink></p>
     <template v-else>
+      <p>To join an existing group, ask a host for its invitation code.</p>
       <form class="trade-form" @submit.prevent="joinGroup">
         <label>Invitation code <input v-model="invite" spellcheck="false" maxlength="96" required :disabled="busy"></label>
         <button type="submit" :disabled="busy">Join a group</button>
