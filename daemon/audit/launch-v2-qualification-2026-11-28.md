@@ -193,13 +193,17 @@ V2's 256-output cap. A staged fixture patch preserves all 5,000 entries across
 RPC values, inflating the fees paid by several old Chronik fixtures. Its staged
 patch uses the node's currency metadata. Both patches passed syntax and apply
 checks. The currency helper returned identical atom counts for mocked XEC and
-XPI. Live fixture reruns are open. The distinct Chronik legacy-bridge fixture
-had a second XEC conversion in its own wallet helper. The failing 100-byte
-transaction was reconstructed from the retained block and matched its logged
-transaction ID. It paid 4,999,501,000 atoms against a 1,000,000-atom cap.
-The separate fixture patch uses RPC currency metadata. Offline checks preserve
-the 1,000-atom fee for both XPI and XEC.
-[Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS)
+XPI. The distinct Chronik legacy-bridge fixture had a second XEC conversion
+in its own wallet helper. The failing 100-byte transaction was reconstructed
+from the retained block and matched its logged transaction ID. It paid
+4,999,501,000 atoms against a 1,000,000-atom cap. The separate fixture patch
+uses RPC currency metadata. Offline checks preserve the intended 1,000-atom
+fee for both XPI and XEC. The exact daemon passed live Chronik block info,
+raw transaction and V2 legacy-bridge reruns with the fixture-only overlay.
+A separate daemon bridge test progressed to native coinbase generation and
+failed because its fixture passed a legacy mining descriptor. The crash
+recovery rerun is open.
+[Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS) · [Focused live results](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/chronik-rerun-2/RECEIPT.SHA256)
 
 The separate `a6d79759` default-policy trial consolidated a 14,990 XPI
 native stake on fresh `-testnet`. It rejected the proof at 2,015
@@ -210,6 +214,11 @@ The event receipt SHA-256 is
 `b4f7977ab500c7e1a045805d49b7e814197b8dd4200c72acc3984edf1427dde0`.
 The supervisor exited zero and released the heavy-work lock.
 [Default-policy runner](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/README.md) · [Default-policy receipt checksums](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/mature-20261128T175829Z-1/RECEIPT.SHA256)
+
+The nine-node private quorum trial started after the focused reruns under
+the same heavy-work lock. Supervisor PID `1783` owns the trial. It uses the
+separate `a6d79759` binary and the default policy.
+[Quorum supervisor log](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-1-supervisor.log)
 
 ## What lotus.net can use
 
