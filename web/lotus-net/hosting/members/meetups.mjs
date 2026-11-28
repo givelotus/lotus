@@ -312,8 +312,8 @@ export function createMeetups(db) {
     SELECT meetup_id, user_id, ?, ?, ?, ? FROM member_meetup_guest
     WHERE meetup_id = ? AND going = 1
   `)
-  // Local inspection uses SELECT from member_meetup_email_pending. No sender
-  // consumes it, and reads from the raw outbox do not establish eligibility.
+  // The private operator command uses member_meetup_email_pending because
+  // the raw outbox does not establish current eligibility.
   const addEmailDrafts = db.prepare(`
     INSERT INTO member_meetup_email_outbox (meetup_id, user_id, revision, recipient, subject, body)
     SELECT notice.meetup_id, notice.user_id, notice.revision, preference.email, ?, ?

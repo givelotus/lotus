@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -15,6 +16,8 @@ const inboxEndpoint = origin + '/api/member/meetup-inbox'
 const expectInbox = process.env.LOTUS_EXPECT_MEETUP_INBOX === '1'
 const expectMeetupEmail = process.env.LOTUS_EXPECT_MEETUP_EMAIL === '1'
 const emailEndpoint = origin + '/api/member/meetup-email'
+const expectDelivery = process.env.LOTUS_EXPECT_MEETUP_DELIVERY === '1'
+assert.ok(!expectDelivery || expectMeetupEmail, 'Delivery checks require the meetup email journey')
 
 function pendingEmails(email) {
   const db = new DatabaseSync(path.join(process.env.LOTUS_MEMBER_STATE, 'members.sqlite'), { readOnly: true })
@@ -23,6 +26,77 @@ function pendingEmails(email) {
       FROM member_meetup_email_pending WHERE recipient = ? ORDER BY revision`).all(email)
   } finally {
     db.close()
+  }
+}
+
+async function confirmDelivery(draft) {
+  const { createBrevoMeetupProvider, createMeetupDelivery } = await import('./meetup-delivery.mjs')
+  const calls = []
+  const providerServer = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null
+    calls.push({ path: url.pathname, method: req.method, query: url.searchParams, body })
+    res.setHeader('Content-Type', 'application/json')
+    if (req.method === 'GET' && url.pathname === '/v3/smtp/blockedDomains') {
+      return res.end(JSON.stringify({ domains: [] }))
+    }
+    if (req.method === 'GET' && url.pathname === '/v3/smtp/blockedContacts') {
+      return res.end(JSON.stringify({ count: 0, contacts: [] }))
+    }
+    if (req.method === 'POST' && url.pathname === '/v3/smtp/email') {
+      res.statusCode = 201
+      return res.end(JSON.stringify({ messageId: '<meetup-browser@provider.example.test>' }))
+    }
+    res.statusCode = 404
+    res.end('{}')
+  })
+  await new Promise((resolve, reject) => {
+    providerServer.once('error', reject)
+    providerServer.listen(0, '127.0.0.1', resolve)
+  })
+  const dbPath = path.join(process.env.LOTUS_MEMBER_STATE, 'members.sqlite')
+  const provider = createBrevoMeetupProvider({
+    apiKey: 'browser-fixture',
+    sender: 'news@lotus.net',
+    fetchImpl(url, options) {
+      assert.equal(options.redirect, 'error')
+      const request = new URL(url)
+      assert.equal(request.origin, 'https://api.brevo.com')
+      return fetch('http://127.0.0.1:' + providerServer.address().port + request.pathname + request.search, options)
+    },
+  })
+  try {
+    const results = []
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const db = new DatabaseSync(dbPath)
+      try {
+        results.push(await createMeetupDelivery(db, { provider, inbox: draft.recipient }).sendNext())
+      } finally {
+        db.close()
+      }
+    }
+    assert.equal(results[0].state, 'accepted')
+    assert.equal(results[0].messageId, '<meetup-browser@provider.example.test>')
+    assert.deepEqual(results[1], { state: 'empty' })
+    assert.deepEqual(calls.map(call => [call.method, call.path]), [
+      ['GET', '/v3/smtp/blockedDomains'],
+      ['GET', '/v3/smtp/blockedContacts'],
+      ['POST', '/v3/smtp/email'],
+    ])
+    assert.equal(calls[1].query.get('limit'), '100')
+    assert.equal(calls[1].query.has('email'), false)
+    const { body } = calls[2]
+    assert.deepEqual(body.to, [{ email: draft.recipient }])
+    assert.equal(body.subject, draft.subject)
+    assert.equal(body.textContent, draft.body)
+    assert.deepEqual(body.tags, [results[0].tag])
+    assert.equal(body.headers.idempotencyKey, results[0].tag)
+    console.log(engine.name() + ': verified RSVP and host change reached the local transactional provider once across reopening')
+  } finally {
+    providerServer.closeAllConnections()
+    await new Promise(resolve => providerServer.close(resolve))
   }
 }
 
@@ -148,6 +222,7 @@ try {
     for (const privateValue of [venue, invite, hostEmail]) {
       assert.ok(!draft.body.includes(privateValue))
     }
+    if (expectDelivery) await confirmDelivery(draft)
   }
   await guest.page.reload()
   await guest.page.getByRole('heading', { name: 'Meetup updates' }).waitFor()

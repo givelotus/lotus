@@ -82,9 +82,49 @@ sqlite3 "$LOTUS_MEMBER_STATE/members.sqlite" \
 Use the `member_meetup_email_pending` view to inspect the current queue with
 private test data. Drafts are removed on opt-out, address or verification
 changes, or RSVP withdrawal. Turning the preference on affects future changes.
-The pilot prepares drafts locally. A real transactional delivery adapter needs
-a dispatch receipt, suppression checks, and reconciliation for ambiguous
-provider outcomes before an approved test inbox receives an email.
+The member server prepares drafts locally. An operator can qualify delivery
+separately with one approved test inbox.
 
 Set `LOTUS_EXPECT_MEETUP_INBOX=1` and `LOTUS_EXPECT_MEETUP_EMAIL=1` when running
 `node hosting/members/meetups-browser-test.mjs` against this version.
+
+### Deliver a private test notice
+
+The member server still prepares drafts only. The delivery command is a separate
+operator action. It works against one local member database and one explicitly
+configured, verified test inbox. Use the same disposable database as the
+browser preview. Create a member with the test inbox, verify it, opt in to
+meetup schedule emails, RSVP, and have a second test member move the meetup.
+
+Set `LOTUS_MEMBER_STATE` to the preview state directory,
+`LOTUS_MEETUP_TEST_INBOX` to the approved test address,
+`LOTUS_MEETUP_BREVO_API_KEY` to the transactional credential, and
+`LOTUS_MEETUP_BREVO_SENDER` to a verified sender email. Keep the credential
+out of shell history and the repository. The transactional credential is
+independent of the newsletter worker's configuration.
+
+```sh
+node hosting/members/meetup-delivery.mjs send
+node hosting/members/meetup-delivery.mjs reconcile
+# Or specify a held tag from the command output.
+node hosting/members/meetup-delivery.mjs reconcile "$MEETUP_RECEIPT_TAG"
+```
+
+The first command checks the recipient and domain against Brevo's suppression
+lists, rechecks current consent and attendance, and reserves one draft before
+making a send request. It stops when suppression cannot be checked completely.
+An accepted receipt is stored with the provider message
+ID and a random tag. Confirm actual delivery in the test inbox or Brevo's
+transactional logs. If a request is held, the second command looks for matching
+provider events by exact inbox and tag. A pending or ambiguous result stays
+held. The sender never issues another POST for that reserved schedule revision.
+Confirm the provider result before deciding how to handle a held notice. A host
+change or withdrawal after the request starts cannot recall that request.
+[Send API](https://developers.brevo.com/reference/send-transac-email) ·
+[Transactional suppression list](https://developers.brevo.com/reference/get-transac-blocked-contacts) ·
+[Blocked domains](https://developers.brevo.com/reference/get-blocked-domains) ·
+[Event report](https://developers.brevo.com/reference/get-email-event-report)
+
+For local qualification set `LOTUS_EXPECT_MEETUP_DELIVERY=1` along with both
+meetup browser flags above. It exercises the transactional HTTP contract on
+loopback without provider credentials. The member service has no automatic mailbox sender.
