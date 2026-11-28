@@ -363,3 +363,41 @@ independent reviewers passed the exact tip. All 63 member tests passed.
 Before a live payout, select the approved network, then separately
 qualify its funding and signing boundary. The submitted transaction
 above used the isolated regtest with disposable keys and funds.
+
+### Return from the archive to the email preference
+
+[Private Updates archive](http://127.0.0.1:55823/updates/) ·
+[Email preference](http://127.0.0.1:55823/review/account/#newsletter-heading).
+
+The archive's **Manage email updates** link now leads to the Lotus
+Updates preference. An existing member sees it immediately or after
+signing in. A new member who starts from the archive can verify in a
+different tab and continue to the same preference. The account starts
+with the newsletter box unchecked. The browser focuses the heading when
+it can, and preserves focus when the user has already moved elsewhere.
+
+A returning reader wanted to verify a choice without scanning membership
+and sponsorship settings. A first-time reader trusted the unchecked box
+and wanted verification to bring them back to what they were trying to
+do. The browser reproduced the generic account link in the earlier
+preview. Ask a real reader “If you only wanted to change what Lotus
+emails you, where would you go from the Updates page?”
+
+Chromium and WebKit each followed the archive link by keyboard with an
+active session, then signed out and used it again to sign back in. Both
+verified a visible, focused preference and durable opt-out. The real
+private member service used controlled list confirmation and suppression
+responses. An independent browser pass opened local verification links
+in new tabs for fresh members in both engines at 320 px and 200% text.
+Both landed on the preference with email off. All 63 regular member
+tests passed with one optional daemon-dependent check skipped. These
+runs used the local verification outbox and made no live Brevo contact
+or campaign changes.
+
+Application commit `39a88c4016c19b1679984689e70370fc03700f78`.
+Account HTML SHA-256
+`61379f70e9c35f03038b676fee0a51b4f6341cb820c796aecf32d7ff248d55a6`.
+Updates HTML SHA-256
+`f97eed41140ba6780687d32a6089f22a2fc6efc70f616793ea8b6b87aa995058`.
+Builds and logs are under
+`~/repos/lotus-private-release-evidence/newsletter-archive-return.mBFAKR/`.
