@@ -27,12 +27,18 @@ useHead({
       that network has its own transaction record. A message reaching your inbox and its payment
       being confirmed are separate events.</p>
 
-    <h2>From Stamp to Rapture</h2>
-    <p>The project started with Stamp, a wallet described in Shammah Chancellor’s 2020 essay
-      about who controls online identities. A working app on Monad carried that idea forward.
-      The Lotus work asks what a payment network should do when checking small payments is part of
-      delivering messages at scale.</p>
+    <h2>Digital postage you can use again</h2>
+    <p>In 2004, Hal Finney built a prototype for reusable, work-backed tokens. He imagined people
+      passing them back and forth as digital postage. Bitcoin made work-backed value reusable
+      without relying on Finney’s server. In 2020, Stamp tried using Bitcoin Cash as postage for
+      encrypted messages. Rapture carries that idea forward.</p>
+    <p>CashWeb’s design lets a receiver check that a payment belongs to a specific message. The
+      proof can refer to the message without putting the text on the public ledger.</p>
+    <p>For postage to work in a busy inbox, the wallet has to handle a tiny payment as easily as
+      a larger one. Fees have to stay small enough for the stamp to make sense, and the network has
+      to handle many payments at once. That is the job Lotus is designed to do.</p>
     <ul>
+      <li><NuxtLink to="/history/#stamp">See where Stamp fits in Bitcoin’s history</NuxtLink></li>
       <li><NuxtLink to="/writing/taking-back-our-identities/">Read Taking Back Our Identities</NuxtLink></li>
       <li><NuxtLink to="/research/#applications">Read the CashWeb research</NuxtLink></li>
       <li><NuxtLink to="/developers/">Browse the Lotus specifications and developer tools</NuxtLink></li>

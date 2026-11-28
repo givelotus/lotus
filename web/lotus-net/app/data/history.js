@@ -68,6 +68,9 @@ export const origins = [
   { date: 'January 1991', title: 'Linked timestamps', motif: 'record', name: 'Stuart Haber and W. Scott Stornetta', kind: 'Cited in the whitepaper',
     summary: 'Link a document’s timestamp to earlier records, so changes to the sequence leave evidence.',
     source: 'https://nakamotoinstitute.org/library/time-stamp-digital-document/' },
+  { date: 'January 11, 1996', title: 'The U.S. closes its PGP investigation', motif: 'case', name: 'Phil Zimmermann', kind: 'Encryption export case',
+    summary: 'Pretty Good Privacy let people encrypt their own email. U.S. authorities investigated after the software spread overseas. They closed the case without bringing charges.',
+    source: 'https://philzimmermann.com/docs/pgpfone10b7.pdf' },
   { date: '1998', title: 'b-money', motif: 'money', name: 'Wei Dai', kind: 'Cited in the whitepaper',
     summary: 'Imagine people keeping their own copies of the accounts and using computing work to create money.',
     source: 'https://www.weidai.com/bmoney.txt' },
@@ -75,7 +78,7 @@ export const origins = [
     summary: 'Make a puzzle costly to solve and cheap to check. Hashcash used that idea against spam. Bitcoin adapted it for mining.',
     source: 'https://www.hashcash.org/papers/hashcash.pdf' },
   { date: 'August 15, 2004', title: 'Reusable proof of work', motif: 'network', name: 'Hal Finney', kind: 'Earlier experiment',
-    summary: 'Finney made proofs of work into tokens a person could pass to someone else. A server kept track of which had been spent.',
+    summary: 'Finney made proofs of work into tokens people could pass along. He proposed reusing them as postage for email. A server kept track of which tokens had been spent.',
     source: 'https://nakamotoinstitute.org/library/rpow/' },
   { date: 'December 2005', title: 'Bit Gold', motif: 'money', name: 'Nick Szabo', kind: 'Acknowledged later',
     summary: 'Szabo proposed chaining and timestamping proofs of work. Satoshi named Bit Gold as a predecessor in 2010.',
@@ -151,6 +154,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'bitcoin-overflow',
+    label: 'The 184 billion bitcoin bug',
+    title: 'One block creates more than 184 billion bitcoin',
+    date: 'August 15, 2010',
+    paragraphs: [
+      'Jeff Garzik spotted a transaction with an impossible total. The software had accepted it. Satoshi released a fix that day. Miners running the corrected rules built a longer valid history, leaving the bad block behind.',
+      'The supply limit was in the rules people ran. It held because people noticed the break, fixed the software and chose to run the fix.',
+    ],
+    sources: [
+      ['Garzik’s original forum report', 'https://bitcointalk.org/index.php?topic=822.0'],
+      ['Satoshi’s release of the fix', 'https://bitcointalk.org/index.php?topic=827.0'],
+    ],
+  },
+  {
     id: 'wikileaks-debate',
     label: 'Satoshi asks WikiLeaks to wait',
     title: 'Forum users pitch Bitcoin for WikiLeaks. Satoshi says wait.',
@@ -162,6 +179,16 @@ export const chapters = [
       ['The original forum thread', 'https://bitcointalk.org/index.php?topic=1735.0'],
       ['Satoshi’s December 5 reply', 'https://bitcoin-institute.pages.dev/entries/forum/bitcointalk/topic-1735/2010-12-05-re-wikileaks/'],
     ],
+  },
+  {
+    id: 'bitcoin-android-wallet',
+    label: 'An early Bitcoin wallet for Android',
+    title: 'Bitcoin starts to fit in a pocket',
+    date: 'March 11, 2011',
+    paragraphs: [
+      'Andreas Schildbach posted an experimental Android wallet. You could scan a QR code to pay. The app only used the test network. Android gave it four megabytes of working memory, too little to handle the live ledger with that version of the software. Hal Finney joined the thread to ask how the app might store the chain elsewhere.',
+    ],
+    sources: [['Schildbach’s announcement and Finney’s reply', 'https://bitcointalk.org/index.php?topic=4384.0']],
   },
   {
     id: 'the-handoff',
@@ -274,6 +301,16 @@ export const chapters = [
     ],
   },
   {
+    id: 'vancouver-bitcoin-atm',
+    label: 'A Bitcoin cash machine opens in Vancouver',
+    title: 'A Vancouver coffee shop gets a Bitcoin cash machine',
+    date: 'October 29, 2013',
+    paragraphs: [
+      'A Robocoin machine opened in a downtown Waves Coffee House. A customer could put in Canadian dollars and receive bitcoin in a wallet. The machine put an exchange on a shop floor where a passerby could try it.',
+    ],
+    sources: [['Global News’ report from the Vancouver launch', 'https://globalnews.ca/news/932616/worlds-first-bitcoin-atm-comes-to-vancouver/']],
+  },
+  {
     id: 'bitcoin-senate-hearing',
     label: 'Bitcoin goes to the U.S. Senate',
     title: 'The Senate hears from the Bitcoin Foundation after Silk Road',
@@ -285,6 +322,16 @@ export const chapters = [
       ['The Senate hearing, witnesses and testimony', 'https://www.hsgac.senate.gov/hearings/beyond-silk-road-potential-risks-threats-and-promises-of-virtual-currencies/'],
       ['The full hearing transcript', 'https://www.govinfo.gov/app/details/CHRG-113shrg86636/context'],
     ],
+  },
+  {
+    id: 'overstock-bitcoin',
+    label: 'Overstock adds Bitcoin checkout',
+    title: 'Overstock lets shoppers pay in bitcoin',
+    date: 'January 9, 2014',
+    paragraphs: [
+      'Someone shopping for a rug or a television could choose bitcoin at checkout. Coinbase processed the payment and could convert it to dollars for the retailer. Shoppers got a place to spend bitcoin while the shop could keep pricing goods and paying suppliers in dollars.',
+    ],
+    sources: [['Coinbase’s launch announcement with Overstock', 'https://www.coinbase.com/blog/coinbase-and-overstock-com-announce-largest-bitcoin-merchant-integration-to']],
   },
   {
     id: 'vitalik-proposes-ethereum',
@@ -722,6 +769,16 @@ export const chapters = [
     },
   },
   {
+    id: 'blockstream-satellite',
+    label: 'Blockstream broadcasts Bitcoin by satellite',
+    title: 'Bitcoin comes down from space',
+    date: 'August 15, 2017',
+    paragraphs: [
+      'Blockstream began broadcasting Bitcoin blocks by satellite. With a dish and a receiver, someone in the coverage area could receive the blocks and verify them without a local internet connection. Sending a payment to the network still needed a way to send data out.',
+    ],
+    sources: [['Adam Back’s Blockstream Satellite launch announcement', 'https://blog.blockstream.com/en-announcing-blockstream-satellite/']],
+  },
+  {
     id: 'calvin-ayre-coingeek',
     label: 'Calvin Ayre buys CoinGeek',
     title: 'After the Bodog case, Calvin Ayre buys a Bitcoin news site',
@@ -1091,6 +1148,19 @@ export const chapters = [
     ],
   },
   {
+    id: 'helix-charges',
+    label: 'U.S. announces the Helix arrest',
+    title: 'U.S. authorities arrest Larry Harmon over the Helix mixer',
+    date: 'February 13, 2020',
+    paragraphs: [
+      'Federal prosecutors announced the arrest of Larry Dean Harmon in Ohio. They accused him of running Helix, a paid service that mixed bitcoin and advertised a way for customers to hide their payment trail. Prosecutors said the service was linked to darknet marketplaces including AlphaBay.',
+    ],
+    sources: [
+      ['The Justice Department announces the arrest and charges', 'https://www.justice.gov/archives/opa/pr/ohio-resident-charged-operating-darknet-based-bitcoin-mixer-which-laundered-over-300-million'],
+      ['The Helix indictment', 'https://www.justice.gov/d9/press-releases/attachments/2020/02/13/scan_of_harmon_indictment_0.pdf'],
+    ],
+  },
+  {
     id: 'may-2020-funding-vote',
     label: 'May 2020 and the funding vote',
     title: 'Bitcoin Cash upgrades its script rules. The funding vote falls short.',
@@ -1112,10 +1182,12 @@ export const chapters = [
     date: 'May 28, 2020',
     paragraphs: [
       'Spam is cheap to send and expensive for everyone who has to deal with it. Shammah Chancellor and Harry Barber demonstrated Stamp, a Bitcoin Cash wallet that attached a little money to encrypted messages. Two people in a conversation could pass small amounts back and forth. A spammer sending thousands of messages would have to pay for every one.',
-      'The idea was to make open messaging usable without asking a single platform to decide who could speak. Stamp showed how a wallet could use CashWeb, a set of open protocols other wallets could implement. Rapture carries that idea forward.',
+      'Hal Finney had proposed reusable digital postage in 2004. Bitcoin made work-backed value transferable without relying on Finney’s server. Stamp used that kind of money as postage. CashWeb’s design lets a receiver check that a payment belongs to a specific message without putting its text on the public ledger. Rapture carries that idea forward.',
     ],
     sources: [
       ['Watch Shammah and Harry demonstrate Stamp', 'https://www.youtube.com/watch?v=PpdfhC_TIQs'],
+      ['Hal Finney’s explanation of reusable postage', 'https://fennetic.net/irc/finney.org/~hal/rpow/index.html'],
+      ['The CashWeb paper’s proof-of-payment design', 'https://givelotus.github.io/pdfs/cashweb-en.pdf'],
       ['Shammah’s essay on taking back our identities', '/writing/taking-back-our-identities/'],
     ],
   },
@@ -1199,6 +1271,19 @@ export const chapters = [
     ],
     sources: [
       ['Christie’s auction result', 'https://press.christies.com/results-beeples-purely-digital-nft-based-work-of-art-achieves-693-million-at-christies-1/?lang=eng'],
+    ],
+  },
+  {
+    id: 'bitcoin-fog-arrest',
+    label: 'Roman Sterlingov arrested in the Bitcoin Fog case',
+    title: 'Federal agents arrest Roman Sterlingov at Los Angeles airport',
+    date: 'April 27, 2021',
+    paragraphs: [
+      'Agents arrested Sterlingov at Los Angeles International Airport. Prosecutors said he operated Bitcoin Fog, a service that had mixed bitcoin since 2011. Sterlingov disputed that he ran it. The case would turn in part on whether investigators could tie the person to the service through the public ledger and other records.',
+    ],
+    sources: [
+      ['The Justice Department’s announcement of the arrest', 'https://www.justice.gov/usao-dc/pr/individual-arrested-and-charged-operating-notorious-darknet-cryptocurrency-mixer'],
+      ['The appeals court’s account of the evidence and defense', 'https://media.cadc.uscourts.gov/opinions/docs/2026/09/24-3161-2194974.pdf'],
     ],
   },
   {
@@ -1317,6 +1402,19 @@ export const chapters = [
     ],
   },
   {
+    id: 'pertsev-arrest',
+    label: 'Dutch investigators arrest Alexey Pertsev',
+    title: 'Dutch agents arrest a Tornado Cash developer in Amsterdam',
+    date: 'August 10, 2022',
+    paragraphs: [
+      'Two days after the U.S. sanctions announcement, Dutch financial investigators arrested Alexey Pertsev, one of the developers who built Tornado Cash. Their investigation had started in June. They suspected him of concealing criminal funds and helping launder them through the service.',
+    ],
+    sources: [
+      ['The Dutch financial investigation service’s arrest announcement', 'https://www.fiod.nl/arrest-of-suspected-developer-of-tornado-cash/'],
+      ['The Fifth Circuit’s account naming Pertsev', 'https://www.ca5.uscourts.gov/opinions/pub/23/23-50669-CV0.pdf'],
+    ],
+  },
+  {
     id: 'avalanche-on-ecash',
     label: 'Avalanche on eCash',
     title: 'A second way to agree on a block',
@@ -1355,6 +1453,31 @@ export const chapters = [
     ],
   },
   {
+    id: 'bitcoin-first-inscription',
+    label: 'The first Ordinals inscription',
+    title: 'A 793-byte picture turns up in a Bitcoin block',
+    date: 'December 14, 2022',
+    paragraphs: [
+      'A tiny PNG image became the first mainnet Ordinals inscription. Casey Rodarmor’s software used its own way of following individual pieces of bitcoin and associating them with data. Soon people were bidding for space in Bitcoin blocks to publish digital objects alongside ordinary payments.',
+    ],
+    sources: [
+      ['The first inscription and its timestamp', 'https://ordinals.com/inscription/0'],
+      ['Rodarmor’s account of how inscriptions work', 'https://casey.github.io/blog/the-bip/'],
+    ],
+  },
+  {
+    id: 'chipmixer-seizure',
+    label: 'German and U.S. authorities take down ChipMixer',
+    title: 'Germany seizes ChipMixer’s servers while the U.S. charges its alleged operator',
+    date: 'March 15, 2023',
+    paragraphs: [
+      'German police seized ChipMixer’s servers. U.S. authorities seized two domains and announced charges against its alleged operator, Minh Quốc Nguyễn. Prosecutors accused him of money laundering, unlicensed money transmission and identity theft.',
+    ],
+    sources: [
+      ['The Justice Department’s account of the takedown and charges', 'https://www.justice.gov/archives/opa/pr/justice-department-investigation-leads-takedown-darknet-cryptocurrency-mixer-processed-over-3'],
+    ],
+  },
+  {
     id: 'keene-bitcoin-case',
     label: 'The Keene bitcoin case',
     title: 'Aria DiMezzo gets 18 months over bitcoin sales in New Hampshire',
@@ -1366,6 +1489,19 @@ export const chapters = [
       ['DiMezzo’s sentence and the name of her organization', 'https://www.justice.gov/usao-nh/pr/keene-woman-sentenced-18-months-operating-unlicensed-money-transmitting-business'],
       ['Nobody’s plea', 'https://www.justice.gov/usao-nh/pr/three-plead-guilty-wire-fraud-connection-unlawful-virtual-currency-sales-business'],
       ['The federal appeals court’s Freeman ruling', 'https://www.govinfo.gov/content/pkg/USCOURTS-ca1-23-01839/pdf/USCOURTS-ca1-23-01839-0.pdf'],
+    ],
+  },
+  {
+    id: 'storm-semenov-charges',
+    label: 'U.S. charges Roman Storm and Roman Semenov',
+    title: 'U.S. agents arrest Roman Storm and prosecutors charge two Tornado Cash founders',
+    date: 'August 23, 2023',
+    paragraphs: [
+      'Prosecutors unsealed charges against Roman Storm and Roman Semenov, including conspiracies to launder money, violate sanctions and operate an unlicensed money-transmitting business. Agents arrested Storm in Washington state. Prosecutors said Semenov was at large when they announced the case.',
+    ],
+    sources: [
+      ['The Southern District of New York’s announcement', 'https://www.justice.gov/usao-sdny/pr/tornado-cash-founders-charged-money-laundering-and-sanctions-violations'],
+      ['The indictment against Storm and Semenov', 'https://www.justice.gov/d9/2023-08/u.s._v._storm_and_semenov_indictment.pdf'],
     ],
   },
   {
@@ -1393,6 +1529,31 @@ export const chapters = [
     ],
   },
   {
+    id: 'samourai-arrests',
+    label: 'Samourai Wallet’s founders are arrested',
+    title: 'Agents arrest the Samourai Wallet founders in the U.S. and Portugal',
+    date: 'April 24, 2024',
+    paragraphs: [
+      'Samourai Wallet let people join their bitcoin payments to make the trail harder to follow. Users held their own keys, and Samourai ran the service that coordinated the shared transactions. Prosecutors charged founders Keonne Rodriguez and William Lonergan Hill with conspiring to launder money and operate an unlicensed money-transmitting business. Rodriguez was arrested in Pennsylvania and Hill in Portugal.',
+    ],
+    sources: [
+      ['The Justice Department’s announcement of the arrests and charges', 'https://www.justice.gov/usao-sdny/pr/founders-and-ceo-cryptocurrency-mixing-service-arrested-and-charged-money-laundering'],
+    ],
+  },
+  {
+    id: 'pertsev-sentencing',
+    label: 'Dutch court sentences Alexey Pertsev',
+    title: 'A Dutch court sentences Alexey Pertsev to five years and four months',
+    date: 'May 14, 2024',
+    paragraphs: [
+      'A Dutch district court convicted Pertsev of money laundering. It held him responsible for his part in developing and operating Tornado Cash after finding that he and his co-founders knew the service was being used to launder criminal proceeds. Pertsev appealed.',
+    ],
+    sources: [
+      ['The Dutch court’s English summary of its decision', 'https://www.rechtspraak.nl/organisatie-en-contact/organisatie/rechtbanken/rechtbank-oost-brabant/nieuws/2024/05/developer-of-tornado-cash-gets-jail-sentence-for-laundering-billions-of-dollars-in-cryptocurrency'],
+      ['Brief filed in Pertsev’s appeal', 'https://coincenter.org/wp-content/uploads/2025/06/2025-05-16-Pertsev-Brief-Pertsev-FINAL.pdf'],
+    ],
+  },
+  {
     id: 'bitcoin-kiosks-new-york',
     label: 'Bitcoin ATMs in New York laundromats',
     title: 'A New York jury convicts the operator of dozens of bitcoin ATMs',
@@ -1416,6 +1577,31 @@ export const chapters = [
     sources: [
       ['The High Court’s May 2024 identity judgment', 'https://www.judiciary.uk/wp-content/uploads/2024/05/COPA-v-Wright-Judgment.pdf'],
       ['July judgment covering the related claims', 'https://www.judiciary.uk/judgments/copa-v-wright-and-others/'],
+    ],
+  },
+  {
+    id: 'bitcoin-fog-sentencing',
+    label: 'Bitcoin Fog sentencing',
+    title: 'Roman Sterlingov receives a 12½-year sentence in the Bitcoin Fog case',
+    date: 'November 8, 2024',
+    paragraphs: [
+      'A federal judge sentenced Sterlingov to 150 months. A jury had found him guilty on money laundering and unlicensed money transmission counts. The government used blockchain analysis alongside other evidence. The defense disputed the links investigators drew between him and the mixer.',
+    ],
+    sources: [
+      ['The Justice Department’s sentencing announcement', 'https://www.justice.gov/usao-dc/pr/operator-bitcoin-fog-sentenced-more-12-years-prison-running-notorious-darknet'],
+      ['The appeals opinion recounting the arguments over the evidence', 'https://media.cadc.uscourts.gov/opinions/docs/2026/09/24-3161-2194974.pdf'],
+    ],
+  },
+  {
+    id: 'helix-sentencing',
+    label: 'Helix sentencing',
+    title: 'A federal judge sentences the Helix operator to three years',
+    date: 'November 15, 2024',
+    paragraphs: [
+      'Larry Dean Harmon had pleaded guilty to conspiring to launder money. The sentencing record described a paid mixer that worked with darknet marketplaces. The judge also ordered forfeiture of assets tied to Helix.',
+    ],
+    sources: [
+      ['The Justice Department’s sentencing announcement', 'https://www.justice.gov/usao-dc/pr/operator-helix-darknet-cryptocurrency-mixer-sentenced-money-laundering-conspiracy'],
     ],
   },
   {
@@ -1488,7 +1674,7 @@ export const chapters = [
     title: 'Samourai Wallet’s founders receive federal prison sentences',
     date: 'November 6–19, 2025',
     paragraphs: [
-      'Samourai Wallet operated a service that made it harder to trace which bitcoin payments belonged together. New York federal prosecutors charged its two founders in April 2024. Keonne Rodriguez and William Lonergan Hill later pleaded guilty to conspiring to operate an unlicensed money-transmitting business that knowingly handled criminal proceeds. Rodriguez received five years and Hill four.',
+      'Keonne Rodriguez and William Lonergan Hill had each pleaded guilty to conspiring to operate an unlicensed money-transmitting business that knowingly handled criminal proceeds. The federal court sentenced Rodriguez to five years and Hill to four.',
     ],
     sources: [
       ['The April 2024 indictment', 'https://www.justice.gov/usao-sdny/media/1349321/dl'],
@@ -1502,15 +1688,57 @@ export const chapters = [
     date: 'January 18, 2026',
     paragraphs: [
       'In What Comes After Bitcoin, Chancellor described a second attempt. The monetary design adds a larger block reward early on which gradually declines. Continued issuance still responds to mining work. The idea is to give early miners more reason to help start the network, while making it possible to keep getting Lotus into people’s hands over time.',
-      'Lotus aims to launch with a complete core protocol. The rules for handling more payments, setting fees and attaching conditions to payments are designed into the first release. The goal is to avoid making people wait for another fight over the basic rules once the network grows. The public launch is still ahead, and bugs will still need fixing.',
-      'The other change is to give people a reason to return. Vase is the wallet for paying someone. Rapture explores using payment inside a conversation, so the money has a job even before a shop takes it.',
+      'The block-size and funding fights showed what it takes to change a live chain. People already own coins, and wallets, miners and exchanges rely on the rules they know. Change enough rules at once and part of the network can keep running the old ones. Lotus starts with a separate ledger so its core rules for payments, fees and spending conditions can work together from the first block. That also means building a network of users from scratch. The public launch is still ahead.',
+      'Vase is the wallet for paying someone. Rapture gives small payments another job as postage for messages. That needs a simple coin that can carry many tiny payments. If the fee costs more than the stamp or a payment takes too long to check, the design stops working for a busy inbox.',
       'The current development effort works from the earlier code and designs a separate network with its own starting block. A development build has recorded a real wallet payment on a private network. The public network and its launch settings are still in development.',
     ],
     sources: [
       ['Chancellor’s January 18 essay', '/writing/what-comes-after-bitcoin/'],
       ['Development rules for issuance and genesis', '/developers/specs/00505898/consensus/'],
+      ['The design rationale and references', '/developers/specs/00505898/rationale/'],
       ['The recorded Vase payment', '/learn/payment/'],
       ['Rapture and payments in conversations', '/rapture/'],
+    ],
+    parallel: {
+      title: 'The proposals that came together in Lotus',
+      events: [
+        { id: 'lotus-lineage-segwit', date: 'December 21, 2015', title: 'SegWit separates a payment from its proof',
+          summary: 'Bitcoin’s BIP 141 separated signatures from the ID people use to refer to a payment. Lotus defines its own core ID and a separate hash covering the full record, including signatures.',
+          source: 'https://bips.dev/141/' },
+        { id: 'lotus-lineage-mast', date: 'April 2, 2016', title: 'Johnson Lau proposes a tree of spending rules',
+          summary: 'BIP 114 proposed revealing only the branch used to spend a coin. Lotus’s design lets a coin offer several paths and lets one path require several branches together, such as a signature and a withdrawal limit.',
+          source: 'https://bips.dev/114/' },
+        { id: 'lotus-lineage-native-tokens', date: 'November 19, 2017', title: 'Andrew Stone proposes tokens the network can check',
+          summary: 'OP_GROUP proposed rules for tokens built into Bitcoin Cash. Lotus pursues the same goal with a different design. In Lotus, the rules that authorize minting also give the token its identity.',
+          source: 'https://github.com/BitcoinUnlimited/BUIP/blob/master/077.md' },
+        { id: 'lotus-lineage-avalanche', date: 'May 16, 2018', title: 'Team Rocket proposes reaching agreement by polling',
+          summary: 'eCash later used Avalanche polling alongside mining. The Lotus design keeps miners producing blocks and develops polling to help nodes agree about conflicting payments and when blocks are final.',
+          source: 'https://e.cash/avalanche.pdf' },
+        { id: 'lotus-lineage-sharding', date: 'September 6, 2018', title: 'Bitcoin ABC lays out a way to split up validation work',
+          summary: 'The proposal grouped records by their transaction IDs. Lotus applies that idea to both payment records and unspent coins so independent payments can be checked in parallel.',
+          source: 'https://www.bitcoinabc.org/2018-09-06-sharding-bitcoin-cash/' },
+        { id: 'lotus-lineage-fee-burn', date: 'April 13, 2019', title: 'Ethereum proposes burning the base fee',
+          summary: 'EIP-1559 proposed taking the base fee out of circulation. Lotus uses fee burning in a different design, alongside issuance tied to mining work and its own rules for measuring demand on the network.',
+          source: 'https://eips.ethereum.org/EIPS/eip-1559' },
+        { id: 'lotus-lineage-taproot', date: 'January 19, 2020', title: 'Bitcoin formalizes Schnorr signatures and Taproot',
+          summary: 'Schnorr specifies how keys authorize payments. Taproot gives a coin private alternative ways to spend it. Lotus uses the Schnorr standard with a new transaction format and its own rules for composing spending conditions.',
+          source: 'https://bips.dev/341/' },
+        { id: 'lotus-lineage-asert', date: 'July 31, 2020', title: 'Mark Lundeberg publishes a revised ASERT proposal',
+          summary: 'Bitcoin Cash adopted this way to adjust mining difficulty and keep blocks near a target pace. Lotus specifies its own starting settings and uses mining difficulty in the formula for issuing coins.',
+          source: 'https://www.bitcoinunlimited.info/nexa/da-asert.pdf' },
+      ],
+    },
+  },
+  {
+    id: 'bitcoin-fog-appeal',
+    label: 'Bitcoin Fog judgment upheld on appeal',
+    title: 'A federal appeals court upholds the Bitcoin Fog conviction and sentence',
+    date: 'September 25, 2026',
+    paragraphs: [
+      'The D.C. Circuit upheld Roman Sterlingov’s convictions and prison sentence. It rejected objections to the admission of blockchain analysis in this trial, where the government had also relied on records from exchanges and other evidence.',
+    ],
+    sources: [
+      ['The D.C. Circuit’s opinion in United States v. Sterlingov', 'https://media.cadc.uscourts.gov/opinions/docs/2026/09/24-3161-2194974.pdf'],
     ],
   },
   {
@@ -1531,6 +1759,38 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  'bitcoin-overflow': { kind: 'branch', labels: ['184,467,440,737 BTC', 'Bad block left behind', 'Corrected chain continues'],
+    caption: 'A block created more than 184 billion bitcoin before the network adopted the fix.' },
+  'bitcoin-android-wallet': { kind: 'paper', labels: ['Android · March 2011', 'Scan to pay'],
+    caption: 'The first version was an experiment on Bitcoin’s test network.' },
+  'vancouver-bitcoin-atm': { kind: 'transfer', labels: ['Canadian cash', 'BTC', 'Your wallet'],
+    caption: 'Customers could exchange cash for bitcoin at Waves Coffee House.' },
+  'overstock-bitcoin': { kind: 'exchange', labels: ['Shopper pays BTC', 'Coinbase checkout', 'Retailer can take USD'],
+    caption: 'At checkout, the shopper’s currency and the store’s currency could differ.' },
+  'blockstream-satellite': { kind: 'transfer', labels: ['Satellite', 'Blocks', 'Receiver'],
+    caption: 'A dish could pick up Bitcoin blocks without a terrestrial internet connection.' },
+  'bitcoin-first-inscription': { kind: 'paper', labels: ['Bitcoin block 767,430', 'Image file · 793 bytes'],
+    caption: 'The first mainnet Ordinals inscription was a PNG.' },
+  'helix-charges': { kind: 'paper', labels: ['Federal charges · February 2020', 'Helix and Larry Dean Harmon'],
+    caption: 'Prosecutors accused Harmon of running the paid bitcoin mixer.' },
+  'bitcoin-fog-arrest': { kind: 'paper', labels: ['Los Angeles · April 2021', 'Roman Sterlingov arrested'],
+    caption: 'Federal agents arrested Sterlingov at Los Angeles International Airport.' },
+  'pertsev-arrest': { kind: 'paper', labels: ['Amsterdam · August 2022', 'Alexey Pertsev arrested'],
+    caption: 'The Dutch investigators announced the arrest two days later.' },
+  'chipmixer-seizure': { kind: 'exchange', labels: ['Germany', 'ChipMixer seized', 'United States'],
+    caption: 'Germany seized the servers. U.S. authorities seized two domains.' },
+  'storm-semenov-charges': { kind: 'ballot', label: 'U.S. federal charges', names: ['Roman Storm · arrested', 'Roman Semenov · at large at announcement'],
+    caption: 'Prosecutors charged two founders when they unsealed the indictment.' },
+  'samourai-arrests': { kind: 'ballot', label: 'Samourai Wallet arrests', names: ['Pennsylvania · Rodriguez', 'Portugal · Hill'],
+    caption: 'Authorities detained the two co-founders in different countries.' },
+  'pertsev-sentencing': { kind: 'paper', labels: ['Dutch district court · May 2024', 'Five years, four months'],
+    caption: 'Pertsev appealed the judgment.' },
+  'bitcoin-fog-sentencing': { kind: 'paper', labels: ['Federal court · November 2024', '150 months'],
+    caption: 'A judge sentenced Sterlingov after a jury convicted him on four counts.' },
+  'helix-sentencing': { kind: 'paper', labels: ['Federal court · November 2024', 'Three years'],
+    caption: 'Harmon had pleaded guilty to a money laundering conspiracy.' },
+  'bitcoin-fog-appeal': { kind: 'paper', labels: ['D.C. Circuit · No. 24-3161', 'Judgment affirmed'],
+    caption: 'The appeals court upheld the convictions and sentence.' },
   'vitalik-proposes-ethereum': {
     kind: 'portrait', image: 'vitalik-buterin', name: 'Vitalik Buterin at TechCrunch Disrupt London, 2015',
     credit: ['John Phillips for TechCrunch', 'https://commons.wikimedia.org/wiki/File:Vitalik_Buterin_TechCrunch_London_2015.jpg', 'CC BY 2.0', 'https://creativecommons.org/licenses/by/2.0/'],

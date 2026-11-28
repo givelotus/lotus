@@ -146,13 +146,14 @@ const personas = [
       await answer(page, 'What could Bitcoin invent, and what remained a choice?', page.locator('#money-before-bitcoin'), [
         /scarce digital resource/, /Mises/, /Graeber/, /L. Randall Wray/, /how coins come into circulation/,
       ]);
-      assert.equal(await influences.count(), 6);
+      assert.equal(await influences.count(), 7);
+      await influences.filter({ hasText: 'Phil Zimmermann' }).getByText(/closed the case without bringing charges/).waitFor();
       await influences.filter({ hasText: 'Hashcash' }).getByText('Used as a model').waitFor();
       await follow(page, 'Start in 2008', '/history/#the-paper');
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 100);
+      assert.equal(await chapters.getByRole('link').count(), 116);
       await follow(page, 'Tornado Cash opens a privacy pool', '/history/#tornado-cash-launch');
       const pool = page.locator('#tornado-cash-launch .pool-diagram');
       assert.ok(await pool.evaluate(el => {
@@ -308,7 +309,12 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
-      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 100);
+      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 116);
+      await answer(page, 'What happened to the Bitcoin Fog judgment?', page.locator('#bitcoin-fog-appeal'), [
+        /upheld Roman Sterlingov’s convictions and prison sentence/, /records from exchanges/,
+      ]);
+      assert.equal(await page.locator('#samourai-arrests .chapter-marker').innerText(), 'April 24, 2024');
+      assert.equal(await page.locator('#pertsev-arrest .chapter-marker').innerText(), 'August 10, 2022');
       await answer(page, 'What did Vitalik want people to be able to do?', page.locator('#vitalik-proposes-ethereum'), [
         /Vitalik Buterin/, /put a program on a shared ledger/, /three members have to approve a withdrawal/,
       ]);
@@ -392,7 +398,8 @@ const personas = [
         /OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY/, /history that a node’s own rules allowed/, /payments from replaced blocks/i, /rolling checkpoints/,
       ]);
       await answer(page, 'What problem was Stamp trying to solve?', page.locator('#stamp'), [
-        /encrypted messages/, /spammer sending thousands of messages would have to pay for every one/, /open protocols other wallets could implement/,
+        /encrypted messages/, /spammer sending thousands of messages would have to pay for every one/,
+        /work-backed value transferable/, /payment belongs to a specific message/,
       ]);
       await answer(page, 'What happened during the May 2019 upgrade?', page.locator('#may-2019-schnorr'), [
         /OP_CHECKSIGVERIFY/, /someone exploited a bug/, /could not carry normal payments/,
@@ -400,7 +407,7 @@ const personas = [
       await answer(page, 'Did development funding activate in May 2020?', page.locator('#may-2020-funding-vote'), [
         /OP_REVERSEBYTES/, /released Bitcoin Cash Node/, /proposal never activated/,
       ]);
-      const tracks = await page.locator('.parallel-events li').evaluateAll(items => items.map(el => {
+      const tracks = await page.locator('#bitcoin-cash .parallel-events li').evaluateAll(items => items.map(el => {
         const { left, right, top, bottom } = el.getBoundingClientRect();
         return { left, right, top, bottom };
       }));
@@ -419,7 +426,13 @@ const personas = [
       assert.equal(await page.locator('#lotus-v2 .history-junction figcaption').innerText(), 'Code lineage · new network in development');
       assert.equal(await page.locator('.history-chapter.chapter-reset').count(), 2);
       await answer(page, 'Why did Lotus start over?', page.locator('#lotus-v2'), [
-        /larger block reward early on/, /complete core protocol/, /own starting block/, /launch settings are still in development/,
+        /larger block reward early on/, /core rules for payments, fees and spending conditions can work together from the first block/,
+        /own starting block/, /launch settings are still in development/,
+      ]);
+      const lineage = page.locator('#lotus-v2 .parallel-events');
+      assert.equal(await lineage.getByRole('link').count(), 8);
+      await answer(page, 'Which earlier proposals shaped Lotus?', lineage, [
+        /SegWit/, /Johnson Lau/, /Andrew Stone/, /Team Rocket/, /split up validation work/, /EIP-1559/, /Taproot/, /ASERT/,
       ]);
       assert.equal(await page.locator('#bitcoin-cash .junction-fork li').count(), 2);
       await page.locator('#the-avalanche-paper').getByRole('link', { name: 'Share chapter', exact: true }).click();
@@ -607,7 +620,7 @@ const personas = [
       await follow(page, 'Explore Rapture', '/rapture/');
       await answer(page, 'What can I actually try now?', page.getByRole('main'), [
         /Lotus payment path is in private testing/, /direct-message stamp goes to the person receiving the message/,
-        /public network.*transaction record/,
+        /public network.*transaction record/, /Hal Finney proposed|Hal Finney built/, /payment belongs to a specific message/,
       ]);
       const app = page.getByRole('link', { name: 'Open the app at Signet' });
       assert.equal(await app.getAttribute('href'), 'https://signet.mx/');
