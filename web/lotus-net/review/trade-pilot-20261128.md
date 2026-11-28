@@ -125,6 +125,41 @@ a human host would take to read or decide. This session used no payments. The
 independently qualified Vase payment remains available below.
 [Browser logs and screenshot](../../../../lotus-private-release-evidence/community-trial.GJ4W1J/)
 
+### Share an invitation
+
+In the [invitation preview](http://127.0.0.1:49708/review/trade/), a host opens
+**Manage invitations and listings** and copies the invitation link. Ask a guest
+to open it from a message and tell you what clicking it does. Check whether they
+can return after verifying an account. The link fills in the code. Only a
+verified member who chooses **Join a group** sends it to the member service.
+The link is private and reusable until the host replaces the code. Existing
+members keep their membership after rotation.
+
+For this pass the ordered role pool was new maker, privacy-minded newcomer,
+shift worker, keyboard returner, volunteer host, small merchant, older Android
+user, iPhone email reader, two-group regular, first-time wallet user, rural
+organizer, skeptical observer, lapsed member and phone-only parent. Sampling
+six without replacement gave these revisions.
+
+| Seed | Reader reaction and revision |
+| --- | --- |
+| `2026112896` | The rural organizer and shift worker wanted one thing to share. The privacy-minded newcomer wanted control over joining. The keyboard reader, lapsed member and iPhone email reader wanted an obvious return. The first revision added a shareable link, an explicit join step, and a return from sign-in on the same tab. |
+| `2026112897` | The two-group regular expected the invited group to open, and the keyboard reader wanted focus on it. The maker and merchant asked what a forwarded link allowed. The skeptical observer and shift worker needed to know what happens if email opens another tab. The next revision named who can use the link, documented reopening the original invitation after cross-tab verification, and focused the chosen group. |
+
+Invite acceptance and onward use are still questions for actual participants.
+An account can qualify to join without a wallet, and the invitation does not
+create an offer, send funds, or subscribe the recipient to Lotus Updates.
+
+On `62a95bc8e2`, Chromium and WebKit passed clipboard or manual-copy fallback,
+same-tab and cross-tab verification, explicit join, and reopening an invitation
+while another group was selected. At 320 px and 200% text, the invited group
+heading received keyboard focus and remained in view. The invitation code stayed
+out of request URLs and the verification email. The join POST was the first
+request containing it. Replacing the code denied the old link while retaining
+existing memberships. Independent source review passed the revised behavior,
+the existing Chromium trade browser suite passed, and 32 meetup and trade unit
+tests passed. [Browser evidence](../../../../lotus-private-release-evidence/trade-invites.38Fvum/)
+
 ## Payment handoff and circulation
 
 On the earlier browser preview a buyer could read a private reply and open
