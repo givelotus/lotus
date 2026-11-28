@@ -1037,8 +1037,8 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
         await page.keyboard.press('Enter');
         assert.ok(!await setup.isVisible());
       }
-      const quote = catalog.locator('.sample-quote');
-      const summary = quote.getByText('Get a quote for one tee', { exact: true });
+      const summary = catalog.getByText('Get a quote for one tee', { exact: true });
+      const quote = catalog.locator('details').filter({ has: summary });
       await summary.focus();
       await page.keyboard.press('Enter');
       await answer(page, 'Can I ask for one screen-printed tee?', quote, [/Under 24/, /Screen printing/, /one location, and one color/]);
