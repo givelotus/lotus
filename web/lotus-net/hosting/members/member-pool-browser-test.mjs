@@ -8,7 +8,7 @@ import { ChronikClient } from '../../../../wallets/vase-web/node_modules/chronik
 const state = process.env.LOTUS_MEMBER_STATE
 assert.ok(state, 'Set LOTUS_MEMBER_STATE to a disposable mining pilot directory')
 const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4783'
-const { checkpoint, chronik } = JSON.parse(await readFile(path.join(state, 'node.json')))
+const { checkpoint, chronik, explorerPort } = JSON.parse(await readFile(path.join(state, 'node.json')))
 const index = new ChronikClient(['http://127.0.0.1:' + chronik])
 const outbox = path.join(state, 'outbox')
 
@@ -70,31 +70,82 @@ for (const engine of [chromium, webkit]) {
       'Mining controls fit at 320px with enlarged text')
     const start = page.getByRole('button', { name: 'Start mining', exact: true })
     if (engine === chromium) {
-      const response = page.waitForResponse((response) => response.request().postDataJSON()?.action === 'submitminingshare')
-      await start.focus()
-      await page.keyboard.press('Enter')
-      const { payout, accepted, block_found: blockFound } = await (await response).json()
-      assert.equal(accepted, true)
-      assert.equal(blockFound, true)
+      const poolRoute = '**/api/member/mining/pool'
+      let sawJob
+      let releaseJob
+      const jobRequested = new Promise((resolve) => { sawJob = resolve })
+      const jobHeld = new Promise((resolve) => { releaseJob = resolve })
+      const holdJob = async (route) => {
+        if (route.request().postDataJSON()?.action !== 'getminingjob') return route.continue()
+        sawJob()
+        await jobHeld
+        await route.abort().catch(() => {})
+      }
+      await context.route(poolRoute, holdJob)
+      try {
+        await start.click()
+        await jobRequested
+        const stopResponse = page.waitForResponse((response) => response.url().endsWith('/api/member/mining/pool')
+          && response.request().postDataJSON()?.action === 'stop')
+        await page.getByRole('button', { name: 'Stop mining', exact: true }).click()
+        assert.equal((await stopResponse).ok(), true)
+        await page.getByText('Mining stopped.', { exact: true }).waitFor()
+        assert.equal(calls.includes('submitminingshare'), false)
+      } finally {
+        releaseJob()
+        await context.unroute(poolRoute, holdJob)
+      }
+
+      let payout
+      const blocks = []
+      for (let attempt = 0; attempt < 2 && !payout; attempt++) {
+        const response = page.waitForResponse(async (response) => {
+          const request = response.request()
+          if (request.method() !== 'POST' || !request.url().endsWith('/api/member/mining/pool')
+              || request.postDataJSON()?.action !== 'submitminingshare' || !response.ok()) return false
+          const result = await response.json()
+          return result.accepted && result.block_found
+        })
+        await start.focus()
+        await page.keyboard.press('Enter')
+        const result = await (await response).json()
+        payout = result.payout
+        blocks.push({ status: result.payoutStatus, hash: result.block_hash })
+        if (!payout) {
+          assert.equal(result.payoutStatus, 'none')
+          await page.getByText(/This block did not pay your address/).waitFor()
+        }
+      }
       assert.ok(payout && BigInt(payout.atoms) > 0n)
       await page.getByText('The node confirmed a test payout. Mining stopped after one block.').waitFor()
       await page.getByText(payout.txid, { exact: true }).waitFor()
+      const submitted = calls.filter((action) => action === 'submitminingshare').length
+      assert.ok(submitted >= blocks.length)
       const indexed = await index.tx(payout.txid)
       assert.equal(indexed.block.height, payout.height)
       assert.equal(indexed.block.hash, payout.blockHash)
       assert.equal(payout.outputIndexes.reduce((sum, output) => sum + indexed.outputs[output].sats, 0n), BigInt(payout.atoms))
-      assert.equal(calls.filter((action) => action === 'submitminingshare').length, 1)
+      await page.getByRole('button', { name: 'Start mining', exact: true }).waitFor()
+      assert.equal(await page.getByRole('button', { name: 'Stop mining', exact: true }).count(), 0)
       await vase.bringToFront()
       await vase.getByRole('button', { name: 'Back to balance', exact: true }).click()
       await vase.getByRole('button', { name: 'Refresh balance', exact: true }).click()
       await vase.getByRole('button', { name: 'Payments', exact: true }).click()
-      await vase.getByRole('button', { name: /Received .*XPI/ }).waitFor()
+      await vase.getByRole('button', { name: /Received .*XPI/ }).click()
+      assert.equal(await vase.getByLabel('Transaction ID').inputValue(), payout.txid)
+      const [explorer] = await Promise.all([vase.waitForEvent('popup'),
+        vase.getByRole('link', { name: 'Open in private explorer' }).click()])
+      assert.equal(new URL(explorer.url()).port, String(explorerPort))
+      assert.equal(new URL(explorer.url()).hash, '#/transactions/by-id/' + payout.txid)
+      await explorer.getByRole('heading', { name: 'Transaction', exact: true }).waitFor()
+      await explorer.getByText(payout.txid, { exact: true }).first().waitFor()
       if (process.env.LOTUS_MEMBER_POOL_SCREENSHOT) {
         await page.bringToFront()
         await page.getByRole('heading', { name: 'Browser mining' }).evaluate((element) => element.scrollIntoView())
         await page.screenshot({ path: process.env.LOTUS_MEMBER_POOL_SCREENSHOT })
       }
-      console.log(JSON.stringify({ engine: 'Chrome', checkpoint, ...payout }))
+      assert.equal(calls.filter((action) => action === 'submitminingshare').length, submitted)
+      console.log(JSON.stringify({ engine: 'Chrome', checkpoint, blocks, ...payout }))
     } else if (!await page.evaluate(() => Boolean(navigator.gpu))) {
       assert.equal(await start.isDisabled(), true)
       await page.getByText('This browser does not have WebGPU available.').waitFor()
