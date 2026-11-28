@@ -98,7 +98,8 @@ const personas = [
       }
       assert.equal(await meetup.getAttribute('href'), '/community/#plan-meetup');
       await page.keyboard.press(nextLink);
-      assert.ok(await updates.evaluate(link => document.activeElement === link));
+      await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Read Lotus Updates');
+      assert.equal(await updates.getAttribute('href'), '/updates/');
       await Promise.all([
         page.waitForURL(url => url.pathname === '/updates/', { waitUntil: 'commit' }),
         page.keyboard.press('Enter'),
