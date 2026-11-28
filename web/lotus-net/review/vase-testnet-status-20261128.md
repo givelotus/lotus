@@ -611,3 +611,41 @@ The logs and receipt are in
 `3977fd8552b50c6c5d35ec5e277aa219e478fe974fa74a14924383e417b94b23`.
 The funded native testnet signing check still requires approval for the
 exact profile and native intent flow.
+
+## Reach both working labs from the private site
+
+[Get started](http://127.0.0.1:55815/get-started/#get-xpi) ·
+[Explorer choices](http://127.0.0.1:55815/developers/explorer/).
+
+The integrated site can select separate loopback ports for its own origin,
+the read-only testnet pair, and the funded regtest pair. Use the port
+variables in the site README. The standard containers and default ports
+remain supported. The site rejects a remote URL where a port is expected.
+A public build ignores the preview settings. Serving the private files
+on a different origin also leaves the local links hidden.
+
+The browser roles were a first-time testnet reviewer who wants a real
+block and a prospective payer who wants a wallet with a working explorer.
+They needed the Explorer navigation to offer a choice when two private
+networks were enabled. Chromium and WebKit followed read-only status and
+the same indexed block from Wallets, Get started, and the explorer
+overview. They separately opened the funded Vase regtest wallet and found
+the two existing payments at heights 103 and 104 in that lab's own
+explorer. The recorded marketing payment kept its separate saved receipt.
+Both engines confirmed the configured-origin restriction after Vue
+mounted. These checks read existing wallet payments.
+
+The testnet container had exited when the first site journey reached
+Vase. Restarting that same loopback-only container brought back one peer,
+the same block-one checkpoint and the same indexed block 4. The testnet
+remains read-only for wallets. Regtest retains its separate checkpoint,
+zero peers and disabled network. The two site builds, test logs and
+configuration checks are under
+`~/repos/lotus-private-release-evidence/first-funds-paired.qsUtDV/`.
+
+Application commit `c88056469c3b5cbd119d30c618d0482cc34467ed`.
+Get started HTML SHA-256 is
+`06909486ceb150bbc8ac05493ad451d359b01ed8974066802ebabbf309583e9a`
+for the private build and
+`69d6f7001301a1e48a94f756a76764450fa84fdb5c7b3b025f1ca187fa7dec68`
+for the public build.
