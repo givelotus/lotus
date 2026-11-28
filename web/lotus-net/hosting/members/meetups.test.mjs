@@ -49,16 +49,17 @@ test('the invite and role projections hide venue, tokens and account identities'
   }
   assert.deepEqual(meeting, {
     ...publicFields, id: meeting.id, role: 'host', revision: 1,
-    venue: create.venue, invite: meeting.invite, going: true, goingCount: 0,
+    venue: create.venue, invite: meeting.invite, going: true, goingCount: 0, city: null, requests: [],
   })
   assert.match(meeting.invite, /^[A-Za-z0-9_-]{32}$/)
   assert.deepEqual(store.preview(meeting.invite), publicFields)
-  assert.deepEqual(store.view(guestId), { meetups: [], notices: [] })
+  assert.deepEqual(store.view(guestId), { meetups: [], notices: [], requests: [] })
   assert.deepEqual(store.change(guestId, { action: 'rsvp', invite: meeting.invite }), {
     meetups: [{ ...meeting, role: 'guest', invite: null, goingCount: null }],
     notices: [],
+    requests: [],
   })
-  assert.deepEqual(store.view(outsiderId), { meetups: [], notices: [] })
+  assert.deepEqual(store.view(outsiderId), { meetups: [], notices: [], requests: [] })
   assert.equal(store.view(hostId).meetups[0].goingCount, 1)
 
   for (const action of [
@@ -169,7 +170,7 @@ test('start times, input bounds and account meetup limits are checked', t => {
     { zone: 'America/Unknown' },
     { zone: '+03:00' },
   ]) rejects(400, () => store.change(hostId, { ...create, ...override }))
-  assert.deepEqual(store.view(hostId), { meetups: [], notices: [] })
+  assert.deepEqual(store.view(hostId), { meetups: [], notices: [], requests: [] })
 
   const { meetups: [meeting] } = store.change(hostId, create)
   for (let i = 0; i < 50; i += 1) store.change(guestId, create)
@@ -196,6 +197,8 @@ test('current invites, private attendance and revision notices survive restart',
     const { meetups: [rotated] } = store.change(hostId, { action: 'rotate', id: meeting.id })
     rotatedInvite = rotated.invite
     expected = store.view(guestId)
+    // Reopen a database with the pre-discovery pilot schema.
+    db.exec('DROP TABLE member_meetup_request; DROP TABLE member_meetup_listing;')
   } finally {
     db.close()
   }
@@ -204,10 +207,201 @@ test('current invites, private attendance and revision notices survive restart',
   try {
     const store = createMeetups(reopened)
     assert.deepEqual(store.view(guestId), expected)
+    assert.deepEqual(store.discover(), [])
     assert.equal(store.view(hostId).meetups[0].invite, rotatedInvite)
     assert.equal(store.preview(rotatedInvite).starts, moveTo.starts)
     rejects(404, () => store.preview(oldInvite))
-    assert.deepEqual(store.view(outsiderId), { meetups: [], notices: [] })
+    assert.deepEqual(store.view(outsiderId), { meetups: [], notices: [], requests: [] })
+  } finally {
+    reopened.close()
+  }
+})
+
+const future = { ...create, starts: '2099-11-30T03:00:00.000Z' }
+const past = '2000-11-30T03:00:00.000Z'
+const city = 'San Francisco'
+
+function list(store, ownerId = hostId, values = future) {
+  const prior = new Set(store.view(ownerId).meetups.map(meetup => meetup.id))
+  const meeting = store.change(ownerId, values).meetups.find(meetup => !prior.has(meetup.id))
+  store.change(ownerId, { action: 'list', id: meeting.id, city })
+  return meeting
+}
+
+test('discovery includes only opted-in upcoming meetups and exposes city instead of venue', t => {
+  const { db, store } = fixture(t)
+  const { meetups: [privateMeeting] } = store.change(hostId, future)
+  assert.deepEqual(store.discover(), [])
+  assert.deepEqual(store.view(outsiderId), { meetups: [], notices: [], requests: [] })
+  rejects(404, () => store.change(outsiderId, { action: 'request', id: privateMeeting.id }))
+  rejects(404, () => store.change(outsiderId, { action: 'list', id: privateMeeting.id, city }))
+  for (const invalid of ['x'.repeat(81), 'city@example.org']) {
+    rejects(400, () => store.change(hostId, { action: 'list', id: privateMeeting.id, city: invalid }))
+  }
+
+  const listed = list(store)
+  const expired = list(store)
+  const { requests: [expiredRequest] } = store.change(guestId, { action: 'request', id: expired.id })
+  db.prepare('UPDATE member_meetup SET starts = ? WHERE id = ?').run(past, expired.id)
+  const cancelled = list(store)
+  store.change(hostId, { action: 'cancel', id: cancelled.id, revision: cancelled.revision })
+  assert.deepEqual(store.discover(), [{
+    id: listed.id, title: future.title, host: future.host, starts: future.starts, zone: future.zone, city,
+  }])
+  assert.deepEqual(store.preview(listed.invite), {
+    title: future.title, host: future.host, starts: future.starts, zone: future.zone, status: 'scheduled',
+  })
+  rejects(409, () => store.change(hostId, { action: 'request', id: listed.id }))
+  rejects(404, () => store.change(outsiderId, { action: 'request', id: expired.id }))
+  rejects(404, () => store.change(outsiderId, { action: 'request', id: cancelled.id }))
+  rejects(409, () => store.change(hostId, { action: 'list', id: expired.id, city }))
+  rejects(409, () => store.change(hostId, {
+    action: 'decide', id: expired.id, requestId: expiredRequest.id, approved: true,
+  }))
+  assert.deepEqual(store.view(guestId).meetups, [])
+
+  store.change(hostId, { action: 'move', id: expired.id, revision: expired.revision,
+    starts: future.starts, zone: future.zone })
+  assert.equal(store.view(hostId).meetups.find(item => item.id === expired.id).city, null)
+  assert.equal(store.view(guestId).requests[0].status, 'declined')
+  assert.deepEqual(store.discover().map(item => item.id), [listed.id])
+})
+
+test('requests are private and only a host approval grants attendance and venue access', t => {
+  const { db, store } = fixture(t)
+  const meeting = list(store)
+  const ask = { action: 'request', id: meeting.id }
+  for (const note of ['x'.repeat(241), 'person@example.org']) {
+    rejects(400, () => store.change(guestId, { ...ask, note }))
+  }
+  const note = 'I am nearby and new to Lotus.'
+  const { requests: [pending], meetups } = store.change(guestId, { ...ask, note })
+  assert.deepEqual(meetups, [])
+  assert.deepEqual(pending, { id: pending.id, meetupId: meeting.id, title: future.title, status: 'pending', note })
+  assert.deepEqual(store.change(guestId, { ...ask, note: 'Something else' }).requests, [pending])
+  assert.deepEqual(store.view(outsiderId), { meetups: [], notices: [], requests: [] })
+  const hosted = () => store.view(hostId).meetups.find(item => item.id === meeting.id)
+  assert.deepEqual(hosted().requests, [{ id: pending.id, status: 'pending', note }])
+  assert.equal(hosted().goingCount, 0)
+  const { requests: [otherRequest] } = store.change(otherId, ask)
+  assert.equal(otherRequest.note, null)
+
+  const decide = { action: 'decide', id: meeting.id, requestId: pending.id, approved: true }
+  rejects(404, () => store.change(guestId, decide))
+  const unrelated = list(store)
+  rejects(404, () => store.change(hostId, { ...decide, id: unrelated.id }))
+  rejects(400, () => store.change(hostId, { ...decide, approved: 'true' }))
+  db.exec(`
+    CREATE TRIGGER reject_approval BEFORE UPDATE ON member_meetup_request
+    WHEN NEW.status = 'approved'
+    BEGIN
+      SELECT RAISE(ABORT, 'approval failed');
+    END
+  `)
+  assert.throws(() => store.change(hostId, decide), /approval failed/)
+  assert.deepEqual(store.view(guestId).meetups, [])
+  assert.deepEqual(store.view(guestId).requests, [pending])
+  db.exec('DROP TRIGGER reject_approval')
+
+  store.change(hostId, decide)
+  assert.equal(hosted().goingCount, 1)
+  assert.deepEqual(store.view(guestId).requests, [{ ...pending, status: 'approved' }])
+  const [attending] = store.view(guestId).meetups
+  assert.equal(attending.going, true)
+  assert.equal(attending.venue, future.venue)
+  assert.equal(attending.city, null)
+  assert.equal(attending.invite, null)
+  assert.deepEqual(attending.requests, [])
+
+  store.change(hostId, { ...decide, requestId: otherRequest.id, approved: false })
+  assert.deepEqual(store.view(otherId), {
+    meetups: [], notices: [], requests: [{ ...otherRequest, status: 'declined' }],
+  })
+  rejects(409, () => store.change(hostId, { ...decide, requestId: otherRequest.id }))
+  const withdrawn = store.change(guestId, { action: 'leave', id: meeting.id })
+  assert.equal(withdrawn.meetups[0].venue, null)
+  assert.equal(withdrawn.meetups[0].going, false)
+  assert.deepEqual(store.change(guestId, ask), withdrawn)
+  store.change(hostId, decide)
+  assert.deepEqual(store.view(guestId), withdrawn)
+  assert.equal(hosted().goingCount, 0)
+})
+
+test('unlisting and cancellation close pending requests without changing invite attendance', t => {
+  const { store } = fixture(t)
+  for (const close of ['list', 'cancel']) {
+    const meeting = list(store)
+    store.change(guestId, { action: 'rsvp', invite: meeting.invite })
+    const { requests: [request] } = store.change(otherId, { action: 'request', id: meeting.id })
+    store.change(hostId, { action: close, id: meeting.id, city: '', revision: meeting.revision })
+    assert.equal(store.discover().length, 0)
+    assert.equal(store.preview(meeting.invite).status, close === 'cancel' ? 'cancelled' : 'scheduled')
+    assert.equal(store.view(guestId).meetups.find(item => item.id === meeting.id).venue, future.venue)
+    assert.equal(store.view(otherId).requests[0].status, 'declined')
+    rejects(409, () => store.change(hostId, {
+      action: 'decide', id: meeting.id, requestId: request.id, approved: true,
+    }))
+    rejects(404, () => store.change(otherId, { action: 'request', id: meeting.id }))
+  }
+  assert.deepEqual(store.view(otherId).meetups, [])
+})
+
+test('discovery listings and requester and meetup request histories are bounded', t => {
+  const { db, store } = fixture(t)
+  const [first, ...rest] = Array.from({ length: 50 }, () => list(store))
+  const { meetups: [extra] } = store.change(otherId, future)
+  rejects(409, () => store.change(otherId, { action: 'list', id: extra.id, city }))
+  assert.equal(store.discover().length, 50)
+
+  for (const meeting of rest.slice(0, 25)) store.change(guestId, { action: 'request', id: meeting.id })
+  rejects(409, () => store.change(guestId, { action: 'request', id: first.id }))
+  assert.equal(store.change(guestId, { action: 'request', id: rest[0].id }).requests.length, 25)
+
+  const add = db.prepare('INSERT INTO user (id) VALUES (?)')
+  for (let i = 0; i < 50; i += 1) {
+    const userId = 'requester-' + i
+    add.run(userId)
+    store.change(userId, { action: 'request', id: first.id })
+  }
+  rejects(409, () => store.change(outsiderId, { action: 'request', id: first.id }))
+  assert.equal(store.view(hostId).meetups.find(item => item.id === first.id).requests.length, 50)
+
+  store.change(hostId, { action: 'list', id: first.id, city: '' })
+  store.change(otherId, { action: 'list', id: extra.id, city })
+  assert.equal(store.discover().length, 50)
+})
+
+test('discovery listings and private requests persist across a database restart', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'lotus-discovery-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const file = join(folder, 'member.sqlite')
+  const db = new DatabaseSync(file)
+  let expected
+  try {
+    seedUsers(db)
+    const store = createMeetups(db)
+    const meeting = list(store)
+    const ask = { action: 'request', id: meeting.id, note: 'Would like to join.' }
+    const { requests: [request] } = store.change(guestId, ask)
+    store.change(hostId, { action: 'decide', id: meeting.id, requestId: request.id, approved: true })
+    store.change(otherId, ask)
+    expected = {
+      discovery: store.discover(),
+      host: store.view(hostId),
+      approved: store.view(guestId),
+      pending: store.view(otherId),
+    }
+  } finally {
+    db.close()
+  }
+
+  const reopened = new DatabaseSync(file)
+  try {
+    const store = createMeetups(reopened)
+    assert.deepEqual(store.discover(), expected.discovery)
+    assert.deepEqual(store.view(hostId), expected.host)
+    assert.deepEqual(store.view(guestId), expected.approved)
+    assert.deepEqual(store.view(otherId), expected.pending)
   } finally {
     reopened.close()
   }

@@ -2,6 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto'
 
 const MAX_MEETUPS = 50
 const MAX_NOTICES = 100
+const MAX_DISCOVERY_LISTINGS = 50
+const MAX_REQUESTS_PER_MEETUP = 50
+const MAX_REQUESTS_PER_MEMBER = 25
 const EMAIL_ADDRESS = /[^\s@]+@[^\s@]+\.[^\s@]+/u
 const RECORD_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const INVITE = /^[A-Za-z0-9_-]{32}$/
@@ -49,9 +52,9 @@ function schedule({ starts, zone }) {
   return { starts: canonical, zone }
 }
 
-function meetupId(value) {
+function recordId(value, label) {
   if (typeof value !== 'string' || !RECORD_ID.test(value)) {
-    throw new MeetupError(400, 'Choose a valid meetup.')
+    throw new MeetupError(400, `Choose a valid ${label}.`)
   }
   return value
 }
@@ -96,15 +99,31 @@ export function createMeetups(db) {
         ON DELETE CASCADE
     ) STRICT;
     CREATE INDEX IF NOT EXISTS member_meetup_notice_user ON member_meetup_notice (user_id);
+
+    CREATE TABLE IF NOT EXISTS member_meetup_listing (
+      meetup_id TEXT PRIMARY KEY REFERENCES member_meetup(id) ON DELETE CASCADE,
+      city TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_meetup_request (
+      id TEXT PRIMARY KEY,
+      meetup_id TEXT NOT NULL REFERENCES member_meetup(id) ON DELETE CASCADE,
+      requester_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'declined')),
+      note TEXT,
+      UNIQUE (meetup_id, requester_id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS member_meetup_request_member ON member_meetup_request (requester_id);
   `)
 
   const meetupsFor = db.prepare(`
     SELECT id, title, host, starts, zone, status, 'host' AS role, revision, venue, invite, 1 AS going,
-      (SELECT count(*) FROM member_meetup_guest WHERE meetup_id = meetup.id AND going = 1) AS goingCount
-    FROM member_meetup AS meetup WHERE host_id = ?
+      (SELECT count(*) FROM member_meetup_guest WHERE meetup_id = meetup.id AND going = 1) AS goingCount,
+      listing.city
+    FROM member_meetup AS meetup LEFT JOIN member_meetup_listing AS listing ON listing.meetup_id = meetup.id
+    WHERE host_id = ?
     UNION ALL
     SELECT id, title, host, starts, zone, status, 'guest' AS role, revision,
-      CASE WHEN guest.going THEN venue END AS venue, NULL AS invite, guest.going, NULL AS goingCount
+      CASE WHEN guest.going THEN venue END AS venue, NULL AS invite, guest.going, NULL AS goingCount, NULL AS city
     FROM member_meetup_guest AS guest
     JOIN member_meetup ON id = guest.meetup_id
     WHERE guest.user_id = ?
@@ -117,6 +136,57 @@ export function createMeetups(db) {
     JOIN member_meetup AS meetup ON meetup.id = notice.meetup_id
     WHERE notice.user_id = ?
     ORDER BY notice.rowid DESC LIMIT ?
+  `)
+  const discovery = db.prepare(`
+    SELECT meetup.id, meetup.title, meetup.host, meetup.starts, meetup.zone, listing.city
+    FROM member_meetup_listing AS listing JOIN member_meetup AS meetup ON meetup.id = listing.meetup_id
+    WHERE meetup.status = 'scheduled' AND meetup.starts > ?
+    ORDER BY meetup.starts, meetup.id LIMIT ?
+  `)
+  const countListings = db.prepare(`
+    SELECT count(*) AS count FROM member_meetup_listing AS listing
+    JOIN member_meetup AS meetup ON meetup.id = listing.meetup_id
+    WHERE meetup.status = 'scheduled' AND meetup.starts > ?
+  `)
+  const listingFor = db.prepare(`
+    SELECT meetup.id, meetup.host_id FROM member_meetup_listing AS listing
+    JOIN member_meetup AS meetup ON meetup.id = listing.meetup_id
+    WHERE meetup.id = ? AND meetup.status = 'scheduled' AND meetup.starts > ?
+  `)
+  const saveListing = db.prepare(`
+    INSERT INTO member_meetup_listing (meetup_id, city) VALUES (?, ?)
+    ON CONFLICT (meetup_id) DO UPDATE SET city = excluded.city
+  `)
+  const removeListing = db.prepare('DELETE FROM member_meetup_listing WHERE meetup_id = ?')
+  const hostedRequests = db.prepare(`
+    SELECT id, status, note FROM member_meetup_request WHERE meetup_id = ? ORDER BY rowid
+  `)
+  const ownRequests = db.prepare(`
+    SELECT request.id, request.meetup_id AS meetupId, meetup.title, request.status, request.note
+    FROM member_meetup_request AS request JOIN member_meetup AS meetup ON meetup.id = request.meetup_id
+    WHERE request.requester_id = ?
+    ORDER BY request.rowid DESC
+  `)
+  const requestByMember = db.prepare(
+    'SELECT id FROM member_meetup_request WHERE meetup_id = ? AND requester_id = ?',
+  )
+  const requestForDecision = db.prepare(
+    'SELECT requester_id, status FROM member_meetup_request WHERE meetup_id = ? AND id = ?',
+  )
+  const requestCounts = db.prepare(`
+    SELECT (SELECT count(*) FROM member_meetup_request WHERE meetup_id = ?) AS meetupCount,
+      (SELECT count(*) FROM member_meetup_request WHERE requester_id = ?) AS memberCount
+  `)
+  const addRequest = db.prepare(
+    'INSERT INTO member_meetup_request (id, meetup_id, requester_id, note) VALUES (?, ?, ?, ?)',
+  )
+  const decideRequest = db.prepare('UPDATE member_meetup_request SET status = ? WHERE id = ?')
+  const declinePending = db.prepare(`
+    UPDATE member_meetup_request SET status = 'declined' WHERE meetup_id = ? AND status = 'pending'
+  `)
+  const declineOwnPending = db.prepare(`
+    UPDATE member_meetup_request SET status = 'declined'
+    WHERE meetup_id = ? AND requester_id = ? AND status = 'pending'
   `)
   const countMeetups = db.prepare(`
     SELECT (SELECT count(*) FROM member_meetup WHERE host_id = ?) +
@@ -151,8 +221,13 @@ export function createMeetups(db) {
 
   function snapshot(userId) {
     return {
-      meetups: meetupsFor.all(userId, userId).map(row => ({ ...row, going: Boolean(row.going) })),
+      meetups: meetupsFor.all(userId, userId).map(row => ({
+        ...row,
+        going: Boolean(row.going),
+        requests: row.role === 'host' ? hostedRequests.all(row.id).map(request => ({ ...request })) : [],
+      })),
       notices: noticesFor.all(userId, MAX_NOTICES).map(row => ({ ...row })),
+      requests: ownRequests.all(userId).map(row => ({ ...row })),
     }
   }
 
@@ -175,7 +250,7 @@ export function createMeetups(db) {
   }
 
   function requireHost(userId, id) {
-    const meetup = findOwned.get(meetupId(id), userId)
+    const meetup = findOwned.get(recordId(id, 'meetup'), userId)
     if (!meetup) throw new MeetupError(404, 'Meetup not found.')
     return meetup
   }
@@ -184,6 +259,11 @@ export function createMeetups(db) {
     if (countMeetups.get(userId, userId).count >= MAX_MEETUPS) {
       throw new MeetupError(409, `You reached the pilot limit of ${MAX_MEETUPS} meetups.`)
     }
+  }
+
+  function unlist(id) {
+    removeListing.run(id)
+    declinePending.run(id)
   }
 
   function requireScheduled(meetup) {
@@ -205,6 +285,8 @@ export function createMeetups(db) {
     if (!cancel && starts === meetup.starts && zone === meetup.zone) return
     updateSchedule.run(starts, zone, cancel ? 'cancelled' : 'scheduled', meetup.id, input.revision)
     addNotices.run(input.revision + 1, cancel ? 'cancelled' : 'moved', starts, zone, meetup.id)
+    const now = new Date().toISOString()
+    if (cancel || starts <= now || meetup.starts <= now) unlist(meetup.id)
   }
 
   const actions = {
@@ -224,8 +306,62 @@ export function createMeetups(db) {
       saveGuest.run(meetup.id, userId)
     },
     leave(userId, input) {
-      const id = meetupId(input.id)
+      const id = recordId(input.id, 'meetup')
       if (withdraw.run(id, userId).changes === 0) throw new MeetupError(404, 'Meetup not found.')
+      declineOwnPending.run(id, userId)
+    },
+    list(userId, input) {
+      const meetup = requireHost(userId, input.id)
+      if (input.city === '') {
+        unlist(meetup.id)
+        return
+      }
+
+      const city = plainText(input.city, 'a city', 80)
+      const now = new Date().toISOString()
+      requireScheduled(meetup)
+      if (meetup.starts <= now) throw new MeetupError(409, 'Choose an upcoming meetup to list.')
+      if (!listingFor.get(meetup.id, now) && countListings.get(now).count >= MAX_DISCOVERY_LISTINGS) {
+        throw new MeetupError(409, `The pilot currently lists ${MAX_DISCOVERY_LISTINGS} upcoming meetups.`)
+      }
+      saveListing.run(meetup.id, city)
+    },
+    request(userId, input) {
+      const id = recordId(input.id, 'meetup')
+      const meetup = listingFor.get(id, new Date().toISOString())
+      if (!meetup) throw new MeetupError(404, 'Meetup not found.')
+      if (meetup.host_id === userId) throw new MeetupError(409, 'You’re hosting this meetup.')
+      if (requestByMember.get(id, userId)) return
+      if (findGuest.get(id, userId)?.going) throw new MeetupError(409, 'You’re already going to this meetup.')
+
+      const optionalNote = typeof input.note === 'string' ? input.note.trim() : input.note
+      const note = optionalNote === undefined || optionalNote === '' ? null : plainText(optionalNote, 'a note', 240)
+      const { meetupCount, memberCount } = requestCounts.get(id, userId)
+      if (meetupCount >= MAX_REQUESTS_PER_MEETUP) {
+        throw new MeetupError(409, `This meetup reached the pilot limit of ${MAX_REQUESTS_PER_MEETUP} requests.`)
+      }
+      if (memberCount >= MAX_REQUESTS_PER_MEMBER) {
+        throw new MeetupError(409, `You reached the pilot limit of ${MAX_REQUESTS_PER_MEMBER} discovery requests.`)
+      }
+      addRequest.run(randomUUID(), id, userId, note)
+    },
+    decide(userId, input) {
+      const meetup = requireHost(userId, input.id)
+      if (typeof input.approved !== 'boolean') throw new MeetupError(400, 'Approve or decline the request.')
+      const id = recordId(input.requestId, 'meetup request')
+      const request = requestForDecision.get(meetup.id, id)
+      if (!request) throw new MeetupError(404, 'Meetup request not found.')
+      const status = input.approved ? 'approved' : 'declined'
+      if (request.status === status) return
+      if (request.status !== 'pending') throw new MeetupError(409, 'This meetup request has already been decided.')
+      if (input.approved) {
+        if (!listingFor.get(meetup.id, new Date().toISOString())) {
+          throw new MeetupError(409, 'This meetup is no longer listed as upcoming.')
+        }
+        if (!findGuest.get(meetup.id, request.requester_id)) checkMeetupLimit(request.requester_id)
+        saveGuest.run(meetup.id, request.requester_id)
+      }
+      decideRequest.run(status, id)
     },
     move: changeSchedule,
     cancel: changeSchedule,
@@ -236,6 +372,9 @@ export function createMeetups(db) {
   }
 
   return {
+    discover() {
+      return discovery.all(new Date().toISOString(), MAX_DISCOVERY_LISTINGS).map(row => ({ ...row }))
+    },
     view(userId) {
       return transaction('BEGIN', () => snapshot(userId))
     },
