@@ -86,3 +86,43 @@ Its `lotusd` SHA-256 is
 Next qualify the exact peer-enabled profile with a second host and repeat
 wallet and native Chronik verification across restart. The public marketing site, production data and existing network
 services received no changes in this pass.
+
+## Cancel before the first mining job
+
+[Current private account preview](http://127.0.0.1:6785/review/account/).
+Use a disposable account and the verification outbox under
+`~/repos/lotus-private-release-evidence/mining-cancel.mjN2qI/final-accepted/members/outbox`.
+
+A seeded sample (`202611280331`) selected a Vase newcomer, a keyboard-only
+first miner, and a skeptical payout reader. They need an explicit stop
+before hashing begins, a keyboard path into and away from the controls, and
+a distinction between work requested and a reward the chain actually paid.
+The old flow exposed Stop only after a worker started. It now exposes Stop
+while the server is reserving a session. If a late reservation needs to be
+released, Start waits for confirmation. If release fails, the member can
+retry the same session without asking for mining work.
+
+Exact product commit `7630b501a2b55be3894df71d066b52bc4a61200d` passed
+independent state and UX review. The real Chrome run delayed a successful
+pool response, canceled using only the keyboard, rejected the first cleanup
+with a controlled 429, and sent the retry to the real member service.
+There was no job or share before the next explicit Start. The same run then
+mined an actual block with WebGPU and verified `4937.499714` test XPI in
+Vase, RPC, Chronik, and Explorer at height 2. WebKit passed the account and
+wallet checks. Both engines also passed the intercepted keyboard and
+retry path with 200% text at 320 pixels. The two real-daemon pool tests
+passed with their binary set.
+
+The node is Lotus V2 regtest source `0464de78596d78db30c769b09f7241ad15a99eb5`,
+binary SHA-256
+`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`.
+Restart restored block 1
+`1d6d7a7d01a2ef3ec9fa4eb7e928c000505e493766b2bd8d3bcd4f85a2e55068`
+and native payout ID
+`b811c44c0b6f13df1fbd7c2b6a9589f266e3ed414dcd71f4b66ae0172c2fed4b`.
+The restarted gateway still reported zero peers and networking disabled.
+Evidence and checksums are under
+`~/repos/lotus-private-release-evidence/mining-cancel.mjN2qI/`.
+If the response containing a reserved session ID is lost entirely, the
+browser cannot request cleanup for that ID and the service lease expires.
+Peer-enabled testnet signing and public mining remain separate gates.
