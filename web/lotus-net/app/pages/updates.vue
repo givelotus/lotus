@@ -15,7 +15,7 @@ useHead({
   <main id="content" class="article">
     <h1>Lotus Updates</h1>
     <p>What’s new in Lotus and what you can try.</p>
-    <p v-if="localReview && memberPilot"><NuxtLink to="/review/account/">Manage email updates</NuxtLink></p>
+    <p v-if="localReview && memberPilot"><NuxtLink to="/review/account/#newsletter-heading">Manage email updates</NuxtLink></p>
     <article v-for="update in updates" :id="update.id" :key="update.id">
       <h2>{{ update.title }}</h2>
       <p class="date"><time :datetime="update.date">{{ dateLabel.format(new Date(update.date)) }}</time></p>

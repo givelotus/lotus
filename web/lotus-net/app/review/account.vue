@@ -4,6 +4,10 @@ import MemberMining from './MemberMining.vue'
 import MemberDistributionAddress from './MemberDistributionAddress.vue'
 
 useHead({ title: 'Your Lotus account' })
+const route = useRoute()
+const newsletterHash = '#newsletter-heading'
+const wantsNewsletter = computed(() => route.hash === newsletterHash)
+const newsletterHeading = ref(null)
 
 const mode = ref('signup')
 const email = ref('')
@@ -31,7 +35,7 @@ const meetupKey = 'lotus.pending-meetup.v1'
 const listingCode = /^listing-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const meetupListing = computed(() => listingCode.test(meetupCode.value) ? meetupCode.value : '')
 const verificationReturn = computed(() => '/review/account/?verified=1' +
-  (meetupListing.value ? '#meetup=' + meetupListing.value : ''))
+  (wantsNewsletter.value ? newsletterHash : meetupListing.value ? '#meetup=' + meetupListing.value : ''))
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorChoice = ref('')
 const customSponsorship = ref('')
@@ -104,7 +108,9 @@ onNuxtReady(async () => {
     entry.searchParams.delete('sponsorship')
     history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
     setMode('signin')
-  } else if (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title') setMode('signin')
+  } else if (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title' || entry.hash === newsletterHash) {
+    setMode('signin')
+  }
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
   const validCode = code === 'discover' || /^[a-zA-Z0-9_-]{32}$/.test(code ?? '') || listingCode.test(code ?? '')
   try {
@@ -133,6 +139,15 @@ onNuxtReady(async () => {
   if (member.value) await showStripeReturn(document.activeElement === document.body)
   else if (stripeReturn && !error.value && !message.value) message.value = 'Sign in to check your sponsorship.'
 })
+
+function focusNewsletter() {
+  newsletterHeading.value?.focus({ preventScroll: true })
+  newsletterHeading.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+}
+
+watch([newsletterHeading, wantsNewsletter], ([heading, requested]) => {
+  if (heading && requested && document.activeElement === document.body) focusNewsletter()
+}, { flush: 'post' })
 
 function clearMeetup() {
   try { sessionStorage.removeItem(meetupKey) } catch { /* Storage may be unavailable. */ }
@@ -181,6 +196,7 @@ async function submit(event) {
       await nextTick()
       const mayMoveFocus = document.activeElement === document.body || form.contains(document.activeElement)
       if (stripeReturn) await showStripeReturn(mayMoveFocus)
+      else if (mayMoveFocus && wantsNewsletter.value) focusNewsletter()
       else if (mayMoveFocus) {
         const action = (meetupReturn.value ?? firstSteps.value)?.querySelector('a')
         action?.focus({ preventScroll: true })
@@ -346,7 +362,7 @@ async function changeSponsorRecognition(event) {
       </section>
       <MemberMeetupInbox />
       <form class="member-form" aria-labelledby="newsletter-heading" @submit.prevent="save">
-        <h2 id="newsletter-heading">Lotus Updates</h2>
+        <h2 id="newsletter-heading" ref="newsletterHeading" tabindex="-1">Lotus Updates</h2>
         <p>Choose whether to hear about new releases and ways to take part.</p>
         <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
         <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
