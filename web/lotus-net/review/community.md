@@ -176,3 +176,38 @@ pre-discovery invitation, RSVP, venue access and notice. Chromium and
 WebKit exercised opening the list without a code, returning after signup,
 unlisting, withdrawing a request and RSVP, and reaching the meeting place
 only after the host approves. The public meetup review page returned 404.
+
+## From signup to a first meetup
+
+[Private account preview](http://127.0.0.1:7483/review/account/). The signup
+page now says what free membership is for, describes trading as a test, and
+offers meetup browsing before joining. On sign-in, an invitation or a
+pending discovery request takes priority. Other members land on the Find a
+meetup link, with trade groups and the recorded payment beside it. No wallet
+or sponsorship is needed to join.
+
+The baseline short-phone journey completed verification and sign-in, then
+left focus at the document instead of a useful action. Seed `2026112897`
+drew a person with an invitation, skeptical newcomer, second-language
+reader, parent on a budget, and Updates subscriber. Their trust and
+motivation questions were whether membership costs anything, what they could
+see first, and whether an invitation survives signup. Seed `2026112898`
+drew a group seeker, parent on a budget, keyboard newcomer, Updates
+subscriber, and second-language reader. This round favored a direct path to
+the meetup list and test-only trade wording. The likely reason to return
+was a new invite or a reply to an existing one. These reactions are simulated.
+Ask an actual newcomer “What would you do here if you had two minutes and
+had never used a wallet?”
+
+Both independent reviews passed product commit
+`f259f2be7687dc220ec78a021ffd33de1cdb6cba`. Chromium and WebKit each ran
+ordinary signup, verified sign-in, the invitation RSVP return, and the
+listing request return. Each asserted that the applicable link had focus
+and was fully within a 320 by 568 viewport at 200 percent text. In
+intermediate WebKit runs, moving focus to a heading left Tab behavior
+browser-dependent, and focusing the invitation without explicit scrolling
+could leave it outside the viewport. The final implementation focuses and
+centers the actual link. Suites used fresh loopback SQLite state per run
+after a shared-state rehearsal stalled at verification resend. Logs are in
+`/tmp/lotus-first-action.jb53MR`. These runs verified the local account flow
+and notification preferences. External mail delivery remains separate.
