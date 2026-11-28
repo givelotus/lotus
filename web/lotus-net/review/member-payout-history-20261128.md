@@ -149,3 +149,48 @@ Browser logs, two screenshots, and the verification script are under
 `/tmp/lotus-maturity-proof.qPYrhb`. This preview and evidence use private
 regtest. A separate peer-enabled testnet still needs funded wallet
 qualification and its network approval gates.
+
+## Return to an earlier payout page
+
+[Private mining account](http://127.0.0.1:7703/review/account/) ·
+[Vase on the same regtest node](http://127.0.0.1:7705/live.html).
+Members can move backward and forward through confirmed rewards. The page
+number and controls appear before the results. Keyboard navigation moves
+focus to the page number after a successful page change. If the chain
+advances while a cursor is open, the page clears its old results and
+focuses the explanation. Refresh payouts is the next keyboard stop and
+starts from Page 1.
+
+Seed `20261128112` first drew a short-phone reader, payment newcomer,
+reader waiting for spendability and reader with a slow connection. The
+old preview reached older rewards but the only way back was to start over.
+The second draw included a merchant, keyboard reader, returning miner
+and reader with a slow connection. The first implementation made them
+cross the list again for every page change. The final draw included a
+skeptic, wallet developer, reader with a slow connection and keyboard
+reader. They could move repeatedly and find the recovery action beside
+the chain-change message. These are simulated reactions. Ask a real
+miner “After a payout disappears when the chain changes, what evidence
+would help you know whether it returned?”
+
+Two independent reviews passed `ff45edf82f723670f870a641baf5e4ab125a40a0`.
+Baseline Chromium reached Page 2 and failed to find Previous page. In
+the exact preview, verified Chromium and WebKit accounts used the
+same 51 real regtest rewards. Both moved through 25, 25, 1, 25, and 25
+rows using successive keyboard actions at 320 × 568 and 200 percent
+text. The first WebKit run used plain Tab and skipped the expected
+control. The passing run used Option–Tab with the host's current keyboard
+settings. A new real block invalidated the Page 3 cursor, returning 409.
+Both browsers then refreshed to Page 1 and opened exact native reward
+`008e13ffbf00d0b96ae1b48d6a910c47a474c8d620f998ba5b0238e8efe2a009`
+in the local explorer. The test invalidated only its extra block after
+each run. The preview uses block-one checkpoint
+`367703ff29062d8079dbd720d5b68794aa61fd9cff66ac5354867420a5ebb42a`.
+[Apple's keyboard navigation reference](https://support.apple.com/en-ca/guide/safari/cpsh003/mac)
+
+All 54 member tests passed with the disposable daemon check enabled.
+Browser receipts, screenshots, binary checksums and the harness are in
+`~/repos/lotus-private-release-evidence/payout-paging-20261128/`. Use the
+private `preview-members/outbox/` for verification and the address in
+`receiving-address` to see the 51 funded records. The node has peer
+networking disabled. These receipts were funded by regtest block generation.
