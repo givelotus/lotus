@@ -2,6 +2,11 @@ import { resolve } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 
+const testnetReview = Boolean(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
+if (testnetReview && !/^[a-f0-9]{64}$/.test(process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT ?? '')) {
+  throw new Error('Set the checkpoint recorded for this private testnet preview.');
+}
+
 export default defineConfig({
   base: './',
   plugins: [vue()],
@@ -11,5 +16,5 @@ export default defineConfig({
       '#frank-lotus-wallet': resolve('node_modules/.vase-frank-lab/packages/wallet/lotus-v2'),
     },
   },
-  build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false, rollupOptions: { input: { wallet: 'live.html', connect: 'connect.html' } } },
+  build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false, rollupOptions: { input: { wallet: 'live.html', ...(testnetReview ? {} : { connect: 'connect.html' }) } } },
 });

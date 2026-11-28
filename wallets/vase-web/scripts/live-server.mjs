@@ -1,5 +1,5 @@
 import { preview } from 'vite';
-import { checkIdentity, chronikUrl } from './lab-node.mjs';
+import { checkIdentity, chronikUrl, testnetProfileId } from './lab-node.mjs';
 
 const host = '127.0.0.1';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
@@ -58,8 +58,12 @@ async function gateway(request, response, next) {
     try {
       send(response, 200, await checkIdentity());
     } catch {
-      send(response, 503, { error: 'The isolated regtest checkpoint cannot be verified.' });
+      send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' });
     }
+    return;
+  }
+  if (testnetProfileId && (request.url.startsWith('/chronik/') || request.url.startsWith('/connect.html'))) {
+    send(response, 404, { error: 'This testnet preview serves network status only.' });
     return;
   }
   if (!request.url.startsWith('/chronik/')) {
@@ -125,4 +129,4 @@ await preview({
     },
   }],
 });
-console.log(`Vase live regtest lab on ${origin}/live.html`);
+console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/live.html`);

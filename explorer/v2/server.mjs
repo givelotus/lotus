@@ -35,7 +35,8 @@ if (pinned) {
         checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
-  networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS V2 · TEST FUNDS ONLY' : 'LOTUS V2';
+  networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS V2 · TEST FUNDS ONLY'
+    : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS V2 · TEST FUNDS ONLY' : 'LOTUS V2';
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
   const bytes = Buffer.from(checkpoint, 'hex');
