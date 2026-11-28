@@ -325,3 +325,52 @@ Rollback is `762abf29-1b73-4f42-bdca-036aa3b4785f`. The private trade route,
 member API and registry returned 404 on lotus.net. Build logs, deployment
 receipts, and browser screenshots are under
 `~/repos/lotus-private-release-evidence/history-chivo-20261128/`.
+
+## TerraUSD falls below a dollar
+
+[Loopback chapter](http://127.0.0.1:55012/history/#terrausd-run).
+The new entry starts on May 7, 2022, when large holders began withdrawing
+from Anchor. It follows one way out of TerraUSD. A swap created Luna in a
+quoted dollar amount, before fees. Getting cash meant selling the Luna.
+Luna’s falling price caused the software to create more Luna per swap.
+Some holders sold TerraUSD directly. The chapter links to the distinct
+reserve questions in the Tether and U.S. stablecoin law entries.
+[Liu, Makarov and Schoar, Sections 4.1 and 4.2](https://www.nber.org/system/files/working_papers/w31160/w31160.pdf)
+· [MIT Sloan copy of the paper](https://mitsloan.mit.edu/shared/ods/documents/?PublicationDocumentID=9764)
+· [Federal Reserve economists on the run](https://libertystreeteconomics.newyorkfed.org/2023/07/runs-on-stablecoins/)
+
+The IMPRD brief was an English-language history reader who wants to know
+what someone holding a dollar token could actually get. Seed
+`20261128126` drew an enlarged-text reader, returning Lotus member,
+history teacher, privacy advocate, dollar earner, keyboard reader and
+wallet developer. They reached the Chivo chapter and could not find
+TerraUSD by name or date. Seed `20261128127` drew a merchant, keyboard
+reader, privacy advocate, shopkeeper with cash expenses, second-language
+reader, teacher and stablecoin trader. They could follow the proposed
+steps but the shopkeeper needed the cash buyer made explicit. Source review
+also clarified that Anchor’s earlier yield was paid in TerraUSD and some
+holders sold that token directly. Seed `20261128128` drew a wallet
+developer, enlarged-text reader, banking skeptic, phone reader, late buyer,
+teacher and investor. They could distinguish the swap from a sale and
+explain why the loop got worse. These reactions are simulated.
+Ask a real reader “After the swap, what would you have in your hand,
+and who would have to pay you for it?”
+
+Both independent reviewers passed `86f5c6a1bdf706c7bb7900f313b85930c7285a6b`.
+Chromium and WebKit each passed 18 journeys on the generated site. They
+found the chapter by date and title, focused it with Enter, checked the
+ordered illustration and followed the related Tether chapter. Browser
+measurements verified that the visual cue follows scroll in both
+directions, remains still with reduced motion, and fits 320 px with 200%
+text. A screen-reader tree check exposed all three steps and the caption.
+These checks used browser accessibility trees. The generated history HTML
+SHA-256 is `396a193d667656fc0842634da8c8be1b3c5217340919737ab5d243fe28680790`.
+
+[Live chapter](https://lotus.net/history/#terrausd-run).
+Cloudflare Pages deployment `2f590821-8b28-4769-83a1-157f870038c3`.
+Rollback `25a184cb-b3f1-4ef6-b011-a5006c82ce70` answered before upload
+and remains the previous production deployment in the Pages inventory.
+Chromium and WebKit each passed the 18 live journeys. The private trade
+and merchandise routes, member API and registry returned 404 on both the
+apex and the deployment hostname. Logs, deployment receipts and screenshots
+are under `~/repos/lotus-private-release-evidence/history-terra.vorgx7/`.
