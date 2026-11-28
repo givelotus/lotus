@@ -73,3 +73,70 @@ that write while a different member using the same ID gets 404.
 The release question for a real member is “Would you prefer a meetup
 decision to appear here, come as an email you opt into, or both?” The
 account-only path gives participants a usable first step for that research.
+
+## Meetup schedule email opt-in
+
+[Private account preview](http://127.0.0.1:5485/review/account/#meetup-email).
+A verified guest can save a separate choice for time changes or cancellations.
+From a meetup, **Choose emails for meetup schedule changes** opens that
+control. The unchecked default keeps the existing in-account notices usable.
+The copy beside the checkbox says the pilot saves local drafts and email delivery
+is disabled. Save reports whether those drafts are on or off.
+
+### Reader rounds
+
+IMPRD v1.1.0, using simulated English readers. The audience was an attendee
+with a schedule to protect and a host who needs guests to see changes. The
+goal was to find one setting, understand its destination, and return to the
+event. The draft makes no delivery or funding promise. The reviews used the
+actual meetup and account journeys. The first round used the earlier inbox
+flow, the second used the first implementation, and the third used the keyboard
+and direct-link corrections. Editorial observations indicate likely friction
+and should be checked with attendees.
+
+The fixed lenses were A a second-language reader, B a distracted phone user,
+C a keyboard-only guest, D a prose critic, E a privacy skeptic, and F a
+mail-deliverability auditor. The rest of the 17-reader pool included G a
+shift worker, H a parent arranging transport, I an organizer, J a repeat guest,
+K a community newcomer, L a first-time host, M a gig worker, N a returning
+host, O a guest on a slow connection, P an email-averse member, Q a newsletter
+subscriber. Sampling with `Random(2026112841)` gave L/M/Q, G/I/Q, then H/I/O
+alongside the fixed lenses.
+
+- Earlier inbox. A notification becomes useful once the guest visits the
+  account. The host and gig worker had no way to request a separate schedule
+  email. The newsletter subscriber treated Lotus Updates as a different job.
+- First opt-in. Guests could distinguish the two preferences and knew which
+  events counted. The confirmation “emails are on” implied delivery to some
+  readers. Keyboard focus went to the page body after Save and Retry.
+- Revised preview. A link from the meetup goes straight to the setting.
+  The confirmation refers to drafts, and the heading takes focus when a Save
+  or Retry removed the active control. A user who deliberately moved focus
+  keeps it. A question for an actual attendee is “If the meetup moves the day
+  before, where would you look first, and what permission would you give us
+  to tell you sooner?”
+
+### Proof and remaining work
+
+Reviewed product commit `ab8b441dce67db03444fba85d2d8961d08180ea5`.
+Chromium and WebKit independently ran verified signup, RSVP, keyboard opt-in,
+and an actual schedule change. They read exactly one eligible SQLite draft,
+with no venue, invite code, or other account address. They exercised stale
+revision rejection, withdrawal and redaction, direct-link focus, an injected
+failed preference read followed by keyboard Retry, and the opt-out. The
+320-pixel account layout fit at 200% text size. The first consecutive WebKit
+run stalled before its signup verification prompt. The isolated WebKit retry
+and the final run passed.
+
+The full member suite passed 38 tests and skipped one daemon-dependent pool
+test. An independently launched member API confirmed anonymous and cross-origin
+denial, strict input, separate account choices, and no outbox endpoint.
+SQLite regression tests cover opt-out, address or verification changes,
+withdrawal, restart, and rollback if writing the draft fails. Both independent
+reviewers passed the exact product commit. Public-mode generation excludes
+the member page and email preference code.
+
+Private logs and disposable state are in `/private/tmp/lotus-meetup-email.P7yVy5`.
+The meetup coordinator can now qualify transactional delivery with a dedicated
+test inbox. The next slice needs a provider receipt, suppression and current
+eligibility checks at dispatch, and a way to reconcile uncertain sends.
