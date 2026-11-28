@@ -8,7 +8,9 @@ const signedIn = ref(false)
 const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
+const errorAlert = ref(null)
 const message = ref('')
+const refreshStatus = ref('')
 const code = ref('')
 const invited = ref(null)
 const view = ref({ meetups: [], notices: [], requests: [] })
@@ -19,6 +21,7 @@ const requestNotes = reactive({})
 const hostingInvite = computed(() => view.value.meetups.some((event) => event.role === 'host' && event.invite === code.value))
 const editId = ref('')
 const editTime = ref('')
+const editRevision = ref(0)
 const draft = reactive({ title: '', host: '', time: '', venue: '' })
 const zone = ref('')
 
@@ -92,6 +95,46 @@ async function listUpcoming() {
   }
 }
 
+function endSession() {
+  signedIn.value = false
+  view.value = { meetups: [], notices: [], requests: [] }
+  editId.value = ''
+  editTime.value = ''
+  editRevision.value = 0
+  Object.assign(draft, { title: '', host: '', time: '', venue: '' })
+  for (const id of Object.keys(cities)) delete cities[id]
+  for (const id of Object.keys(requestNotes)) delete requestNotes[id]
+}
+
+async function checkUpdates(event) {
+  if (busy.value) return
+  const button = event.currentTarget
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  refreshStatus.value = 'Checking for updates…'
+  try {
+    view.value = await $fetch(origin, { cache: 'no-store', retry: 0 })
+    refreshStatus.value = 'Your meetups and requests are up to date.'
+  } catch (failure) {
+    if (failure.statusCode !== 401) {
+      refreshStatus.value = 'Could not check for updates. Try again.'
+      return
+    }
+    const restoreFocus = document.activeElement === button || document.activeElement === document.body
+    endSession()
+    refreshStatus.value = ''
+    error.value = 'Sign in again to see your meetups.'
+    await nextTick()
+    if (restoreFocus && document.activeElement === document.body) {
+      errorAlert.value?.focus({ preventScroll: true })
+      errorAlert.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
 function requestFor(id) {
   return view.value.requests.find((request) => request.meetupId === id)
 }
@@ -124,12 +167,13 @@ async function change(command, confirmation) {
   busy.value = true
   error.value = ''
   message.value = ''
+  refreshStatus.value = ''
   try {
     view.value = await $fetch(origin, { method: 'POST', body: command })
     message.value = confirmation
     return true
   } catch (failure) {
-    if (failure.statusCode === 401) signedIn.value = false
+    if (failure.statusCode === 401) endSession()
     if (failure.statusCode === 409) {
       try { view.value = await $fetch(origin) } catch { /* Keep the action error visible. */ }
     }
@@ -167,13 +211,24 @@ async function attend() {
 }
 
 async function move(event) {
+  if (editRevision.value !== event.revision) {
+    error.value = 'The meetup changed since you opened this form. Open Change time again to see the saved schedule.'
+    return
+  }
   const starts = startAt(editTime.value)
   if (!starts) return
-  if (await change({ action: 'move', id: event.id, revision: event.revision, starts, zone: zone.value },
+  if (await change({ action: 'move', id: event.id, revision: editRevision.value, starts, zone: zone.value },
     'Meetup rescheduled. Guests who are going will see an update here.')) {
     editId.value = ''
     await listUpcoming()
   }
+}
+
+function openSchedule(event) {
+  editId.value = event.id
+  editTime.value = localTime(event.starts, zone.value)
+  editRevision.value = event.revision
+  error.value = ''
 }
 
 async function cancel(event) {
@@ -188,8 +243,12 @@ async function cancel(event) {
     <p><NuxtLink to="/review/account/">Member account</NuxtLink></p>
     <h1>Meet up with Lotusia</h1>
     <p>Find a small get-together, host one, or open an invitation. You can browse before you sign in.</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error" ref="errorAlert" tabindex="-1" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
+    <div v-if="signedIn" class="refresh">
+      <button type="button" :aria-disabled="busy" @click="checkUpdates">Check for meetup updates</button>
+      <p role="status">{{ refreshStatus }}</p>
+    </div>
 
     <form class="meetup-form" @submit.prevent="openInvite">
       <label>Invitation code
@@ -302,7 +361,7 @@ async function cancel(event) {
             <NuxtLink :to="{ path: '/review/meetups/', hash: '#invite=' + encodeURIComponent(event.invite) }">Open guest invitation</NuxtLink>
             <div class="actions">
               <button type="button" :disabled="busy" @click="change({ action: 'rotate', id: event.id }, 'New invitation code created.')">Replace invitation code</button>
-              <button type="button" :disabled="busy" @click="editId = event.id; editTime = localTime(event.starts, zone)">Change time</button>
+              <button type="button" :disabled="busy" @click="openSchedule(event)">Change time</button>
               <button type="button" :disabled="busy" @click="cancel(event)">Cancel meetup</button>
             </div>
             <form v-if="editId === event.id" class="meetup-form" @submit.prevent="move(event)">
@@ -326,6 +385,9 @@ async function cancel(event) {
 input, button, summary { box-sizing: border-box; font: inherit; min-block-size: 44px; }
 input { min-inline-size: 0; inline-size: 100%; padding: .45rem; }
 button { justify-self: start; padding: .45rem .7rem; overflow-wrap: anywhere; }
+.refresh { margin-block: 1rem; }
+.refresh p { margin-block: .45rem 0; }
+.refresh p:empty { margin: 0; }
 .calendar-link { display: inline-flex; align-items: center; min-block-size: 44px; }
 summary { padding-block: .55rem; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: .7rem; }
