@@ -190,3 +190,37 @@ Qualify one approved real sender and test inbox with the
 [operator runbook](../hosting/members/README.md#deliver-a-private-test-notice).
 After arrival, match the provider receipt to the delivered event and exercise
 a suppressed recipient before enabling unattended delivery.
+
+## Save a confirmed meetup to a calendar
+
+[Private meetup preview](http://127.0.0.1:7283/review/meetups/).
+Hosts and guests who have RSVP'd can download an iCalendar file from a
+scheduled meetup. The calendar keeps the event's ID when the host moves the
+time and advances its sequence from zero. The file contains the start time
+and title. The address or call link stays on the meetup page. The page tells
+guests to check for changes and update saved events as needed. Importing a
+download does not subscribe the calendar to future changes.
+[iCalendar event and sequence rules](https://www.rfc-editor.org/rfc/rfc5545#section-3.6.1)
+
+The fresh draw at seed `2026112891` covered a parent planning childcare,
+local merchant, shift worker and traveler. In the baseline browser a
+confirmed guest could read the date but had no calendar action. In the new
+draw at `2026112892`, a keyboard organizer wanted each link to name the
+event, and a privacy-minded attendee wanted the meeting place kept out of
+calendar sync. The merchant and shift worker wanted the correct time after
+a move. The title is in the accessible name and the download includes only
+the scheduling fields. These are simulated reactions. Ask a real attendee
+“When a meetup moves, what do you expect to happen to the event you saved?”
+
+Two independent reviewers passed product commit
+`ecbd2b7d182e5a5426f45bdd6746af70cb399af0`. Chromium and WebKit drove
+verified host and guest accounts, downloaded both actual files by keyboard
+at a 320 px viewport, and checked the UTC times, stable ID, new sequence,
+and absence of private venue and invite data. The guest link disappeared
+after withdrawal. The host link disappeared after cancellation. The
+existing browser-only planner still exported the one-hour event with its
+locally supplied location and agenda. All 16 meetup API tests passed.
+One earlier WebKit rehearsal timed out on the signup prompt. The
+later exact-tip WebKit run passed after a separate run. Browser logs are
+in `/tmp/lotus-meetup-calendar.6ml5o8`. Calendar app import behavior was
+outside this browser check.
