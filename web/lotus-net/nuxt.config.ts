@@ -2,7 +2,6 @@ const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
 const integratedReview = !publicBuild && process.env.LOTUS_INTEGRATED_REVIEW === "1"
 const peerTestnetReview = integratedReview && process.env.LOTUS_PEER_TESTNET_REVIEW === "1"
 const memberPilot = integratedReview && process.env.LOTUS_MEMBER_PILOT === "1"
-const port = memberPilot ? Number(process.env.LOTUS_MEMBER_WEB_PORT ?? 4183) : integratedReview ? 4179 : 4178
 const tradeWalletPort = Number(process.env.LOTUS_TRADE_VASE_PORT ?? '')
 if (memberPilot && process.env.LOTUS_TRADE_VASE_PORT !== undefined
     && (!Number.isInteger(tradeWalletPort) || tradeWalletPort < 1024 || tradeWalletPort > 65535)) {
@@ -15,6 +14,10 @@ function reviewPort(variable: string, fallback: number) {
   }
   return configured
 }
+const port = memberPilot ? reviewPort('LOTUS_MEMBER_WEB_PORT', 4183)
+  : integratedReview ? reviewPort('LOTUS_REVIEW_SITE_PORT', 4179) : 4178
+const peerWalletPort = peerTestnetReview ? reviewPort('LOTUS_PEER_WALLET_PORT', 5091) : null
+const peerExplorerPort = peerTestnetReview ? reviewPort('LOTUS_PEER_EXPLORER_PORT', 5092) : null
 const reviewWalletPort = publicBuild ? null : reviewPort('LOTUS_REVIEW_WALLET_PORT', integratedReview ? 4191 : 4181)
 const reviewExplorerPort = publicBuild ? null : reviewPort('LOTUS_REVIEW_EXPLORER_PORT', integratedReview ? 4192 : 4182)
 const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PORT ?? 4184)}`
@@ -80,8 +83,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
-      reviewPeerWallet: peerTestnetReview ? "http://127.0.0.1:5091/live.html" : "",
-      reviewPeerExplorer: peerTestnetReview ? "http://127.0.0.1:5092/" : "",
+      reviewPeerWallet: peerWalletPort ? `http://127.0.0.1:${peerWalletPort}/live.html` : "",
+      reviewPeerExplorer: peerExplorerPort ? `http://127.0.0.1:${peerExplorerPort}/` : "",
       reviewGcpWallet: integratedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
       reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
       reviewExplorer: reviewExplorerPort ? `http://127.0.0.1:${reviewExplorerPort}/` : "",

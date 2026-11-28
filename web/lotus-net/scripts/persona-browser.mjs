@@ -980,8 +980,8 @@ if (peerTestnetReview) {
   personas.push({
     name: 'First-time testnet reviewer following a real block', width: 320, height: 568,
     async visit(page) {
-      const vase = 'http://127.0.0.1:5091/live.html';
-      const explorer = 'http://127.0.0.1:5092/';
+      const vase = `http://127.0.0.1:${process.env.LOTUS_PEER_WALLET_PORT ?? 5091}/live.html`;
+      const explorer = `http://127.0.0.1:${process.env.LOTUS_PEER_EXPLORER_PORT ?? 5092}/`;
       const checkpoint = process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
       assert.match(checkpoint ?? '', /^[a-f0-9]{64}$/);
 

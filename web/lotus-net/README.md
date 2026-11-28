@@ -16,6 +16,8 @@ The public routes are rendered to HTML at build time. When accounts are needed, 
 
 For the integrated release review, generate with `LOTUS_INTEGRATED_REVIEW=1 npm run generate` and serve the output on 127.0.0.1:4179. This build includes the local generated profile registry in Developers and links to Vase on 4191 and the explorer on 4192. The 4178 preview remains available for comparison. For a publication rehearsal, build separately with `LOTUS_PUBLIC_BUILD=1 npm run generate`. This excludes the private registry and both local application destinations.
 
+For a separate loopback build, set `LOTUS_REVIEW_SITE_PORT` to the port that will serve its files. Enable `LOTUS_PEER_TESTNET_REVIEW=1` to link the read-only peer testnet. Set `LOTUS_PEER_WALLET_PORT` and `LOTUS_PEER_EXPLORER_PORT` to the matching status gateway and pinned explorer. Use `LOTUS_REVIEW_WALLET_PORT` and `LOTUS_REVIEW_EXPLORER_PORT` for the independent regtest pair. The member pilot continues to use `LOTUS_MEMBER_WEB_PORT`. Confirm both pairs against their own checkpoints before sharing the local URL.
+
 ## Website brief
 
 Lead with Lotus. Tell a first-time wallet user why Lotus exists, how it works and what they can do today. Keep V1 out of the homepage, primary navigation and onboarding. Put older software and specifications under Build → Documentation → Legacy releases and label each linked file with its version. Mark Lotus V2 as in development wherever availability matters.
