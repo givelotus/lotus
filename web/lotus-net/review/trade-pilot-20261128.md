@@ -65,6 +65,66 @@ loopback Vase link, and host removal and pause. It completed at 320 px with
 200% text enlargement. All 17 member tests passed. The public trade URL
 returned 404. The test used disposable member data and sent no money.
 
+## First participant session
+
+Use the [private meetup preview](http://127.0.0.1:49578/review/meetups/) on the
+review Mac. Invite one host and two or three people who already have a reason
+to exchange. Use separate browser contexts, disposable accounts, and test XPI.
+The facilitator can open the local verification link in the right browser
+context. Remote participants need an approved private endpoint and a qualified
+way to receive verification links.
+
+1. **Before showing the app**, ask each person what they would bring, do, or ask
+   for in this group. Record whether the answer was volunteered or prompted.
+2. **Find the meetup.** Ask the host to list it and a guest to request a spot.
+   Have the guest say who can see the meeting place and how they expect to learn
+   whether they were approved. Let them return in their own time.
+3. **Find an exchange.** Ask the host how they would tell confirmed guests where
+   to trade. See whether two people can join the group, post a real offer or
+   request, and agree privately on an exchange. Ask the seller what they would
+   spend the Lotus on next. If the rehearsal includes payment, use the qualified
+   private Vase wallet and check the recipient's receipt in Chronik independently.
+4. **Test one report.** Use a prearranged fixture. Ask the host to find the report,
+   decide whether to keep or remove the listing, and explain what they would do
+   if the same problem happened again. Confirm the reporter can find the result.
+   Pause if a location or private message appears where it shouldn't, or if
+   anyone is unsure about the recipient or which network a payment will use.
+
+Record task completion, whether help was needed, time the host spent on each
+decision, and what people came back for without another prompt. Use participant
+codes and omit addresses, emails and message contents from research notes. A
+real signal to run another trial is a volunteered offer, a willing buyer and a
+plausible onward use, with a host who would do the work again. A successful
+rehearsal establishes that the controls work. Demand and moderation workload
+need observation with real participants. Cash withdrawal is outside this pilot.
+
+### Simulated reader rounds
+
+I sampled six roles per round using Python `Random(seed).sample` from an ordered
+pool of shift worker, cash-first repairer, rural organizer, privacy-focused
+buyer, volunteer meetup host, older phone user, keyboard-first buyer, first-time
+wallet user, parent arranging a swap, market stall operator, second-language
+reader, community moderator, remote caregiver and cash-budget newcomer.
+
+| Seed | What the readers wanted | What changed |
+| --- | --- | --- |
+| `2026112894` | The keyboard-first buyer and older-phone reader needed a next action from the approved meetup. The parent arranging a swap and remote caregiver wanted a reason to come back before the event. The cash-budget newcomer wanted to know what could actually be paid for. The host wanted venue approval and trade membership to stay independently controlled. | The old path returned both roles to the member account. The revised meetup links directly to the trade board after approval, with one line about the separate trade invitation. |
+| `2026112895` | The volunteer host and moderator wanted to know how much follow-up a group would require. The privacy-focused buyer wanted a report that exposed no private reply. The rural organizer, keyboard buyer and caregiver wanted to know whether a reply or approval was ready without repeatedly searching. | The browser rehearsal has a distinct host, buyer and seller. It checks the guest's view before approval, the jump to trade, the private reply and the report outcome. Whether people return without a reminder remains a trial question. |
+
+At `56fd4e8750`, Chromium and WebKit both completed the three-account browser
+journey. The unapproved guest saw the listing without its venue or the trade
+link. After approval, keyboard activation opened the trade board, which still
+asked for its own code. A buyer and seller exchanged a private reply. The host
+processed a fixture report without seeing that reply. The buyer found the
+decision. The 320 px layout passed at 200% text. The 31 meetup and trade unit
+tests passed. The broader Chromium meetup suite also passed after the temporary
+preview proxy was corrected to forward the meetup session header. It verified
+that switching accounts rejects a write from the previous session. Scripted
+reviewer actions took about 0.1 seconds each and provide no estimate of how long
+a human host would take to read or decide. This session used no payments. The
+independently qualified Vase payment remains available below.
+[Browser logs and screenshot](../../../../lotus-private-release-evidence/community-trial.GJ4W1J/)
+
 ## Payment handoff and circulation
 
 On the earlier browser preview a buyer could read a private reply and open
