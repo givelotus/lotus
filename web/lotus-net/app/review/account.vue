@@ -21,6 +21,7 @@ const meetupKey = 'lotus.pending-meetup.v1'
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorMessage = ref('')
 const sponsorError = ref('')
+const checkingStripeReturn = ref(false)
 const sponsorHeading = ref(null)
 const sponsorSummary = ref(null)
 const sponsorAlert = ref(null)
@@ -35,7 +36,7 @@ const sponsorshipStatus = computed(() => {
       const end = new Intl.DateTimeFormat('en-US', {
         month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
       }).format(new Date(plan.endsAt))
-      return 'Stripe has scheduled your test sponsorship to end on ' + end + '.'
+      return 'Scheduled to end on ' + end + '.'
     }
     if (plan.ending) return 'Your test sponsorship is still active. It is scheduled to end. See Stripe for the date.'
     return 'Your test sponsorship is active.'
@@ -216,15 +217,22 @@ async function showStripeReturn(mayMoveFocus) {
   const kind = stripeReturn
   stripeReturn = ''
   const checkStatus = kind !== 'cancelled' && sponsorship.value?.hasCustomer
+  checkingStripeReturn.value = Boolean(checkStatus)
   sponsorMessage.value = kind === 'cancelled'
     ? 'You closed Stripe Checkout. You can return whenever you like.'
     : checkStatus ? 'Checking your sponsorship with Stripe…' : 'Your account has no Stripe sponsorship to check.'
   await nextTick()
   if (mayMoveFocus && sponsorHeading.value) {
     sponsorHeading.value.focus({ preventScroll: true })
-    sponsorSummary.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    sponsorSummary.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
   }
-  if (checkStatus) await sponsor('refresh', undefined, kind)
+  if (checkStatus) {
+    try {
+      await sponsor('refresh', undefined, kind)
+    } finally {
+      checkingStripeReturn.value = false
+    }
+  }
 }
 
 async function sponsor(action, show, returnKind = '') {
@@ -306,9 +314,9 @@ async function changeSponsorRecognition(event) {
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
+          <p v-if="sponsorship && !checkingStripeReturn">{{ sponsorshipStatus }}</p>
           <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
           <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
-          <p v-if="sponsorship">{{ sponsorshipStatus }}</p>
         </div>
         <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Membership is free and every member has the same voice.</p>
         <template v-if="sponsorship">
@@ -372,7 +380,7 @@ async function changeSponsorRecognition(event) {
   margin-block: 1.5rem;
 }
 .member-form > :is(h2, p), .sponsor-summary > :is(h2, p) { margin: 0; }
-.sponsor-summary { display: grid; gap: .45rem; }
+.sponsor-summary { display: grid; gap: .45rem; scroll-margin-block-start: 1rem; }
 label:not(.choice) { display: grid; gap: .35rem; }
 input:not([type="checkbox"]) {
   min-inline-size: 0;

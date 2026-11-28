@@ -81,7 +81,7 @@ for (const engine of [chromium, webkit]) {
     Object.assign(member.sponsorship, { status: 'active', ending: true, endsAt: '2026-12-28T16:00:00.000Z' })
     await page.reload()
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
-    await panel.getByText(/Stripe has scheduled your test sponsorship to end on December 28, 2026.*8:00 AM PST/).waitFor()
+    await panel.getByText(/Scheduled to end on December 28, 2026.*8:00 AM PST/).waitFor()
     await panel.getByText('You can cancel in Stripe and keep your Lotusia membership.').waitFor()
     member.sponsorship.endsAt = null
     await panel.scrollIntoViewIfNeeded()
@@ -156,12 +156,15 @@ for (const engine of [chromium, webkit]) {
     await page.getByLabel('Email address', { exact: true }).fill('member@example.test')
     await page.getByLabel('Password', { exact: true }).fill('fixture-password')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    const endingDate = panel.getByText(/Stripe has scheduled your test sponsorship to end on December 28, 2026.*8:00 AM PST/)
+    const endingDate = panel.getByText(/Scheduled to end on December 28, 2026.*8:00 AM PST/)
+    await panel.getByRole('status').filter({ hasText: 'Sponsorship status refreshed.' }).waitFor()
     await endingDate.waitFor()
-    assert.ok(await endingDate.evaluate(element => {
-      const bounds = element.getBoundingClientRect()
-      return bounds.top >= 0 && bounds.bottom <= innerHeight
-    }), 'The scheduled end is visible when returning to Sponsorship')
+    const dateBounds = await endingDate.evaluate(element => {
+      const { top, bottom } = element.getBoundingClientRect()
+      return { top, bottom, viewport: innerHeight }
+    })
+    assert.ok(dateBounds.top >= 0 && dateBounds.bottom <= dateBounds.viewport,
+      'The scheduled end is visible when returning to Sponsorship: ' + JSON.stringify(dateBounds))
     assert.ok(await focusedInViewport())
     assert.equal(refreshCalls, 4)
 
