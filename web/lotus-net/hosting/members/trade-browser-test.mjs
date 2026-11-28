@@ -10,6 +10,7 @@ const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
 const engine = process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium
 const browser = await engine.launch()
 const problems = []
+const testReports = process.env.LOTUS_EXPECT_TRADE_REPORTS === '1'
 
 async function createMember() {
   const email = 'trade-' + randomUUID() + '@example.test'
@@ -97,6 +98,30 @@ try {
   const wallet = await neighbor.page.getByRole('link', { name: 'Open Vase on private regtest' }).getAttribute('href')
   assert.equal(wallet, 'http://127.0.0.1:4191/live.html')
   assert.equal((await neighbor.context.request.get(wallet)).ok(), true)
+
+  if (testReports) {
+    const bike = neighbor.page.getByRole('article').filter({ hasText: 'Fix a bike brake' })
+    await bike.getByText('Report listing', { exact: true }).click()
+    await bike.getByLabel('Why are you reporting this?').selectOption('misleading')
+    const send = bike.getByRole('button', { name: 'Send report', exact: true })
+    await send.focus()
+    await neighbor.page.keyboard.press('Enter')
+    await neighbor.page.getByRole('status').filter({ hasText: 'Report sent to the group host' }).waitFor()
+    await neighbor.page.waitForFunction(() => document.activeElement?.textContent === 'Saturday repair group')
+    await neighbor.page.getByText('Your reports', { exact: true }).click()
+    await neighbor.page.getByText(/Waiting for the host to review/).waitFor()
+    await host.page.reload()
+    const queue = host.page.getByRole('region', { name: 'Reports to review' })
+    await queue.getByText(/Misleading offer or payment request/).waitFor()
+    assert.equal(await queue.getByText(neighbor.email, { exact: false }).count(), 0)
+    assert.equal(await queue.getByText('Could you bring a 5 mm key?', { exact: false }).count(), 0)
+    await queue.getByRole('button', { name: 'Keep listing' }).click()
+    await host.page.getByText('Report reviewed. The listing stays visible.').waitFor()
+    await neighbor.page.reload()
+    await neighbor.page.getByText('Your reports', { exact: true }).click()
+    await neighbor.page.getByText(/The host kept the listing up/).waitFor()
+    await neighbor.page.getByRole('heading', { name: 'Fix a bike brake' }).waitFor()
+  }
 
   await neighbor.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
   assert.equal(await neighbor.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)

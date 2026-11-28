@@ -5,6 +5,7 @@ const endpoint = '/api/member/trade'
 const wallet = useRuntimeConfig().public.reviewWallet
 const groups = ref([])
 const groupId = ref('')
+const groupHeading = ref(null)
 const group = computed(() => groups.value.find(({ id }) => id === groupId.value))
 const loading = ref(true)
 const signedIn = ref(false)
@@ -16,11 +17,25 @@ const invite = ref('')
 const listing = reactive({ kind: 'offer', title: '', details: '', price: '' })
 const notes = reactive({})
 const paymentAddresses = reactive({})
+const reportReasons = {
+  misleading: 'Misleading offer or payment request',
+  'private-info': 'Shares private information',
+  spam: 'Spam',
+  other: 'Something else',
+}
+const reportStatus = {
+  open: 'Waiting for the host to review',
+  kept: 'The host kept the listing up when they reviewed this report',
+  removed: 'The listing was removed',
+}
+const selectedReasons = reactive({})
+const reportedListings = computed(() => new Set(group.value?.myReports?.map(report => report.listingId)))
 
 watch(groupId, () => {
   Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
   for (const key of Object.keys(notes)) delete notes[key]
   for (const key of Object.keys(paymentAddresses)) delete paymentAddresses[key]
+  for (const key of Object.keys(selectedReasons)) delete selectedReasons[key]
 })
 
 function updateGroups(value) {
@@ -109,6 +124,24 @@ async function copyAddress(address) {
   }
 }
 
+async function sendReport(item) {
+  if (await change({ action: 'report', circleId: groupId.value, listingId: item.id, reason: selectedReasons[item.id] },
+    'Report sent to the group host. Check Your reports for the outcome.')) {
+    delete selectedReasons[item.id]
+    await nextTick()
+    groupHeading.value?.focus()
+  }
+}
+
+async function decideReport(report, outcome) {
+  if (outcome === 'removed' && !window.confirm('Remove this listing and its private replies?')) return
+  if (await change({ action: 'review-report', circleId: groupId.value, reportId: report.id, outcome },
+    outcome === 'removed' ? 'Reported listing removed.' : 'Report reviewed. The listing stays visible.')) {
+    await nextTick()
+    groupHeading.value?.focus()
+  }
+}
+
 function remove(item) {
   if (window.confirm('Remove this listing and its private replies?')) {
     return change({ action: 'hide', circleId: groupId.value, listingId: item.id }, 'Listing removed from this group.')
@@ -146,7 +179,7 @@ function remove(item) {
         <label v-if="groups.length > 1">Trade group
           <select v-model="groupId" :disabled="busy"><option v-for="entry in groups" :key="entry.id" :value="entry.id">{{ entry.name }}</option></select>
         </label>
-        <h2>{{ group.name }}</h2>
+        <h2 ref="groupHeading" tabindex="-1">{{ group.name }}</h2>
         <p v-if="group.paused">The host has paused new listings and replies.</p>
         <details v-if="group.role === 'owner'">
           <summary>Manage invitations and listings</summary>
@@ -157,6 +190,27 @@ function remove(item) {
               {{ group.paused ? 'Resume trading' : 'Pause trading' }}
             </button>
           </div>
+        </details>
+        <section v-if="group.reportsToReview?.length" aria-labelledby="report-queue-title">
+          <h3 id="report-queue-title">Reports to review</h3>
+          <ul>
+            <li v-for="report in group.reportsToReview" :key="report.id">
+              <p><strong>{{ report.title }}</strong> · {{ reportReasons[report.reason] }}</p>
+              <div class="controls">
+                <a :href="'#listing-' + report.listingId">View listing</a>
+                <button type="button" :disabled="busy" @click="decideReport(report, 'kept')">Keep listing</button>
+                <button type="button" :disabled="busy" @click="decideReport(report, 'removed')">Remove reported listing</button>
+              </div>
+            </li>
+          </ul>
+        </section>
+        <details v-if="group.myReports?.length">
+          <summary>Your reports</summary>
+          <ul>
+            <li v-for="report in group.myReports" :key="report.id">
+              <strong>{{ report.title ?? reportReasons[report.reason] }}</strong> · {{ reportStatus[report.status] }}
+            </li>
+          </ul>
         </details>
         <details v-if="!group.paused">
           <summary>Post an offer or request</summary>
@@ -173,11 +227,24 @@ function remove(item) {
         <p v-if="!group.listings.length">No listings yet.</p>
         <article v-for="item in group.listings" :key="item.id" class="listing">
           <p>{{ item.kind === 'offer' ? 'Offering' : 'Looking for' }} <span v-if="item.price">· {{ displayPrice(item.price) }} test XPI</span></p>
-          <h3>{{ item.title }}</h3>
+          <h3 :id="'listing-' + item.id" tabindex="-1">{{ item.title }}</h3>
           <p class="user-text">{{ item.details }}</p>
           <button v-if="item.mine || group.role === 'owner'" type="button" :disabled="busy" @click="remove(item)">
             Remove listing
           </button>
+          <details v-if="!item.mine && !reportedListings.has(item.id)">
+            <summary>Report listing</summary>
+            <form class="trade-form" @submit.prevent="sendReport(item)">
+              <p>The host sees the reason you choose. The report shows no name or email.</p>
+              <label>Why are you reporting this?
+                <select v-model="selectedReasons[item.id]" required>
+                  <option disabled value="">Choose a reason</option>
+                  <option v-for="(label, value) in reportReasons" :key="value" :value="value">{{ label }}</option>
+                </select>
+              </label>
+              <button type="submit" :disabled="busy || !selectedReasons[item.id]">Send report</button>
+            </form>
+          </details>
           <section v-for="response in item.responses" :key="response.id" class="reply" aria-label="Private reply">
             <p class="user-text">{{ response.mine ? 'You wrote: ' : 'A member wrote: ' }}{{ response.note }}</p>
             <p v-if="response.reply" class="user-text">{{ item.mine ? 'Your reply: ' : 'Their reply: ' }}{{ response.reply }}</p>
