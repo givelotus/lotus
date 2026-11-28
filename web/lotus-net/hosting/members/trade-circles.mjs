@@ -1,9 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const MAX_CIRCLES = 10
 const MAX_MEMBERS = 25
 const MAX_LISTINGS = 50
 const EMAIL_ADDRESS = /[^\s@]+@[^\s@]+\.[^\s@]+/u
+const paymentProfileId = registry.active_profiles.regtest
+const paymentProfile = registry.profiles[paymentProfileId]
 
 export class TradeCircleError extends Error {
   constructor(status, message) {
@@ -49,6 +53,18 @@ function newInvite() {
   return randomBytes(24).toString('base64url')
 }
 
+function receivingAddress(value) {
+  if (typeof value === 'string' && paymentProfile?.rpc_network === 'regtest') {
+    const address = value.trim()
+    try {
+      if (decodeTyped(address, paymentProfile.native_address_hrp).type === 1) return address.toLowerCase()
+    } catch (error) {
+      if (!(error instanceof XpiAddrError)) throw error
+    }
+  }
+  throw new TradeCircleError(400, 'Enter a Vase receiving address from private regtest.')
+}
+
 export function createTradeCircles(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS member_trade_circle (
@@ -84,6 +100,11 @@ export function createTradeCircles(db) {
       reply TEXT,
       UNIQUE (listing_id, responder_id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_trade_payment_address (
+      response_id TEXT PRIMARY KEY REFERENCES member_trade_response(id) ON DELETE CASCADE,
+      profile_id TEXT NOT NULL,
+      address TEXT NOT NULL
+    ) STRICT;
   `)
   const circlesFor = db.prepare(`
     SELECT circle.id, circle.name, circle.paused,
@@ -99,9 +120,11 @@ export function createTradeCircles(db) {
     FROM member_trade_listing WHERE circle_id = ? ORDER BY rowid DESC
   `)
   const responsesFor = db.prepare(`
-    SELECT listing_id, response.id, note, reply, responder_id = ? AS mine
+    SELECT listing_id, response.id, note, reply, responder_id = ? AS mine, payment.address AS receivingAddress,
+      CASE listing.kind WHEN 'offer' THEN listing.author_id = ? ELSE responder_id = ? END AS seller
     FROM member_trade_response AS response
     JOIN member_trade_listing AS listing ON listing.id = response.listing_id
+    LEFT JOIN member_trade_payment_address AS payment ON payment.response_id = response.id AND payment.profile_id = ?
     WHERE listing.circle_id = ? AND (listing.author_id = ? OR response.responder_id = ?)
     ORDER BY response.rowid
   `)
@@ -112,7 +135,13 @@ export function createTradeCircles(db) {
     WHERE membership.circle_id = ? AND membership.user_id = ?
   `)
   const findInvite = db.prepare('SELECT id, paused FROM member_trade_circle WHERE invite = ?')
-  const findListing = db.prepare('SELECT id, author_id FROM member_trade_listing WHERE circle_id = ? AND id = ?')
+  const findListing = db.prepare('SELECT id, author_id, kind, price FROM member_trade_listing WHERE circle_id = ? AND id = ?')
+  const findResponse = db.prepare('SELECT responder_id FROM member_trade_response WHERE listing_id = ? AND id = ?')
+  const saveAddress = db.prepare(`
+    INSERT INTO member_trade_payment_address (response_id, profile_id, address) VALUES (?, ?, ?)
+    ON CONFLICT (response_id) DO UPDATE SET profile_id = excluded.profile_id, address = excluded.address
+  `)
+  const removeAddress = db.prepare('DELETE FROM member_trade_payment_address WHERE response_id = ?')
   const countCircles = db.prepare('SELECT count(*) AS count FROM member_trade_membership WHERE user_id = ?')
   const countMembers = db.prepare('SELECT count(*) AS count FROM member_trade_membership WHERE circle_id = ?')
   const countListings = db.prepare('SELECT count(*) AS count FROM member_trade_listing WHERE circle_id = ?')
@@ -134,9 +163,11 @@ export function createTradeCircles(db) {
   function view(userId) {
     return circlesFor.all(userId).map(circle => {
       const responses = new Map()
-      for (const { listing_id, mine, ...response } of responsesFor.all(userId, circle.id, userId, userId)) {
+      for (const { listing_id, mine, receivingAddress, seller, ...response } of
+        responsesFor.all(userId, userId, userId, paymentProfileId, circle.id, userId, userId)) {
         if (!responses.has(listing_id)) responses.set(listing_id, [])
-        responses.get(listing_id).push({ ...response, mine: Boolean(mine) })
+        const visibleAddress = receivingAddress && (!circle.paused || seller)
+        responses.get(listing_id).push({ ...response, mine: Boolean(mine), ...(visibleAddress ? { receivingAddress } : {}) })
       }
       const listings = listingsFor.all(userId, circle.id).map(listing => ({
         ...listing,
@@ -223,6 +254,21 @@ export function createTradeCircles(db) {
         throw new TradeCircleError(404, 'This listing response is unavailable.')
       }
     },
+    'receiving-address'(userId, input, circle, listing) {
+      const id = recordId(input.responseId, 'listing response')
+      const response = findResponse.get(listing.id, id)
+      const provider = listing.kind === 'offer' ? listing.author_id : response?.responder_id
+      if (!response || provider !== userId) throw new TradeCircleError(404, 'This listing response is unavailable.')
+      if (input.address === null) {
+        removeAddress.run(id)
+        return
+      }
+      requireActive(circle)
+      if (!listing.price || listing.price === '0.000000') {
+        throw new TradeCircleError(409, 'Sharing a payment address requires a listing with a price.')
+      }
+      saveAddress.run(id, paymentProfileId, receivingAddress(input.address))
+    },
   }
 
   function change(userId, input) {
@@ -240,7 +286,7 @@ export function createTradeCircles(db) {
         if ((action === 'pause' || action === 'rotate') && circle.owner_id !== userId) {
           throw new TradeCircleError(403, 'Only the circle owner can manage the circle.')
         }
-        if (action === 'hide' || action === 'respond' || action === 'reply') {
+        if (action === 'hide' || action === 'respond' || action === 'reply' || action === 'receiving-address') {
           listing = findListing.get(circle.id, recordId(input.listingId, 'listing'))
           if (!listing) throw new TradeCircleError(404, 'This listing is unavailable.')
         }

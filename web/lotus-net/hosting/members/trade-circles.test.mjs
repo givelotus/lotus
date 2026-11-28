@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createTradeCircles, TradeCircleError } from './trade-circles.mjs'
+import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const owner = 'account-id-for-owner'
 const author = 'account-id-for-author'
@@ -36,6 +37,40 @@ function joinCircle(store, user, invite) {
 function failsWith(status) {
   return error => error instanceof TradeCircleError && error.status === status
 }
+
+test('the seller in an offer or wanted listing can share a regtest receiving address only with their buyer', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  for (const user of [author, reader, outsider]) joinCircle(store, user, invite)
+  const hash = new Uint8Array(32).fill(41)
+  const address = encodeTyped('rxpi', hash, 1)
+  for (const kind of ['offer', 'wanted']) {
+    const [{ listings: [listing] }] = store.change(author, { ...post, circleId, kind, price: '12.5' })
+    const listingId = listing.id
+    const respond = (user) => store.change(user, { action: 'respond', circleId, listingId, note: 'See you Saturday.' })
+    const [{ listings: [withReply] }] = respond(reader)
+    const [{ id: responseId }] = withReply.responses
+    respond(outsider)
+    const command = { action: 'receiving-address', circleId, listingId, responseId, address }
+    const seller = kind === 'offer' ? author : reader
+    const buyer = kind === 'offer' ? reader : author
+    const replies = (user) => store.view(user)[0].listings.find(({ id }) => id === listingId).responses
+    for (const user of [owner, buyer, outsider]) assert.throws(() => store.change(user, command), failsWith(404))
+    for (const invalid of [encodeTyped('txpi', hash, 1), encodeTyped('rxpi', hash, 0), 'bad']) {
+      assert.throws(() => store.change(seller, { ...command, address: invalid }), failsWith(400))
+    }
+    store.change(seller, { ...command, address: address.toUpperCase() })
+    assert.equal(replies(buyer).find(({ id }) => id === responseId).receivingAddress, address)
+    assert.equal(replies(owner).length, 0)
+    assert.equal(replies(outsider)[0].receivingAddress, undefined)
+    store.change(owner, { action: 'pause', circleId, paused: true })
+    assert.equal(replies(buyer).find(({ id }) => id === responseId).receivingAddress, undefined)
+    assert.throws(() => store.change(seller, command), failsWith(409))
+    store.change(seller, { ...command, address: null })
+    store.change(owner, { action: 'pause', circleId, paused: false })
+    assert.equal(replies(buyer).find(({ id }) => id === responseId).receivingAddress, undefined)
+  }
+})
 
 test('only circle members see listings, and only the owner sees the current invite', t => {
   const store = openStore(t)

@@ -15,10 +15,12 @@ const name = ref('')
 const invite = ref('')
 const listing = reactive({ kind: 'offer', title: '', details: '', price: '' })
 const notes = reactive({})
+const paymentAddresses = reactive({})
 
 watch(groupId, () => {
   Object.assign(listing, { kind: 'offer', title: '', details: '', price: '' })
   for (const key of Object.keys(notes)) delete notes[key]
+  for (const key of Object.keys(paymentAddresses)) delete paymentAddresses[key]
 })
 
 function updateGroups(value) {
@@ -88,6 +90,25 @@ function displayPrice(price) {
   return price.replace(/0+$/, '').replace(/\.$/, '')
 }
 
+function sellsItem(item, response) {
+  return item.kind === 'offer' ? item.mine : response.mine
+}
+
+async function shareAddress(item, response, address) {
+  if (await change({ action: 'receiving-address', circleId: groupId.value, listingId: item.id, responseId: response.id, address },
+    address ? 'Receiving address shared with the buyer.' : 'Receiving address removed from this reply.')) delete paymentAddresses[response.id]
+}
+
+async function copyAddress(address) {
+  try {
+    await navigator.clipboard.writeText(address)
+    message.value = 'Receiving address copied.'
+    error.value = ''
+  } catch {
+    error.value = 'Copy the receiving address from the field.'
+  }
+}
+
 function remove(item) {
   if (window.confirm('Remove this listing and its private replies?')) {
     return change({ action: 'hide', circleId: groupId.value, listingId: item.id }, 'Listing removed from this group.')
@@ -100,7 +121,7 @@ function remove(item) {
     <p><NuxtLink to="/review/account/">Member account</NuxtLink></p>
     <h1>Trade with people you know</h1>
     <p>Offer something you can make or do, or ask for something you need. Only members of your invited group can see its listings.</p>
-    <p class="pilot">Private pilot · Test XPI only. Arrange a trade here and use Vase separately for any test payment. This pilot offers no cash withdrawal.</p>
+    <p class="pilot">Private pilot · Test XPI only. Share a receiving address in a private reply and send the payment yourself in Vase. This pilot offers no cash withdrawal.</p>
     <p v-if="wallet"><a :href="wallet">Open Vase on private regtest</a></p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
@@ -163,6 +184,27 @@ function remove(item) {
               <label>Private reply <textarea v-model="notes[response.id]" maxlength="500" rows="2" required /></label>
               <button type="submit" :disabled="busy">Reply privately</button>
             </form>
+            <template v-if="item.price && item.price !== '0.000000'">
+              <form v-if="sellsItem(item, response) && !group.paused" class="trade-form"
+                @submit.prevent="shareAddress(item, response, (paymentAddresses[response.id] ?? response.receivingAddress ?? '').trim())">
+                <label>Share your Vase receiving address
+                  <input :value="paymentAddresses[response.id] ?? response.receivingAddress ?? ''"
+                    @input="paymentAddresses[response.id] = $event.target.value" maxlength="96" spellcheck="false" autocomplete="off" required>
+                </label>
+                <button type="submit" :disabled="busy">Share address with buyer</button>
+              </form>
+              <button v-if="sellsItem(item, response) && response.receivingAddress" type="button" :disabled="busy"
+                @click="shareAddress(item, response, null)">Remove shared address</button>
+              <template v-else-if="!sellsItem(item, response) && response.receivingAddress">
+                <p>Price · {{ displayPrice(item.price) }} test XPI</p>
+                <label>Seller’s Vase receiving address <input :value="response.receivingAddress" readonly></label>
+                <div class="controls">
+                  <button type="button" @click="copyAddress(response.receivingAddress)">Copy receiving address</button>
+                  <a v-if="wallet" :href="wallet" target="_blank" rel="noopener noreferrer">Open Vase to pay (new tab)</a>
+                </div>
+                <p>Check the address and amount in Vase before sending.</p>
+              </template>
+            </template>
           </section>
           <details v-if="!item.mine && !item.responses.length && !group.paused">
             <summary>Express interest</summary>

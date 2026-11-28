@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
+import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
 const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
@@ -74,9 +75,15 @@ try {
   await host.page.getByRole('textbox', { name: 'Private reply', exact: true }).fill('Yes, see you Saturday.')
   await host.page.getByRole('button', { name: 'Reply privately' }).click()
   await host.page.getByText('Reply sent.', { exact: true }).waitFor()
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(41), 1)
+  await host.page.getByLabel('Share your Vase receiving address').fill(address)
+  await host.page.getByRole('button', { name: 'Share address with buyer' }).click()
+  await host.page.getByText('Receiving address shared with the buyer.').waitFor()
   await neighbor.page.reload()
   await neighbor.page.getByText('Their reply: Yes, see you Saturday.').waitFor()
   assert.equal(await neighbor.page.getByText(host.email, { exact: false }).count(), 0)
+  assert.equal(await neighbor.page.getByLabel('Seller’s Vase receiving address').inputValue(), address)
+  assert.equal(await neighbor.page.getByText('Price · 12.5 test XPI', { exact: true }).count(), 1)
   const wallet = await neighbor.page.getByRole('link', { name: 'Open Vase on private regtest' }).getAttribute('href')
   assert.equal(wallet, 'http://127.0.0.1:4191/live.html')
   assert.equal((await neighbor.context.request.get(wallet)).ok(), true)
@@ -102,8 +109,9 @@ try {
   await neighbor.page.getByText('The host has paused new listings and replies.').waitFor()
   assert.equal(await neighbor.page.getByText('Post an offer or request').count(), 0)
   assert.equal(await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).count(), 0)
+  assert.equal(await neighbor.page.getByLabel('Seller’s Vase receiving address').count(), 0)
   assert.deepEqual(problems, [])
-  console.log(engine.name() + ': verified host and buyer, invite-only visibility, offer and wanted posts, private reply, remove, pause, and 320 px at 200% type passed')
+  console.log(engine.name() + ': verified host and buyer, invite-only visibility, offer and wanted posts, private payment handoff, remove, pause, and 320 px at 200% type passed')
 } finally {
   await browser.close()
 }
