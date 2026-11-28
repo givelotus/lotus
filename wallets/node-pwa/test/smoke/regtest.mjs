@@ -29,44 +29,77 @@ export async function startNode(binary, options = {}) {
     '-server=1', '-rpcbind=127.0.0.1', '-rpcallowip=127.0.0.1', '-printtoconsole=0', '-discover=0', '-dnsseed=0', '-fixedseeds=0',
     // Encrypting a wallet encrypts its whole keypool, which is slow with the default 1000 keys.
     '-keypool=5', ...(options.extraArgs ?? [])];
-  const proc = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-  let stderr = '';
-  proc.stderr.on('data', (d) => { stderr += d; });
   const cookieFile = join(datadir, 'regtest', '.cookie');
   const rpcUrl = `http://127.0.0.1:${rpcPort}/`;
+  let proc, exited;
   const node = {
-    datadir, rpcPort, p2pPort, rpcUrl, cookieFile, proc,
+    datadir, rpcPort, p2pPort, rpcUrl, cookieFile,
+    get proc() { return proc; },
     async rpc(method, params = [], wallet) {
       const auth = 'Basic ' + Buffer.from(readFileSync(cookieFile, 'utf8').trim()).toString('base64');
       const resp = await fetch(new URL(wallet === undefined ? '/' : `/wallet/${encodeURIComponent(wallet)}`, rpcUrl), {
         method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '1.0', id: 1, method, params }),
+        signal: AbortSignal.timeout(5000),
       });
       const j = await resp.json();
       if (j.error) throw new Error(`${method}: ${j.error.message} (${j.error.code})`);
       return j.result;
     },
     async stop() {
-      if (proc.exitCode !== null) return;
-      const exited = new Promise((r) => proc.once('exit', r));
-      try { await node.rpc('stop'); } catch { proc.kill('SIGTERM'); }
+      if (proc.exitCode !== null || proc.signalCode !== null || !proc.pid) {
+        return { ...await exited, requested: false };
+      }
       const t = setTimeout(() => proc.kill('SIGKILL'), 30000);
-      await exited;
-      clearTimeout(t);
+      let requested = false;
+      try {
+        try {
+          await node.rpc('stop');
+          requested = true;
+        } catch {
+          proc.kill('SIGTERM');
+        }
+        return { ...await exited, requested };
+      } finally {
+        clearTimeout(t);
+      }
+    },
+    async restart() {
+      const { code, signal, requested } = await node.stop();
+      if (!requested || code !== 0) {
+        throw new Error(`lotusd did not stop cleanly before restart (${signal ?? code})`);
+      }
+      await start();
     },
   };
-  for (let i = 0; i < 300; i++) {
-    if (proc.exitCode !== null) throw new Error(`lotusd exited (${proc.exitCode}): ${stderr}`);
-    if (existsSync(cookieFile)) {
-      try {
-        await node.rpc('getblockcount');
-        return node;
-      } catch {
-        // warming up
+  async function start() {
+    proc = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '', failure;
+    proc.stderr.on('data', (data) => { stderr += data; });
+    exited = new Promise((resolve) => {
+      proc.once('error', (error) => { failure = error; });
+      proc.once('close', (code, signal) => resolve({ code, signal }));
+    });
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      if (failure) throw failure;
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        const { code, signal } = await exited;
+        throw new Error(`lotusd exited (${signal ?? code}): ${stderr}`);
       }
+      if (existsSync(cookieFile)) {
+        try {
+          await node.rpc('getblockcount');
+          return;
+        } catch {
+          // warming up
+        }
+      }
+      await sleep(100);
     }
-    await sleep(100);
+    await node.stop();
+    throw new Error('lotusd did not become ready');
   }
-  await node.stop();
-  throw new Error('lotusd did not become ready');
+  await start();
+  return node;
 }
