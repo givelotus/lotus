@@ -50,17 +50,30 @@ TSX_TSCONFIG_PATH="$PWD/tsconfig.jest.json" node --import tsx "$SMOKE_JS" \
   "$LOOPBACK_RPC_PORT" "$LOOPBACK_CHRONIK_PORT" "$REVIEW_REGISTRY" "$REGTEST_PROFILE_ID"
 ```
 
-### Current Linux source pin
+### Regtest-qualified Linux artifacts
 
-V2 `46f92f16282bbe7010c6a46e34b90010a61299e9`, tree
-`faa263f756fcec835a4b02eb165ae153799114ed`, supersedes the compile-failed
-`0181586a` above. The only source delta removes one obsolete include from the
-native relay translation unit. The shared engine remains
-`df7a60d60ccad28e6865c82f712162b86eea8e5d`. The exact parent pin is
-`c223d072fee22ffc5ee240c332f8b28bc5b87bb2`. Use the
-`lotus-v2-testnet-placeholder-46f92f16` row for provisional fixtures. The
-existing profile fields are unchanged. The current Linux toolchain is the
-Ubuntu 24.04 amd64 image
-`sha256:f0c1b64769da60cb1c8f50593673cd10ca2c4a72312b25195aa2049df9c5b462`.
-The Linux build and two-node gate are in progress. The tracked launch record will carry measured hashes and
-the fast checkpoint rerun when available. [Qualification](launch-v2-qualification-2026-11-28.md)
+Use V2 source `01ee783e801606c1ccc08a23e875bffa56b17096`, tree
+`ff20ca92cf90e7fdb3c6b25f88c8bf94f65c2c51`, shared engine
+`de028fdf2e83367d5a2ae2706e11881769c92c59`, and private source-pin parent
+`ee2e18c21dff0930918e0b2a3b79954413ad0b9e`. The exact Linux amd64 daemon,
+CLI and seeder linked with native C++ Chronik and MDBX. Daemon SHA-256
+`9e0ce2f64689bec3a94fe59e8ee3c2ace4d44e523b9cf3e36590e73e57fcabae`.
+The CMake and porting fixes supersede the failed compile/link pins. The
+profile values are unchanged. Use the separately versioned
+`lotus-v2-testnet-placeholder-01ee783e` row for provisional fixtures and
+retain the admitted historical regtest in current application selectors.
+The exact regtest artifact and SDK checks passed. The same-volume mined
+RPC and Chronik receipt is
+`5ec5c9337e12358bc1fcf05effa33e26de963bc7f40f20ace6c05ba8e91402ae`.
+The reproducible daemon, CLI and seeder archive is
+`178747af99ab664cc7a23005d02950c37988ea8b256f1141dd02882194bdadcf`.
+The pinned Frank wallet sent 2,000,000 atoms in 287 bytes with a 287-atom
+fee and confirmed through RPC and Chronik at height 103.
+[Exact regtest package and wallet evidence](../../../lotus-release-artifacts/v2/workflow-20261128.D28dpoOj/REVIEW.md)
+
+The actual `-testnet` boot on that binary reached the source-pinned genesis
+and stopped at native Chronik's missing undo check for the symbolic genesis
+spend. V2 retry `5e8fa08fa05f3ad3cff102d56ee1bac08319a7af` keeps the
+genesis bytes and leaves its symbolic spend out of both Chronik ledger
+views. Its exact two-peer test is pending.
+[Candidate evidence and binaries](launch-v2-qualification-2026-11-28.md)
