@@ -187,3 +187,59 @@ used Chromium. The retained logs and screenshots are under
 The checkout used test card data and the private service accepts test
 events. Sandbox expiry ends this preview's provider access. A persistent
 owner-approved sandbox or live rollout remains a separate decision.
+
+## See when a test sponsorship ends
+
+[Private sponsorship preview](http://127.0.0.1:55003/review/account/#support-title).
+The sponsorship panel shows the end in the visitor's time zone when Stripe
+supplies a cancellation timestamp. The stored date is optional for older
+accounts and for subscriptions without a confirmed timestamp. A failed
+status check hides the date in the current view. Reloading shows a saved
+date as “Last known end date” until Stripe confirms current status.
+Completed or reversed cancellations clear it on reconciliation. Free
+membership remains available.
+[Stripe subscription fields](https://docs.stripe.com/api/subscriptions/update?api-version=2025-04-30.basil)
+
+Seed `20261128120` drew a returning supporter, monthly budgeter, traveler,
+phone reader, volunteer, Stripe-literate organizer and read-only member.
+The baseline sent them back to Stripe for the date they expected to see
+immediately. Seed `20261128121` drew a cautious first sponsor, phone reader,
+member who hides recognition, enlarged-text reader, monthly budgeter,
+Stripe-literate organizer and keyboard sponsor. A portrait screenshot showed
+the date below the fold. The revision moved “Scheduled to end on” beside
+the heading and checked the full line at 320 px and 200% text. These are
+simulated reactions. Ask a real supporter “When would your contribution
+end, and where did you find that answer?”
+
+The browser exposed a generated Nuxt hydration race that could undo the
+return-marker change before the check ran. Waiting for Nuxt readiness fixed
+it. Independent review then reproduced a stale date beside a failed refresh.
+The final generated build keeps an unsuccessful check in view through an
+unrelated newsletter save. Reload labels any saved date, and a keyboard
+retry keeps focus while the response is pending.
+Chromium and WebKit exercised both cases, earlier provider-error and
+keyboard flows, and the regular account journey using the local outbox.
+The browser tests use explicit API fixtures for errors and narrow focus.
+The member suite passed 53 with one opt-in daemon test skipped.
+
+The hosted checkout used a Stripe test card. Chromium resumed the same
+sandbox member, scheduled cancellation in Stripe's actual Customer Portal
+and returned after the provider confirmed the schedule. Stripe subscription
+`sub_1UgmRGA3JbzC9zig7VYYk9VX` reported
+`2026-12-28T14:17:16.000Z`. The authenticated account endpoint and SQLite
+row matched, the date was visible on return and remained on reload. The test
+then ended the disposable subscription in Stripe test mode. A refresh
+removed the date and Sponsor title while the member card stayed. This
+browser run used provider reconciliation on return, with the same
+cancellation-date extraction and store as the final candidate. The final
+browser run verified the later unavailable, reloaded and retry states
+through controlled responses. The signed-event
+replay and missing-date cases are covered by the local adapter test.
+
+The database change is one additive nullable column. An older binary keeps
+reading its original fields. After a rollback, refresh from Stripe before
+relying on a date stored by a previous version. Browser, provider and build
+logs are under `~/repos/lotus-private-release-evidence/sponsor-date.6EiyMP/`.
+Both independent reviews passed `44ccae41b37b815151b0b45086272373a8294116`.
+The accepted generated frontend file manifest has SHA-256
+`d6359b649db663c570e0a764e3f4c54e5b2b109233baa295f7a914fa255c761c`.
