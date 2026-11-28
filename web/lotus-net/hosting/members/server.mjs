@@ -10,6 +10,7 @@ import { openSponsorship } from './sponsorship.mjs'
 import { createBrevoNewsletterProvider, createNewsletter } from './newsletter.mjs'
 import { createMiningProfileStore, InvalidMiningLink } from './mining-profile.mjs'
 import { createTradeCircles, TradeCircleError } from './trade-circles.mjs'
+import { createMeetups, MeetupError } from './meetups.mjs'
 
 const { LOTUS_MEMBER_STATE, LOTUS_MEMBER_ORIGIN, BETTER_AUTH_SECRET } = process.env
 const origin = new URL(LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183')
@@ -56,6 +57,7 @@ const sponsorship = await openSponsorship({ db, origin: origin.origin, env: proc
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
 const miningProfile = createMiningProfileStore(db)
 const tradeCircles = createTradeCircles(db)
+const meetups = createMeetups(db)
 const auth = betterAuth(options)
 const authHandler = toNodeHandler(auth)
 const authRoutes = new Set([
@@ -84,7 +86,10 @@ async function readBody(req, limit) {
 
 const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
   try {
-    const { pathname } = new URL(req.url, origin)
+    const { pathname, searchParams } = new URL(req.url, origin)
+    if (pathname === '/api/member/meetups/invite' && req.method === 'GET') {
+      return respond(res, 200, meetups.preview(searchParams.get('invite')))
+    }
     if (pathname === '/api/member/sponsorship/webhook' && req.method === 'POST') {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
       const payload = await readBody(req, 256 * 1024)
@@ -106,8 +111,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
     const miningRequest = pathname === '/api/member/mining' && ['GET', 'PUT'].includes(req.method)
     const tradeRequest = pathname === '/api/member/trade' && ['GET', 'POST'].includes(req.method)
+    const meetupRequest = pathname === '/api/member/meetups' && ['GET', 'POST'].includes(req.method)
     const sponsorshipAction = pathname.startsWith('/api/member/sponsorship/') && req.method === 'POST'
-    if (!memberRequest && !miningRequest && !tradeRequest && !sponsorshipAction) {
+    if (!memberRequest && !miningRequest && !tradeRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
@@ -115,12 +121,13 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
     }
     const user = session.user
-    if (tradeRequest) {
-      if (req.method === 'GET') return respond(res, 200, tradeCircles.view(user.id))
+    if (tradeRequest || meetupRequest) {
+      const feature = meetupRequest ? meetups : tradeCircles
+      if (req.method === 'GET') return respond(res, 200, feature.view(user.id))
       const body = await readBody(req, 8192)
       let input
-      try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid listing or invitation details.' }) }
-      return respond(res, 200, tradeCircles.change(user.id, input))
+      try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid details.' }) }
+      return respond(res, 200, feature.change(user.id, input))
     }
     if (miningRequest) {
       if (req.method === 'GET') return respond(res, 200, miningProfile.get(user.id))
@@ -170,7 +177,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       sponsorship: sponsorship?.state(user.id) ?? null,
     })
   } catch (error) {
-    if (error instanceof TradeCircleError && !res.headersSent) return respond(res, error.status, { error: error.message })
+    if ((error instanceof MeetupError || error instanceof TradeCircleError) && !res.headersSent) {
+      return respond(res, error.status, { error: error.message })
+    }
     if (error instanceof InvalidMiningLink && !res.headersSent) return respond(res, 400, { error: error.message })
     if (error instanceof RangeError && !res.headersSent) return respond(res, 413, { error: 'Request is too large.' })
     if (!res.headersSent) respond(res, 500, { error: 'The member service is unavailable.' })

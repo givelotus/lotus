@@ -12,6 +12,7 @@ const loading = ref(true)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
+const meetupCode = ref('')
 const sponsorship = computed(() => member.value?.sponsorship)
 const monthly = computed(() => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
   .format((sponsorship.value?.amountCents ?? 0) / 100))
@@ -22,6 +23,8 @@ function showMember(value) {
 }
 
 onMounted(async () => {
+  const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
+  if (code && /^[a-zA-Z0-9_-]{20,96}$/.test(code)) meetupCode.value = code
   try {
     showMember(await $fetch('/api/member'))
   } catch (failure) {
@@ -37,7 +40,7 @@ onMounted(async () => {
       mode.value = 'signin'
       message.value = 'Email verified. Sign in to open your account.'
     }
-    history.replaceState(history.state, '', '/review/account/')
+    history.replaceState(history.state, '', '/review/account/' + location.hash)
   }
   const checkout = new URL(location.href).searchParams.get('sponsorship')
   if (checkout) {
@@ -47,6 +50,10 @@ onMounted(async () => {
     history.replaceState(history.state, '', '/review/account/')
   }
 })
+
+function verificationDestination() {
+  return '/review/account/?verified=1' + (meetupCode.value ? '#meetup=' + meetupCode.value : '')
+}
 
 function setMode(next) {
   mode.value = next
@@ -64,7 +71,7 @@ async function submit() {
     if (mode.value === 'signup') {
       await $fetch('/api/auth/sign-up/email', {
         method: 'POST',
-        body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: '/review/account/?verified=1' },
+        body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: verificationDestination() },
       })
       setMode('signin')
       message.value = 'Follow the verification link before signing in. The private pilot saves it to the local outbox.'
@@ -112,7 +119,7 @@ async function resend() {
   try {
     await $fetch('/api/auth/send-verification-email', {
       method: 'POST',
-      body: { email: email.value.trim(), callbackURL: '/review/account/?verified=1' },
+      body: { email: email.value.trim(), callbackURL: verificationDestination() },
     })
     message.value = 'If the account still needs verification, a new link will appear in the private outbox.'
   } catch {
@@ -170,6 +177,7 @@ async function sponsor(action, show) {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
+      <p v-if="meetupCode"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }">Return to your meetup invitation</NuxtLink></p>
       <section aria-labelledby="member-card-title" class="member-card">
         <h2 id="member-card-title">Lotusia member</h2>
         <p>Community membership · We decide what counts.</p>
@@ -180,6 +188,7 @@ async function sponsor(action, show) {
         <p>Think of someone you already pay. What would make a different way to pay useful for both of you?</p>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
+        <NuxtLink to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink to="/review/trade/">Offer or find something in a trade group</NuxtLink>
       </section>
       <form class="member-form" @submit.prevent="save">

@@ -1,0 +1,223 @@
+<script setup>
+useHead({ title: 'Meet up with Lotusia' })
+
+const origin = '/api/member/meetups'
+const route = useRoute()
+const signedIn = ref(false)
+const busy = ref(false)
+const loading = ref(true)
+const error = ref('')
+const message = ref('')
+const code = ref('')
+const invited = ref(null)
+const view = ref({ meetups: [], notices: [] })
+const editId = ref('')
+const editTime = ref('')
+const draft = reactive({ title: '', host: '', time: '', venue: '' })
+const zone = ref('')
+
+function dateLabel(event) {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'full', timeStyle: 'short', timeZone: event.zone,
+  }).format(new Date(event.starts)) + ' (' + event.zone + ')'
+}
+
+function localTime(iso, timeZone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date(iso)).map(({ type, value }) => [type, value]))
+  return parts.year + '-' + parts.month + '-' + parts.day + 'T' + parts.hour + ':' + parts.minute
+}
+
+async function openInvite() {
+  const entered = code.value.trim()
+  if (!entered || busy.value) return
+  busy.value = true
+  error.value = ''
+  invited.value = null
+  try {
+    invited.value = await $fetch(origin + '/invite', { query: { invite: entered } })
+    code.value = entered
+  } catch (failure) {
+    error.value = failure.data?.error ?? 'The invitation could not be opened.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function readInviteHash(hash) {
+  const invite = new URLSearchParams(hash.slice(1)).get('invite')
+  if (!invite) return
+  code.value = invite
+  await openInvite()
+}
+
+watch(() => route.hash, readInviteHash)
+onMounted(async () => {
+  zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
+  await readInviteHash(location.hash)
+  try {
+    view.value = await $fetch(origin)
+    signedIn.value = true
+  } catch (failure) {
+    if (failure.statusCode !== 401) error.value = 'Meetups could not be loaded. Reload to try again.'
+  } finally {
+    loading.value = false
+  }
+})
+
+async function change(command, confirmation) {
+  if (busy.value) return false
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    view.value = await $fetch(origin, { method: 'POST', body: command })
+    message.value = confirmation
+    return true
+  } catch (failure) {
+    if (failure.statusCode === 401) signedIn.value = false
+    if (failure.statusCode === 409) {
+      try { view.value = await $fetch(origin) } catch { /* Keep the action error visible. */ }
+    }
+    error.value = failure.data?.error ?? 'The change could not be saved.'
+    return false
+  } finally {
+    busy.value = false
+  }
+}
+
+function startAt(value) {
+  const date = new Date(value)
+  if (Number.isFinite(date.getTime()) && localTime(date.toISOString(), zone.value) === value) return date.toISOString()
+  error.value = 'Choose a date and time that exists in your time zone.'
+  return null
+}
+
+async function create() {
+  const starts = startAt(draft.time)
+  if (!starts) return
+  if (await change({
+    action: 'create', title: draft.title, host: draft.host,
+    starts, zone: zone.value, venue: draft.venue,
+  }, 'Meetup created. Share its invitation with your guests.')) {
+    Object.assign(draft, { title: '', host: '', time: '', venue: '' })
+  }
+}
+
+async function attend() {
+  if (await change({ action: 'rsvp', invite: code.value }, 'RSVP saved. Your meetup and location are below.')) {
+    invited.value = null
+    code.value = ''
+    history.replaceState(history.state, '', '/review/meetups/')
+  }
+}
+
+async function move(event) {
+  const starts = startAt(editTime.value)
+  if (!starts) return
+  if (await change({ action: 'move', id: event.id, revision: event.revision, starts, zone: zone.value },
+    'Meetup rescheduled. Guests who are going will see an update here.')) editId.value = ''
+}
+
+function cancel(event) {
+  if (window.confirm('Cancel this meetup? Guests who are going will see the cancellation.')) {
+    return change({ action: 'cancel', id: event.id, revision: event.revision }, 'Meetup cancelled.')
+  }
+}
+</script>
+
+<template>
+  <main id="content" class="article meetups">
+    <p><NuxtLink to="/review/account/">Member account</NuxtLink></p>
+    <h1>Meet up with Lotusia</h1>
+    <p>Plan a small get-together or open an invitation from a host. You can read the invitation before you sign in.</p>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="message" role="status">{{ message }}</p>
+
+    <form class="meetup-form" @submit.prevent="openInvite">
+      <label>Invitation code
+        <input v-model="code" maxlength="96" autocomplete="off" spellcheck="false" required :disabled="busy"
+          @input="invited = null">
+      </label>
+      <button type="submit" :disabled="busy">Open invitation</button>
+    </form>
+    <section v-if="invited" aria-labelledby="invitation-title" class="event">
+      <h2 id="invitation-title">{{ invited.title }}</h2>
+      <p>Hosted by {{ invited.host }}</p>
+      <p v-if="invited.status === 'scheduled'">{{ dateLabel(invited) }}</p>
+      <p v-else>This meetup has been cancelled.</p>
+      <template v-if="invited.status === 'scheduled'">
+        <p>RSVP to see the meeting place. Attending is free.</p>
+        <button v-if="signedIn" type="button" :disabled="busy" @click="attend">RSVP as going</button>
+        <NuxtLink v-else-if="!loading" :to="{ path: '/review/account/', hash: '#meetup=' + encodeURIComponent(code) }">Sign in to RSVP</NuxtLink>
+      </template>
+    </section>
+
+    <p v-if="loading">Checking your member account…</p>
+    <template v-else-if="signedIn">
+      <section v-if="view.notices.length" aria-labelledby="updates-title">
+        <h2 id="updates-title">Meetup updates</h2>
+        <ul>
+          <li v-for="notice in view.notices" :key="notice.id">
+            {{ notice.title }} {{ notice.kind === 'cancelled' ? 'was cancelled.' : 'moved to ' + dateLabel(notice) + '.' }}
+          </li>
+        </ul>
+        <p>Meetup updates appear here. Your Lotus Updates subscription is a separate choice.</p>
+      </section>
+
+      <details>
+        <summary>Host a meetup</summary>
+        <form class="meetup-form" @submit.prevent="create">
+          <label>Meetup name <input v-model="draft.title" maxlength="120" required></label>
+          <label>Host name to show on the invitation <input v-model="draft.host" maxlength="80" required></label>
+          <label>Date and time ({{ zone }}) <input v-model="draft.time" type="datetime-local" required></label>
+          <label>Meeting place or call link <input v-model="draft.venue" maxlength="400" required></label>
+          <p class="hint">Only you and guests who RSVP can see the meeting place.</p>
+          <button type="submit" :disabled="busy">Create meetup</button>
+        </form>
+      </details>
+
+      <section v-if="view.meetups.length" aria-labelledby="meetups-title">
+        <h2 id="meetups-title">Your meetups</h2>
+        <article v-for="event in view.meetups" :key="event.id" class="event">
+          <h3>{{ event.title }}</h3>
+          <p>{{ event.status === 'scheduled' ? dateLabel(event) : 'Cancelled' }}</p>
+          <p v-if="event.venue && event.status === 'scheduled'">{{ event.venue }}</p>
+          <template v-if="event.role === 'host' && event.status === 'scheduled'">
+            <p>{{ event.goingCount }} {{ event.goingCount === 1 ? 'guest is' : 'guests are' }} going.</p>
+            <label>Invitation code to share <input :value="event.invite" readonly></label>
+            <NuxtLink :to="{ path: '/review/meetups/', hash: '#invite=' + encodeURIComponent(event.invite) }">Open guest invitation</NuxtLink>
+            <div class="actions">
+              <button type="button" :disabled="busy" @click="change({ action: 'rotate', id: event.id }, 'New invitation code created.')">Replace invitation code</button>
+              <button type="button" :disabled="busy" @click="editId = event.id; editTime = localTime(event.starts, zone)">Change time</button>
+              <button type="button" :disabled="busy" @click="cancel(event)">Cancel meetup</button>
+            </div>
+            <form v-if="editId === event.id" class="meetup-form" @submit.prevent="move(event)">
+              <label>New date and time ({{ zone }}) <input v-model="editTime" type="datetime-local" required></label>
+              <button type="submit" :disabled="busy">Save new time</button>
+            </form>
+          </template>
+          <button v-else-if="event.going && event.status === 'scheduled'" type="button" :disabled="busy"
+            @click="change({ action: 'leave', id: event.id }, 'RSVP withdrawn.')">Withdraw RSVP</button>
+        </article>
+      </section>
+    </template>
+    <p v-else-if="!invited">Have an invitation code? Open it above. <NuxtLink to="/review/account/">Sign in to host a meetup</NuxtLink>.</p>
+  </main>
+</template>
+
+<style scoped>
+.meetups { overflow-wrap: anywhere; }
+.meetup-form, label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; max-inline-size: 36rem; }
+.meetup-form { margin-block: 1rem; }
+input, button, summary { box-sizing: border-box; font: inherit; min-block-size: 44px; }
+input { min-inline-size: 0; inline-size: 100%; padding: .45rem; }
+button { justify-self: start; padding: .45rem .7rem; overflow-wrap: anywhere; }
+summary { padding-block: .55rem; cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: .7rem; }
+.event { margin-block: 1.2rem; padding: .9rem; border: 1px solid #b4a3b1; border-radius: .45rem; }
+.event > :is(h2, h3, p, label) { margin-block: .4rem; }
+.hint { margin: 0; }
+</style>

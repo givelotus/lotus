@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
+
+const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
+const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
+const engine = process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium
+const browser = await engine.launch()
+const endpoint = origin + '/api/member/meetups'
+const errors = []
+
+async function visitor(timezoneId) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, timezoneId })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10_000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  return { page, context }
+}
+
+async function register(page) {
+  const email = 'meetup-' + randomUUID() + '@example.test'
+  const password = randomUUID()
+  await page.getByLabel('Email address', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Follow the verification link' }).waitFor()
+  const messages = await Promise.all((await readdir(outbox)).map(async (filename) =>
+    JSON.parse(await readFile(path.join(outbox, filename), 'utf8'))))
+  const verification = messages.find((entry) => entry.to === email)
+  assert.ok(verification)
+  await page.goto(verification.url)
+  await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
+  await page.getByLabel('Email address', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
+  return email
+}
+
+try {
+  const host = await visitor('America/Los_Angeles')
+  const guest = await visitor('America/New_York')
+  await host.page.goto(origin + '/review/account/')
+  const hostEmail = await register(host.page)
+  await host.page.getByRole('link', { name: 'Host or join a shared meetup' }).click()
+  await host.page.getByText('Host a meetup', { exact: true }).click()
+  await host.page.getByLabel('Meetup name', { exact: true }).fill('Saturday repair meetup')
+  await host.page.getByLabel('Host name to show on the invitation').fill('Eli')
+  const startDay = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
+  await host.page.getByLabel('Date and time (America/Los_Angeles)', { exact: true }).fill(startDay + 'T10:00')
+  const venue = '91 Cedar Room, ask for Eli'
+  await host.page.getByLabel('Meeting place or call link').fill(venue)
+  await host.page.getByRole('button', { name: 'Create meetup' }).click()
+  await host.page.getByText('Meetup created. Share its invitation with your guests.').waitFor()
+  const invite = await host.page.getByLabel('Invitation code to share').inputValue()
+  const inviteUrl = await host.page.getByRole('link', { name: 'Open guest invitation' }).getAttribute('href')
+
+  const anonymousView = await guest.context.request.get(endpoint + '/invite?invite=' + invite)
+  assert.equal(anonymousView.status(), 200)
+  assert.equal(anonymousView.headers()['cache-control'], 'no-store')
+  const previewBody = await anonymousView.json()
+  assert.deepEqual(Object.keys(previewBody).sort(), ['host', 'starts', 'status', 'title', 'zone'])
+  assert.equal((await guest.context.request.get(endpoint)).status(), 401)
+  await guest.page.goto(new URL(inviteUrl, origin).href)
+  await guest.page.getByRole('heading', { name: 'Saturday repair meetup' }).waitFor()
+  await guest.page.getByText('Hosted by Eli').waitFor()
+  assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
+  await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  assert.equal(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await guest.page.getByRole('link', { name: 'Sign in to RSVP' }).click()
+  await register(guest.page)
+  await guest.page.getByRole('link', { name: 'Return to your meetup invitation' }).click()
+  await guest.page.getByRole('button', { name: 'RSVP as going' }).click()
+  await guest.page.getByText(venue, { exact: true }).waitFor()
+  assert.equal(await guest.page.getByText(hostEmail, { exact: true }).count(), 0)
+  assert.equal((await guest.context.request.get(origin + '/api/member').then((response) => response.json())).subscribed, false)
+
+  const { meetups: [original] } = await host.context.request.get(endpoint).then((response) => response.json())
+  await host.page.reload()
+  await host.page.getByText('1 guest is going.').waitFor()
+  await host.page.getByRole('button', { name: 'Change time' }).click()
+  await host.page.getByLabel('New date and time (America/Los_Angeles)').fill(startDay + 'T11:00')
+  await host.page.getByRole('button', { name: 'Save new time' }).click()
+  await host.page.getByText('Meetup rescheduled. Guests who are going will see an update here.').waitFor()
+
+  const stale = await host.context.request.post(endpoint, {
+    headers: { origin },
+    data: { action: 'move', id: original.id, revision: original.revision, starts: original.starts, zone: original.zone },
+  })
+  assert.equal(stale.status(), 409)
+  await guest.page.reload()
+  await guest.page.getByRole('heading', { name: 'Meetup updates' }).waitFor()
+  const notices = guest.page.getByRole('region', { name: 'Meetup updates' }).getByRole('listitem')
+  assert.equal(await notices.count(), 1)
+  assert.match(await notices.first().innerText(), /moved to/)
+  const current = await guest.context.request.get(endpoint).then((response) => response.json())
+  assert.equal(Date.parse(current.meetups[0].starts) - Date.parse(original.starts), 3_600_000)
+  assert.equal(current.meetups[0].invite, null)
+  assert.equal(current.meetups[0].goingCount, null)
+
+  await host.page.getByRole('button', { name: 'Replace invitation code' }).click()
+  await host.page.getByText('New invitation code created.').waitFor()
+  assert.equal((await guest.context.request.get(endpoint + '/invite?invite=' + invite)).status(), 404)
+  await guest.page.getByRole('button', { name: 'Withdraw RSVP' }).click()
+  await guest.page.getByText('RSVP withdrawn.').waitFor()
+  assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
+
+  host.page.once('dialog', (dialog) => dialog.accept())
+  await host.page.getByRole('button', { name: 'Cancel meetup', exact: true }).click()
+  await host.page.getByText('Meetup cancelled.', { exact: true }).waitFor()
+  const after = await guest.context.request.get(endpoint).then((response) => response.json())
+  assert.equal(after.notices.length, 1, 'A withdrawn guest gets no subsequent cancellation notice')
+  assert.deepEqual(errors, [])
+  console.log(engine.name() + ': anonymous invite, account signup and return, private venue, RSVP, move notice, stale edit, revoke, withdrawal, and 320 px at 200% type passed')
+} finally {
+  await browser.close()
+}

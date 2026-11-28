@@ -99,6 +99,7 @@ function remove(meetup) {
       you already make. Group signup and automatic meetup emails are still in development.</p>
     <p><a class="button planner-link" href="#plan-meetup">Plan a meetup in this browser</a></p>
     <p v-if="localReview && memberPilot"><NuxtLink to="/review/account/">Open your member account</NuxtLink></p>
+    <p v-if="localReview && memberPilot"><NuxtLink to="/review/meetups/">Host a shared meetup or open an invitation</NuxtLink></p>
     <p>Ask someone to host, someone to take notes, and everyone to bring one question.
       <NuxtLink to="/learn/payment/">Walk through a recorded payment together</NuxtLink>,
       then pick one thing you’d like to try or change before you meet again.</p>
