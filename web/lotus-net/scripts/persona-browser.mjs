@@ -418,6 +418,7 @@ const personas = [
       const closedHeight = await introHeight();
       assert.equal(await player.evaluate(el => getComputedStyle(el).position), 'static');
       await start.click();
+      await player.getByRole('button', { name: 'Pause', exact: true }).waitFor();
       assert.equal(await player.evaluate(el => getComputedStyle(el).position), 'fixed');
       assert.equal(await introHeight(), closedHeight, 'Opening the player keeps chapter positions');
       const initial = await page.evaluate(() => scrollY);
