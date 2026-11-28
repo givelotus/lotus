@@ -215,10 +215,14 @@ The event receipt SHA-256 is
 The supervisor exited zero and released the heavy-work lock.
 [Default-policy runner](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/README.md) · [Default-policy receipt checksums](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/mature-20261128T175829Z-1/RECEIPT.SHA256)
 
-The nine-node private quorum trial started after the focused reruns under
-the same heavy-work lock. Supervisor PID `1783` owns the trial. It uses the
-separate `a6d79759` binary and the default policy.
-[Quorum supervisor log](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-1-supervisor.log)
+All nine native proofs cleared the default maturity and stake requirements
+at height 2,349. Each node connected to eight distinct stake proofs over
+WebSocket. Six of nine reported ready to poll by the end of the first
+five-minute observation window. The finality block test did not start.
+Supervisor PID `24588` owns the replay with a longer observation window.
+It reuses the checksummed funded checkpoint with fresh peer datadirs and the
+same separate `a6d79759` binary and policy.
+[First quorum receipt](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-1/RECEIPT.SHA256) · [Replay supervisor log](../../../lotus-release-artifacts/v2/native-stake-viability-20261128.65icGA2p/default-stake/quorum-2-supervisor.log)
 
 ## What lotus.net can use
 
