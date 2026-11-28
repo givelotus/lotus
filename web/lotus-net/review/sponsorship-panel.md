@@ -243,3 +243,54 @@ logs are under `~/repos/lotus-private-release-evidence/sponsor-date.6EiyMP/`.
 Both independent reviews passed `44ccae41b37b815151b0b45086272373a8294116`.
 The accepted generated frontend file manifest has SHA-256
 `d6359b649db663c570e0a764e3f4c54e5b2b109233baa295f7a914fa255c761c`.
+
+## Suggested amounts and custom recurring sponsorship
+
+Keep free Lotusia membership, event participation and mining eligibility
+independent of sponsorship. Test three suggested monthly amounts in a US
+dollar sandbox: **$5 Supporter**, **$15 Sponsor**, and **$50 Patron**.
+Also offer an **Other amount** field and a separate one-time choice.
+Start with optional recognition on the member card at every monthly amount
+and one development report everyone can read. The report should say what
+funding paid for, such as wallet recovery testing, explorer hosting, and
+release work. A larger sponsor can ask about funding a named milestone.
+Only attach a cost or delivery promise once it has evidence. These amounts
+are hypotheses. Rust Foundation lists $5 and $10 monthly, while GitHub
+Sponsors supports both suggested tiers and a custom field.
+[Rust Foundation](https://github.com/sponsors/rustfoundation) ·
+[GitHub Sponsors](https://docs.github.com/en/sponsors/sponsoring-open-source-contributors/sponsoring-an-open-source-contributor-through-github)
+
+Keep Stripe Billing pay as you go. Its listed 0.7% adds $7 per $1,000
+in monthly volume, $70 per $10,000, or $350 per $50,000. The standard
+US domestic card charge of 2.9% plus $0.30 applies separately, including
+if Lotus schedules its own PaymentIntents. A $5 monthly card payment costs
+about $0.48 all-in at those rates, of which about $0.035 is Billing before
+rounding. Stripe Billing supplies renewal invoices, retries, and the
+Customer Portal. A self-run schedule would own mandates, duplicate-charge
+prevention, authentication recovery, failed payments and cancellation
+races.
+[Billing fees](https://stripe.com/billing/pricing) ·
+[US Payments pricing](https://stripe.com/pricing?locale=en-US) ·
+[Off-session setup](https://docs.stripe.com/payments/save-and-reuse) ·
+[Stripe retries](https://docs.stripe.com/billing/revenue-recovery/smart-retries)
+
+Collect an arbitrary amount on the Lotus account page, validate it in
+integer cents on the server, then use a recurring inline Stripe
+`price_data` in Checkout for the same approved sponsorship Product.
+Stripe handles the monthly schedule at that fixed amount. The existing
+pilot proves the fixed-Price Checkout and cancellation path and currently
+identifies a subscription by its one configured Price ID. Before testing
+chosen amounts, identify the recurring line by an approved Product and
+validate its currency and monthly interval. Persist the amount shown to the
+member before creating a Checkout attempt, and read the effective amount
+from the verified subscription. Keep Stripe Portal for cancellation and
+payment method changes. For an arbitrary amount edit, test replacing the
+existing subscription item through the account, with an explicit effective
+date and no duplicate subscription. Qualify the result in the sandbox,
+including duplicate submission, webhook replay and cancellation. Confirm
+provider eligibility for the exact development sponsorship offer before
+accepting live money.
+[Inline prices](https://docs.stripe.com/products-prices/manage-prices#create-inline-prices) ·
+[Update subscription](https://docs.stripe.com/api/subscriptions/update) ·
+[Portal controls](https://docs.stripe.com/customer-management) ·
+[Stripe restricted businesses](https://stripe.com/legal/restricted-businesses)
