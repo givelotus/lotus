@@ -24,8 +24,8 @@ const matchingMeetups = computed(() => requestedLocation.value
   ? discovery.value.filter(event => normalizeLocation(event.city).includes(requestedLocation.value))
   : discovery.value)
 const filterStatus = computed(() => {
-  if (!requestedLocation.value) return ''
   const count = matchingMeetups.value.length
+  if (!requestedLocation.value) return count + (count === 1 ? ' upcoming meetup.' : ' upcoming meetups.')
   if (!count) return 'No meetups match this location.'
   return count + (count === 1 ? ' meetup matches.' : ' meetups match.')
 })
@@ -346,7 +346,7 @@ async function cancel(event) {
         <label for="meetup-location-filter">Filter by city or Online
           <input id="meetup-location-filter" v-model="locationFilter" type="search" maxlength="80" autocomplete="off">
         </label>
-        <p class="location-status" role="status">{{ filterStatus }}</p>
+        <p role="status">{{ filterStatus }}</p>
       </template>
       <article v-for="event in matchingMeetups" :key="event.id" class="event">
         <h3>{{ event.title }}</h3>
@@ -461,7 +461,6 @@ button { justify-self: start; padding: .45rem .7rem; overflow-wrap: anywhere; }
 .refresh { margin-block: 1rem; }
 .refresh p { margin-block: .45rem 0; }
 .refresh p:empty { margin: 0; }
-.location-status:empty { margin: 0; }
 .calendar-link { display: inline-flex; align-items: center; min-block-size: 44px; }
 summary { padding-block: .55rem; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: .7rem; }
