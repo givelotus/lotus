@@ -166,7 +166,8 @@ The idle Play timeline button sits in the introduction on narrow screens.
 After the reader opens playback, the controls float and continue to operate
 the same page scroll. Closing keeps the scroll position. Focus goes to the
 launcher if it is visible, or to the active chapter or intro if it is not.
-When enlarged navigation fills the viewport, focus goes to the site masthead.
+Focus checks the visible reading area before choosing the destination. The money
+prelude and the last Gameplan link also receive focus when they are in view.
 Desktop keeps the floating launcher and returns focus to it on Close.
 
 An automated before-and-after visit at 320 × 568 with actual 200% text
@@ -175,7 +176,8 @@ figure and the idle launcher on port 5785. On port 5885 the intersection
 was zero in Chromium and WebKit. Both engines opened playback, checked
 the reduced-motion steps, navigated to London, and closed the controls
 with Enter while keeping the chapter in place. A second Close check starts
-before the first chapter and confirms focus stays in the viewport. The opening keeps its height as the controls open and close.
+before the first chapter and confirms focus stays in the viewport. Other checks cover the money prelude
+and the end of the timeline. The opening keeps its height as the controls open and close.
 The desktop journey still checks autoplay, manual scrub, reverse motion,
 and return focus.
 
@@ -190,12 +192,12 @@ developer, Q first-time explorer user. Seed `2026112878` drew N/K/I,
 I/O/N, and N/I/K alongside A–F. The earlier idle control made the second
 fee destination hard to see. The revised layout cleared the figure. The
 keyboard round found that closing after going back to the top focused the
-launcher below the viewport, which prompted the intro and masthead fallbacks. The phone
+launcher below the viewport, which prompted a visibility check for the fallback targets. The phone
 trade-off is that a reader who has closed playback starts it again from
 the introduction. Keep the question “If you stopped to read a chapter,
 where would you expect to find Play again?” for actual participants.
 
-Exact product and test revision `d14b2653f93ad596304a6f89ab453b78b11d25e6`.
+Exact product and test revision `6e2f73575bbccdb91cfe1f78315284d00b33b1c3`.
 All 21 site journeys passed in both browsers. The public-mode build passed.
 Browser logs and comparison images are in
 `/private/tmp/lotus-history-player.NzVDPP`.
