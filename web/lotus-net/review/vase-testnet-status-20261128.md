@@ -649,3 +649,42 @@ Get started HTML SHA-256 is
 for the private build and
 `69d6f7001301a1e48a94f756a76764450fa84fdb5c7b3b025f1ca187fa7dec68`
 for the public build.
+
+## Detect a testnet outage from an open Vase tab
+
+[Local status preview](http://127.0.0.1:49868/live.html) forwards its status
+request to the existing peer-testnet gateway. At verification time both that
+gateway and the explorer readiness endpoint returned HTTP 503. The direct
+Chronik request and the container engine's management socket timed out.
+The engine log recorded a container query deadline. This is an upstream
+availability problem. There was no new observation of the peer count, height,
+or index agreement during this outage.
+
+On the first simulated reader draw (`2026112900`), technical newcomers and
+short-phone readers treated “Connected” on the open page as current. The
+release engineer, skeptic, and node operator needed the last known block
+distinguished from a fresh check. On the second draw (`2026112901`), an iPhone
+returner, a multiple-tab developer, a slow-connection reader, a skeptic, a
+technical newcomer and a large-text reader wanted stale-link handling and a
+bounded wait. The revision checks again after 20 seconds in a visible tab,
+stops while hidden or offline, and clears the old result before checking on
+return. During a periodic check the link identifies the last verified block.
+A failed check removes the link, preserves a keyboard route to **Check
+connection**, and retries while the tab remains visible. A request times out
+after 15 seconds. These are local editorial observations with six roles sampled
+per round from the resident reviewer roles, not live participant feedback.
+
+Application commit `6b902febf1257b2ffddacf5e1f83dde2b634e285`. Independent source
+re-review passed. Chromium and WebKit used the archived real checkpoint response
+plus controlled outage and stalled-request responses to prove retry, foreground
+return, idle hidden tab, timeout, keyboard focus, and 320 px at 200% text. A
+separate fresh Chromium visit forwarded the actual upstream HTTP 503 and showed
+the outage without a block link. All 30 wallet unit tests passed. Full live
+peer-testnet recovery and funded signing were outside this verification. Browser
+Connect and broadcast remain gated.
+
+The preview HTML SHA-256 is
+`bc5587f45e9e81691e4446490159c92c591e7a1ad300a00e888773ec7088e29b`. The final
+status script SHA-256 is
+`c9253eafdd7b31871e0e24f19d44e29ceefd3031d021989b98d1ce723214df56`.
+[Browser and outage evidence](../../../../lotus-private-release-evidence/vase-visible-status.WmQ9to/).
