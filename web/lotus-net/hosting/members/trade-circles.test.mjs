@@ -236,3 +236,60 @@ test('memberships, listings, private responses, and settings survive reopening t
     reopened.close()
   }
 })
+
+test('reports are private, idempotent, and resolved by the group host', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  joinCircle(store, author, invite)
+  joinCircle(store, reader, invite)
+  const [{ listings: [{ id: listingId }] }] = store.change(author, { ...post, circleId })
+  const command = { action: 'report', circleId, listingId, reason: 'private-info' }
+  assert.throws(() => store.change(outsider, command), failsWith(404))
+  assert.throws(() => store.change(author, command), failsWith(403))
+  assert.throws(() => store.change(reader, { ...command, reason: 'private free text' }), failsWith(400))
+  store.change(reader, command)
+  store.change(reader, command)
+  store.change(reader, { action: 'respond', circleId, listingId, note: 'A private message to the seller.' })
+
+  const [{ reportsToReview: [queue], listings }] = store.view(owner)
+  assert.deepEqual(Object.keys(queue).sort(), ['id', 'listingId', 'reason', 'title'])
+  assert.equal(queue.reason, 'private-info')
+  assert.deepEqual(listings[0].responses, [])
+  assert.equal(store.view(owner)[0].reportsToReview.length, 1)
+  assert.equal(store.view(author)[0].reportsToReview, undefined)
+  assert.equal(store.view(author)[0].myReports, undefined)
+
+  const decision = { action: 'review-report', circleId, reportId: queue.id, outcome: 'kept' }
+  assert.throws(() => store.change(reader, decision), failsWith(403))
+  assert.throws(() => store.change(outsider, decision), failsWith(404))
+  const other = createCircle(store, 'Other group')
+  assert.throws(() => store.change(owner, { ...decision, circleId: other.id }), failsWith(404))
+  store.change(owner, decision)
+  store.change(owner, decision)
+  assert.equal(store.view(reader)[0].myReports[0].status, 'kept')
+  assert.equal(store.view(reader)[0].listings.length, 1)
+
+  joinCircle(store, outsider, invite)
+  store.change(outsider, { ...command, reason: 'misleading' })
+  const report = store.view(owner)[0].reportsToReview[0]
+  store.change(owner, { ...decision, reportId: report.id, outcome: 'removed' })
+  store.change(owner, { ...decision, reportId: report.id, outcome: 'removed' })
+  assert.equal(store.view(outsider)[0].myReports[0].status, 'removed')
+  assert.equal(store.view(outsider)[0].myReports[0].title, null)
+  assert.equal(store.view(reader)[0].myReports[0].status, 'kept')
+  assert.deepEqual(store.view(author)[0].listings, [])
+})
+
+test('author removal closes pending reports and keeps the listing contents out of receipts', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  joinCircle(store, author, invite)
+  joinCircle(store, reader, invite)
+  const [{ listings: [{ id: listingId }] }] = store.change(author, { ...post, circleId })
+  store.change(reader, { action: 'report', circleId, listingId, reason: 'spam' })
+  store.change(author, { action: 'hide', circleId, listingId })
+  assert.equal(store.view(owner)[0].reportsToReview, undefined)
+  const [{ myReports: [receipt] }] = store.view(reader)
+  assert.equal(receipt.status, 'removed')
+  assert.equal(receipt.title, null)
+})
