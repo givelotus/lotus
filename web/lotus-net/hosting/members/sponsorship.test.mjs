@@ -14,18 +14,28 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
   try {
     db.exec('CREATE TABLE user (id TEXT PRIMARY KEY); INSERT INTO user VALUES (\'member\'), (\'other\');')
     const sdk = new Stripe(env.LOTUS_STRIPE_TEST_KEY)
-    let current = [], open = [], created = 0, reads = 0
+    let current = [], created = 0, reads = 0, loseReply = true
+    const sessions = new Map()
+    const attempts = new Map()
     const stripe = {
       webhooks: sdk.webhooks,
       prices: { retrieve: async () => ({ active: true, livemode: false, currency: 'usd', unit_amount: 1000, recurring: { interval: 'month', interval_count: 1 } }) },
       customers: { create: async () => ({ id: 'cus_member' }) },
-      subscriptions: { async *list() { reads++; yield* current } },
+      subscriptions: {
+        async *list() { reads++; yield* current },
+        retrieve: async () => current[0],
+      },
       checkout: { sessions: {
-        list: async () => ({ data: open }),
-        create: async ({ mode, metadata }) => {
+        retrieve: async (id) => sessions.get(id),
+        create: async ({ mode, metadata }, { idempotencyKey }) => {
+          assert.ok(idempotencyKey.startsWith('lotus-checkout-'))
+          if (attempts.has(idempotencyKey)) return attempts.get(idempotencyKey)
           created++
-          const value = { mode, metadata, url: 'https://checkout.stripe.com/c/pay/cs_test_fixture' }
-          open = [value]
+          const id = 'cs_test_fixture_' + created
+          const value = { id, status: 'open', mode, metadata, url: 'https://checkout.stripe.com/c/pay/' + id }
+          attempts.set(idempotencyKey, value)
+          sessions.set(id, value)
+          if (loseReply) { loseReply = false; throw new Error('Connection lost after Stripe created session') }
           return value
         },
       } },
@@ -35,9 +45,11 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
       } } },
     }
     const origin = 'http://127.0.0.1:4283'
-    const funding = await openSponsorship({ db, origin, env, stripe })
+    let funding = await openSponsorship({ db, origin, env, stripe })
     const user = { id: 'member', email: 'member@example.test' }
     assert.equal(funding.state(user.id).status, 'none')
+    await assert.rejects(funding.checkout(user), /Connection lost/)
+    funding = await openSponsorship({ db, origin, env, stripe })
     const [first, second] = await Promise.all([funding.checkout(user), funding.checkout(user)])
     assert.equal(created, 1)
     assert.equal(first.url, second.url)
@@ -51,6 +63,13 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
     assert.throws(() => event('evt_live', 'checkout.session.completed', true), /Expected a Stripe test event/)
     assert.throws(() => funding.verify('{}', 't=1,v1=bad'))
     current = [{ livemode: false, status: 'active', items: { data: [{ price: { id: 'price_fixture' } }] } }]
+    const firstSession = sessions.get('cs_test_fixture_1')
+    firstSession.status = 'complete'
+    firstSession.subscription = 'sub_first'
+    assert.equal(funding.state(user.id).hasCustomer, true)
+    assert.ok((await funding.checkout(user)).error, 'Completed Checkout must not create a second session while the event is pending')
+    assert.equal(created, 1)
+    assert.equal((await funding.refresh(user.id)).status, 'active', 'A missed webhook can be reconciled by the signed-in owner')
     const paid = event('evt_paid', 'checkout.session.completed')
     await funding.update(paid)
     const beforeReplay = reads
@@ -74,6 +93,8 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
     assert.equal(funding.state(user.id).status, 'canceled')
     assert.equal(funding.state(user.id).title, null)
     assert.equal(funding.setTitle(user.id, true), false)
+    assert.ok((await funding.checkout(user)).url, 'A canceled subscription can start a new attempt')
+    assert.equal(created, 2)
     await assert.rejects(openSponsorship({ db, origin, env: { ...env, LOTUS_STRIPE_TEST_KEY: 'sk_live_fixture' }, stripe }), /test key/)
   } finally {
     db.close()

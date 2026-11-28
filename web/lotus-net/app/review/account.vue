@@ -148,7 +148,8 @@ async function sponsor(action, show) {
       location.assign(result.url)
     } else {
       member.value.sponsorship = result
-      message.value = show ? 'Sponsor added to your card.' : 'Sponsor removed from your card.'
+      message.value = action === 'refresh' ? 'Sponsorship status refreshed.'
+        : show ? 'Sponsor added to your card.' : 'Sponsor removed from your card.'
     }
   } catch (failure) {
     error.value = failure.data?.error ?? 'Sponsorship is temporarily unavailable. Try again.'
@@ -183,15 +184,16 @@ async function sponsor(action, show) {
         <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Every member has the same voice.</p>
         <template v-if="sponsorship">
           <p>Stripe test mode · {{ monthly }} per month · No real charge</p>
-          <template v-if="sponsorship.canManage">
+          <template v-if="sponsorship.hasCustomer">
             <p v-if="sponsorship.ending">Stripe has scheduled this sponsorship to end.</p>
             <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
+            <button type="button" class="secondary-action" :disabled="busy" @click="sponsor('refresh')">Refresh sponsorship status</button>
             <label v-if="['active', 'trialing'].includes(sponsorship.status)" class="choice">
               <input type="checkbox" :checked="sponsorship.showTitle" :disabled="busy"
                 @change="sponsor('title', $event.target.checked)"> Show Sponsor on my card
             </label>
           </template>
-          <button v-else type="button" :disabled="busy" @click="sponsor('checkout')">Try monthly sponsorship</button>
+          <button v-if="sponsorship.canSubscribe" type="button" :disabled="busy" @click="sponsor('checkout')">Try monthly sponsorship</button>
         </template>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>

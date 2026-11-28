@@ -1,4 +1,5 @@
 import Stripe from 'stripe'
+import { randomUUID } from 'node:crypto'
 
 const events = new Set([
   'checkout.session.completed',
@@ -30,14 +31,24 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       show_title INTEGER NOT NULL DEFAULT 0 CHECK (show_title IN (0, 1))
     ) STRICT;
     CREATE TABLE IF NOT EXISTS sponsorship_event (id TEXT PRIMARY KEY) STRICT;
+    CREATE TABLE IF NOT EXISTS sponsorship_checkout (
+      customer_id TEXT PRIMARY KEY REFERENCES sponsorship(customer_id) ON DELETE CASCADE,
+      attempt TEXT UNIQUE NOT NULL,
+      started INTEGER NOT NULL,
+      session_id TEXT
+    ) STRICT;
   `)
   const account = db.prepare('SELECT * FROM sponsorship WHERE user_id = ?')
   const byCustomer = db.prepare('SELECT * FROM sponsorship WHERE customer_id = ?')
-  const insertAccount = db.prepare('INSERT INTO sponsorship (user_id, customer_id) VALUES (?, ?)')
+  const insertAccount = db.prepare('INSERT OR IGNORE INTO sponsorship (user_id, customer_id) VALUES (?, ?)')
   const setState = db.prepare('UPDATE sponsorship SET status = ?, ending = ? WHERE customer_id = ?')
   const setTitle = db.prepare('UPDATE sponsorship SET show_title = ? WHERE user_id = ?')
   const seenEvent = db.prepare('SELECT 1 FROM sponsorship_event WHERE id = ?')
   const addEvent = db.prepare('INSERT INTO sponsorship_event (id) VALUES (?)')
+  const checkoutAttempt = db.prepare('SELECT * FROM sponsorship_checkout WHERE customer_id = ?')
+  const reserveCheckout = db.prepare('INSERT OR IGNORE INTO sponsorship_checkout (customer_id, attempt, started) VALUES (?, ?, ?)')
+  const recordSession = db.prepare('UPDATE sponsorship_checkout SET session_id = ? WHERE attempt = ?')
+  const clearCheckout = db.prepare('DELETE FROM sponsorship_checkout WHERE attempt = ?')
 
   let tail = Promise.resolve()
   function serialize(action) {
@@ -62,7 +73,8 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       amountCents: price.unit_amount,
       status: row?.status ?? 'none',
       ending: row?.ending === 1,
-      canManage: !!row && !['none', 'canceled', 'incomplete_expired'].includes(row.status),
+      hasCustomer: !!row,
+      canSubscribe: !row || ['none', 'canceled', 'incomplete_expired'].includes(row.status),
       showTitle: row?.show_title === 1,
       title: active && row?.show_title === 1 ? 'Sponsor' : null,
     }
@@ -74,6 +86,65 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       throw new Error('Unexpected Stripe-hosted URL.')
     }
     return url.href
+  }
+
+  async function checkoutSession(row) {
+    const customer = row.customer_id
+    let pending = checkoutAttempt.get(customer)
+    if (pending?.session_id) {
+      const session = await stripe.checkout.sessions.retrieve(pending.session_id)
+      if (session.status === 'open') return { url: hostedUrl(session.url, 'checkout.stripe.com') }
+      if (session.status === 'complete') {
+        if (typeof session.subscription !== 'string') return { error: 'Stripe is still confirming your checkout.' }
+        const subscription = await stripe.subscriptions.retrieve(session.subscription)
+        if (subscription.livemode !== false || !['canceled', 'incomplete_expired'].includes(subscription.status)) {
+          return { error: 'Manage your existing sponsorship in Stripe.' }
+        }
+      } else if (session.status !== 'expired') {
+        return { error: 'Stripe is still confirming your checkout.' }
+      }
+      clearCheckout.run(pending.attempt)
+      pending = checkoutAttempt.get(customer)
+    }
+    if (!pending) {
+      const existing = (await subscriptions(customer)).find(({ status }) => !['canceled', 'incomplete_expired'].includes(status))
+      if (existing) return { error: 'Manage your existing sponsorship in Stripe.' }
+      reserveCheckout.run(customer, randomUUID(), Date.now())
+      pending = checkoutAttempt.get(customer)
+    }
+    // Stripe can prune idempotency keys after 24 hours. Fail closed on an
+    // unresolved old attempt so a lost response cannot create a second charge.
+    if (Date.now() - pending.started > 23 * 60 * 60 * 1000) {
+      return { error: 'A previous checkout needs to be reconciled before you try again.' }
+    }
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price: priceId, quantity: 1 }],
+      customer,
+      metadata: { lotus_price: priceId, lotus_attempt: pending.attempt },
+      payment_method_types: ['card'],
+      success_url: origin + '/review/account/?sponsorship=returned',
+      cancel_url: origin + '/review/account/?sponsorship=cancelled',
+    }, { idempotencyKey: 'lotus-checkout-' + pending.attempt })
+    recordSession.run(session.id, pending.attempt)
+    if (session.status !== 'open') return { error: 'Stripe is still confirming your checkout.' }
+    return { url: hostedUrl(session.url, 'checkout.stripe.com') }
+  }
+
+  async function reconcile(customer, eventId) {
+    const rows = await subscriptions(customer)
+    const current = rows.find((sub) => activeStatuses.has(sub.status))
+      ?? rows.find((sub) => !['canceled', 'incomplete_expired'].includes(sub.status))
+      ?? rows[0]
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      setState.run(current?.status ?? 'none', Number(!!(current?.cancel_at_period_end || current?.cancel_at)), customer)
+      if (eventId) addEvent.run(eventId)
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   return {
@@ -89,21 +160,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
           insertAccount.run(user.id, customer.id)
           row = account.get(user.id)
         }
-        const existing = (await subscriptions(row.customer_id)).find(({ status }) => !['canceled', 'incomplete_expired'].includes(status))
-        if (existing) return { error: 'Manage your existing sponsorship in Stripe.' }
-        const open = await stripe.checkout.sessions.list({ customer: row.customer_id, status: 'open', limit: 20 })
-        const previous = open.data.find((session) => session.mode === 'subscription' && session.metadata?.lotus_price === priceId)
-        if (previous) return { url: hostedUrl(previous.url, 'checkout.stripe.com') }
-        const session = await stripe.checkout.sessions.create({
-          mode: 'subscription',
-          line_items: [{ price: priceId, quantity: 1 }],
-          customer: row.customer_id,
-          metadata: { lotus_price: priceId },
-          payment_method_types: ['card'],
-          success_url: origin + '/review/account/?sponsorship=returned',
-          cancel_url: origin + '/review/account/?sponsorship=cancelled',
-        })
-        return { url: hostedUrl(session.url, 'checkout.stripe.com') }
+        return checkoutSession(row)
       })
     },
     async portal(userId) {
@@ -114,6 +171,13 @@ export async function openSponsorship({ db, origin, env, stripe }) {
         return_url: origin + '/review/account/',
       })
       return { url: hostedUrl(session.url, 'billing.stripe.com') }
+    },
+    refresh(userId) {
+      return serialize(async () => {
+        const row = account.get(userId)
+        if (row) await reconcile(row.customer_id)
+        return state(userId)
+      })
     },
     setTitle(userId, show) {
       if (!activeStatuses.has(account.get(userId)?.status)) return false
@@ -131,19 +195,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
         if (seenEvent.get(event.id)) return
         const customer = event.data.object.customer
         if (typeof customer !== 'string' || !byCustomer.get(customer)) return
-        const rows = await subscriptions(customer)
-        const current = rows.find((sub) => activeStatuses.has(sub.status))
-          ?? rows.find((sub) => !['canceled', 'incomplete_expired'].includes(sub.status))
-          ?? rows[0]
-        db.exec('BEGIN IMMEDIATE')
-        try {
-          setState.run(current?.status ?? 'none', Number(!!(current?.cancel_at_period_end || current?.cancel_at)), customer)
-          addEvent.run(event.id)
-          db.exec('COMMIT')
-        } catch (error) {
-          db.exec('ROLLBACK')
-          throw error
-        }
+        await reconcile(customer, event.id)
       })
     },
   }

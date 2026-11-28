@@ -7,6 +7,7 @@ import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node'
 import { openSponsorship } from './sponsorship.mjs'
+import { createBrevoNewsletterProvider, createNewsletter } from './newsletter.mjs'
 
 const { LOTUS_MEMBER_STATE, LOTUS_MEMBER_ORIGIN, BETTER_AUTH_SECRET } = process.env
 const origin = new URL(LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183')
@@ -50,25 +51,7 @@ const options = {
 }
 await (await getMigrations(options)).runMigrations()
 const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
-db.exec(`
-  CREATE TABLE IF NOT EXISTS newsletter_preference (
-    user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
-    subscribed INTEGER NOT NULL CHECK (subscribed IN (0, 1)),
-    consent_version TEXT NOT NULL,
-    changed_at TEXT NOT NULL
-  ) STRICT;
-`)
-const readPreference = db.prepare('SELECT subscribed FROM newsletter_preference WHERE user_id = ?')
-const savePreference = db.prepare(`
-  INSERT INTO newsletter_preference (user_id, subscribed, consent_version, changed_at)
-  VALUES (?, ?, 'lotus-updates-pilot/1', CURRENT_TIMESTAMP)
-  ON CONFLICT (user_id) DO UPDATE SET
-    subscribed = excluded.subscribed,
-    consent_version = excluded.consent_version,
-    changed_at = excluded.changed_at
-  WHERE newsletter_preference.subscribed != excluded.subscribed
-     OR newsletter_preference.consent_version != excluded.consent_version
-`)
+const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
 const auth = betterAuth(options)
 const authHandler = toNodeHandler(auth)
 const authRoutes = new Set([
@@ -129,6 +112,10 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     if (sponsorshipAction) {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
       const action = pathname.split('/').at(-1)
+      if (action === 'refresh') {
+        await readBody(req, 128)
+        return respond(res, 200, await sponsorship.refresh(user.id))
+      }
       if (action === 'checkout' || action === 'portal') {
         await readBody(req, 128)
         const result = await (action === 'checkout' ? sponsorship.checkout(user) : sponsorship.portal(user.id))
@@ -155,11 +142,11 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       if (typeof preference?.subscribed !== 'boolean') {
         return respond(res, 400, { error: 'Choose whether to receive Lotus Updates.' })
       }
-      savePreference.run(user.id, Number(preference.subscribed))
+      newsletter.savePreference(user, preference.subscribed)
     }
     return respond(res, 200, {
       email: user.email,
-      subscribed: readPreference.get(user.id)?.subscribed === 1,
+      subscribed: newsletter.isSubscribed(user),
       sponsorship: sponsorship?.state(user.id) ?? null,
     })
   } catch (error) {
@@ -170,5 +157,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
 })
 
 server.listen(Number(process.env.PORT ?? '4184'), '127.0.0.1', () => {
+  newsletter.start()
   console.log('Lotus member pilot listening on ' + server.address().port)
 })
+server.once('close', newsletter.stop)
