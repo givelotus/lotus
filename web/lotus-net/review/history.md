@@ -157,3 +157,45 @@ covered a 320 px phone at 200% text and 1280 px desktop. The Lotus V1
 source link opened the rendered subsidy rule in both engines. The
 public-mode build includes the chapter and excludes private testnet
 addresses. Browser logs and images are in `/private/tmp/lotus-history-fees.jWStE6`.
+
+## Timeline playback on a narrow phone
+
+[Private history preview](http://127.0.0.1:5885/history/) ·
+[London chapter](http://127.0.0.1:5885/history/#ethereum-london).
+The idle Play timeline button sits in the introduction on narrow screens.
+After the reader opens playback, the controls float and continue to operate
+the same page scroll. Closing keeps the scroll position. Focus goes to the
+launcher if it is visible, or to the active chapter or intro if it is not.
+When enlarged navigation fills the viewport, focus goes to the site masthead.
+Desktop keeps the floating launcher and returns focus to it on Close.
+
+An automated before-and-after visit at 320 × 568 with actual 200% text
+measured about 13,300 square pixels of intersection between the London
+figure and the idle launcher on port 5785. On port 5885 the intersection
+was zero in Chromium and WebKit. Both engines opened playback, checked
+the reduced-motion steps, navigated to London, and closed the controls
+with Enter while keeping the chapter in place. A second Close check starts
+before the first chapter and confirms focus stays in the viewport. The opening keeps its height as the controls open and close.
+The desktop journey still checks autoplay, manual scrub, reverse motion,
+and return focus.
+
+The targeted reader round asked people to start the timeline, read the fee
+diagram, and pause or close near a chapter. The story copy stayed the same.
+The pool included A second-language reader, B phone skimmer, C keyboard
+reader, D prose critic, E evidence skeptic, F motion-sensitive viewer, G
+new Lotus visitor, H desktop viewer, I reader enlarging text, J meetup
+organizer, K bookmark visitor, L curator, M accidental tapper, N active
+reader switching between play and scroll, O low-vision tester, P wallet
+developer, Q first-time explorer user. Seed `2026112878` drew N/K/I,
+I/O/N, and N/I/K alongside A–F. The earlier idle control made the second
+fee destination hard to see. The revised layout cleared the figure. The
+keyboard round found that closing after going back to the top focused the
+launcher below the viewport, which prompted the intro and masthead fallbacks. The phone
+trade-off is that a reader who has closed playback starts it again from
+the introduction. Keep the question “If you stopped to read a chapter,
+where would you expect to find Play again?” for actual participants.
+
+Exact product and test revision `d14b2653f93ad596304a6f89ab453b78b11d25e6`.
+All 21 site journeys passed in both browsers. The public-mode build passed.
+Browser logs and comparison images are in
+`/private/tmp/lotus-history-player.NzVDPP`.
