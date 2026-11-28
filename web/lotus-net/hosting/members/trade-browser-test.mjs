@@ -261,6 +261,23 @@ try {
       return page
     }
 
+    const reportedPayment = sellerReply.getByRole('link', { name: 'Find this transaction in Vase (new tab)', exact: true });
+    async function openReportedPayment(id) {
+      assert.equal(await reportedPayment.getAttribute('href'), wallet + '#payments=' + id);
+      assert.equal(await neighbor.page.getByRole('link', { name: 'Find this transaction in Vase (new tab)' }).count(), 0);
+      await reportedPayment.focus();
+      const [page] = await Promise.all([host.page.waitForEvent('popup'), host.page.keyboard.press('Enter')]);
+      await page.waitForURL(wallet + '#payments=' + id);
+      await page.getByRole('heading', { name: 'Unlock your wallet' }).waitFor();
+      assert.equal(await page.getByRole('heading', { name: 'Payments', exact: true }).count(), 0);
+      await page.getByLabel('Wallet password', { exact: true }).fill(seller.password);
+      await page.getByRole('button', { name: 'Unlock wallet', exact: true }).click();
+      const heading = page.getByRole('heading', { name: 'Payments', exact: true });
+      await heading.waitFor();
+      assert.ok(await heading.evaluate(element => document.activeElement === element));
+      return page;
+    }
+
     async function shareTradeReference(id) {
       const entry = neighbor.page.getByLabel('Transaction ID from Vase', { exact: true })
       const share = neighbor.page.getByRole('button', { name: 'Share transaction ID with seller', exact: true })
@@ -293,6 +310,7 @@ try {
       assert.ok(await entry.evaluate(field => document.activeElement === field))
       await checkReplies(host.page)
       assert.equal(await reported.count(), 0)
+      assert.equal(await reportedPayment.count(), 0)
       await entry.fill(id)
       await share.click()
       await shared.waitFor()
@@ -307,7 +325,7 @@ try {
       return reported.inputValue()
     }
 
-    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount: copiedAmount, openSellerPayments, shareTradeReference })
+    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount: copiedAmount, openSellerPayments, shareTradeReference, openReportedPayment })
     console.log(engine.name() + ': funded Trade payment reported in a private reply and verified in Vase and Chronik')
   }
 

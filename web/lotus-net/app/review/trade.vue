@@ -425,7 +425,9 @@ function remove(item) {
                 </template>
                 <p v-if="walletPayments">If Vase is already unlocked in another tab, check Payments there.</p>
                 <div class="controls">
-                  <a v-if="walletPayments" :href="walletPayments" target="_blank" rel="noopener noreferrer">Check for payment in Vase (new tab)</a>
+                  <a v-if="walletPayments && response.transactionId" :href="walletPayments + '=' + response.transactionId"
+                    target="_blank" rel="noopener noreferrer">Find this transaction in Vase (new tab)</a>
+                  <a v-else-if="walletPayments" :href="walletPayments" target="_blank" rel="noopener noreferrer">Check for payment in Vase (new tab)</a>
                   <button type="button" :disabled="busy"
                     @click="shareAddress($event, item, response, null)">Remove shared address</button>
                 </div>

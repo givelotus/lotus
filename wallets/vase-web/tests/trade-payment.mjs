@@ -103,7 +103,7 @@ export async function openTradePaymentProof() {
     return { txid, quotedFee };
   }
 
-  async function verifyPurchase({ buyerPage, seller, recipientAddress, amount, openSellerPayments, shareTradeReference }) {
+  async function verifyPurchase({ buyerPage, seller, recipientAddress, amount, openSellerPayments, shareTradeReference, openReportedPayment }) {
     await buyerPage.waitForURL(vase);
     assert.equal(buyerPage.url(), vase, 'Expected the Vase popup opened from the board');
     assert.notEqual(buyerPage.context(), seller.page.context(), 'Seller and buyer require distinct wallets');
@@ -112,7 +112,7 @@ export async function openTradePaymentProof() {
     const amountAtoms = parseLiveAmount(displayAmount);
     const buyer = await setupWallet(buyerPage);
     assert.notEqual(buyer.address, seller.address);
-    const sellerPage = await openSellerPayments();
+    let sellerPage = await openSellerPayments();
     await sellerPage.getByText('No payments yet.', { exact: true }).waitFor();
     const identity = await freshChain();
     assert.equal(identity.checkpoint.hash, initial.checkpoint.hash);
@@ -145,7 +145,7 @@ export async function openTradePaymentProof() {
     await sellerPage.getByText('No payments yet.', { exact: true }).waitFor();
     assert.equal(await sellerPage.getByRole('button').filter({ hasText: received }).count(), 0);
 
-    const filter = sellerPage.getByRole('searchbox', { name: 'Find by transaction ID', exact: true });
+    let filter = sellerPage.getByRole('searchbox', { name: 'Find by transaction ID', exact: true });
     await filter.fill(txid);
     await status(sellerPage, 'No payment in this wallet matches that ID.').waitFor();
 
@@ -164,7 +164,7 @@ export async function openTradePaymentProof() {
     await buyerPage.screenshot({ path: join(evidence, 'buyer-mined.png'), fullPage: true });
 
     const refresh = button(sellerPage, 'Refresh payments');
-    const incoming = sellerPage.getByRole('button').filter({ hasText: received });
+    let incoming = sellerPage.getByRole('button').filter({ hasText: received });
     await refresh.click();
     await incoming.waitFor();
     await status(sellerPage, 'One matching payment.').waitFor();
@@ -266,6 +266,17 @@ export async function openTradePaymentProof() {
 
     const reportedId = await shareTradeReference(suppliedId);
     assert.equal(reportedId, txid);
+    if (openReportedPayment) {
+      await sellerPage.getByText('Settings', { exact: true }).click();
+      await button(sellerPage, 'Lock wallet').click();
+      await sellerPage.close();
+      sellerPage = await openReportedPayment(reportedId);
+      filter = sellerPage.getByRole('searchbox', { name: 'Find by transaction ID', exact: true });
+      await status(sellerPage, 'One matching payment.').waitFor();
+      assert.equal(await filter.inputValue(), reportedId);
+      incoming = sellerPage.getByRole('button').filter({ hasText: received });
+      assert.equal(await incoming.count(), 1);
+    }
     await filter.fill(reportedId.slice(0, 8));
     await status(sellerPage, 'Enter all 64 characters of the transaction ID.').waitFor();
     assert.equal(await incoming.count(), 0);
