@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
+
+const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
+const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
+const engine = process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium
+const browser = await engine.launch()
+const problems = []
+
+async function createMember() {
+  const email = 'trade-' + randomUUID() + '@example.test'
+  const password = randomUUID()
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 } })
+  const page = await context.newPage()
+  page.setDefaultTimeout(9000)
+  page.on('pageerror', (failure) => problems.push(failure.message))
+  const signup = await context.request.post(origin + '/api/auth/sign-up/email', {
+    headers: { origin },
+    data: { email, password, name: 'Lotus member', callbackURL: '/review/account/?verified=1' },
+  })
+  assert.equal(signup.ok(), true, 'Disposable member signup HTTP ' + signup.status())
+  const pending = await Promise.all((await readdir(outbox)).map(async (name) =>
+    JSON.parse(await readFile(path.join(outbox, name), 'utf8'))))
+  const verification = pending.find(({ to }) => to === email)
+  assert.ok(verification)
+  await page.goto(verification.url)
+  await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
+  await page.getByLabel('Email address', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('link', { name: 'Offer or find something in a trade group' }).click()
+  await page.getByRole('heading', { name: 'Trade with people you know' }).waitFor()
+  return { context, page, email }
+}
+
+try {
+  const host = await createMember()
+  const neighbor = await createMember()
+  const publicReader = await browser.newContext()
+  const anonymous = await publicReader.newPage()
+  await anonymous.goto(origin + '/review/trade/')
+  await anonymous.getByRole('link', { name: 'Open your member account to join or post' }).waitFor()
+  assert.equal((await publicReader.request.get(origin + '/api/member/trade')).status(), 401)
+  assert.equal((await host.context.request.post(origin + '/api/member/trade', {
+    headers: { origin: 'https://example.test' }, data: { action: 'create', name: 'Cross-origin test' },
+  })).status(), 403)
+
+  await host.page.getByText('Start a group', { exact: true }).click()
+  await host.page.getByLabel('Group name').fill('Saturday repair group')
+  await host.page.getByRole('button', { name: 'Create group' }).click()
+  await host.page.getByRole('heading', { name: 'Saturday repair group' }).waitFor()
+  await host.page.getByText('Manage invitations and listings').click()
+  const invite = await host.page.getByLabel('Code to share').inputValue()
+  await host.page.getByText('Post an offer or request').click()
+  await host.page.getByLabel('What is it?').fill('Fix a bike brake')
+  await host.page.getByLabel('Details', { exact: true }).fill('One repair at Saturday’s meetup.')
+  await host.page.getByLabel('Price in test XPI').fill('12.5')
+  await host.page.getByRole('button', { name: 'Post listing' }).click()
+  await host.page.getByRole('heading', { name: 'Fix a bike brake' }).waitFor()
+
+  assert.equal(await neighbor.page.getByRole('heading', { name: 'Fix a bike brake' }).count(), 0)
+  await neighbor.page.getByLabel('Invitation code', { exact: true }).fill(invite)
+  await neighbor.page.getByRole('button', { name: 'Join a group' }).click()
+  await neighbor.page.getByRole('heading', { name: 'Fix a bike brake' }).waitFor()
+  assert.equal(await neighbor.page.getByText('12.5 test XPI', { exact: false }).count(), 1)
+  await neighbor.page.getByText('Express interest', { exact: true }).click()
+  await neighbor.page.getByLabel('Message to the person who posted').fill('Could you bring a 5 mm key?')
+  await neighbor.page.getByRole('button', { name: 'Send interest' }).click()
+  await neighbor.page.getByText('Interest sent. Check here for a reply.').waitFor()
+  await host.page.reload()
+  await host.page.getByLabel('Private reply', { exact: true }).fill('Yes, see you Saturday.')
+  await host.page.getByRole('button', { name: 'Reply privately' }).click()
+  await host.page.getByText('Reply sent.', { exact: true }).waitFor()
+  await neighbor.page.reload()
+  await neighbor.page.getByText('Their reply: Yes, see you Saturday.').waitFor()
+  assert.equal(await neighbor.page.getByText(host.email, { exact: false }).count(), 0)
+
+  await neighbor.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  assert.equal(await neighbor.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+
+  await neighbor.page.getByText('Post an offer or request').click()
+  await neighbor.page.getByLabel('Listing type').selectOption('wanted')
+  await neighbor.page.getByLabel('What is it?').fill('Looking for garden helpers')
+  await neighbor.page.getByLabel('Details', { exact: true }).fill('Two neighbors can share the work.')
+  await neighbor.page.getByRole('button', { name: 'Post listing' }).click()
+  await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).waitFor()
+  await host.page.reload()
+  const listing = host.page.getByRole('article').filter({ hasText: 'Looking for garden helpers' })
+  await listing.getByRole('button', { name: 'Remove listing' }).click()
+  await host.page.getByText('Listing removed from this group.').waitFor()
+  await host.page.getByText('Manage invitations and listings').click()
+  await host.page.getByRole('button', { name: 'Pause trading' }).click()
+  await host.page.getByText('The host has paused new listings and replies.').waitFor()
+  await neighbor.page.reload()
+  await neighbor.page.getByText('The host has paused new listings and replies.').waitFor()
+  assert.equal(await neighbor.page.getByText('Post an offer or request').count(), 0)
+  assert.equal(await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).count(), 0)
+  assert.deepEqual(problems, [])
+  console.log(engine.name() + ': verified host and buyer, invite-only visibility, offer and wanted posts, private reply, remove, pause, and 320 px at 200% type passed')
+} finally {
+  await browser.close()
+}

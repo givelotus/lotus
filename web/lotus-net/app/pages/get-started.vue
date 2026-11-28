@@ -38,6 +38,10 @@ useHead({ title: "Get started" });
       Looking to buy? We haven’t verified a service where you can buy XPI and
       withdraw it to your own Lotus wallet.
     </p>
+    <p v-if="localReview && config.memberPilot">
+      <NuxtLink to="/review/trade/">Try trading with a private group</NuxtLink>.
+      The pilot uses test XPI. It has no cash exchange.
+    </p>
     <h2>Make a payment</h2>
     <p>
       Ask the other person for a Lotus receiving address. Scan or paste it into

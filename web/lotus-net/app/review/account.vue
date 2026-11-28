@@ -180,6 +180,7 @@ async function sponsor(action, show) {
         <p>Think of someone you already pay. What would make a different way to pay useful for both of you?</p>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
+        <NuxtLink to="/review/trade/">Offer or find something in a trade group</NuxtLink>
       </section>
       <form class="member-form" @submit.prevent="save">
         <h2>Lotus Updates</h2>

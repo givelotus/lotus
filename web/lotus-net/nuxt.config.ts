@@ -13,6 +13,10 @@ export default defineNuxtConfig({
           name: "review-account",
           path: "/review/account/",
           file: new URL("./app/review/account.vue", import.meta.url).pathname,
+        }, {
+          name: "review-trade",
+          path: "/review/trade/",
+          file: new URL("./app/review/trade.vue", import.meta.url).pathname,
         })
       }
       if (integratedReview) {
