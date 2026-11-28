@@ -371,3 +371,57 @@ The application, logs, reproducible local runner and verification outbox
 are under `~/repos/lotus-private-release-evidence/meetup-inbox-entry.srxNRw/`.
 The next membership checkpoint is the approved provider delivery test
 for meetup reminders.
+
+## Return a new member to the meetup they chose
+
+[Private preview with sample Oakland and Online listings](http://127.0.0.1:55763/review/meetups/#find-a-meetup).
+A visitor who chooses a listed meetup can verify their email, sign in and
+return directly to that meetup. The public listing ID travels in the
+verification callback fragment so the return can work without the original
+tab's storage. An invite code still follows the existing private invite flow.
+If the selected meetup has been removed, the page explains the change and
+focuses the listings heading. The host still controls venue disclosure.
+
+The IMPRD pass covered the action and fallback text. The intended audience
+is first-time guests who have chosen something specific. The text should
+tell them where they will go next in short, ordinary words. It passed the
+initial accuracy and manipulation audit. Sharing and persuasion were outside
+the task. The pool contained 16 roles. Second-language, keyboard and
+attention-limited readers, a generic-copy critic, a privacy reviewer and a
+guest skeptical of signup were fixed lenses. The other ten were a local
+guest, remote guest, shift worker, returning member, organizer, mobile
+commuter, screen magnifier user, first-time host, member crossing devices,
+and a person with two similarly named events available. Seeds
+`20261128301`, `20261128302` and `20261128303` drew additional roles
+`9/16/8`, `14/10/13` and `12/15/13` respectively, numbered from seven.
+
+In the baseline, guests trusted seeing the city and keeping the venue
+private, but “Return to meetup listings” left them to find the same event
+twice. Simulated task comprehension moved from roughly 6 to 8 out of 10
+after “Return to the meetup you chose,” and stayed at 8 on the fresh draw.
+Plain language and voice stayed steady. The off-device and privacy lenses
+found two conditions worth preserving. The return must work when the
+verification link opens without the original page's storage, and carrying
+the reference must never carry a private venue or invite code. The unlisted
+case gives the guest a short explanation and the next available place to
+look. These are qualitative simulated reactions. Ask a real guest “You
+chose the repair meetup and just verified your email. What do you expect
+this link to open?”
+
+Baseline Chromium reached the verified account and failed because the
+return action was missing. On `e0eabe6b9785ed936d9a02cd725a573623118fc0`,
+Chromium and WebKit exercised the generated preview with separate member
+databases and the local email outbox. With two listings present, each
+cleared the original tab's storage before opening verification, activated
+the return with Enter, checked focus at the chosen listing at 320 px and
+200% text, and completed the request and host approval. Both checked the
+fallback for an unlisted event and the previous RSVP, inbox, private
+venue and account-switch journeys. The backend suite passed 63 tests
+with one optional daemon-dependent check skipped.
+
+Meetups HTML SHA-256 is
+`aeabbf66066d5af10b064d3eb7d564ecfd3d8b605a3547ec6d9c55ff1c5dcbe3`.
+Account HTML SHA-256 is
+`47558da2175988618819ceae7ebf021e478c9b7f87187a84be50083545376d4e`.
+The generated site, disposable databases and browser logs are under
+`~/repos/lotus-private-release-evidence/meetup-exact-return.qVOXmZ/`.
