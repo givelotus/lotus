@@ -156,3 +156,22 @@ The Federal Reserve’s U.S. household survey motivates checking whether people
 with less financial margin can find a useful first step that asks them to
 risk no money. It gives no evidence of demand for Lotus or this vocabulary.
 [Federal Reserve household survey](https://www.federalreserve.gov/publications/2026-economic-well-being-of-us-households-in-2025-economic-hardships.htm)
+
+### Community-trade question
+
+Test fixed-price listings and an occasional auction for a unique item with
+actual meetup hosts and buyers before building a marketplace. Start with a
+clearly stated opening price, a private maximum, an explicit close time, and
+pickup or shipping terms. In the proposed proxy model the highest maximum
+wins and the amount is one step above the second maximum, up to the winner’s
+limit. With one bidder the opening price applies. Define ties and what the
+seller does when the winning bidder does not complete pickup or payment.
+
+Replay the same listing with a fixed price. Check whether it helps someone
+meet a credible local person or gives Lotus a useful next place to go. Record
+whether thin demand makes the auction feel empty. The first bidder experience
+should never require buying XPI, depositing wallet funds, or authorizing a
+charge. Run the first private proof on funded testnet wallets once available.
+For real auctions, decide who keeps bids private, handles seller self-bidding,
+and resolves disputes. Settlement should require an explicit wallet approval.
+[eBay automatic bidding](https://www.ebay.com/help/buying/auctions-bidding/bidding-works?id=4014)
