@@ -334,3 +334,32 @@ wire bytes. Both independent reviews and all 63 member tests passed.
 This gives the operator evidence after an ambiguous submission. The
 next step is an explicit private submit command that binds a new
 authorization to the stored transaction and reconciles on retry.
+
+### Submit the exact payout on isolated regtest
+
+The implementation tip is `03dd3ee97a3772019b8ee13beb038388222adaba`.
+The operator uses the explorer-order ID from prepared status. The
+command serializes submissions and consent updates while checking the
+stored bytes, derived transaction ID, gateway checkpoint and RPC
+identity. It uses the same RPC credential for verification and send.
+Peer networking must stay disabled for the operation. An existing exact
+pending or confirmed transaction is reported without a second send.
+
+In a disposable two-recipient run, the pinned daemon accepted the only
+`sendrawtransaction` call and the test dropped its response. A concurrent
+submit recovered the pending observation. Another explicit retry also
+reported pending. The command rejected revoked consent and a different
+operator-specified ID before sending. Chronik verified both 1.25 XPI outputs
+at height 102 after three daemon restarts. Invalidation moved the payment
+back to pending, and reconsideration restored confirmation. Two
+independent reviewers passed the exact tip. All 63 member tests passed.
+
+- Daemon SHA-256 `fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`
+- Regtest checkpoint `7dd0a5883516afb058a2dbf1e62b205c238a2ccca0c5e97d215065b69bb785e6`
+- Explorer-order transaction ID `395bf3e0c7c5c7d282dff0c22569d3e879e1feb1fd51af71b0c2bff123ae07a7`
+- Receipt SHA-256 `9fd0dd7fd410cd6f29e63c30361acbeda51cd2cdbdb2ac410d64afb08b3d74e9`
+- Private reproduction and receipt in `~/repos/lotus-private-release-evidence/issue-submit.eYYFqF/`
+
+Before a live payout, select the approved network, then separately
+qualify its funding and signing boundary. The submitted transaction
+above used the isolated regtest with disposable keys and funds.

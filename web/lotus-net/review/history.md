@@ -485,3 +485,29 @@ known expenses and keep paying during a shock. Follow debts and access
 to credit as well as spending. Changes in behavior could come from
 buying power, income, risk, trust or tight budgets. They do not directly
 measure a person's underlying preference for the present.
+
+### A moving date rail and stationary chapter cards
+
+The stage at `ee9b5d4663b1f34c0675d7c3dc2d82f28601d0ff` uses three fixed
+positions on both sides of a sticky date rail. The same document scroll
+drives the rail and the cards throughout the early money and modern
+chapters. At each end of a card's lifetime it flies toward or away from
+its position. While the card is settled, its date continues moving and
+the connector stays attached at both ends. The chapter text, sources and
+illustrations remain in the reading column. At narrower or shorter
+viewports the timeline uses the single reading flow. The desktop stage
+keeps cards still when reduced motion is selected.
+
+The dedicated browser journey measured the current date, card position
+and both line endpoints in Chromium and WebKit. It checked three settled
+cards, departure and entrance, reverse scrolling, autoplay on the same
+document, keyboard access, reduced motion and enlarged text on a narrow
+phone. The established history journeys also passed in both browsers.
+The 18-journey sweep passed in Chromium. WebKit passed 17 and timed out
+in the separate Get started keyboard journey.
+
+[Private desktop preview](http://127.0.0.1:54620/history/#bitcoin-overflow).
+The build, logs and screenshots are in
+`~/repos/lotus-private-release-evidence/history-stage.rgpAeW/`.
+The generated history HTML SHA-256 is
+`ae80794b577b2b71d4a02507f6392f48c64c64d3b41548108b4767bd21517b25`.
