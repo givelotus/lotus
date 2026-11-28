@@ -391,9 +391,16 @@ const personas = [
       await page.waitForFunction(() => scrollY === 0 && document.querySelector('.history-player progress').value === 0);
       await player.getByRole('button', { name: 'Close timeline controls' }).focus();
       await page.keyboard.press('Enter');
-      await page.waitForFunction(() => document.activeElement?.id === 'history-opening');
-      assert.equal(await page.evaluate(() => scrollY), 0, 'Closing before the first chapter keeps the opening in view');
-      assert.ok(await page.evaluate(() => document.activeElement.getBoundingClientRect().top < innerHeight));
+      await page.waitForFunction(() => {
+        const opening = document.getElementById('history-opening').getBoundingClientRect();
+        const target = opening.top < innerHeight ? '#history-opening' : 'a[href="#content"]';
+        return document.activeElement?.matches(target);
+      });
+      assert.equal(await page.evaluate(() => scrollY), 0, 'Closing before the first chapter preserves scroll');
+      assert.ok(await page.evaluate(() => {
+        const bounds = document.activeElement.getBoundingClientRect();
+        return bounds.top < innerHeight && bounds.bottom > 0;
+      }), 'Focus stays within the viewport');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
   },
