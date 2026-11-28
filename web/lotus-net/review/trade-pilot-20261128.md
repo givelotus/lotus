@@ -129,3 +129,81 @@ horizontal overflow in the shared header and footer, now resolved by allowing
 navigation to wrap. The production proof URL still returns 404. The
 Trade pilot passes all 29 member tests and the separate Vase harness passed
 its 27 Vase tests. No shared V2 testnet or cash withdrawal was exercised.
+
+## A trade reply paid in Vase
+
+The earlier trade journey used a fixture receiving address, and the
+circulation recording started from standalone wallets. This checkpoint
+joins the real browser actions. A verified seller posts a bicycle brake
+repair for 12.5 test XPI, responds privately, and shares the address their
+Vase wallet generated. The verified buyer reads that reply, opens its
+Vase link, enters the exact amount and address from the board, reviews the
+fee, and sends. The seller's separate wallet shows the payment as mined.
+The seller opens its matching explorer transaction from their receipt.
+
+An operator can point a member review build at an isolated Vase instance
+using the numeric loopback-only `LOTUS_TRADE_VASE_PORT`. Without that
+option, the review uses its existing default wallet target. The public
+artifact includes neither the trade route nor the private target. This
+is a regtest check using disposable members and funds. The example did
+not involve a real sale.
+
+### Reader observations
+
+The fresh simulated audience used the actual buyer and seller browser
+steps. A was a second-language reader, B a short-phone skimmer, C a
+keyboard buyer, D a clarity reviewer, E a payment skeptic, F a privacy
+skeptic, G a buyer comparing fees, H a bike repairer, I a first-time Vase
+payer, J a host, K a buyer seeking cash conversion, L a merchant, M an
+explorer reader, N a shift worker, O a newcomer, P a sponsor, Q a wallet
+developer. Seed `2026112887` kept A–F and sampled H/L/J, M/I/H, and
+G/N/I in the three reads.
+
+The baseline left the repairer guessing whether an address shown in the
+board had actually received anything. The first joined run gave the buyer
+an exact amount and a separate final review. The evidence reader could
+then go from the seller's history to the matching explorer receipt. The
+final run made network agreement explicit before it funded the buyer.
+At phone width the board shows the start of the address in a field and
+has a separate control to copy the entire address. The actual follow-up
+question for a seller is “Would this receipt be enough to hand over what
+you sold, and where would you spend the Lotus next?” These reactions are
+simulated. Repeat trading, trust and cash-out still need real evidence.
+
+### Receipts and reproduction
+
+The exact reviewed code was `ba3bf63ba87173ad10b331eb8c8c726c26c4375d`.
+Both independent reviewers passed. Chromium and WebKit each started with a
+separate height-1, peer-disabled regtest and fresh browser wallets. RPC,
+the generated profile, the Vase gateway, and native Chronik agreed on the
+checkpoint before setup and funding. A deliberately wrong Vase gateway
+was rejected in each run at height 1 with an empty mempool.
+
+Both payments delivered 12,500,000 atoms at height 103. Vase quoted a
+287-atom fee, and the signed transaction was 287 bytes in each run.
+RPC, Chronik and the explorer matched the recipient commitment, amount,
+block, and exact transaction bytes or identity at their respective
+boundaries. The explorer receipt pins the output and transaction to the
+same snapshot. The browser observed the board, buyer receipt, seller
+receipt and rendered explorer before the disposable services shut down.
+
+| Engine | Native transaction ID | Receipt SHA-256 |
+| --- | --- | --- |
+| Chromium | `17c8fc7c6d09785e3de7a75ea2d8b2804ce574290e43e4cae49be1045761171a` | `dc85d15a3876ab6a90350544ccdb546df30e4a76b7d6fa4f3427b6f902bfa9e5` |
+| WebKit | `8c1714a8a09eddfa645563f7f93ca37f5164ca22154bda5ed21ceb1ee635f23b` | `477212a14c196d6c8c2c5408ea3ed83ae9c7aaf093bb201eb137864cd2c9b366` |
+
+The local evidence archive is
+`~/repos/lotus-private-release-evidence/trade-wallet-proof.MyGQdr/`.
+It contains the four screenshots for each engine, receipts, manifest and
+disposable runner. Use `python3 run.py chromium-new /path/to/checkout` or
+`python3 run.py webkit-new /path/to/checkout` from the archive with local
+dependencies, built explorer output and the admitted daemon binary installed.
+Runs are serial and use different loopback ports and databases. The
+member suite had
+49 passes and one disabled daemon-dependent test. All 31 explorer tests
+passed. The browser run also passed private reporting, host decisions,
+privacy while paused, and the 320 px enlarged-text trade journey.
+
+A payment on the peer-enabled testnet still requires native-signing
+approval for that exact profile. The private trade result gives a
+working regtest journey to show prospective participants.
