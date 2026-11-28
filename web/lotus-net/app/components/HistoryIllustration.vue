@@ -45,7 +45,16 @@ defineProps({
         <strong>{{ scene.labels[0] }}</strong>
         <span>{{ scene.labels[1] }}</span>
       </div>
-      <div v-else class="scene-exchange" :class="{ 'scene-coins': scene.labels[1] === '10 BTC' }">
+      <div v-else-if="scene.kind === 'transfer'" class="transfer-path">
+        <div class="transfer-track"><strong>{{ scene.labels[1] }}</strong></div>
+        <span>{{ scene.labels[0] }}</span>
+        <span>{{ scene.labels[2] }}</span>
+      </div>
+      <div v-else-if="scene.kind === 'ballot'" class="ballot-layout">
+        <strong>Industry runoff</strong>
+        <span v-for="name in scene.names" :key="name" class="ballot-seat">{{ name }}</span>
+      </div>
+      <div v-else class="scene-exchange">
         <span>{{ scene.labels[0] }}</span>
         <strong>{{ scene.labels[1] }}</strong>
         <span>{{ scene.labels[2] }}</span>
@@ -212,7 +221,7 @@ figcaption {
   line-height: 1.35;
   text-align: center;
 }
-.scene-paper {
+.scene-art > .scene-paper {
   display: grid;
   gap: .38rem;
   width: min(100%, 12.5rem);
@@ -226,7 +235,7 @@ figcaption {
 .scene-paper strong { line-height: 1.1; }
 .scene-paper i { height: 1px; background: #d89bb8; opacity: .65; }
 .scene-paper i:last-child { width: 64%; }
-.scene-exchange {
+.scene-art > .scene-exchange {
   display: flex;
   flex-wrap: wrap;
   gap: .35rem .55rem;
@@ -245,6 +254,51 @@ figcaption {
   border-block-end: 1px solid currentColor;
   font-size: .92rem;
 }
+.transfer-path, .ballot-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: .45rem;
+  width: min(100%, 18rem);
+  font-size: .86rem;
+}
+.transfer-track, .ballot-layout > strong { grid-column: 1 / -1; }
+.transfer-track { position: relative; height: 2.5rem; }
+.transfer-track::before {
+  content: '';
+  position: absolute;
+  inset: auto 25% .25rem;
+  border-block-end: 1px solid var(--scene-accent);
+}
+.transfer-track::after {
+  content: '';
+  position: absolute;
+  inset: auto 25% .12rem auto;
+  width: .24rem;
+  height: .24rem;
+  border: solid var(--scene-accent);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+.transfer-track > strong {
+  position: absolute;
+  inset-block-end: .65rem;
+  left: calc(25% + 50% * var(--prop-progress, 1));
+  transform: translateX(-50%);
+  color: var(--scene-accent);
+  white-space: nowrap;
+}
+.transfer-path > span, .ballot-seat {
+  padding: .3rem .25rem;
+  border: 1px solid #d89bb8;
+  border-radius: .38rem;
+}
+.ballot-layout > strong { color: var(--scene-accent); }
+.ballot-seat {
+  margin-block-start: .75rem;
+  transform: translateY(calc((1 - var(--prop-progress, 1)) * .65rem));
+}
+.ballot-seat + .ballot-seat { transform: translateY(calc((1 - var(--prop-progress, 1)) * 1.15rem)); }
 .scene-lineage { width: min(100%, 17rem); }
 .scene-lineage > strong { display: block; line-height: 1.15; }
 .lineage-paths {
@@ -322,7 +376,7 @@ figcaption {
   box-shadow: 0 .25rem 0 #7c3f42, 0 .4rem .45rem #20111d77;
 }
 .pizza-pies i + i { margin-inline-start: -.65rem; margin-block-start: .45rem; }
-.scene-clock { display: grid; justify-items: center; gap: .22rem; }
+.scene-art > .scene-clock { display: grid; justify-items: center; gap: .22rem; }
 .clock-face {
   position: relative;
   width: 3.3rem;

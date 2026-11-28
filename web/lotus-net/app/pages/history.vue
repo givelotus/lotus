@@ -53,14 +53,14 @@ onMounted(() => {
       illustrationBounds.forEach(({ top, bottom }, index) => {
         const entering = Math.min(1, Math.max(0, (top / height - .72) / .36))
         const leaving = Math.min(1, Math.max(0, (.3 - bottom / height) / .4))
-        const offset = reducedMotion.matches ? 0 : (entering - leaving) * 5
-        const opacity = reducedMotion.matches ? 1 : 1 - Math.max(entering, leaving) * .9
+        const distance = Math.max(entering, leaving)
+        const offset = reduced ? 0 : distance * 5
+        const opacity = reduced ? 1 : 1 - distance * .9
         const graphic = graphics[index].firstElementChild
         graphic.style.setProperty('--art-shift', offset + 'rem')
         graphic.style.setProperty('--art-opacity', opacity)
         const cue = reduced ? 1 : clamp((.96 - top / height) / .65)
         graphic.style.setProperty('--prop-progress', cue)
-        graphic.style.setProperty('--coin-hop', Math.sin(cue * Math.PI))
       })
       tops.forEach((top, index) => {
         const approach = reducedMotion.matches ? 0 : Math.min(1, Math.max(0, (top / height - .62) / .37))
@@ -102,21 +102,25 @@ onBeforeUnmount(() => stopTracking?.())
     <div class="history-body">
       <section id="before-bitcoin" class="history-origins" aria-labelledby="origin-title">
         <h2 id="origin-title">Before Bitcoin</h2>
-        <p>People have kept accounts and made things they could pass from hand to hand for thousands of years. Start with a few objects you can still see.</p>
+        <p>Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.</p>
+        <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. Money lets you fix one person’s roof and buy bread from somebody you’ve never met.</p>
         <ol class="money-scenes" aria-label="A short history of money">
           <li v-for="scene in moneyHistory" :id="scene.id" :key="scene.id">
             <HistoryIllustration :scene="scene.art" />
-            <p class="chapter-date">{{ scene.date }}</p>
-            <h3>{{ scene.title }}</h3>
-            <p>{{ scene.text }}</p>
-            <details>
-              <summary>Sources</summary>
-              <ul>
-                <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
-              </ul>
-            </details>
+            <div>
+              <p class="chapter-date">{{ scene.date }}</p>
+              <h3>{{ scene.title }}</h3>
+              <p>{{ scene.text }}</p>
+              <details>
+                <summary>Sources</summary>
+                <ul>
+                  <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
+                </ul>
+              </details>
+            </div>
           </li>
         </ol>
+        <p class="origin-takeaway">Money can carry the value of work you’ve already done. When a small group can make more of it to pay its own bills, it gets to spend first. The people who earned and saved the old money can be left with less to show for the same work.</p>
         <h3 class="origin-transition">How do you send money through a computer?</h3>
         <p>Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
         <ol class="origin-threads">
@@ -134,6 +138,7 @@ onBeforeUnmount(() => stopTracking?.())
           <ul>
             <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
             <li><strong>Graeber starts with who owes whom.</strong> In <em>Debt: The First 5,000 Years</em>, he challenges the story that people first bartered, then invented money. He looks at how people recorded debts and settled obligations long before modern cash. <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">See Graeber’s book</a>.</li>
+            <li><strong>How many people can keep track of favors?</strong> Robin Dunbar’s research inspired an estimate of roughly 150 stable relationships. Later research questions whether there’s a single limit. That leaves the everyday question of how to return a favor across a town where people barely know each other. <a href="https://www.psy.ox.ac.uk/publication/945607">Read Dunbar’s study</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">the later analysis</a>.</li>
             <li><strong>Modern Monetary Theory starts with who issues the money.</strong> L. Randall Wray argues that a government spending its own currency faces a different constraint from a household. It can issue money, but that cannot create more workers, fuel or food on demand. <a href="https://doi.org/10.1057%2F9781137265142">See Wray’s introduction</a>.</li>
           </ul>
           <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
@@ -244,24 +249,41 @@ onBeforeUnmount(() => stopTracking?.())
   scroll-margin-top: 1rem;
 }
 .money-scenes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
-  gap: clamp(.8rem, 2vw, 1.45rem);
   list-style: none;
-  padding: 0;
-  margin-block: 1.45rem 2.6rem;
+  border-inline-start: 1px solid #caa5bf;
+  margin-block: 1.5rem;
+  margin-inline-start: .35rem;
+  padding-inline-start: 0;
 }
 .money-scenes > li {
-  padding: .8rem;
-  border-block-start: 1px solid #caa5bf;
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(3.75rem, 16vw, 7rem) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(.65rem, 2vw, 1.4rem);
+  padding: .65rem 0 .95rem clamp(.55rem, 2vw, 1.1rem);
   scroll-margin-top: 1rem;
 }
-.money-scenes .history-illustration, .origin-threads .history-illustration { margin: 0 0 .65rem; }
-.money-scenes :deep(.scene-motif .scene-art) { min-height: 8.5rem; }
+.money-scenes > li::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 1.15rem;
+  inset-inline-start: -.33rem;
+  width: .6rem;
+  height: .6rem;
+  border-radius: 50%;
+  background: var(--purple);
+}
+.money-scenes .history-illustration { grid-area: auto; align-self: start; margin: 0; }
+.money-scenes :deep(.artifact-image) { height: clamp(2.75rem, 12vw, 5rem); }
+.money-scenes :deep(.motif) { min-width: 0; }
+.money-scenes :deep(figcaption) { font-size: .68rem; line-height: 1.35; overflow-wrap: anywhere; }
+.origin-threads .history-illustration { margin: 0 0 .65rem; }
 .money-scenes h3 { margin: .25rem 0 .45rem; color: var(--timeline-ink); font-size: 1.2rem; line-height: 1.18; }
 .money-scenes p { margin: 0 0 .52rem; }
 .money-scenes summary { color: var(--purple); cursor: pointer; }
 .money-scenes details ul { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
+.origin-takeaway { max-width: 55ch; margin: 0 auto 2rem; }
 .origin-transition { margin-block: 1rem .4rem; text-align: center; color: var(--timeline-ink); }
 .origin-threads .history-illustration { width: 4.8rem; }
 .money-prelude {
@@ -469,9 +491,6 @@ onBeforeUnmount(() => stopTracking?.())
 .history-illustration :deep(.paper-actor) {
   transform-origin: center bottom;
   transform: translateY(calc((1 - var(--prop-progress, 1)) * 3rem)) rotate(calc(-5deg - (1 - var(--prop-progress, 1)) * 24deg));
-}
-.history-illustration :deep(.scene-coins strong) {
-  transform: translateX(calc((var(--prop-progress, 1) - .65) * 4rem)) translateY(calc(-1.45rem * var(--coin-hop, 0)));
 }
 .history-illustration :deep(.pizza-pies i) {
   transform: translateX(calc((1 - var(--prop-progress, 1)) * -3rem)) rotate(calc((1 - var(--prop-progress, 1)) * -160deg));

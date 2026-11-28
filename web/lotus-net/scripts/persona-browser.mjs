@@ -16,6 +16,19 @@ async function answer(page, question, region, evidence) {
   console.log(JSON.stringify({ question, evidence: text.slice(0, 500), page: new URL(page.url()).pathname }));
 }
 
+async function transferGeometry(transfer) {
+  return transfer.evaluate(el => {
+    const track = el.querySelector('.transfer-track').getBoundingClientRect();
+    const amount = el.querySelector('strong').getBoundingClientRect();
+    const names = [...el.querySelectorAll(':scope > span')].map(name => name.getBoundingClientRect());
+    return {
+      progress: (amount.left + amount.width / 2 - track.left) / track.width,
+      clearsLabels: amount.bottom <= Math.min(...names.map(name => name.top))
+        && amount.left >= track.left && amount.right <= track.right,
+    };
+  });
+}
+
 const personas = [
   {
     name: 'First-time payer on a phone', width: 320, height: 568,
@@ -107,19 +120,27 @@ const personas = [
       await follow(page, 'Before Bitcoin', '/history/#before-bitcoin');
       const influences = page.locator('.origin-threads li');
       const prehistory = page.getByRole('list', { name: 'A short history of money' });
-      assert.equal(await prehistory.locator(':scope > li').count(), 7);
-      assert.equal(await prehistory.locator('figure').count(), 7);
-      const tablet = prehistory.getByRole('img', { name: /Clay tablet/ });
-      await tablet.evaluate(el => el.decode());
-      const artworkClearsCopy = await prehistory.locator(':scope > li').evaluateAll(items => items.every(item =>
-        item.querySelector('figcaption').getBoundingClientRect().bottom <= item.querySelector('.chapter-date').getBoundingClientRect().top,
-      ));
-      assert.ok(artworkClearsCopy, 'All prehistory captions clear the text below');
+      assert.equal(await prehistory.locator(':scope > li').count(), 10);
+      assert.equal(await prehistory.locator('figure').count(), 10);
+      for (const photo of await prehistory.locator('img').all()) {
+        await photo.scrollIntoViewIfNeeded();
+        assert.ok(await photo.evaluate(el => el.decode().then(() => el.naturalWidth > 0)));
+      }
+      const compactRail = await prehistory.locator(':scope > li').evaluateAll(items => items.every((item, index) => {
+        const art = item.querySelector('figure').getBoundingClientRect();
+        const date = item.querySelector('.chapter-date').getBoundingClientRect();
+        return art.right <= date.left && date.right <= innerWidth
+          && (!index || items[index - 1].getBoundingClientRect().bottom <= item.getBoundingClientRect().top);
+      }));
+      assert.ok(compactRail, 'All illustrations clear the text and dates on the phone timeline');
       await answer(page, 'What did release mean in Lagash?', prehistory.locator('#return-to-mother'), [
         /Enmetena of Lagash/, /return to mother/, /debt could bind a person/,
       ]);
       await answer(page, 'How did biblical language connect debt and sin?', prehistory.locator('#debts-and-sins'), [
         /Leviticus/, /Luke asks for forgiveness of sins/, /Matthew/,
+      ]);
+      await answer(page, 'What happened when Song China printed too many notes?', prehistory.locator('#song-paper'), [
+        /coin reserves/, /notes lost value/,
       ]);
       await page.getByText('What makes something money?', { exact: true }).click();
       await answer(page, 'What could Bitcoin invent, and what remained a choice?', page.locator('#money-before-bitcoin'), [
@@ -131,7 +152,7 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 84);
+      assert.equal(await chapters.getByRole('link').count(), 89);
       const lotus = chapters.getByRole('link', { name: 'Lotus V1 begins', exact: true });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -153,8 +174,8 @@ const personas = [
       const mobileRail = await origin.locator('..').evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').left));
       assert.ok(mobileRail > 0 && mobileRail <= 12, 'The phone rail stays in the left margin');
       const abc = page.getByRole('region', { name: 'The argument becomes two chains' });
-      await answer(page, 'Who worked on the different clients?', abc.locator('.parallel-events'), [
-        /Tom Zander/, /Tom Harding/, /Dagur Valberg Johannsson/, /Andrew Stone/,
+      await answer(page, 'Which client launched the fork and which added support?', abc.locator('.parallel-events'), [
+        /Bitcoin ABC launches the fork/, /Freetrader/, /Tom Zander/, /Tom Harding/, /Andrew Stone/,
       ]);
       const tracksFit = await abc.locator('.parallel-events li').evaluateAll(items => items.every(el => {
         const item = el.getBoundingClientRect();
@@ -162,7 +183,7 @@ const personas = [
       }));
       assert.ok(tracksFit, 'All client tracks fit on the phone');
       await answer(page, 'Why did people move to r/btc?', page.locator('#the-forums-split'), [
-        /restrictions censorship/, /already existing r\/btc/,
+        /restrictions censorship/, /r\/btc/, /less likely to hear that XT existed, find the download/,
       ]);
       await answer(page, 'Who joined the development effort?', page.locator('#inside-abc'), [
         /around October 2017/, /an anonymous miner funded his work through a private fellowship/,
@@ -220,12 +241,31 @@ const personas = [
       await page.mouse.wheel(0, -357);
       await page.waitForFunction(before => Number(document.querySelector('#bitcoin-pizza .scene-art').style.getPropertyValue('--prop-progress')) < before - .30, forward);
       assert.notEqual(await arrow(), initial, 'Connector responds to the same scroll as the prop');
+      const transfer = page.locator('#first-bitcoin-payment .transfer-path');
+      for (const [viewportTop, min, max] of [[.83, .25, .42], [.31, .70, .75]]) {
+        await transfer.evaluate((el, target) => {
+          const figure = el.closest('figure');
+          scrollBy(0, figure.getBoundingClientRect().top - innerHeight * target);
+        }, viewportTop);
+        await page.waitForFunction(([lower, upper]) => {
+          const art = document.querySelector('#first-bitcoin-payment .scene-art');
+          const position = .25 + .5 * Number(art.style.getPropertyValue('--prop-progress'));
+          return position >= lower && position <= upper;
+        }, [min, max]);
+        const geometry = await transferGeometry(transfer);
+        assert.ok(geometry.clearsLabels && geometry.progress >= min - .01 && geometry.progress <= max + .01);
+      }
       const city = page.locator('#hong-kong-roundtable .chapter-scenery');
       await city.evaluate(el => el.closest('section').scrollIntoView());
+      const cityHeading = page.locator('#hong-kong-roundtable h2');
+      const flowPosition = () => cityHeading.evaluate(el => el.getBoundingClientRect().top + scrollY);
+      const beforeDecode = await flowPosition();
       await city.locator('img').evaluate(el => el.decode());
       assert.match(await city.innerText(), /Victoria Harbour.*skyline illustration/);
       await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) > .85);
       await page.mouse.wheel(0, -760);
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) < .6);
+      assert.ok(Math.abs(await flowPosition() - beforeDecode) <= 1, 'Hong Kong headline stays in document flow during motion and image loading');
       await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) < .4);
       await player.getByRole('button', { name: 'Close timeline controls' }).click();
       assert.ok(await start.evaluate(el => document.activeElement === el));
@@ -237,6 +277,7 @@ const personas = [
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(new URL('/history/#new-york-agreement', page.url()).href);
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      assert.ok((await transferGeometry(page.locator('#first-bitcoin-payment .transfer-path'))).clearsLabels);
       const player = page.getByRole('group', { name: 'History playback' });
       await player.getByRole('button', { name: 'Play timeline' }).click();
       const initial = await page.evaluate(() => scrollY);
@@ -261,12 +302,27 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
-      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 84);
+      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery)').count(), 89);
       await answer(page, 'Who built the Foundation and what could it do?', page.locator('#bitcoin-foundation'), [
         /Gavin Andresen/, /Peter Vessenes/, /first reply asked/, /hire people/,
       ]);
       await answer(page, 'Who joined the Foundation board in 2014?', page.locator('#foundation-board-election'), [
         /Bobby Lee ran BTC China/, /Brock Pierce had acted in The Mighty Ducks/,
+      ]);
+      const misplacedCaptions = await chapters.locator(':scope > .history-illustration').evaluateAll(figures =>
+        figures.filter(figure => {
+          const caption = figure.querySelector('figcaption');
+          return caption && caption.getBoundingClientRect().top < figure.querySelector('.scene-art').getBoundingClientRect().bottom;
+        }).map(figure => figure.closest('section').id));
+      assert.deepEqual(misplacedCaptions, [], 'Illustration captions sit below their graphics');
+      await answer(page, 'Why did some members leave after the vote?', page.locator('#foundation-member-resignations'), [
+        /at least ten members had resigned/, /civil lawsuits/, /Pierce denied the allegations and did not face criminal charges in the matter/,
+      ]);
+      assert.equal(await page.locator('#rise-of-bitcoin-premiere .chapter-marker').innerText(), 'April 23, 2014');
+      assert.equal(await page.locator('#voorhees-sec-settlement .chapter-marker').innerText(), 'June 3, 2014');
+      assert.equal(await page.locator('#ellithorpe-visits-chancellor .chapter-marker').innerText(), 'Late July 2017');
+      await answer(page, 'Where did Coinbase BCH–USD trading reopen?', page.locator('#coinbase-lists-bitcoin-cash'), [
+        /\$4,329\.51/, /\$3,699\.99/,
       ]);
       const rail = await page.waitForFunction(() => {
         const story = document.querySelector('.history-story');
@@ -297,6 +353,13 @@ const personas = [
         }, await section.getAttribute('id'));
         const landed = await panel.boundingBox();
         assert.ok(direction < 0 ? landed.x + landed.width < spine.center : landed.x > spine.center);
+        const illustration = section.locator('.history-illustration');
+        await illustration.evaluate(el => scrollBy(0, el.getBoundingClientRect().bottom - innerHeight * .15));
+        await page.waitForFunction(({ id, side }) => {
+          const art = document.querySelector(`#${id} .scene-art`);
+          const x = new DOMMatrix(getComputedStyle(art).transform).m41;
+          return x * side > 4 && Number(getComputedStyle(art).opacity) < .9;
+        }, { id: await section.getAttribute('id'), side: -direction });
       }
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.waitForFunction(() => {
@@ -305,7 +368,7 @@ const personas = [
       });
       await page.getByText('Jump to a chapter', { exact: true }).click();
       await answer(page, 'Which rules split the network in November?', page.locator('#bitcoin-sv'), [
-        /OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY/, /Craig Wright publicly said/, /rolling checkpoints/,
+        /OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY/, /history that a node’s own rules allowed/, /payments from replaced blocks/i, /rolling checkpoints/,
       ]);
       await answer(page, 'What happened during the May 2019 upgrade?', page.locator('#may-2019-schnorr'), [
         /OP_CHECKSIGVERIFY/, /someone exploited a bug/, /could not carry normal payments/,

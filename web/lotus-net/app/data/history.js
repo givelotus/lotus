@@ -24,10 +24,28 @@ export const moneyHistory = [
     art: { kind: 'motif', motif: 'record', mark: 'Forgive us our debts' },
   },
   {
-    id: 'song-paper', date: 'Early 1000s', title: 'Sichuan merchants trade heavy coins for paper',
-    text: 'In Song China, merchants issued paper notes that people could redeem for iron coins. Carrying a note was easier than carrying the iron. The government took over issuing the notes in the 1020s.',
-    sources: [['Research on paper money in Sichuan', 'https://www.cambridge.org/core/books/abs/rise-and-demise-of-paper-money-in-imperial-china/northern-song-monetary-policy-and-the-invention-of-paper-currency-in-sichuan/8D4E47993802972BFFEE47EC0DF7CD22']],
-    art: { kind: 'motif', motif: 'record', mark: 'Paper for iron' },
+    id: 'roman-debasement', date: '215–260s CE', title: 'Rome puts less silver in the money',
+    text: 'Caracalla issued a coin worth two denarii with only about one and a half denarii’s worth of silver. Later emperors cut the silver further. By the 260s, many of these coins were mostly copper. Prices rose as the empire faced wars and political upheaval.',
+    sources: [['American Numismatic Society on Roman coinage', 'https://numismatics.org/rome-a-thousand-years-of-monetary-history/'], ['Manchester Museum on coinage and rising prices', 'https://money-in-a-time-of-crisis.museum.manchester.ac.uk/'], ['Ghent University coin photograph and license', 'https://commons.wikimedia.org/wiki/File:Antoninianus,_Rome,_Gallienus_(alleen),_Romeins_keizerrijk_260-268_barcode_800000086952.jpg']],
+    art: { kind: 'artifact', image: 'rome-gallienus', alt: 'A copper coin showing the emperor Gallienus in a spiked crown', caption: 'Coin of Gallienus · Ghent University, CC0' },
+  },
+  {
+    id: 'song-paper', date: 'c. 1010–early 1100s', title: 'Sichuan trades iron for paper, then prints too much',
+    text: 'Merchants issued notes you could trade for iron coins. A note was much easier to carry. The Song government took over in 1023. It later printed more notes than its coin reserves could support to pay its bills. The notes lost value, and in the early 1100s the government replaced them with a new paper currency.',
+    sources: [['Research on how the notes got started', 'https://www.cambridge.org/core/books/abs/rise-and-demise-of-paper-money-in-imperial-china/northern-song-monetary-policy-and-the-invention-of-paper-currency-in-sichuan/8D4E47993802972BFFEE47EC0DF7CD22'], ['Journal of Financial Research on over-issuance', 'https://www.jryj.org.cn/CN/abstract/abstract1233.shtml'], ['Economic History Review on the replacement notes', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305'], ['Oxford’s cabinet on the pictured Song note', 'https://www.cabinet.ox.ac.uk/printing-and-state-first-paper-money'], ['Note scan and license', 'https://commons.wikimedia.org/wiki/File:Jiao_zi.jpg']],
+    art: { kind: 'artifact', image: 'song-paper', alt: 'Song paper money printed with Chinese characters and a scene of people carrying goods', caption: 'Song paper money · public-domain scan' },
+  },
+  {
+    id: 'venetian-bank-money', date: '1629–1631', title: 'Venice pays bills with money its bank creates',
+    text: 'Famine and plague put Venice under pressure. The republic paid bills by adding spendable balances at the Banco del Giro. Prices rose and bank money lost value. The government took some balances back out of circulation, but people still could not turn them into coin on demand.',
+    sources: [['Financial History Review on the Giro’s accounts and the price shock', 'https://www.cambridge.org/core/journals/financial-history-review/article/pandemic-recession-and-helicopter-money-venice-16291631/57BC92A7134CD5076C1AA34BD865EBDF']],
+    art: { kind: 'motif', motif: 'record', mark: 'Banco del Giro ledger' },
+  },
+  {
+    id: 'stockholm-banknotes', date: '1661–1668', title: 'A Swedish bank promises more coin than it has',
+    text: 'Johan Palmstruch’s bank lent out paper notes. They were easier to carry than Sweden’s heavy copper money. The bank issued more than it could redeem. When enough people came to trade their notes for coins, it could not pay them all, and the bank failed.',
+    sources: [['Sweden’s central bank on Palmstruch and the bank run', 'https://www.riksbank.se/en-gb/about-the-riksbank/history/historical-timeline/1600-1699/first-banknotes-in-europe'], ['Bank of Canada study on note issuance and copper reserves', 'https://publications.gc.ca/collections/collection_2018/banque-bank-canada/FB3-5-2018-27-eng.pdf'], ['1666 note and license', 'https://commons.wikimedia.org/wiki/File:Sweden-Credityf-Zedels.jpg']],
+    art: { kind: 'artifact', image: 'stockholm-note', alt: 'A 1666 Stockholms Banco note with signatures and seals', caption: 'Stockholms Banco credit note · public domain' },
   },
   {
     id: 'banknote-promise', date: '1690s', title: 'The Bank of England writes a promise to pay',
@@ -294,18 +312,46 @@ export const chapters = [
     ],
   },
   {
+    id: 'rise-of-bitcoin-premiere',
+    label: 'Bitcoin goes to Tribeca',
+    title: 'Early Bitcoin takes the screen at Tribeca',
+    date: 'April 23, 2014',
+    paragraphs: [
+      'Nicholas Mross followed his brother Daniel, a programmer who had started mining and trading bitcoin at home. The Rise and Rise of Bitcoin brought an audience at New York’s Tribeca Film Festival into that world, with appearances by Charlie Shrem, Erik Voorhees and the people building its first businesses.',
+      'After the credits, Shrem joined the Mross brothers onstage to answer questions. The audience could ask an early exchange operator directly about the currency they had just seen on screen.',
+    ],
+    sources: [
+      ['The filmmakers’ premiere announcement', 'https://bitcoindoc.com/blog/details/8384/were-proud-to-announce'],
+      ['Tribeca’s program and cast list', 'https://tribecafilm.com/festival/archive/53286d0ab57ce982ad000163-rise-and-rise-of-bitcoin'],
+      ['Tribeca reports on the discussion after the screening', 'https://tribecafilm.com/news/7-things-we-learned-at-the-rise-and-rise-of-bitcoin-q-and-a-charlie-shrem'],
+    ],
+  },
+  {
     id: 'foundation-board-election',
     label: 'Lee and Pierce join the Foundation board',
     title: 'A Chinese exchange chief and a former child actor join the board',
     date: 'May 9, 2014',
     paragraphs: [
       'Charlie Shrem and Mark Karpelès left the Foundation’s board after Shrem’s arrest and the collapse of Mt. Gox. Industry members elected two replacements in a runoff. Bobby Lee ran BTC China. Brock Pierce had acted in The Mighty Ducks and had moved into investing in Bitcoin companies.',
-      'The meeting transcript records exactly what the group had to deal with. The developers needed funding. The members wanted answers about who the Foundation represented and how it spent its money.',
     ],
     sources: [
-      ['The Foundation’s annual members meeting transcript', 'https://blog.bitmex.com/wp-content/uploads/2019/09/Bitcoin2014_AnnualMembersMeetingTranscript.pdf'],
       ['Contemporary reporting on the election result', 'https://www.coindesk.com/markets/2014/05/09/bobby-lee-brock-pierce-join-bitcoin-foundations-board-of-directors'],
       ['Pierce on acting and the Foundation, in legislative testimony', 'https://ndlegis.gov/sites/default/files/resource/67-2021/library/hcr3024.pdf'],
+    ],
+  },
+  {
+    id: 'foundation-member-resignations',
+    label: 'Foundation members resign',
+    title: 'Bitcoin Foundation members quit over Pierce’s election',
+    date: 'May 16, 2014',
+    paragraphs: [
+      'As the Foundation opened its annual conference in Amsterdam, Reuters reported that at least ten members had resigned over the vote. Some cited civil lawsuits that named Pierce and alleged sexual abuse of minors during his time at Digital Entertainment Network. Pierce denied the allegations and did not face criminal charges in the matter.',
+      'Departing members also questioned the Foundation’s judgment and called for it to vet future candidates. The group paid developers and spoke publicly about Bitcoin. Its members were arguing over who should speak for them.',
+    ],
+    sources: [
+      ['Reuters reporting, published by Malay Mail', 'https://www.malaymail.com/news/tech/gadgets/2014/05/16/bitcoin-embroiled-in-drugs-and-sex-allegations/670271'],
+      ['May 16 reporting on the resignations and the earlier lawsuits', 'https://arstechnica.com/information-technology/2014/05/some-in-bitcoin-group-resign-over-new-board-members-link-to-sex-abuse/'],
+      ['Pierce’s response to the Foundation board', 'https://www.coindesk.com/markets/2014/05/19/brock-pierce-to-bitcoin-foundation-i-will-not-step-down'],
     ],
   },
   {
@@ -314,12 +360,10 @@ export const chapters = [
     title: 'Erik Voorhees settles with the SEC over shares sold for bitcoin',
     date: 'June 3, 2014',
     paragraphs: [
-      'Erik Voorhees raised money for FeedZeBirds and SatoshiDICE by selling shares to people who paid in bitcoin. The SEC said he needed to register the offerings. Voorhees agreed to pay more than $50,000 in penalties and surrendered profits, without admitting or denying the findings.',
-      'Voorhees and Charlie Shrem had both appeared in The Rise and Rise of Bitcoin. The same year the documentary reached audiences, their businesses faced different U.S. enforcement actions.',
+      'Erik Voorhees raised money for FeedZeBirds and SatoshiDICE by selling shares to people who paid in bitcoin. The SEC said he needed to register the offerings. Voorhees agreed to a $35,000 penalty and to give up about $15,844 in profits, without admitting or denying the findings.',
     ],
     sources: [
       ['The SEC’s Voorhees settlement', 'https://www.sec.gov/newsroom/press-releases/2014-111'],
-      ['Tribeca’s listing for The Rise and Rise of Bitcoin', 'https://tribecafilm.com/festival/archive/53286d0ab57ce982ad000163-rise-and-rise-of-bitcoin'],
     ],
   },
   {
@@ -329,11 +373,13 @@ export const chapters = [
     date: 'October 6, 2014',
     paragraphs: [
       'Tether began issuing its dollar token, later known as USDT, on Omni, a layer that recorded token activity using Bitcoin transactions. Traders could move a dollar-denominated balance between participating exchanges without sending a bank wire for each transfer.',
-      'Bitcoin recorded the transfers. The promise behind the dollar token came from its issuer.',
+      'An exchange that struggled to get a bank to handle dollars could list a market priced in Tether. A customer could sell bitcoin for a balance meant to track one U.S. dollar per token, then move it to another exchange. Bitcoin recorded the transfers. A token’s promise of redemption still depended on Tether.',
     ],
     sources: [
       ['Tether’s account of the first issuance on Omni', 'https://tether.io/news/eight-years-of-stability-and-innovation/'],
       ['Tether’s account of its original use between exchanges', 'https://tether.io/our-story/'],
+      ['Stablecoin market history on exchanges and access to dollar banking', 'https://www.tbstat.com/wp/uploads/2021/03/20210310_Stablecoin_Report_v1.0.pdf'],
+      ['New York’s findings on Bitfinex and Tether’s banking access', 'https://ag.ny.gov/sites/default/files/2021.02.17_-_settlement_agreement_-_execution_version.b-t_signed-c2_oag_signed.pdf'],
     ],
   },
   {
@@ -380,6 +426,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'ito-funding-email',
+    label: 'Ito emails Epstein about MIT’s initiative',
+    title: 'Joi Ito tells Jeffrey Epstein how MIT moved first',
+    date: 'April 25, 2015',
+    paragraphs: [
+      'Three days after MIT announced the move, Media Lab director Joi Ito emailed Jeffrey Epstein that he had used “gift funds” to underwrite the Digital Currency Initiative and move quickly. Ito left the donor for those funds unnamed in the email.',
+      'MIT’s later investigation documented six donations from Epstein to the Media Lab between 2013 and 2017. The email records what Ito told Epstein about the launch. The investigation establishes that Epstein funded the lab that housed the initiative.',
+    ],
+    sources: [
+      ['April 25 email, House Oversight document 026360', 'https://epsteinexposed.com/documents/d-16371'],
+      ['MIT’s independent fact-finding report on Epstein’s donations', 'https://web.mit.edu/fact2020/files/MIT-report.pdf'],
+    ],
+  },
+  {
     id: 'bitcoin-xt',
     label: 'Bitcoin XT',
     title: 'Gavin Andresen and Mike Hearn propose room for more payments',
@@ -412,7 +472,7 @@ export const chapters = [
     date: 'August 2015',
     paragraphs: [
       'As Bitcoin XT shipped, r/Bitcoin moderator theymos said the subreddit would treat promotion of XT as promotion of a competing currency. On BitcoinTalk, the fight was over whether XT threads belonged in the main Bitcoin boards or in the altcoin section. XT still followed the Bitcoin ledger while it waited for its proposed rules to activate.',
-      'Big-block supporters called the restrictions censorship. Some took the debate to r/BitcoinXT and to the already existing r/btc. The latter became a home for people who wanted to argue for bigger blocks. The software still shared one transaction history, but the community was already reading different conversations.',
+      'Big-block supporters called the restrictions censorship. They could take the debate to r/BitcoinXT or r/btc, but a user still reading the main forums was less likely to hear that XT existed, find the download, or learn why they might run it. XT needed people to choose the software. The places where those people already looked for Bitcoin news could decide whether they saw it at all.',
     ],
     sources: [
       ['Theymos’s August r/Bitcoin moderation announcement', 'https://www.reddit.com/r/Bitcoin/comments/3h9cq4/its_time_for_a_break_about_the_recent_mess/'],
@@ -423,11 +483,11 @@ export const chapters = [
   {
     id: 'the-other-roadmap',
     label: 'SegWit and payment channels',
-    title: 'Core draws a different map',
+    title: 'Bitcoin Core bets on payment channels',
     date: 'December 7, 2015',
     paragraphs: [
       'Gregory Maxwell, who posted as nullc, laid out a roadmap built around Segregated Witness and payment channels. SegWit changed how signature data counted toward the block limit. Payment channels could let people make many payments while recording fewer of them on the shared chain.',
-      'Where the XT proposal made room by raising the ceiling on a schedule, Core’s roadmap changed what counted against the ceiling and how often a payment needed to use that space.',
+      'Both plans had costs. Bigger blocks would give more payments room to settle directly, and the people running nodes would have more data to download and check. Core wanted to keep those costs low so more people could verify Bitcoin for themselves. Its plan asked people making repeat payments to lock funds in a channel and use the chain mainly to open and settle it. The disagreement was over who should pay for more capacity, and which payments should use the space every node has to check.',
     ],
     sources: [
       ['Gregory Maxwell’s capacity roadmap', 'https://bitcoincore.org/en/2015/12/07/roadmap/'],
@@ -532,6 +592,19 @@ export const chapters = [
     ],
   },
   {
+    id: 'ellithorpe-visits-chancellor',
+    label: 'Josh Ellithorpe asks for help',
+    title: 'Days before the fork, Josh Ellithorpe asks for another pair of hands',
+    date: 'Late July 2017',
+    paragraphs: [
+      'A few days before Bitcoin Cash split, Coinbase engineer Josh Ellithorpe came over to see Shammah Chancellor. They knew each other from the #macfilez IRC channel. Years earlier, Chancellor had introduced him to Amaury Séchet at a Bay Area party while Séchet was working at Facebook.',
+      'Chancellor remembers Ellithorpe telling him that plenty of people were weighing in on Bitcoin ABC and too few were helping Séchet do the work. He asked Chancellor to get involved.',
+    ],
+    sources: [
+      ['Watch Ellithorpe discuss integrating BCH at Coinbase', 'https://www.youtube.com/watch?v=DUWz8pIPRWw'],
+    ],
+  },
+  {
     id: 'august-deadline',
     label: 'The August deadline',
     title: 'Who can set the day?',
@@ -552,8 +625,8 @@ export const chapters = [
     title: 'The argument becomes two chains',
     date: 'August 1, 2017',
     paragraphs: [
-      'Amaury Séchet led the development of Bitcoin ABC, which turned the plan for a split into software people could run. He presented it in Arnhem. On August 1, Bitcoin Cash split from Bitcoin and pursued more room for transactions on the base chain.',
-      'The fork raised the block limit to 8 MB. It also required a new way to sign BCH payments, SIGHASH_FORKID, so someone could not copy a newly signed payment to the other chain. The split was the beginning of the engineering work. The new chain had to get blocks out reliably, and every later change would need to be tested, packaged and put in the hands of miners and exchanges.',
+      'Amaury Séchet left distributed systems work at Facebook to work on Bitcoin full-time. He led the development of Bitcoin ABC and presented it in Arnhem. On August 1, people ran the new rules and Bitcoin Cash split from Bitcoin, with room for more transactions on the base chain.',
+      'The fork raised the block limit to 8 MB. It also required a new way to sign BCH payments, SIGHASH_FORKID, so someone could not copy a newly signed payment to the other chain. ABC implemented the launch rules. Other projects with their own copies of Bitcoin Core’s code made releases that could follow the same chain. Every new rule then had to match across the programs that enforced it.',
     ],
     sources: [
       ['BIP 148', 'https://github.com/bitcoin/bips/blob/master/bip-0148.mediawiki'],
@@ -565,7 +638,7 @@ export const chapters = [
       ['Bitcoin Cash fork record', 'https://www.irs.gov/pub/irs-wd/202114020.pdf'],
     ],
     parallel: {
-      title: 'Four teams around the Bitcoin Cash fork',
+      title: 'Bitcoin ABC launches the fork. Other clients add support.',
       events: [
         {
           date: 'July 1, 2017', title: 'Bitcoin ABC', id: 'abc-july-2017',
@@ -574,17 +647,17 @@ export const chapters = [
         },
         {
           date: 'July 28, 2017', title: 'Bitcoin Unlimited', id: 'unlimited-july-2017',
-          summary: 'Andrew Stone and Andrea Suisani produced matching Mac builds for BUcash. Peter Rizun had proposed a separate way to coordinate larger blocks at a fixed block height that spring.',
+          summary: 'Bitcoin Unlimited prepared a BUcash build for the upcoming fork. Andrew Stone and Andrea Suisani independently built matching Mac binaries from the same source.',
           source: 'https://ftrader.github.io/posts/bitcoin_unlimited/20170728-bitcoin-unlimited-0001-1.html',
         },
         {
           date: 'August 2017', title: 'Bitcoin Classic', id: 'classic-august-2017',
-          summary: 'Tom Zander managed releases of Bitcoin Classic. Its users could move to the Bitcoin Cash chain. When Classic shut down in November, Zander directed users to BCH.',
-          source: 'https://bitcoinclassic.com/news/closing.html',
+          summary: 'Tom Zander’s Bitcoin Classic added an option for its users to run the Bitcoin Cash rules.',
+          source: 'https://bitcoinclassic.com/news/release138.html',
         },
         {
           date: 'August 25, 2017', title: 'Bitcoin XT', id: 'xt-august-2017',
-          summary: 'Tom Harding published an XT release that followed Bitcoin Cash by default. He and Dagur Valberg Johannsson had also worked with Jeff Garzik on a proposal for miners to vote on the block limit.',
+          summary: 'Tom Harding published an XT release set to follow the Bitcoin Cash chain by default.',
           source: 'https://github.com/bitcoinxt/bitcoinxt/releases/tag/v0.11G2',
         },
       ],
@@ -626,12 +699,14 @@ export const chapters = [
     title: 'Shammah Chancellor joins Bitcoin ABC',
     date: 'October 2017 – March 2018',
     paragraphs: [
-      'Shammah Chancellor joined Amaury’s effort around October 2017. He remembers a lively public debate and too few hands doing the protocol and release work. By December he was setting up automated builds. By March he was handling official Bitcoin ABC releases.',
+      'Shammah Chancellor joined Bitcoin ABC around October 2017. He already knew Amaury Séchet from the D programming language community and saw him as a mentor. He remembers fixing a few bugs in Séchet’s compiler, whose scheduler could set one piece of work aside and pick up another.',
+      'Chancellor came from Cloudflare. By December, he was setting up automated builds. By March he was handling official Bitcoin ABC releases.',
       'Chancellor recalls that an anonymous miner funded his work through a private fellowship. He sent email updates about once a week and says he was free to decide what to work on.',
     ],
     sources: [
       ['Shammah’s October 4 seeder fix', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/5223ee075e1b8b1abd2b821228e28e412befa2bd'],
       ['Shammah’s December 2017 build work', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/675f0dca640a05e64ec4069cf13753b83c4cbc2e'],
+      ['Watch Séchet present his D compiler at DConf 2014', 'https://www.youtube.com/watch?v=TMZzhjC9B3A'],
       ['Shammah’s account and March 15 letter', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
     ],
   },
@@ -699,12 +774,13 @@ export const chapters = [
     paragraphs: [
       'At 5:20 p.m. California time on December 19, Coinbase’s GDAX exchange opened its BCH–USD market. BCH traded as high as $9,500 there. Coinbase halted matching after two minutes and 40 seconds. It said heavy buying had eaten through the available sell orders on that market.',
       'Coinbase reported $15.5 million in BCH–USD trades in that window. Its BTC–USD market could have traded at most $11.5 million over the full three minutes, based on each minute’s high price multiplied by its volume. BCH briefly led that exchange by dollars traded. Bitcoin was still selling for roughly $16,000 per coin there.',
-      'Coinbase reopened BCH–USD trading the following morning at 11 a.m. The other BCH trading pairs had never opened for matching on launch night.',
+      'Coinbase reopened BCH–USD trading the next morning at 11 a.m. California time. The first minute with trades in its published data opened at $4,329.51 and closed at $3,699.99. The other BCH trading pairs had never opened for matching on launch night.',
     ],
     sources: [
       ['Coinbase’s launch times, volume and reason for the halt', 'https://www.coinbase.com/en-gb/blog/bitcoin-cash-launch-retrospective'],
       ['Coinbase’s original BCH–USD price candles', 'https://api.exchange.coinbase.com/products/BCH-USD/candles?start=2017-12-20T01%3A20%3A00Z&end=2017-12-20T01%3A22%3A59Z&granularity=60'],
       ['Coinbase’s BTC–USD candles over the same minutes', 'https://api.exchange.coinbase.com/products/BTC-USD/candles?start=2017-12-20T01%3A20%3A00Z&end=2017-12-20T01%3A22%3A59Z&granularity=60'],
+      ['Coinbase’s BCH–USD candles when trading reopened', 'https://api.exchange.coinbase.com/products/BCH-USD/candles?start=2017-12-20T18%3A59%3A00Z&end=2017-12-20T19%3A05%3A00Z&granularity=60'],
     ],
   },
   {
@@ -728,6 +804,7 @@ export const chapters = [
     date: 'February–March 2018',
     paragraphs: [
       'Jason B. Cox had already contributed developer documentation in November 2017. Shammah Chancellor remembers him taking on more around February 2018. On March 16–17, the public review log shows Cox reviewing and requesting changes to tests for the new script instructions.',
+      'Cox came from LinkedIn. Chancellor recalls that he, Cox and Séchet all gave up well-paid engineering jobs to make Bitcoin Cash work. They joined a community that had spent years arguing over whether Bitcoin Core developers employed by Blockstream would put their employer’s interests first. That distrust followed the people working on Bitcoin Cash. The new chain still needed engineers, and who paid them was already a loaded question.',
     ],
     sources: [
       ['Cox’s November 2017 developer notes change', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/e2fbf9721cc4b15b5764c11774c93d59a0702eb1'],
@@ -816,7 +893,7 @@ export const chapters = [
     date: 'August 2018',
     paragraphs: [
       'Bitcoin Unlimited’s Andrew Stone proposed putting changes from both camps into its software, with settings that let operators choose some of the rules to enforce. Bitcoin ABC and the Bitcoin SV team planned to enforce different rules in November. Bitcoin SV’s release advertised 128 MB blocks and restored four instructions for spending programs. OP_MUL multiplied numbers, OP_INVERT flipped bits, and OP_LSHIFT and OP_RSHIFT moved bits to the left or right.',
-      'A single program could give operators a choice. It still could not make computers that enforced conflicting rules agree on a block.',
+      'Running a node gives you control over which payments your own software accepts. That matters when an exchange credits a deposit or a shop hands over goods. A hobby node has that same choice for itself. Making both sets of rules available still left the engineering bill with whoever wrote, tested and maintained them, and the cost of a split with the people trying to pay each other.',
     ],
     sources: [
       ['Bitcoin Unlimited’s November strategy, BUIP 98', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/098.md'],
@@ -831,16 +908,18 @@ export const chapters = [
     date: 'November 15, 2018',
     paragraphs: [
       'Bitcoin ABC adopted a common transaction order called CTOR and added OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY so spending programs could check a signature on outside data. It also required a minimum transaction length and tightened the rules for spending scripts. Bitcoin SV took a different set of rules, including the four instructions nChain had restored.',
-      'The dispute moved from forums to mining pools. Craig Wright publicly said the competition would continue. Calvin Ayre’s CoinGeek backed SV with mining power while other pools mined blocks for ABC. ABC soon released rolling checkpoints so its software would normally refuse to replace blocks buried ten confirmations deep. The ABC-aligned chain kept BCH and SV continued as BSV. Shammah stepped down as a Bitcoin ABC maintainer in December.',
+      'As soon as a block used a new instruction the other software rejected, the two sides could disagree on that block. More mining power could replace recent blocks only with a history that a node’s own rules allowed. Payments from replaced blocks could return to the queue if they were still valid. That is separate from replay across the two chains, where a payment could be accepted on both if the coins it spent and the rules it needed still matched.',
+      'Craig Wright publicly said the competition would continue. Calvin Ayre’s CoinGeek mined on SV while other pools mined on ABC. On November 20, ABC introduced rolling checkpoints to limit how far an otherwise valid replacement history could reach back. The exchanges that kept the BCH symbol on the ABC chain listed SV separately as BSV.',
     ],
     sources: [
       ['Bitcoin ABC’s November upgrade', 'https://www.bitcoinabc.org/2018-08-20-announcing-bitcoin-abc-0-18-0/'],
       ['The November consensus specification', 'https://upgradespecs.bitcoincashnode.org/2018-nov-upgrade/'],
       ['Craig Wright’s remarks during the mining fight', 'https://www.coindesk.com/markets/2018/11/21/bitcoin-cash-is-now-two-blockchains-that-might-not-change-anytime-soon'],
       ['Bitcoin ABC 0.18.5 introduces rolling checkpoints', 'https://www.bitcoinabc.org/2018-11-20-bitcoin-abc-0-18-5/'],
+      ['ABC’s code for reconsidering transactions after replacing blocks', 'https://github.com/Bitcoin-ABC/bitcoin-abc/blob/v0.18.5/src/validation.cpp#L2673-L2675'],
+      ['BitGo’s notice on the potential for cross-chain replay', 'https://www.bitgo.com/resources/blog/bitgo-bch-hard-fork-updates/'],
       ['BTC.com mining and wallet announcement', 'https://medium.com/btc-com/bitcoin-cash-bch-november-hard-fork-98bf394431ec'],
       ['CoinGeek’s decision to continue with BSV', 'https://www.prnewswire.com/news-releases/original-bitcoin-is-reborn-with-bitcoin-sv-bsv-bch-hash-war-ends-880117132.html'],
-      ['Shammah’s account of leaving ABC', 'https://web.archive.org/web/20210512024647/https://shablag.com/article/every-new-beginning/'],
     ],
   },
   {
@@ -849,13 +928,26 @@ export const chapters = [
     title: 'A fork lands in federal court',
     date: 'December 6, 2018 – April 7, 2021',
     paragraphs: [
-      'United American Corp. sued after the Bitcoin Cash split. It accused miners, exchanges and developers of working together to take control of the network. The original complaint named Shammah Chancellor, Jason B. Cox and Amaury Séchet and sought to stop the developers from implementing checkpoints after the split.',
+      'United American Corp., which described itself as operating mining facilities in Québec, sued after the Bitcoin Cash split. It accused miners, exchanges and developers of working together to take control of the network. The original complaint named Shammah Chancellor, Jason B. Cox and Amaury Séchet and sought to stop the developers from implementing checkpoints after the split.',
       'The court dismissed Séchet without prejudice in 2020. In 2021 it dismissed the amended complaint and entered judgment for the remaining defendants, including Chancellor and Cox. A decision about which blocks software should accept had become a question argued in federal court.',
     ],
     sources: [
       ['The original December 2018 complaint', 'https://coingeek.com/wp-content/uploads/2018/12/united-american-corp-lawsuit.pdf'],
+      ['United American’s 2018 report on its businesses', 'https://www.globenewswire.com/news-release/2019/04/03/1796289/0/en/unitedcorp-releases-fiscal-year-2018-financial-results-and-operational-highlights.html'],
       ['The federal docket and final judgment entry', 'https://dockets.justia.com/docket/florida/flsdce/1%3A2018cv25106/540141'],
       ['The court’s order dismissing the amended complaint', 'https://caselaw.findlaw.com/court/us-dis-crt-sd-flo/2126011.html'],
+    ],
+  },
+  {
+    id: 'chancellor-leaves-abc',
+    label: 'Chancellor steps down from ABC',
+    title: 'Shammah Chancellor steps down as a Bitcoin ABC maintainer',
+    date: 'December 2018',
+    paragraphs: [
+      'Chancellor stepped down after working on Bitcoin ABC’s builds and releases through the first year of Bitcoin Cash. He later published his own account of leaving the project.',
+    ],
+    sources: [
+      ['Chancellor’s account of leaving ABC', 'https://web.archive.org/web/20210512024647/https://shablag.com/article/every-new-beginning/'],
     ],
   },
   {
@@ -904,7 +996,7 @@ export const chapters = [
     date: 'November 15, 2019',
     paragraphs: [
       'The November upgrade extended Schnorr support to OP_CHECKMULTISIG and OP_CHECKMULTISIGVERIFY. These instructions let a spending rule require approval from more than one signer. The upgrade also required shorter, standard encodings for values passed into spending programs, closing off some ways a third party could alter a transaction’s ID.',
-      'Both changes had been absent from the May release. In the February developer call, the teams recorded that the shorter encoding rule would not be ready by May. The November 7 call covered the final specification before activation.',
+      'Both changes had been absent from the May release. In the February developer call, the teams recorded that the shorter encoding rule would not be ready by May. David R. Allen hosted the November 7 call where the teams covered the final specification before activation.',
     ],
     sources: [
       ['The November 2019 upgrade specification', 'https://github.com/bitcoincashorg/bitcoincash.org/blob/master/spec/2019-11-15-upgrade.md'],
@@ -1310,8 +1402,24 @@ export const illustrations = {
     caption: 'Satoshi’s proposal put the payment directly between two people.',
   },
   'first-bitcoin-payment': {
-    kind: 'exchange', labels: ['Satoshi', '10 BTC', 'Hal Finney'],
+    kind: 'transfer', labels: ['Satoshi', '10 BTC', 'Hal Finney'],
     caption: 'Satoshi sent Hal Finney ten bitcoin in the first known person-to-person transfer.',
+  },
+  'bitcoin-foundation': {
+    kind: 'exchange', labels: ['Member dues', 'The Foundation', 'Developer salaries'],
+    caption: 'The Foundation collected dues and used its budget to pay for work on Bitcoin.',
+  },
+  'foundation-board-election': {
+    kind: 'ballot', names: ['Bobby Lee', 'Brock Pierce'],
+    caption: 'Two open industry seats. Two winners in the runoff.',
+  },
+  'rise-of-bitcoin-premiere': {
+    kind: 'paper', labels: ['Tribeca · April 23, 2014', 'The Rise and Rise of Bitcoin'],
+    caption: 'Nicholas Mross’s documentary had its world premiere in New York.',
+  },
+  'tether-on-omni': {
+    kind: 'transfer', labels: ['Exchange A', 'USDT', 'Exchange B'],
+    caption: 'Traders could move a dollar-denominated token between exchanges over Bitcoin.',
   },
   'bitcoin-pizza': {
     kind: 'pizza', labels: ['10,000 BTC', 'Two pizzas'],
@@ -1351,7 +1459,6 @@ const sceneMotifs = {
   'andresen-faucet': ['money', 'Five bitcoin, free'],
   'wikileaks-debate': ['record', 'A donation without a bank'],
   'gavin-cia-talk': ['people', 'Gavin Andresen at Langley'],
-  'bitcoin-foundation': ['people', 'Developers · businesses · members'],
   'first-halving': ['money', '50 BTC → 25 BTC'],
   'the-night-bitcoin-split': ['network', 'Two clients, two histories'],
   'fincen-guidance': ['case', 'User · exchanger · administrator'],
@@ -1360,9 +1467,9 @@ const sceneMotifs = {
   'bitcoin-senate-hearing': ['people', 'Beyond Silk Road'],
   'mt-gox': ['money', 'Balance on screen · withdrawals closed'],
   'the-next-maintainer': ['people', 'Gavin Andresen → Wladimir van der Laan'],
-  'foundation-board-election': ['people', 'Bobby Lee + Brock Pierce'],
+  'foundation-member-resignations': ['record', 'Members post their resignations'],
+  'ito-funding-email': ['record', 'The April 25 email'],
   'voorhees-sec-settlement': ['case', 'Shares sold for bitcoin'],
-  'tether-on-omni': ['money', 'A dollar token on Bitcoin'],
   'bitinstant-sentencing': ['case', 'Faiella · Shrem · BitInstant'],
   'bitcoin-core-mit': ['people', 'Andresen · van der Laan · Fields'],
   'bitcoin-xt': ['network', '1 MB → 8 MB proposed'],
@@ -1374,6 +1481,7 @@ const sceneMotifs = {
   'bitcoin-development-grant': ['money', '$1.2 million announced'],
   'unlimited-under-pressure': ['network', 'Rejected block · later node outages'],
   'ico-boom': ['money', 'New tokens raise funds'],
+  'ellithorpe-visits-chancellor': ['people', 'Ellithorpe asks Chancellor to help ABC'],
   'august-deadline': ['record', 'August 1 · users enforce a deadline'],
   'calvin-ayre-coingeek': ['record', 'Bodog → CoinGeek'],
   'segwit-activates': ['network', 'Block 481,824'],
@@ -1389,6 +1497,7 @@ const sceneMotifs = {
   'the-order-of-payments': ['network', 'Sort payments before checking them'],
   'the-bu-compromise': ['network', 'One client, a choice of rules'],
   'the-antitrust-suit': ['case', 'United American Corp. v. Bitmain and others'],
+  'chancellor-leaves-abc': ['record', 'Chancellor leaves Bitcoin ABC'],
   'future-of-bitcoin-meeting': ['people', 'ABC · Unlimited · BitPay'],
   'tether-new-york-investigation': ['case', 'New York asks about the reserves'],
   'may-2019-schnorr': ['network', 'New signatures · empty blocks'],
