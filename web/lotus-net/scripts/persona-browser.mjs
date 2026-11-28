@@ -369,7 +369,8 @@ const personas = [
       await player.getByRole('button', { name: 'Pause', exact: true }).click();
       const chapter = page.locator('#new-york-agreement');
       const image = chapter.locator('img[src$="new-york.webp"]');
-      await image.evaluate(el => el.decode());
+      await image.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => document.querySelector('#new-york-agreement img[src$="new-york.webp"]').naturalWidth > 0);
       assert.match(await chapter.locator('figcaption').innerText(), /Brooklyn Bridge/);
       assert.equal(await chapter.locator('.chapter-scenery').evaluate(el => getComputedStyle(el).opacity), '1');
       const bounds = await player.boundingBox();
