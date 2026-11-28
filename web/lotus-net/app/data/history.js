@@ -413,7 +413,7 @@ export const chapters = [
     date: 'August 1, 2017',
     paragraphs: [
       'Amaury Séchet led the development of Bitcoin ABC, which turned the plan for a split into software people could run. He presented it in Arnhem. On August 1, Bitcoin Cash split from Bitcoin and pursued more room for transactions on the base chain.',
-      'The split was the beginning of the engineering work. The new chain had to get blocks out reliably, and every later change would need to be tested, packaged and put in the hands of miners and exchanges.',
+      'The fork raised the block limit to 8 MB. It also required a new way to sign BCH payments, SIGHASH_FORKID, so someone could not copy a newly signed payment to the other chain. The split was the beginning of the engineering work. The new chain had to get blocks out reliably, and every later change would need to be tested, packaged and put in the hands of miners and exchanges.',
     ],
     sources: [
       ['BIP 148', 'https://github.com/bitcoin/bips/blob/master/bip-0148.mediawiki'],
@@ -421,6 +421,7 @@ export const chapters = [
       ['Amaury Séchet on Bitcoin ABC and the fork', 'https://bitcoinmagazine.com/technical/future-bitcoin-cash-interview-bitcoin-abc-lead-developer-amaury-sechet'],
       ['Peter Rizun’s fixed-height proposal', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/055.md'],
       ['Garzik, Harding and Johannsson’s proposal for voting on the block limit', 'https://github.com/bitcoin/bips/blob/master/bip-0100.mediawiki'],
+      ['The original fork specification, including its signing rules', 'https://www.reference.cash/protocol/forks/bch-uahf'],
       ['Bitcoin Cash fork record', 'https://www.irs.gov/pub/irs-wd/202114020.pdf'],
     ],
     parallel: {
@@ -482,18 +483,15 @@ export const chapters = [
   {
     id: 'inside-abc',
     label: 'Inside Bitcoin ABC',
-    title: 'The people who had to ship it',
-    date: 'October 2017 – early 2018',
+    title: 'Shammah Chancellor joins Bitcoin ABC',
+    date: 'October 2017 – March 2018',
     paragraphs: [
       'Shammah Chancellor joined Amaury’s effort around October 2017. He remembers a lively public debate and too few hands doing the protocol and release work. By December he was setting up automated builds. By March he was handling official Bitcoin ABC releases.',
       'Chancellor recalls that an anonymous miner funded his work through a private fellowship. He sent email updates about once a week and says he was free to decide what to work on.',
-      'Jason B. Cox was already contributing code and developer documentation in November. Shammah remembers him becoming more involved around February 2018. By March, Jason was reviewing the tests for new Bitcoin Cash script operations.',
     ],
     sources: [
       ['Shammah’s October 4 seeder fix', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/5223ee075e1b8b1abd2b821228e28e412befa2bd'],
       ['Shammah’s December 2017 build work', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/675f0dca640a05e64ec4069cf13753b83c4cbc2e'],
-      ['Jason’s November 2017 developer notes change', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/e2fbf9721cc4b15b5764c11774c93d59a0702eb1'],
-      ['Jason reviewing the script tests in March', 'https://reviews.bitcoinabc.org/D1202'],
       ['Shammah’s account and March 15 letter', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
     ],
   },
@@ -546,10 +544,11 @@ export const chapters = [
     date: 'November 13, 2017',
     paragraphs: [
       'Bitcoin Cash’s emergency rule had helped the chain survive with a small share of Bitcoin’s mining power. It also made block production swing between bursts and long waits. Neil Booth, Tom Harding and Amaury Séchet each proposed a replacement.',
-      'Bitprim and nChain tested the proposals separately and came to the same conclusion. Bitcoin ABC shipped Séchet’s algorithm for the November 13 upgrade. What began as an argument about block size had become a question of which rules would make a payment arrive predictably.',
+      'Some participants wanted to keep the emergency rule or return to Bitcoin’s original system. Chancellor recalls opponents warning that a new algorithm would be disastrous. Bitprim and nChain tested the new proposals separately and recommended the same choice. Bitcoin ABC shipped Séchet’s algorithm for the November 13 upgrade. What began as an argument about block size had become a question of which rules would make a payment arrive predictably.',
     ],
     sources: [
       ['Bitcoin ABC’s comparison and November 13 activation plan', 'https://www.bitcoinabc.org/2017-11-01-DAA/'],
+      ['Chancellor’s account of the difficulty-adjustment dispute', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
     ],
   },
   {
@@ -569,17 +568,46 @@ export const chapters = [
     ],
   },
   {
+    id: 'cashaddr',
+    label: 'CashAddr',
+    title: 'Bitcoin Cash gets its own address format',
+    date: 'January 14, 2018',
+    paragraphs: [
+      'Bitcoin Cash and Bitcoin addresses looked alike, making it easy to copy an address from the wrong network. Bitcoin ABC shipped CashAddr with a bitcoincash: prefix. The way wallets wrote an address changed. The rules that made a payment valid stayed the same, so the change required no hard fork.',
+      'Even an address format became a fight over who could change Bitcoin Cash. Chancellor later described an organized campaign against it that he believed was made to look like grassroots opposition.',
+    ],
+    sources: [
+      ['Bitcoin ABC’s CashAddr release announcement', 'https://www.bitcoinabc.org/cashaddr/'],
+      ['Chancellor’s account of the CashAddr campaign', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
+    ],
+  },
+  {
+    id: 'jason-cox-joins-abc',
+    label: 'Jason Cox’s work on Bitcoin ABC',
+    title: 'Jason Cox helps get Bitcoin Cash’s new script instructions ready',
+    date: 'February–March 2018',
+    paragraphs: [
+      'Jason B. Cox had already contributed developer documentation in November 2017. Shammah Chancellor remembers him taking on more around February 2018. On March 16–17, the public review log shows Cox reviewing and requesting changes to tests for the new script instructions.',
+    ],
+    sources: [
+      ['Cox’s November 2017 developer notes change', 'https://github.com/Bitcoin-ABC/bitcoin-abc/commit/e2fbf9721cc4b15b5764c11774c93d59a0702eb1'],
+      ['Cox’s March 16–17 review of the opcode tests', 'https://reviews.bitcoinabc.org/D1202'],
+    ],
+  },
+  {
     id: 'a-letter-before-the-upgrade',
     label: 'The March 2018 letter',
     title: 'The argument over who would do the work',
     date: 'March 15, 2018',
     paragraphs: [
-      'The arguments kept moving from one upgrade to the next. In his account of the May upgrade dispute, Shammah describes pressure to include a token proposal and disagreements over whether to let miners vote on changes. He was trying to get several teams to agree on what they would build in time for miners and exchanges to test it.',
+      'Andrew Stone proposed OP_GROUP so Bitcoin Cash could track tokens alongside its own coins. Chancellor describes a push to put it in the May release and says some developers refused to agree on a specification unless it included BIP135, a way to let miners signal which rule changes they backed. In his account, the OP_GROUP dispute brought teams close to a split before the upgrade had even shipped.',
       'In his March 15 letter to the other teams, he called for a written specification, review across teams and tested releases well before activation. That was the part nobody could settle in a comment thread. Someone still had to make the software ready to run.',
     ],
     sources: [
       ['Shammah’s account and March 15 letter, published April 2019', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
       ['Andrew Stone’s OP_GROUP token proposal', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/077.md'],
+      ['BIP135’s miner-signaling proposal', 'https://github.com/bitcoin/bips/blob/master/bip-0135.mediawiki'],
+      ['Chancellor’s first-hand account of the near-split', 'https://web.archive.org/web/20210512024647/https://shablag.com/article/every-new-beginning/'],
       ['Bitcoin ABC’s December 2017 development plan', 'https://www.bitcoinabc.org/2017-12-01-dev-plan/'],
       ['Bitcoin ABC’s May 2018 upgrade notice', 'https://www.bitcoinabc.org/may15hardfork/'],
     ],
@@ -595,6 +623,21 @@ export const chapters = [
     ],
     sources: [
       ['Lightning Labs’ mainnet beta announcement', 'https://lightning.engineering/posts/2018-03-15-lnd-beta/'],
+    ],
+  },
+  {
+    id: 'may-2018-opcodes',
+    label: 'May 2018 restores nine script instructions',
+    title: 'Bitcoin Cash raises blocks to 32 MB and restores nine script instructions',
+    date: 'May 15, 2018',
+    paragraphs: [
+      'An opcode is one instruction in a program that can set conditions on spending a coin. The May upgrade restored nine operations. OP_CAT and OP_SPLIT joined and split data. OP_AND, OP_OR and OP_XOR compared individual bits. OP_DIV and OP_MOD calculated a quotient and remainder. OP_NUM2BIN and OP_BIN2NUM converted between numbers and byte sequences.',
+      'The block limit rose from 8 MB to 32 MB. The recommended relay limit for OP_RETURN, which lets a transaction carry data in an unspendable output, rose to 223 bytes. Andrew Stone’s OP_GROUP token proposal and the BIP135 voting proposal stayed out of the upgrade.',
+    ],
+    sources: [
+      ['Bitcoin ABC’s May 15 announcement', 'https://www.bitcoinabc.org/may15hardfork/'],
+      ['The original specification for all nine operations', 'https://github.com/bitcoincashorg/bitcoincash.org/blob/master/spec/may-2018-reenabled-opcodes.md'],
+      ['The May upgrade’s consensus and relay changes', 'https://www.reference.cash/protocol/forks/hf-20180515'],
     ],
   },
   {
@@ -632,11 +675,12 @@ export const chapters = [
     title: 'Can one release accommodate both camps?',
     date: 'August 2018',
     paragraphs: [
-      'Bitcoin Unlimited’s Andrew Stone proposed putting changes from both camps into its software, with settings that let operators choose some of the rules to enforce. Bitcoin ABC and the Bitcoin SV team planned to enforce different rules in November. Bitcoin SV’s plan included a 128-megabyte limit and restored several instructions for programs that control how coins can be spent.',
+      'Bitcoin Unlimited’s Andrew Stone proposed putting changes from both camps into its software, with settings that let operators choose some of the rules to enforce. Bitcoin ABC and the Bitcoin SV team planned to enforce different rules in November. Bitcoin SV’s release advertised 128 MB blocks and restored four instructions for spending programs. OP_MUL multiplied numbers, OP_INVERT flipped bits, and OP_LSHIFT and OP_RSHIFT moved bits to the left or right.',
       'A single program could give operators a choice. It still could not make computers that enforced conflicting rules agree on a block.',
     ],
     sources: [
       ['Bitcoin Unlimited’s November strategy, BUIP 98', 'https://github.com/BitcoinUnlimited/BUIP/blob/master/098.md'],
+      ['nChain’s Bitcoin SV 0.1 release announcement', 'https://www.prnewswire.com/news-releases/bitcoin-sv-version-0-1-goes-live-300732700.html'],
       ['Bitcoin ABC’s November release notes', 'https://www.bitcoinabc.org/doc/release-notes/release-notes-0.18.0.html'],
     ],
   },
@@ -646,11 +690,14 @@ export const chapters = [
     title: 'The big-block camp splits',
     date: 'November 15, 2018',
     paragraphs: [
-      'Bitcoin ABC’s upgrade included a common transaction order and a way for scripts to verify signed messages. Bitcoin SV took a different set of rules. Two groups that wanted bigger blocks still disagreed about what the network should become.',
-      'Craig Wright backed the Bitcoin SV effort, and Calvin Ayre’s CoinGeek backed it with mining power. Miners backed competing chains. Exchanges and market-data services had to distinguish them. The ABC-aligned chain kept the BCH ticker, while Bitcoin SV continued as BSV. In December, Shammah stepped down as a Bitcoin ABC maintainer.',
+      'Bitcoin ABC adopted a common transaction order called CTOR and added OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY so spending programs could check a signature on outside data. It also required a minimum transaction length and tightened the rules for spending scripts. Bitcoin SV took a different set of rules, including the four instructions nChain had restored.',
+      'The dispute moved from forums to mining pools. Craig Wright publicly said the competition would continue. Calvin Ayre’s CoinGeek backed SV with mining power while other pools mined blocks for ABC. ABC soon released rolling checkpoints so its software would normally refuse to replace blocks buried ten confirmations deep. The ABC-aligned chain kept BCH and SV continued as BSV. Shammah stepped down as a Bitcoin ABC maintainer in December.',
     ],
     sources: [
       ['Bitcoin ABC’s November upgrade', 'https://www.bitcoinabc.org/2018-08-20-announcing-bitcoin-abc-0-18-0/'],
+      ['The November consensus specification', 'https://upgradespecs.bitcoincashnode.org/2018-nov-upgrade/'],
+      ['Craig Wright’s remarks during the mining fight', 'https://www.coindesk.com/markets/2018/11/21/bitcoin-cash-is-now-two-blockchains-that-might-not-change-anytime-soon'],
+      ['Bitcoin ABC 0.18.5 introduces rolling checkpoints', 'https://www.bitcoinabc.org/2018-11-20-bitcoin-abc-0-18-5/'],
       ['BTC.com mining and wallet announcement', 'https://medium.com/btc-com/bitcoin-cash-bch-november-hard-fork-98bf394431ec'],
       ['CoinGeek’s decision to continue with BSV', 'https://www.prnewswire.com/news-releases/original-bitcoin-is-reborn-with-bitcoin-sv-bsv-bch-hash-war-ends-880117132.html'],
       ['Shammah’s account of leaving ABC', 'https://web.archive.org/web/20210512024647/https://shablag.com/article/every-new-beginning/'],
@@ -697,6 +744,50 @@ export const chapters = [
     ],
   },
   {
+    id: 'may-2019-schnorr',
+    label: 'May 2019 brings Schnorr signatures',
+    title: 'Bitcoin Cash gains Schnorr signatures, then an attack stalls payments',
+    date: 'May 15, 2019',
+    paragraphs: [
+      'The upgrade added Schnorr signatures, a different way to check that a particular key authorized a payment or signed a message. It changed four existing instructions: OP_CHECKSIG, OP_CHECKSIGVERIFY, OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY. The upgrade also reopened a way to recover certain BCH sent to Bitcoin SegWit addresses.',
+      'On upgrade day someone exploited a bug in Bitcoin ABC. Affected miners could still produce blocks, but those blocks could not carry normal payments until operators ran a fix. ABC’s postmortem says regular payments went unconfirmed for about two hours. It gives no identity for the attacker.',
+    ],
+    sources: [
+      ['The May 2019 upgrade specification', 'https://github.com/bitcoincashorg/bitcoincash.org/blob/master/spec/2019-05-15-upgrade.md'],
+      ['Bitcoin ABC’s upgrade-day incident report', 'https://www.bitcoinabc.org/2019-05-28-incident-report/'],
+    ],
+  },
+  {
+    id: 'november-2019-schnorr',
+    label: 'November 2019 extends Schnorr to joint spending',
+    title: 'Bitcoin Cash lets wallets use Schnorr when several people must sign',
+    date: 'November 15, 2019',
+    paragraphs: [
+      'The November upgrade extended Schnorr support to OP_CHECKMULTISIG and OP_CHECKMULTISIGVERIFY. These instructions let a spending rule require approval from more than one signer. The upgrade also required shorter, standard encodings for values passed into spending programs, closing off some ways a third party could alter a transaction’s ID.',
+      'Both changes had been absent from the May release. In the February developer call, the teams recorded that the shorter encoding rule would not be ready by May. The November 7 call covered the final specification before activation.',
+    ],
+    sources: [
+      ['The November 2019 upgrade specification', 'https://github.com/bitcoincashorg/bitcoincash.org/blob/master/spec/2019-11-15-upgrade.md'],
+      ['The February 14 developer call', 'https://www.youtube.com/watch?v=D_JSri8qcNg'],
+      ['The November 7 developer call', 'https://www.youtube.com/watch?v=7RX6iDw2x1E'],
+    ],
+  },
+  {
+    id: 'may-2020-funding-vote',
+    label: 'May 2020 and the funding vote',
+    title: 'Bitcoin Cash upgrades its script rules. The funding vote falls short.',
+    date: 'May 15, 2020',
+    paragraphs: [
+      'The May upgrade introduced OP_REVERSEBYTES, which flips the order of the bytes in a piece of data. It also replaced the old method of limiting how many signature checks a transaction could demand. The goal was to count the actual checks a node performs.',
+      'Bitcoin ABC also shipped a miner vote on funding development from block rewards. Opponents released Bitcoin Cash Node from ABC’s code with the funding logic removed. The proposal never activated. In November the funding fight returned with a mandatory rule in ABC and an actual chain split.',
+    ],
+    sources: [
+      ['Bitcoin ABC’s release announcement', 'https://www.bitcoinabc.org/2020-02-18-bitcoin-abc-0.21.0/'],
+      ['Bitcoin Cash Node’s first release and the funding logic it removed', 'https://docs.bitcoincashnode.org/doc/release-notes/release-notes-0.21.0/'],
+      ['The post-activation record for the funding proposal', 'https://reference.cash/protocol/forks/hf-20200515'],
+    ],
+  },
+  {
     id: 'stamp',
     label: 'Stamp',
     title: 'A payment inside a conversation',
@@ -730,7 +821,7 @@ export const chapters = [
     title: 'This time the fight is over the block reward',
     date: 'November 15, 2020',
     paragraphs: [
-      'Bitcoin ABC proposed directing 8% of the block reward to infrastructure. Bitcoin Cash Node left out the required payment and raised donations through a Flipstarter campaign. The two versions of the software enforced different rules for blocks, and the network split. Bitcoin Cash Node’s chain kept BCH. Bitcoin Cash ABC continued separately.',
+      'Both sides changed how mining difficulty adjusted. Bitcoin ABC also required miners to direct 8% of the block reward to infrastructure. Bitcoin Cash Node left out the required payment and raised donations through a Flipstarter campaign. A pool running one set of rules could produce a block the other side refused. The network split. Bitcoin Cash Node’s chain kept BCH. Bitcoin Cash ABC continued separately.',
     ],
     sources: [
       ['Bitcoin ABC’s 8% proposal', 'https://www.bitcoinabc.org/2020-08-18-bitcoin-abc-0-22-0/'],

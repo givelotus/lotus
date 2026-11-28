@@ -116,7 +116,7 @@ const personas = [
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByText('Jump to a chapter', { exact: true }).click();
       const chapters = page.getByRole('navigation', { name: 'History chapters' });
-      assert.equal(await chapters.getByRole('link').count(), 69);
+      assert.equal(await chapters.getByRole('link').count(), 75);
       const lotus = chapters.getByRole('link', { name: 'Lotus V1 begins', exact: true });
       await lotus.focus();
       await page.keyboard.press('Enter');
@@ -151,9 +151,17 @@ const personas = [
       ]);
       await answer(page, 'Who joined the development effort?', page.locator('#inside-abc'), [
         /around October 2017/, /an anonymous miner funded his work through a private fellowship/,
-        /free to decide what to work on/, /contributing code and developer documentation in November/, /around February 2018/,
+        /free to decide what to work on/,
       ]);
-      assert.doesNotMatch(await page.locator('#inside-abc').innerText(), /Bitmain|Jihan Wu/i);
+      assert.doesNotMatch(await page.locator('#inside-abc').innerText(), /Bitmain|Jihan Wu|Jason/i);
+      await answer(page, 'When did Jason take on the script work?', page.locator('#jason-cox-joins-abc'), [
+        /November 2017/, /around February 2018/, /March 16–17/, /reviewing and requesting changes/,
+      ]);
+      await page.locator('#may-2018-opcodes').waitFor();
+      const restored = await page.locator('#may-2018-opcodes').innerText();
+      for (const opcode of ['OP_CAT', 'OP_SPLIT', 'OP_AND', 'OP_OR', 'OP_XOR', 'OP_DIV', 'OP_MOD', 'OP_NUM2BIN', 'OP_BIN2NUM']) {
+        assert.ok(restored.includes(opcode), opcode + ' appears in the May 2018 chapter');
+      }
       await answer(page, 'Who funded the scaling work?', page.locator('#bitcoin-development-grant'), [
         /Bitmain, Bitcoin.com/, /the grant had sponsored his scaling research/,
       ]);
@@ -274,6 +282,15 @@ const personas = [
         return style.transform === 'none' && Number(style.opacity) === 1;
       });
       await page.getByText('Jump to a chapter', { exact: true }).click();
+      await answer(page, 'Which rules split the network in November?', page.locator('#bitcoin-sv'), [
+        /OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY/, /Craig Wright publicly said/, /rolling checkpoints/,
+      ]);
+      await answer(page, 'What happened during the May 2019 upgrade?', page.locator('#may-2019-schnorr'), [
+        /OP_CHECKSIGVERIFY/, /someone exploited a bug/, /could not carry normal payments/,
+      ]);
+      await answer(page, 'Did development funding activate in May 2020?', page.locator('#may-2020-funding-vote'), [
+        /OP_REVERSEBYTES/, /released Bitcoin Cash Node/, /proposal never activated/,
+      ]);
       const tracks = await page.locator('.parallel-events li').evaluateAll(items => items.map(el => {
         const { left, right, top, bottom } = el.getBoundingClientRect();
         return { left, right, top, bottom };
