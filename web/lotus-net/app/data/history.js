@@ -1406,7 +1406,7 @@ export const chapters = [
       'Ethereum users had been bidding against one another to get into a block. The London upgrade introduced a price the network could calculate. When a block used more capacity than its target, the base price went up for the next block. When it used less, the price went down.',
       'Ethereum removed the base fee from circulation. The miner kept any tip and could still collect the block reward. Lotus V1, which started that June, used a different rule. It burned half of transaction fees. Both designs raised the same question. When you pay to use a network, who gets that money?',
     ],
-    related: [['Read the 2019 base-fee proposal in the Lotus design lineage', 'lotus-lineage-fee-burn']],
+    related: [['See Ethereum’s 2019 base-fee proposal', 'lotus-lineage-fee-burn']],
     sources: [
       ['Ethereum’s record of the London activation', 'https://ethereum.org/ethereum-forks/#london'],
       ['The original transaction fee proposal, EIP-1559', 'https://eips.ethereum.org/EIPS/eip-1559'],
@@ -1795,7 +1795,7 @@ export const chapters = [
       ['Rapture and payments in conversations', '/rapture/'],
     ],
     parallel: {
-      title: 'The proposals that came together in Lotus',
+      title: 'Earlier proposals and Lotus design parallels',
       events: [
         { id: 'lotus-lineage-segwit', date: 'December 21, 2015', title: 'SegWit separates a payment from its proof',
           summary: 'Bitcoin’s BIP 141 separated signatures from the ID people use to refer to a payment. Lotus defines its own core ID and a separate hash covering the full record, including signatures.',

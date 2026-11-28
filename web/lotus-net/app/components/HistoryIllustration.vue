@@ -390,10 +390,21 @@ figcaption {
   right: 50%;
   border-width: 1px 1px 0 0;
 }
+.fee-split { container: fee-split / inline-size; }
 .fee-split .lineage-paths { margin-block-end: 0; }
 .fee-split .lineage-paths > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .fee-split dt { color: var(--scene-accent); font-weight: 700; }
 .fee-split dd { margin: .3em 0 0; }
+@container fee-split (max-width: 11rem) {
+  .fee-split .lineage-paths {
+    display: grid;
+    margin-block-start: .65rem;
+    padding-inline-start: .55rem;
+    border-inline-start: 1px solid var(--scene-accent);
+  }
+  .fee-split .lineage-paths::before, .fee-split .lineage-paths > div::before { content: none; }
+}
+
 .branch-blocks {
   display: flex;
   justify-content: center;

@@ -3,6 +3,7 @@ import { chapters, chapterVisuals, historyStops, illustrations, junctions, money
 
 const story = ref(null)
 const active = ref(-1)
+const relatedTargets = new Set(chapters.flatMap(chapter => (chapter.related ?? []).map(([, id]) => id)))
 
 useHead({
   title: 'From Bitcoin to Lotus',
@@ -166,6 +167,7 @@ onBeforeUnmount(() => stopTracking?.())
       <div class="history-story">
         <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
           class="history-chapter" :class="{ 'chapter-reached': index + moneyHistory.length + 1 <= active, 'chapter-current': index + moneyHistory.length + 1 === active, 'chapter-reset': junctions[chapter.id]?.genesis, 'chapter-has-scenery': illustrations[chapter.id]?.kind === 'city', 'chapter-plain': !illustrations[chapter.id] && !junctions[chapter.id] && !chapter.parallel }"
+          :tabindex="relatedTargets.has(chapter.id) ? -1 : undefined"
           :aria-labelledby="chapter.id + '-heading'" :aria-current="index + moneyHistory.length + 1 === active ? 'step' : undefined">
           <span v-if="chapter.previousId" :id="chapter.previousId" class="chapter-alias" aria-hidden="true"></span>
           <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
@@ -181,7 +183,9 @@ onBeforeUnmount(() => stopTracking?.())
               <cite>{{ chapter.quoteCredit }}</cite>
             </blockquote>
             <p v-for="paragraph in chapter.paragraphs" :key="paragraph">{{ paragraph }}</p>
-            <p v-for="[label, id] in chapter.related" :key="id"><a :href="'#' + id">{{ label }}</a></p>
+            <p v-for="[label, id] in chapter.related" :key="id">
+              <a :href="'#' + id">{{ label }}</a>
+            </p>
             <div class="chapter-actions">
               <details class="chapter-sources">
                 <summary>Sources and recordings</summary>
@@ -222,7 +226,8 @@ onBeforeUnmount(() => stopTracking?.())
           <div v-if="chapter.parallel" class="parallel-events">
             <h3>{{ chapter.parallel.title }}</h3>
             <ol>
-              <li v-for="event in chapter.parallel.events" :id="event.id" :key="event.id">
+              <li v-for="event in chapter.parallel.events" :id="event.id" :key="event.id"
+                :tabindex="relatedTargets.has(event.id) ? -1 : undefined">
                 <p class="parallel-date">{{ event.date }}</p>
                 <h4><a :href="event.source">{{ event.title }}</a></h4>
                 <p>{{ event.summary }}</p>

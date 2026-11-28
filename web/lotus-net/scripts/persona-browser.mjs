@@ -179,6 +179,7 @@ const personas = [
       assert.deepEqual(await london.evaluate(el => [el.previousElementSibling.id, el.nextElementSibling.id]), [
         'ecash', 'el-salvador-bitcoin-law',
       ]);
+      await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
       await feeFigure.scrollIntoViewIfNeeded();
       assert.ok(await feeFigure.evaluate(figure => {
         const art = figure.querySelector('.scene-art');
@@ -187,12 +188,23 @@ const personas = [
           const bounds = element.getBoundingClientRect();
           return bounds.left >= 0 && bounds.right <= innerWidth && element.scrollWidth <= element.clientWidth;
         };
-        return fits(art) && branches.every(fits);
+        const stacked = branches[0].getBoundingClientRect().bottom <= branches[1].getBoundingClientRect().top;
+        return stacked && fits(art) && branches.every(branch =>
+          [...branch.querySelectorAll('dt, dd')].every(fits));
       }), 'Both fee destinations fit on an enlarged phone');
-      await follow(page, 'Read the 2019 base-fee proposal in the Lotus design lineage', '/history/#lotus-lineage-fee-burn');
+      const proposalLink = london.getByRole('link', { name: 'See Ethereum’s 2019 base-fee proposal' });
+      await proposalLink.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#lotus-lineage-fee-burn');
       const proposal = page.locator('#lotus-lineage-fee-burn');
       await proposal.getByText('April 13, 2019', { exact: true }).waitFor();
-      await follow(page, 'See when Ethereum started burning the base fee', '/history/#ethereum-london');
+      await page.waitForFunction(() => document.activeElement?.id === 'lotus-lineage-fee-burn');
+      const activationLink = page.getByRole('link', { name: 'See when Ethereum started burning the base fee' });
+      await activationLink.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#ethereum-london');
+      await page.waitForFunction(() => document.activeElement?.id === 'ethereum-london');
+      await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       await follow(page, 'Tornado Cash opens a privacy pool', '/history/#tornado-cash-launch');
       const pool = page.locator('#tornado-cash-launch .pool-diagram');
       assert.ok(await pool.evaluate(el => {
