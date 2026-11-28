@@ -35,7 +35,7 @@ const personas = [
     name: 'First-time payer on a phone', width: 320, height: 568,
     async visit(page) {
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
-        /pay someone directly/i, /keep money in your own wallet/i, /see a recorded Lotus payment/i,
+        /digital currency/i, /pay someone directly/i, /keep in your own wallet/i, /see a recorded Lotus payment/i,
       ]);
       const primary = await page.getByRole('link', { name: 'See a recorded Lotus payment', exact: true }).boundingBox();
       assert.ok(primary && primary.y + primary.height <= 568, 'Payment link should fit on the first phone screen');
@@ -743,13 +743,16 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Merch preview fits at enlarged text size');
       await follow(page, 'Print Lotus stickers', '/community/stickers/');
       await page.getByRole('button', { name: 'Print sticker sheet' }).waitFor();
-      const walletLink = page.getByRole('link', { name: 'Open Vase Web on the GCP regtest preview' });
+      const gcpPreview = process.env.LOTUS_PERSONA_GCP_PREVIEW === '1';
+      const walletLink = page.getByRole('link', { name: gcpPreview
+        ? 'Open Vase Web on the GCP regtest preview' : 'Open Vase Web on private regtest' });
       await follow(page, 'Wallets', '/wallets/');
       const fromWallets = await walletLink.getAttribute('href');
-      assert.equal(fromWallets, 'http://127.0.0.1:42759/live.html');
+      assert.equal(fromWallets, gcpPreview ? 'http://127.0.0.1:42759/live.html' : 'http://127.0.0.1:4191/live.html');
       await follow(page, 'Get started', '/get-started/');
       assert.equal(await walletLink.getAttribute('href'), fromWallets);
-      assert.equal(await page.getByRole('link', { name: 'Explorer', exact: true }).getAttribute('href'), 'http://127.0.0.1:42761/');
+      assert.equal(await page.getByRole('link', { name: 'Explorer', exact: true }).getAttribute('href'),
+        gcpPreview ? 'http://127.0.0.1:42761/' : 'http://127.0.0.1:4192/');
     },
   });
 }
