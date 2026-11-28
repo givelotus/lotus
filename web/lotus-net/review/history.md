@@ -374,3 +374,56 @@ Chromium and WebKit each passed the 18 live journeys. The private trade
 and merchandise routes, member API and registry returned 404 on both the
 apex and the deployment hostname. Logs, deployment receipts and screenshots
 are under `~/repos/lotus-private-release-evidence/history-terra.vorgx7/`.
+
+## Payment, possession, and promises
+
+The prelude now follows several ways value could move. The Templars
+advanced silver in Paris in AD 1206, with reimbursement owed in London.
+The Medici chapter begins with the Florentine bank in AD 1397 and shows
+how a bill of exchange could direct a payment in another currency.
+Naples supplies the example of a deposit claim a customer could endorse
+and transfer. Its link to Tether raises the same question of who owes
+the holder redemption. The contemporary hawala example is dated to
+the December 2002 IMF study. It gives neither an origin date for the
+practice nor a line of descent from the Templars. The diagram and
+prose distinguish the family's code from the broker's instruction and
+the brokers' later settlement. [Templar records](https://www.persee.fr/doc/crai_0065-0536_1887_num_31_3_69362?pageId=T1_333) ·
+[De Roover](https://www.fulcrum.org/concern/monographs/gh93gz54c) ·
+[Naples archive](https://www.fondazionebanconapoli.it/archivio/fede-di-credito/) ·
+[IMF article](https://www.imf.org/external/pubs/ft/fandd/2002/12/elqorchi.htm)
+
+Ethiopian amole illustrates a commodity people accepted alongside
+silver coin. The original photograph is by Bertramz and licensed
+CC BY 3.0. The resized WebP has SHA-256
+`3978f1fcb11aa36d11568925d68f81752a9c1841b7d5adaf2b98000f181dd081`.
+[National Bank of Ethiopia](https://nbe.gov.et/about-us/bank-notes/) ·
+[Pankhurst](https://www.persee.fr/doc/jafr_0037-9166_1962_num_32_2_1358?pageId=T1_216) ·
+[Photograph](https://commons.wikimedia.org/wiki/File:Amole1.jpg)
+
+The inflation sidebar distinguishes the cost of waiting from a lasting
+change in patience. Macchia, Plagnol and Reimers found stronger discounting
+in the high-inflation condition among participants who recalled the
+scenario. The full-sample comparison was weaker. Ruggeri and colleagues
+found an association in 61 countries. Malmendier and Nagel find that
+the inflation people lived through predicts their later expectations.
+These papers leave open whether lasting personal time preference changed.
+[Scenario experiment](https://openaccess.city.ac.uk/id/eprint/19828/) ·
+[Cross-country study](https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/) ·
+[Experience and expectations](https://doi.org/10.1093/qje/qjv037)
+
+The first seeded editorial draw (`202611281017`) surfaced three questions.
+The teacher wanted the place and year, the skeptical financial reader
+asked whether London actually paid, and the second-language reader
+needed to know whether the hawala code contained money. The next draw
+(`202611281027)) added a shopkeeper and a young worker. The shopkeeper
+could distinguish Naples' transferable claim from the Medici's payment
+instruction, and the worker could explain why someone took salt even if
+they had enough at home. These are simulated interpretations. Ask a real
+reader, “What actually moved in each example?”
+
+Both source and UX reviews passed
+`b44b0f1b7407e820aaa7cf56c841028eed0c87f0`. The focused Chromium and
+WebKit runs used touch-sized layouts at 320 px and 200% text and desktop
+layouts at 1240 px. They checked all five visuals, the salt photo decode,
+source disclosure, and the history cross-links. The run logs are in
+`~/repos/lotus-private-release-evidence/history-transfers.o9xWdS/`.
