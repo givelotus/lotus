@@ -91,6 +91,22 @@ export async function openSponsorship({ db, origin, env, stripe }) {
   async function checkoutSession(row) {
     const customer = row.customer_id
     let pending = checkoutAttempt.get(customer)
+    // Search all statuses under this customer before retiring an unresolved
+    // idempotency key. Do not retry the old key after Stripe may have pruned it.
+    if (pending && !pending.session_id && Date.now() - pending.started > 23 * 60 * 60 * 1000) {
+      let inspected = 0
+      const params = { customer, created: { gte: Math.floor(pending.started / 1000) - 120 }, limit: 100 }
+      for await (const session of stripe.checkout.sessions.list(params)) {
+        if (session.metadata?.lotus_attempt === pending.attempt) {
+          recordSession.run(session.id, pending.attempt)
+          break
+        }
+        if (++inspected >= 500) return { error: 'A previous checkout needs support before you try again.' }
+      }
+      const recovered = checkoutAttempt.get(customer)
+      if (recovered?.attempt === pending.attempt && !recovered.session_id) clearCheckout.run(pending.attempt)
+      pending = checkoutAttempt.get(customer)
+    }
     if (pending?.session_id) {
       const session = await stripe.checkout.sessions.retrieve(pending.session_id)
       if (session.status === 'open') return { url: hostedUrl(session.url, 'checkout.stripe.com') }
@@ -111,11 +127,6 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       if (existing) return { error: 'Manage your existing sponsorship in Stripe.' }
       reserveCheckout.run(customer, randomUUID(), Date.now())
       pending = checkoutAttempt.get(customer)
-    }
-    // Stripe can prune idempotency keys after 24 hours. Fail closed on an
-    // unresolved old attempt so a lost response cannot create a second charge.
-    if (Date.now() - pending.started > 23 * 60 * 60 * 1000) {
-      return { error: 'A previous checkout needs to be reconciled before you try again.' }
     }
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',

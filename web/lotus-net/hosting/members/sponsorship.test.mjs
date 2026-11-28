@@ -27,6 +27,7 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
       },
       checkout: { sessions: {
         retrieve: async (id) => sessions.get(id),
+        async *list() { yield* sessions.values() },
         create: async ({ mode, metadata }, { idempotencyKey }) => {
           assert.ok(idempotencyKey.startsWith('lotus-checkout-'))
           if (attempts.has(idempotencyKey)) return attempts.get(idempotencyKey)
@@ -50,6 +51,7 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
     assert.equal(funding.state(user.id).status, 'none')
     await assert.rejects(funding.checkout(user), /Connection lost/)
     funding = await openSponsorship({ db, origin, env, stripe })
+    db.exec('UPDATE sponsorship_checkout SET started = started - 86400000')
     const [first, second] = await Promise.all([funding.checkout(user), funding.checkout(user)])
     assert.equal(created, 1)
     assert.equal(first.url, second.url)
@@ -95,6 +97,13 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
     assert.equal(funding.setTitle(user.id, true), false)
     assert.ok((await funding.checkout(user)).url, 'A canceled subscription can start a new attempt')
     assert.equal(created, 2)
+    db.exec(`
+      INSERT INTO sponsorship (user_id, customer_id) VALUES ('other', 'cus_other');
+      INSERT INTO sponsorship_checkout (customer_id, attempt, started)
+      VALUES ('cus_other', 'missing-stripe-attempt', 1);
+    `)
+    assert.ok((await funding.checkout({ id: 'other' })).url, 'An exhaustive search can clear an old attempt absent from Stripe')
+    assert.equal(created, 3)
     await assert.rejects(openSponsorship({ db, origin, env: { ...env, LOTUS_STRIPE_TEST_KEY: 'sk_live_fixture' }, stripe }), /test key/)
   } finally {
     db.close()

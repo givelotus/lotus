@@ -56,4 +56,7 @@ Test the portal's change and cancellation controls, event replay and the title
 after cancellation. The app's local contract test (`node --test sponsorship.test.mjs`)
 uses the Stripe SDK for signing and verification and an isolated provider
 fixture. Use an actual Lotus sandbox to qualify hosted Checkout and Portal.
+Run one member service per pilot database. An unresolved Checkout request keeps
+its original Stripe idempotency key. An older unresolved request is searched
+by customer and attempt metadata before the service allows a replacement.
 [Stripe test cards](https://docs.stripe.com/testing) · [Stripe webhooks](https://docs.stripe.com/webhooks)
