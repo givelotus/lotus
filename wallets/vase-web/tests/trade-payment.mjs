@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ChronikClient } from 'chronik-client';
+import { LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, lotusV2TransactionIdentities } from '@frank/nakamoto/lotus-v2';
+import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
+import { parseLiveAmount } from '../src/live-payment.js';
+import { formatXpi } from '../src/profile.js';
+
+const PORT_KEYS = ['VASE_RPC_PORT', 'VASE_CHRONIK_PORT', 'VITE_VASE_LIVE_PORT', 'VITE_VASE_EXPLORER_PORT'];
+const DEFAULT_LAB_PORTS = new Set([4181, 4182, 4191, 4192, 42457, 42458, 42557, 42558]);
+const hex = (bytes) => Buffer.from(bytes).toString('hex');
+const reversed = (id) => Buffer.from(id, 'hex').reverse().toString('hex');
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const status = (page, text) => page.getByRole('status').filter({ hasText: text });
+
+export async function openTradePaymentProof() {
+  const { VASE_CIRCULATION_BINARY: binary, LOTUS_TRADE_PAYMENT_EVIDENCE: evidence } = process.env;
+  assert.ok(binary && evidence, 'Set VASE_CIRCULATION_BINARY and LOTUS_TRADE_PAYMENT_EVIDENCE');
+  assert.ok(!process.env.VITE_VASE_TESTNET_REVIEW_PROFILE, 'Use the private regtest profile');
+  const ports = PORT_KEYS.map((key) => Number(process.env[key]));
+  assert.equal(new Set(ports).size, ports.length, 'Use distinct disposable loopback services');
+  assert.ok(ports.every((port) => Number.isInteger(port) && port >= 1024 && port <= 65535 && !DEFAULT_LAB_PORTS.has(port)),
+    'Use explicit ports outside the existing review labs');
+  const binaryHash = createHash('sha256').update(await readFile(binary)).digest('hex');
+  assert.equal(binaryHash, profile.observed_lotusd_sha256, 'Expected the retained regtest daemon binary');
+  const { checkIdentity, chronikUrl, rpc } = await import('../scripts/lab-node.mjs');
+  const { Client } = await import('../../../explorer/v2/dist/client.js');
+  const [, , vasePort, explorerPort] = ports;
+  const vase = `http://127.0.0.1:${vasePort}/live.html`;
+  const explorerOrigin = `http://127.0.0.1:${explorerPort}`;
+  const explorer = new Client(explorerOrigin);
+  const chronik = new ChronikClient([chronikUrl]);
+
+  async function freshChain() {
+    const identity = await checkIdentity();
+    assert.equal(identity.networkActive, false);
+    assert.equal(identity.peerCount, 0);
+    assert.deepEqual(await rpc('getpeerinfo'), []);
+    assert.equal(identity.rpcGenesis, profile.genesis_rpc_hex);
+    assert.equal(identity.chain.chainid, profile.signing_chain_id_hex);
+    assert.equal(identity.rpcAfter.chain, 'regtest');
+    assert.equal(identity.rpcAfter.blocks, 1, 'Use a fresh node with only the instance checkpoint mined');
+    assert.deepEqual(await rpc('getrawmempool'), []);
+    return identity;
+  }
+
+  const initial = await freshChain();
+  const explorerBefore = await explorer.status(AbortSignal.timeout(10_000));
+  assert.equal(explorerBefore.ready, true);
+  assert.equal(explorerBefore.authoritative_anchor.block_id, reversed(initial.checkpoint.hash));
+  assert.equal(explorerBefore.binding.profile_id, initial.snapshot.snapshot.profile_id);
+  await mkdir(evidence, { recursive: true, mode: 0o700 });
+
+  async function setupWallet(page) {
+    if (page.url() !== vase) await page.goto(vase);
+    const password = randomUUID();
+    await page.getByLabel('Wallet password', { exact: true }).fill(password);
+    await page.getByLabel('Confirm password', { exact: true }).fill(password);
+    await button(page, 'Create wallet').click();
+    await page.locator('#live-balance').filter({ hasText: /^0\.00 XPI$/ }).waitFor();
+    await button(page, 'Receive').click();
+    await button(page, 'Show full address').click();
+    const address = await page.getByLabel('Full receiving address').inputValue();
+    const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, address);
+    assert.equal(decoded.ok && decoded.value.type, 1);
+    await button(page, 'Back to balance').click();
+    return { page, address, root: decoded.value.root };
+  }
+
+  async function verifyPurchase({ buyerPage, seller, recipientAddress, amount }) {
+    await buyerPage.waitForURL(vase);
+    assert.equal(buyerPage.url(), vase, 'Expected the Vase popup opened from the board');
+    assert.notEqual(buyerPage.context(), seller.page.context(), 'Seller and buyer require distinct wallets');
+    assert.equal(recipientAddress, seller.address, 'Board payment address must belong to the seller wallet');
+    const displayAmount = String(amount).trim().replace(/^Price ·\s+/u, '').replace(/\s+(?:test\s+)?XPI$/u, '');
+    const amountAtoms = parseLiveAmount(displayAmount);
+    const buyer = await setupWallet(buyerPage);
+    assert.notEqual(buyer.address, seller.address);
+    const identity = await freshChain();
+    assert.equal(identity.checkpoint.hash, initial.checkpoint.hash);
+    const funded = await rpc('generatetoaddress', [profile.coinbase_maturity_blocks + 1, buyer.address]);
+    assert.equal(funded.length, profile.coinbase_maturity_blocks + 1);
+    await button(buyerPage, 'Refresh balance').click();
+    await buyerPage.locator('#live-balance').filter({ hasText: /^(?!0\.00 XPI$).+ XPI$/ }).waitFor();
+    await button(buyerPage, 'Send').click();
+    await buyerPage.getByLabel('Recipient address').fill(recipientAddress);
+    await buyerPage.getByLabel('Amount in XPI').fill(displayAmount);
+    await button(buyerPage, 'Review payment').click();
+    await buyerPage.getByRole('heading', { name: 'Review payment' }).waitFor();
+    const definitions = buyerPage.getByRole('definition');
+    assert.equal(await definitions.nth(2).textContent(), formatXpi(amountAtoms));
+    const quotedFee = await definitions.nth(3).textContent();
+    await button(buyerPage, 'Send payment').click();
+    await status(buyerPage, 'Accepted in mempool').waitFor();
+    const txid = await buyerPage.getByLabel('Transaction ID').inputValue();
+    assert.match(txid, /^[a-f0-9]{64}$/);
+    const rpcTxid = reversed(txid);
+    const wire = await rpc('getrawtransaction', [rpcTxid]);
+    const bytes = Uint8Array.from(Buffer.from(wire, 'hex'));
+    const decoded = decodeLotusV2Transaction(LOTUS_V2_REGTEST, bytes);
+    assert.equal(hex(lotusV2TransactionIdentities(LOTUS_V2_REGTEST, decoded).txid), txid);
+    const outputs = decoded.outputs.flatMap((out, index) =>
+      out.value === amountAtoms && hex(out.branches[0]) === hex(seller.root) ? [index] : []);
+    assert.equal(outputs.length, 1, 'Expected one output with the seller’s native commitment and board amount');
+    const [vout] = outputs;
+    assert.deepEqual(await rpc('getrawmempool'), [rpcTxid]);
+    const pending = await chronik.tx(rpcTxid);
+    assert.equal(pending.block, undefined);
+    assert.equal(pending.outputs[vout].sats, amountAtoms);
+    const fee = pending.inputs.reduce((sum, input) => sum + input.sats, 0n)
+      - pending.outputs.reduce((sum, out) => sum + out.sats, 0n);
+    assert.equal(fee, BigInt(bytes.length));
+    assert.equal(quotedFee, formatXpi(fee));
+
+    const [block] = await rpc('generatetoaddress', [1, buyer.address]);
+    const indexed = await chronik.tx(rpcTxid);
+    assert.equal(indexed.block?.hash, block);
+    assert.equal(indexed.outputs[vout].sats, amountAtoms);
+    assert.equal(await rpc('getblockhash', [indexed.block.height]), block);
+    const confirmed = await rpc('getrawtransaction', [rpcTxid, true, block]);
+    assert.equal(confirmed.txid, rpcTxid);
+    assert.equal(confirmed.hex, wire);
+    assert.ok(confirmed.confirmations >= 1);
+    assert.deepEqual(await rpc('getrawmempool'), []);
+    await button(buyerPage, 'Refresh receipt').click();
+    await status(buyerPage, /^Mined$/).waitFor();
+    await buyerPage.screenshot({ path: join(evidence, 'buyer-mined.png'), fullPage: true });
+
+    const { page: sellerPage } = seller;
+    await button(sellerPage, 'Refresh balance').click();
+    await sellerPage.locator('#live-balance').filter({ hasText: formatXpi(amountAtoms) }).waitFor();
+    await button(sellerPage, 'Payments').click();
+    const received = `Received ${formatXpi(amountAtoms)}`;
+    await sellerPage.getByRole('button').filter({ hasText: received }).click();
+    await status(sellerPage, /^Mined$/).waitFor();
+    assert.equal(await sellerPage.getByLabel('Transaction ID').inputValue(), txid);
+    await sellerPage.screenshot({ path: join(evidence, 'seller-received.png'), fullPage: true });
+
+    const route = `/transactions/by-id/${txid}`;
+    const record = await explorer.request(route, AbortSignal.timeout(10_000));
+    assert.equal(record.data.location.block_id, reversed(block));
+    assert.equal(record.data.location.height, String(indexed.block.height));
+    const outpoint = await explorer.request(`/outputs/${txid}/${vout}`, AbortSignal.timeout(10_000), record.snapshot_token);
+    assert.equal(outpoint.snapshot_token, record.snapshot_token);
+    assert.equal(outpoint.data.creation.block_id, reversed(block));
+    assert.equal(outpoint.data.value, String(amountAtoms));
+    assert.equal(outpoint.data.branches[0], hex(seller.root));
+    assert.equal(outpoint.data.spend, null);
+    const explorerLink = sellerPage.getByRole('link', { name: 'Open in private explorer' });
+    const explorerUrl = `${explorerOrigin}/#${route}`;
+    assert.equal(await explorerLink.getAttribute('href'), explorerUrl);
+    const [explorerPage] = await Promise.all([sellerPage.context().waitForEvent('page'), explorerLink.click()]);
+    await explorerPage.waitForURL(explorerUrl);
+    await explorerPage.getByRole('link', { name: `Transaction ID ${txid}` }).waitFor();
+    await explorerPage.screenshot({ path: join(evidence, 'explorer-confirmed.png'), fullPage: true });
+
+    const receipt = {
+      status: 'passed',
+      source_commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+      browser: { engine: buyerPage.context().browser().browserType().name(), version: buyerPage.context().browser().version() },
+      daemon: { commit: profile.daemon, tree: profile.daemon_tree, sha256: binaryHash },
+      network: { profile: profile.profile, index_profile: record.snapshot.profile_id, genesis: identity.rpcGenesis,
+        signing_chain_id: identity.chain.chainid, checkpoint: identity.checkpoint.hash, peer_networking: identity.networkActive },
+      payment: { recipient: recipientAddress, amount_atoms: Number(amountAtoms), fee_atoms: Number(fee), bytes: bytes.length,
+        txid, rpc_txid: rpcTxid, vout, height: indexed.block.height, block_rpc: block },
+      rpc: { txid: confirmed.txid, block: confirmed.blockhash, confirmations: confirmed.confirmations, wire },
+      chronik: { txid: indexed.txid, block: indexed.block, amount_atoms: Number(indexed.outputs[vout].sats) },
+      explorer: { transaction: record.data, output: outpoint.data },
+    };
+    await writeFile(join(evidence, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    return receipt;
+  }
+
+  return { vase, setupWallet, verifyPurchase };
+}

@@ -2,7 +2,8 @@
 useHead({ title: 'Trade with people you know' })
 
 const endpoint = '/api/member/trade'
-const wallet = useRuntimeConfig().public.reviewWallet
+const config = useRuntimeConfig().public
+const wallet = config.reviewTradeWallet || config.reviewWallet
 const groups = ref([])
 const groupId = ref('')
 const groupHeading = ref(null)
