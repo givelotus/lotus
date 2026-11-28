@@ -140,3 +140,53 @@ Private logs and disposable state are in `/private/tmp/lotus-meetup-email.P7yVy5
 The meetup coordinator can now qualify transactional delivery with a dedicated
 test inbox. The next slice needs a provider receipt, suppression and current
 eligibility checks at dispatch, and a way to reconcile uncertain sends.
+
+## Transactional delivery checkpoint
+
+[Private preview](http://127.0.0.1:5585/review/account/#meetup-email). An
+operator can take a draft through a dedicated Brevo sender command for one
+verified test inbox. The member website continues to show a local draft
+workflow. The CLI checks provider suppression and then current consent,
+attendance, address, and schedule revision at reservation and just before
+dispatch. The older notice stays in the account when a move is superseded.
+The pending draft view remains usable by the previous version of the pilot.
+
+One durable receipt records the attempted revision and an opaque tag. A lost
+response, process crash, ambiguous reply, or absent reconciliation evidence
+leaves the receipt held. Reconciliation is an exact inbox-and-tag lookup, and
+a held revision never triggers a second POST. A Brevo message ID means
+provider acceptance. A real recipient or delivery event must establish actual
+delivery. The operator command is separate from account activation and
+newsletters. [Send API](https://developers.brevo.com/reference/send-transac-email)
+· [Event report](https://developers.brevo.com/reference/get-email-event-report)
+
+Exact reviewed candidate `b87956212287a2747464bbefdc8f7635d55df449`.
+Two independent reviewers passed after reproducing two defects on the
+previous candidate. First, an outdated time could be queued after a
+cancellation or another move. Second, a changing account suppression list
+could skip a blocked address between offset pages while keeping the same
+total. The final command sends only the current revision. A first-page
+recipient block is sufficient to suppress. Clearing a recipient requires a
+complete contact-blocklist response of at most 100 entries. The command
+always checks domain blocks too. The one-page limit is a pilot design decision
+because the documented API offers no snapshot or recipient filter.
+[Blocked contacts](https://developers.brevo.com/reference/get-transac-blocked-contacts)
+· [Blocked domains](https://developers.brevo.com/reference/get-blocked-domains)
+
+- The full member suite passed 49 tests with one opt-in daemon check skipped.
+  Eleven focused delivery tests use a loopback HTTP fixture. They cover
+  current-revision changes, suppression, consent and RSVP changes during
+  lookup, concurrent reservation, and a child process killed after POST.
+- Chromium and WebKit each ran verified guest signup, opt-in, a real host
+  reschedule, one fixture POST, and no duplicate after closing and reopening
+  SQLite. The fixture returned `<meetup-browser@provider.example.test>`.
+  One Chromium draft-only run also checked the previous journey without the
+  delivery test enabled.
+- Logs and disposable receipts are in `/private/tmp/lotus-meetup-delivery.Zm2xVL`.
+  A configured recipient, transactional credential, and verified sender were
+  absent from this run. No real inbox delivery occurred.
+
+Qualify one approved real sender and test inbox with the
+[operator runbook](../hosting/members/README.md#deliver-a-private-test-notice).
+After arrival, match the provider receipt to the delivered event and exercise
+a suppressed recipient before enabling unattended delivery.
