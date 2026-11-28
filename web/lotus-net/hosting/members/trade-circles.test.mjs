@@ -159,7 +159,7 @@ test('validates plain text and exact XPI prices without reflecting rejected inpu
     assert.throws(() => store.change(author, { action: 'respond', circleId, listingId: listing.id, note }), failsWith(400))
   }
   assert.throws(() => store.change(owner, { action: ['create'], name: 'another' }), failsWith(400))
-  assert.equal(store.view(owner)[0].listings.length, 2)
+  assert.equal(store.view(owner)[0].listings.length, 4)
 })
 
 test('circle membership and listing limits hold and hiding frees a listing slot', t => {

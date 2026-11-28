@@ -89,6 +89,7 @@ try {
   await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).waitFor()
   await host.page.reload()
   const listing = host.page.getByRole('article').filter({ hasText: 'Looking for garden helpers' })
+  host.page.once('dialog', (dialog) => dialog.accept())
   await listing.getByRole('button', { name: 'Remove listing' }).click()
   await host.page.getByText('Listing removed from this group.').waitFor()
   await host.page.getByText('Manage invitations and listings').click()

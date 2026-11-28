@@ -86,6 +86,12 @@ async function sendNote(item, response) {
 function displayPrice(price) {
   return price.replace(/0+$/, '').replace(/\.$/, '')
 }
+
+function remove(item) {
+  if (window.confirm('Remove this listing and its private replies?')) {
+    return change({ action: 'hide', circleId: groupId.value, listingId: item.id }, 'Listing removed from this group.')
+  }
+}
 </script>
 
 <template>
@@ -93,7 +99,7 @@ function displayPrice(price) {
     <p><NuxtLink to="/review/account/">Member account</NuxtLink></p>
     <h1>Trade with people you know</h1>
     <p>Offer something you can make or do, or ask for something you need. Only members of your invited group can see its listings.</p>
-    <p class="pilot">Private pilot · Test XPI only. Arrange the trade in a private reply. Payment and cash withdrawal are separate.</p>
+    <p class="pilot">Private pilot · Test XPI only. Arrange a trade here and use Vase separately for any test payment. This pilot offers no cash withdrawal.</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="loading">Opening the trade pilot…</p>
@@ -144,8 +150,7 @@ function displayPrice(price) {
           <p>{{ item.kind === 'offer' ? 'Offering' : 'Looking for' }} <span v-if="item.price">· {{ displayPrice(item.price) }} test XPI</span></p>
           <h3>{{ item.title }}</h3>
           <p class="user-text">{{ item.details }}</p>
-          <button v-if="item.mine || group.role === 'owner'" type="button" :disabled="busy"
-            @click="change({ action: 'hide', circleId: groupId, listingId: item.id }, 'Listing removed from this group.')">
+          <button v-if="item.mine || group.role === 'owner'" type="button" :disabled="busy" @click="remove(item)">
             Remove listing
           </button>
           <section v-for="response in item.responses" :key="response.id" class="reply" aria-label="Private reply">
