@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium, webkit } from '../../../wallets/vase-web/node_modules/playwright/index.mjs';
 import { chapters as historyChapters, historyStops, moneyHistory } from '../app/data/history.js';
 
@@ -739,7 +740,19 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
         await image.scrollIntoViewIfNeeded();
         await image.evaluate(element => element.decode());
         assert.equal(await product.getByRole('link', { name: action }).getAttribute('href'), supplier);
+        const file = product.getByRole('link', { name: `Download ${name} sample art (PNG)`, exact: true });
+        const [download] = await Promise.all([page.waitForEvent('download'), file.click()]);
+        const filename = await file.getAttribute('href');
+        assert.equal(download.suggestedFilename(), filename.split('/').at(-1));
+        const data = await readFile(await download.path());
+        assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+        assert.ok(data.includes(Buffer.from('sRGB')));
       }
+      const separation = page.getByRole('link', { name: 'Download tee screen-print art (PDF)', exact: true });
+      const [download] = await Promise.all([page.waitForEvent('download'), separation.click()]);
+      assert.equal(download.suggestedFilename(), 'lotus-tee-one-ink.pdf');
+      const pdf = await readFile(await download.path());
+      assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Merch preview fits at enlarged text size');
       await follow(page, 'Print Lotus stickers', '/community/stickers/');
       await page.getByRole('button', { name: 'Print sticker sheet' }).waitFor();

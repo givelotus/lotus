@@ -53,6 +53,9 @@ export default defineNuxtConfig({
     }, ...(integratedReview ? [{
       dir: "../../docs/lotus-v2/network-profiles",
       baseURL: "/review/network-profiles",
+    }, {
+      dir: "./review/merch-art/downloads",
+      baseURL: "/review/merch-art",
     }] : [])],
   },
   runtimeConfig: {
