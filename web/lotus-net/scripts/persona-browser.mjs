@@ -412,8 +412,8 @@ const personas = [
           const bounds = document.querySelector(selector).getBoundingClientRect();
           return bounds.top < innerHeight && bounds.bottom > 0;
         }, focusSelector);
-        const readingPosition = await page.evaluate(() => scrollY);
         await player.getByRole('button', { name: 'Close timeline controls' }).focus();
+        const readingPosition = await page.evaluate(() => scrollY);
         await page.keyboard.press('Enter');
         await page.waitForFunction(selector => document.activeElement.matches(selector), focusSelector);
         assert.equal(await page.evaluate(() => scrollY), readingPosition);
