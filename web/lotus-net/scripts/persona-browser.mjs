@@ -235,7 +235,7 @@ const personas = [
       await page.waitForFunction(() => document.activeElement?.id === 'chivo-after-the-bonus');
       const chivo = page.locator('#chivo-after-the-bonus');
       await answer(page, 'What did people use after the bonus?', chivo, [
-        /April 2022/, /1,800 households/, /one in five Salvadoran adults/, /mostly in dollars/,
+        /April 2022/, /1,800 households/, /one in five Salvadoran adults/, /dollars more often than bitcoin/,
       ]);
       assert.deepEqual(await chivo.evaluate(el => [el.previousElementSibling.id, el.nextElementSibling.id]), [
         'bitfinex-arrests', 'tornado-cash-sanctions',
@@ -249,7 +249,7 @@ const personas = [
           return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
         }) && getComputedStyle(phones[0]).borderColor !== getComputedStyle(phones[1]).borderColor;
       }), 'The one-in-five graphic fits and distinguishes one phone');
-      assert.match(await adoption.locator('figcaption').innerText(), /Salvadoran adults.*dollar payments/);
+      assert.match(await adoption.locator('figcaption').innerText(), /one in five Salvadoran adults.*dollar payments/);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
