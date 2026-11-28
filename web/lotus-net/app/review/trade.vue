@@ -382,11 +382,9 @@ function remove(item) {
               <label>Private reply <textarea v-model="notes[response.id]" maxlength="500" rows="2" required /></label>
               <button type="submit" :disabled="busy">Reply privately</button>
             </form>
-            <p v-if="!response.suspended && !item.closed && item.price && item.price !== '0.000000' && !vaseAcceptsPrice(item.price)">
-              This price exceeds Vase’s test payment limit. Agree on a different price before paying.
-            </p>
-            <template v-else-if="!response.suspended && !item.closed && item.price && item.price !== '0.000000'">
-              <form v-if="sellsItem(item, response) && !group.paused" class="trade-form"
+            <template v-if="!response.suspended && !item.closed && item.price && item.price !== '0.000000'">
+              <p v-if="!vaseAcceptsPrice(item.price)">This price exceeds Vase’s test payment limit. Agree on a different price before paying.</p>
+              <form v-else-if="sellsItem(item, response) && !group.paused" class="trade-form"
                 @submit.prevent="shareAddress($event, item, response, (paymentAddresses[response.id] ?? response.receivingAddress ?? '').trim())">
                 <label>Share your Vase receiving address
                   <input :value="paymentAddresses[response.id] ?? response.receivingAddress ?? ''"
@@ -396,7 +394,7 @@ function remove(item) {
               </form>
               <button v-if="sellsItem(item, response) && response.receivingAddress" type="button" :disabled="busy"
                 @click="shareAddress($event, item, response, null)">Remove shared address</button>
-              <template v-else-if="!sellsItem(item, response) && response.receivingAddress">
+              <template v-else-if="!sellsItem(item, response) && response.receivingAddress && vaseAcceptsPrice(item.price)">
                 <TradeReceivingAddress :key="response.receivingAddress" :address="response.receivingAddress"
                   :amount="displayPrice(item.price)" />
                 <div class="controls">

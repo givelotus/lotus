@@ -421,6 +421,14 @@ try {
     await oversized.getByText(/This price exceeds Vase’s test payment limit/).waitFor()
     assert.equal(await oversized.getByRole('button', { name: 'Copy amount' }).count(), 0)
     assert.equal(await oversized.getByRole('link', { name: 'Open Vase to pay (new tab)' }).count(), 0)
+    await checkReplies(host.page)
+    const sellerOversized = host.page.getByRole('article').filter({ has: host.page.getByRole('heading', { name: title, exact: true }) })
+    assert.equal(await sellerOversized.getByRole('button', { name: 'Share address with buyer' }).count(), 0)
+    await sellerOversized.getByRole('button', { name: 'Remove shared address', exact: true }).click()
+    await host.page.getByText('Receiving address removed from this reply.', { exact: true }).waitFor()
+    const buyerAfter = await neighbor.context.request.get(origin + '/api/member/trade').then(response => response.json())
+    const priorReply = buyerAfter.find(group => group.id === circleId).listings.find(item => item.id === listingId).responses[0]
+    assert.equal(Object.hasOwn(priorReply, 'receivingAddress'), false)
   }
 
   await host.page.getByText('Manage invitations and listings').click()
