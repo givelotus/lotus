@@ -201,3 +201,32 @@ Exact product and test revision `6a3f08e9ba6c76925e38684d75edc9dd28b29813`.
 All 21 site journeys passed in both browsers. The public-mode build passed.
 Browser logs and comparison images are in
 `/private/tmp/lotus-history-player.NzVDPP`.
+
+## Find a chapter from the opening
+
+[Chapter finder preview](http://127.0.0.1:6385/history/#chapter-menu).
+Previously the chapter index began about 13,570 pixels down on a 320-pixel
+phone. The opening now links to the index above the money prelude. Readers can
+use the full list or filter by title or date. Enter on a single result opens
+the chapter, puts keyboard focus on it, and leaves its own permalink in the
+address bar. Browser Back and older chapter links still work.
+
+A seeded draw from nine simulated profiles selected a phone reader with a
+date from a podcast, a first-time reader looking for the Lotus chapter, and
+a reader using enlarged text. The date was enough to find London, and the
+first Lotus launch chapter was reachable by title. The first version left
+the sole result in half the available width at 200% text. The revised index
+uses the full row on a narrow screen. A reviewer also found that a direct
+link opened a closed finder. The final version opens and focuses the search
+field. These checks suggest a question for real readers: how would you find
+a chapter you heard about but can only place roughly in time?
+
+Exact product commit `3be44690e56a275d5861e6caf8c1ee9d26fbfcb5` passed both
+independent reviews. All 18 public-mode site journeys passed in Chromium
+and WebKit. Checks included the full scroll and autoplay controls,
+keyboard filtering at 320 pixels and 200% text, a direct finder link,
+a BC date search, the returned chapter focus, and browser Back. The
+public-mode build was served locally for review.
+
+Screenshots and browser logs are in
+`~/repos/lotus-private-release-evidence/history-finder.M2Uo2f/`.
