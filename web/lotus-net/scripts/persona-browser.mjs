@@ -928,7 +928,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       assert.deepEqual(croppedRegions, [], 'Every delivery region fits alongside the dropdown arrow');
       await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       const products = [
-        ['Lotus tee', /Money is what we make it/, /12 tee minimum.*screen printing/, 'See the tee at UberPrints', 'https://www.uberprints.com/products/gildan-ultra-cotton-tee'],
+        ['Lotus tee', /Money is what we make it/, /UberPrints screen printing · 12 tee minimum/, 'See the tee at UberPrints', 'https://www.uberprints.com/products/gildan-ultra-cotton-tee'],
         ['Lotus cap', /We decide what counts/, /One cap minimum/, 'See the cap at Printful', 'https://www.printful.com/custom/hats/dad-hats/classic-dad-cap-yupoong-6245cm'],
         ['Lotus mug', /Money is what we make it/, /One mug minimum/, 'See the mug at Printful', 'https://www.printful.com/custom/products/all/white-glossy-mug'],
         ['Lotus sticker', /We decide what counts/, /One sticker minimum/, 'See the sticker at Printful', 'https://www.printful.com/custom/stickers/die-cut/kiss-cut-stickers'],
@@ -954,6 +954,22 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       assert.equal(download.suggestedFilename(), 'lotus-tee-one-ink.pdf');
       const pdf = await readFile(await download.path());
       assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-');
+      await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+      const quote = catalog.locator('.sample-quote');
+      const summary = quote.getByText('Get a quote for one tee', { exact: true });
+      await summary.focus();
+      await page.keyboard.press('Enter');
+      await answer(page, 'Can I ask for one screen-printed tee?', quote, [/Under 24/, /Screen printing/, /one location, and one color/]);
+      assert.equal(await quote.getByRole('link', { name: 'Open the Battle Born quote form' }).getAttribute('href'),
+        'https://battlebornclothing.com/pages/request-a-quote');
+      const brief = quote.getByRole('link', { name: 'Download the quote brief' });
+      await brief.focus();
+      const [quoteDownload] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+      assert.equal(quoteDownload.suggestedFilename(), 'lotus-tee-sample-brief.txt');
+      const instructions = await readFile(await quoteDownload.path(), 'utf8');
+      assert.match(instructions, /quote one adult Gildan Ultra Cotton 2000 tee in Natural/);
+      assert.match(instructions, /exclude heat-applied and DTF transfers/);
+      assert.match(instructions, /wash test before any larger order/);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Merch preview fits at enlarged text size');
       await follow(page, 'Print Lotus stickers', '/community/stickers/');
       await page.getByRole('button', { name: 'Print sticker sheet' }).waitFor();

@@ -25,7 +25,7 @@ const items = [
     artwork: 'lotus-tee',
     line: makeIt,
     treatment: 'One-color screen print on a Natural heavyweight Gildan tee.',
-    availability: '12 tee minimum for screen printing',
+    availability: 'UberPrints screen printing · 12 tee minimum',
     price: '$15.54 each at 12',
     image: teeImage,
     alt: 'Ivory crew neck with a plum chest print',
@@ -85,7 +85,7 @@ const items = [
         <p class="preview">Private design preview</p>
         <h1>Lotus merch</h1>
       </div>
-      <p class="handoff">Download the sample art to check an item with a printer. Supplier links open customizable blanks. Lotus orders are closed.</p>
+      <p class="handoff">Download the sample art to check an item with a printer. Supplier links open blanks or a quote form. Lotus orders are closed.</p>
     </div>
 
     <details class="delivery">
@@ -122,6 +122,15 @@ const items = [
             <a v-if="item.separation" href="/review/merch-art/lotus-tee-one-ink.pdf" download>Download tee screen-print art (PDF)</a>
             <a class="supplier" :href="item.link">{{ item.action }} <span aria-hidden="true">↗</span></a>
           </div>
+          <details v-if="item.separation" class="sample-quote">
+            <summary>Get a quote for one tee</summary>
+            <p>Ask Battle Born for one screen-printed sample and a delivered price.</p>
+            <p>Choose <strong>Under 24</strong>, <strong>Screen printing</strong>, one location, and one color. Paste the quote brief into the project details.</p>
+            <div class="product-links">
+              <a href="/review/merch-art/lotus-tee-sample-brief.txt" download>Download the quote brief</a>
+              <a class="supplier" href="https://battlebornclothing.com/pages/request-a-quote">Open the Battle Born quote form <span aria-hidden="true">↗</span></a>
+            </div>
+          </details>
         </div>
       </article>
     </div>
@@ -242,6 +251,8 @@ const items = [
   font-weight: 700;
 }
 .sample-note { margin: 0.5rem 0 0; font-size: 0.95rem; }
+.sample-quote { border-block-start: 1px solid var(--shop-line); margin-block-start: 1rem; }
+.sample-quote > summary { cursor: pointer; min-block-size: 44px; padding-block: .65rem; font-weight: 600; }
 .product-links { display: grid; justify-items: start; gap: 0.4rem; margin-top: 0.55rem; }
 .product-links a { display: inline-block; padding-block: 0.25rem; }
 .supplier {
