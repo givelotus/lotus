@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 
 const MAX_MEETUPS = 50
 const MAX_NOTICES = 100
+const MAX_INBOX_ITEMS = 40
 const MAX_DISCOVERY_LISTINGS = 50
 const MAX_REQUESTS_PER_MEETUP = 50
 const MAX_REQUESTS_PER_MEMBER = 25
@@ -113,6 +114,11 @@ export function createMeetups(db) {
       UNIQUE (meetup_id, requester_id)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS member_meetup_request_member ON member_meetup_request (requester_id);
+    CREATE TABLE IF NOT EXISTS member_meetup_inbox_read (
+      user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL,
+      PRIMARY KEY (user_id, item_id)
+    ) STRICT;
   `)
 
   const meetupsFor = db.prepare(`
@@ -137,6 +143,38 @@ export function createMeetups(db) {
     WHERE notice.user_id = ?
     ORDER BY notice.rowid DESC LIMIT ?
   `)
+  const inboxRows = db.prepare(`
+    WITH event AS (
+      SELECT 'schedule:' || notice.meetup_id || ':' || notice.revision AS id,
+        notice.meetup_id AS meetupId, meetup.title, notice.kind, notice.starts, notice.zone,
+        1 AS category, notice.rowid AS sequence
+      FROM member_meetup_notice AS notice JOIN member_meetup AS meetup ON meetup.id = notice.meetup_id
+      WHERE notice.user_id = :member
+      UNION ALL
+      SELECT 'request:' || request.id, request.meetup_id, meetup.title, 'request', NULL, NULL, 0, request.rowid
+      FROM member_meetup_request AS request JOIN member_meetup AS meetup ON meetup.id = request.meetup_id
+      WHERE meetup.host_id = :member AND request.status = 'pending' AND meetup.starts > :now
+      UNION ALL
+      SELECT 'decision:' || request.id, request.meetup_id, meetup.title, request.status, NULL, NULL, 2, request.rowid
+      FROM member_meetup_request AS request JOIN member_meetup AS meetup ON meetup.id = request.meetup_id
+      WHERE request.requester_id = :member AND request.status != 'pending'
+    )
+    SELECT event.id, event.meetupId, event.title, event.kind, event.starts, event.zone, receipt.item_id IS NOT NULL AS read
+    FROM event LEFT JOIN member_meetup_inbox_read AS receipt ON receipt.user_id = :member AND receipt.item_id = event.id
+    ORDER BY read, category, sequence DESC, event.id
+    LIMIT :limit
+  `)
+  const markInboxRead = db.prepare('INSERT OR IGNORE INTO member_meetup_inbox_read (user_id, item_id) VALUES (?, ?)')
+  const markInboxUnread = db.prepare('DELETE FROM member_meetup_inbox_read WHERE user_id = ? AND item_id = ?')
+
+  function inbox(userId) {
+    const rows = inboxRows.all({ member: userId, now: new Date().toISOString(), limit: MAX_INBOX_ITEMS + 1 })
+    return {
+      items: rows.slice(0, MAX_INBOX_ITEMS).map(row => ({ ...row, read: Boolean(row.read) })),
+      limited: rows.length > MAX_INBOX_ITEMS,
+    }
+  }
+
   const discovery = db.prepare(`
     SELECT meetup.id, meetup.title, meetup.host, meetup.starts, meetup.zone, listing.city
     FROM member_meetup_listing AS listing JOIN member_meetup AS meetup ON meetup.id = listing.meetup_id
@@ -354,7 +392,10 @@ export function createMeetups(db) {
     },
     'withdraw-request'(userId, input) {
       const id = recordId(input.id, 'meetup')
+      const request = requestByMember.get(id, userId)
       if (!withdrawRequest.run(id, userId).changes) throw new MeetupError(404, 'No pending meetup request was found.')
+      const listing = listingFor.get(id, new Date().toISOString())
+      if (listing) markInboxUnread.run(listing.host_id, 'request:' + request.id)
     },
     decide(userId, input) {
       const meetup = requireHost(userId, input.id)
@@ -383,6 +424,22 @@ export function createMeetups(db) {
   }
 
   return {
+    inbox(userId) {
+      return inbox(userId)
+    },
+    changeInbox(userId, input) {
+      if (typeof input?.id !== 'string' || input.id.length > 90 || typeof input.read !== 'boolean') {
+        throw new MeetupError(400, 'Choose a notification and its read state.')
+      }
+      return transaction('BEGIN IMMEDIATE', () => {
+        if (!inbox(userId).items.some(item => item.id === input.id)) {
+          throw new MeetupError(404, 'That notification is no longer in your inbox.')
+        }
+        const update = input.read ? markInboxRead : markInboxUnread
+        update.run(userId, input.id)
+        return inbox(userId)
+      })
+    },
     discover() {
       return discovery.all(new Date().toISOString(), MAX_DISCOVERY_LISTINGS).map(row => ({ ...row }))
     },

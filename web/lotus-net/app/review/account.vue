@@ -1,4 +1,5 @@
 <script setup>
+import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMining from './MemberMining.vue'
 
 useHead({ title: 'Your Lotus account' })
@@ -192,6 +193,7 @@ async function sponsor(action, show) {
         <p>Community membership · We decide what counts.</p>
         <p v-if="sponsorship?.title">{{ sponsorship.title }}</p>
       </section>
+      <MemberMeetupInbox />
       <section class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
         <p>Think of someone you already pay. What would make a different way to pay useful for both of you?</p>

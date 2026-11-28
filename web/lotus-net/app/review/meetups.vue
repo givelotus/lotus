@@ -3,6 +3,7 @@ useHead({ title: 'Meet up with Lotusia' })
 
 const origin = '/api/member/meetups'
 const route = useRoute()
+const selectedMeetup = computed(() => /^#meetup-[0-9a-f-]{36}$/.test(route.hash) ? route.hash.slice(8) : '')
 const signedIn = ref(false)
 const busy = ref(false)
 const loading = ref(true)
@@ -59,6 +60,11 @@ async function readInviteHash(hash) {
 }
 
 watch(() => route.hash, readInviteHash)
+watch([loading, signedIn, () => route.hash], async ([waiting, member, hash]) => {
+  if (waiting || !member || (!selectedMeetup.value && hash !== '#meetup-requests')) return
+  await nextTick()
+  document.getElementById(selectedMeetup.value ? 'meetup-' + selectedMeetup.value : 'meetup-requests')?.focus()
+})
 onMounted(async () => {
   zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
   await readInviteHash(location.hash)
@@ -221,7 +227,7 @@ async function cancel(event) {
         <NuxtLink v-else-if="!loading" to="/review/account/#meetup=discover">Sign in to ask for a spot</NuxtLink>
       </article>
       <template v-if="view.requests.length">
-        <h3>Your requests</h3>
+        <h3 id="meetup-requests" tabindex="-1">Your requests</h3>
         <ul>
           <li v-for="request in view.requests" :key="request.id">
             {{ request.title }} · {{ requestStatus(request) }}
@@ -259,12 +265,12 @@ async function cancel(event) {
       <section v-if="view.meetups.length" aria-labelledby="meetups-title">
         <h2 id="meetups-title">Your meetups</h2>
         <article v-for="event in view.meetups" :key="event.id" class="event">
-          <h3>{{ event.title }}</h3>
+          <h3 :id="'meetup-' + event.id" tabindex="-1">{{ event.title }}</h3>
           <p>{{ event.status === 'scheduled' ? dateLabel(event) : 'Cancelled' }}</p>
           <p v-if="event.venue && event.status === 'scheduled'">{{ event.venue }}</p>
           <template v-if="event.role === 'host' && event.status === 'scheduled'">
             <p>{{ event.goingCount }} {{ event.goingCount === 1 ? 'guest is' : 'guests are' }} going.</p>
-            <details>
+            <details :open="selectedMeetup === event.id">
               <summary>{{ event.city ? 'Listing and guest requests' : 'List this meetup' }}</summary>
               <p>The meetup name, host name, city, and time appear in listings. Enter a city or “Online.” Keep addresses and call links in the meeting place field.</p>
               <form class="meetup-form" @submit.prevent="setListing(event, cities[event.id] ?? event.city ?? '')">

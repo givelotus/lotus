@@ -1,0 +1,89 @@
+<script setup>
+const endpoint = '/api/member/meetup-inbox'
+const heading = ref(null)
+const inbox = ref(null)
+const busy = ref(false)
+const error = ref('')
+const unread = computed(() => inbox.value?.items.filter(item => !item.read).length ?? 0)
+
+function summary(item) {
+  switch (item.kind) {
+    case 'request': return 'Someone asked to join.'
+    case 'approved': return 'The host approved your request.'
+    case 'declined': return 'Your request was closed.'
+    case 'cancelled': return 'The meetup was cancelled.'
+    case 'moved': {
+      const time = new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium', timeStyle: 'short', timeZone: item.zone,
+      }).format(new Date(item.starts))
+      return 'The meetup moved to ' + time + ' (' + item.zone + ').'
+    }
+  }
+}
+
+async function load(write) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    inbox.value = await $fetch(endpoint, write ? { method: 'PUT', body: write } : undefined)
+  } catch (failure) {
+    error.value = failure.data?.error ?? 'Meetup notifications are temporarily unavailable.'
+  } finally {
+    busy.value = false
+    if (write) {
+      await nextTick()
+      heading.value?.focus()
+    }
+  }
+}
+
+onMounted(() => load())
+</script>
+
+<template>
+  <section class="meetup-inbox" aria-labelledby="meetup-inbox-title">
+    <h2 id="meetup-inbox-title" ref="heading" tabindex="-1">Meetup notifications</h2>
+    <p>See replies to your requests, new requests for meetups you host, and schedule changes. These appear in your account.</p>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="busy && !inbox" role="status">Checking notifications…</p>
+    <button type="button" :disabled="busy" @click="load()">Refresh notifications</button>
+    <template v-if="inbox">
+      <p v-if="!inbox.items.length">You have no meetup notifications.</p>
+      <template v-else>
+        <p role="status">{{ unread }} unread{{ inbox.limited ? ' in this view' : '' }}</p>
+        <ul>
+          <li v-for="item in inbox.items" :key="item.id">
+            <p><strong>{{ item.title }}</strong><span v-if="!item.read"> · Unread</span></p>
+            <p>{{ summary(item) }}</p>
+            <div class="actions">
+              <NuxtLink :to="{ path: '/review/meetups/', hash: item.kind === 'declined' ? '#meetup-requests' : '#meetup-' + item.meetupId }">
+                {{ item.kind === 'request' ? 'Review guest requests' : item.kind === 'declined' ? 'View your requests' : 'View meetup' }}
+              </NuxtLink>
+              <button type="button" :disabled="busy"
+                @click="load({ id: item.id, read: !item.read })">{{ item.read ? 'Mark unread' : 'Mark read' }}</button>
+            </div>
+          </li>
+        </ul>
+      </template>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.meetup-inbox { max-inline-size: 36rem; margin-block: 1.5rem; overflow-wrap: anywhere; }
+ul { padding-inline-start: 1.1rem; }
+li { padding-block: .45rem; }
+li p { margin-block: .3rem; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem 1rem; }
+button {
+  min-block-size: 44px;
+  padding: .5rem .85rem;
+  border: 1px solid #54244e;
+  border-radius: .4rem;
+  background: transparent;
+  color: #54244e;
+  font: inherit;
+}
+button:disabled { opacity: .6; }
+</style>

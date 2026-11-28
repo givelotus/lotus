@@ -122,9 +122,10 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     const poolRequest = pathname === '/api/member/mining/pool' && ['GET', 'POST'].includes(req.method)
     const miningRequest = pathname === '/api/member/mining' && ['GET', 'PUT'].includes(req.method)
     const tradeRequest = pathname === '/api/member/trade' && ['GET', 'POST'].includes(req.method)
+    const meetupInboxRequest = pathname === '/api/member/meetup-inbox' && ['GET', 'PUT'].includes(req.method)
     const meetupRequest = pathname === '/api/member/meetups' && ['GET', 'POST'].includes(req.method)
     const sponsorshipAction = pathname.startsWith('/api/member/sponsorship/') && req.method === 'POST'
-    if (!memberRequest && !payoutRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupRequest && !sponsorshipAction) {
+    if (!memberRequest && !payoutRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupInboxRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
@@ -132,6 +133,13 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
     }
     const user = session.user
+    if (meetupInboxRequest) {
+      if (req.method === 'GET') return respond(res, 200, meetups.inbox(user.id))
+      const body = await readBody(req, 256)
+      let input
+      try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter a valid notification choice.' }) }
+      return respond(res, 200, meetups.changeInbox(user.id, input))
+    }
     if (tradeRequest || meetupRequest) {
       const feature = meetupRequest ? meetups : tradeCircles
       if (req.method === 'GET') return respond(res, 200, feature.view(user.id))
