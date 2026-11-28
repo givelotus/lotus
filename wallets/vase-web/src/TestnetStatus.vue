@@ -52,7 +52,9 @@ onBeforeUnmount(() => attempt?.abort());
         <dt>Latest block</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
         <dt>Connected peers</dt><dd>{{ connected.peerCount }}</dd>
       </dl>
-      <a :href="explorer + '#/blocks/' + connected.explorer.indexed_anchor.block_id">View this block in the explorer</a>
+      <a class="explorer-link" :href="explorer + '#/blocks/' + connected.explorer.indexed_anchor.block_id">
+        View this block in the explorer
+      </a>
       <details>
         <summary>Network details</summary>
         <dl>
@@ -71,6 +73,17 @@ onBeforeUnmount(() => attempt?.abort());
 h1 { line-height: 1.12; }
 dt { font-weight: 600; }
 dd { margin: 0 0 .7rem; overflow-wrap: anywhere; }
+.explorer-link {
+  display: inline-grid;
+  place-items: center;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: .4rem .8rem;
+  border-radius: 14px;
+  background: white;
+  color: #540094;
+  font-weight: 650;
+  text-align: center;
+}
 details { margin: 1rem 0; }
-button { min-block-size: 44px; }
 </style>

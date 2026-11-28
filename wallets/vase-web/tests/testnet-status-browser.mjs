@@ -27,6 +27,9 @@ for (const engine of [chromium, webkit]) {
     await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
     await page.getByText('Wallet setup and payments require separate approval.', { exact: false }).waitFor();
     assert.equal(await page.getByLabel('Wallet password', { exact: true }).count(), 0);
+    const link = page.getByRole('link', { name: 'View this block in the explorer' });
+    const target = await link.boundingBox();
+    assert.ok(target && target.height >= 44 && target.width >= 44, 'The explorer link must have a 44 px touch target.');
     await page.evaluate(() => {
       document.documentElement.style.setProperty('font-size', '200%', 'important');
     });
@@ -45,9 +48,9 @@ for (const engine of [chromium, webkit]) {
     await refresh.click();
     await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
 
-    const link = page.getByRole('link', { name: 'View this block in the explorer' });
     assert.equal(await link.getAttribute('href'), new URL('#/blocks/' + wireTip, explorer).href);
-    await link.click();
+    await link.focus();
+    await page.keyboard.press('Enter');
     await page.getByRole('heading', { name: 'Block', exact: true }).waitFor();
     await page.locator('#results').getByText(wireTip, { exact: true }).first().waitFor();
     assert.deepEqual(errors, []);
