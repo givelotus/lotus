@@ -49,9 +49,9 @@ that sandbox to forward `checkout.session.completed` and
 signing secret as the webhook secret. Use the supported test card from Stripe’s
 test documentation. The preview rejects live keys, prices and events.
 
-Check two states after returning from Checkout. The return page confirms only
-that the browser is back. The account adds management controls after a verified
-event has been reconciled with Stripe. The title takes a separate opt-in.
+After returning from Checkout, the account offers the portal and status refresh
+once the customer record exists. An active Stripe subscription makes the
+separate supporter-title choice available.
 Test the portal's change and cancellation controls, event replay and the title
 after cancellation. The app's local contract test (`node --test sponsorship.test.mjs`)
 uses the Stripe SDK for signing and verification and an isolated provider
