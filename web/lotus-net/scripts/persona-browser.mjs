@@ -1138,11 +1138,11 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
         ? 'Open Vase Web on the GCP regtest preview' : 'Open Vase Web on private regtest' });
       await follow(page, 'Wallets', '/wallets/');
       const fromWallets = await walletLink.getAttribute('href');
-      assert.equal(fromWallets, gcpPreview ? 'http://127.0.0.1:42759/live.html' : `http://127.0.0.1:${process.env.LOTUS_REVIEW_WALLET_PORT ?? 4191}/live.html`);
+      assert.equal(fromWallets, gcpPreview ? 'http://127.0.0.1:42759/live.html' : `http://127.0.0.1:${Number(process.env.LOTUS_REVIEW_WALLET_PORT ?? 4191)}/live.html`);
       await follow(page, 'Get started', '/get-started/');
       assert.equal(await walletLink.getAttribute('href'), fromWallets);
       assert.equal(await page.getByRole('link', { name: 'Explorer', exact: true }).getAttribute('href'),
-        peerTestnetReview ? '/developers/explorer/' : gcpPreview ? 'http://127.0.0.1:42761/' : `http://127.0.0.1:${process.env.LOTUS_REVIEW_EXPLORER_PORT ?? 4192}/`);
+        peerTestnetReview ? '/developers/explorer/' : gcpPreview ? 'http://127.0.0.1:42761/' : `http://127.0.0.1:${Number(process.env.LOTUS_REVIEW_EXPLORER_PORT ?? 4192)}/`);
     },
   });
 }

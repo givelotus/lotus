@@ -43,3 +43,37 @@ Settings should give people a predictable place to find wallet and backup contro
 Check what each reader can see before asking them to verify a screenshot. A mobile payer needs a scannable QR and an easy-to-reach Copy button. A desktop payer needs the address prefix and checksum together to compare with the sender. A narrow extension popup and a reader who enlarges text need those same details without scrolling sideways. A keyboard or assistive technology user needs named buttons, the complete address on request, and feedback after copying.
 
 The Chromium suite checks that constrained receiving and approval screens keep both address ends visible and shorten the middle. It exercises a mobile viewport, a 320-pixel popup, enlarged text, full-address disclosure, and exact clipboard content. Run it when changing wallet layout. For visual review of other screens, check primary actions, scroll, focus, and whether long amounts, addresses, and status text fit at the same widths.
+
+### Shared handles with Rapture
+
+Use the Rapture/CashWeb identity directory in both apps. A reader can
+recognize a fully qualified handle such as `alice@example.test` in
+either app. The shared implementation should verify the signed
+directory statement, bind the result to the chosen network and relay,
+and retain an existing contact's identity across a reassigned handle
+unless the rotation is verified. Ordinary Rapture messaging already
+uses signed-directory admission after relay discovery. The generic
+lookup in the CashWeb package can return an identity with optional
+signature verification. A wallet payment path needs mandatory
+verification.
+
+An identity lookup answers who the recipient is. A payment still needs
+a Lotus receiving address for the exact target chain. A first shared
+flow can use a signed payment request from the resolved Rapture
+identity, with an explicit amount and destination review in Vase.
+This gives the recipient control over when to share an address and
+leaves room to use a fresh one. Test missing, expired, changed and
+wrong-network requests, verified and unverified key rotation, and
+the complete paste-an-address fallback before offering handle-based
+payments.
+
+Read the Rapture source at `c696f874c3ca8223c1f1465e01d0c2180383f723` in
+`~/repos/frank`. The relevant entry points are
+`docs/dns-dual-protocol-routing.md`,
+`packages/cashweb/directory/domain-discovery.ts` and
+`app/src/stores/contacts.ts`. This is an interface direction. The
+current wallet still uses explicit receiving addresses.
+
+The Rapture name can guide the product toward attention freely given.
+The public headline “Send a message. Send something with it.” gives
+first-time readers the concrete use.
