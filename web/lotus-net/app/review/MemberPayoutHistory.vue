@@ -1,0 +1,82 @@
+<script setup>
+const props = defineProps({ receipt: String })
+const explorer = useRuntimeConfig().public.memberPoolExplorer
+const history = ref(null)
+const busy = ref(true)
+const error = ref('')
+let request
+
+function formatXpi(atoms, units) {
+  const value = BigInt(atoms)
+  const divisor = BigInt(units)
+  const fraction = (value % divisor).toString().padStart(units.length - 1, '0').replace(/0+$/, '')
+  return (value / divisor).toString() + (fraction ? '.' + fraction : '')
+}
+
+async function load(cursor) {
+  request?.abort()
+  const controller = new AbortController()
+  request = controller
+  busy.value = true
+  error.value = ''
+  try {
+    const page = await $fetch('/api/member/mining/payouts', {
+      query: cursor ? { cursor } : undefined,
+      signal: controller.signal,
+    })
+    if (!controller.signal.aborted) history.value = page
+  } catch (failure) {
+    if (!controller.signal.aborted) {
+      history.value = null
+      error.value = failure.data?.error || 'Payout history could not be loaded.'
+    }
+  } finally {
+    if (!controller.signal.aborted) busy.value = false
+  }
+}
+
+onMounted(() => load())
+watch(() => props.receipt, (receipt) => { if (receipt) void load() })
+onBeforeUnmount(() => request?.abort())
+</script>
+
+<template>
+  <section class="payout-history" aria-labelledby="payout-history-heading">
+    <h3 id="payout-history-heading">Mining payouts</h3>
+    <p>See rewards sent to the address you linked, including from blocks other people mine. Vase shows what you can spend.</p>
+    <button type="button" :disabled="busy" @click="load()">Refresh payouts</button>
+    <p v-if="busy" role="status">Checking confirmed blocks…</p>
+    <p v-else-if="error" role="alert">{{ error }}</p>
+    <template v-else-if="history">
+      <p v-if="history.payouts.length === 0">No rewards on this page.</p>
+      <ul v-else>
+        <li v-for="reward in history.payouts" :key="reward.txid + ':' + reward.output">
+          <strong>{{ formatXpi(reward.atoms, history.atomicUnitsPerCoin) }} test XPI</strong>
+          <span>Block {{ reward.height }} · output {{ reward.output }}</span>
+          <a v-if="explorer" :href="explorer + '/#/transactions/by-id/' + reward.txid"
+            :aria-label="'View reward at block ' + reward.height + ', output ' + reward.output + ' in explorer'"
+            target="_blank" rel="noopener noreferrer">View in explorer</a>
+        </li>
+      </ul>
+      <p>Checked through block {{ history.throughHeight }}.</p>
+      <button v-if="history.nextCursor" type="button" @click="load(history.nextCursor)">Next page</button>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.payout-history { margin-block-start: 1.5rem; }
+ul { padding-inline-start: 1.2rem; }
+li { padding-block: .35rem; }
+li > * { display: block; }
+button {
+  min-block-size: 44px;
+  padding: .6rem .9rem;
+  font: inherit;
+  border: 1px solid #54244e;
+  border-radius: .4rem;
+  color: #54244e;
+  background: transparent;
+}
+button:disabled { opacity: .6; }
+</style>

@@ -64,6 +64,8 @@ export default defineNuxtConfig({
       reviewWallet: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4191 : 4181}/live.html`,
       memberPoolWallet: memberPilot && process.env.LOTUS_MEMBER_VASE_PORT
         ? `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_VASE_PORT)}/live.html` : "",
+      memberPoolExplorer: memberPilot && process.env.LOTUS_MEMBER_POOL_EXPLORER_PORT
+        ? `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_POOL_EXPLORER_PORT)}` : "",
       integratedReview,
       memberPilot,
     },

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
+import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
 import { decodePoolJob, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
@@ -8,6 +9,9 @@ import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 const hashPattern = /^[a-f0-9]{64}$/
 const sessionDuration = 10 * 60 * 1000
 const maxSessions = 8
+const portPattern = /^[1-9][0-9]{0,4}$/
+const decimalPattern = /^(0|[1-9][0-9]{0,19})$/
+const nativeKeyPolicy = /^01([a-f0-9]{64})010100$/
 
 export class MemberPoolError extends Error {
   constructor(status, message) {
@@ -21,13 +25,17 @@ export function openMemberPool({ env, getAddress }) {
     LOTUS_MEMBER_POOL_RPC_PORT: port,
     LOTUS_MEMBER_POOL_COOKIE: cookie,
     LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
+    LOTUS_MEMBER_POOL_CHRONIK_PORT: chronikPort,
   } = env
-  if (!port && !cookie && !checkpoint) return null
-  if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535 || !cookie || !isAbsolute(cookie)
+  if (!port && !cookie && !checkpoint && !chronikPort) return null
+  if (!portPattern.test(port) || Number(port) > 65535 || !cookie || !isAbsolute(cookie)
       || !hashPattern.test(checkpoint)) {
     throw new Error('The private pool requires a loopback RPC port, cookie path and block 1 checkpoint.')
   }
 
+  if (chronikPort && (!portPattern.test(chronikPort) || Number(chronikPort) > 65535)) {
+    throw new Error('The payout history requires a loopback Chronik port.')
+  }
   const rpcUrl = 'http://127.0.0.1:' + port + '/'
   const sessions = new Map()
 
@@ -69,6 +77,90 @@ export function openMemberPool({ env, getAddress }) {
       throw new MemberPoolError(503, 'The mining node no longer matches this private chain.')
     }
     return config
+  }
+
+  async function addressPolicy(address) {
+    const validated = await rpc('validateaddress', [address])
+    if (!validated.isvalid || validated.native !== true || validated.type !== 1
+        || typeof validated.scriptPubKey !== 'string' || !/^0{18}[a-f0-9]+$/.test(validated.scriptPubKey)
+        || !nativeKeyPolicy.test(validated.scriptPubKey.slice(18))) {
+      throw new MemberPoolError(409, 'The mining node cannot pay this address.')
+    }
+    return validated.scriptPubKey.slice(18)
+  }
+
+  async function readHistory(path, body, snapshotToken) {
+    try {
+      const url = new URL('http://127.0.0.1:' + chronikPort + '/v2/explorer/v1' + path)
+      if (snapshotToken) url.searchParams.set('snapshot_token', snapshotToken)
+      const response = await fetch(url, {
+        method: body ? 'POST' : 'GET',
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+        redirect: 'error',
+        signal: AbortSignal.timeout(3500),
+      })
+      if (response.status === 409) throw new MemberPoolError(409, 'The chain changed. Reload payout history.')
+      if (!response.ok) throw new Error('Unexpected Chronik response')
+      const envelope = await response.json()
+      if (envelope.api_version !== '1' || envelope.coverage?.complete !== true
+          || envelope.coverage.scope !== 'canonical_confirmed' || envelope.coverage.from_height !== '0'
+          || envelope.coverage.through_height !== envelope.snapshot?.height
+          || typeof envelope.snapshot_token !== 'string' || !envelope.snapshot_token
+          || envelope.snapshot_token.length > 2048) throw new Error('Invalid Chronik envelope')
+      return envelope
+    } catch (error) {
+      if (error instanceof MemberPoolError) throw error
+      throw new MemberPoolError(503, 'Payout history is temporarily unavailable.')
+    }
+  }
+
+  async function payoutHistory(userId, cursor) {
+    if (!chronikPort) throw new MemberPoolError(404, 'Payout history is unavailable.')
+    if (cursor !== null && (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > 2048)) {
+      throw new MemberPoolError(400, 'The payout history page is invalid.')
+    }
+    const { profile, address } = reviewLink(userId)
+    const [config, policy, anchor] = await Promise.all([
+      checkNode(profile), addressPolicy(address), readHistory('/blocks/by-height/1'),
+    ])
+    const selected = registry.profiles[profile.id]
+    const checkpointWire = Buffer.from(checkpoint, 'hex').reverse().toString('hex')
+    if (anchor.snapshot.genesis !== selected?.genesis_chronik_hex
+        || anchor.snapshot.chain_id !== selected.signing_chain_id_hex
+        || anchor.snapshot.profile_id !== selected.chronik_index_profile_id
+        || anchor.data?.block_id !== checkpointWire || anchor.data?.height !== '1'
+        || !decimalPattern.test(anchor.snapshot.height)) {
+      throw new MemberPoolError(503, 'The payout index does not match this private chain.')
+    }
+
+    const [, root] = nativeKeyPolicy.exec(policy)
+    const page = await readHistory('/branches/outputs',
+      { any_branch: [root], page_size: '25', ...(cursor === null ? {} : { cursor }) }, anchor.snapshot_token)
+    const { items, exhausted, next_cursor: nextCursor } = page.data ?? {}
+    if (page.snapshot_token !== anchor.snapshot_token
+        || Object.keys(anchor.snapshot).some(key => page.snapshot[key] !== anchor.snapshot[key])
+        || !Array.isArray(items) || items.length > 25 || typeof exhausted !== 'boolean'
+        || (exhausted ? nextCursor !== null : typeof nextCursor !== 'string' || !nextCursor || nextCursor.length > 2048)) {
+      throw new MemberPoolError(503, 'The payout index returned an incomplete page.')
+    }
+    const payouts = []
+    for (const { record } of items) {
+      if (record?.creation?.tx_index !== '0' || record.flags !== '0' || record.branches?.length !== 1
+          || record.branches[0] !== root || record.paths?.length !== 1
+          || record.paths[0]?.length !== 1 || record.paths[0][0] !== '0') continue
+      if (!hashPattern.test(record.txid) || record.creation.txid !== record.txid
+          || !decimalPattern.test(record.value) || !decimalPattern.test(record.out_idx)
+          || !decimalPattern.test(record.creation.height)
+          || BigInt(record.creation.height) > BigInt(anchor.snapshot.height)) {
+        throw new MemberPoolError(503, 'The payout index returned an invalid reward.')
+      }
+      if (record.value !== '0') payouts.push({
+        txid: record.txid, output: record.out_idx, height: record.creation.height, atoms: record.value,
+      })
+    }
+    if (getAddress(userId).address !== address) throw new MemberPoolError(409, 'The linked address changed. Reload payout history.')
+    return { payouts, nextCursor, throughHeight: anchor.snapshot.height, atomicUnitsPerCoin: config.currency.atomicUnitsPerCoin }
   }
 
   async function readTerms() {
@@ -132,6 +224,8 @@ export function openMemberPool({ env, getAddress }) {
   }
 
   return {
+    historyAvailable: Boolean(chronikPort),
+    payoutHistory,
     async review(userId) {
       const link = reviewLink(userId)
       await checkNode(link.profile)
@@ -159,16 +253,12 @@ export function openMemberPool({ env, getAddress }) {
           if (input.address !== link.address || input.checkpoint !== checkpoint || !sameTerms(terms, input.terms)) {
             throw new MemberPoolError(409, 'The address or pool terms changed. Review them before starting.')
           }
-          const validated = await rpc('validateaddress', [link.address])
-          if (!validated.isvalid || validated.native !== true || validated.type !== 1
-              || !/^0{18}(?:[0-9a-f]{2})+$/.test(validated.scriptPubKey)) {
-            throw new MemberPoolError(409, 'The mining node cannot pay this address.')
-          }
+          const policy = await addressPolicy(link.address)
           current(userId, session)
           const label = createHash('sha256').update(userId).digest('hex').slice(0, 24)
           const workerId = poolWorkerId(link.address, label, config)
           const descriptor = config.mining.descriptor
-          Object.assign(session, { terms, workerId, descriptor, policy: validated.scriptPubKey.slice(18) })
+          Object.assign(session, { terms, workerId, descriptor, policy })
           return { sessionId: session.id, workerId, descriptor, terms, atomicUnitsPerCoin: config.currency.atomicUnitsPerCoin }
         } catch (error) {
           if (sessions.get(userId) === session) sessions.delete(userId)
