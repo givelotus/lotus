@@ -400,7 +400,7 @@ const personas = [
     },
   },
   {
-    name: 'Viewer plays and scrubs the same history page', width: 1240, height: 850,
+    name: 'Viewer plays and scrubs the same history page', width: 1120, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
       const player = page.getByRole('group', { name: 'History playback' });
@@ -568,7 +568,7 @@ const personas = [
     },
   },
   {
-    name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1240, height: 850,
+    name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1120, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
