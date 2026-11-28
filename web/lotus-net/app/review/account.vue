@@ -21,7 +21,7 @@ const meetupKey = 'lotus.pending-meetup.v1'
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorMessage = ref('')
 const sponsorError = ref('')
-const checkingStripeReturn = ref(false)
+const stripeStatusAvailable = ref(true)
 const sponsorHeading = ref(null)
 const sponsorSummary = ref(null)
 const sponsorAlert = ref(null)
@@ -52,6 +52,7 @@ const monthly = computed(() => new Intl.NumberFormat('en-US', { style: 'currency
 function showMember(value) {
   member.value = value
   subscribed.value = value?.subscribed ?? false
+  stripeStatusAvailable.value = true
 }
 
 onNuxtReady(async () => {
@@ -217,7 +218,7 @@ async function showStripeReturn(mayMoveFocus) {
   const kind = stripeReturn
   stripeReturn = ''
   const checkStatus = kind !== 'cancelled' && sponsorship.value?.hasCustomer
-  checkingStripeReturn.value = Boolean(checkStatus)
+  if (checkStatus) stripeStatusAvailable.value = false
   sponsorMessage.value = kind === 'cancelled'
     ? 'You closed Stripe Checkout. You can return whenever you like.'
     : checkStatus ? 'Checking your sponsorship with Stripe…' : 'Your account has no Stripe sponsorship to check.'
@@ -226,18 +227,13 @@ async function showStripeReturn(mayMoveFocus) {
     sponsorHeading.value.focus({ preventScroll: true })
     sponsorSummary.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
   }
-  if (checkStatus) {
-    try {
-      await sponsor('refresh', undefined, kind)
-    } finally {
-      checkingStripeReturn.value = false
-    }
-  }
+  if (checkStatus) await sponsor('refresh', undefined, kind)
 }
 
 async function sponsor(action, show, returnKind = '') {
   if (busy.value && !returnKind) return
   busy.value = true
+  if (action === 'refresh') stripeStatusAvailable.value = false
   sponsorError.value = ''
   if (!returnKind) sponsorMessage.value = ''
   try {
@@ -246,6 +242,7 @@ async function sponsor(action, show, returnKind = '') {
       location.assign(result.url)
     } else {
       member.value.sponsorship = result
+      if (action === 'refresh') stripeStatusAvailable.value = true
       if (returnKind === 'returned' && result.status === 'none') {
         sponsorMessage.value = 'Waiting for Stripe confirmation.'
       } else {
@@ -314,7 +311,7 @@ async function changeSponsorRecognition(event) {
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
-          <p v-if="sponsorship && !checkingStripeReturn">{{ sponsorshipStatus }}</p>
+          <p v-if="sponsorship && stripeStatusAvailable">{{ sponsorshipStatus }}</p>
           <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
           <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
         </div>

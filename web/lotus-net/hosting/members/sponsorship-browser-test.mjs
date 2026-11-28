@@ -168,14 +168,26 @@ for (const engine of [chromium, webkit]) {
     assert.ok(await focusedInViewport())
     assert.equal(refreshCalls, 4)
 
+    failRefresh = true
+    await openReturn('portal')
+    await failure.waitFor()
+    assert.equal(await endingDate.count(), 0, 'A failed Stripe return check must not display an old date as current')
+    assert.equal(refreshCalls, 5)
+    failRefresh = false
+    member.sponsorship = { ...member.sponsorship, ending: false, endsAt: null }
+    await panel.getByRole('button', { name: 'Refresh sponsorship status' }).click()
+    await panel.getByText('Your test sponsorship is active.', { exact: true }).waitFor()
+    assert.equal(await endingDate.count(), 0)
+    assert.equal(refreshCalls, 6)
+
     member.sponsorship = { ...member.sponsorship, status: 'none', hasCustomer: false, ending: false, endsAt: null, canSubscribe: true }
     await openReturn('returned')
     await panel.getByText('Your account has no Stripe sponsorship to check.').waitFor()
-    assert.equal(refreshCalls, 4, 'A return URL alone cannot cause a provider check for a new account')
+    assert.equal(refreshCalls, 6, 'A return URL alone cannot cause a provider check for a new account')
     assert.equal(await check.count(), 0)
     await openReturn('cancelled')
     await panel.getByText('You closed Stripe Checkout.', { exact: false }).waitFor()
-    assert.equal(refreshCalls, 4)
+    assert.equal(refreshCalls, 6)
     console.log(engine.name() + ': Stripe return focus, one provider refresh, signed-out portal continuation and no URL-based grants passed')
     console.log(engine.name() + ': keyboard opt-in, successful save and reload, rejected opt-in and opt-out, sponsor-card consistency' + ', cancellation and enlarged text passed')
   } catch (err) {
