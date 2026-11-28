@@ -167,6 +167,7 @@ const personas = [
       await follow(page, 'History', '/history/');
       const start = page.getByRole('button', { name: 'Play timeline' });
       await page.waitForFunction(() => scrollY === 0);
+      await start.click({ trial: true });
       await start.focus();
       await page.keyboard.press('Enter');
       const stage = page.getByRole('dialog', { name: 'Timeline playback' });

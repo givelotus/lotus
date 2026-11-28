@@ -6,6 +6,7 @@ const dialog = ref(null)
 const launcher = ref(null)
 const playToggle = ref(null)
 const stageScroll = ref(null)
+const ready = ref(false)
 const presented = ref(false)
 const playing = ref(false)
 const finished = ref(false)
@@ -110,7 +111,10 @@ watch(speed, (pace, previous) => {
   schedule()
 })
 
-onMounted(() => document.addEventListener('visibilitychange', pauseWhenHidden))
+onMounted(() => {
+  ready.value = true
+  document.addEventListener('visibilitychange', pauseWhenHidden)
+})
 onBeforeUnmount(() => {
   clearTimeout(timer)
   document.removeEventListener('visibilitychange', pauseWhenHidden)
@@ -118,7 +122,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <button ref="launcher" class="player-launch" type="button" aria-haspopup="dialog" @click="open">Play timeline</button>
+  <button ref="launcher" class="player-launch" type="button" aria-haspopup="dialog" :disabled="!ready" @click="open">Play timeline</button>
   <dialog ref="dialog" class="history-stage" aria-label="Timeline playback" @cancel.prevent="cancel">
     <div class="stage-layout" :style="{ '--rail-speed': speeds[speed].rail }" :class="{ 'stage-playing': playing }">
       <div class="stage-rail" aria-hidden="true"></div>
@@ -269,7 +273,7 @@ onBeforeUnmount(() => {
   margin: 0 auto .5rem;
   accent-color: #eab484;
 }
-.player-controls button:disabled { opacity: .55; cursor: default; }
+.player-launch:disabled, .player-controls button:disabled { opacity: .55; cursor: default; }
 .player-controls :is(button, select):focus-visible { outline: 2px solid #edb784; outline-offset: 2px; }
 @media (max-width: 56rem) {
   .stage-rail { left: clamp(.5rem, 3vw, 1.5rem); }
