@@ -52,7 +52,8 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       started INTEGER NOT NULL,
       session_id TEXT,
       amount_cents INTEGER,
-      product_id TEXT
+      product_id TEXT,
+      price_id TEXT
     ) STRICT;
   `)
   const column = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?')
@@ -60,6 +61,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
   if (!column.get('sponsorship', 'amount_cents')) db.exec('ALTER TABLE sponsorship ADD COLUMN amount_cents INTEGER')
   if (!column.get('sponsorship_checkout', 'amount_cents')) db.exec('ALTER TABLE sponsorship_checkout ADD COLUMN amount_cents INTEGER')
   if (!column.get('sponsorship_checkout', 'product_id')) db.exec('ALTER TABLE sponsorship_checkout ADD COLUMN product_id TEXT')
+  if (!column.get('sponsorship_checkout', 'price_id')) db.exec('ALTER TABLE sponsorship_checkout ADD COLUMN price_id TEXT')
   const account = db.prepare('SELECT * FROM sponsorship WHERE user_id = ?')
   const byCustomer = db.prepare('SELECT * FROM sponsorship WHERE customer_id = ?')
   const insertAccount = db.prepare('INSERT OR IGNORE INTO sponsorship (user_id, customer_id) VALUES (?, ?)')
@@ -68,7 +70,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
   const seenEvent = db.prepare('SELECT 1 FROM sponsorship_event WHERE id = ?')
   const addEvent = db.prepare('INSERT INTO sponsorship_event (id) VALUES (?)')
   const checkoutAttempt = db.prepare('SELECT * FROM sponsorship_checkout WHERE customer_id = ?')
-  const reserveCheckout = db.prepare('INSERT OR IGNORE INTO sponsorship_checkout (customer_id, attempt, started, amount_cents, product_id) VALUES (?, ?, ?, ?, ?)')
+  const reserveCheckout = db.prepare('INSERT OR IGNORE INTO sponsorship_checkout (customer_id, attempt, started, amount_cents, product_id, price_id) VALUES (?, ?, ?, ?, ?, ?)')
   const recordSession = db.prepare('UPDATE sponsorship_checkout SET session_id = ? WHERE attempt = ?')
   const clearCheckout = db.prepare('DELETE FROM sponsorship_checkout WHERE attempt = ?')
 
@@ -100,6 +102,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
     const active = activeStatuses.has(row?.status)
     return {
       amountCents: row?.amount_cents ?? price.unit_amount,
+      defaultAmountCents: price.unit_amount,
       ...(customAmounts ? { customAmounts: { defaultCents: price.unit_amount, minCents: minAmount, maxCents: maxAmount } } : {}),
       status: row?.status ?? 'none',
       ending: row?.ending === 1,
@@ -124,7 +127,8 @@ export async function openSponsorship({ db, origin, env, stripe }) {
     let pending = checkoutAttempt.get(customer)
     // Search all statuses under this customer before retiring an unresolved
     // idempotency key. Do not retry the old key after Stripe may have pruned it.
-    if (pending && !pending.session_id && Date.now() - pending.started > 23 * 60 * 60 * 1000) {
+    const aged = pending && Date.now() - pending.started > 23 * 60 * 60 * 1000
+    if (pending && !pending.session_id && (aged || pending.price_id === null)) {
       let inspected = 0
       const params = { customer, created: { gte: Math.floor(pending.started / 1000) - 120 }, limit: 100 }
       for await (const session of stripe.checkout.sessions.list(params)) {
@@ -135,18 +139,28 @@ export async function openSponsorship({ db, origin, env, stripe }) {
         if (++inspected >= 500) return { error: 'A previous checkout needs support before you try again.' }
       }
       const recovered = checkoutAttempt.get(customer)
-      if (recovered?.attempt === pending.attempt && !recovered.session_id) clearCheckout.run(pending.attempt)
+      if (recovered?.attempt === pending.attempt && !recovered.session_id) {
+        if (!aged) return { error: 'Stripe is still confirming your earlier checkout.' }
+        clearCheckout.run(pending.attempt)
+      }
       pending = checkoutAttempt.get(customer)
     }
-    function retryAmount() {
-      const amount = pending?.amount_cents ?? price.unit_amount
-      return requestedAmount === undefined || requestedAmount === amount ? null : {
+    const offeredAmount = requestedAmount ?? price.unit_amount
+    function retryAmount(amount) {
+      return offeredAmount === amount ? null : {
         error: `Your earlier Checkout is for ${usd.format(amount / 100)} per month. Resume it at that amount or wait for it to expire.`,
       }
     }
     if (pending?.session_id) {
       const session = await stripe.checkout.sessions.retrieve(pending.session_id)
-      if (session.status === 'open') return retryAmount() ?? { url: hostedUrl(session.url, 'checkout.stripe.com') }
+      if (session.status === 'open') {
+        const amount = pending.amount_cents ?? session.amount_subtotal
+        if (!Number.isSafeInteger(amount) || amount <= 0
+            || (session.amount_subtotal !== undefined && session.amount_subtotal !== amount)) {
+          return { error: 'Stripe could not verify the amount of your earlier checkout.' }
+        }
+        return retryAmount(amount) ?? { url: hostedUrl(session.url, 'checkout.stripe.com') }
+      }
       if (session.status === 'complete') {
         if (typeof session.subscription !== 'string') return { error: 'Stripe is still confirming your checkout.' }
         const subscription = await stripe.subscriptions.retrieve(session.subscription)
@@ -162,23 +176,23 @@ export async function openSponsorship({ db, origin, env, stripe }) {
     if (!pending) {
       const existing = (await subscriptions(customer)).find(({ status }) => !endedStatuses.has(status))
       if (existing) return { error: 'Manage your existing sponsorship in Stripe.' }
-      const chosen = requestedAmount !== undefined && requestedAmount !== price.unit_amount ? requestedAmount : null
-      reserveCheckout.run(customer, randomUUID(), Date.now(), chosen, chosen === null ? null : product)
+      reserveCheckout.run(customer, randomUUID(), Date.now(), offeredAmount,
+        offeredAmount === price.unit_amount ? null : product, priceId)
       pending = checkoutAttempt.get(customer)
     }
-    const mismatch = retryAmount()
+    const mismatch = retryAmount(pending.amount_cents)
     if (mismatch) return mismatch
-    if (pending.amount_cents !== null && (!product || pending.product_id !== product)) {
+    if (pending.product_id !== null && (!product || pending.product_id !== product)) {
       throw new Error('The original sponsorship Product is unavailable.')
     }
-    const terms = pending.amount_cents === null ? { price: priceId } : {
+    const terms = pending.product_id === null ? { price: pending.price_id } : {
       price_data: { currency: 'usd', product: pending.product_id, unit_amount: pending.amount_cents, recurring: { interval: 'month' } },
     }
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ ...terms, quantity: 1 }],
       customer,
-      metadata: { lotus_price: priceId, lotus_attempt: pending.attempt },
+      metadata: { lotus_price: pending.price_id, lotus_attempt: pending.attempt },
       allowed_payment_method_types: ['card'],
       success_url: origin + '/review/account/?sponsorship=returned',
       cancel_url: origin + '/review/account/?sponsorship=cancelled',

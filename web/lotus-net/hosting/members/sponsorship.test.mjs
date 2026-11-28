@@ -184,6 +184,7 @@ test('chosen monthly amount survives a lost response and bounds subsequent Check
     const otherFunding = await open()
     await assert.rejects(otherFunding.checkout(user, 1_275), /original sponsorship Product/)
     currentProduct = 'prod_lotus'
+    funding = await openSponsorship({ db, origin, stripe, env: { ...env, LOTUS_STRIPE_PRICE: 'price_rotated' } })
     const [first, second] = await Promise.all([funding.checkout(user, 1_275), funding.checkout(user, 1_275)])
     assert.equal(first.url, returned.url)
     assert.deepEqual(first, second)
@@ -194,6 +195,8 @@ test('chosen monthly amount survives a lost response and bounds subsequent Check
       price_data: { product: 'prod_lotus', currency: 'usd', unit_amount: 1_275, recurring: { interval: 'month' } },
     }])
     assert.match((await funding.checkout(user, 1_500)).error, /\$12\.75 per month/)
+    const fixedPending = await openSponsorship({ db, origin, stripe, env: { ...env, LOTUS_STRIPE_CUSTOM_AMOUNTS: '0' } })
+    assert.match((await fixedPending.checkout(user)).error, /\$12\.75 per month/)
     assert.equal(funding.state(user.id).status, 'none')
 
     const line = { quantity: 1, price: { ...terms, id: 'price_custom', product: 'prod_lotus', unit_amount: 1_275 } }
@@ -206,5 +209,11 @@ test('chosen monthly amount survives a lost response and bounds subsequent Check
     assert.equal((await fixedOnly.refresh(user.id)).amountCents, 1_275, 'A flag rollback keeps recognizing the verified custom subscription')
     line.quantity = 2
     await assert.rejects(funding.refresh(user.id), /Unexpected sponsorship subscription terms/)
+    line.quantity = 1
+    current[0].status = 'canceled'
+    const canceled = await fixedOnly.refresh(user.id)
+    assert.equal(canceled.amountCents, 1_275)
+    assert.equal(canceled.defaultAmountCents, 500)
+    assert.equal(canceled.canSubscribe, true)
   } finally { db.close() }
 })

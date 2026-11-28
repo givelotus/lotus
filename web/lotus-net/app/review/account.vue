@@ -59,7 +59,10 @@ const sponsorshipStatus = computed(() => {
   return 'Open Stripe to check your sponsorship payment.'
 })
 const usd = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
-const monthly = computed(() => usd(sponsorship.value?.amountCents ?? 0))
+const monthly = computed(() => {
+  const value = sponsorship.value
+  return usd((value?.canSubscribe ? value.defaultAmountCents : value?.amountCents) ?? value?.amountCents ?? 0)
+})
 const suggestions = computed(() => {
   const configured = sponsorship.value?.customAmounts
   if (!configured) return []
@@ -80,7 +83,11 @@ function beginSponsorship() {
 }
 
 function showMember(value) {
-  if (member.value?.email !== value?.email) stripeCheck.value = 'stored'
+  if (member.value?.email !== value?.email) {
+    stripeCheck.value = 'stored'
+    sponsorChoice.value = ''
+    customSponsorship.value = ''
+  }
   member.value = value
   subscribed.value = value?.subscribed ?? false
 }
@@ -410,6 +417,13 @@ async function changeSponsorRecognition(event) {
 </template>
 
 <style scoped>
+.member-form select {
+  font: inherit;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: .3rem;
+}
 :is(h1, h2, p, label, button) { overflow-wrap: anywhere; }
 .member-card {
   max-inline-size: 30rem;
