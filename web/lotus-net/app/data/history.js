@@ -237,12 +237,14 @@ export const chapters = [
     title: 'One block creates more than 184 billion bitcoin',
     date: 'August 15, 2010',
     paragraphs: [
-      'Jeff Garzik spotted a transaction with an impossible total. The software had accepted it. Satoshi released a fix that day. Miners running the corrected rules built a longer valid history, leaving the bad block behind.',
+      'Jeff Garzik spotted more than 184 billion bitcoin in a single transaction. A mistake in the way the software added the amounts let it accept the block. Satoshi released a fix that day. Miners followed the corrected rules and built a new block at the same height. The corrected chain overtook the one with the bad block.',
       'The supply limit was in the rules people ran. It held because people noticed the break, fixed the software and chose to run the fix.',
     ],
     sources: [
       ['Garzik’s original forum report', 'https://bitcointalk.org/index.php?topic=822.0'],
       ['Satoshi’s release of the fix', 'https://bitcointalk.org/index.php?topic=827.0'],
+      ['Satoshi tracks the two branches', 'https://bitcointalk.org/index.php?topic=823.msg9648#msg9648'],
+      ['The block at height 74,638 that Bitcoin kept', 'https://blockstream.info/block/000000000069e1affe7161ab4bcbeacebb4ddf155b50e807f42de971b688a09b'],
     ],
   },
   {
@@ -1859,8 +1861,14 @@ export const illustrations = {
     paths: [['Base fee', 'Removed from circulation'], ['Optional tip', 'Paid to the miner']],
     caption: 'This fee split took effect at Ethereum block 12,965,000.',
   },
-  'bitcoin-overflow': { kind: 'branch', labels: ['184,467,440,737 BTC', 'Bad block left behind', 'Corrected chain continues'],
-    caption: 'A block created more than 184 billion bitcoin before the network adopted the fix.' },
+  'bitcoin-overflow': {
+    kind: 'overflow-fork', parent: 'Shared block 74,637', split: 'Two blocks at height 74,638',
+    paths: [
+      { label: 'Before the fix', detail: '184 billion BTC created', outcome: 'Left behind' },
+      { label: 'After the fix', detail: 'Inflated transaction gone', outcome: 'Bitcoin continues' },
+    ],
+    caption: 'Both branches grew. The corrected chain overtook the earlier one.',
+  },
   'bitcoin-android-wallet': { kind: 'paper', labels: ['Android · March 2011', 'Scan to pay'],
     caption: 'The first version was an experiment on Bitcoin’s test network.' },
   'vancouver-bitcoin-atm': { kind: 'transfer', labels: ['Canadian cash', 'BTC', 'Your wallet'],

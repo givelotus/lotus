@@ -6,7 +6,7 @@ defineProps({
 
 <template>
   <figure class="history-illustration" :class="'scene-' + scene.kind">
-    <div class="scene-art" :aria-hidden="['artifact', 'exchange', 'fee-split', 'paper'].includes(scene.kind) ? undefined : true">
+    <div class="scene-art" :aria-hidden="['artifact', 'exchange', 'fee-split', 'paper', 'overflow-fork'].includes(scene.kind) ? undefined : true">
       <img v-if="scene.kind === 'artifact'" :src="'/assets/history/' + scene.image + '.webp'"
         :alt="scene.alt" class="artifact-image" loading="lazy" decoding="async" />
       <div v-else-if="scene.kind === 'motif'" class="motif" :class="'motif-' + scene.motif">
@@ -43,6 +43,18 @@ defineProps({
             <dd>{{ destination }}</dd>
           </div>
         </dl>
+      </div>
+      <div v-else-if="scene.kind === 'overflow-fork'" class="overflow-fork">
+        <strong>{{ scene.parent }}</strong>
+        <span>{{ scene.split }}</span>
+        <ul role="list">
+          <li v-for="path in scene.paths" :key="path.label">
+            <span>{{ path.label }}</span>
+            <strong>{{ path.detail }}</strong>
+            <span>{{ path.outcome }}</span>
+            <div class="overflow-track" aria-hidden="true"><i></i><i></i><i></i></div>
+          </li>
+        </ul>
       </div>
       <div v-else-if="scene.kind === 'pizza'" class="pizza-prop">
         <span class="pizza-price">{{ scene.labels[0] }}</span>
@@ -113,6 +125,40 @@ defineProps({
   object-fit: contain;
 }
 .scene-artifact .scene-art { min-height: 0; padding: .25rem; background: #3b2b3a; }
+.overflow-fork { width: min(100%, 22rem); text-align: start; overflow-wrap: anywhere; }
+.overflow-fork > strong { display: block; color: var(--scene-accent); }
+.overflow-fork ul {
+  display: grid;
+  gap: .55rem;
+  padding: 0 0 0 .7rem;
+  margin: .4rem 0 0;
+  border-inline-start: 1px solid var(--scene-accent);
+  list-style: none;
+}
+.overflow-fork li { position: relative; display: grid; gap: .2rem; margin: 0; font-size: .88rem; }
+.overflow-fork li::before {
+  content: '';
+  position: absolute;
+  inset: .7em 100% auto auto;
+  width: .7rem;
+  border-block-start: 1px solid var(--scene-accent);
+}
+.overflow-fork li:first-child strong { color: #ffb8cb; }
+.overflow-fork li:last-child strong { color: #d2eccf; }
+.overflow-track {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  margin: .2rem 0;
+  transform-origin: left center;
+  transform: scaleX(calc(.25 + .75 * var(--prop-progress, 1)));
+}
+.overflow-track i { width: .55rem; height: .55rem; border: 1px solid currentColor; border-radius: .12rem; }
+.overflow-fork li:first-child .overflow-track { color: #ffb8cb; }
+.overflow-fork li:first-child .overflow-track i:last-child { display: none; }
+.overflow-fork li:last-child .overflow-track { color: #d2eccf; }
+.overflow-fork li:last-child .overflow-track i { background: currentColor; }
+@media (prefers-reduced-motion: reduce) { .overflow-track { transform: none; } }
 .motif {
   display: flex;
   align-items: center;

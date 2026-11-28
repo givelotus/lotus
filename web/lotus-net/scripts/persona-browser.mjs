@@ -448,6 +448,21 @@ const personas = [
         assert.ok(Math.abs(await page.evaluate(() => scrollY) - readingPosition) <= 1,
           'Closing preserves the reading position within one pixel of scroll rounding');
       }
+      await page.evaluate(() => { location.hash = '#bitcoin-overflow'; });
+      const split = page.locator('#bitcoin-overflow .scene-overflow-fork');
+      await split.scrollIntoViewIfNeeded();
+      await answer(page, 'Where did the 184 billion bitcoin go?', split, [
+        /Shared block 74,637/, /Two blocks at height 74,638/, /Before the fix/, /184 billion BTC created/, /Left behind/,
+        /After the fix/, /Inflated transaction gone/, /Bitcoin continues/,
+      ]);
+      assert.equal(await split.getByRole('listitem').count(), 2);
+      assert.match(await split.getByRole('listitem').first().innerText(), /184 billion BTC created[\s\S]*Left behind/);
+      assert.doesNotMatch(await split.getByRole('listitem').last().innerText(), /184 billion/);
+      assert.ok(await split.evaluate(figure => {
+        const art = figure.querySelector('.scene-art');
+        return art.scrollWidth <= art.clientWidth && [...figure.querySelectorAll('.overflow-track')]
+          .every(track => getComputedStyle(track).transform === 'none');
+      }), 'Both fork outcomes fit and stay still in reduced motion');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
   },
@@ -461,6 +476,21 @@ const personas = [
       assert.deepEqual(await chapters.evaluateAll(sections => sections.filter(section =>
         !section.querySelector(':scope > :is(.history-illustration, .chapter-scenery, .history-genesis)')
       ).map(section => section.id)), [], 'Every chapter has an illustration or a genesis diagram');
+      const fork = page.locator('#bitcoin-overflow .scene-overflow-fork');
+      const moveFork = (position) => fork.evaluate((element, offset) => {
+        scrollBy({ top: element.getBoundingClientRect().top - innerHeight * offset, behavior: 'instant' });
+      }, position);
+      const waitForForkCue = (min, max) => page.waitForFunction(([lower, upper]) => {
+        const track = document.querySelector('#bitcoin-overflow .overflow-fork li:last-child .overflow-track');
+        const scale = new DOMMatrixReadOnly(getComputedStyle(track).transform).a;
+        return scale >= lower && scale <= upper;
+      }, [min, max]);
+      await moveFork(.8);
+      await waitForForkCue(.35, .49);
+      await moveFork(.34);
+      await waitForForkCue(.91, 1);
+      await moveFork(.8);
+      await waitForForkCue(.35, .49);
       await answer(page, 'What happened to the Bitcoin Fog judgment?', page.locator('#bitcoin-fog-appeal'), [
         /upheld Roman Sterlingov’s convictions and prison sentence/, /records from exchanges/,
       ]);
