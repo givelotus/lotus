@@ -148,7 +148,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(refreshCalls, 3)
     failRefresh = false
 
-    member.sponsorship = { ...member.sponsorship, status: 'active', ending: true }
+    member.sponsorship = { ...member.sponsorship, status: 'active', ending: true, endsAt: '2026-12-28T16:00:00.000Z' }
     signedIn = false
     await openReturn('portal')
     await page.getByText('Sign in to check your sponsorship.', { exact: true }).waitFor({ timeout: 5000 })
@@ -156,11 +156,16 @@ for (const engine of [chromium, webkit]) {
     await page.getByLabel('Email address', { exact: true }).fill('member@example.test')
     await page.getByLabel('Password', { exact: true }).fill('fixture-password')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await panel.getByText(/Your test sponsorship is still active. It is scheduled to end/).waitFor()
+    const endingDate = panel.getByText(/Stripe has scheduled your test sponsorship to end on December 28, 2026.*8:00 AM PST/)
+    await endingDate.waitFor()
+    assert.ok(await endingDate.evaluate(element => {
+      const bounds = element.getBoundingClientRect()
+      return bounds.top >= 0 && bounds.bottom <= innerHeight
+    }), 'The scheduled end is visible when returning to Sponsorship')
     assert.ok(await focusedInViewport())
     assert.equal(refreshCalls, 4)
 
-    member.sponsorship = { ...member.sponsorship, status: 'none', hasCustomer: false, ending: false, canSubscribe: true }
+    member.sponsorship = { ...member.sponsorship, status: 'none', hasCustomer: false, ending: false, endsAt: null, canSubscribe: true }
     await openReturn('returned')
     await panel.getByText('Your account has no Stripe sponsorship to check.').waitFor()
     assert.equal(refreshCalls, 4, 'A return URL alone cannot cause a provider check for a new account')

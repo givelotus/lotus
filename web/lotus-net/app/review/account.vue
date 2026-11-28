@@ -308,12 +308,12 @@ async function changeSponsorRecognition(event) {
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
           <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
           <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
+          <p v-if="sponsorship">{{ sponsorshipStatus }}</p>
         </div>
         <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Membership is free and every member has the same voice.</p>
         <template v-if="sponsorship">
           <p>Stripe test mode · {{ monthly }} per month · No real charge</p>
           <p>You can cancel in Stripe and keep your Lotusia membership.</p>
-          <p>{{ sponsorshipStatus }}</p>
           <template v-if="sponsorship.hasCustomer">
             <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
             <button type="button" class="secondary-action" :disabled="busy" @click="sponsor('refresh')">Refresh sponsorship status</button>
