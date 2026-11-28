@@ -7,12 +7,13 @@ that exact transaction in the private explorer.
 
 | Local service | URL |
 | --- | --- |
-| Account and browser mining | http://127.0.0.1:4783/review/account/ |
+| Generated account and browser mining preview | http://127.0.0.1:4785/review/account/ |
+| Development preview | http://127.0.0.1:4783/review/account/ |
 | Vase for this mining instance | http://127.0.0.1:4791/live.html |
 | Checkpoint-pinned explorer | http://127.0.0.1:4792/ |
 
 The member service saves verification email in the private preview outbox at
-`/private/tmp/lotus-pool-preview.nPd2Al/outbox`. Use a disposable account and
+`/private/tmp/lotus-pool-preview.nPd2Al/static/outbox`. Use a disposable account and
 wallet. The rest of the review site's links still point to the earlier review
 chain where its recorded payment lives. This mining instance has a separate
 loopback daemon with peer networking disabled.
@@ -41,6 +42,10 @@ The member explicitly started again, then found block 5 and received
 `fdf871d83bde94352f60b750ca08c3b557acebbe2e390d911a4093e3ba73c18f`.
 The browser opened it from Vase's Payments screen. These are immature test
 coinbase outputs verified on the same node.
+
+The generated preview repeated the full journey and verified 459,857,356 atoms
+at output 3 in block 7. Vase and the explorer showed transaction
+`83ee93af0c20c90e41ea20c65b2d5f84b0e5d4156340016082e82c0ac6fd2da1`.
 
 ## Review and verification
 
@@ -74,8 +79,10 @@ history read the linked address's coinbase outputs and cover payouts from anothe
 worker's block, reorgs and restarts. The current daemon loses unpaid work when
 its in-memory pool state restarts.
 
-The next Linux testnet candidate was building locally under the shared lock.
-After its link and native Chronik gates pass, qualify the exact peer-enabled
-profile with a second host and repeat wallet and explorer verification across
-restart. The public marketing site, production data and existing network
+The Linux x86-64 candidate at
+`01ee783e801606c1ccc08a23e875bffa56b17096` linked under the shared lock.
+Its `lotusd` SHA-256 is
+`9e0ce2f64689bec3a94fe59e8ee3c2ace4d44e523b9cf3e36590e73e57fcabae`.
+Next qualify the exact peer-enabled profile with a second host and repeat
+wallet and native Chronik verification across restart. The public marketing site, production data and existing network
 services received no changes in this pass.
