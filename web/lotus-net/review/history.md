@@ -609,3 +609,32 @@ The private HTML SHA-256 is
 `5055fc5beb13b558308dece36306470f64b158d3994b73b6c7056a91cdcd04fc`.
 The generated site, browser logs and screenshots are under
 `~/repos/lotus-private-release-evidence/history-player-date.enOWwx/`.
+
+### Playback update on production
+
+[Live timeline](https://lotus.net/history/#bitcoin-overflow) ·
+[Immutable Pages deployment](https://264acb6a.lotus-net-public-home.pages.dev/history/).
+
+Cloudflare Pages deployment `264acb6a-cc96-431b-a9f3-d272f19288b6`
+serves the verified public build from
+`d2091b52001e5bd8434cc436720352b91249016b`. Production rollback
+is `510c3ae6-96ea-42e2-b5d0-e7798891f3a8`. Before release its immutable
+URL returned the same HTML as the apex on Home, History, Get started,
+Updates and Developers. After release all five routes matched the
+new artifact on both hostnames. Both hostnames returned 404 for the
+private account, meetup, trade, shop, cap artwork, network registry
+and member API URLs.
+
+Chromium and WebKit 2370 each passed all 18 public journeys on
+the generated build and production. The stage suite passed on both
+origins. Bundled WebKit 2388 reported pointer hit-test failures on
+both the old live site and the candidate despite DOM hit tests returning
+the expected anchor. The installed 2370 binary restored real pointer
+navigation. Test commit `94f0aeef5802860cc5ca94b3bf52809a7d8db2cf`
+also waits for the Updates link to settle after keyboard focus.
+That commit changes the browser runner only.
+
+Public history HTML SHA-256
+`0f10c153c00c1f8471c196b81765a263128f02a07071f3996b5a7a4d9e8a8bd5`.
+Build, API receipts, artifact inventory and browser logs are under
+`~/repos/lotus-private-release-evidence/marketing-playback-release.6buzrz/`.
