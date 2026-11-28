@@ -14,13 +14,13 @@ import { explorerOrigin, openLabWallet } from './live-wallet.js';
 const props = defineProps({ seed: { type: Uint8Array, required: true } });
 const emit = defineEmits(['busy-change']);
 const title = ref(null);
-const screen = ref('home');
+const screen = ref(window.location.hash === '#payments' ? 'history' : 'home');
 const balance = ref();
 const receiveAddress = ref('');
 const recipient = ref('');
 const amount = ref('');
 const payment = ref();
-const history = ref([]);
+const history = ref();
 const receipt = ref();
 const unresolved = ref('');
 const busy = ref(false);
@@ -131,12 +131,13 @@ async function readReceipt(txid) {
   receipt.value = { ...receipt.value, txid, status };
   if (status === 'unknown') unresolved.value = txid;
   await updateHistory();
-  const record = history.value.find((item) => item.txid === txid);
+  const record = history.value?.find((item) => item.txid === txid);
   if (record) receipt.value = { ...receipt.value, record, payment: record.direction === 'sent' ? receiptDetails(record) : undefined };
 }
 
 async function openReceipt(txid) {
-  const record = history.value.find((item) => item.txid === txid);
+  if (busy.value) return;
+  const record = history.value?.find((item) => item.txid === txid);
   receipt.value = { txid, status: 'checking', record, payment: record?.direction === 'sent' ? receiptDetails(record) : undefined };
   await show('receipt');
   await update(() => readReceipt(txid));
@@ -180,7 +181,10 @@ async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
 
-onMounted(sync);
+onMounted(() => {
+  if (screen.value === 'history') title.value?.focus();
+  sync();
+});
 onBeforeUnmount(() => {
   mounted = false;
   wallet = undefined;
@@ -255,7 +259,12 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <ActivityList v-else-if="screen === 'history'" :records="history" @open="openReceipt" />
+      <template v-else-if="screen === 'history'">
+        <p>Incoming payments appear here after the network confirms them.</p>
+        <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
+        <p role="status">{{ busy ? 'Checking for payments…' : history && !error ? 'Payment history is up to date.' : '' }}</p>
+        <ActivityList v-if="history" :records="history" :disabled="busy" @open="openReceipt" />
+      </template>
 
       <template v-else-if="screen === 'receipt'">
         <p role="status">{{ statusText[receipt.status] }}</p>

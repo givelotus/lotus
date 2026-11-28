@@ -1,7 +1,7 @@
 <script setup>
 import CompactAddress from './CompactAddress.vue';
 import { formatXpi } from './profile.js';
-defineProps({ records: { type: Array, required: true } });
+defineProps({ records: { type: Array, required: true }, disabled: Boolean });
 defineEmits(['open']);
 const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice' };
 </script>
@@ -10,7 +10,7 @@ const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice'
   <p v-if="!records.length">No payments yet.</p>
   <ul v-else class="payment-history">
     <li v-for="record in records" :key="record.txid">
-      <button type="button" class="secondary" @click="$emit('open', record.txid)">
+      <button type="button" class="secondary" :disabled="disabled" @click="$emit('open', record.txid)">
         <strong>{{ record.direction === 'sent' ? 'Sent' : 'Received' }} {{ formatXpi(record.value) }}</strong>
         <span>{{ statuses[record.state] }}</span>
         <CompactAddress v-if="record.recipient" :address="record.recipient" />

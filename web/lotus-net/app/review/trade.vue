@@ -7,6 +7,7 @@ useHead({ title: 'Trade with people you know' })
 const endpoint = '/api/member/trade'
 const config = useRuntimeConfig().public
 const wallet = config.reviewTradeWallet || config.reviewWallet
+const walletPayments = wallet ? wallet + '#payments' : ''
 const groups = ref([])
 const groupId = ref('')
 const groupHeading = ref(null)
@@ -392,8 +393,14 @@ function remove(item) {
                 </label>
                 <button type="submit" :disabled="busy">Share address with buyer</button>
               </form>
-              <button v-if="sellsItem(item, response) && response.receivingAddress" type="button" :disabled="busy"
-                @click="shareAddress($event, item, response, null)">Remove shared address</button>
+              <template v-if="sellsItem(item, response) && response.receivingAddress">
+                <p v-if="walletPayments">Check Payments in the Vase wallet you used to share this address. If it’s already unlocked in another tab, you can check there.</p>
+                <div class="controls">
+                  <a v-if="walletPayments" :href="walletPayments" target="_blank" rel="noopener noreferrer">Check for payment in Vase (new tab)</a>
+                  <button type="button" :disabled="busy"
+                    @click="shareAddress($event, item, response, null)">Remove shared address</button>
+                </div>
+              </template>
               <template v-else-if="!sellsItem(item, response) && response.receivingAddress && vaseAcceptsPrice(item.price)">
                 <TradeReceivingAddress :key="response.receivingAddress" :address="response.receivingAddress"
                   :amount="displayPrice(item.price)" />

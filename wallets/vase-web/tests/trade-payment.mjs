@@ -82,10 +82,10 @@ export async function openTradePaymentProof() {
     const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, address);
     assert.equal(decoded.ok && decoded.value.type, 1);
     await button(page, 'Back to balance').click();
-    return { page, address, root: decoded.value.root };
+    return { page, password, address, root: decoded.value.root };
   }
 
-  async function verifyPurchase({ buyerPage, seller, recipientAddress, amount }) {
+  async function verifyPurchase({ buyerPage, seller, recipientAddress, amount, openSellerPayments }) {
     await buyerPage.waitForURL(vase);
     assert.equal(buyerPage.url(), vase, 'Expected the Vase popup opened from the board');
     assert.notEqual(buyerPage.context(), seller.page.context(), 'Seller and buyer require distinct wallets');
@@ -94,6 +94,8 @@ export async function openTradePaymentProof() {
     const amountAtoms = parseLiveAmount(displayAmount);
     const buyer = await setupWallet(buyerPage);
     assert.notEqual(buyer.address, seller.address);
+    const sellerPage = await openSellerPayments();
+    await sellerPage.getByText('No payments yet.', { exact: true }).waitFor();
     const identity = await freshChain();
     assert.equal(identity.checkpoint.hash, initial.checkpoint.hash);
     await requireVaseIdentity(identity);
@@ -131,6 +133,13 @@ export async function openTradePaymentProof() {
     assert.equal(fee, BigInt(bytes.length));
     assert.equal(quotedFee, formatXpi(fee));
 
+    const received = `Received ${formatXpi(amountAtoms)}`;
+    await button(sellerPage, 'Refresh payments').click();
+    await sellerPage.getByText('Incoming payments appear here after the network confirms them.', { exact: true }).waitFor();
+    await status(sellerPage, 'Payment history is up to date.').waitFor();
+    await sellerPage.getByText('No payments yet.', { exact: true }).waitFor();
+    assert.equal(await sellerPage.getByRole('button').filter({ hasText: received }).count(), 0);
+
     const [block] = await rpc('generatetoaddress', [1, buyer.address]);
     const indexed = await chronik.tx(rpcTxid);
     assert.equal(indexed.block?.hash, block);
@@ -145,12 +154,33 @@ export async function openTradePaymentProof() {
     await status(buyerPage, /^Mined$/).waitFor();
     await buyerPage.screenshot({ path: join(evidence, 'buyer-mined.png'), fullPage: true });
 
-    const { page: sellerPage } = seller;
-    await button(sellerPage, 'Refresh balance').click();
-    await sellerPage.locator('#live-balance').filter({ hasText: formatXpi(amountAtoms) }).waitFor();
-    await button(sellerPage, 'Payments').click();
-    const received = `Received ${formatXpi(amountAtoms)}`;
-    await sellerPage.getByRole('button').filter({ hasText: received }).click();
+    const refresh = button(sellerPage, 'Refresh payments');
+    const incoming = sellerPage.getByRole('button').filter({ hasText: received });
+    await refresh.click();
+    await incoming.waitFor();
+
+    const release = Promise.withResolvers();
+    await sellerPage.route('**/chronik/**', async route => {
+      await release.promise;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await refresh.focus();
+      await Promise.all([
+        sellerPage.waitForRequest('**/chronik/**', { timeout: 5000 }),
+        sellerPage.keyboard.press('Enter'),
+      ]);
+      await status(sellerPage, 'Checking for payments…').waitFor();
+      assert.equal(await incoming.isDisabled(), true);
+      // A queued activation must also be ignored even after reaching the event handler.
+      await incoming.dispatchEvent('click');
+      await sellerPage.getByRole('heading', { name: 'Payments', exact: true }).waitFor();
+    } finally {
+      release.resolve();
+    }
+    await status(sellerPage, 'Payment history is up to date.').waitFor();
+    assert.ok(await refresh.evaluate(element => element === document.activeElement));
+    await incoming.click();
     await status(sellerPage, /^Mined$/).waitFor();
     assert.equal(await sellerPage.getByLabel('Transaction ID').inputValue(), txid);
     await sellerPage.screenshot({ path: join(evidence, 'seller-received.png'), fullPage: true });

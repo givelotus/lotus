@@ -220,7 +220,48 @@ try {
     const [buyerPage] = await Promise.all([neighbor.page.waitForEvent('popup'), link.click()])
     await buyerPage.waitForURL(wallet)
     assert.equal(copiedAmount, amount, 'The copied amount matches the displayed price')
-    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount: copiedAmount })
+    const paymentLinkName = 'Check for payment in Vase (new tab)'
+    assert.equal(await neighbor.page.getByRole('link', { name: paymentLinkName }).count(), 0)
+    const sellerReply = host.page.getByRole('region', { name: 'Private reply' })
+    const paymentLink = sellerReply.getByRole('link', { name: paymentLinkName })
+    await paymentLink.waitFor()
+    assert.equal(await paymentLink.getAttribute('href'), wallet + '#payments')
+    await host.page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+    assert.equal(await host.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await paymentLink.screenshot({
+      path: path.join(process.env.LOTUS_TRADE_PAYMENT_EVIDENCE, 'seller-payment-link.png'),
+    })
+    await host.page.evaluate(() => document.documentElement.style.removeProperty('font-size'))
+
+    async function openSellerPayments() {
+      await paymentLink.focus()
+      const [page] = await Promise.all([host.page.waitForEvent('popup'), host.page.keyboard.press('Enter')])
+      await page.waitForURL(wallet + '#payments')
+      await page.getByRole('heading', { name: 'Unlock your wallet' }).waitFor()
+      assert.equal(await page.getByRole('heading', { name: 'Payments' }).count(), 0)
+      await page.getByLabel('Wallet password', { exact: true }).fill(seller.password)
+      const unlock = page.getByRole('button', { name: 'Unlock wallet', exact: true })
+      await unlock.click()
+      await page.getByRole('alert').filter({ hasText: 'Lock the wallet in the other tab first.' }).waitFor()
+      await seller.page.getByText('Settings', { exact: true }).click()
+      await seller.page.getByRole('button', { name: 'Lock wallet', exact: true }).click()
+      await seller.page.getByRole('heading', { name: 'Unlock your wallet' }).waitFor()
+      await page.route('**/node-profile', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+      await unlock.click()
+      const heading = page.getByRole('heading', { name: 'Payments', exact: true })
+      await heading.waitFor()
+      assert.equal(await heading.evaluate(element => element === document.activeElement), true)
+      await page.getByRole('alert').filter({ hasText: 'The isolated regtest node is unavailable.' }).waitFor()
+      assert.equal(await page.getByText('No payments yet.', { exact: true }).count(), 0)
+      const retry = page.getByRole('button', { name: 'Refresh payments', exact: true })
+      await retry.focus()
+      await page.keyboard.press('Enter')
+      await page.getByRole('status').filter({ hasText: 'Payment history is up to date.' }).waitFor()
+      assert.ok(await retry.evaluate(element => element === document.activeElement))
+      return page
+    }
+
+    await proof.verifyPurchase({ buyerPage, seller, recipientAddress, amount: copiedAmount, openSellerPayments })
     console.log(engine.name() + ': actual trade reply funded, paid in Vase, and verified by the seller and Chronik')
   }
 
