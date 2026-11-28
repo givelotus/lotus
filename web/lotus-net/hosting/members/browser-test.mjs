@@ -80,6 +80,13 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     }
     const preference = page.getByRole('checkbox', { name: 'Send me Lotus Updates' })
     const newsletter = page.getByRole('form', { name: 'Lotus Updates' })
+    await page.getByRole('link', { name: 'Manage email preferences', exact: true }).press('Enter')
+    await page.waitForFunction(() => document.activeElement?.id === 'email-preferences')
+    const choices = page.getByRole('region', { name: 'Email preferences', exact: true })
+    await choices.getByRole('form', { name: 'Lotus Updates', exact: true }).waitFor()
+    const meetupEmails = choices.getByRole('checkbox', { name: 'Email me about changes to my meetups' })
+    await meetupEmails.waitFor()
+    assert.equal(await meetupEmails.isChecked(), false)
     const archive = newsletter.getByRole('link', { name: 'Read Lotus Updates on the site' })
     assert.equal(await archive.getAttribute('href'), '/updates/')
     const providerConfigured = newsletterCase === 'subscribed' || newsletterCase === 'suppressed'

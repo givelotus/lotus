@@ -1,14 +1,14 @@
 <script setup>
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
+import MemberMeetupEmail from './MemberMeetupEmail.vue'
 import MemberMining from './MemberMining.vue'
 import MemberDistributionAddress from './MemberDistributionAddress.vue'
 import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invitation.js'
 
 useHead({ title: 'Your Lotus account' })
 const route = useRoute()
-const newsletterHash = '#newsletter-heading'
-const wantsNewsletter = computed(() => route.hash === newsletterHash)
-const newsletterHeading = ref(null)
+const emailHashes = new Set(['#email-preferences', '#newsletter-heading', '#meetup-email'])
+const emailDestination = computed(() => emailHashes.has(route.hash) ? route.hash : '')
 
 const mode = ref('signup')
 const email = ref('')
@@ -38,7 +38,7 @@ const meetupKey = 'lotus.pending-meetup.v1'
 const listingCode = /^listing-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const meetupListing = computed(() => listingCode.test(meetupCode.value) ? meetupCode.value : '')
 const verificationReturn = computed(() => '/review/account/?verified=1' +
-  (wantsNewsletter.value ? newsletterHash : meetupListing.value ? '#meetup=' + meetupListing.value : ''))
+  (emailDestination.value || (meetupListing.value ? '#meetup=' + meetupListing.value : '')))
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorChoice = ref('')
 const customSponsorship = ref('')
@@ -118,7 +118,7 @@ onNuxtReady(async () => {
     entry.searchParams.delete('sponsorship')
     history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
     setMode('signin')
-  } else if (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title' || entry.hash === newsletterHash) {
+  } else if (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title' || emailHashes.has(entry.hash)) {
     setMode('signin')
   }
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
@@ -150,13 +150,18 @@ onNuxtReady(async () => {
   else if (stripeReturn && !error.value && !message.value) message.value = 'Sign in to check your sponsorship.'
 })
 
-function focusNewsletter() {
-  newsletterHeading.value?.focus({ preventScroll: true })
-  newsletterHeading.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+function focusEmailDestination(destination = emailDestination.value) {
+  const heading = document.getElementById(destination.slice(1))
+  heading?.focus({ preventScroll: true })
+  heading?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
 
-watch([newsletterHeading, wantsNewsletter], ([heading, requested]) => {
-  if (heading && requested && document.activeElement === document.body) focusNewsletter()
+function openEmailPreferences(event) {
+  if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusEmailDestination('#email-preferences')
+}
+
+watch([member, emailDestination], ([account, destination]) => {
+  if (account && destination && document.activeElement === document.body) focusEmailDestination()
 }, { flush: 'post' })
 
 function clearMeetup() {
@@ -210,7 +215,7 @@ async function submit(event) {
       await nextTick()
       const mayMoveFocus = document.activeElement === document.body || form.contains(document.activeElement)
       if (stripeReturn) await showStripeReturn(mayMoveFocus)
-      else if (mayMoveFocus && wantsNewsletter.value) focusNewsletter()
+      else if (mayMoveFocus && emailDestination.value) focusEmailDestination()
       else if (mayMoveFocus) {
         const action = (tradeReturn.value ?? meetupReturn.value ?? firstSteps.value)?.querySelector('a')
         action?.focus({ preventScroll: true })
@@ -360,6 +365,7 @@ async function changeSponsorRecognition(event) {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
+      <p><NuxtLink to="/review/account/#email-preferences" @click="openEmailPreferences">Manage email preferences</NuxtLink></p>
       <p v-if="tradeCode" ref="tradeReturn"><NuxtLink class="button" :to="{ path: '/review/trade/', hash: '#trade=' + tradeCode }" @click="clearTradeInvitation">Return to your trade invitation</NuxtLink></p>
       <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
       <p v-else-if="meetupListing" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#' + meetupListing }" @click="clearMeetup">Return to the meetup you chose</NuxtLink></p>
@@ -378,15 +384,20 @@ async function changeSponsorRecognition(event) {
         <NuxtLink to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
-      <MemberMeetupInbox />
-      <form class="member-form" aria-labelledby="newsletter-heading" @submit.prevent="save">
-        <h2 id="newsletter-heading" ref="newsletterHeading" tabindex="-1">Lotus Updates</h2>
-        <p>Choose whether to hear about new releases and ways to take part.</p>
-        <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
-        <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
-        <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
-        <button type="submit" :aria-disabled="busy">Save email preference</button>
-      </form>
+      <MemberMeetupInbox :key="member.email" />
+      <section class="email-preferences" aria-labelledby="email-preferences">
+        <h2 id="email-preferences" tabindex="-1">Email preferences</h2>
+        <p>Choose what Lotus emails you. Meetup notices stay in your account.</p>
+        <form class="member-form" aria-labelledby="newsletter-heading" @submit.prevent="save">
+          <h3 id="newsletter-heading" tabindex="-1">Lotus Updates</h3>
+          <p>New releases and ways to take part.</p>
+          <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
+          <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
+          <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
+          <button type="submit" :aria-disabled="busy">Save email preference</button>
+        </form>
+        <MemberMeetupEmail :key="member.email" />
+      </section>
       <MemberDistributionAddress :key="member.email" />
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
@@ -433,6 +444,7 @@ async function changeSponsorRecognition(event) {
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
       <h2 ref="authHeading" tabindex="-1">{{ mode === 'recover' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
+      <p v-if="emailDestination">Sign in to change your email preferences.</p>
       <template v-if="tradeCode">
         <p>Once you sign in, you can return to the trade invitation and choose whether to join.</p>
         <p>If you verify your email in another tab, sign in there and reopen the original invitation.</p>
@@ -477,6 +489,7 @@ async function changeSponsorRecognition(event) {
   background: #f4e9f1;
 }
 .member-card > :is(h2, p) { margin-block: 0; }
+.email-preferences > h2 { font-size: clamp(1.3rem, 1.05rem + 1vw, 1.75rem); line-height: 1.15; }
 .member-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -484,7 +497,7 @@ async function changeSponsorRecognition(event) {
   max-inline-size: 30rem;
   margin-block: 1.5rem;
 }
-.member-form > :is(h2, p), .sponsor-summary > :is(h2, p) { margin: 0; }
+.member-form > :is(h2, h3, p), .sponsor-summary > :is(h2, p) { margin: 0; }
 .sponsor-summary { display: grid; gap: .45rem; scroll-margin-block-start: 1rem; }
 label:not(.choice) { display: grid; gap: .35rem; }
 input:not([type="checkbox"]) {
