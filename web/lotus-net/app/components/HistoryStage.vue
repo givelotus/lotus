@@ -35,9 +35,12 @@ const backdrop = computed(() => {
 })
 
 watch(cards, async next => {
+  const canTrace = id => next.some(card => card.chapter.id === id && card.opacity >= .85)
+  if (pointedChapter.value && !canTrace(pointedChapter.value)) pointedChapter.value = null
+
   const focused = document.activeElement
   const id = focused?.dataset.stageChapter
-  if (!id || !stage.value?.contains(focused) || next.some(card => card.chapter.id === id && card.opacity >= .85)) return
+  if (!id || !stage.value?.contains(focused) || canTrace(id)) return
 
   await nextTick()
   // A focused card can leave the stage while the reader wheels or scrubs.

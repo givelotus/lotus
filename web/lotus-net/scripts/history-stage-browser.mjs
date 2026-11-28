@@ -99,6 +99,15 @@ for (const engine of [chromium, webkit]) {
     assert.ok(near(reversed[departing].left, present[departing].left))
     assert.equal(await card(id).evaluate(link => link === document.activeElement), true)
 
+    await card(id).evaluate(link => link.blur())
+    await card(departing).hover()
+    await seek(.62)
+    await waitForDate(id, 50 - .62 * 27)
+    await page.mouse.move(0, 0)
+    await seek(0)
+    await waitForDate(id, 50)
+    assert.equal(await wire(departing).getAttribute('data-traced'), 'false', 'A returning card does not revive stale hover')
+
     const player = page.getByRole('group', { name: 'History playback' })
     const play = player.getByRole('button', { name: 'Play timeline' })
     await play.evaluate(el => el.click())
