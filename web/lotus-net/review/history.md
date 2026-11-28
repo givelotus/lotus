@@ -638,3 +638,54 @@ Public history HTML SHA-256
 `0f10c153c00c1f8471c196b81765a263128f02a07071f3996b5a7a4d9e8a8bd5`.
 Build, API receipts, artifact inventory and browser logs are under
 `~/repos/lotus-private-release-evidence/marketing-playback-release.6buzrz/`.
+
+### Return to a chapter
+
+[Local preview](http://127.0.0.1:49898/history/). Ancient and modern chapters
+have a **Save my place** button. On the next unfragmented visit, **Continue
+reading** names and opens the saved chapter. A shared link goes to its own
+chapter even if the browser has a different bookmark. The bookmark stores one
+chapter identifier in the browser after an explicit action. It can be cleared
+at that chapter. Playback and sharing keep their existing controls.
+
+Six roles per round came from this ordered pool using Python
+`Random(seed).sample`: family reader, iPhone reader, reader using a screen
+reader, money-history newcomer, technical builder, keyboard reader, returning
+labor historian, short phone reader, skeptical visitor, chapter sharer, member
+at a meetup and tablet reader.
+
+| Seed | Reader reaction and revision |
+| --- | --- |
+| `2026112902` | The keyboard and short-phone readers wanted to stop partway through. The family reader wanted to bring the story back later. The newcomer needed the saved chapter named, the builder expected the bookmark to stay local, and the sharer expected a shared link to win. Added the chapter action and named return link. |
+| `2026112903` | The short-phone and screen-reader lenses needed an explicit destination and save feedback. The skeptical reader wanted a clear action to remove it. The meetup reader and family reader had distinct chapters to share and to resume. The builder wanted to preserve the first scroll position when opening a shared link. Added chapter names to the controls, persistent status regions and shared-link precedence. |
+
+These are simulated reader judgments. Ask a real reader “Where would you
+stop, and can you find that same part the next time you come back?”
+
+Application and browser regression commit `12dd638c54cd5c4f57408c964dce8c58163dc664`.
+Independent source review passed. Chromium and WebKit passed the 19 local site
+journeys and the animation stage suite. The focused bookmark check opened an
+ancient chapter, saved it, returned by keyboard, opened a different chapter
+from a shared link, replaced and cleared the bookmark, and confirmed blocked
+browser storage produced feedback. Both engines exercised reduced motion and
+320 px at 200% text. An initial production Chromium run pressed the bookmark
+before the client initialized and missed the first action. Fix
+`ba374101c8404eabfa4d4f47c1e311ff8de49881` keeps the button disabled until it is
+ready. Chromium passed a separate check with the JavaScript deliberately held.
+The fixed history HTML SHA-256 is
+`66dda4422c7663296935e5d12f0d2bd40b5d133ac380e377542d2fc7c1c163ec`.
+[Local build and browser evidence](../../../../lotus-private-release-evidence/history-bookmark.Cd3fjZ/).
+
+[Live timeline](https://lotus.net/history/) ·
+[Immutable release](https://76912d5f.lotus-net-public-home.pages.dev/history/).
+Pages deployment `76912d5f-3270-43bf-b067-3ce8f1c3a40c` serves the fixed source
+revision. The pre-bookmark production build
+`264acb6a-cc96-431b-a9f3-d272f19288b6` remains the verified rollback point.
+The apex and immutable host matched five generated public pages and returned
+404 for the tested private pilot routes. Chromium and WebKit both passed the
+stage suite on the production deployment. Chromium passed all 19 live site
+journeys. The full WebKit run passed 18 and timed out once waiting for bookmark
+clear feedback. Both the isolated persona and the separate full bookmark
+journey then passed against the same live artifact. The local WebKit full run
+passed the bookmark journey, and its sole failure in the existing Get started
+keyboard journey passed in isolation.
