@@ -268,3 +268,33 @@ the authenticated session that loaded it. The marker grants no authority
 without the request's cookie. The previous member API can still serve its
 previous controls. Its UI omits the new update check. Provider delivery and
 public membership remain outside this preview.
+
+## See which meetup has requests waiting
+
+[Private meetup preview](http://127.0.0.1:54999/review/meetups/).
+An organizer can see the count of requests to review on the closed listing
+summary. Opening it brings up the existing request notes and decisions.
+After a decision, the visible count follows the host's updated request list.
+
+The simulated reader draw at seed `20261128118` included a first-time host,
+a phone-only organizer, a keyboard-only host, a reader at 200% text, a
+time-limited organizer, a skeptical guest and an offline commuter. The
+baseline gave organizers an RSVP total and a generic label that could hide
+a request. In the second draw (`20261128119`), the time-limited organizer
+needed a reason to open the panel, the first-time host wanted the action
+in plain language and the member awaiting a decision wanted the request
+kept private. The host label says “1 request to review” until a decision.
+Ask a real organizer “Which meetup needs you to do something, and how can
+you tell?”
+
+Baseline Chromium reached a real request and timed out at the missing
+count. At `743a9395fe281ec359ac171f37d9fcc6679461e7`, Chromium and WebKit used
+separate members and SQLite state. Each checked that the guest could not
+see the host count, then opened the host’s collapsed summary with Enter
+at 320 px and 200% text. The pending count cleared after approval and the
+guest could then see the venue. Both passed the wider reservation, notice
+and account-switch journey. Two independent exact-tip reviews passed,
+covering host-only visibility, request-state filtering, layout and keyboard
+access. Member tests passed 53 with one optional
+daemon check skipped. Local verification links used the disposable outbox.
+Logs are in `~/repos/lotus-private-release-evidence/meetup-pending.EITb7x/`.
