@@ -60,6 +60,29 @@ The content script reads the revalidated loopback gateway profile. RPC configura
 
 When identity matches, the extension returns local diagnostic `NATIVE_INTENT_UNAVAILABLE`. There is no live merchant chain grant, wallet access, signing or broadcast. The direct wallet and the fixture simulator remain separate. Run `node tests/connect-browser.mjs` with the updated live lab and unpacked extension to verify the path. The `--fixture-gateway` mode uses the same built extension and page with synthetic responses inside the test browser. It qualifies extension behavior only.
 
+### Firefox private testnet status launcher
+
+With the pinned private testnet gateway running, set
+`VITE_VASE_TESTNET_REVIEW_PROFILE` to its provisional registry ID,
+`VITE_VASE_TESTNET_REVIEW_CHECKPOINT` to its pinned block-1 hash, and
+`VITE_VASE_LIVE_PORT` to its loopback port. From this directory run
+`node scripts/package-live-launcher.mjs --firefox` to produce
+`artifacts/vase-firefox-testnet-status.zip`. Use **Load Temporary Add-on**
+in `about:debugging#/runtime/this-firefox` to open the ZIP. The popup
+opens a status-only address bound to that registry profile and checkpoint.
+The gateway rejects a different profile or checkpoint. Vase checks the
+network and links to the indexed block. [Firefox temporary installation](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Your_first_WebExtension#installing)
+
+To qualify the ZIP on desktop Firefox, run geckodriver on loopback with
+`--allow-system-access`. The test creates its own headless Firefox session
+and uses Firefox’s browser UI context to open the installed popup document.
+Set `VASE_GECKODRIVER_ORIGIN` if its port differs from 4444. Set
+`VITE_VASE_TESTNET_REVIEW_CHECKPOINT` to the gateway's pinned block-1 hash,
+then run `node tests/testnet-firefox-launcher.mjs`. The test defaults to
+the Vase and explorer preview origins at 5091 and 5092. Override them with
+`VASE_TESTNET_STATUS_ORIGIN` and `VASE_TESTNET_EXPLORER_ORIGIN` for a
+different isolated fixture. [Geckodriver browser UI testing](https://firefox-source-docs.mozilla.org/testing/geckodriver/Flags.html#allow-system-access)
+
 ## Live regtest lab
 
 The separate [Vase live lab](http://127.0.0.1:4181/live.html) runs the pinned Frank `LotusV2Wallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live fee is 1 atom per byte under the Frank regtest policy. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.

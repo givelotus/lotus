@@ -1,10 +1,22 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { chmod, copyFile, mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { selectTestnetReviewProfile, testnetStatusEntry } from '../src/testnet-review-profile.js';
 
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid review wallet port.');
 const testnetReview = Boolean(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
-const path = testnetReview ? 'artifacts/chromium-testnet-status' : 'artifacts/chromium-network-wallet';
+const firefox = process.argv[2] === '--firefox';
+if (firefox && (!testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
+  throw new Error('Select the private testnet profile and its loopback wallet port.');
+}
+if (firefox) selectTestnetReviewProfile(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
+const target = firefox
+  ? testnetStatusEntry(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT)
+  : '/live.html';
+const path = testnetReview
+  ? 'artifacts/' + (firefox ? 'firefox' : 'chromium') + '-testnet-status'
+  : 'artifacts/chromium-network-wallet';
 await mkdir(path, { recursive: true });
 await copyFile('public/icon-192.png', join(path, 'icon.png'));
 await writeFile(join(path, 'manifest.json'), JSON.stringify({
@@ -14,12 +26,32 @@ await writeFile(join(path, 'manifest.json'), JSON.stringify({
   version: '0.1.0',
   icons: { 192: 'icon.png' },
   action: { default_title: 'Vase', default_popup: 'index.html' },
-  background: { service_worker: 'worker.js' },
+  ...(firefox ? {
+    browser_specific_settings: {
+      gecko: {
+        id: 'vase-testnet-status@lotus.net',
+        data_collection_permissions: { required: ['none'] },
+      },
+    },
+  } : { background: { service_worker: 'worker.js' } }),
 }, null, 2) + '\n');
-await writeFile(join(path, 'worker.js'), '// The launcher requests no background capabilities.\n');
+if (!firefox) {
+  await writeFile(join(path, 'worker.js'), '// The launcher requests no background capabilities.\n');
+}
 await writeFile(join(path, 'index.html'), `<!doctype html><html lang="en">
 <meta charset="utf-8"><title>Vase</title>
 <style>body{width:220px;padding:1rem;font:16px system-ui}a{color:#6b0080}</style>
-<h1>Vase</h1><p>Lotus V2 review network</p>
-<a href="http://127.0.0.1:${port}/live.html" target="_blank" rel="noopener noreferrer">${testnetReview ? 'Open Vase testnet status' : 'Open Vase network wallet'}</a>
+<h1>Vase</h1><p>${testnetReview ? 'Private testnet · Read-only status' : 'Lotus V2 review network'}</p>
+<a href="http://127.0.0.1:${port}${target.replaceAll('&', '&amp;')}" target="_blank" rel="noopener noreferrer">${testnetReview ? 'Open Vase testnet status' : 'Open Vase network wallet'}</a>
 </html>\n`);
+if (firefox) {
+  const files = ['icon.png', 'index.html', 'manifest.json'];
+  const date = new Date('2020-01-01T00:00:00Z');
+  for (const file of files) {
+    await chmod(join(path, file), 0o644);
+    await utimes(join(path, file), date, date);
+  }
+  const zip = 'vase-firefox-testnet-status.zip';
+  await rm(join('artifacts', zip), { force: true });
+  execFileSync('zip', ['-qX', '../' + zip, ...files], { cwd: path, env: { ...process.env, TZ: 'UTC' } });
+}

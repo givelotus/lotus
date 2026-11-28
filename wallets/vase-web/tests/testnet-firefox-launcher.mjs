@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
+
+const expectedProfile = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
+const checkpoint = process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
+assert.ok(expectedProfile, 'Set the exact private testnet profile.');
+const entry = testnetStatusEntry(expectedProfile, checkpoint);
+const vase = new URL(entry, process.env.VASE_TESTNET_STATUS_ORIGIN ?? 'http://127.0.0.1:5091');
+const explorer = new URL(process.env.VASE_TESTNET_EXPLORER_ORIGIN ?? 'http://127.0.0.1:5092');
+const driver = new URL(process.env.VASE_GECKODRIVER_ORIGIN ?? 'http://127.0.0.1:4444');
+for (const target of [vase, explorer, driver]) {
+  assert.equal(target.protocol, 'http:');
+  assert.equal(target.hostname, '127.0.0.1');
+  assert.ok(!target.username && !target.password);
+}
+async function checkStatus(path, status) {
+  const response = await fetch(new URL(path, vase), { redirect: 'error', signal: AbortSignal.timeout(5_000) });
+  assert.equal(response.status, status);
+}
+await checkStatus(testnetStatusPath, 404);
+await checkStatus(testnetStatusEntry(expectedProfile, 'f'.repeat(64)), 404);
+await checkStatus(testnetStatusEntry('wrong-profile', checkpoint), 404);
+
+const archive = resolve('artifacts/vase-firefox-testnet-status.zip');
+const entries = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n').sort();
+assert.deepEqual(entries, ['icon.png', 'index.html', 'manifest.json']);
+const manifest = JSON.parse(execFileSync('unzip', ['-p', archive, 'manifest.json'], { encoding: 'utf8' }));
+for (const field of ['permissions', 'host_permissions', 'optional_permissions', 'optional_host_permissions',
+  'background', 'content_scripts']) {
+  assert.equal(manifest[field], undefined);
+}
+const addonId = manifest.browser_specific_settings.gecko.id;
+
+async function command(path, method = 'GET', data) {
+  const response = await fetch(new URL(path, driver), {
+    method,
+    ...(data && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    signal: AbortSignal.timeout(35_000),
+  });
+  const { value } = await response.json();
+  assert.ok(response.ok, `${method} ${path}: ${value?.message ?? response.status}`);
+  return value;
+}
+
+async function until(check, label) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const result = await check();
+    if (result) return result;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  assert.fail(label);
+}
+
+const { sessionId, capabilities } = await command('/session', 'POST', { capabilities: {
+  alwaysMatch: {
+    browserName: 'firefox',
+    'moz:firefoxOptions': {
+      args: ['-headless'],
+      ...(process.env.VASE_FIREFOX_BINARY && { binary: process.env.VASE_FIREFOX_BINARY }),
+    },
+  },
+} });
+const session = '/session/' + sessionId;
+const execute = (script, args = []) => command(session + '/execute/sync', 'POST', { script, args });
+
+try {
+  assert.equal(await command(session + '/moz/addon/install', 'POST', { path: archive, temporary: true }), addonId);
+  const first = await command(session + '/window');
+  await command(session + '/moz/context', 'POST', { context: 'chrome' });
+  const popupUrl = await execute(`
+    const policy = WebExtensionPolicy.getByID(arguments[0]);
+    if (policy.id !== arguments[0]) throw new Error('Wrong extension.');
+    const url = policy.getURL(arguments[1]);
+    gBrowser.addTrustedTab(url);
+    return url;
+  `, [addonId, manifest.action.default_popup]);
+  await command(session + '/moz/context', 'POST', { context: 'content' });
+  const popup = await until(async () => (await command(session + '/window/handles')).find(handle => handle !== first),
+    'Firefox must open the installed popup document.');
+  await command(session + '/window', 'POST', { handle: popup });
+  await until(async () => await command(session + '/url') === popupUrl, 'The installed popup must load.');
+  await until(async () => (await execute('return document.body?.innerText ?? ""')).includes('Read-only status'),
+    'The popup must identify its read-only scope.');
+  assert.equal(await execute('return document.querySelector("a").href'), vase.href);
+
+  const element = await command(session + '/element', 'POST', { using: 'css selector', value: 'a' });
+  await command(session + '/element/' + Object.values(element)[0] + '/click', 'POST', {});
+  const opened = await until(async () => (await command(session + '/window/handles')).find(handle => handle !== first && handle !== popup),
+    'The add-on must open a new browser tab.');
+  await command(session + '/window', 'POST', { handle: opened });
+  await until(async () => await command(session + '/url') === vase.href, 'The pinned Vase page must open.');
+  await until(async () => (await execute('return document.body?.innerText ?? ""')).includes('Connected to the private Lotus V2 testnet.'),
+    'Vase must verify the private testnet.');
+  assert.match(await execute('return document.body.innerText'), /Wallet setup and payments require separate approval/);
+  assert.equal(await execute('return document.querySelectorAll("input[type=password]").length'), 0);
+
+  const response = await fetch(new URL('/node-profile', vase), { redirect: 'error', signal: AbortSignal.timeout(5_000) });
+  assert.ok(response.ok);
+  const profile = await response.json();
+  assert.equal(profile.profileId, expectedProfile);
+  assert.equal(profile.checkpoint.hash, checkpoint);
+  assert.ok(profile.peerCount > 0);
+  const blockId = profile.explorer.authoritative_anchor.block_id;
+  assert.match(blockId, /^[a-f0-9]{64}$/);
+  const blockLink = new URL('#/blocks/' + blockId, explorer).href;
+  const block = await command(session + '/element', 'POST', { using: 'link text', value: 'View this block in the explorer' });
+  const blockIdKey = Object.values(block)[0];
+  assert.equal(await command(session + '/element/' + blockIdKey + '/attribute/href'), blockLink);
+  await command(session + '/element/' + blockIdKey + '/click', 'POST', {});
+  await until(async () => await command(session + '/url') === blockLink, 'The browser must open the pinned explorer block.');
+  await until(async () => (await execute('return document.querySelector("#results")?.innerText ?? ""')).includes(blockId),
+    'The exact block must be present in the explorer.');
+  console.log(JSON.stringify({ firefox: capabilities.browserVersion, addonId, expectedProfile, checkpoint,
+    peers: profile.peerCount, blockId, status: 'read-only launcher passed' }));
+} finally {
+  await command(session, 'DELETE');
+}

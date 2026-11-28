@@ -1,9 +1,11 @@
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, chronikUrl, testnetProfileId } from './lab-node.mjs';
+import { testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
 
 const host = '127.0.0.1';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
 const origin = `http://${host}:${port}`;
+const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, checkpoint) : null;
 if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
   throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
 }
@@ -47,7 +49,7 @@ async function gateway(request, response, next) {
   const site = request.headers['sec-fetch-site'];
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
-  const enteringWallet = request.method === 'GET' && request.url === '/live.html'
+  const enteringWallet = request.method === 'GET' && (request.url === '/live.html' || request.url === launcherEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
   if (request.headers.host !== `${host}:${port}` || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'This lab is restricted to its loopback origin.' });
@@ -55,6 +57,15 @@ async function gateway(request, response, next) {
   }
   if (request.method === 'GET' && request.url === '/') {
     response.writeHead(302, { location: '/live.html' }).end();
+    return;
+  }
+  if (request.url.split('?')[0] === testnetStatusPath) {
+    if (request.method !== 'GET' || request.url !== launcherEntry) {
+      send(response, 404, { error: 'The requested testnet profile and checkpoint are unavailable.' });
+      return;
+    }
+    request.url = '/live.html';
+    next();
     return;
   }
   if (request.method === 'GET' && request.url === '/node-profile') {
