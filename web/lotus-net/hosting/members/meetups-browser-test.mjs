@@ -108,9 +108,7 @@ try {
     await form.getByRole('button', { name: 'Save meetup email preference' }).focus()
     await guest.page.keyboard.press('Enter')
     await form.getByRole('status').filter({ hasText: 'Choice saved. Meetup email drafts are on.' }).waitFor()
-    await form.getByRole('heading').evaluate(element => {
-      if (document.activeElement !== element) throw new Error('Focus should return to meetup email settings after saving')
-    })
+    await guest.page.waitForFunction(() => document.activeElement?.id === 'meetup-email')
     assert.deepEqual(await guest.context.request.get(emailEndpoint).then(response => response.json()), { enabled: true })
     const crossOrigin = await guest.context.request.put(emailEndpoint, {
       headers: { origin: 'https://untrusted.example' }, data: { enabled: false },
@@ -166,11 +164,19 @@ try {
   assert.equal((await guest.context.request.get(endpoint + '/invite?invite=' + invite)).status(), 404)
   await guest.page.getByRole('button', { name: 'Withdraw RSVP' }).click()
   await guest.page.getByText('RSVP withdrawn.').waitFor()
+  assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
   if (expectMeetupEmail) {
     assert.deepEqual(pendingEmails(guestEmail), [])
+    const failPreference = route => route.fulfill({ status: 400, json: { error: 'Test failure' } })
+    await guest.page.route(emailEndpoint, failPreference, { times: 1 })
     await guest.page.getByRole('link', { name: 'Choose emails for meetup schedule changes' }).click()
     await guest.page.waitForURL('**/review/account/#meetup-email')
+    await guest.page.waitForFunction(() => document.activeElement?.id === 'meetup-email')
     const form = guest.page.getByRole('form', { name: 'Meetup schedule emails' })
+    await form.getByRole('alert').waitFor()
+    await form.getByRole('button', { name: 'Retry loading your preference' }).focus()
+    await guest.page.keyboard.press('Enter')
+    await guest.page.waitForFunction(() => document.activeElement?.id === 'meetup-email')
     const choice = form.getByRole('checkbox', { name: 'Email me about changes to my meetups' })
     await choice.waitFor()
     assert.equal(await choice.isChecked(), true)
@@ -180,7 +186,6 @@ try {
     assert.deepEqual(await guest.context.request.get(emailEndpoint).then(response => response.json()), { enabled: false })
     console.log(engine.name() + ': separate meetup email preference, authenticated draft creation, and draft withdrawal passed')
   }
-  assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
 
   await host.page.getByText('List this meetup', { exact: true }).click()
   await host.page.getByLabel('City or Online', { exact: true }).fill(venue)
