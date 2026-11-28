@@ -85,7 +85,9 @@ export class ChainConfig {
     const testGeneration = bool(mining.testgeneration, 'test block generation');
     if (testGeneration && chain.network !== 'regtest') throw new Error('Test block generation advertised outside regtest.');
     const features = object(raw.features, 'protocol features');
-    if (features.message_signing !== 'legacy-p2pkh') throw new Error('Unsupported message-signature scheme.');
+    const messageSigning = features.message_signing;
+    const nativeMessageScheme = native && messageSigning === 'lotus-chain-bound-compact-ecdsa-v1';
+    if (messageSigning !== 'legacy-p2pkh' && !nativeMessageScheme) throw new Error('Unsupported message-signature scheme.');
     const legacy = bool(features.legacytransactions, 'legacy transaction capability');
     const nativeTransactions = bool(features.nativetransactions, 'native transaction capability');
     if (nativeTransactions !== native) throw new Error('Transaction capabilities disagree with chain kind.');
@@ -107,7 +109,7 @@ export class ChainConfig {
       mining: { supported: true, descriptor: pow },
       wallet: { nativeReceiving },
       rpc: { testBlockGeneration: testGeneration, template: pow.template_rpc, submission: pow.submit_rpc },
-      features: { legacyTransactions: legacy, nativeTransactions, messageSigning: features.message_signing, nativeMessageSigning: false },
+      features: { legacyTransactions: legacy, nativeTransactions, messageSigning, nativeMessageSigning: false },
       // Existing view vocabulary references these same validated facts.
       chain: chain.network, profile: chain.kind, client, version, ticker, decimals: rpcDecimals, addressFormat: address.format, hrp,
     });
