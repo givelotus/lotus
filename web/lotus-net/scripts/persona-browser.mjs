@@ -165,53 +165,54 @@ const personas = [
     name: 'Viewer playing the history timeline', width: 1240, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
-      const player = page.getByRole('group', { name: 'History playback' });
-      const start = player.getByRole('button', { name: 'Play timeline' });
-      await start.waitFor();
+      const start = page.getByRole('button', { name: 'Play timeline' });
       await page.waitForFunction(() => scrollY === 0);
       await start.focus();
-      const initial = await page.evaluate(() => scrollY);
       await page.keyboard.press('Enter');
+      const stage = page.getByRole('dialog', { name: 'Timeline playback' });
+      const player = stage.getByRole('group', { name: 'History playback' });
       const pause = player.getByRole('button', { name: 'Pause', exact: true });
       await pause.waitFor();
-      assert.ok(await pause.evaluate(el => document.activeElement === el), 'Reveal the playback controls without losing keyboard focus');
-      await page.waitForFunction(y => scrollY > y + 24, initial);
-      const next = player.getByRole('button', { name: 'Next chapter' });
-      await next.click();
-      const progress = player.getByRole('progressbar', { name: 'Chapter progress' });
-      await page.waitForFunction(() => document.querySelector('progress').value === 1);
-      assert.equal(await progress.getAttribute('max'), '58');
-      const paper = page.locator('#the-paper .history-illustration');
-      assert.match(await paper.innerText(), /payment directly between two people/);
-      await player.getByRole('combobox', { name: 'Playback speed' }).selectOption({ label: 'Fast' });
+      assert.ok(await pause.evaluate(el => document.activeElement === el), 'Playback opens with keyboard focus on Pause');
+      const introduction = stage.getByRole('heading', { name: 'Before Bitcoin', exact: true });
+      await introduction.waitFor();
+      const location = await introduction.boundingBox();
+      const rail = stage.locator('.stage-rail');
+      assert.ok(Math.abs((await rail.boundingBox()).x - 620) <= 2, 'The stage rail is centered');
+      assert.equal(await rail.evaluate(el => getComputedStyle(el).animationPlayState), 'running');
+      await player.getByRole('combobox', { name: 'Playback speed' }).selectOption('fast');
+      await page.waitForTimeout(350);
+      const reread = await introduction.boundingBox();
+      assert.deepEqual([reread.x, reread.y], [location.x, location.y], 'The text holds still while the rail runs');
+      await stage.getByRole('heading', { name: 'Two people, no cashier' }).waitFor({ timeout: 3100 });
+      assert.equal(await player.getByRole('progressbar').getAttribute('value'), '1');
+      assert.equal(await player.getByRole('progressbar').getAttribute('max'), '58');
       await page.keyboard.press('Escape');
       const resume = player.getByRole('button', { name: 'Resume' });
       await resume.waitFor();
-      const y = await page.evaluate(() => scrollY);
-      await page.waitForTimeout(250);
-      assert.equal(await page.evaluate(() => scrollY), y, 'Escape keeps the reader at the current position');
-      await next.click();
-      const payment = page.locator('#first-bitcoin-payment .history-illustration .scene-art');
-      await payment.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - innerHeight * .42));
-      await page.waitForFunction(() => getComputedStyle(document.querySelector('#first-bitcoin-payment .scene-art')).opacity === '1');
-      await payment.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom + 20));
-      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#first-bitcoin-payment .scene-art')).opacity) < .6);
-      await resume.click();
-      await page.mouse.move(100, 320);
-      await page.mouse.wheel(0, 80);
-      await resume.waitFor();
-      await page.evaluate(() => {
-        const closing = document.querySelector('.chapter-end');
-        const playerTop = document.querySelector('.history-player').getBoundingClientRect().top;
-        const readingHeight = Math.min(innerHeight * .74, playerTop - 16);
-        const ending = closing.getBoundingClientRect().bottom + scrollY - readingHeight;
-        const pageEnd = document.documentElement.scrollHeight - innerHeight;
-        window.scrollTo(0, Math.min(ending, pageEnd) - 30);
-      });
-      await resume.click();
+      assert.equal(await rail.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+      await player.getByRole('button', { name: 'Next chapter' }).click();
+      await stage.getByRole('heading', { name: 'Satoshi sends Hal ten bitcoin' }).waitFor();
+      await stage.getByRole('link', { name: 'Read full chapter' }).click();
+      await page.waitForURL(url => url.hash === '#first-bitcoin-payment');
+      await stage.waitFor({ state: 'hidden' });
+      assert.ok(await start.evaluate(el => document.activeElement === el || document.activeElement === document.body));
+      for (const [id, artwork, caption] of [
+        ['who-pays', 'adam-back', /Adam Back.*CC BY 2.0/s],
+        ['hong-kong-roundtable', 'hong-kong', /Victoria Harbour.*skyline illustration/],
+      ]) {
+        await page.goto(new URL('/history/#' + id, page.url()).href);
+        await start.click();
+        await player.getByRole('button', { name: 'Pause', exact: true }).click();
+        const image = stage.locator('img[src$="' + artwork + '.webp"]');
+        await image.evaluate(el => el.decode());
+        assert.match(await stage.locator('figcaption').innerText(), caption);
+        await player.getByRole('button', { name: 'Close timeline player' }).click();
+      }
+      await page.goto(new URL('/history/#melchizedek', page.url()).href);
+      await start.click();
       await player.getByRole('button', { name: 'Replay' }).waitFor();
       await player.getByRole('button', { name: 'Close timeline player' }).click();
-      await start.waitFor();
       assert.ok(await start.evaluate(el => document.activeElement === el));
     },
   },
@@ -219,25 +220,24 @@ const personas = [
     name: 'Phone viewer using reduced motion and larger type', width: 320, height: 568,
     async visit(page) {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await follow(page, 'History', '/history/');
+      await page.goto(new URL('/history/#new-york-agreement', page.url()).href);
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
-      const player = page.getByRole('group', { name: 'History playback' });
-      await page.evaluate(() => scrollTo(0, 0));
-      await page.waitForFunction(() => scrollY === 0);
-      await player.getByRole('button', { name: 'Play timeline' }).click();
-      const initial = await page.evaluate(() => scrollY);
-      const speed = player.getByRole('combobox', { name: 'Playback speed' });
-      await speed.selectOption({ label: 'Fast' });
-      await page.waitForTimeout(350);
-      assert.equal(await page.evaluate(() => scrollY), initial, 'Reduced motion does not continuously scroll');
-      await page.waitForFunction(y => scrollY - y >= 280, initial);
+      await page.getByRole('button', { name: 'Play timeline' }).click();
+      const stage = page.getByRole('dialog', { name: 'Timeline playback' });
+      const player = stage.getByRole('group', { name: 'History playback' });
       await player.getByRole('button', { name: 'Pause', exact: true }).click();
-      await player.getByRole('button', { name: 'Next chapter' }).click();
-      const art = page.locator('#the-paper .scene-art');
-      assert.equal(await art.evaluate(el => getComputedStyle(el).transform), 'none');
-      assert.equal(await art.evaluate(el => getComputedStyle(el).opacity), '1');
+      await stage.getByRole('heading', { name: 'The New York Agreement revives the two-part deal' }).waitFor();
+      const image = stage.locator('img[src$="new-york.webp"]');
+      await image.scrollIntoViewIfNeeded();
+      await image.evaluate(el => el.decode());
+      assert.match(await stage.locator('figcaption').innerText(), /Brooklyn Bridge/);
+      assert.equal(await stage.locator('.stage-rail').evaluate(el => getComputedStyle(el).animationName), 'none');
       const bounds = await player.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 568);
+      const fits = await stage.locator('.stage-scroll').evaluate(el => el.scrollWidth <= el.clientWidth);
+      assert.ok(fits, 'Large type and the skyline fit without sideways scrolling');
+      await page.keyboard.press('Escape');
+      await stage.waitFor({ state: 'hidden' });
     },
   },
   {
@@ -262,15 +262,15 @@ const personas = [
 
         await section.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .84));
         const panel = section.locator('.chapter-panel');
-        await page.waitForFunction(({ id, direction }) => {
+        await page.waitForFunction(id => {
           const style = getComputedStyle(document.getElementById(id).querySelector('.chapter-panel'));
-          return new DOMMatrixReadOnly(style.transform).e * direction > 35 && Number(style.opacity) < .85;
-        }, { id: await section.getAttribute('id'), direction });
+          return style.transform === 'none' && Number(style.opacity) < .85;
+        }, await section.getAttribute('id'));
         await section.evaluate(el => scrollBy(0, el.getBoundingClientRect().top - innerHeight * .4));
         await page.waitForFunction(id => {
           const section = document.getElementById(id);
           const style = getComputedStyle(section.querySelector('.chapter-panel'));
-          return new DOMMatrixReadOnly(style.transform).e === 0 && Number(style.opacity) === 1
+          return style.transform === 'none' && Number(style.opacity) === 1
             && section.classList.contains('chapter-reached');
         }, await section.getAttribute('id'));
         const landed = await panel.boundingBox();

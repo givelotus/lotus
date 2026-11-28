@@ -7,7 +7,13 @@ defineProps({
 <template>
   <figure class="history-illustration" :class="'scene-' + scene.kind">
     <div class="scene-art" aria-hidden="true">
-      <div v-if="scene.kind === 'paper'" class="scene-paper">
+      <img v-if="scene.kind === 'city'" class="city-backdrop" :src="'/assets/history/' + scene.image + '.webp'"
+        width="1050" height="700" alt="" loading="lazy" decoding="async" />
+      <div v-else-if="scene.kind === 'portrait'" class="paper-actor">
+        <img :src="'/assets/history/' + scene.image + '.webp'" width="220" height="260" alt="" loading="lazy" decoding="async" />
+        <div class="actor-body"><i></i><i></i></div>
+      </div>
+      <div v-else-if="scene.kind === 'paper'" class="scene-paper">
         <span>{{ scene.labels[0] }}</span>
         <strong>{{ scene.labels[1] }}</strong>
         <i></i><i></i><i></i>
@@ -37,7 +43,12 @@ defineProps({
         <span>{{ scene.labels[2] }}</span>
       </div>
     </div>
-    <figcaption>{{ scene.caption }}</figcaption>
+    <figcaption v-if="scene.credit">
+      <strong>{{ scene.name }}</strong>
+      <small>Photo <a :href="scene.credit[1]">{{ scene.credit[0] }}</a> (cropped),
+        <a :href="scene.credit[3]">{{ scene.credit[2] }}</a></small>
+    </figcaption>
+    <figcaption v-else>{{ scene.caption }}</figcaption>
   </figure>
 </template>
 
@@ -58,6 +69,56 @@ defineProps({
     #28192d;
   text-align: center;
 }
+.scene-city .scene-art, .scene-portrait .scene-art {
+  padding: 0;
+  background: none;
+}
+.city-backdrop {
+  width: 100%;
+  height: auto;
+  border-radius: .35rem;
+  box-shadow: 0 .7rem 1.6rem #29162a2b;
+}
+.paper-actor {
+  display: grid;
+  justify-items: center;
+  transform: rotate(-5deg);
+}
+.paper-actor img {
+  position: relative;
+  z-index: 1;
+  width: clamp(3rem, 10vw, 6.6rem);
+  height: auto;
+  border: .23rem solid #f7e5cc;
+  border-radius: 48% 47% 42% 45%;
+  filter: saturate(.72);
+  box-shadow: .12rem .2rem .25rem #29162a4a;
+}
+.actor-body {
+  position: relative;
+  width: .22rem;
+  height: clamp(2rem, 6vw, 4.3rem);
+  margin-top: -.3rem;
+  background: currentColor;
+  color: var(--actor-ink, #512d51);
+}
+.actor-body::before, .actor-body::after, .actor-body i {
+  position: absolute;
+  left: 0;
+  width: .22rem;
+  height: 62%;
+  border-radius: .2rem;
+  background: currentColor;
+  transform-origin: top;
+  content: '';
+}
+.actor-body::before { top: 28%; transform: rotate(58deg); }
+.actor-body::after { top: 28%; transform: rotate(-64deg); }
+.actor-body i { top: 82%; transform: rotate(26deg); }
+.actor-body i:last-child { transform: rotate(-28deg); }
+.scene-portrait .scene-art { padding-block-end: 1rem; }
+.scene-portrait figcaption strong, .scene-portrait figcaption small { display: block; }
+.scene-portrait figcaption small { margin-block-start: .2rem; }
 .scene-art strong { color: inherit; }
 .scene-art span, .scene-art strong { overflow-wrap: anywhere; }
 figcaption {

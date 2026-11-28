@@ -284,7 +284,7 @@ export const chapters = [
   {
     id: 'hong-kong-roundtable',
     label: 'The Hong Kong agreement',
-    title: 'Miners and developers try a two-part deal',
+    title: 'Hong Kong tries a two-part deal',
     date: 'February 21, 2016',
     paragraphs: [
       'Participants in Hong Kong backed SegWit and work on a later hard fork that was expected to allow roughly two megabytes of data excluding signatures. The signers included Jihan Wu, Luke Dashjr, Matt Corallo and Peter Todd. Adoption was conditional on broad support.',
@@ -342,7 +342,7 @@ export const chapters = [
   {
     id: 'new-york-agreement',
     label: 'The New York Agreement',
-    title: 'The same compromise gets a second try',
+    title: 'The New York Agreement revives the two-part deal',
     date: 'May 23, 2017',
     paragraphs: [
       'Digital Currency Group published a new agreement among businesses and miners. The signers backed a way to speed up SegWit activation and a two-megabyte hard fork within six months. That pairing became SegWit2x. Meanwhile, node operators were organizing around the August deadline, and a separate group was preparing Bitcoin Cash.',
@@ -885,6 +885,24 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  'the-handoff': {
+    kind: 'portrait', image: 'gavin-andresen', name: 'Gavin Andresen',
+    credit: ['Stephen McCarthy / SPORTSFILE / Web Summit', 'https://commons.wikimedia.org/wiki/File:Gavin_Andresen_at_2014_Web_Summit.jpg', 'CC BY 2.0', 'https://creativecommons.org/licenses/by/2.0/'],
+  },
+  'who-pays': {
+    kind: 'portrait', image: 'adam-back', name: 'Adam Back',
+    credit: ['Joi Ito', 'https://commons.wikimedia.org/wiki/File:Adam_Back_2014.jpg', 'CC BY 2.0', 'https://creativecommons.org/licenses/by/2.0/'],
+  },
+  'ver-backs-bitcoin-cash': {
+    kind: 'portrait', image: 'roger-ver', name: 'Roger Ver',
+    credit: ['Roger Ver', 'https://commons.wikimedia.org/wiki/File:Roger_Ver.jpg', 'CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
+  },
+  'hong-kong-roundtable': {
+    kind: 'city', image: 'hong-kong', caption: 'Victoria Harbour, Hong Kong · skyline illustration',
+  },
+  'new-york-agreement': {
+    kind: 'city', image: 'new-york', caption: 'Brooklyn Bridge and Lower Manhattan · skyline illustration',
+  },
   'the-paper': {
     kind: 'paper', labels: ['October 31, 2008', 'Peer-to-Peer Electronic Cash'],
     caption: 'Satoshi’s proposal put the payment directly between two people.',

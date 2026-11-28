@@ -2,131 +2,7 @@
 import { chapters, illustrations, junctions, origins } from '../data/history.js'
 
 const timeline = ref(null)
-const closingLink = ref(null)
 const active = ref(-1)
-const player = ref(null)
-const playToggle = ref(null)
-const playerOpen = ref(false)
-const playing = ref(false)
-const finished = ref(false)
-const speed = ref(1)
-const currentLabel = computed(() => chapters[active.value]?.label ?? 'Before Bitcoin')
-const speeds = [
-  { value: .65, label: 'Slow' },
-  { value: 1, label: 'Normal' },
-  { value: 1.5, label: 'Fast' },
-]
-let sections = []
-let playbackFrame = 0
-let scrollPosition = 0
-let lastTick = 0
-let stepDistance = 0
-let lastScrollTop = 0
-let reducedMotion
-
-function playbackEnd() {
-  const ending = closingLink.value.getBoundingClientRect().bottom + window.scrollY
-  const readableHeight = Math.min(window.innerHeight * .74, player.value.getBoundingClientRect().top - 16)
-  const pageEnd = document.documentElement.scrollHeight - window.innerHeight
-  return Math.min(pageEnd, Math.max(0, ending - readableHeight))
-}
-
-function pausePlayback() {
-  playing.value = false
-  cancelAnimationFrame(playbackFrame)
-  playbackFrame = 0
-}
-
-function tick(now) {
-  if (Math.abs(window.scrollY - lastScrollTop) > 2) {
-    pausePlayback()
-    return
-  }
-  const distance = Math.min(now - lastTick, 80) * .048 * speed.value
-  lastTick = now
-  const end = playbackEnd()
-
-  if (reducedMotion.matches) {
-    const step = window.innerHeight * .55
-    stepDistance += distance
-    if (stepDistance >= step) {
-      scrollPosition += step
-      stepDistance -= step
-    }
-  } else {
-    scrollPosition += distance
-  }
-
-  const position = Math.min(scrollPosition, end)
-  if (Math.abs(window.scrollY - position) >= 1) {
-    window.scrollTo({ top: position, behavior: 'instant' })
-    lastScrollTop = window.scrollY
-  }
-  if (position >= end) {
-    pausePlayback()
-    finished.value = true
-    return
-  }
-  playbackFrame = requestAnimationFrame(tick)
-}
-
-function startPlayback() {
-  if (finished.value || window.scrollY >= playbackEnd()) {
-    document.getElementById('before-bitcoin').scrollIntoView({ behavior: 'instant' })
-  }
-  finished.value = false
-  scrollPosition = lastScrollTop = window.scrollY
-  stepDistance = 0
-  lastTick = performance.now()
-  playerOpen.value = true
-  playing.value = true
-  playbackFrame = requestAnimationFrame(tick)
-}
-
-async function togglePlayback() {
-  if (playing.value) {
-    pausePlayback()
-    return
-  }
-  const opening = !playerOpen.value
-  startPlayback()
-  if (opening) {
-    await nextTick()
-    playToggle.value?.focus({ preventScroll: true })
-  }
-}
-
-async function closePlayer() {
-  pausePlayback()
-  playerOpen.value = false
-  await nextTick()
-  player.value?.querySelector('button')?.focus({ preventScroll: true })
-}
-
-function jumpChapter(change) {
-  const index = Math.max(-1, Math.min(chapters.length - 1, active.value + change))
-  const destination = sections[index] ?? document.getElementById('before-bitcoin')
-  destination.scrollIntoView({ behavior: 'instant' })
-  active.value = index
-  finished.value = false
-  scrollPosition = lastScrollTop = window.scrollY
-  stepDistance = 0
-}
-
-function handleReaderKey(event) {
-  if (!playing.value) return
-  if (event.key === 'Escape') pausePlayback()
-  if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)
-    && !player.value?.contains(event.target)) pausePlayback()
-}
-
-function pauseForContentFocus(event) {
-  if (playing.value && !player.value?.contains(event.target)) pausePlayback()
-}
-
-function pauseWhenHidden() {
-  if (document.hidden) pausePlayback()
-}
 
 useHead({
   title: 'From Bitcoin to Lotus',
@@ -151,10 +27,10 @@ function copyChapter(event, id) {
 let stopTracking
 
 onMounted(() => {
-  sections = [...timeline.value.querySelectorAll('.history-chapter')]
+  const sections = [...timeline.value.querySelectorAll('.history-chapter')]
   const panels = sections.map(section => section.querySelector('.chapter-panel'))
   const graphics = [...timeline.value.querySelectorAll('.history-illustration')]
-  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let frame = 0
 
   function track() {
@@ -176,7 +52,7 @@ onMounted(() => {
       })
       tops.forEach((top, index) => {
         const approach = reducedMotion.matches ? 0 : Math.min(1, Math.max(0, (top / height - .62) / .37))
-        // Ease into the rail and leave the full chapter in place for reading.
+        // Change opacity without shifting the text off its place on the rail.
         panels[index].style.setProperty('--approach', approach ** 1.35)
       })
     })
@@ -185,12 +61,6 @@ onMounted(() => {
   window.addEventListener('scroll', track, { passive: true })
   window.addEventListener('resize', track)
   reducedMotion.addEventListener('change', track)
-  window.addEventListener('wheel', pausePlayback, { passive: true })
-  window.addEventListener('touchmove', pausePlayback, { passive: true })
-  window.addEventListener('keydown', handleReaderKey)
-  window.addEventListener('focusin', pauseForContentFocus)
-  window.addEventListener('hashchange', pausePlayback)
-  document.addEventListener('visibilitychange', pauseWhenHidden)
   const observer = new ResizeObserver(track)
   observer.observe(timeline.value)
   track()
@@ -200,13 +70,6 @@ onMounted(() => {
     window.removeEventListener('scroll', track)
     window.removeEventListener('resize', track)
     reducedMotion.removeEventListener('change', track)
-    window.removeEventListener('wheel', pausePlayback)
-    window.removeEventListener('touchmove', pausePlayback)
-    window.removeEventListener('keydown', handleReaderKey)
-    window.removeEventListener('focusin', pauseForContentFocus)
-    window.removeEventListener('hashchange', pausePlayback)
-    document.removeEventListener('visibilitychange', pauseWhenHidden)
-    pausePlayback()
     observer.disconnect()
   }
 })
@@ -292,30 +155,10 @@ onBeforeUnmount(() => stopTracking?.())
           </div>
         </section>
       </div>
-      <p ref="closingLink" class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
+      <p class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
     </div>
 
-    <div ref="player" class="history-player" role="group" aria-label="History playback"
-      :class="{ 'player-open': playerOpen }">
-      <button v-if="!playerOpen" type="button" class="player-start" @click="togglePlayback">Play timeline</button>
-      <template v-else>
-        <div class="player-heading">
-          <p>{{ currentLabel }}</p>
-          <button type="button" class="player-close" aria-label="Close timeline player" @click="closePlayer">×</button>
-        </div>
-        <progress :value="active + 1" :max="chapters.length" aria-label="Chapter progress"></progress>
-        <div class="player-controls">
-          <button type="button" :disabled="active < 0" aria-label="Previous chapter" @click="jumpChapter(-1)">‹</button>
-          <button ref="playToggle" type="button" class="player-start" @click="togglePlayback">
-            {{ playing ? 'Pause' : finished ? 'Replay' : 'Resume' }}
-          </button>
-          <button type="button" :disabled="active === chapters.length - 1" aria-label="Next chapter" @click="jumpChapter(1)">›</button>
-          <select v-model.number="speed" aria-label="Playback speed">
-            <option v-for="pace in speeds" :key="pace.value" :value="pace.value">{{ pace.label }}</option>
-          </select>
-        </div>
-      </template>
-    </div>
+    <HistoryPlayer :active="active" />
   </main>
 </template>
 
@@ -327,73 +170,6 @@ onBeforeUnmount(() => stopTracking?.())
   overflow-x: clip;
   background: var(--timeline-paper);
 }
-.history-player {
-  position: fixed;
-  z-index: 6;
-  inset: auto max(.65rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom)) auto;
-  max-width: calc(100% - 1.3rem);
-  color: #fff3e6;
-}
-.history-player.player-open {
-  width: min(23rem, calc(100% - 1.3rem));
-  padding: .55rem;
-  border: 1px solid #89577c;
-  border-radius: .8rem;
-  background: #28192d;
-  box-shadow: 0 .5rem 1.6rem #28192d44;
-}
-.player-heading, .player-controls {
-  display: flex;
-  gap: .3rem;
-  align-items: center;
-}
-.player-heading { justify-content: space-between; }
-.player-heading p {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  margin: 0 .2rem;
-  font-size: .91rem;
-  font-weight: 680;
-  line-height: 1.2;
-}
-.history-player progress {
-  display: block;
-  width: 100%;
-  height: .32rem;
-  margin: .35rem 0 .5rem;
-  accent-color: #eab484;
-}
-.player-controls { flex-wrap: wrap; }
-.history-player button, .history-player select {
-  font: inherit;
-  font-size: .9rem;
-  color: inherit;
-  background: #3e2642;
-  border: 1px solid #a36f98;
-  border-radius: .4rem;
-  min-block-size: max(44px, 2.4rem);
-  padding: .22rem .5rem;
-}
-.history-player button { min-inline-size: max(44px, 2.4rem); cursor: pointer; }
-.history-player .player-close {
-  background: transparent;
-  border-color: transparent;
-  font-size: 1.2em;
-}
-.history-player button:disabled { opacity: .55; cursor: default; }
-.history-player :is(button, select):focus-visible { outline: 3px solid #edb784; outline-offset: 2px; }
-.history-player .player-start {
-  background: #f6cfad;
-  color: #2d1c2f;
-  border-color: #f6cfad;
-  font-weight: 750;
-}
-.history-player:not(.player-open) .player-start {
-  padding-inline: .85rem;
-  box-shadow: 0 .3rem 1rem #28192d33;
-}
-.history-player select { margin-inline-start: auto; }
-.history:has(.player-open) .history-body { padding-block-end: 10rem; }
 .history-opening {
   background: radial-gradient(ellipse at 50% 130%, #6f3566, #221427 75%);
   color: #fff7ee;
@@ -506,8 +282,6 @@ onBeforeUnmount(() => stopTracking?.())
 }
 .history-chapter {
   --marker-width: clamp(9rem, 15vw, 12rem);
-  --enter-x: max(-26vw, -18rem);
-  --enter-y: -3.2rem;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--marker-width) minmax(0, 1fr);
@@ -525,10 +299,6 @@ onBeforeUnmount(() => stopTracking?.())
   transform: translateX(-50%);
   background: var(--timeline-paper);
   content: '';
-}
-.history-chapter:nth-child(even) {
-  --enter-x: min(26vw, 18rem);
-  --enter-y: 3.2rem;
 }
 .chapter-marker {
   grid-area: 1 / 2;
@@ -570,10 +340,6 @@ onBeforeUnmount(() => stopTracking?.())
   grid-area: 1 / 1;
   padding: clamp(.5rem, 2.4vw, 1.9rem);
   overflow-wrap: anywhere;
-  transform: translate(
-    calc(var(--approach, 0) * var(--enter-x)),
-    calc(var(--approach, 0) * var(--enter-y))
-  );
   opacity: calc(1 - var(--approach, 0) * .8);
 }
 .history-chapter:nth-child(even) .chapter-panel { grid-column: 3; }
@@ -739,8 +505,6 @@ blockquote cite { color: #695366; }
 @media (max-width: 60rem) {
   .history-story::before, .chapter-reset::before { left: .5rem; }
   .history-chapter, .history-chapter:nth-child(even) {
-    --enter-x: 2rem;
-    --enter-y: .75rem;
     grid-template-columns: 1rem minmax(0, 1fr);
     column-gap: .75rem;
     padding-block-end: 1.45rem;
