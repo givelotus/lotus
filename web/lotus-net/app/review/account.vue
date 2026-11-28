@@ -9,6 +9,9 @@ useHead({ title: 'Your Lotus account' })
 const route = useRoute()
 const emailHashes = new Set(['#email-preferences', '#newsletter-heading', '#meetup-email'])
 const emailDestination = computed(() => emailHashes.has(route.hash) ? route.hash : '')
+const sponsorshipHash = '#support-title'
+const sponsorshipDestination = computed(() => route.hash === sponsorshipHash)
+const accountDestination = computed(() => sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
 
 const mode = ref('signup')
 const email = ref('')
@@ -38,7 +41,7 @@ const meetupKey = 'lotus.pending-meetup.v1'
 const listingCode = /^listing-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const meetupListing = computed(() => listingCode.test(meetupCode.value) ? meetupCode.value : '')
 const verificationReturn = computed(() => '/review/account/?verified=1' +
-  (emailDestination.value || (meetupListing.value ? '#meetup=' + meetupListing.value : '')))
+  (accountDestination.value || (meetupListing.value ? '#meetup=' + meetupListing.value : '')))
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorChoice = ref('')
 const customSponsorship = ref('')
@@ -150,18 +153,18 @@ onNuxtReady(async () => {
   else if (stripeReturn && !error.value && !message.value) message.value = 'Sign in to check your sponsorship.'
 })
 
-function focusEmailDestination(destination = emailDestination.value) {
+function focusAccountDestination(destination = accountDestination.value) {
   const heading = document.getElementById(destination.slice(1))
   heading?.focus({ preventScroll: true })
   heading?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
 
 function openEmailPreferences(event) {
-  if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusEmailDestination('#email-preferences')
+  if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAccountDestination('#email-preferences')
 }
 
-watch([member, emailDestination], ([account, destination]) => {
-  if (account && destination && document.activeElement === document.body) focusEmailDestination()
+watch([member, accountDestination], ([account, destination]) => {
+  if (account && destination && !stripeReturn && document.activeElement === document.body) focusAccountDestination()
 }, { flush: 'post' })
 
 function clearMeetup() {
@@ -215,7 +218,7 @@ async function submit(event) {
       await nextTick()
       const mayMoveFocus = document.activeElement === document.body || form.contains(document.activeElement)
       if (stripeReturn) await showStripeReturn(mayMoveFocus)
-      else if (mayMoveFocus && emailDestination.value) focusEmailDestination()
+      else if (mayMoveFocus && accountDestination.value) focusAccountDestination()
       else if (mayMoveFocus) {
         const action = (tradeReturn.value ?? meetupReturn.value ?? firstSteps.value)?.querySelector('a')
         action?.focus({ preventScroll: true })
@@ -384,21 +387,6 @@ async function changeSponsorRecognition(event) {
         <NuxtLink to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
-      <MemberMeetupInbox :key="member.email" />
-      <section class="email-preferences" aria-labelledby="email-preferences">
-        <h2 id="email-preferences" tabindex="-1">Email preferences</h2>
-        <p>Choose what Lotus emails you. Meetup notices stay in your account.</p>
-        <form class="member-form" aria-labelledby="newsletter-heading" @submit.prevent="save">
-          <h3 id="newsletter-heading" tabindex="-1">Lotus Updates</h3>
-          <p>New releases and ways to take part.</p>
-          <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
-          <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
-          <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
-          <button type="submit" :aria-disabled="busy">Save email preference</button>
-        </form>
-        <MemberMeetupEmail :key="member.email" />
-      </section>
-      <MemberDistributionAddress :key="member.email" />
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
@@ -406,7 +394,9 @@ async function changeSponsorRecognition(event) {
           <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
           <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
         </div>
-        <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Membership is free and every member has the same voice.</p>
+        <p>Sponsorship helps pay for work you can follow, from <NuxtLink to="/learn/payment/">Vase wallet payments</NuxtLink>
+          to the <NuxtLink to="/developers/explorer/">transaction explorer</NuxtLink> and tools for testing Lotus together.
+          Membership is free and every member has the same voice.</p>
         <template v-if="sponsorship">
           <p v-if="!sponsorship.customAmounts || !sponsorship.canSubscribe">Stripe test mode · {{ monthly }} per month · No real charge</p>
           <p v-else>Stripe test mode · No real charge</p>
@@ -439,12 +429,28 @@ async function changeSponsorRecognition(event) {
         </template>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>
+      <MemberMeetupInbox :key="member.email" />
+      <section class="email-preferences" aria-labelledby="email-preferences">
+        <h2 id="email-preferences" tabindex="-1">Email preferences</h2>
+        <p>Choose what Lotus emails you. Meetup notices stay in your account.</p>
+        <form class="member-form" aria-labelledby="newsletter-heading" @submit.prevent="save">
+          <h3 id="newsletter-heading" tabindex="-1">Lotus Updates</h3>
+          <p>New releases and ways to take part.</p>
+          <p v-if="newsletterStatus" role="status">{{ newsletterStatus }}</p>
+          <NuxtLink to="/updates/">Read Lotus Updates on the site</NuxtLink>
+          <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
+          <button type="submit" :aria-disabled="busy">Save email preference</button>
+        </form>
+        <MemberMeetupEmail :key="member.email" />
+      </section>
+      <MemberDistributionAddress :key="member.email" />
       <MemberMining />
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
       <h2 ref="authHeading" tabindex="-1">{{ mode === 'recover' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
       <p v-if="emailDestination">Sign in to change your email preferences.</p>
+      <p v-if="sponsorshipDestination">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
       <template v-if="tradeCode">
         <p>Once you sign in, you can return to the trade invitation and choose whether to join.</p>
         <p>If you verify your email in another tab, sign in there and reopen the original invitation.</p>
@@ -499,6 +505,7 @@ async function changeSponsorRecognition(event) {
 }
 .member-form > :is(h2, h3, p), .sponsor-summary > :is(h2, p) { margin: 0; }
 .sponsor-summary { display: grid; gap: .45rem; scroll-margin-block-start: 1rem; }
+.sponsor-summary > h2 { font-size: clamp(1.35rem, 1rem + 1.2vw, 1.8rem); line-height: 1.18; }
 label:not(.choice) { display: grid; gap: .35rem; }
 input:not([type="checkbox"]) {
   min-inline-size: 0;

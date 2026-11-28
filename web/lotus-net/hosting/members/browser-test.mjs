@@ -306,6 +306,12 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     assert.equal(await preference.isChecked(), false)
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.goto(origin + '/gameplan/#membership')
+    const sponsorship = page.getByRole('link', { name: 'See sponsorship in the private pilot', exact: true })
+    await sponsorship.press('Enter')
+    await page.waitForURL('**/review/account/#support-title')
+    await page.waitForFunction(() => document.activeElement?.id === 'support-title')
+    assert.equal(await page.getByRole('link', { name: 'Vase wallet payments', exact: true }).getAttribute('href'), '/learn/payment/')
     assert.deepEqual(errors, [], 'No browser runtime errors')
     console.log(engine.name() + ': signup, verification, sign-in, privacy, opt-in, opt-out, wallet link/unlink, sign-out and narrow layout passed')
   } finally {
