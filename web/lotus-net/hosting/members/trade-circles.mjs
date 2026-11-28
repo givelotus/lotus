@@ -1,0 +1,257 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+
+const MAX_CIRCLES = 10
+const MAX_MEMBERS = 25
+const MAX_LISTINGS = 50
+const EMAIL_ADDRESS = /[^\s@]+@[^\s@]+\.[^\s@]+/u
+
+export class TradeCircleError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.name = 'TradeCircleError'
+    this.status = status
+  }
+}
+
+function plainText(value, label, max, multiline = false) {
+  if (typeof value !== 'string') throw new TradeCircleError(400, `Enter ${label}.`)
+  const normalized = value.replace(/\r\n/g, '\n').trim()
+  const checked = multiline ? normalized.replace(/[\n\t]/g, '') : normalized
+  if (!normalized || normalized.length > max || /\p{Cc}/u.test(checked)) {
+    throw new TradeCircleError(400, `Enter ${label} in ${max} characters or fewer.`)
+  }
+  if (EMAIL_ADDRESS.test(normalized)) {
+    throw new TradeCircleError(400, 'Remove email addresses from trade circle text.')
+  }
+  return normalized
+}
+
+function xpiPrice(value = '') {
+  if (value === '') return value
+  if (typeof value !== 'string' || value.trim() !== value
+      || !/^(?:0|[1-9][0-9]{0,14})\.[0-9]{6}$/.test(value)) {
+    throw new TradeCircleError(400, 'Enter a nonnegative XPI price with six decimal places, or leave it blank.')
+  }
+  return value
+}
+
+function recordId(value, label) {
+  if (typeof value !== 'string' || value.length !== 36
+      || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)) {
+    throw new TradeCircleError(400, `Choose a valid ${label}.`)
+  }
+  return value
+}
+
+function newInvite() {
+  return randomBytes(24).toString('base64url')
+}
+
+export function createTradeCircles(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS member_trade_circle (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      invite TEXT NOT NULL UNIQUE,
+      paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1))
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_trade_membership (
+      circle_id TEXT NOT NULL REFERENCES member_trade_circle(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      PRIMARY KEY (circle_id, user_id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS member_trade_membership_user
+      ON member_trade_membership (user_id);
+    CREATE TABLE IF NOT EXISTS member_trade_listing (
+      id TEXT PRIMARY KEY,
+      circle_id TEXT NOT NULL REFERENCES member_trade_circle(id) ON DELETE CASCADE,
+      author_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('offer', 'wanted')),
+      title TEXT NOT NULL,
+      details TEXT NOT NULL,
+      price TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS member_trade_listing_circle
+      ON member_trade_listing (circle_id);
+    CREATE TABLE IF NOT EXISTS member_trade_response (
+      id TEXT PRIMARY KEY,
+      listing_id TEXT NOT NULL REFERENCES member_trade_listing(id) ON DELETE CASCADE,
+      responder_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      note TEXT NOT NULL,
+      reply TEXT,
+      UNIQUE (listing_id, responder_id)
+    ) STRICT;
+  `)
+  const circlesFor = db.prepare(`
+    SELECT circle.id, circle.name, circle.paused,
+      CASE WHEN circle.owner_id = membership.user_id THEN 'owner' ELSE 'member' END AS role,
+      CASE WHEN circle.owner_id = membership.user_id THEN circle.invite END AS invite
+    FROM member_trade_membership AS membership
+    JOIN member_trade_circle AS circle ON circle.id = membership.circle_id
+    WHERE membership.user_id = ?
+    ORDER BY circle.rowid
+  `)
+  const listingsFor = db.prepare(`
+    SELECT id, kind, title, details, price, author_id = ? AS mine
+    FROM member_trade_listing WHERE circle_id = ? ORDER BY rowid DESC
+  `)
+  const responsesFor = db.prepare(`
+    SELECT listing_id, response.id, note, reply, responder_id = ? AS mine
+    FROM member_trade_response AS response
+    JOIN member_trade_listing AS listing ON listing.id = response.listing_id
+    WHERE listing.circle_id = ? AND (listing.author_id = ? OR response.responder_id = ?)
+    ORDER BY response.rowid
+  `)
+  const findMembership = db.prepare(`
+    SELECT circle.id, circle.owner_id, circle.paused
+    FROM member_trade_membership AS membership
+    JOIN member_trade_circle AS circle ON circle.id = membership.circle_id
+    WHERE membership.circle_id = ? AND membership.user_id = ?
+  `)
+  const findInvite = db.prepare('SELECT id, paused FROM member_trade_circle WHERE invite = ?')
+  const findListing = db.prepare('SELECT id, author_id FROM member_trade_listing WHERE circle_id = ? AND id = ?')
+  const countCircles = db.prepare('SELECT count(*) AS count FROM member_trade_membership WHERE user_id = ?')
+  const countMembers = db.prepare('SELECT count(*) AS count FROM member_trade_membership WHERE circle_id = ?')
+  const countListings = db.prepare('SELECT count(*) AS count FROM member_trade_listing WHERE circle_id = ?')
+  const insertCircle = db.prepare('INSERT INTO member_trade_circle (id, owner_id, name, invite) VALUES (?, ?, ?, ?)')
+  const insertMember = db.prepare('INSERT INTO member_trade_membership (circle_id, user_id) VALUES (?, ?)')
+  const insertListing = db.prepare(`
+    INSERT INTO member_trade_listing (id, circle_id, author_id, kind, title, details, price)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `)
+  const hideListing = db.prepare('DELETE FROM member_trade_listing WHERE id = ?')
+  const pauseCircle = db.prepare('UPDATE member_trade_circle SET paused = ? WHERE id = ?')
+  const rotateInvite = db.prepare('UPDATE member_trade_circle SET invite = ? WHERE id = ?')
+  const insertResponse = db.prepare(`
+    INSERT INTO member_trade_response (id, listing_id, responder_id, note) VALUES (?, ?, ?, ?)
+    ON CONFLICT (listing_id, responder_id) DO NOTHING
+  `)
+  const saveReply = db.prepare('UPDATE member_trade_response SET reply = ? WHERE listing_id = ? AND id = ?')
+
+  function view(userId) {
+    return circlesFor.all(userId).map(circle => {
+      const responses = new Map()
+      for (const { listing_id, mine, ...response } of responsesFor.all(userId, circle.id, userId, userId)) {
+        if (!responses.has(listing_id)) responses.set(listing_id, [])
+        responses.get(listing_id).push({ ...response, mine: Boolean(mine) })
+      }
+      const listings = listingsFor.all(userId, circle.id).map(listing => ({
+        ...listing,
+        mine: Boolean(listing.mine),
+        responses: responses.get(listing.id) ?? [],
+      }))
+      return { ...circle, paused: Boolean(circle.paused), listings }
+    })
+  }
+
+  function checkCircleLimit(userId) {
+    if (countCircles.get(userId).count >= MAX_CIRCLES) {
+      throw new TradeCircleError(409, 'You reached the limit of 10 trade circles.')
+    }
+  }
+
+  function requireActive(circle) {
+    if (circle.paused) throw new TradeCircleError(409, 'This trade circle is paused.')
+  }
+
+  const actions = {
+    create(userId, input) {
+      const name = plainText(input.name, 'a circle name', 80)
+      checkCircleLimit(userId)
+      const id = randomUUID()
+      insertCircle.run(id, userId, name, newInvite())
+      insertMember.run(id, userId)
+    },
+    join(userId, input) {
+      const invite = typeof input.invite === 'string' ? input.invite.trim() : ''
+      if (!/^[A-Za-z0-9_-]{32}$/.test(invite)) {
+        throw new TradeCircleError(400, 'Enter a valid trade circle invite.')
+      }
+      const circle = findInvite.get(invite)
+      if (!circle) throw new TradeCircleError(404, 'That trade circle invite has expired or is invalid.')
+      if (findMembership.get(circle.id, userId)) return
+      requireActive(circle)
+      checkCircleLimit(userId)
+      if (countMembers.get(circle.id).count >= MAX_MEMBERS) {
+        throw new TradeCircleError(409, 'This trade circle has reached its member limit.')
+      }
+      insertMember.run(circle.id, userId)
+    },
+    post(userId, input, circle) {
+      requireActive(circle)
+      if (input.kind !== 'offer' && input.kind !== 'wanted') {
+        throw new TradeCircleError(400, 'Choose an offer or a wanted listing.')
+      }
+      const title = plainText(input.title, 'a listing title', 120)
+      const details = plainText(input.details, 'listing details', 1000, true)
+      const price = xpiPrice(input.price)
+      if (countListings.get(circle.id).count >= MAX_LISTINGS) {
+        throw new TradeCircleError(409, 'This trade circle has reached its listing limit.')
+      }
+      insertListing.run(randomUUID(), circle.id, userId, input.kind, title, details, price)
+    },
+    hide(userId, input, circle, listing) {
+      if (circle.owner_id !== userId && listing.author_id !== userId) {
+        throw new TradeCircleError(403, 'Only the listing author or circle owner can hide it.')
+      }
+      hideListing.run(listing.id)
+    },
+    pause(userId, input, circle) {
+      if (typeof input.paused !== 'boolean') throw new TradeCircleError(400, 'Choose whether to pause the circle.')
+      pauseCircle.run(Number(input.paused), circle.id)
+    },
+    rotate(userId, input, circle) {
+      rotateInvite.run(newInvite(), circle.id)
+    },
+    respond(userId, input, circle, listing) {
+      requireActive(circle)
+      if (listing.author_id === userId) throw new TradeCircleError(403, 'You can respond to other members’ listings.')
+      const note = plainText(input.note, 'a response', 500, true)
+      if (!insertResponse.run(randomUUID(), listing.id, userId, note).changes) {
+        throw new TradeCircleError(409, 'You already responded to this listing.')
+      }
+    },
+    reply(userId, input, circle, listing) {
+      requireActive(circle)
+      if (listing.author_id !== userId) throw new TradeCircleError(403, 'Only the listing author can reply.')
+      const responseId = recordId(input.responseId, 'listing response')
+      const note = plainText(input.note, 'a reply', 500, true)
+      if (!saveReply.run(note, listing.id, responseId).changes) {
+        throw new TradeCircleError(404, 'This listing response is unavailable.')
+      }
+    },
+  }
+
+  function change(userId, input) {
+    if (!input || typeof input !== 'object' || typeof input.action !== 'string' || !Object.hasOwn(actions, input.action)) {
+      throw new TradeCircleError(400, 'Choose a valid trade circle action.')
+    }
+    const { action } = input
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      let circle
+      let listing
+      if (action !== 'create' && action !== 'join') {
+        circle = findMembership.get(recordId(input.circleId, 'trade circle'), userId)
+        if (!circle) throw new TradeCircleError(404, 'This trade circle is unavailable.')
+        if ((action === 'pause' || action === 'rotate') && circle.owner_id !== userId) {
+          throw new TradeCircleError(403, 'Only the circle owner can manage the circle.')
+        }
+        if (action === 'hide' || action === 'respond' || action === 'reply') {
+          listing = findListing.get(circle.id, recordId(input.listingId, 'listing'))
+          if (!listing) throw new TradeCircleError(404, 'This listing is unavailable.')
+        }
+      }
+      actions[action](userId, input, circle, listing)
+      const result = view(userId)
+      db.exec('COMMIT')
+      return result
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  return { view, change }
+}

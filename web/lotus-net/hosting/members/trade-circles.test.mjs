@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { createTradeCircles, TradeCircleError } from './trade-circles.mjs'
+
+const owner = 'account-id-for-owner'
+const author = 'account-id-for-author'
+const reader = 'account-id-for-reader'
+const outsider = 'account-id-for-outsider'
+const post = { action: 'post', kind: 'offer', title: 'Sharpen garden tools', details: 'Hand tools only.' }
+
+function seedUsers(db, users = [owner, author, reader, outsider]) {
+  db.exec('CREATE TABLE user (id TEXT PRIMARY KEY, email TEXT NOT NULL) STRICT')
+  const insert = db.prepare('INSERT INTO user (id, email) VALUES (?, ?)')
+  for (const id of users) insert.run(id, `${id}@example.test`)
+}
+
+function openStore(t, users) {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  seedUsers(db, users)
+  return createTradeCircles(db)
+}
+
+function createCircle(store, name = 'Neighborhood workshop') {
+  return store.change(owner, { action: 'create', name }).at(-1)
+}
+
+function joinCircle(store, user, invite) {
+  return store.change(user, { action: 'join', invite })
+}
+
+function failsWith(status) {
+  return error => error instanceof TradeCircleError && error.status === status
+}
+
+test('only circle members see listings, and only the owner sees the current invite', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  assert.match(invite, /^[A-Za-z0-9_-]{32}$/)
+  assert.deepEqual(joinCircle(store, author, invite), [{
+    id: circleId, name: 'Neighborhood workshop', role: 'member', paused: false, invite: null, listings: [],
+  }])
+  assert.equal(joinCircle(store, author, invite).length, 1)
+
+  const [{ listings: [listing] }] = store.change(author, { ...post, circleId, price: '4.200000' })
+  const publicFields = {
+    id: listing.id,
+    kind: post.kind,
+    title: post.title,
+    details: post.details,
+    price: '4.200000',
+    mine: true,
+    responses: [],
+  }
+  assert.deepEqual(listing, publicFields)
+  assert.deepEqual(store.view(owner)[0].listings, [{ ...publicFields, mine: false }])
+  assert.deepEqual(store.view(outsider), [])
+  assert.throws(() => store.change(outsider, { ...post, circleId }), failsWith(404))
+  assert.throws(() => store.change(author, { action: 'rotate', circleId }), failsWith(403))
+  const [rotated] = store.change(owner, { action: 'rotate', circleId })
+  assert.notEqual(rotated.invite, invite)
+  assert.throws(() => joinCircle(store, outsider, invite), failsWith(404))
+  assert.equal(joinCircle(store, outsider, rotated.invite)[0].id, circleId)
+})
+
+test('the owner can pause and moderate, while members can hide their own listings', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  joinCircle(store, author, invite)
+  joinCircle(store, reader, invite)
+  const [{ listings: [listing] }] = store.change(author, { ...post, circleId })
+  const hide = { action: 'hide', circleId, listingId: listing.id }
+  assert.throws(() => store.change(reader, hide), failsWith(403))
+  assert.throws(() => store.change(author, { action: 'pause', circleId, paused: true }), failsWith(403))
+  store.change(owner, { action: 'pause', circleId, paused: true })
+  assert.equal(store.view(author)[0].paused, true)
+  assert.equal(store.view(author)[0].listings.length, 1)
+  assert.throws(() => joinCircle(store, outsider, invite), failsWith(409))
+  assert.throws(() => store.change(author, { ...post, circleId }), failsWith(409))
+  assert.throws(() => store.change(reader, {
+    action: 'respond', circleId, listingId: listing.id, note: 'Available Friday?',
+  }), failsWith(409))
+  assert.deepEqual(store.change(owner, hide)[0].listings, [])
+
+  store.change(owner, { action: 'pause', circleId, paused: false })
+  const [{ listings: [wanted] }] = store.change(author, { ...post, circleId, kind: 'wanted' })
+  assert.deepEqual(store.change(author, { ...hide, listingId: wanted.id })[0].listings, [])
+})
+
+test('only the author and individual responder can read a note and reply', t => {
+  const store = openStore(t)
+  const { id: circleId, invite } = createCircle(store)
+  for (const user of [author, reader, outsider]) joinCircle(store, user, invite)
+  const [{ listings: [listing] }] = store.change(author, { ...post, circleId })
+  const compose = { action: 'respond', circleId, listingId: listing.id, note: 'I have two sickles.' }
+  const [{ listings: [readerListing] }] = store.change(reader, compose)
+  const [response] = readerListing.responses
+  assert.deepEqual(response, { id: response.id, note: compose.note, reply: null, mine: true })
+  assert.throws(() => store.change(reader, compose), failsWith(409))
+  assert.throws(() => store.change(author, compose), failsWith(403))
+  const [otherCircle] = store.change(outsider, { ...compose, note: 'Available Friday?' })
+  assert.deepEqual(otherCircle.listings[0].responses.map(item => item.note), ['Available Friday?'])
+  assert.deepEqual(store.view(reader)[0].listings[0].responses, [response])
+  assert.deepEqual(store.view(owner)[0].listings[0].responses, [])
+  assert.equal(store.view(author)[0].listings[0].responses.length, 2)
+
+  const reply = {
+    action: 'reply', circleId, listingId: listing.id, responseId: response.id, note: 'Bring them Saturday.',
+  }
+  for (const user of [owner, reader, outsider]) {
+    assert.throws(() => store.change(user, reply), failsWith(403))
+  }
+  const [{ listings: [otherListing] }] = store.change(author, { ...post, circleId })
+  assert.throws(() => store.change(author, { ...reply, listingId: otherListing.id }), failsWith(404))
+  store.change(author, reply)
+  const updated = 'Bring them on Sunday instead.'
+  store.change(author, { ...reply, note: updated })
+  const responses = user => store.view(user)[0].listings.find(item => item.id === listing.id).responses
+  assert.deepEqual(responses(reader), [{ ...response, reply: updated }])
+  assert.deepEqual(responses(author)[0], { ...response, reply: updated, mine: false })
+  assert.equal(responses(outsider)[0].reply, null)
+  assert.deepEqual(responses(owner), [])
+  store.change(owner, { action: 'pause', circleId, paused: true })
+  assert.throws(() => store.change(author, reply), failsWith(409))
+  store.change(owner, { action: 'hide', circleId, listingId: listing.id })
+  assert.throws(() => store.change(reader, compose), failsWith(404))
+})
+
+test('validates plain text and exact XPI prices without reflecting rejected input', t => {
+  const store = openStore(t)
+  for (const name of ['', 'a'.repeat(81), 'wrong\nline', 'a@example.test']) {
+    assert.throws(() => createCircle(store, name), failsWith(400))
+  }
+  const { id: circleId, invite } = createCircle(store, ' Workshop ')
+  assert.equal(store.view(owner)[0].name, 'Workshop')
+  joinCircle(store, author, invite)
+  const send = input => store.change(owner, { ...post, circleId, ...input })
+  for (const price of [null, 1, '-1.000000', '1.00000', '1.0000000', '1e6', '00.000000', '1.000000\n', '1234567890123456.000000']) {
+    assert.throws(() => send({ price }), failsWith(400))
+  }
+  for (const input of [
+    { kind: 'cash' }, { title: 'a'.repeat(121) }, { details: 'a'.repeat(1001) },
+    { details: 'please contact person@example.test' }, { details: 'embedded\0nul' },
+  ]) {
+    assert.throws(() => send(input), failsWith(400))
+  }
+  const details = '<b>Text</b>\r\nSecond line'
+  const [{ listings: [listing] }] = send({ price: '0.000000', details })
+  assert.equal(listing.details, '<b>Text</b>\nSecond line')
+  assert.equal(listing.price, '0.000000')
+  assert.equal(send({ price: '' })[0].listings[0].price, '')
+  for (const note of ['', 'a'.repeat(501), 'person@example.test']) {
+    assert.throws(() => store.change(author, { action: 'respond', circleId, listingId: listing.id, note }), failsWith(400))
+  }
+  assert.throws(() => store.change(owner, { action: ['create'], name: 'another' }), failsWith(400))
+  assert.equal(store.view(owner)[0].listings.length, 2)
+})
+
+test('circle membership and listing limits hold and hiding frees a listing slot', t => {
+  const users = [owner, ...Array.from({ length: 25 }, (_, index) => `user-${index}`)]
+  const store = openStore(t, users)
+  const { id: circleId, invite } = createCircle(store)
+  for (const user of users.slice(1, -1)) joinCircle(store, user, invite)
+  assert.throws(() => joinCircle(store, users.at(-1), invite), failsWith(409))
+  for (let i = 0; i < 9; i++) createCircle(store, `Circle ${i}`)
+  assert.throws(() => createCircle(store, 'Another circle'), failsWith(409))
+  for (let i = 0; i < 50; i++) store.change(owner, { ...post, circleId })
+  assert.throws(() => store.change(owner, { ...post, circleId }), failsWith(409))
+  const [{ listings: [listing] }] = store.view(owner)
+  store.change(owner, { action: 'hide', circleId, listingId: listing.id })
+  assert.equal(store.change(owner, { ...post, circleId })[0].listings.length, 50)
+})
+
+test('memberships, listings, private responses, and settings survive reopening the database', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'lotus-member-trade-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'members.sqlite')
+  const db = new DatabaseSync(file)
+  seedUsers(db)
+  const store = createTradeCircles(db)
+  const { id: circleId, invite } = createCircle(store)
+  joinCircle(store, author, invite)
+  const [{ listings: [listing] }] = store.change(author, { ...post, circleId })
+  store.change(owner, { action: 'respond', circleId, listingId: listing.id, note: 'Two spades.' })
+  const expected = store.change(owner, { action: 'pause', circleId, paused: true })
+  db.close()
+
+  const reopened = new DatabaseSync(file)
+  try {
+    const restored = createTradeCircles(reopened)
+    assert.deepEqual(restored.view(owner), expected)
+    assert.deepEqual(restored.view(outsider), [])
+    assert.equal(restored.view(author)[0].listings[0].responses[0].note, 'Two spades.')
+  } finally {
+    reopened.close()
+  }
+})
