@@ -14,6 +14,7 @@ const refreshStatus = ref('')
 const code = ref('')
 const invited = ref(null)
 const view = ref({ meetups: [], notices: [], requests: [] })
+const meetupSession = ref('')
 const discovery = ref([])
 const discoveryFailed = ref(false)
 const cities = reactive({})
@@ -76,7 +77,9 @@ onMounted(async () => {
   zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
   await readInviteHash(location.hash)
   try {
-    view.value = await $fetch(origin)
+    const { meetupSession: session, ...state } = await $fetch(origin)
+    meetupSession.value = session ?? ''
+    view.value = state
     signedIn.value = true
   } catch (failure) {
     if (failure.statusCode !== 401) error.value = 'Meetups could not be loaded. Reload to try again.'
@@ -97,6 +100,7 @@ async function listUpcoming() {
 
 function endSession() {
   signedIn.value = false
+  meetupSession.value = ''
   view.value = { meetups: [], notices: [], requests: [] }
   editId.value = ''
   editTime.value = ''
@@ -104,6 +108,22 @@ function endSession() {
   Object.assign(draft, { title: '', host: '', time: '', venue: '' })
   for (const id of Object.keys(cities)) delete cities[id]
   for (const id of Object.keys(requestNotes)) delete requestNotes[id]
+}
+
+function memberOptions() {
+  const headers = meetupSession.value ? { 'x-lotus-meetup-session': meetupSession.value } : undefined
+  return { headers, cache: 'no-store', retry: 0 }
+}
+
+async function showExpiredSession() {
+  endSession()
+  refreshStatus.value = ''
+  error.value = 'Sign in again to see your meetups.'
+  await nextTick()
+  if (document.activeElement === document.body) {
+    errorAlert.value?.focus({ preventScroll: true })
+    errorAlert.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }
 }
 
 async function checkUpdates(event) {
@@ -114,22 +134,23 @@ async function checkUpdates(event) {
   message.value = ''
   refreshStatus.value = 'Checking for updates…'
   try {
-    view.value = await $fetch(origin, { cache: 'no-store', retry: 0 })
+    const updated = await $fetch(origin, memberOptions())
+    if (updated.meetupSession !== meetupSession.value) {
+      await showExpiredSession()
+      return
+    }
+    const focused = document.activeElement
+    view.value = updated
+    await nextTick()
+    if (focused && !focused.isConnected && document.activeElement === document.body) button.focus()
+    await listUpcoming()
     refreshStatus.value = 'Your meetups and requests are up to date.'
   } catch (failure) {
     if (failure.statusCode !== 401) {
       refreshStatus.value = 'Could not check for updates. Try again.'
       return
     }
-    const restoreFocus = document.activeElement === button || document.activeElement === document.body
-    endSession()
-    refreshStatus.value = ''
-    error.value = 'Sign in again to see your meetups.'
-    await nextTick()
-    if (restoreFocus && document.activeElement === document.body) {
-      errorAlert.value?.focus({ preventScroll: true })
-      errorAlert.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
-    }
+    await showExpiredSession()
   } finally {
     busy.value = false
   }
@@ -169,13 +190,23 @@ async function change(command, confirmation) {
   message.value = ''
   refreshStatus.value = ''
   try {
-    view.value = await $fetch(origin, { method: 'POST', body: command })
+    view.value = await $fetch(origin, { ...memberOptions(), method: 'POST', body: command })
     message.value = confirmation
     return true
   } catch (failure) {
-    if (failure.statusCode === 401) endSession()
+    if (failure.statusCode === 401) {
+      await showExpiredSession()
+      return false
+    }
     if (failure.statusCode === 409) {
-      try { view.value = await $fetch(origin) } catch { /* Keep the action error visible. */ }
+      try {
+        view.value = await $fetch(origin, memberOptions())
+      } catch (refreshError) {
+        if (refreshError.statusCode === 401) {
+          await showExpiredSession()
+          return false
+        }
+      }
     }
     error.value = failure.data?.error ?? 'The change could not be saved.'
     return false
@@ -245,7 +276,7 @@ async function cancel(event) {
     <p>Find a small get-together, host one, or open an invitation. You can browse before you sign in.</p>
     <p v-if="error" ref="errorAlert" tabindex="-1" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <div v-if="signedIn" class="refresh">
+    <div v-if="signedIn && meetupSession" class="refresh">
       <button type="button" :aria-disabled="busy" @click="checkUpdates">Check for meetup updates</button>
       <p role="status">{{ refreshStatus }}</p>
     </div>

@@ -144,7 +144,7 @@ async function register(page) {
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
-  return email
+  return { email, password }
 }
 
 function visibleKeyboardTarget(link) {
@@ -158,7 +158,7 @@ try {
   const host = await visitor('America/Los_Angeles')
   const guest = await visitor('America/New_York')
   await host.page.goto(origin + '/review/account/')
-  const hostEmail = await register(host.page)
+  const { email: hostEmail } = await register(host.page)
   await host.page.getByRole('link', { name: 'Host or join a shared meetup' }).click()
   await host.page.getByText('Host a meetup', { exact: true }).click()
   await host.page.getByLabel('Meetup name', { exact: true }).fill('Saturday repair meetup')
@@ -198,7 +198,8 @@ try {
   await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
   assert.equal(await guest.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await guest.page.getByRole('link', { name: 'Sign in to RSVP' }).click()
-  const guestEmail = await register(guest.page)
+  const guestAccount = await register(guest.page)
+  const { email: guestEmail } = guestAccount
   const returnToInvite = guest.page.getByRole('link', { name: 'Return to your meetup invitation' })
   assert.ok(await visibleKeyboardTarget(returnToInvite))
   if (expectMeetupEmail) {
@@ -322,7 +323,7 @@ try {
   await newcomer.page.getByText('Oakland · Hosted by Eli').waitFor()
   assert.equal(await newcomer.page.getByText(venue, { exact: true }).count(), 0)
   await newcomer.page.getByRole('link', { name: 'Sign in to ask for a spot' }).click()
-  await register(newcomer.page)
+  const newcomerAccount = await register(newcomer.page)
   const returnToListings = newcomer.page.getByRole('link', { name: 'Return to meetup listings' })
   assert.ok(await visibleKeyboardTarget(returnToListings))
   await newcomer.page.keyboard.press('Enter')
@@ -347,6 +348,8 @@ try {
   await host.page.getByText('I’m Jo. I can help with bike repairs.').waitFor()
   await host.page.getByRole('button', { name: 'Approve guest', exact: true }).click()
   await host.page.getByText('Guest approved.', { exact: true }).waitFor()
+  await newcomer.page.getByRole('button', { name: 'Check for meetup updates' }).click()
+  await newcomer.page.getByText(venue, { exact: true }).waitFor()
   if (expectInbox) {
     await newcomer.page.goto(origin + '/review/account/')
     const notifications = newcomer.page.getByRole('region', { name: 'Meetup notifications' })
@@ -383,9 +386,26 @@ try {
   assert.deepEqual(await newcomer.context.request.get(endpoint + '/discover').then((result) => result.json()), [])
   const signOut = await newcomer.context.request.post(origin + '/api/auth/sign-out', { headers: { origin }, data: {} })
   assert.equal(signOut.status(), 200)
+  await newcomer.page.getByText('Host a meetup', { exact: true }).click()
+  let releaseExpired
+  let receivedExpired
+  const responsePending = new Promise(resolve => { receivedExpired = resolve })
+  const responseReleased = new Promise(resolve => { releaseExpired = resolve })
+  await newcomer.page.route(endpoint, async route => {
+    const response = await route.fetch()
+    receivedExpired(response.status())
+    await responseReleased
+    await route.fulfill({ response })
+  }, { times: 1 })
   const afterSignOut = newcomer.page.getByRole('button', { name: 'Check for meetup updates' })
   await afterSignOut.focus()
   await newcomer.page.keyboard.press('Enter')
+  try {
+    assert.equal(await responsePending, 401)
+    await newcomer.page.getByLabel('Meetup name', { exact: true }).focus()
+  } finally {
+    releaseExpired()
+  }
   const expired = newcomer.page.getByRole('alert').filter({ hasText: 'Sign in again to see your meetups.' })
   await expired.waitFor()
   assert.equal(await visibleKeyboardTarget(expired), true)
@@ -393,6 +413,10 @@ try {
   assert.equal(await newcomer.page.getByText('Your requests', { exact: true }).count(), 0)
   assert.equal(await calendarLink(newcomer.page).count(), 0)
   assert.equal(await newcomer.page.getByRole('button', { name: 'Check for meetup updates' }).count(), 0)
+  assert.equal((await newcomer.context.request.post(origin + '/api/auth/sign-in/email', { headers: { origin }, data: newcomerAccount })).status(), 200)
+  await newcomer.page.reload()
+  await newcomer.page.getByRole('button', { name: 'Withdraw RSVP' }).click()
+  await newcomer.page.getByText('Saturday repair meetup · withdrawn').waitFor()
 
   await host.page.getByText('Host a meetup', { exact: true }).click()
   const draftName = host.page.getByLabel('Meetup name', { exact: true })
@@ -428,6 +452,24 @@ try {
     assert.equal(await notifications.getByText('The meetup was cancelled.').count(), 0)
     console.log(engine.name() + ': host and guest inbox, private scoping, keyboard navigation and durable read state passed')
   }
+
+  const hostSnapshot = await host.context.request.get(endpoint).then(response => response.json())
+  assert.match(hostSnapshot.meetupSession, /^[A-Za-z0-9_-]{43}$/)
+  assert.equal((await host.context.request.post(origin + '/api/auth/sign-out', { headers: { origin }, data: {} })).status(), 200)
+  assert.equal((await host.context.request.post(origin + '/api/auth/sign-in/email', { headers: { origin }, data: guestAccount })).status(), 200)
+  const nextSnapshot = await host.context.request.get(endpoint).then(response => response.json())
+  assert.notEqual(nextSnapshot.meetupSession, hostSnapshot.meetupSession)
+  const wrongSession = await host.context.request.post(endpoint, {
+    headers: { origin, 'x-lotus-meetup-session': hostSnapshot.meetupSession },
+    data: { action: 'create', title: 'Old draft', host: 'Eli', starts: original.starts, zone: original.zone, venue },
+  })
+  assert.equal(wrongSession.status(), 401)
+  assert.deepEqual(await host.context.request.get(endpoint).then(response => response.json()), nextSnapshot)
+  await hostRefresh.click()
+  await host.page.getByRole('alert').filter({ hasText: 'Sign in again to see your meetups.' }).waitFor()
+  assert.equal(await draftName.count(), 0)
+  assert.equal(await host.page.getByRole('heading', { name: original.title }).count(), 0)
+  console.log(engine.name() + ': verified account switch rejected stale writes and cleared the old draft and meetup view')
   assert.deepEqual(errors, [])
   console.log(engine.name() + ': invite, signup and return, RSVP, notices, revocation, discovery, host approval, private venue, unlisting, and 320 px at 200% type passed')
 } finally {

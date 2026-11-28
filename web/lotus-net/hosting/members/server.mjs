@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import path from 'node:path'
@@ -225,7 +225,16 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     }
     if (tradeRequest || meetupRequest) {
       const feature = meetupRequest ? meetups : tradeCircles
-      if (req.method === 'GET') return respond(res, 200, feature.view(user.id))
+      const meetupSession = meetupRequest ? createHmac('sha256', BETTER_AUTH_SECRET)
+        .update('lotus-meetup-session:' + session.session.id).digest('base64url') : null
+      const expectedSession = req.headers['x-lotus-meetup-session']
+      if (meetupRequest && expectedSession !== undefined && expectedSession !== meetupSession) {
+        return respond(res, 401, { error: 'Sign in again to see your meetups.' })
+      }
+      if (req.method === 'GET') {
+        const state = feature.view(user.id)
+        return respond(res, 200, meetupRequest ? { ...state, meetupSession } : state)
+      }
       const body = await readBody(req, 8192)
       let input
       try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid details.' }) }
