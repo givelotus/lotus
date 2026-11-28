@@ -223,3 +223,47 @@ Chromium and WebKit each passed 20 persona journeys at
 WebKit's native step markers sit closer to the text than Chromium's.
 The generated catalog HTML has
 SHA-256 `3154dd98ff63fc32c7f3929c355f1f2d7b22a37d8fcbeb4e970bc96cb03522ea`.
+
+## Cap sample with wider lettering
+
+[Private catalog](http://127.0.0.1:55793/review/merch/). Open **Set up a cap
+sample** to see the exact transparent artwork on a plum background.
+The cap photo remains an earlier concept mockup. The file retains
+“We decide what counts” across three lines and omits the small period.
+Printful lists this blank with no minimum and a 5.5 × 2-inch front
+embroidery area. [Cap and design entry](https://www.printful.com/custom/hats/dad-hats/classic-dad-cap-yupoong-6245cm)
+· [Front area](https://help.printful.com/hc/en-us/articles/50263202274705-Does-the-new-larger-embroidery-area-of-the-hat-front-panel-change-anything-for-me)
+
+The old raster had some gaps around 15 pixels. The new 1650 × 600 PNG
+at 300 DPI measures at least 81 transparent pixels between adjacent
+letters and 84 between rows. Line glyph bounds are 104 to 108 pixels
+high. These measurements cover separation between letters and rows.
+The digitizer will still need to check the smaller spaces inside letters
+and the finished thread color. The print operator should inspect an
+actual stitch sample before approving a listing. [Embroidery guidance](https://help.printful.com/hc/en-us/articles/50263985175953-How-should-I-prepare-my-design-for-embroidery)
+
+The buyer task was to identify which design would go to Printful and
+what to look for on one sample. The earlier rendered catalog had
+downloadable art but gave a phone shopper no exact preview beside
+the instructions. On the first new render the catalog's pale image
+background overrode the intended plum. The corrected render gives the
+ivory artwork contrast and distinguishes the exact file from the
+mockup. Ask a real organizer “Which file would you upload, and what
+would convince you the cap was ready to offer at a meetup?”
+
+Chromium and WebKit passed the Community-to-catalog journey, the
+supplier handoff links, and the keyboard sample panels. Both also
+opened the exact art, checked its dimensions and computed background,
+downloaded the same PNG bytes, and fit 320 px at 200% text. Two runs
+of the artwork generator matched byte for byte. Tee, mug, and sticker
+art files matched their previous versions. The public build did not
+contain the catalog or cap art and did contain the free sticker page.
+No sample order or design upload was placed.
+
+Application commit `655fd47b6628f42b9d449bc65e667ccb9247e013`.
+The private HTML SHA-256 is
+`583d7ac3eb66a9785a998ba94ee573403ddbcd5827017c97a63b03f84ead82a1`.
+The cap PNG SHA-256 is
+`b99fc1b92429fe721b5f5e9cbe49d7a3af249be234722d33f83ba13ef6809742`.
+Geometry measurements, 320 px screenshots and test logs are under
+`~/repos/lotus-private-release-evidence/merch-cap-proof.RCRnpi/`.
