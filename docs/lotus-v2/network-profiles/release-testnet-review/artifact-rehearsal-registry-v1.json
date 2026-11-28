@@ -1,0 +1,52 @@
+{
+  "schema": "lotus-v2/network-profiles/1",
+  "status": "private artifact rehearsal only",
+  "caip2_derivation": "bip122:first-32-lowercase-hex-of-rpc-getblockhash-0",
+  "active_profiles": {
+    "regtest": "lotus-v2-regtest-0181586a",
+    "devnet": "lotus-v2-devnet-20261015-absolute1"
+  },
+  "profiles": {
+    "lotus-v2-regtest-0181586a": {
+      "status": "implemented-regtest",
+      "source_commit": "0181586ad43c8c903964aaa08640c81150ec41d5",
+      "source_tree": "afc33eb923a15be792b5d311f0d144933e223935",
+      "owner_approved": false,
+      "release_eligible": false,
+      "rpc_network": "regtest",
+      "native_address_hrp": "rxpi",
+      "genesis_rpc_hex": "5297d8c90656af6365bd4c2280f100b13b6fee2e9d909cd29eb509fa3feb7605",
+      "genesis_chronik_hex": "0576eb3ffa09b59ed29c909d2eee6f3bb100f180224cbd6563af5606c9d89752",
+      "signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "caip2": "bip122:5297d8c90656af6365bd4c2280f100b1",
+      "rpc_genesis_byte_order": "reverse-native",
+      "extension_signing_enabled": false,
+      "chronik_index_profile_id": "73d748968832540253e87154861915ef28a34b60e09bcfdf28aeca4b4cba2cec",
+      "native_transaction_version": 7,
+      "network": {
+        "chain_selector": "-regtest",
+        "data_subdirectory": "regtest",
+        "p2p_port": 12605,
+        "rpc_port": 12604,
+        "chronik_port": 18442,
+        "p2p_transport": "WebSocket",
+        "p2p_path": "/p2p/ws"
+      },
+      "identity_variant_of": "lotus-v2-regtest-4d310308"
+    },
+    "lotus-v2-devnet-20261015-absolute1": {
+      "status": "draft-owner-ratification-required",
+      "source_commit": null,
+      "rpc_network": null,
+      "genesis_rpc_hex": "b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15",
+      "genesis_chronik_hex": "b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15",
+      "signing_chain_id_hex": "00fee6074719a08dda1bfca8e1d3c9831338af36f493626348ff935551466b80",
+      "caip2": "bip122:b585aa892e1c53863bcb5810074a187f",
+      "rpc_genesis_byte_order": "native",
+      "extension_signing_enabled": false,
+      "native_address_hrp": null,
+      "development_profile_digest_hex": "d90a3df83a680f2f9446439cc63108222da6a96ed63fe65041746a62af316de9",
+      "native_transaction_version": 7
+    }
+  }
+}

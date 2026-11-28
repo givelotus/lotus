@@ -169,8 +169,14 @@ def chronik_block_hash(port, height):
     return protobuf_field(info, 1, bytes).hex()
 
 
-def check_node(args, profile):
-    require(profile["status"] == "implemented-regtest", "profile has no admitted daemon")
+def check_node(args, profile, *, allow_provisional=False):
+    status = profile["status"]
+    require(status == "implemented-regtest" or (
+        allow_provisional and status == "provisional-daemon"
+        and profile["owner_approved"] is False
+        and profile["release_eligible"] is False
+        and profile["extension_signing_enabled"] is False
+    ), "profile has no admitted daemon")
     auth = args.cookie.read_bytes().strip()
     require(b":" in auth, "invalid RPC cookie")
     genesis_rpc = rpc(args.rpc_port, auth, "getblockhash", 0)

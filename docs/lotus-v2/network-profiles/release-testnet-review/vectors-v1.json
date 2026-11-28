@@ -1,0 +1,156 @@
+{
+  "schema": "lotus-v2/network-identity-vectors/1",
+  "vectors": [
+    {
+      "name": "matching lotus-v2-regtest-0464de78",
+      "profile": "lotus-v2-regtest-0464de78",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "matching lotus-v2-devnet-20261015-absolute1",
+      "profile": "lotus-v2-devnet-20261015-absolute1",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "matching lotus-v2-regtest-4d310308",
+      "profile": "lotus-v2-regtest-4d310308",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "matching lotus-v2-testnet-placeholder-4d310308",
+      "profile": "lotus-v2-testnet-placeholder-4d310308",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "matching lotus-v2-public-testnet-1",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "matching lotus-v2-regtest-0181586a",
+      "profile": "lotus-v2-regtest-0181586a",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "matching lotus-v2-testnet-placeholder-0181586a",
+      "profile": "lotus-v2-testnet-placeholder-0181586a",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "Chronik genesis in reversed display order",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "genesis_chronik_hex": "00003e82363c5680373ab7bbe58cc92399a6f24d627d1689aa3ce212b43e1d52"
+      },
+      "reject": "genesis byte order or endpoint mismatch"
+    },
+    {
+      "name": "provisional testnet genesis paired with release RPC",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "genesis_chronik_hex": "73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000"
+      },
+      "reject": "genesis byte order or endpoint mismatch"
+    },
+    {
+      "name": "lotus-v2-testnet-placeholder-4d310308 signing domain paired with release genesis",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "rpc_signing_chain_id_hex": "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b",
+        "chronik_signing_chain_id_hex": "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b"
+      },
+      "reject": "signing ChainID differs from profile"
+    },
+    {
+      "name": "lotus-v2-testnet-placeholder-4d310308 CAIP-2 paired with release genesis",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "caip2": "bip122:00000000847b57404820e16c3f539f35"
+      },
+      "reject": "noncanonical CAIP-2"
+    },
+    {
+      "name": "lotus-v2-regtest-4d310308 signing domain paired with release genesis",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "rpc_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "chronik_signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "reject": "signing ChainID differs from profile"
+    },
+    {
+      "name": "lotus-v2-regtest-4d310308 CAIP-2 paired with release genesis",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "caip2": "bip122:5297d8c90656af6365bd4c2280f100b1"
+      },
+      "reject": "noncanonical CAIP-2"
+    },
+    {
+      "name": "lotus-v2-devnet-20261015-absolute1 signing domain paired with release genesis",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "rpc_signing_chain_id_hex": "00fee6074719a08dda1bfca8e1d3c9831338af36f493626348ff935551466b80",
+        "chronik_signing_chain_id_hex": "00fee6074719a08dda1bfca8e1d3c9831338af36f493626348ff935551466b80"
+      },
+      "reject": "signing ChainID differs from profile"
+    },
+    {
+      "name": "lotus-v2-devnet-20261015-absolute1 CAIP-2 paired with release genesis",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "caip2": "bip122:b585aa892e1c53863bcb5810074a187f"
+      },
+      "reject": "noncanonical CAIP-2"
+    },
+    {
+      "name": "release CAIP-2 prefix with different full genesis",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "genesis_rpc_hex": "521d3eb412e23caa89167d624df2a69923c98ce5bbb73a3780563c36823e0001",
+        "genesis_chronik_hex": "521d3eb412e23caa89167d624df2a69923c98ce5bbb73a3780563c36823e0001"
+      },
+      "reject": "genesis differs from profile"
+    },
+    {
+      "name": "signing ChainID reversed on both APIs",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "rpc_signing_chain_id_hex": "d8d692a5d305c4c172dfb825adc57edb56ff5b650df37d57480b03c6943667cb",
+        "chronik_signing_chain_id_hex": "d8d692a5d305c4c172dfb825adc57edb56ff5b650df37d57480b03c6943667cb"
+      },
+      "reject": "signing ChainID differs from profile"
+    },
+    {
+      "name": "RPC and Chronik disagree on signing ChainID",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "chronik_signing_chain_id_hex": "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b"
+      },
+      "reject": "signing ChainID endpoint mismatch"
+    },
+    {
+      "name": "release ChainID absent on Chronik",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "chronik_signing_chain_id_hex": null
+      },
+      "reject": "invalid signing ChainID encoding"
+    },
+    {
+      "name": "release Chronik index catching up",
+      "profile": "lotus-v2-public-testnet-1",
+      "observation_overrides": {
+        "chronik_ready": false
+      },
+      "reject": "Chronik is not ready"
+    }
+  ]
+}
