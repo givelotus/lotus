@@ -284,6 +284,7 @@ try {
   assert.equal(await neighbor.page.getByText('Post an offer or request').count(), 0)
   assert.equal(await neighbor.page.getByRole('heading', { name: 'Looking for garden helpers' }).count(), 0)
   assert.equal(await neighbor.page.getByRole('region', { name: 'Seller’s Vase receiving address' }).count(), 0)
+  await host.page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'))
   const logout = await host.context.request.post(origin + '/api/auth/sign-out', {
     headers: { origin }, data: {},
   })
@@ -294,6 +295,10 @@ try {
   const sessionError = host.page.getByRole('alert').filter({ hasText: 'Sign in with a verified email' })
   await sessionError.waitFor()
   assert.ok(await sessionError.evaluate(element => document.activeElement === element))
+  assert.ok(await sessionError.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return bounds.top >= 0 && bounds.bottom <= innerHeight
+  }), 'The focused session alert fits in the active viewport')
   await host.page.getByRole('link', { name: 'Open your member account to join or post' }).waitFor()
   assert.deepEqual(problems, [])
   console.log(engine.name() + ': invited trade, private payment, close/reopen, pause, sign-out recovery, and 320 px at 200% type passed')

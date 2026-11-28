@@ -119,7 +119,8 @@ async function toggleListing(event, item) {
   await nextTick()
   if (!hadFocus || (document.activeElement !== button && document.activeElement !== document.body)) return
   if (!signedIn.value) {
-    pageError.value?.focus()
+    pageError.value?.focus({ preventScroll: true })
+    pageError.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
     return
   }
   const target = !saved && button.isConnected ? button : document.getElementById('listing-' + item.id)
