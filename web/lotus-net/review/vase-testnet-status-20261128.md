@@ -571,3 +571,43 @@ status only.
 The next funded testnet checkpoint requires approval for native
 wallet signing on the exact peer-enabled profile. The public network
 identity and Browser Connect signing remain separate decisions.
+
+## Restored the live explorer link from Vase
+
+[Private Vase status](http://127.0.0.1:54893/live.html) ·
+[Indexed block 4](http://127.0.0.1:6182/#/blocks/f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000).
+
+The browser could reach Vase and Chronik, but the explorer on port 6182
+had stopped. The restored loopback explorer uses the same running Chronik
+on 5088 and the pinned block-one hash
+`000020f309c801f2999afc2feea6c541b2c1954fd36f32470bb9c36d7cbb39a2`.
+Vase reported one peer and RPC height 4. Direct Chronik and proxied Chronik
+agreed on genesis, signing ChainID, index profile, indexed tip, and
+checkpoint. Standard byte reversal matched the RPC hashes. An isolated
+proxy configured with the different block-one checkpoint from the other
+instance of this profile returned HTTP 503 for readiness and the block
+read.
+
+The browser-facing source checkout was
+`fc790c8eb9679900b11aabdebb8db8cb411defba`. Both running daemon executables
+had SHA-256
+`da8c4ac70a168dd05893d1d006d211cd731a5e07c0172d90f3e9d8867f5c96d6`.
+This is the existing read-only preview rather than the separate qualified
+Linux release artifact. Its Chronik status does not advertise finality.
+No peer, chain state or public endpoint was changed.
+
+Chromium and WebKit followed Vase's live link at 320 px with 200% text
+and opened the exact indexed block. They also passed the separate
+explorer route, output search and keyboard tests. The installed Chromium
+PWA recovered the same testnet after going offline and reloading. All 31
+explorer tests passed with the deployment environment removed. The first
+Vase browser run timed out on the recovery step for an injected HTTP 503.
+The existing full suite passed on two subsequent runs. Browser Connect
+and broadcast returned 404 in the status gateway.
+
+The logs and receipt are in
+`~/repos/lotus-private-release-evidence/peer-explorer-restore.S1LB0X/`.
+`profile-proof.json` SHA-256 is
+`3977fd8552b50c6c5d35ec5e277aa219e478fe974fa74a14924383e417b94b23`.
+The funded native testnet signing check still requires approval for the
+exact profile and native intent flow.
