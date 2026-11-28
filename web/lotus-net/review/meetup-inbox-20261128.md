@@ -224,3 +224,47 @@ One earlier WebKit rehearsal timed out on the signup prompt. The
 later exact-tip WebKit run passed after a separate run. Browser logs are
 in `/tmp/lotus-meetup-calendar.6ml5o8`. Calendar app import behavior was
 outside this browser check.
+
+## Check for meetup updates without reloading
+
+[Private member preview](http://127.0.0.1:7593/review/meetups/). Members
+can check for a new time or a host's decision from the meetup page. The
+check preserves unfinished forms while the same session is active. A host
+editing an earlier schedule must reopen the edit before saving over a newer
+one. An expired or switched session clears the previous member's view and
+drafts. A guest invitation opened mid-check loads when the check finishes.
+
+Seed `20261128110` drew a first-time member, organizer, shift worker, and
+keyboard reader for the baseline. The shift worker could see a reschedule
+after reload but found no way to check from the current page. The organizer
+wanted the same action for a pending request. The second draw included a
+shift worker, reader with intermittent internet, keyboard reader, and a
+traveler. They wanted clear retry feedback, retained form values, and the
+current time without moving keyboard focus unnecessarily. The final draw
+included a reader with intermittent internet, caregiver, shift worker, and
+first-time member. They could distinguish checking the account from receiving
+email. These reactions are simulated. Ask a real guest “When the host moves
+this meetup, where would you look first and what would you want to see?”
+
+Both independent reviewers passed exact tip
+`0606da6e9565322e363fa3e49f9be572f7d1920c`. Baseline Chromium timed out on
+the missing update control. Exact-tip Chromium and WebKit used separate local
+member services with verified accounts. They covered a real reschedule, a
+real approval while the request page stayed open, retry after an injected
+503, held 200 and 401 responses, stale drafts, calendar downloads, actual
+authentication as another member, and rejection of the old tab's write.
+Both exercised a 320 px viewport and 200 percent text. Earlier review found
+focus loss when a response removed the active input and an invitation dropped
+during refresh. Additional focused Chromium and WebKit checks covered the
+removed editor, expiry alert, and latest queued invitation. Clearing a hash
+still leaves an already shown public invitation open.
+
+The member suite passed 53 tests with one opt-in daemon test skipped. The
+anonymous preview API returned 401. Browser and unit logs are under
+`~/repos/lotus-private-release-evidence/meetup-refresh-20261128/`.
+The preview uses fresh local SQLite state and writes verification links to
+its local outbox. The session marker binds this page's reads and writes to
+the authenticated session that loaded it. The marker grants no authority
+without the request's cookie. The previous member API can still serve its
+previous controls. Its UI omits the new update check. Provider delivery and
+public membership remain outside this preview.
