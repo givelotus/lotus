@@ -477,3 +477,44 @@ The delivery receipt and browser log are under
 `6c78da18c54edc2b5de8ba36fbe962f55c1c68f535807ba0c93308480687880b`.
 The listener used the sandbox only. Verify the live event destination
 and signing configuration if live sponsorship is approved.
+
+### Go from the Gameplan to the work sponsorship would fund
+
+[Private Gameplan](http://127.0.0.1:50028/gameplan/#membership) ·
+[Sponsorship in the account](http://127.0.0.1:50028/review/account/#support-title).
+The Gameplan link preserves the sponsorship destination through free signup,
+email verification in another tab, and sign-in. An existing member goes to
+the same section. The section links to a recorded Vase payment and the
+transaction explorer overview. Opening it makes no Stripe request. Entry
+from Stripe’s own return flow still takes precedence over an ordinary
+account destination.
+
+Six roles per round came from this ordered pool using Python
+`Random(seed).sample`: cash-budget supporter, new member, sponsor comparing
+$5 and $15, merchant looking for proof, keyboard reader, reader at enlarged
+text, freelancer, person returning from Stripe, skeptical neighbor, wallet
+developer, meetup organizer, and member reading an email in another tab.
+
+| Seed | Reader reaction and revision |
+| --- | --- |
+| `2026112908` | The merchant wanted an example of the work and the organizer needed to know whether joining was free. The budget reader and prospective sponsor wanted time to consider the charge. The keyboard and enlarged-text readers wanted the same destination after verification. The Gameplan now goes directly to sponsorship, which makes the intended funding concrete and leaves the payment decision separate. |
+| `2026112909` | The developer and merchant wanted to follow the evidence links. The keyboard and enlarged-text readers could reach the heading, but the first real-browser run showed updates above it could shift the heading out of view. Sponsorship moved below the free first steps and ahead of the asynchronous forms. The member and budget readers saw that free membership remains available. |
+
+Application `b31a5aa66a6bffb00d2ab5021c693f3073426ea2`. Chromium and WebKit
+followed the Gameplan link through actual local account verification in another
+tab, landed with visible keyboard focus at 320 px and 200% text, and opened
+the recorded payment. Both saw zero Stripe requests. The wider account suite
+passed in both browsers. The separate sponsorship UI suite used intercepted
+responses to check return priority, opt-in, cancellation and one Portal status
+refresh. Both sponsorship unit tests passed. No live Stripe requests, payment,
+provider changes, or deployment were part of this pass. The account preview
+uses the local verification outbox and has no sandbox connected. The earlier
+hosted Stripe qualification is recorded above. The private-link guard was
+reviewed in source. The optional fresh public build timed out waiting for the
+shared build lock while the Bitcoin ABC build was running.
+
+Account HTML SHA-256 is
+`dedde1d04655bdbb6b97657a408c4cb8547ee6040f6e0f16ccefe55e2c2a0ed0`.
+[Browser and build evidence](../../../../lotus-private-release-evidence/sponsor-entry.yX41CN/).
+Ask a potential supporter “After seeing the examples, what work would you
+want your monthly contribution to make possible?”
