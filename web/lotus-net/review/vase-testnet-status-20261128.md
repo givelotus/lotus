@@ -263,3 +263,37 @@ reader had a single first action at enlarged size. The status page has
 no signup path. The only repeat use identified here was checking the
 network again. These reactions are simulated. A real visitor question is
 “What would you come back to this extension for after opening it once?”
+
+## Firefox native toolbar check
+
+The earlier Firefox journey installed the add-on and opened its popup
+document as a tab. The exact reviewed test
+`89c067f9718ec96ba90dfa6cc7ef4b8e562ca7be` now uses the actual browser toolbar.
+It installs the temporary ZIP in a disposable headless Firefox 159.0
+profile using geckodriver 0.37.1. It pins the button within that profile,
+clicks it, waits for the remote popup, checks the displayed read-only
+scope and exact link, and clicks from that popup. Firefox opens a new
+tab for the pinned status. The test then follows the explorer link to
+block `f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000`.
+The gateway showed one peer and its exact block-one checkpoint.
+
+A separately modified archive with the wrong loopback port failed before
+the link was clicked. The qualified ZIP rebuilt byte for byte with
+SHA-256 `b016d735b6d898ea24112d22a5535cec6a4ec872bceb5dc2e23276f425def995`.
+Both exact-tip reviewers passed. The two logs are in
+`/tmp/lotus-firefox-toolbar.GaS1dr`.
+[Firefox extension action implementation](https://searchfox.org/firefox-main/source/browser/components/extensions/parent/ext-browserAction.js)
+
+Seed `20261128107` drew a wallet newcomer, community volunteer,
+extension installer and phone-first reader. They needed the label on
+the actual popup, rather than a generic launcher screenshot. Seed
+`20261128108` drew a returning explorer reader, phone-first reader,
+volunteer and a tester who expected signing. They could follow the
+same block and identify the access limit from the panel and status page.
+These reactions are simulated. A real tester question is “From this
+popup, can you tell what you can try and what still needs to be enabled?”
+
+This qualifies Firefox's native toolbar action for the private read-only
+launcher. Funded testnet wallet signing and Browser Connect still require
+their own approval and verification. Safari native toolbar activation
+also remains open.
