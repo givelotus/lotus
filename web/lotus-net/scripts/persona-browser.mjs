@@ -370,6 +370,9 @@ const personas = [
       await answer(page, 'Which rules split the network in November?', page.locator('#bitcoin-sv'), [
         /OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY/, /history that a node’s own rules allowed/, /payments from replaced blocks/i, /rolling checkpoints/,
       ]);
+      await answer(page, 'What problem was Stamp trying to solve?', page.locator('#stamp'), [
+        /encrypted messages/, /spammer sending thousands of messages would have to pay for every one/, /open protocols other wallets could implement/,
+      ]);
       await answer(page, 'What happened during the May 2019 upgrade?', page.locator('#may-2019-schnorr'), [
         /OP_CHECKSIGVERIFY/, /someone exploited a bug/, /could not carry normal payments/,
       ]);

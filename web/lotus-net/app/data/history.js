@@ -1022,11 +1022,11 @@ export const chapters = [
   {
     id: 'stamp',
     label: 'Stamp',
-    title: 'A payment inside a conversation',
+    title: 'Stamp makes spam cost the sender',
     date: 'May 28, 2020',
     paragraphs: [
-      'In a recording published on May 28, Shammah Chancellor and Harry Barber demonstrated Stamp, where a payment could be part of a conversation. Shammah’s essay on identity described why people should be able to keep their contacts and speak without relying on one platform to let them in.',
-      'This was a different question from how many transactions fit in a block. Give someone a way to pay directly, and what might they use it for?',
+      'Spam is cheap to send and expensive for everyone who has to deal with it. Shammah Chancellor and Harry Barber demonstrated Stamp, a Bitcoin Cash wallet that attached a little money to encrypted messages. Two people in a conversation could pass small amounts back and forth. A spammer sending thousands of messages would have to pay for every one.',
+      'The idea was to make open messaging usable without asking a single platform to decide who could speak. Stamp showed how a wallet could use CashWeb, a set of open protocols other wallets could implement. Rapture carries that idea forward.',
     ],
     sources: [
       ['Watch Shammah and Harry demonstrate Stamp', 'https://www.youtube.com/watch?v=PpdfhC_TIQs'],
@@ -1442,8 +1442,8 @@ export const illustrations = {
     caption: 'Bitcoin Cash and Bitcoin SV continued from a shared transaction history.',
   },
   'stamp': {
-    kind: 'exchange', labels: ['Sender', 'Message + payment', 'Recipient'],
-    caption: 'Stamp explored making a payment part of the conversation.',
+    kind: 'transfer', labels: ['Sender', 'Stamp', 'Recipient'],
+    caption: 'A sender attached a small payment to an encrypted message.',
   },
   'lotus': {
     kind: 'restart', labels: ['Bitcoin ABC software', 'Lotus · block zero'],
