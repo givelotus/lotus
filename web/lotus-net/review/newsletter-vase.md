@@ -169,3 +169,34 @@ The next distribution slice is to define a reviewed issue-specific
 recipient list and idempotent payment record using a separate funded
 wallet, then verify resumption after interruption on a private network.
 The browser action here was a manually initiated regtest payment.
+
+## Preview the recipient count for an issue
+
+The local operator command for `a-gameplan-for-the-first-meetup` accepts
+an amount in whole atoms per member. It verifies the running Vase gateway
+against the pinned private regtest instance. It reads the current verified
+accounts, local Lotus Updates opt-ins and saved receiving addresses as one
+snapshot. The summary includes the recipient count, distinct destination
+count, exact total and a fingerprint. It leaves out emails, account IDs
+and receiving addresses. A mismatch on the gateway exits with no summary.
+See the [operator command](../hosting/members/README.md#preview-a-test-distribution-for-a-lotus-updates-issue).
+
+Chromium and WebKit opened the private account and Vase, created a wallet,
+and saved its actual regtest address. The issue preview stayed the same
+with the address alone. Opting into Lotus Updates brought the disposable
+roster from one recipient to two and the total to 2,500,000 atoms at
+1,250,000 atoms each. A second preview matched, and opting out and removing
+the address restored the original summary. Both browsers used the live
+gateway. The wrong-checkpoint CLI test returned an error with empty
+stdout. Logs are in `~/repos/lotus-private-release-evidence/issue-distribution.SV2Q1G/`.
+
+Both independent reviews passed `f2825783eb8eb1727bf4e23dd0703d33e19816dd`.
+All 59 member tests passed with the disposable daemon enabled. The
+command reads member rows and schema read-only. SQLite can create
+WAL and shared-memory sidecars alongside a stopped database.
+
+The operator preview uses local newsletter consent and says nothing
+about whether Brevo delivered a message. A next private checkpoint is to
+freeze a reviewed payout and reconcile one signed regtest transaction
+after interruption before attempting any retry. The preview neither
+creates that record nor moves funds.
