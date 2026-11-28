@@ -6,7 +6,7 @@ defineProps({
 
 <template>
   <figure class="history-illustration" :class="'scene-' + scene.kind">
-    <div class="scene-art" :aria-hidden="['artifact', 'exchange', 'fee-split', 'paper', 'overflow-fork'].includes(scene.kind) ? undefined : true">
+    <div class="scene-art" :aria-hidden="['artifact', 'exchange', 'fee-split', 'paper', 'overflow-fork', 'redemption-run'].includes(scene.kind) ? undefined : true">
       <img v-if="scene.kind === 'artifact'" :src="'/assets/history/' + scene.image + '.webp'"
         :alt="scene.alt" class="artifact-image" loading="lazy" decoding="async" />
       <div v-else-if="scene.kind === 'motif'" class="motif" :class="'motif-' + scene.motif">
@@ -57,6 +57,9 @@ defineProps({
         </ul>
       </div>
       <div v-else-if="scene.kind === 'adoption'" class="adoption-phones"><i v-for="phone in 5" :key="phone"></i></div>
+      <ol v-else-if="scene.kind === 'redemption-run'" class="redemption-steps" role="list">
+        <li v-for="step in scene.steps" :key="step">{{ step }}</li>
+      </ol>
       <div v-else-if="scene.kind === 'pizza'" class="pizza-prop">
         <span class="pizza-price">{{ scene.labels[0] }}</span>
         <div class="pizza-pies"><i></i><i></i></div>
@@ -326,6 +329,31 @@ figcaption {
   color: var(--scene-accent);
   border-block-end: 1px solid currentColor;
   font-size: .92rem;
+}
+.redemption-steps {
+  position: relative;
+  display: grid;
+  gap: .55rem;
+  max-inline-size: 100%;
+  list-style: none;
+  margin: 0;
+  padding: .2rem 0 .2rem .85rem;
+  text-align: start;
+}
+.redemption-steps::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--scene-accent);
+  transform: scaleY(var(--prop-progress, 1));
+  transform-origin: top;
+  content: '';
+}
+.redemption-steps li { min-inline-size: 0; overflow-wrap: anywhere; }
+.redemption-steps li + li { border-block-start: 1px solid #d89bb87a; padding-block-start: .4rem; }
+@media (prefers-reduced-motion: reduce) {
+  .redemption-steps::before { transform: none; }
 }
 .transfer-path, .ballot-layout {
   display: grid;

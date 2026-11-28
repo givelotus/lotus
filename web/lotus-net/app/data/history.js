@@ -1502,6 +1502,21 @@ export const chapters = [
     ],
   },
   {
+    id: 'terrausd-run',
+    label: 'TerraUSD and Luna',
+    title: 'TerraUSD falls below $1 as holders rush to sell',
+    date: 'May 7, 2022',
+    paragraphs: [
+      'TerraUSD was designed to trade for $1. Its software let holders turn in one TerraUSD for a dollar’s worth of newly created Luna, before fees. Anyone who wanted cash then needed a buyer for the Luna.',
+      'On May 7, large holders began pulling TerraUSD from Anchor, a service that paid about 20% a year on deposits. Others followed. As holders swapped for Luna and sold it, Luna’s price fell. At a lower price the software had to create more Luna with each swap, adding to the pressure. By May 13, TerraUSD had fallen below 20 cents.',
+    ],
+    related: [['What did Tether hold in reserve?', 'cftc-tether-order'], ['What do U.S. payment stablecoin rules require?', 'stablecoin-law']],
+    sources: [
+      ['Liu, Makarov and Schoar trace withdrawals, sales and swaps in Sections 4.1 and 4.2', 'https://www.nber.org/system/files/working_papers/w31160/w31160.pdf'],
+      ['Federal Reserve economists explain the TerraUSD and Luna run', 'https://libertystreeteconomics.newyorkfed.org/2023/07/runs-on-stablecoins/'],
+    ],
+  },
+  {
     id: 'tornado-cash-sanctions',
     label: 'U.S. Treasury sanctions Tornado Cash',
     title: 'U.S. sanctions reach a privacy tool on Ethereum',
@@ -1895,6 +1910,10 @@ export const illustrations = {
     caption: 'At checkout, the shopper’s currency and the store’s currency could differ.' },
   'chivo-after-the-bonus': { kind: 'adoption',
     caption: 'About one in five Salvadoran adults kept using Chivo after spending the bonus. Chivo also handled dollar payments.' },
+  'terrausd-run': {
+    kind: 'redemption-run', steps: ['Swap TerraUSD', 'Terra issues Luna', 'Luna sells for less'],
+    caption: 'As Luna’s price fell, each swap created more Luna, adding to the selling pressure.',
+  },
   'blockstream-satellite': { kind: 'transfer', labels: ['Satellite', 'Blocks', 'Receiver'],
     caption: 'A dish could pick up Bitcoin blocks without a terrestrial internet connection.' },
   'bitcoin-first-inscription': { kind: 'paper', labels: ['Bitcoin block 767,430', 'Image file · 793 bytes'],

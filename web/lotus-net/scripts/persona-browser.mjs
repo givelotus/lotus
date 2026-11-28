@@ -237,9 +237,6 @@ const personas = [
       await answer(page, 'What did people use after the bonus?', chivo, [
         /April 2022/, /1,800 households/, /one in five Salvadoran adults/, /dollars more often than bitcoin/,
       ]);
-      assert.deepEqual(await chivo.evaluate(el => [el.previousElementSibling.id, el.nextElementSibling.id]), [
-        'bitfinex-arrests', 'tornado-cash-sanctions',
-      ]);
       const adoption = chivo.locator('figure.scene-adoption');
       await adoption.scrollIntoViewIfNeeded();
       assert.ok(await adoption.evaluate(figure => {
@@ -250,6 +247,32 @@ const personas = [
         }) && getComputedStyle(phones[0]).borderColor !== getComputedStyle(phones[1]).borderColor;
       }), 'The one-in-five graphic fits and distinguishes one phone');
       assert.match(await adoption.locator('figcaption').innerText(), /one in five Salvadoran adults.*dollar payments/);
+      await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
+      await chapterFilter.fill('terrausd may 7 2022');
+      await chapters.getByRole('link', { name: 'TerraUSD and Luna', exact: true }).waitFor();
+      await chapterFilter.press('Enter');
+      await page.waitForURL(url => url.hash === '#terrausd-run');
+      const terra = page.locator('#terrausd-run');
+      assert.ok(await terra.evaluate(element => document.activeElement === element));
+      assert.deepEqual(await terra.evaluate(el => [el.previousElementSibling.id, el.nextElementSibling.id]), [
+        'chivo-after-the-bonus', 'tornado-cash-sanctions',
+      ]);
+      await answer(page, 'What could a TerraUSD holder get for a token?', terra, [
+        /May 7, 2022/, /newly created Luna/, /needed a buyer for the Luna/, /more Luna with each swap/,
+      ]);
+      const sequence = terra.getByRole('list').filter({ hasText: 'Swap TerraUSD' });
+      assert.deepEqual(await sequence.getByRole('listitem').allTextContents(), [
+        'Swap TerraUSD', 'Terra issues Luna', 'Luna sells for less',
+      ]);
+      assert.ok(await sequence.evaluate(list => [...list.children].every(step => {
+        const { left, right } = step.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth && step.scrollWidth <= step.clientWidth;
+      })), 'All TerraUSD steps fit on an enlarged phone');
+      const reserveLink = terra.getByRole('link', { name: 'What did Tether hold in reserve?' });
+      await reserveLink.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#cftc-tether-order');
+      await page.waitForFunction(() => document.activeElement?.id === 'cftc-tether-order');
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
       await page.getByRole('link', { name: 'Find a chapter', exact: true }).click();
