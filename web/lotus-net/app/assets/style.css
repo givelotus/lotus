@@ -224,12 +224,12 @@ p {
   line-height: 1.45;
   margin: 0;
 }
-.founder figcaption {
-  margin-top: .4rem;
+.founder .founder-credit {
+  margin: .4rem 0 0;
   font-size: .9rem;
   font-weight: 650;
 }
-.founder figcaption span {
+.founder-credit span {
   display: block;
   font-weight: 400;
 }

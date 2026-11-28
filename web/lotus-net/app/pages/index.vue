@@ -12,23 +12,23 @@ useHead({ title: "Home" });
     <section class="hero">
       <div class="hero-text">
         <h1>What if we chose what counts as <em>money?</em></h1>
-        <p>You and a neighbor can choose what to take in payment. With Lotus, you can keep money in your own wallet and pay someone directly.</p>
+        <p>You and a neighbor can choose what to take in payment. Lotus is a digital currency you can keep in your own wallet and use to pay someone directly, if they agree to take it.</p>
         <div class="actions">
           <NuxtLink class="button" to="/learn/payment/">See a recorded Lotus payment</NuxtLink>
           <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink>
         </div>
-        <figure class="founder">
+        <div class="founder">
           <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
           <div>
             <blockquote>“Why should paying a neighbor require both of us to open an account with the same company?”</blockquote>
-            <figcaption>Shammah Chancellor <span>Founder of Lotus</span></figcaption>
+            <p class="founder-credit">Shammah Chancellor <span>Founder of Lotus</span></p>
           </div>
-        </figure>
+        </div>
       </div>
       <figure class="print" aria-labelledby="receipt-title">
         <div class="receipt">
           <p class="receipt-title" id="receipt-title">Recorded Vase payment</p>
-          <span class="receipt-sub">Private regtest · Block {{ blockHeight }}</span>
+          <span class="receipt-sub">Private test network · Block {{ blockHeight }}</span>
           <dl>
             <div>
               <dt>Recipient received</dt>
@@ -124,7 +124,7 @@ useHead({ title: "Home" });
       <h2>Take the next step</h2>
       <div class="twocol">
         <div>
-          <h3>Make your first payment</h3>
+          <h3>How a Lotus payment works</h3>
           <p>When someone offers to pay you, check which network their wallet uses before you share an address.</p>
           <NuxtLink to="/get-started/">See how to send and receive</NuxtLink>
         </div>

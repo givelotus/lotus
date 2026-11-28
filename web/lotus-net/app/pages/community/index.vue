@@ -7,6 +7,7 @@ const ready = ref(false)
 const message = ref('')
 const formHeading = ref(null)
 const timeZone = ref('')
+const route = useRoute()
 
 useHead({ title: 'Community' })
 const memberPilot = useRuntimeConfig().public.memberPilot
@@ -14,6 +15,11 @@ const localReview = useLocalReview()
 
 function emptyForm() {
   return { id: '', title: '', starts: '', location: '', agenda: '' }
+}
+
+async function focusPlanner() {
+  await nextTick()
+  if (route.hash === '#plan-meetup') formHeading.value?.focus({ preventScroll: true })
 }
 
 onMounted(() => {
@@ -24,7 +30,9 @@ onMounted(() => {
   } catch {
     message.value = 'Meetup plans could not be opened in this browser.'
   }
+  focusPlanner()
 })
+watch(() => route.hash, focusPlanner, { flush: 'post' })
 
 function store(nextMeetups) {
   try {
@@ -129,7 +137,7 @@ function remove(meetup) {
       <a href="/assets/lotus-icon.png" download>Lotus icon</a> are available as PNG files.</p>
 
     <p v-if="localReview && config.integratedReview">
-      <NuxtLink to="/review/merch/">Preview Lotus merch</NuxtLink>
+      <NuxtLink to="/review/merch/">Preview Lotus merchandise</NuxtLink>
     </p>
     <h2>Help shape Lotus</h2>
     <p>What did people want to try? Where did they get stuck? Share a specific suggestion in the

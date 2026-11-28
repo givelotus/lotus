@@ -77,7 +77,7 @@ const personas = [
     name: 'Small merchant looking for the practical Gameplan', width: 320, height: 568,
     async visit(page) {
       await follow(page, 'Read the Gameplan', '/gameplan/');
-      const meetup = page.getByRole('link', { name: 'Plan a first meetup' });
+      const meetup = page.getByRole('link', { name: 'Plan a meetup in this browser' });
       const meetupBounds = await meetup.boundingBox();
       assert.ok(meetupBounds && meetupBounds.y + meetupBounds.height <= 568, 'Meetup action fits on the first Gameplan screen');
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
@@ -86,8 +86,12 @@ const personas = [
         /kingdom of heaven/i, /same say in the community/i, /sponsorships are in development/i,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Gameplan fits at enlarged text size');
-      await follow(page, 'Plan a first meetup', '/community/#plan-meetup');
-      await page.getByRole('heading', { name: 'Plan your meetup' }).waitFor();
+      await follow(page, 'Plan a meetup in this browser', '/community/#plan-meetup');
+      const planner = page.getByRole('heading', { name: 'Plan your meetup' });
+      await planner.waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === 'plan-meetup');
+      await page.keyboard.press('Tab');
+      assert.equal(await page.getByRole('textbox', { name: 'Meetup name' }).evaluate((el) => el === document.activeElement), true);
       await page.goBack();
       await page.waitForURL(url => url.pathname === '/gameplan/');
       await follow(page, 'Read Money, Allegiance, and the Kingdom of Heaven', '/writing/money-allegiance-and-the-kingdom/');
@@ -684,7 +688,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
     name: 'Meetup organizer looking for Lotus merchandise', width: 320, height: 568,
     async visit(page) {
       await follow(page, 'Community', '/community/');
-      await follow(page, 'Preview Lotus merch', '/review/merch/');
+      await follow(page, 'Preview Lotus merchandise', '/review/merch/');
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       const catalog = page.getByRole('main');
       await answer(page, 'What can I get today?', catalog, [
