@@ -44,8 +44,8 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <NuxtLink to="/review/trade/">Try trading with a private group</NuxtLink>.
       Agree on what to trade, then try a direct payment with test XPI.
     </p>
-    <p>Looking for someone to try this with? <NuxtLink to="/community/#plan-meetup">Plan a Lotus meetup</NuxtLink>
-      and invite someone to walk through a recorded payment with you.</p>
+    <p>Have someone you’d like to try this with? <NuxtLink to="/community/#plan-meetup">Plan a Lotus meetup</NuxtLink>
+      in your browser to walk through a recorded payment together.</p>
     <h2 id="cash-out">Can I turn Lotus into cash?</h2>
     <p>Test XPI has no cash value. For the network Vase Web is testing, we
       haven’t verified a way to sell Lotus for cash. If you’re fixing a bike

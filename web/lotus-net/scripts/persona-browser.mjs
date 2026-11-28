@@ -97,7 +97,6 @@ const personas = [
       assert.equal(await meetup.getAttribute('href'), '/community/#plan-meetup');
       await page.keyboard.press(nextLink);
       assert.ok(await updates.evaluate(link => document.activeElement === link));
-      // Prefetch can still be pending when focus first arrives on WebKit.
       await Promise.all([
         page.waitForURL(url => url.pathname === '/updates/', { waitUntil: 'commit' }),
         page.keyboard.press('Enter'),
