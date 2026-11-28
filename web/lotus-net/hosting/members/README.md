@@ -227,3 +227,18 @@ Keep the private database and backup restricted. Anyone with those
 signed bytes and access to the same network can submit the transaction.
 The CLI leaves signing, broadcasting, and reconciliation to the
 operator. A live payout service needs a separate signing boundary.
+
+Run `node hosting/members/distribution-preview.mjs <issue-id> --reconcile`
+to check the prepared transaction on the same isolated node. Use the same
+Vase RPC and Chronik settings as preparation. The command returns:
+
+- `unseen` if the checked canonical history and mempool contain no match.
+- `pending` if the exact bytes are in the local node's mempool.
+- `confirmed` if the exact bytes are in the canonical block reported by
+  Chronik and RPC. The result includes the block height and explorer-order ID.
+- `wire-mismatch` if the ID is present with bytes different from the
+  prepared transaction. This needs operator review.
+
+An unavailable or changed chain view returns an error. This is a point-in-time
+status check. Reconcile again after an uncertain submission, restart, or
+reorganization. An unseen result alone gives no authority to retry payment.

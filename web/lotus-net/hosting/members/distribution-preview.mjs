@@ -5,12 +5,13 @@ import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import updates from '../../app/data/updates.json' with { type: 'json' }
+import { observeIssueDistribution } from './distribution-observation.mjs'
 import { distributionProfile, distributionWallet } from './distribution-address.mjs'
 
 const MAX_ATOMS = (1n << 63n) - 1n
 const usage = [
   'Usage: distribution-preview.mjs <issue-id> <atoms-per-member> [--approve <fingerprint>]',
-  '       distribution-preview.mjs <issue-id> --approval-status | --prepared-status',
+  '       distribution-preview.mjs <issue-id> --approval-status | --prepared-status | --reconcile',
   '       distribution-preview.mjs <issue-id> --prepare <signed-hex-file> <change-address>',
 ].join('\n')
 
@@ -174,14 +175,31 @@ async function readSignedHex(path) {
   }
 }
 
-async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port }, signedHex, changeAddress) {
-  const options = { issueId, stateDir, checkpoint }
-  const approval = issueDistributionApprovalStatus(options)
-  if (!approval) throw new Error('Approve the current issue preview before preparing a payment.')
+async function openIssuePayoutNode(checkpoint) {
   if (!process.env.VASE_RPC_PORT || !process.env.VASE_CHRONIK_PORT || process.env.VITE_VASE_TESTNET_REVIEW_PROFILE
       || process.env.VASE_REGTEST_CHECKPOINT !== checkpoint) {
     throw new Error('Configure the isolated regtest RPC and Chronik with the same checkpoint.')
   }
+  const { checkIdentity, rpc, chronikUrl } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
+  async function identity() {
+    const status = await checkIdentity()
+    if (status.peerCount !== 0 || status.checkpoint.hash !== checkpoint) throw new Error('Use the isolated payout node.')
+    return status
+  }
+  return { identity, rpc, chronikUrl }
+}
+
+async function reconcileIssueDistribution(options) {
+  const record = issueDistributionStatus(options, 'member_issue_distribution_payment', readPrepared)
+  if (!record) throw new Error('Prepare a payment for this issue and checkpoint first.')
+  const node = await openIssuePayoutNode(record.checkpoint)
+  return { ...record, ...await observeIssueDistribution(record, node) }
+}
+
+async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port }, signedHex, changeAddress) {
+  const options = { issueId, stateDir, checkpoint }
+  const approval = issueDistributionApprovalStatus(options)
+  if (!approval) throw new Error('Approve the current issue preview before preparing a payment.')
   const { inspectIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
   const payment = inspectIssuePayout(signedHex, changeAddress)
   const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, port, amountAtoms: approval.amountAtoms }, false)
@@ -195,9 +213,8 @@ async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port },
   }
   try {
     checkRoster()
-    const { checkIdentity, rpc } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
-    const identity = await checkIdentity()
-    if (identity.peerCount !== 0 || identity.checkpoint.hash !== checkpoint) throw new Error('Use the isolated payout node.')
+    const { identity, rpc } = await openIssuePayoutNode(checkpoint)
+    await identity()
     const [verdict] = await rpc('testmempoolaccept', [[signedHex]])
     if (verdict?.allowed !== true || verdict.txid !== payment.rpcTxid || await rpc('getblockhash', [1]) !== checkpoint) {
       throw new Error('The isolated node did not accept this exact signed transaction.')
@@ -260,6 +277,8 @@ async function main() {
     result = issueDistributionApprovalStatus(options)
   } else if (args.length === 2 && amountAtoms === '--prepared-status') {
     result = issueDistributionStatus(options, 'member_issue_distribution_payment', readPrepared)
+  } else if (args.length === 2 && amountAtoms === '--reconcile') {
+    result = await reconcileIssueDistribution(options)
   } else {
     result = flag ? await approveIssueDistribution(options, fingerprint) : await previewIssueDistribution(options)
   }
