@@ -391,7 +391,11 @@ test('discovery listings and private requests persist across a database restart'
     const { requests: [request] } = store.change(guestId, ask)
     store.change(hostId, { action: 'decide', id: meeting.id, requestId: request.id, approved: true })
     store.change(otherId, ask)
+    const [decision] = store.inbox(guestId).items
+    const readInbox = store.changeInbox(guestId, { id: decision.id, read: true })
+    assert.equal(readInbox.items[0].read, true)
     expected = {
+      readInbox,
       discovery: store.discover(),
       host: store.view(hostId),
       approved: store.view(guestId),
@@ -406,6 +410,7 @@ test('discovery listings and private requests persist across a database restart'
     const store = createMeetups(reopened)
     assert.deepEqual(store.discover(), expected.discovery)
     assert.deepEqual(store.view(hostId), expected.host)
+    assert.deepEqual(store.inbox(guestId), expected.readInbox)
     assert.deepEqual(store.view(guestId), expected.approved)
     assert.deepEqual(store.view(otherId), expected.pending)
   } finally {
