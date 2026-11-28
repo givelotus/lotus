@@ -90,3 +90,43 @@ The isolated CLI failed to issue a Stripe test key. The next payment checkpoint
 requires a dedicated sandbox with a monthly test Price, cancellation enabled in
 the Customer Portal, and a test webhook listener. Complete hosted Checkout and
 cancel in the portal, then compare the webhook and the reloaded member card.
+
+## Returning from Checkout and the Customer Portal
+
+[Private account preview](http://127.0.0.1:7483/review/account/). The return
+lands at Sponsorship. A signed-in member with a Stripe customer record gets
+one authenticated status refresh. Closing Checkout skips the refresh. A
+member with an expired session can sign in and continue in the same tab.
+The return marker is consumed, so reload does not repeat the check. The
+return alone grants no supporter title. The panel shows a fresh provider
+state, a waiting message, or a retryable error. It says that membership
+stays free if someone cancels.
+
+Seed `20261128101` drew a returning sponsor, privacy skeptic, phone supporter,
+and screen-reader sponsor. They needed a clear answer after returning and
+did not trust a success word in the URL. The baseline browser supplied a
+confirmed state through its refresh fixture and showed that the return
+never checked it. Seed `20261128102` drew a cautious donor, screen-reader
+sponsor, phone supporter, and volunteer who never pays. This group wanted
+a visible next step when a payment was still pending and assurance that
+canceling does not change their membership. At 200 percent text the
+first return layout clipped the message. Grouping the heading and status,
+then shortening the unresolved message, kept them in view. These reactions
+are simulated. Ask a real supporter “What would tell you your cancellation
+worked, and what would you expect to keep using afterward?”
+
+Both independent reviews passed `4801c1a199c62fe7ae3a9894e3530022616b90bc`.
+Chromium and WebKit drove Checkout return, in-flight and unresolved states,
+503, signed-out Portal return and sign-in, URL consumption, and recognition
+opt-in/out at 320 px and 200 percent text. The browser used explicit
+account and provider response fixtures. The Stripe SDK fixture qualified
+the portal return URL, signed-event replay and cancellation. The member
+suite passed 53 tests with one daemon-dependent skip. Browser output is in
+`/tmp/lotus-stripe-sandbox.iWFKRL/browser-return-final.log`.
+
+The isolated Stripe CLI did not provide a usable test key. It first reported
+a sandbox provision but refused to write through the macOS temporary path
+alias. With a canonical path it fell back to device sign-in. No test card was
+submitted and no live billing was enabled. Hosted Checkout and Portal still
+need a dedicated sandbox with its monthly test Price, signed test delivery,
+and portal cancellation settings. [Stripe sandbox guide](https://stripe.dev/blog/claimable-sandboxes-frictionless-stripe-accounts-for-agents)
