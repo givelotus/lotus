@@ -225,8 +225,7 @@ their public transaction ID and byte digest available through status.
 Status reports a historical record, even if the gateway is unavailable.
 Keep the private database and backup restricted. Anyone with those
 signed bytes and access to the same network can submit the transaction.
-The CLI leaves signing, broadcasting, and reconciliation to the
-operator. A live payout service needs a separate signing boundary.
+The operator signs externally and explicitly invokes submission and reconciliation. A live payout service needs a separate signing boundary.
 
 Run `node hosting/members/distribution-preview.mjs <issue-id> --reconcile`
 to check the prepared transaction on the same isolated node. Use the same
@@ -242,3 +241,15 @@ Vase RPC and Chronik settings as preparation. The command returns:
 An unavailable or changed chain view returns an error. This is a point-in-time
 status check. Reconcile again after an uncertain submission, restart, or
 reorganization. An unseen result alone gives no authority to retry payment.
+
+For an explicit submission on the same isolated test node, run
+`node hosting/members/distribution-preview.mjs <issue-id> --submit <prepared-txid>`.
+Use the explorer-order transaction ID printed by `--prepared-status`.
+An already pending or confirmed exact transaction is returned without
+another broadcast. For an unseen transaction, the command rechecks consent
+and verifies the recorded bytes and their transaction ID before sending.
+A successful RPC response returns `submitted`. An uncertain response
+exits with an error. Run `--reconcile` for that transaction before deciding whether to
+run the explicit submit command again. This command is for loopback regtest
+with peer networking disabled throughout the operation. Keep that setting
+fixed while submitting.
