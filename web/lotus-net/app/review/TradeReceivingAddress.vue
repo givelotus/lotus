@@ -18,6 +18,9 @@ async function copyAddress() {
     notice.value = 'Select and copy the full receiving address.'
   }
 }
+function clearNoticeOnClose(event) {
+  if (!event.target.open) notice.value = ''
+}
 </script>
 
 <template>
@@ -25,7 +28,7 @@ async function copyAddress() {
     <p>Seller’s Vase receiving address</p>
     <CompactAddress :address="address" :leading-chars="6" />
     <button type="button" @click="copyAddress">Copy receiving address</button>
-    <details ref="details" @toggle="if (!$event.target.open) notice = ''">
+    <details ref="details" @toggle="clearNoticeOnClose">
       <summary>Full receiving address</summary>
       <textarea ref="fullAddress" :value="address" aria-label="Full receiving address" readonly rows="5"></textarea>
     </details>
