@@ -83,6 +83,32 @@ the Vase and explorer preview origins at 5091 and 5092. Override them with
 `VASE_TESTNET_STATUS_ORIGIN` and `VASE_TESTNET_EXPLORER_ORIGIN` for a
 different isolated fixture. [Geckodriver browser UI testing](https://firefox-source-docs.mozilla.org/testing/geckodriver/Flags.html#allow-system-access)
 
+### Safari private testnet status launcher
+
+Set the same provisional profile, pinned block-1 hash and loopback port as
+above. Run `node scripts/package-live-launcher.mjs --safari` to generate
+`artifacts/vase-safari-testnet-status.zip` and its unpacked resources.
+The three-file ZIP requests no permissions and opens the dedicated status
+page. Safari on macOS can load the ZIP as a temporary extension from
+Developer settings. [Apple's temporary extension instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)
+
+Use the full Xcode toolchain to create a native wrapper for local testing.
+Run the following from this directory with a new, private project location.
+
+```sh
+xcrun safari-web-extension-packager \
+  --project-location /path/to/private-review \
+  --app-name 'Vase Testnet Status' --bundle-identifier net.lotus.vase.testnetstatus \
+  --swift --copy-resources --no-open --no-prompt artifacts/safari-testnet-status
+```
+
+The generated project includes macOS and iOS targets. After the macOS
+build, point `VASE_SAFARI_EXTENSION_RESOURCES` at the extension bundle's
+`Contents/Resources` and run `node tests/testnet-safari-launcher.mjs` to
+follow the embedded popup into the real testnet status and explorer in
+WebKit. Native Safari enablement is a separate check.
+[Apple's Xcode packaging instructions](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
+
 ## Live regtest lab
 
 The separate [Vase live lab](http://127.0.0.1:4181/live.html) runs the pinned Frank `LotusV2Wallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live fee is 1 atom per byte under the Frank regtest policy. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
