@@ -186,6 +186,16 @@ before requesting its payload. The fixture still waits for a payload request
 before checking the rejection.
 [Memory observation](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/functional-memory-observation-1.txt) · [Review-only fixture patches](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS)
 
+The crash-recovery fixture attempted 5,000 outputs in one transaction against
+V2's 256-output cap. A staged fixture patch preserves all 5,000 entries across
+20 transactions. The shared mature-coin helper also used an XEC scale for XPI
+RPC values, inflating the fees paid by several old Chronik fixtures. Its staged
+patch uses the node's currency metadata. Both patches passed syntax and apply
+checks. The currency helper returned identical atom counts for mocked XEC and
+XPI. Live fixture reruns are open. The distinct Chronik legacy-bridge fixture
+also returned a max-fee rejection on broadcast. It needs separate triage.
+[Fixture manifest](../../../lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK/unit-fixture-candidates/SHA256SUMS)
+
 The native-stake trial now has a default-policy runner that checks a real
 consolidated native stake at 2,015 and 2,016 confirmations. Its supervisor
 PID `66121` waits for the functional job to exit before seeking the same
