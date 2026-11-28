@@ -77,3 +77,44 @@ spend. V2 retry `5e8fa08fa05f3ad3cff102d56ee1bac08319a7af` keeps the
 genesis bytes and leaves its symbolic spend out of both Chronik ledger
 views. Its exact two-peer test is pending.
 [Candidate evidence and binaries](launch-v2-qualification-2026-11-28.md)
+
+### Verified two-node private testnet
+
+The exact Linux amd64 source is `5e8fa08fa05f3ad3cff102d56ee1bac08319a7af`,
+tree `732c127a15f67fc29d845ecf7dbeda92cb85e42c`. Daemon SHA-256
+`4d6cf9616021256b357025b4fc69e084ad0d1255e7da3dd80e23a43d9de94e37`.
+The versioned profile is `lotus-v2-testnet-placeholder-5e8fa08f`. The
+global review registry SHA-256 is
+`f91faf3213e2395274c9f7ec6f1ba9f80999b38731e888072569a2e16405f290`.
+Its RPC genesis, reverse-order Chronik genesis, signing ChainID, CAIP-2
+and `txpi` HRP are recorded above. Chronik index profile ID
+`7cd89c95aec29cd3bbcf9beda31c959a5442e1f7a52c5457fd608a8ec0e592f4`.
+[Versioned registry](../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json)
+
+Two new `-testnet` nodes negotiated inbound and outbound P2P v2 over
+an explicit WebSocket URI. The miner produced native v7 block 1, RPC
+hash `000035d0bb953b33fa272a1b30273d530463bd44fcee8b8b299fb34914fbf6e0`.
+The peer received it, and both nodes matched the RPC tip and both native
+Chronik anchors. Both processes exited cleanly. RPC raw genesis has two
+transactions. The two Chronik ledger views index the genesis coinbase
+and omit the symbolic spend. Use the relayed height-1 receipt and the
+versioned provisional testnet fixture for integration work. Browser
+Connect signing stays disabled. The existing active previews use the
+admitted historical regtest. [Exact runtime events](../../../lotus-release-artifacts/v2/private-topology-runner-20261128/5e8fa08f-noble-fast/topology/run/events.jsonl)
+
+Rerun locally against the same checksummed binaries and locked Linux image.
+
+```bash
+build="$HOME/repos/lotus-release-artifacts/v2/overnight-20261128.wHBB9SSK"
+runs="$HOME/repos/lotus-release-artifacts/v2/private-topology-runner-20261128"
+profile="$runs/5e8fa08f-noble-fast/profiles-v1.json"
+LOTUS_TOPOLOGY_IMAGE="$(cat "$build/toolchain-image")" \
+  "$runs/run-candidate.sh" "$build" 0 fast "$profile" \
+  lotus-v2-testnet-placeholder-5e8fa08f \
+  txpi1q4zxw7d5lwk9wc0jef64yargge8cjaul3r04fwtk98fqk59y0qczsf0m8ztjy \
+  "$runs/5e8fa08f-rerun-$(date -u +%Y%m%dT%H%M%SZ)"
+```
+
+This result supports private native WebSocket and Chronik tip agreement on
+the provisional profile. The public proposal remains separately gated.
+[Release decision and binary checksums](launch-v2-qualification-2026-11-28.md)
