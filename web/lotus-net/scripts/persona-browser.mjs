@@ -1111,6 +1111,13 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
         await summary.focus();
         await page.keyboard.press('Enter');
         await answer(page, `How would I set up the ${name} sample?`, setup, evidence);
+        if (name === 'cap') {
+          const artwork = panel.getByRole('img', { name: 'We decide what counts in three widely spaced lines' });
+          await artwork.evaluate(element => element.decode());
+          const download = catalog.getByRole('link', { name: 'Download Lotus cap sample art (PNG)' });
+          assert.equal(await artwork.getAttribute('src'), await download.getAttribute('href'));
+          assert.equal(await artwork.evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(84, 36, 78)');
+        }
         assert.equal(await summary.evaluate(element => document.activeElement === element), true);
         await page.keyboard.press('Enter');
         assert.ok(!await setup.isVisible());

@@ -47,7 +47,7 @@ const items = [
     action: 'See the cap at Printful',
     sample: [
       'In Start designing, choose standard flat embroidery on the front. Try Cranberry if it is available for your address, and check the closest light thread color.',
-      'Use the cap PNG at its 5.5 × 2-inch canvas size. Check the spacing between letters in the editor and review any changes Printful sends for approval. Check the thread color and stitching on the sample.',
+      'Use the three-line cap PNG at its full 5.5 × 2-inch canvas size. Check the spacing between letters in the editor. On the stitched sample, check the thread color and make sure the small spaces inside letters such as A and D still show.',
     ],
   },
   {
@@ -143,6 +143,11 @@ const items = [
           </details>
           <details v-else-if="item.sample" class="sample-quote">
             <summary>Set up a {{ item.shipping }} sample</summary>
+            <figure v-if="item.shipping === 'cap'" class="stitch-art">
+              <img src="/review/merch-art/lotus-cap.png" width="1650" height="600" loading="lazy"
+                alt="We decide what counts in three widely spaced lines" />
+              <figcaption>Cap sample artwork. The mockup shows an earlier design.</figcaption>
+            </figure>
             <ol>
               <li v-for="step in item.sample" :key="step">{{ step }}</li>
             </ol>
@@ -163,6 +168,9 @@ const items = [
 </template>
 
 <style scoped>
+.stitch-art { margin: 1rem 0; }
+.stitch-art img { display: block; width: 100%; height: auto; background: #54244e; border-radius: .4rem; }
+.stitch-art figcaption { margin-block-start: .4rem; }
 .merch {
   --shop-ink: #332338;
   --shop-line: #ded1dd;
@@ -228,7 +236,7 @@ const items = [
   overflow: hidden;
   background: #fcf9fc;
 }
-.product img {
+.product > img {
   display: block;
   width: 100%;
   height: auto;

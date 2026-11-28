@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 import cairosvg
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
@@ -42,6 +43,32 @@ def lines(font, text, width, baselines, size, space, spacing=0):
         text_line(font, line, width / 2, baseline, size, space, spacing)
         for line, baseline in zip(text, baselines)
     )
+
+
+def cap_line(font, words, center, baseline):
+    glyphs = font.getGlyphSet()
+    cmap = font.getBestCmap()
+    scale = 148 / font["head"].unitsPerEm
+    point = 0
+    placements = []
+    for word in words.split():
+        for character in word:
+            glyph = glyphs[cmap[ord(character)]]
+            bounds = BoundsPen(glyphs)
+            glyph.draw(bounds)
+            left, _, right, _ = bounds.bounds
+            placements.append((glyph, point - left * scale))
+            end = point + (right - left) * scale
+            point = end + 82
+        point = end + 128
+
+    offset = center - end / 2
+    paths = []
+    for glyph, x in placements:
+        path = SVGPathPen(glyphs)
+        glyph.draw(TransformPen(path, (scale, 0, 0, -scale, x + offset, baseline)))
+        paths.append(f'<path d="{path.getCommands()}"/>')
+    return "\n".join(paths)
 
 
 def artwork(width, height, title, layer, color, background=""):
@@ -101,7 +128,8 @@ def main():
     save_black_plate(separation, args.output / "lotus-tee-one-ink.pdf")
 
     cap_width, cap_height = 1650, 600
-    cap = lines(embroidery, ("WE DECIDE", "WHAT COUNTS."), cap_width, (252, 466), 200, 1440, 0.02)
+    cap = "\n".join(cap_line(embroidery, text, cap_width / 2, baseline)
+                    for text, baseline in (("WE DECIDE", 160), ("WHAT", 350), ("COUNTS", 540)))
     save("lotus-cap", artwork(cap_width, cap_height, "We decide what counts.", cap, IVORY),
          cap_width, cap_height, args.output)
 
