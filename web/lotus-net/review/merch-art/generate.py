@@ -10,6 +10,8 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from PIL import Image, PngImagePlugin
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import NumberObject
 
 DPI = 300
 PLUM = "#54244E"
@@ -62,6 +64,24 @@ def save(name, design, width, height, directory):
         image.save(directory / f"{name}.png", dpi=(DPI, DPI), pnginfo=profile)
 
 
+def save_black_plate(design, path):
+    source = PdfReader(BytesIO(cairosvg.svg2pdf(bytestring=design.encode())))
+    writer = PdfWriter()
+    page = writer.add_page(source.pages[0])
+    content = page.get_contents()
+    colors = [(index, operands, operator) for index, (operands, operator) in enumerate(content.operations)
+              if operator in {b"rg", b"RG", b"g", b"G", b"k", b"K", b"sc", b"SC", b"scn", b"SCN"}]
+    if len(colors) != 1:
+        raise ValueError("Expected exactly one fill color in the tee artwork")
+    index, operands, operator = colors[0]
+    if operator != b"rg" or operands != [0, 0, 0]:
+        raise ValueError("Expected a solid black RGB fill before plate conversion")
+    content.operations[index] = ([NumberObject(value) for value in (0, 0, 0, 1)], b"k")
+    page.replace_contents(content)
+    page.compress_content_streams()
+    writer.write(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fraunces", required=True, type=Path)
@@ -78,7 +98,7 @@ def main():
     save("lotus-tee", artwork(tee_width, tee_height, "Money is what we make it.", tee, PLUM),
          tee_width, tee_height, args.output)
     separation = artwork(tee_width, tee_height, "Lotus tee one ink separation", tee, "#000000")
-    cairosvg.svg2pdf(bytestring=separation.encode(), write_to=str(args.output / "lotus-tee-one-ink.pdf"))
+    save_black_plate(separation, args.output / "lotus-tee-one-ink.pdf")
 
     cap_width, cap_height = 1650, 600
     cap = lines(embroidery, ("WE DECIDE", "WHAT COUNTS."), cap_width, (252, 466), 200, 1440, 0.02)
