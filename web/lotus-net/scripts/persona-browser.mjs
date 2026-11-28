@@ -692,6 +692,53 @@ const personas = [
   },
 ];
 
+const peerTestnetReview = process.env.LOTUS_PERSONA_PEER_TESTNET === '1';
+if (peerTestnetReview) {
+  personas.push({
+    name: 'First-time testnet reviewer following a real block', width: 320, height: 568,
+    async visit(page) {
+      const vase = 'http://127.0.0.1:5091/live.html';
+      const explorer = 'http://127.0.0.1:5092/';
+      const checkpoint = process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
+      assert.match(checkpoint ?? '', /^[a-f0-9]{64}$/);
+
+      for (const [link, path] of [['Wallets', '/wallets/'], ['Get started', '/get-started/'], ['Explorer', '/developers/explorer/']]) {
+        await follow(page, link, path);
+        const preview = page.getByRole('region', { name: 'Private testnet', exact: true });
+        await answer(page, 'Can I pay here or look up a block?', preview, [/look up a block/, /read-only/]);
+        assert.equal(await preview.getByRole('link', { name: 'Check Vase on private testnet' }).getAttribute('href'), vase);
+        assert.equal(await preview.getByRole('link', { name: 'Browse the private testnet explorer' }).getAttribute('href'), explorer);
+      }
+      await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const explorerLink = page.getByRole('link', { name: 'Browse the private testnet explorer' });
+      await explorerLink.click();
+      await page.waitForURL(url => url.origin === new URL(explorer).origin);
+      await page.getByText('PRIVATE TESTNET · LOTUS V2 · TEST FUNDS ONLY').waitFor();
+
+      await page.goBack();
+      await page.waitForURL(url => url.pathname === '/developers/explorer/');
+      const statusLink = page.getByRole('link', { name: 'Check Vase on private testnet' });
+      await statusLink.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(vase);
+      await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
+      const response = await page.request.get(new URL('/node-profile', vase).href);
+      assert.ok(response.ok());
+      const status = await response.json();
+      assert.equal(status.profileId, process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
+      assert.equal(status.checkpoint.hash, checkpoint);
+      assert.ok(status.peerCount > 0);
+      const blockId = Buffer.from(status.rpcAfter.bestblockhash, 'hex').reverse().toString('hex');
+      const block = page.getByRole('link', { name: 'View this block in the explorer' });
+      assert.equal(await block.getAttribute('href'), explorer + '#/blocks/' + blockId);
+      await block.click();
+      await page.getByRole('heading', { name: 'Block', exact: true }).waitFor();
+      await page.locator('#results').getByText(blockId, { exact: true }).first().waitFor();
+    },
+  });
+}
+
 if (process.env.LOTUS_MERCH_REVIEW === '1') {
   personas.push({
     name: 'Member comparing free membership and monthly sponsorship', width: 320, height: 568,
@@ -765,7 +812,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       await follow(page, 'Get started', '/get-started/');
       assert.equal(await walletLink.getAttribute('href'), fromWallets);
       assert.equal(await page.getByRole('link', { name: 'Explorer', exact: true }).getAttribute('href'),
-        gcpPreview ? 'http://127.0.0.1:42761/' : 'http://127.0.0.1:4192/');
+        peerTestnetReview ? '/developers/explorer/' : gcpPreview ? 'http://127.0.0.1:42761/' : 'http://127.0.0.1:4192/');
     },
   });
 }

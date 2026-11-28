@@ -1,5 +1,6 @@
 const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
 const integratedReview = !publicBuild && process.env.LOTUS_INTEGRATED_REVIEW === "1"
+const peerTestnetReview = integratedReview && process.env.LOTUS_PEER_TESTNET_REVIEW === "1"
 const memberPilot = integratedReview && process.env.LOTUS_MEMBER_PILOT === "1"
 const port = memberPilot ? Number(process.env.LOTUS_MEMBER_WEB_PORT ?? 4183) : integratedReview ? 4179 : 4178
 const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PORT ?? 4184)}`
@@ -61,6 +62,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
+      reviewPeerWallet: peerTestnetReview ? "http://127.0.0.1:5091/live.html" : "",
+      reviewPeerExplorer: peerTestnetReview ? "http://127.0.0.1:5092/" : "",
       reviewGcpWallet: integratedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
       reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
       reviewExplorer: publicBuild ? "" : `http://127.0.0.1:${integratedReview ? 4192 : 4182}/`,
