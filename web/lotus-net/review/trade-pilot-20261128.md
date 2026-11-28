@@ -519,3 +519,53 @@ The browser builds used the private regtest daemon
 `fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`.
 Both browser receipts, baseline evidence, screenshots, and restart log
 are under `~/repos/lotus-private-release-evidence/trade-exact.n5Hmrm/`.
+
+## Send the receipt ID inside Trade
+
+[Private Trade preview](http://127.0.0.1:54396/review/trade/) ·
+[Member sign-in](http://127.0.0.1:54396/review/account/) ·
+[Shared WebKit payment](http://127.0.0.1:54395/#/transactions/by-id/6ad1be940a4b6d30e6fd24526977b68837272aeaaf7d547ecc7ed3bb53585e68).
+The two disposable preview logins are in the mode-0600 file
+`~/repos/lotus-private-release-evidence/trade-sharing.LsmoLs/preview-accounts.json`.
+The seeded group is Saturday repair group. Its explorer link shows the test
+payment. The automated journey used the actual seller wallet in its own
+browser context.
+
+The buyer can put the ID from their Vase receipt in the same private reply
+where the seller shared the receiving address. The seller checks the buyer's
+reported ID in Vase Payments. The thread does not certify settlement. Only
+the buyer can share, fix, or remove that reference. The current address and
+its revision bind the reference. Changing or withdrawing the address,
+closing the listing, or suspending either participant retires it. A pause
+stops buyer writes while the seller can reconcile a previously shared ID.
+
+The simulated draw at `20261128151` included first-time and returning
+buyers, a short-phone visitor, a screen magnifier user, an organizer, a
+wallet developer, and a vendor whose group had been paused. They could
+copy an ID from Vase but had no place to put it on Trade. In the revised
+flow the draw at `20261128152` included a keyboard-only trader, a seller
+with equal amounts, a newcomer who mistypes an ID, a repair shop, a member
+leaving a circle, a screen magnifier user and an organizer. The main
+questions were how the buyer could correct a wrong ID and whether the label
+meant payment was already verified. The final copy says who reported it
+and asks the seller to check the wallet. The browser checks exercise
+keyboard sharing, removal and re-sharing. These are simulated reactions.
+Ask a real pair to send and reconcile a payment without coaching either
+person on where the transaction ID goes.
+
+Two independent reviewers passed exact
+`1533319e6947b3fc825cc3eb3a6869ad84e919bb`. Chromium and WebKit both used
+two independent funded 12.5 test XPI payments on private Lotus V2 regtest
+(`0464de78596d78db30c769b09f7241ad15a99eb5`, binary SHA-256
+`fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`).
+The buyer reported the actual ID in Trade and the seller found the matching
+confirmed receipt in Vase. The enlarged-text Trade screenshot was checked at
+320 px and 200% type. The restarted explorer showed the same payment. A
+third signed-in group member in the restarted preview saw neither the ID
+in the browser nor the ID in the Trade API. All 56 member and 29 Vase tests
+passed. Logs, screenshots and exact receipts are under
+`~/repos/lotus-private-release-evidence/trade-sharing.LsmoLs/`.
+
+The migration preserves addresses created on the prior review branch tip.
+The sole intermediate review schema at `1259b14011` used throwaway test
+volumes. Use the final seeded preview or migrate from the accepted branch.
