@@ -22,11 +22,20 @@ section > h3 { margin-top: 0; }
 .block-list li { display: grid; grid-template-columns: 7rem 8rem 12rem minmax(0, 1fr); gap: .6rem; align-items: baseline; border-color: var(--line); }
 .block-list li > a { font-weight: 700; }
 .block-list code { min-width: 0; }
+#query-format { margin: .5rem 0 0; font-size: .9rem; }
 @media (max-width: 720px) {
   .block-list li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .block-list code { grid-column: 1 / -1; }
   .flow-card { padding: .8rem; }
-  .flow-card button, #notice button { white-space: normal; }
+  select, button { min-width: 0; max-width: 100%; }
+  button { white-space: normal; overflow-wrap: anywhere; }
+  #notice { flex-wrap: wrap; overflow-wrap: anywhere; }
+  main { overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  h1 { font-size: 2.2rem; }
+  .block-list li { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  #branch-form { padding: 16px; }
 }
 
 .miner-message-text {

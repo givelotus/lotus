@@ -105,13 +105,47 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
 }
 $('#connect').addEventListener('submit',e=>{e.preventDefault();try{client=new Client($<HTMLInputElement>('#base').value);sessionStorage.setItem('lotus-explorer-base',client.base);void navigate('/blocks');}catch(e){error(e);}});
 $('#search').addEventListener('submit',e=>{e.preventDefault();try{const kind=$<HTMLSelectElement>('#kind').value as SearchKind,value=$<HTMLInputElement>('#query').value;const route=searchRoute(kind,value);if(kind==='branch')void navigate('/branches/outputs',{any_branch:[hash(value.trim())],page_size:'25',include_burn:true});else location.hash=route;}catch(e){error(e);}});
+const searchKind = $<HTMLSelectElement>('#kind');
+function describeSearchValue() {
+ const format = $('#query-format');
+ const query = $('#query');
+ format.hidden = searchKind.value !== 'outpoint';
+ if (format.hidden) query.removeAttribute('aria-describedby');
+ else query.setAttribute('aria-describedby', format.id);
+}
+searchKind.addEventListener('change', describeSearchValue);
+window.addEventListener('pageshow', describeSearchValue);
+describeSearchValue();
+
+const branchInspector = $<HTMLDetailsElement>('#branch-form');
+function openBranchInspector() {
+ branchInspector.open = true;
+ branchInspector.querySelector('summary')?.focus();
+}
+const localJumps = new Map([
+ ['results', () => results.focus()],
+ ['branch-form', openBranchInspector],
+]);
+for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="#results"], #open-branches')) {
+ link.addEventListener('click', (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  localJumps.get(link.hash.slice(1))?.();
+ });
+}
 $('#branches').addEventListener('submit',e=>{e.preventDefault();try{
  const any_branch=$<HTMLTextAreaElement>('#roots').value.split(/\s+/).filter(Boolean).map(hash);const positions=JSON.parse($<HTMLTextAreaElement>('#positions').value);
  if(!Array.isArray(positions))throw new Error('Positions must be an array');for(const p of positions){decimal(p.position,255n);if(!Array.isArray(p.roots))throw new Error('Position requires roots');p.roots.forEach(hash);}
  const unspent=$<HTMLInputElement>('#unspent').checked;const payload:ObjectValue={any_branch,positions,page_size:'25'};if(!unspent)payload.include_burn=$<HTMLInputElement>('#burn').checked;void navigate(unspent?'/branches/utxos':'/branches/outputs',payload);
  }catch(e){error(e);}});
-window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(route==='branch-form')return;if(!/^\/(blocks|transactions|assets|outputs|status)(\/|\?|$)/.test(route)){notice.textContent='Unknown route';return;}void navigate(route);});
+window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);const jump=localJumps.get(route);if(jump){jump();return;}if(!/^\/(blocks|transactions|assets|outputs|status)(\/|\?|$)/.test(route)){notice.textContent='Unknown route';return;}void navigate(route);});
 const configured = $('#connect').hidden ? location.origin :
  new URL(location.href).searchParams.get('api') ?? sessionStorage.getItem('lotus-explorer-base') ?? location.origin;
 $<HTMLInputElement>('#base').value = configured;
-try{client=new Client(configured);void navigate(location.hash.slice(1)||'/blocks');}catch(e){error(e);}
+try{
+ client=new Client(configured);
+ const route = location.hash.slice(1);
+ const jump = localJumps.get(route);
+ jump?.();
+ void navigate(jump || !route ? '/blocks' : route);
+}catch(e){error(e);}
