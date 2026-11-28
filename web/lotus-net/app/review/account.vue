@@ -31,6 +31,12 @@ const sponsorshipStatus = computed(() => {
   const plan = sponsorship.value
   if (!plan) return ''
   if (hasRecognition.value) {
+    if (plan.ending && plan.endsAt) {
+      const end = new Intl.DateTimeFormat('en-US', {
+        month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+      }).format(new Date(plan.endsAt))
+      return 'Stripe has scheduled your test sponsorship to end on ' + end + '.'
+    }
     if (plan.ending) return 'Your test sponsorship is still active. It is scheduled to end. See Stripe for the date.'
     return 'Your test sponsorship is active.'
   }

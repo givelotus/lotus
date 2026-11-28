@@ -88,14 +88,33 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
     assert.match((await funding.portal(user.id)).url, /^https:\/\/billing\.stripe\.com\//)
     assert.ok((await funding.checkout(user)).error)
 
+    // Reopen a database created before the cancellation date was stored.
+    if (db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get('sponsorship', 'ends_at')) {
+      db.exec('ALTER TABLE sponsorship DROP COLUMN ends_at')
+    }
+    funding = await openSponsorship({ db, origin, env, stripe })
+    assert.equal(funding.state(user.id).title, 'Sponsor')
     current[0].cancel_at_period_end = true
     await funding.update(event('evt_ending', 'customer.subscription.updated'))
     assert.equal(funding.state(user.id).ending, true)
+    assert.equal(funding.state(user.id).endsAt, null)
+    current[0].cancel_at = 1798473600
+    await funding.update(event('evt_dated', 'customer.subscription.updated'))
+    funding = await openSponsorship({ db, origin, env, stripe })
+    assert.equal(funding.state(user.id).endsAt, '2026-12-28T16:00:00.000Z')
+    assert.equal(funding.state('other').endsAt, null)
+    current[0].cancel_at = null
+    current[0].cancel_at_period_end = false
+    await funding.refresh(user.id)
+    assert.equal(funding.state(user.id).ending, false)
+    assert.equal(funding.state(user.id).endsAt, null)
+    current[0].cancel_at = 1798473600
     current[0].status = 'canceled'
     current[0].cancel_at_period_end = false
     await funding.update(event('evt_cancelled', 'customer.subscription.deleted'))
     await funding.update(event('evt_old_arrived_late', 'customer.subscription.created'))
     assert.equal(funding.state(user.id).status, 'canceled')
+    assert.equal(funding.state(user.id).endsAt, null)
     assert.equal(funding.state(user.id).title, null)
     assert.equal(funding.setTitle(user.id, true), false)
     assert.ok((await funding.checkout(user)).url, 'A canceled subscription can start a new attempt')

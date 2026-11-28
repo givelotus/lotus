@@ -28,6 +28,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       customer_id TEXT UNIQUE NOT NULL,
       status TEXT NOT NULL DEFAULT 'none',
       ending INTEGER NOT NULL DEFAULT 0 CHECK (ending IN (0, 1)),
+      ends_at TEXT,
       show_title INTEGER NOT NULL DEFAULT 0 CHECK (show_title IN (0, 1))
     ) STRICT;
     CREATE TABLE IF NOT EXISTS sponsorship_event (id TEXT PRIMARY KEY) STRICT;
@@ -38,10 +39,13 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       session_id TEXT
     ) STRICT;
   `)
+  if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get('sponsorship', 'ends_at')) {
+    db.exec('ALTER TABLE sponsorship ADD COLUMN ends_at TEXT')
+  }
   const account = db.prepare('SELECT * FROM sponsorship WHERE user_id = ?')
   const byCustomer = db.prepare('SELECT * FROM sponsorship WHERE customer_id = ?')
   const insertAccount = db.prepare('INSERT OR IGNORE INTO sponsorship (user_id, customer_id) VALUES (?, ?)')
-  const setState = db.prepare('UPDATE sponsorship SET status = ?, ending = ? WHERE customer_id = ?')
+  const setState = db.prepare('UPDATE sponsorship SET status = ?, ending = ?, ends_at = ? WHERE customer_id = ?')
   const setTitle = db.prepare('UPDATE sponsorship SET show_title = ? WHERE user_id = ?')
   const seenEvent = db.prepare('SELECT 1 FROM sponsorship_event WHERE id = ?')
   const addEvent = db.prepare('INSERT INTO sponsorship_event (id) VALUES (?)')
@@ -73,6 +77,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       amountCents: price.unit_amount,
       status: row?.status ?? 'none',
       ending: row?.ending === 1,
+      endsAt: row?.ends_at ?? null,
       hasCustomer: !!row,
       canSubscribe: !row || ['none', 'canceled', 'incomplete_expired'].includes(row.status),
       showTitle: row?.show_title === 1,
@@ -147,9 +152,15 @@ export async function openSponsorship({ db, origin, env, stripe }) {
     const current = rows.find((sub) => activeStatuses.has(sub.status))
       ?? rows.find((sub) => !['canceled', 'incomplete_expired'].includes(sub.status))
       ?? rows[0]
+    const cancelAt = current?.cancel_at
+    let endsAt = null
+    if (activeStatuses.has(current?.status) && Number.isSafeInteger(cancelAt) && cancelAt > 0) {
+      const date = new Date(cancelAt * 1000)
+      if (Number.isFinite(date.getTime())) endsAt = date.toISOString()
+    }
     db.exec('BEGIN IMMEDIATE')
     try {
-      setState.run(current?.status ?? 'none', Number(!!(current?.cancel_at_period_end || current?.cancel_at)), customer)
+      setState.run(current?.status ?? 'none', Number(!!(current?.cancel_at_period_end || cancelAt)), endsAt, customer)
       if (eventId) addEvent.run(eventId)
       db.exec('COMMIT')
     } catch (error) {

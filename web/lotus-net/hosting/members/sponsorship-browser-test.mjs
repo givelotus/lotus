@@ -5,7 +5,7 @@ const failures = []
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
+    const page = await browser.newPage({ viewport: { width: 320, height: 568 }, timezoneId: 'America/Los_Angeles' })
     let reject = true
     let memberLoad
     let refreshLoad
@@ -78,6 +78,12 @@ for (const engine of [chromium, webkit]) {
       await panel.getByText(label, { exact: true }).waitFor()
     }
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    Object.assign(member.sponsorship, { status: 'active', ending: true, endsAt: '2026-12-28T16:00:00.000Z' })
+    await page.reload()
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    await panel.getByText(/Stripe has scheduled your test sponsorship to end on December 28, 2026.*8:00 AM PST/).waitFor()
+    await panel.getByText('You can cancel in Stripe and keep your Lotusia membership.').waitFor()
+    member.sponsorship.endsAt = null
     await panel.scrollIntoViewIfNeeded()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
     const heading = panel.getByRole('heading', { name: 'Help fund Lotus development' })
