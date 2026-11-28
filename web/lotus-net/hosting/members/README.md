@@ -242,3 +242,13 @@ Vase RPC and Chronik settings as preparation. The command returns:
 An unavailable or changed chain view returns an error. This is a point-in-time
 status check. Reconcile again after an uncertain submission, restart, or
 reorganization. An unseen result alone gives no authority to retry payment.
+
+For an explicit submission on the same isolated test node, run
+`node hosting/members/distribution-preview.mjs <issue-id> --submit <prepared-txid>`.
+Use the explorer-order transaction ID printed by `--prepared-status`.
+An already pending or confirmed exact transaction is returned without
+another broadcast. For an unseen transaction, the command rechecks consent
+and sends only the recorded bytes. An uncertain response is reported as
+unknown. Run `--reconcile` for that transaction before deciding whether to
+run the explicit submit command again. This command is for loopback regtest
+with peer networking disabled.

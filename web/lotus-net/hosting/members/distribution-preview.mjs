@@ -13,6 +13,7 @@ const usage = [
   'Usage: distribution-preview.mjs <issue-id> <atoms-per-member> [--approve <fingerprint>]',
   '       distribution-preview.mjs <issue-id> --approval-status | --prepared-status | --reconcile',
   '       distribution-preview.mjs <issue-id> --prepare <signed-hex-file> <change-address>',
+  '       distribution-preview.mjs <issue-id> --submit <prepared-txid>',
 ].join('\n')
 
 function findIssue(issueId) {
@@ -256,6 +257,58 @@ async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port },
   }
 }
 
+async function submitIssueDistribution(options, txid) {
+  if (typeof txid !== 'string' || !/^[a-f0-9]{64}$/.test(txid)) {
+    throw new Error('Enter the exact explorer-order transaction ID shown by prepared status.')
+  }
+  const record = issueDistributionStatus(options, 'member_issue_distribution_payment', readPrepared)
+  if (record?.txid !== txid) throw new Error('That transaction is not prepared for this issue and checkpoint.')
+  const node = await openIssuePayoutNode(record.checkpoint)
+  async function observe() {
+    const status = await observeIssueDistribution(record, node)
+    if (status.state === 'wire-mismatch') throw new Error('The node has this transaction ID with different bytes. Review the payout.')
+    return status
+  }
+  const initial = await observe()
+  if (initial.state !== 'unseen') return { ...record, ...initial }
+
+  const approval = issueDistributionApprovalStatus(options)
+  if (approval?.fingerprint !== record.fingerprint) throw new Error('The prepared payout has no matching approval.')
+  const { issue, profile, db, amountAtoms } = await openIssueDistribution({ ...options, amountAtoms: approval.amountAtoms }, false)
+  try {
+    // Serialize submission with roster changes and other operator commands.
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const { summary } = summarize(db, issue, amountAtoms, profile)
+      if (summary.fingerprint !== record.fingerprint || summary.fingerprint !== readApproval(db, issue.id, profile)?.fingerprint) {
+        throw new Error('The authorized issue preview changed. Review the current preview.')
+      }
+      const signed = db.prepare(`
+        SELECT signed_hex FROM member_issue_distribution_payment
+        WHERE issue_id = ? AND profile_id = ? AND checkpoint = ? AND txid = ? AND sha256 = ? AND fingerprint = ?
+      `).get(issue.id, profile.id, profile.checkpoint, txid, record.sha256, record.fingerprint)?.signed_hex
+      if (typeof signed !== 'string' || !/^(?:[a-f0-9]{2}){1,100000}$/.test(signed)
+          || createHash('sha256').update(Buffer.from(signed, 'hex')).digest('hex') !== record.sha256) {
+        throw new Error('The saved transaction differs from the prepared payout.')
+      }
+      const current = await observe()
+      if (current.state !== 'unseen') return { ...record, ...current }
+      const rpcTxid = Buffer.from(txid, 'hex').reverse().toString('hex')
+      try {
+        if (await node.rpc('sendrawtransaction', [signed]) !== rpcTxid) throw new Error('Unexpected transaction ID.')
+      } catch {
+        throw new Error('Submission outcome is unknown. Reconcile this transaction before trying again.')
+      }
+      return { ...record, state: 'submitted' }
+    } finally {
+      // No rows change on submission. The immutable prepared record already holds the recovery data.
+      db.exec('ROLLBACK')
+    }
+  } finally {
+    db.close()
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2)
   if (args.length === 1 && args[0] === '--help') {
@@ -263,17 +316,18 @@ async function main() {
     return
   }
   const preparing = args.length === 4 && args[1] === '--prepare'
-  if (!preparing && args.length !== 2 && !(args.length === 4 && args[2] === '--approve')) throw new Error(usage)
+  const submitting = args.length === 3 && args[1] === '--submit'
+  if (!preparing && !submitting && args.length !== 2 && !(args.length === 4 && args[2] === '--approve')) throw new Error(usage)
   const [issueId, amountAtoms, flag, fingerprint] = args
   const { LOTUS_MEMBER_STATE: stateDir, LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT: checkpoint,
     LOTUS_MEMBER_DISTRIBUTION_VASE_PORT: port } = process.env
   const options = { issueId, amountAtoms, stateDir, checkpoint, port }
-  if (preparing) {
-    console.log(JSON.stringify(await prepareIssueDistribution(options, await readSignedHex(flag), fingerprint), null, 2))
-    return
-  }
   let result
-  if (args.length === 2 && amountAtoms === '--approval-status') {
+  if (preparing) {
+    result = await prepareIssueDistribution(options, await readSignedHex(flag), fingerprint)
+  } else if (submitting) {
+    result = await submitIssueDistribution(options, flag)
+  } else if (args.length === 2 && amountAtoms === '--approval-status') {
     result = issueDistributionApprovalStatus(options)
   } else if (args.length === 2 && amountAtoms === '--prepared-status') {
     result = issueDistributionStatus(options, 'member_issue_distribution_payment', readPrepared)
