@@ -427,3 +427,14 @@ WebKit runs used touch-sized layouts at 320 px and 200% text and desktop
 layouts at 1240 px. They checked all five visuals, the salt photo decode,
 source disclosure, and the history cross-links. The run logs are in
 `~/repos/lotus-private-release-evidence/history-transfers.o9xWdS/`.
+
+### Generated preview follow-up
+
+[Private generated history](http://127.0.0.1:54506/history/#before-bitcoin)
+uses `b44b0f1b7407e820aaa7cf56c841028eed0c87f0`. The generated history
+HTML SHA-256 is
+`8eea5589667f8831160f682bdae7844576856b1554d8e170cb921ba8506f3eb5`.
+The established phone reader and play-and-scrub journeys each passed in
+Chromium and WebKit. This build used a fresh dependency directory after
+a shared Nuxt dependency cache produced a prerender import error.
+It was generated with private review routes and serves loopback only.

@@ -200,3 +200,48 @@ about whether Brevo delivered a message. A next private checkpoint is to
 freeze a reviewed payout and reconcile one signed regtest transaction
 after interruption before attempting any retry. The preview neither
 creates that record nor moves funds.
+
+## Generated account preview and payout restart proof
+
+[Private generated account](http://127.0.0.1:60509/review/account/) uses
+the reviewed Vue change `cabb96e3cd783a9b5f05ba2456010414ba8b7265` and a
+separate disposable member database. Its verification outbox is in
+`~/repos/lotus-private-release-evidence/member-receive.fF96Dl/webkit-final/members/outbox/`.
+Chromium and WebKit each passed signup, verification, address
+enrollment and removal, a signed 1.25 XPI test payment, preference
+changes and the narrow account checks on generated builds. A third run
+rejected enrollment when the running gateway belonged to a different
+checkpoint. The receipt hashes are:
+
+| Browser | Transaction ID in the explorer | Receipt SHA-256 |
+|---|---|---|
+| Chromium | `ca4678b009e4bf466fbd3cd5a243f21b58f3274e14a034bbf0ba561ab1a208ef` | `050c16c2d0e5a308b8e94d1c2f673b849c99be928031b442e18c61a2b2fed07b` |
+| WebKit | `7acf934283ea2b23089ec777610ac9988e03923ff249b4ac906150efe4da882b` | `4422db7a67f04f278ea4b78eb57fd78afbe3f97e14e9cf453719c9367a4af19b` |
+
+The generated preview's explorer confirmed
+[the WebKit test payment](http://127.0.0.1:60508/#/transactions/by-id/7acf934283ea2b23089ec777610ac9988e03923ff249b4ac906150efe4da882b)
+at height 103 after a same-volume restart.
+
+A separate two-recipient payout rehearsal funded a disposable operator
+wallet on isolated Lotus V2 regtest. Its wallet-funded PSBT produced a
+signed v7 transaction paying 1.25 XPI to each of two native destinations
+with a 332-atom fee. The test persisted the signed bytes and transaction
+identity in a private file before broadcast. After reopening the same
+node volume it sent those exact bytes. Another restart found the existing
+pending transaction by ID. The last restart found it confirmed at height
+102. Nakamoto derived both recipient commitments from their addresses.
+Native Chronik confirmed the same commitments and amounts at output
+positions 0 and 2.
+
+The explorer-order transaction ID is
+`1c8d0f4b6a0a1c612d078f4fd5bd807d2516eb149d4c9de20fd3356b50332029`.
+Its receipt SHA-256 is
+`334a05f7543fb299d6451b5de57a8d85da8f2f8a5ccc95d78a39f51f4d237d13`.
+The runnable rehearsal is
+`~/repos/lotus-private-release-evidence/issue-payout.6saXkr/restart-payout.mjs`,
+with logs and the receipt under `restart-final.4XwtY2/`. It uses the
+same checksummed daemon binary as the address enrollment proof.
+The input recipients were two fresh wallets in the payout lab. Wiring
+the reviewed issue roster to durable operator authorization and a payout
+record is the next step. No contact records or email provider were
+involved in the payout rehearsal.
