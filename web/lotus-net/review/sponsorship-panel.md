@@ -61,3 +61,32 @@ Pilot a short, opt-in message with visible states such as queued, included, and 
 The current daemon's direct coinbase outputs avoid a pool-held balance. A later batched-payout pool could use one dedicated receiving script for the distributable pool reward, then keep a durable ledger of each miner's PPLNS earnings from each block. Use the valid-work window when each block is found. Batching frequency is a settlement policy and does not change that window or erase a balance. A short-session miner can still earn nothing when no pool block is found in the window.
 
 Credit each reward once by block identity, show it as pending until spendable, reverse orphaned rewards, and account for explicitly stated fees. Auto-send to the verified Vase receiving address once the accumulated balance is economical to pay. Carry smaller balances forward. Balance totals should reconcile to confirmed controlled funds and pending payouts. A separate signer, bounded hot funds, idempotent payout batches and a recoverable reconciliation trail would be needed for operation. Evaluate direct payouts first, then choose whether pooling small payments reduces output growth enough to justify that custody. [Rosenfeld on PPLNS and PPS](https://arxiv.org/abs/1112.4980)
+
+## Account review on 28 November 2026
+
+A prospective sponsor wants to know whether a plan is active or ending. A member
+using the keyboard needs the recognition setting to agree with their card after
+a failed save. The previous panel left an active plan implicit and could leave
+the checkbox showing the rejected choice. The panel now shows the status,
+points to Stripe for the scheduled end date, and restores the last saved
+recognition choice. It returns keyboard focus if disabling the control sent
+focus back to the page body.
+
+The private account preview is http://127.0.0.1:6085/review/account/.
+Product commit `e287025cf1f0236e0739303c962ca2179a6c2db5` passed independent
+software-factory UX and test-quality review at that exact commit. Chromium and
+WebKit reproduced the original failed opt-in, then passed both rejection
+directions, saved recognition after reload, cancellation labels and the
+320-pixel layout with 200% text on the revised page. The sponsorship browser
+test intercepts the member API. The separate browser journey passed signup,
+local email verification, sign-in, updates opt-in and opt-out, receiving
+address link and unlink, and sign-out against a disposable SQLite service. The
+Stripe contract test passed signed event replay and cancellation reconciliation
+using its provider fixture.
+
+Local evidence is in
+`~/repos/lotus-private-release-evidence/sponsor-account.mc22fM/`.
+The isolated CLI failed to issue a Stripe test key. The next payment checkpoint
+requires a dedicated sandbox with a monthly test Price, cancellation enabled in
+the Customer Portal, and a test webhook listener. Complete hosted Checkout and
+cancel in the portal, then compare the webhook and the reloaded member card.
