@@ -313,5 +313,5 @@ export async function openTradePaymentProof() {
     return receipt;
   }
 
-  return { vase, setupWallet, verifyPurchase };
+  return { vase, setupWallet, sendFromVase, verifyPurchase };
 }
