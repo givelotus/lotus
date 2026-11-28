@@ -185,6 +185,23 @@ const personas = [
       await answer(page, 'What happened when Song China printed too many notes?', prehistory.locator('#song-unbacked-notes'), [
         /without taking in a matching amount of coin/, /people who had already accepted them carried the loss/,
       ]);
+      await answer(page, 'How did the Medici pay someone in another city?', prehistory.locator('#medici-bills-of-exchange'), [
+        /bill of exchange/, /local money at an agreed rate/,
+      ]);
+      await answer(page, 'What did a customer in Naples hand over?', prehistory.locator('#naples-deposit-receipts'), [
+        /fede di credito/, /sign it over/, /coins could stay at the bank/,
+      ]);
+      await answer(page, 'Why would someone accept salt as money?', prehistory.locator('#ethiopian-salt-money'), [
+        /rock salt called amole/, /other people would take it too/,
+      ]);
+      await answer(page, 'Where was the English treasury to repay the Templars?', prehistory.locator('#templars-pay-in-paris'), [
+        /500 marks of silver in Paris/, /reimburse the order in London/,
+      ]);
+      await follow(page, 'How hawala brokers settle across borders', '/history/#hawala-across-borders');
+      await answer(page, 'What moves in a hawala payment?', prehistory.locator('#hawala-across-borders'), [
+        /sends a code home/, /local cash/, /brokers settle what they owe each other later/,
+      ]);
+      await follow(page, 'The Templars paid in Paris and were owed in London', '/history/#templars-pay-in-paris');
       await follow(page, 'How much fiat did Tether hold against its tokens?', '/history/#cftc-tether-order');
       assert.match(await page.locator('#cftc-tether-order').innerText(), /27\.6%/);
       await page.goBack();
