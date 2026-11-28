@@ -305,3 +305,32 @@ operation. The next step is a private reconcile-and-submit operation
 that checks the same transaction's status before attempting any retry,
 rechecks the operator's authorization, and preserves one settlement
 receipt even if the submission response is lost.
+
+### Reconcile the prepared payment after an interruption
+
+At `07ba8fbae517df9a5d8108830ac9686c51b2522b`,
+`--reconcile` reads the prepared transaction's ID and digest, then
+checks the exact isolated regtest instance. Chronik must cover the full
+canonical history at the verified tip. A confirmed reply also needs
+the matching RPC block. A pending reply requires the exact ID in
+the local mempool. The observed wire bytes must match the digest,
+including the witness. The command returns a point-in-time observation
+and leaves the database and chain unchanged.
+
+The exact candidate used a disposable two-member roster. It observed
+`unseen` before the harness submitted the recorded bytes, `pending`
+after reopen, and `confirmed` after mining and another restart. It
+then invalidated the block, saw `pending`, reconsidered the same
+block and saw `confirmed` again. Native Chronik checked both 1.25 XPI
+outputs. Unit tests also reject incomplete or stale chain views,
+malformed mempool entries, and a matching transaction ID with other
+wire bytes. Both independent reviews and all 63 member tests passed.
+
+- Regtest checkpoint `0905f954ccde3aecc6bb754e161c5cdcd20ac1f25a51bd5ebdd6889a42459c8d`
+- Explorer-order transaction ID `87b8e1f101788832c62a18ff1a2fe9596dcbebc932ef476790014e5db5ecfa2c`
+- Receipt SHA-256 `c13fb4b386cd79c36108c3689df14ba615f4ca52ffd1f9029e0def80d167e352`
+- Reproduction and receipts in `~/repos/lotus-private-release-evidence/issue-reconcile-final.BcCKS8/`
+
+This gives the operator evidence after an ambiguous submission. The
+next step is an explicit private submit command that binds a new
+authorization to the stored transaction and reconciles on retry.
