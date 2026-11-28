@@ -10,7 +10,11 @@ const error = ref('')
 const message = ref('')
 const code = ref('')
 const invited = ref(null)
-const view = ref({ meetups: [], notices: [] })
+const view = ref({ meetups: [], notices: [], requests: [] })
+const discovery = ref([])
+const discoveryFailed = ref(false)
+const cities = reactive({})
+const requestNotes = reactive({})
 const hostingInvite = computed(() => view.value.meetups.some((event) => event.role === 'host' && event.invite === code.value))
 const editId = ref('')
 const editTime = ref('')
@@ -66,7 +70,39 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  await listUpcoming()
 })
+
+async function listUpcoming() {
+  try {
+    discovery.value = await $fetch(origin + '/discover')
+    discoveryFailed.value = false
+  } catch {
+    discoveryFailed.value = true
+  }
+}
+
+function requestFor(id) {
+  return view.value.requests.find((request) => request.meetupId === id)
+}
+
+function attending(id) {
+  return view.value.meetups.find((event) => event.id === id && event.going)
+}
+
+async function askToJoin(event) {
+  const note = requestNotes[event.id]?.trim()
+  if (await change({ action: 'request', id: event.id, note: note || '' }, 'Request sent. Check your requests here for the host’s decision.')) {
+    delete requestNotes[event.id]
+  }
+}
+
+async function setListing(event, city) {
+  if (await change({ action: 'list', id: event.id, city }, city ? 'Meetup listed. The meeting place stays private.' : 'Meetup removed from listings.')) {
+    delete cities[event.id]
+    await listUpcoming()
+  }
+}
 
 async function change(command, confirmation) {
   if (busy.value) return false
@@ -119,12 +155,15 @@ async function move(event) {
   const starts = startAt(editTime.value)
   if (!starts) return
   if (await change({ action: 'move', id: event.id, revision: event.revision, starts, zone: zone.value },
-    'Meetup rescheduled. Guests who are going will see an update here.')) editId.value = ''
+    'Meetup rescheduled. Guests who are going will see an update here.')) {
+    editId.value = ''
+    await listUpcoming()
+  }
 }
 
-function cancel(event) {
+async function cancel(event) {
   if (window.confirm('Cancel this meetup? Guests who are going will see the cancellation.')) {
-    return change({ action: 'cancel', id: event.id, revision: event.revision }, 'Meetup cancelled.')
+    if (await change({ action: 'cancel', id: event.id, revision: event.revision }, 'Meetup cancelled.')) await listUpcoming()
   }
 }
 </script>
@@ -133,7 +172,7 @@ function cancel(event) {
   <main id="content" class="article meetups">
     <p><NuxtLink to="/review/account/">Member account</NuxtLink></p>
     <h1>Meet up with Lotusia</h1>
-    <p>Plan a small get-together or open an invitation from a host. You can read the invitation before you sign in.</p>
+    <p>Find a small get-together, host one, or open an invitation. You can browse before you sign in.</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
 
@@ -154,6 +193,31 @@ function cancel(event) {
         <p v-if="hostingInvite">You’re hosting this meetup. Share this invitation with a guest.</p>
         <button v-else-if="signedIn" type="button" :disabled="busy" @click="attend">RSVP as going</button>
         <NuxtLink v-else-if="!loading" :to="{ path: '/review/account/', hash: '#meetup=' + encodeURIComponent(code) }">Sign in to RSVP</NuxtLink>
+      </template>
+    </section>
+
+    <section aria-labelledby="find-a-meetup">
+      <h2 id="find-a-meetup">Find a meetup</h2>
+      <p>See the city and time. Ask the host for a spot. You’ll see the meeting place once they approve.</p>
+      <p v-if="discoveryFailed">Meetup listings could not be loaded.</p>
+      <p v-else-if="!discovery.length">No upcoming meetups are listed in this private pilot.</p>
+      <article v-for="event in discovery" :key="event.id" class="event">
+        <h3>{{ event.title }}</h3>
+        <p>{{ event.city }} · Hosted by {{ event.host }}</p>
+        <p>{{ dateLabel(event) }}</p>
+        <p v-if="attending(event.id)">You’re {{ attending(event.id).role === 'host' ? 'hosting' : 'going to' }} this meetup.</p>
+        <p v-else-if="requestFor(event.id)">Your request is {{ requestFor(event.id).status }}.</p>
+        <form v-else-if="signedIn" class="meetup-form" @submit.prevent="askToJoin(event)">
+          <label>Note for the host (optional)
+            <input v-model="requestNotes[event.id]" maxlength="240" placeholder="Your first name or why you’d like to join">
+          </label>
+          <button type="submit" :disabled="busy">Ask for a spot</button>
+        </form>
+        <NuxtLink v-else-if="!loading" to="/review/account/#meetup=discover">Sign in to ask for a spot</NuxtLink>
+      </article>
+      <template v-if="view.requests.length">
+        <h3>Your requests</h3>
+        <ul><li v-for="request in view.requests" :key="request.id">{{ request.title }} · {{ request.status }}</li></ul>
       </template>
     </section>
 
@@ -189,6 +253,25 @@ function cancel(event) {
           <p v-if="event.venue && event.status === 'scheduled'">{{ event.venue }}</p>
           <template v-if="event.role === 'host' && event.status === 'scheduled'">
             <p>{{ event.goingCount }} {{ event.goingCount === 1 ? 'guest is' : 'guests are' }} going.</p>
+            <details>
+              <summary>{{ event.city ? 'Listing and guest requests' : 'List this meetup' }}</summary>
+              <p>The meetup name, host name, city, and time appear in listings. Enter a city or “Online.” Keep addresses and call links in the meeting place field.</p>
+              <form class="meetup-form" @submit.prevent="setListing(event, cities[event.id] ?? event.city ?? '')">
+                <label>City or Online
+                  <input :value="cities[event.id] ?? event.city ?? ''" maxlength="80" required @input="cities[event.id] = $event.target.value">
+                </label>
+                <button type="submit" :disabled="busy">{{ event.city ? 'Update listing' : 'List meetup' }}</button>
+              </form>
+              <button v-if="event.city" type="button" :disabled="busy" @click="setListing(event, '')">Remove from listings</button>
+              <section v-for="request in event.requests" :key="request.id" class="event" aria-label="Guest request">
+                <p>{{ request.note || 'This guest left no note.' }}</p>
+                <p v-if="request.status !== 'pending'">{{ request.status }}</p>
+                <div v-else class="actions">
+                  <button type="button" :disabled="busy" @click="change({ action: 'decide', id: event.id, requestId: request.id, approved: true }, 'Guest approved.')">Approve guest</button>
+                  <button type="button" :disabled="busy" @click="change({ action: 'decide', id: event.id, requestId: request.id, approved: false }, 'Request declined.')">Decline request</button>
+                </div>
+              </section>
+            </details>
             <label>Invitation code to share <input :value="event.invite" readonly></label>
             <NuxtLink :to="{ path: '/review/meetups/', hash: '#invite=' + encodeURIComponent(event.invite) }">Open guest invitation</NuxtLink>
             <div class="actions">

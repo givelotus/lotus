@@ -90,6 +90,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     if (pathname === '/api/member/meetups/invite' && req.method === 'GET') {
       return respond(res, 200, meetups.preview(searchParams.get('invite')))
     }
+    if (pathname === '/api/member/meetups/discover' && req.method === 'GET') {
+      return respond(res, 200, meetups.discover())
+    }
     if (pathname === '/api/member/sponsorship/webhook' && req.method === 'POST') {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
       const payload = await readBody(req, 256 * 1024)

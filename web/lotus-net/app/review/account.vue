@@ -26,7 +26,7 @@ function showMember(value) {
 onMounted(async () => {
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
   try {
-    if (code && /^[a-zA-Z0-9_-]{32}$/.test(code)) sessionStorage.setItem(meetupKey, code)
+    if (code === 'discover' || (code && /^[a-zA-Z0-9_-]{32}$/.test(code))) sessionStorage.setItem(meetupKey, code)
     meetupCode.value = sessionStorage.getItem(meetupKey) ?? ''
   } catch {
     if (code && /^[a-zA-Z0-9_-]{32}$/.test(code)) meetupCode.value = code
@@ -185,7 +185,8 @@ async function sponsor(action, show) {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
-      <p v-if="meetupCode"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
+      <p v-if="meetupCode === 'discover'"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
+      <p v-else-if="meetupCode"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
       <section aria-labelledby="member-card-title" class="member-card">
         <h2 id="member-card-title">Lotusia member</h2>
         <p>Community membership · We decide what counts.</p>
