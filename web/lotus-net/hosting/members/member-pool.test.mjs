@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/regtest.mjs'
 import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
@@ -105,7 +106,18 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(reorganized.throughHeight, '2')
   assert.deepEqual(reorganized.payouts, firstHistory.payouts.filter((payout) => payout.height === '2')
     .map((payout) => ({ ...payout, blocksToMaturity: 99 })))
+  const beforeRestart = await pool.change('member', { action: 'start', ...review })
+  const active = { sessionId: beforeRestart.sessionId }
+  const jobBeforeRestart = await pool.change('member', { action: 'getminingjob', ...active })
+  const previousCookie = await readFile(node.cookieFile, 'utf8')
   await node.restart()
+  assert.notEqual(await readFile(node.cookieFile, 'utf8'), previousCookie)
+  const nonce = blockNonce(decodePoolJob(jobBeforeRestart, beforeRestart.descriptor, beforeRestart.workerId, beforeRestart.terms))
+  await assert.rejects(pool.change('member', { action: 'submitminingshare', ...active, jobId: jobBeforeRestart.job_id, nonce }), {
+    status: 409, code: 'mining-node-changed',
+  })
+  assert.equal(await node.rpc('getblockcount'), 2, 'The previous session did not change the chain after restart')
+  await assert.rejects(pool.change('member', { action: 'getminingjob', ...active }), /Start mining/)
   await node.rpc('loadwallet', ['member'])
   assert.deepEqual(await pool.payoutHistory('member', null), reorganized)
 

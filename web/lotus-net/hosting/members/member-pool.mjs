@@ -15,9 +15,10 @@ const decimalPattern = /^(0|[1-9][0-9]{0,19})$/
 const nativeKeyPolicy = /^01([a-f0-9]{64})010100$/
 
 export class MemberPoolError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -43,7 +44,7 @@ export function openMemberPool({ env, getAddress }) {
   async function rpc(method, params = [], beforeDispatch) {
     try {
       const credential = (await readFile(cookie, 'utf8')).trim()
-      beforeDispatch?.()
+      beforeDispatch?.(credential)
       const response = await fetch(rpcUrl, {
         method: 'POST',
         redirect: 'error',
@@ -54,6 +55,7 @@ export function openMemberPool({ env, getAddress }) {
         body: JSON.stringify({ jsonrpc: '1.0', id: 'member-pool', method, params }),
         signal: AbortSignal.timeout(3500),
       })
+      if (response.status === 401 && beforeDispatch) beforeDispatch((await readFile(cookie, 'utf8')).trim())
       const body = await response.json()
       if (!response.ok || body.error || body.id !== 'member-pool') throw new Error('Unexpected RPC response')
       return body.result
@@ -63,9 +65,9 @@ export function openMemberPool({ env, getAddress }) {
     }
   }
 
-  async function checkNode(profile) {
+  async function checkNode(profile, request = rpc) {
     const [chain, genesis, firstBlock, network] = await Promise.all([
-      rpc('getchainconfig'), rpc('getblockhash', [0]), rpc('getblockhash', [1]), rpc('getnetworkinfo'),
+      request('getchainconfig'), request('getblockhash', [0]), request('getblockhash', [1]), request('getnetworkinfo'),
     ])
     let config
     try { config = new ChainConfig(chain) }
@@ -80,8 +82,8 @@ export function openMemberPool({ env, getAddress }) {
     return config
   }
 
-  async function addressPolicy(address) {
-    const validated = await rpc('validateaddress', [address])
+  async function addressPolicy(address, request = rpc) {
+    const validated = await request('validateaddress', [address])
     if (!validated.isvalid || validated.native !== true || validated.type !== 1
         || typeof validated.scriptPubKey !== 'string' || !/^0{18}[a-f0-9]+$/.test(validated.scriptPubKey)
         || !nativeKeyPolicy.test(validated.scriptPubKey.slice(18))) {
@@ -182,8 +184,8 @@ export function openMemberPool({ env, getAddress }) {
     return { payouts, nextCursor, throughHeight: anchor.snapshot.height, atomicUnitsPerCoin: config.currency.atomicUnitsPerCoin }
   }
 
-  async function readTerms() {
-    const raw = await rpc('getpoolinfo')
+  async function readTerms(request = rpc) {
+    const raw = await request('getpoolinfo')
     let terms
     try { terms = poolTerms(raw) }
     catch { throw new MemberPoolError(503, 'The private pool cannot issue paying work.') }
@@ -210,6 +212,18 @@ export function openMemberPool({ env, getAddress }) {
     }
   }
 
+  function sessionRpc(userId, session) {
+    return (method, params) => rpc(method, params, credential => {
+      current(userId, session)
+      const daemon = createHash('sha256').update(credential).digest('hex')
+      session.daemon ??= daemon
+      if (session.daemon !== daemon) {
+        sessions.delete(userId)
+        throw new MemberPoolError(409, 'The mining node changed. Unpaid work may have been lost. Review pool terms to start again.', 'mining-node-changed')
+      }
+    })
+  }
+
   // Native output RPC wraps a one-byte asset and u64 LE amount around
   // the policy returned by validateaddress with a zero amount.
   function payoutValue(wire, policy) {
@@ -217,9 +231,9 @@ export function openMemberPool({ env, getAddress }) {
     return Buffer.from(wire.slice(2, 18), 'hex').readBigUInt64LE()
   }
 
-  async function confirmPayout(result, policy) {
+  async function confirmPayout(result, policy, request) {
     if (!hashPattern.test(result.block_hash)) throw new MemberPoolError(503, 'The mining node did not identify the accepted block.')
-    const block = await rpc('getblock', [result.block_hash, 2])
+    const block = await request('getblock', [result.block_hash, 2])
     const coinbase = block.tx?.[0]
     if (block.hash !== result.block_hash || block.confirmations < 1 || coinbase?.version !== 7
         || typeof coinbase.vin?.[0]?.coinbase !== 'string' || !hashPattern.test(coinbase.txid)) {
@@ -267,12 +281,13 @@ export function openMemberPool({ env, getAddress }) {
         const session = { id: randomUUID(), expires: Date.now() + sessionDuration, ...link }
         sessions.set(userId, session)
         try {
-          const config = await checkNode(link.profile)
-          const { terms } = await readTerms()
+          const request = sessionRpc(userId, session)
+          const config = await checkNode(link.profile, request)
+          const { terms } = await readTerms(request)
           if (input.address !== link.address || input.checkpoint !== checkpoint || !sameTerms(terms, input.terms)) {
             throw new MemberPoolError(409, 'The address or pool terms changed. Review them before starting.')
           }
-          const policy = await addressPolicy(link.address)
+          const policy = await addressPolicy(link.address, request)
           current(userId, session)
           const label = createHash('sha256').update(userId).digest('hex').slice(0, 24)
           const workerId = poolWorkerId(link.address, label, config)
@@ -294,26 +309,27 @@ export function openMemberPool({ env, getAddress }) {
         throw new MemberPoolError(409, 'Start mining in this tab before requesting work.')
       }
       current(userId, session)
+      const request = sessionRpc(userId, session)
       switch (input.action) {
         case 'getpoolinfo': {
-          const { raw, terms } = await readTerms()
+          const { raw, terms } = await readTerms(request)
           if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
           return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
             'operator_fee_bps', 'pplns_window_max'].map((key) => [key, raw[key]]))
         }
         case 'getpoolworker': {
-          const stats = await rpc('getpoolworker', [session.workerId])
+          const stats = await request('getpoolworker', [session.workerId])
           return { accepted_shares: stats.accepted_shares, rejected_shares: stats.rejected_shares }
         }
         case 'getminingjob': {
           if (session.working || session.submitting) throw new MemberPoolError(409, 'The previous mining request is still active.')
           session.working = true
           try {
-            await checkNode(session.profile)
-            const { terms } = await readTerms()
+            await checkNode(session.profile, request)
+            const { terms } = await readTerms(request)
             if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
             current(userId, session)
-            const job = await rpc('getminingjob', [session.workerId, false], () => current(userId, session))
+            const job = await request('getminingjob', [session.workerId, false])
             decodePoolJob(job, session.descriptor, session.workerId, terms)
             current(userId, session)
             session.job = job
@@ -337,24 +353,25 @@ export function openMemberPool({ env, getAddress }) {
           const job = session.job
           session.job = null
           try {
-            await checkNode(session.profile)
-            const { terms } = await readTerms()
+            await checkNode(session.profile, request)
+            const { terms } = await readTerms(request)
             if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
             current(userId, session)
-            const result = await rpc('submitminingshare', [job.job_id, session.workerId, input.nonce], () => current(userId, session))
+            const result = await request('submitminingshare', [job.job_id, session.workerId, input.nonce])
             let payout = null
             let payoutStatus = null
             if (result.block_found) {
               try {
-                payout = await confirmPayout(result, session.policy)
+                payout = await confirmPayout(result, session.policy, request)
                 payoutStatus = payout ? 'confirmed' : 'none'
               } catch (error) {
                 if (!(error instanceof MemberPoolError)) throw error
-                payoutStatus = 'unavailable'
+                payoutStatus = error.code === 'mining-node-changed' ? 'node-changed' : 'unavailable'
               }
               if (sessions.get(userId) === session) sessions.delete(userId)
             }
             const { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason } = result
+            if (payoutStatus === 'node-changed') return { accepted, block_found, block_hash, reason, payout, payoutStatus }
             return { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason, payout, payoutStatus }
           } finally {
             session.submitting = false

@@ -363,7 +363,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     })
   } catch (error) {
     if ((error instanceof MeetupError || error instanceof TradeCircleError || error instanceof MemberPoolError || error instanceof DistributionAddressError) && !res.headersSent) {
-      return respond(res, error.status, { error: error.message })
+      return respond(res, error.status, { error: error.message, ...(error.code && { code: error.code }) })
     }
     if (error instanceof InvalidMiningLink && !res.headersSent) return respond(res, 400, { error: error.message })
     if (error instanceof RangeError && !res.headersSent) return respond(res, 413, { error: 'Request is too large.' })

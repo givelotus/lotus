@@ -24,6 +24,7 @@ const poolStatusElement = ref(null)
 const payoutLink = ref(null)
 const stopControl = ref(null)
 const startControl = ref(null)
+const reviewControl = ref(null)
 const retryControl = ref(null)
 const poolError = ref('')
 const accepted = ref(null)
@@ -180,11 +181,24 @@ async function startMining(event) {
         if (state.shareResult?.block_found) {
           payout.value = state.shareResult.payout ?? null
           payoutStatus.value = state.shareResult.payoutStatus
+          if (payoutStatus.value === 'node-changed' || payoutStatus.value === 'unavailable') {
+            reviewed.value = null
+            accepted.value = null
+          }
         }
         // BrowserPoolMiner.start resets its own state before starting a worker.
         if (state.running === false && running.value) {
-          stopMining(state.status)
-          if (state.status !== 'Stopped') poolError.value = state.status
+          const hadFocus = document.activeElement === stopControl.value
+          stopMining()
+          if (state.status !== 'Stopped') {
+            reviewed.value = null
+            accepted.value = null
+            poolError.value = state.status
+            const stopped = epoch
+            if (hadFocus) void nextTick(() => {
+              if (epoch === stopped && document.activeElement === document.body) reviewControl.value?.focus()
+            })
+          }
         }
       },
       async onBlock() {
@@ -193,7 +207,8 @@ async function startMining(event) {
         const status = {
           confirmed: 'The node confirmed a test payout. Mining stopped after one block.',
           none: 'The node accepted your work. This block did not pay your address. Your share can count toward a later block.',
-          unavailable: 'The node found a block. The payout could not be checked.',
+          unavailable: 'The node found a block. Check payout history for the reward and review the pool terms before starting again.',
+          'node-changed': 'The node accepted a block before it changed. Check payout history for the reward and review the pool terms before starting again.',
         }
         stopMining(status[payoutStatus.value] ?? status.unavailable)
         const stopped = epoch
@@ -322,7 +337,7 @@ async function save(value) {
         <p>Mining uses your graphics processor and can drain your battery. It runs only while this tab is visible and stops after one test block. Work already sent to the node can still settle after you stop.</p>
         <p v-if="!gpu">This browser does not have WebGPU available.</p>
         <div class="actions">
-          <button type="button" class="secondary-action" :disabled="busy || poolBusy || reserving || running"
+          <button ref="reviewControl" type="button" class="secondary-action" :disabled="busy || poolBusy || reserving || running"
             @click="reviewPool">Review pool terms</button>
           <button v-if="reviewed && !canStop" ref="startControl" type="button"
             :disabled="busy || poolBusy || reserving || releaseState !== 'idle' || !gpu"
