@@ -50,8 +50,21 @@ SOURCE_VARIANTS = {
         "source_tree": "ff20ca92cf90e7fdb3c6b25f88c8bf94f65c2c51",
         "status": "provisional-daemon",
     },
+    "5e8fa08fa05f3ad3cff102d56ee1bac08319a7af": {
+        "source_tree": "732c127a15f67fc29d845ecf7dbeda92cb85e42c",
+        "status": "provisional-daemon",
+    },
 }
-ARTIFACT_SOURCE_COMMIT = "01ee783e801606c1ccc08a23e875bffa56b17096"
+PROFILE_OVERRIDES = {
+    "lotus-v2-regtest-01ee783e": {
+        "runtime_evidence": "Linux artifact rehearsal and wallet smoke passed",
+    },
+    "lotus-v2-testnet-placeholder-01ee783e": {
+        "status": "runtime-failed",
+        "runtime_failure": "Chronik attempted to resolve missing undo data for a symbolic genesis spend",
+    },
+}
+ARTIFACT_SOURCE_COMMIT = "5e8fa08fa05f3ad3cff102d56ee1bac08319a7af"
 REGTEST = "lotus-v2-regtest-4d310308"
 PLACEHOLDER = "lotus-v2-testnet-placeholder-4d310308"
 RELEASE = "lotus-v2-public-testnet-1"
@@ -298,6 +311,7 @@ def main():
             profiles[name] = {
                 **profiles[base],
                 **source,
+                **PROFILE_OVERRIDES.get(name, {}),
                 "source_commit": commit,
                 "identity_variant_of": base,
             }
