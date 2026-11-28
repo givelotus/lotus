@@ -70,3 +70,56 @@ At an event, the member opens an event pass and the organizer scans an event-spe
 Start with free membership and a single monthly Sponsor option. Test whether support for the work and optional recognition are enough. Keep core membership, event eligibility, and the same pool payout rules available regardless of subscription. If a separate Organizer plan is useful later, base it on real hosted services with recurring costs, such as recurring meetup administration, organizer email allowances, or a defined materials credit. Do not promise a perk until it can be delivered.
 
 For the private pool trial, evaluate pay per last N shares (PPLNS) using a window that counts work by difficulty. When the pool mines a block, allocate its distributable reward among the eligible work in the window. A browser miner may see accepted shares during a session and still earn zero if the pool finds no block before those shares age out. Match the share target to small devices so they can measure participation, and distinguish accepted shares, an on-chain reward, and when it can be spent. The current pool source pays in the block reward transaction. Measure time to the first spendable output and how often small shares round to zero. A project-funded welcome gift can be tested separately from mining. Pay per share would need a treasury willing to absorb the variance and should be a separate decision. [Pooled mining reward analysis](https://arxiv.org/abs/1112.4980)
+
+## Private invitation pilot, November 28
+
+The [shared meetup pilot](http://127.0.0.1:4483/review/meetups/) runs on
+loopback. A host publishes an invitation to people they choose. A guest can
+see the host’s stated name and date before creating an account. A verified
+guest RSVPs to see the meeting place. The host sees how many guests are going.
+Replacing a code revokes earlier links. A schedule change appears once in
+each attending guest’s in-app updates. Withdrawing hides the location and
+stops subsequent notices. The public site retains its independent calendar
+planner.
+
+The practical baseline on the earlier private preview showed only the
+browser-local planner at 320 × 568 in Chromium and WebKit. The working
+invitation focuses on three questions a guest can answer before creating an
+account: who invited me, when is it, and will I have to pay? The verified
+journey then makes attendance and the meeting place explicit.
+
+The two fresh simulated reader draws used Python
+`Random(seed).sample(pool, 7)` on the following ordered pool: new resident,
+parent with limited time, shift worker, skeptical newcomer, remote coworker,
+keyboard visitor, low vision reader, privacy cautious guest, community host,
+prospective sponsor, small merchant, wallet developer, merchant who accepts
+cash, first time meetup guest, community moderator.
+
+- Seed `2026112803`: first time meetup guest, low vision reader, merchant
+  who accepts cash, skeptical newcomer, small merchant, community moderator,
+  remote coworker. The first screen needed a way to open an invitation
+  without exposing a venue. The host needed to know whether guests were coming.
+- Seed `2026112804`: new resident, small merchant, community host, parent with
+  limited time, remote coworker, first time meetup guest, shift worker. The
+  useful first action was RSVP without a wallet or sponsorship. A time change
+  and a way to withdraw matter more than a membership-card reward. For someone
+  arriving without a host, the missing reason to return is still a plausible
+  way to meet people. Ask actual guests and hosts how they obtained the invite.
+
+The copy promises only an action that the pilot can verify. Invitation receipts
+use plain host and time language with a visible time zone. Venue text is guarded
+by the authenticated RSVP. Guests have a separate choice about Lotus Updates.
+The first browser run exposed a dropped invitation after account verification.
+Independent review caught a misleading success message from the host’s own
+guest preview. The signing-in tab now preserves the invitation and the server
+rejects host RSVP. People who verify outside that tab can reopen the original
+link. These simulated judgments describe likely points of friction. Real
+attendance, repeat participation and sponsor interest remain unmeasured.
+
+Private integration `fac0f5f2b3`, corrections and served source `c615467ce2`.
+Independent review passed the corrected scope. All 23 member tests passed.
+Chromium and WebKit completed the invitation, verification, RSVP, reschedule,
+stale retry, revocation, and withdrawal journey. They checked venue privacy
+and 200% type at a 320 px viewport. Rescheduling produced one notice and
+cancelling after withdrawal added none for that guest. The public URL returned
+404. Hosted mail delivery, co-hosts, capacity and public discovery are open.
