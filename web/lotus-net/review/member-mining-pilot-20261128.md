@@ -126,3 +126,48 @@ Evidence and checksums are under
 If the response containing a reserved session ID is lost entirely, the
 browser cannot request cleanup for that ID and the service lease expires.
 Peer-enabled testnet signing and public mining remain separate gates.
+
+## Open a confirmed payout from the mining result
+
+[Private mining account](http://127.0.0.1:52984/review/account/) ·
+[Matching Vase](http://127.0.0.1:52982/live.html) ·
+[Confirmed reward](http://127.0.0.1:52983/#/transactions/by-id/4594ef78be93eff6c7f89e0397dc8f86a2348ae7079873eeb05b817806c73e8a).
+
+The browser mining result now opens the exact reward transaction when the
+node verifies a payout to the linked address. The label announces the new
+tab. Stop stays available during startup, including after the pool reserves
+the session and while the first job loads. When a block ends mining and
+Stop held focus, focus moves to the receipt or the outcome message.
+
+Seed `20261128124` drew a first miner, keyboard miner, phone reader,
+enlarged-text reader, explorer reader, merchant and regular wallet user.
+The old result gave them a transaction ID, but to open it they needed to
+find the same row in history. Seed `20261128125` drew a meetup host,
+first miner, battery-conscious worker, regular wallet user, phone reader,
+merchant and enlarged-text reader. They could distinguish the result
+from the current work estimate and follow the receipt directly. These are
+simulated reactions. Ask a real miner “How would you show another person
+what the node actually paid you?”
+
+Baseline Chrome mined a block but timed out at the missing result link.
+The first link worked with manually placed focus. A subsequent natural
+keyboard check failed when Stop disappeared between the reservation and
+the first job. The final browser run held that request, showed that Stop
+kept focus, and canceled by Enter before any share submission. The next
+explicit start mined a real WebGPU block. At 320 × 568 and 200% text, the
+full result link took focus and Enter opened the matching explorer record.
+The account, Vase and Chronik confirmed the same native transaction and
+`4937499714` atoms (4,937.499714 test XPI) at block 2. After restarting the
+isolated daemon, WebKit opened the same record and the Vase gateway
+reported the same block-one checkpoint
+`2da78e49b3e69cf8148bf535c015bf213e41c3ec7c2234c7024ac7fab069a711`
+with zero peers and networking disabled.
+
+Both independent reviews passed
+`1c9ffd2e8c2a01e82141db9bd6b2503d8247a5fc`. All 54 member tests passed
+with the real daemon enabled. Chromium and WebKit passed account, Vase,
+explicit opt-in and enlarged-text checks. WebGPU verification used Chrome.
+The logs, browser screenshot and retained private node are under
+`~/repos/lotus-private-release-evidence/mining-reward-link.IGuxBv/`.
+The browser receipt log has SHA-256
+`6527f1eb6deea6696c0b417599c6ae8361d0bd3b790f7d3a10c7241a2af8e1f2`.
