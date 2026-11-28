@@ -26,10 +26,8 @@ const cards = computed(() => chapters
     const dateY = 50 - elapsed * 27
     return { chapter, index, opacity, x, y, dateY, edgeX: x - side * 17 }
   }))
-const tracedChapter = computed(() => {
-  const id = pointedChapter.value ?? focusedChapter.value
-  return cards.value.some(card => card.chapter.id === id && card.opacity >= .85) ? id : null
-})
+const tracedChapter = computed(() => [focusedChapter.value, pointedChapter.value]
+  .find(id => cards.value.some(card => card.chapter.id === id && card.opacity >= .85)))
 const backdrop = computed(() => {
   const chapter = chapters[current.value]
   const visual = chapter.art ?? chapterVisuals[chapter.id]
@@ -55,7 +53,7 @@ watch(cards, async next => {
     <div class="stage-frame">
       <Transition name="stage-backdrop">
         <img v-if="backdrop" :key="backdrop.src" class="stage-backdrop" :data-stage-art="backdrop.kind"
-          :src="backdrop.src" alt="" decoding="async" />
+          :src="backdrop.src" alt="" loading="lazy" decoding="async" />
       </Transition>
       <div class="stage-present" aria-hidden="true"></div>
       <svg class="stage-rail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

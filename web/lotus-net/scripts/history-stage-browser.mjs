@@ -73,14 +73,18 @@ for (const engine of [chromium, webkit]) {
     await card(departing).hover()
     assert.equal(await wire(departing).getAttribute('data-traced'), 'true')
     assert.equal(await date(departing).getAttribute('data-traced'), 'true')
-    await page.mouse.move(0, 0)
+    await card(id).hover()
     await card(departing).focus()
     assert.equal(await wire(departing).getAttribute('data-traced'), 'true')
     assert.equal(await card(departing).evaluate(link => document.getElementById(link.getAttribute('aria-describedby')).textContent.trim()),
       chapters[index - 1].date)
+    // Keep the pointer over the departing card while focus moves to the current card.
+    await card(departing).hover()
     await seek(.38)
     await waitForDate(id, 50 - .38 * 27)
     await page.waitForFunction(id => document.activeElement?.dataset.stageChapter === id, id)
+    assert.equal(await wire(id).getAttribute('data-traced'), 'true')
+    assert.equal(await date(id).getAttribute('data-traced'), 'true')
     const forward = await scene()
     assert.ok(near(forward[id].left, present[id].left) && near(forward[id].top, present[id].top), 'Reading position stays put')
     const departureDirection = present[departing].isLeft ? -1 : 1
