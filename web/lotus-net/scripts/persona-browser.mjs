@@ -686,10 +686,25 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       await follow(page, 'Community', '/community/');
       await follow(page, 'Preview Lotus merch', '/review/merch/');
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
-      await answer(page, 'What can I get today?', page.getByRole('main'), [
-        /Private design preview/, /Lotus tee/, /Lotus cap/, /Lotus mug/,
-        /Money is what we make it/, /We decide what counts/,
+      const catalog = page.getByRole('main');
+      await answer(page, 'What can I get today?', catalog, [
+        /Private design preview/i, /Lotus orders are closed/, /Stickers you can print today/,
       ]);
+      const products = [
+        ['Lotus tee', /Money is what we make it/, /12 tee minimum.*screen printing/, 'See the tee at UberPrints', 'https://www.uberprints.com/products/gildan-ultra-cotton-tee'],
+        ['Lotus cap', /We decide what counts/, /One cap minimum/, 'See the cap at Printful', 'https://www.printful.com/custom/hats/dad-hats/classic-dad-cap-yupoong-6245cm'],
+        ['Lotus mug', /Money is what we make it/, /One mug minimum/, 'See the mug at Printful', 'https://www.printful.com/custom/products/all/white-glossy-mug'],
+        ['Lotus sticker', /We decide what counts/, /One sticker minimum/, 'See the sticker at Printful', 'https://www.printful.com/custom/stickers/die-cut/kiss-cut-stickers'],
+      ];
+      assert.equal(await catalog.getByRole('article').count(), products.length);
+      for (const [name, line, minimum, action, supplier] of products) {
+        const product = catalog.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+        await answer(page, `What is the ${name} available as?`, product, [line, minimum]);
+        const image = product.getByRole('img');
+        await image.scrollIntoViewIfNeeded();
+        await image.evaluate(element => element.decode());
+        assert.equal(await product.getByRole('link', { name: action }).getAttribute('href'), supplier);
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Merch preview fits at enlarged text size');
       await follow(page, 'Print Lotus stickers', '/community/stickers/');
       await page.getByRole('button', { name: 'Print sticker sheet' }).waitFor();
