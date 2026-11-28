@@ -449,3 +449,22 @@ test('the meetup inbox scopes request decisions and read state to the right memb
   assert.deepEqual(store.inbox(hostId).items, [])
   assert.deepEqual(store.inbox(outsiderId).items, [])
 })
+
+test('an inbox update stays idempotent after the item moves outside the visible limit', t => {
+  const { store } = fixture(t)
+  const [meeting] = store.change(hostId, create).meetups
+  store.change(guestId, { action: 'rsvp', invite: meeting.invite })
+  for (let index = 1; index <= 41; index++) {
+    const starts = new Date(Date.parse(meeting.starts) + index * 60_000).toISOString()
+    store.change(hostId, { action: 'move', id: meeting.id, revision: index, starts, zone: meeting.zone })
+  }
+  const initial = store.inbox(guestId)
+  assert.equal(initial.items.length, 40)
+  assert.equal(initial.limited, true)
+  const { id } = initial.items[0]
+  const markRead = { id, read: true }
+  assert.ok(!store.changeInbox(guestId, markRead).items.some(item => item.id === id))
+  assert.ok(!store.changeInbox(guestId, markRead).items.some(item => item.id === id))
+  rejects(404, () => store.changeInbox(outsiderId, markRead))
+  assert.equal(store.changeInbox(guestId, { id, read: false }).items[0].id, id)
+})
