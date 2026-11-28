@@ -293,3 +293,23 @@ test('author removal closes pending reports and keeps the listing contents out o
   assert.equal(receipt.status, 'removed')
   assert.equal(receipt.title, null)
 })
+
+test('deleting a listing author closes pending receipts and allows only the reporter to retry', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  seedUsers(db)
+  const store = createTradeCircles(db)
+  const { id: circleId, invite } = createCircle(store)
+  for (const user of [author, reader, outsider]) joinCircle(store, user, invite)
+  const [{ listings: [{ id: listingId }] }] = store.change(author, { ...post, circleId })
+  const command = { action: 'report', circleId, listingId, reason: 'spam' }
+  const id = store.change(reader, command)[0].myReports[0].id
+  db.prepare('DELETE FROM user WHERE id = ?').run(author)
+  assert.deepEqual(store.view(owner)[0].listings, [])
+  assert.equal(store.view(owner)[0].reportsToReview, undefined)
+  const [{ myReports: [receipt] }] = store.change(reader, command)
+  assert.equal(receipt.id, id)
+  assert.equal(receipt.status, 'removed')
+  assert.equal(receipt.title, null)
+  assert.throws(() => store.change(outsider, command), failsWith(404))
+})
