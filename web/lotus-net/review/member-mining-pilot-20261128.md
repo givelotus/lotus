@@ -211,5 +211,48 @@ All 64 member tests passed with the disposable daemon enabled.
 - Browser log SHA-256 `f15a252ec1eceaeed378c1b7e76dc340ebe8b473edc5b0b8b98cece90f197ca1`
 - Restart accounting receipt SHA-256 `1198e5f3ada530a5b0b25808b855e433fa975f1de71bab602100b44c86a9d042`
 
+## End a mining session when its node changes
+
+[Private mining account](http://127.0.0.1:49988/review/account/) ·
+[Reward after restart](http://127.0.0.1:49987/#/transactions/by-id/088037d625d83f0b8605573713563c508515cfa914b30f2f701a2bd6b7e8a45a).
+
+The member service bounds a running session to the daemon RPC cookie it
+started with. It checks the same credential before dispatching work or
+submitting a nonce. A change retires the session. A 401 can confirm the cookie
+changed without replaying the request. The browser clears the old share count
+and reviewed terms on an unexpected stop. If the node said a block was found
+before it changed, Vase's companion member page directs the miner to payout
+history to check what was actually paid.
+
+The first simulated draw (`2026112906`) included a first miner, explorer
+reader, payout skeptic, keyboard reader, short-phone reviewer, and small
+merchant. They wanted a plain distinction between work and a paid reward,
+and a way back to a control when mining stopped. The second (`2026112907`)
+included a slow-connection reader, merchant, node operator, power user,
+payout skeptic, and short-phone reviewer. They wanted fresh terms after an
+interruption, and an actual receipt even if the first confirmation read
+failed. Ask a real miner “After this message, where would you look to see
+whether you were paid?”
+
+Independent source review passed. In Chrome, a real private daemon restart
+ended the open session, removed the old counts, focused **Review pool terms**,
+and left the chain at block 1. After a fresh review, WebGPU found block 2 on
+the same chain. The harness restarted the real daemon between block acceptance
+and the payout lookup. The new session boundary preserved the block-found
+result and omitted previous counters. The browser refreshed payout history
+and opened the exact transaction in the native Chronik explorer. RPC and the
+index agreed on the block and the `4937499714`-atom payout. All 65 member tests
+passed with the daemon enabled, including rejection of a pre-restart nonce.
+The preview reopened the verified volume with networking disabled and no peers.
+
+- Application `c8305d568e602ab40cf455635e85703fae311f5b`
+- Daemon SHA-256 `fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7`
+- Block-one checkpoint `586dff54248cc901f2939a51bfaa887014ee73d3dcf50cc5c2f962ad31b99a9e`
+- Browser receipt SHA-256 `1c6cb3866c3df47e0c5f8a95f2c48b2aa55f3906c15746fd5cbcc0342e753c8e`
+
+This verifies the recovery path for a confirmed reward. The daemon's unpaid
+share window is still volatile. A durable pool ledger and peer-testnet mining
+qualification remain separate work. [Private browser and daemon evidence](../../../../lotus-private-release-evidence/mining-node-bound.c8nRdk/).
+
 The retained preview volume, screenshots and receipts are under
 `~/repos/lotus-private-release-evidence/mining-worker-count.xiBehG/`.
