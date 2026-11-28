@@ -10,6 +10,7 @@ const password = ref('')
 const member = ref(null)
 const subscribed = ref(false)
 const loading = ref(true)
+const authHeading = ref(null)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
@@ -40,6 +41,7 @@ function showMember(value) {
 }
 
 onMounted(async () => {
+  if (new URL(location.href).searchParams.has('signin')) setMode('signin')
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
   try {
     if (code === 'discover' || (code && /^[a-zA-Z0-9_-]{32}$/.test(code))) sessionStorage.setItem(meetupKey, code)
@@ -84,13 +86,25 @@ function setMode(next) {
   error.value = ''
 }
 
+async function switchMode(next) {
+  setMode(next)
+  await nextTick()
+  authHeading.value?.focus()
+}
+
 async function submit() {
   if (busy.value) return
   busy.value = true
   error.value = ''
   message.value = ''
   try {
-    if (mode.value === 'signup') {
+    if (mode.value === 'recover') {
+      await $fetch('/api/auth/request-password-reset', {
+        method: 'POST',
+        body: { email: email.value.trim() },
+      })
+      message.value = 'If this email belongs to a verified account, a reset link will appear in the private outbox.'
+    } else if (mode.value === 'signup') {
       await $fetch('/api/auth/sign-up/email', {
         method: 'POST',
         body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: '/review/account/?verified=1' },
@@ -108,6 +122,7 @@ async function submit() {
   } catch (failure) {
     if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
     else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
+    else if (mode.value === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
     else error.value = mode.value === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
   } finally {
     busy.value = false
@@ -260,19 +275,20 @@ async function changeSponsorRecognition(event) {
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
-      <h2>{{ mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
+      <h2 ref="authHeading" tabindex="-1">{{ mode === 'recover' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
       <label>Email address
         <input v-model="email" type="email" name="email" autocomplete="username" required :disabled="busy">
       </label>
-      <label>Password
+      <label v-if="mode !== 'recover'">Password
         <input v-model="password" type="password" name="password" :autocomplete="mode === 'signup' ? 'new-password' : 'current-password'"
           :minlength="mode === 'signup' ? 12 : undefined" maxlength="128" required :disabled="busy">
       </label>
       <p v-if="mode === 'signup'">Use at least 12 characters.</p>
-      <button type="submit" :disabled="busy">{{ mode === 'signup' ? 'Create account' : 'Sign in' }}</button>
+      <button type="submit" :disabled="busy">{{ mode === 'recover' ? 'Request a reset link' : mode === 'signup' ? 'Create account' : 'Sign in' }}</button>
+      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">Forgot your password?</button>
       <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="resend">Request a new verification link</button>
-      <button class="secondary-action" type="button" :disabled="busy" @click="setMode(mode === 'signup' ? 'signin' : 'signup')">
-        {{ mode === 'signup' ? 'I already have an account' : 'Create an account instead' }}
+      <button class="secondary-action" type="button" :disabled="busy" @click="switchMode(mode === 'signin' ? 'signup' : 'signin')">
+        {{ mode === 'recover' ? 'Back to sign in' : mode === 'signup' ? 'I already have an account' : 'Create an account instead' }}
       </button>
     </form>
     <p><NuxtLink to="/community/">Visit the Lotus community</NuxtLink></p>

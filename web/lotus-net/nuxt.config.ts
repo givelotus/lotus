@@ -20,6 +20,10 @@ export default defineNuxtConfig({
           path: "/review/account/",
           file: new URL("./app/review/account.vue", import.meta.url).pathname,
         }, {
+          name: "review-reset-password",
+          path: "/review/reset-password/",
+          file: new URL("./app/review/reset-password.vue", import.meta.url).pathname,
+        }, {
           name: "review-trade",
           path: "/review/trade/",
           file: new URL("./app/review/trade.vue", import.meta.url).pathname,

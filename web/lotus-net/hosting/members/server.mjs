@@ -28,6 +28,12 @@ await mkdir(outbox, { recursive: true, mode: 0o700 })
 const db = new DatabaseSync(path.resolve(LOTUS_MEMBER_STATE, 'members.sqlite'))
 db.exec('PRAGMA journal_mode = WAL')
 
+async function writeAccountLink(to, url, kind) {
+  await writeFile(path.join(outbox, randomUUID() + '.json'), JSON.stringify({ to, url, kind }), {
+    mode: 0o600, flag: 'wx',
+  })
+}
+
 const options = {
   database: db,
   baseURL: origin.origin,
@@ -35,25 +41,50 @@ const options = {
   appName: 'Lotus',
   rateLimit: {
     enabled: true,
-    customRules: { '/sign-in/email': { window: 10, max: 6 } },
+    customRules: {
+      '/sign-in/email': { window: 10, max: 6 },
+      '/request-password-reset': { window: 60, max: 8 },
+      '/reset-password': { window: 60, max: 12 },
+    },
   },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 12,
     requireEmailVerification: true,
+    resetPasswordTokenExpiresIn: 15 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword({ user, token }) {
+      if (!user.emailVerified) return
+      const url = new URL('/review/reset-password/', origin)
+      url.hash = new URLSearchParams({ reset: token }).toString()
+      void writeAccountLink(user.email, url.href, 'password-reset').catch(() => {
+        console.error('Could not write a password reset link to the private outbox.')
+      })
+    },
+    onPasswordReset({ user }) {
+      memberPool?.revoke(user.id)
+    },
   },
   emailVerification: {
     sendOnSignUp: true,
     expiresIn: 900,
-    async sendVerificationEmail({ user, url }) {
-      await writeFile(path.join(outbox, randomUUID() + '.json'), JSON.stringify({
-        to: user.email,
-        url,
-      }), { mode: 0o600, flag: 'wx' })
+    sendVerificationEmail({ user, url }) {
+      return writeAccountLink(user.email, url, 'verification')
     },
   },
 }
 await (await getMigrations(options)).runMigrations()
+// Better Auth consumes the presented link. Retire earlier links in the same
+// SQLite transaction as the credential change.
+db.exec(`
+  CREATE TRIGGER IF NOT EXISTS lotus_retire_password_reset_links
+  AFTER UPDATE OF password ON account
+  WHEN NEW.providerId = 'credential' AND OLD.password IS NOT NEW.password
+  BEGIN
+    DELETE FROM verification
+    WHERE value = NEW.userId AND identifier GLOB 'reset-password:*';
+  END
+`)
 const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
 const miningProfile = createMiningProfileStore(db)
@@ -62,13 +93,38 @@ const tradeCircles = createTradeCircles(db)
 const meetups = createMeetups(db)
 const auth = betterAuth(options)
 const authHandler = toNodeHandler(auth)
+const credentialChanges = new Set([
+  '/api/auth/sign-in/email', '/api/auth/request-password-reset', '/api/auth/reset-password',
+])
+const maxQueuedCredentialRequests = 8
+let queuedCredentials = 0
+let credentialTail = Promise.resolve()
 const authRoutes = new Set([
   'POST /api/auth/sign-up/email',
   'POST /api/auth/send-verification-email',
   'GET /api/auth/verify-email',
   'POST /api/auth/sign-in/email',
+  'POST /api/auth/request-password-reset',
+  'POST /api/auth/reset-password',
   'POST /api/auth/sign-out',
 ])
+
+function withCredentialOrder(res, action) {
+  if (queuedCredentials >= maxQueuedCredentialRequests) {
+    return respond(res, 429, { error: 'Give it a moment and try again.' })
+  }
+  queuedCredentials++
+  // A sign-in checking the old hash must finish before reset revokes sessions.
+  const current = credentialTail.then(() => {
+    if (!res.destroyed) return action()
+  }).finally(() => { queuedCredentials-- })
+  credentialTail = current.catch(() => {})
+  return current
+}
+
+function memberSession(req) {
+  return auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+}
 
 function respond(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -115,7 +171,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
         if (session) memberPool.revoke(session.user.id)
       }
       res.setHeader('Cache-Control', 'no-store')
-      return await authHandler(req, res)
+      return await (credentialChanges.has(pathname)
+        ? withCredentialOrder(res, () => authHandler(req, res))
+        : authHandler(req, res))
     }
     const memberRequest = pathname === '/api/member' && ['GET', 'PUT'].includes(req.method)
     const payoutRequest = pathname === '/api/member/mining/payouts' && req.method === 'GET'
@@ -129,7 +187,24 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     if (!memberRequest && !payoutRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupEmailRequest && !meetupInboxRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
-    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+    if (poolRequest && req.method === 'POST') {
+      const body = await readBody(req, 1024)
+      let input
+      try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter a valid mining action.' }) }
+      const admitted = await withCredentialOrder(res, async () => {
+        const session = await memberSession(req)
+        if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })
+        if (!memberPool) return respond(res, 404, { error: 'Private mining is unavailable.' })
+        // Reserve the pool session before releasing the lock. Daemon work can
+        // finish outside it, where the pool checks that the reservation still exists.
+        const pending = memberPool.change(session.user.id, input)
+        void pending.catch(() => {})
+        return { pending }
+      })
+      if (admitted?.pending) return respond(res, 200, await admitted.pending)
+      return
+    }
+    const session = await memberSession(req)
     if (!session?.user.emailVerified) {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
     }
@@ -162,11 +237,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     }
     if (poolRequest) {
       if (!memberPool) return respond(res, 404, { error: 'Private mining is unavailable.' })
-      if (req.method === 'GET') return respond(res, 200, await memberPool.review(user.id))
-      const body = await readBody(req, 1024)
-      let input
-      try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter a valid mining action.' }) }
-      return respond(res, 200, await memberPool.change(user.id, input))
+      return respond(res, 200, await memberPool.review(user.id))
     }
     if (miningRequest) {
       if (req.method === 'GET') return respond(res, 200, { ...miningProfile.get(user.id), poolAvailable: Boolean(memberPool), historyAvailable: Boolean(memberPool?.historyAvailable) })
