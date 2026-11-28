@@ -21,7 +21,7 @@ const meetupKey = 'lotus.pending-meetup.v1'
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorMessage = ref('')
 const sponsorError = ref('')
-const stripeStatusAvailable = ref(true)
+const stripeCheck = ref('stored')
 const sponsorHeading = ref(null)
 const sponsorSummary = ref(null)
 const sponsorAlert = ref(null)
@@ -36,7 +36,7 @@ const sponsorshipStatus = computed(() => {
       const end = new Intl.DateTimeFormat('en-US', {
         month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
       }).format(new Date(plan.endsAt))
-      return 'Scheduled to end on ' + end + '.'
+      return stripeCheck.value === 'confirmed' ? 'Scheduled to end on ' + end + '.' : 'Last known end date · ' + end
     }
     if (plan.ending) return 'Your test sponsorship is still active. It is scheduled to end. See Stripe for the date.'
     return 'Your test sponsorship is active.'
@@ -50,9 +50,9 @@ const monthly = computed(() => new Intl.NumberFormat('en-US', { style: 'currency
   .format((sponsorship.value?.amountCents ?? 0) / 100))
 
 function showMember(value) {
+  if (member.value?.email !== value?.email) stripeCheck.value = 'stored'
   member.value = value
   subscribed.value = value?.subscribed ?? false
-  stripeStatusAvailable.value = true
 }
 
 onNuxtReady(async () => {
@@ -218,7 +218,7 @@ async function showStripeReturn(mayMoveFocus) {
   const kind = stripeReturn
   stripeReturn = ''
   const checkStatus = kind !== 'cancelled' && sponsorship.value?.hasCustomer
-  if (checkStatus) stripeStatusAvailable.value = false
+  if (checkStatus) stripeCheck.value = 'unavailable'
   sponsorMessage.value = kind === 'cancelled'
     ? 'You closed Stripe Checkout. You can return whenever you like.'
     : checkStatus ? 'Checking your sponsorship with Stripe…' : 'Your account has no Stripe sponsorship to check.'
@@ -233,7 +233,7 @@ async function showStripeReturn(mayMoveFocus) {
 async function sponsor(action, show, returnKind = '') {
   if (busy.value && !returnKind) return
   busy.value = true
-  if (action === 'refresh') stripeStatusAvailable.value = false
+  if (action === 'refresh') stripeCheck.value = 'unavailable'
   sponsorError.value = ''
   if (!returnKind) sponsorMessage.value = ''
   try {
@@ -242,7 +242,7 @@ async function sponsor(action, show, returnKind = '') {
       location.assign(result.url)
     } else {
       member.value.sponsorship = result
-      if (action === 'refresh') stripeStatusAvailable.value = true
+      if (action === 'refresh') stripeCheck.value = 'confirmed'
       if (returnKind === 'returned' && result.status === 'none') {
         sponsorMessage.value = 'Waiting for Stripe confirmation.'
       } else {
@@ -311,7 +311,7 @@ async function changeSponsorRecognition(event) {
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
-          <p v-if="sponsorship && stripeStatusAvailable">{{ sponsorshipStatus }}</p>
+          <p v-if="sponsorship && stripeCheck !== 'unavailable'">{{ sponsorshipStatus }}</p>
           <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
           <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
         </div>
@@ -321,7 +321,7 @@ async function changeSponsorRecognition(event) {
           <p>You can cancel in Stripe and keep your Lotusia membership.</p>
           <template v-if="sponsorship.hasCustomer">
             <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
-            <button type="button" class="secondary-action" :disabled="busy" @click="sponsor('refresh')">Refresh sponsorship status</button>
+            <button type="button" class="secondary-action" :aria-disabled="busy" @click="sponsor('refresh')">Refresh sponsorship status</button>
             <label v-if="hasRecognition" class="choice">
               <input type="checkbox" :checked="sponsorship.showTitle" :disabled="busy"
                 @change="changeSponsorRecognition"> Show Sponsor on my card
@@ -398,6 +398,6 @@ button {
   font: inherit;
 }
 button.secondary-action { background: transparent; color: #54244e; }
-button:disabled { opacity: .6; }
+button:is(:disabled, [aria-disabled="true"]) { opacity: .6; }
 strong { overflow-wrap: anywhere; }
 </style>

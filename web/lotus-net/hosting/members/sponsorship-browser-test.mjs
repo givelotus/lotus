@@ -20,6 +20,7 @@ for (const engine of [chromium, webkit]) {
     await page.route(origin + '/api/**', async (route) => {
       const pathname = new URL(route.request().url()).pathname
       if (pathname === '/api/member') {
+        if (route.request().method() === 'PUT') member.subscribed = route.request().postDataJSON().subscribed
         await memberLoad?.promise
         return route.fulfill(signedIn ? { json: member } : { status: 401, json: {} })
       }
@@ -81,7 +82,8 @@ for (const engine of [chromium, webkit]) {
     Object.assign(member.sponsorship, { status: 'active', ending: true, endsAt: '2026-12-28T16:00:00.000Z' })
     await page.reload()
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
-    await panel.getByText(/Scheduled to end on December 28, 2026.*8:00 AM PST/).waitFor()
+    const storedDate = panel.getByText(/Last known end date · December 28, 2026.*8:00 AM PST/)
+    await storedDate.waitFor()
     await panel.getByText('You can cancel in Stripe and keep your Lotusia membership.').waitFor()
     member.sponsorship.endsAt = null
     await panel.scrollIntoViewIfNeeded()
@@ -172,11 +174,32 @@ for (const engine of [chromium, webkit]) {
     await openReturn('portal')
     await failure.waitFor()
     assert.equal(await endingDate.count(), 0, 'A failed Stripe return check must not display an old date as current')
+    assert.equal(await storedDate.count(), 0)
+    assert.equal(refreshCalls, 5)
+    await page.getByRole('checkbox', { name: 'Send me Lotus Updates' }).check()
+    await page.getByRole('button', { name: 'Save email preference' }).click()
+    await page.getByText('You opted in to Lotus Updates.').waitFor()
+    assert.equal(await endingDate.count(), 0)
+    assert.equal(await storedDate.count(), 0)
+    await page.reload()
+    await storedDate.waitFor()
+    assert.equal(await endingDate.count(), 0)
     assert.equal(refreshCalls, 5)
     failRefresh = false
     member.sponsorship = { ...member.sponsorship, ending: false, endsAt: null }
-    await panel.getByRole('button', { name: 'Refresh sponsorship status' }).click()
+    const retry = panel.getByRole('button', { name: 'Refresh sponsorship status' })
+    refreshLoad = Promise.withResolvers()
+    try {
+      await retry.focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-disabled') === 'true')
+      await page.keyboard.press('Enter')
+    } finally {
+      refreshLoad.resolve()
+      refreshLoad = undefined
+    }
     await panel.getByText('Your test sponsorship is active.', { exact: true }).waitFor()
+    assert.ok(await retry.evaluate(element => element === document.activeElement))
     assert.equal(await endingDate.count(), 0)
     assert.equal(refreshCalls, 6)
 
