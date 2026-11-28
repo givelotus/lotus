@@ -11,6 +11,7 @@ const message = ref('')
 const code = ref('')
 const invited = ref(null)
 const view = ref({ meetups: [], notices: [] })
+const hostingInvite = computed(() => view.value.meetups.some((event) => event.role === 'host' && event.invite === code.value))
 const editId = ref('')
 const editTime = ref('')
 const draft = reactive({ title: '', host: '', time: '', venue: '' })
@@ -150,7 +151,8 @@ function cancel(event) {
       <p v-else>This meetup has been cancelled.</p>
       <template v-if="invited.status === 'scheduled'">
         <p>RSVP to see the meeting place. Attending is free.</p>
-        <button v-if="signedIn" type="button" :disabled="busy" @click="attend">RSVP as going</button>
+        <p v-if="hostingInvite">You’re hosting this meetup. Share this invitation with a guest.</p>
+        <button v-else-if="signedIn" type="button" :disabled="busy" @click="attend">RSVP as going</button>
         <NuxtLink v-else-if="!loading" :to="{ path: '/review/account/', hash: '#meetup=' + encodeURIComponent(code) }">Sign in to RSVP</NuxtLink>
       </template>
     </section>

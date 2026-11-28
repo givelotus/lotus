@@ -219,7 +219,7 @@ export function createMeetups(db) {
     rsvp(userId, input) {
       const meetup = requireInvite(input.invite)
       requireScheduled(meetup)
-      if (meetup.host_id === userId) return
+      if (meetup.host_id === userId) throw new MeetupError(409, 'You’re hosting this meetup. Share the invitation with a guest.')
       if (!findGuest.get(meetup.id, userId)) checkMeetupLimit(userId)
       saveGuest.run(meetup.id, userId)
     },

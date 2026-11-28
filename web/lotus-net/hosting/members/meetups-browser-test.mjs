@@ -56,6 +56,9 @@ try {
   await host.page.getByText('Meetup created. Share its invitation with your guests.').waitFor()
   const invite = await host.page.getByLabel('Invitation code to share').inputValue()
   const inviteUrl = await host.page.getByRole('link', { name: 'Open guest invitation' }).getAttribute('href')
+  await host.page.getByRole('link', { name: 'Open guest invitation' }).click()
+  await host.page.getByText('You’re hosting this meetup. Share this invitation with a guest.').waitFor()
+  assert.equal(await host.page.getByRole('button', { name: 'RSVP as going' }).count(), 0)
 
   const anonymousView = await guest.context.request.get(endpoint + '/invite?invite=' + invite)
   assert.equal(anonymousView.status(), 200)
