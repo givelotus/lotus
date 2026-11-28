@@ -78,9 +78,9 @@ onMounted(refresh)
 <template>
   <section v-if="visible" class="member-form distribution-form" aria-labelledby="distribution-heading">
     <h2 id="distribution-heading">Receiving address for test distributions</h2>
-    <p>Optional. Saving an address lets the pilot use it if a test distribution runs.
+    <p>Optional. If we send test funds, we can send them to this address.
       This does not subscribe you to email or change your mining address.</p>
-    <p>Use a receiving address from Vase on this private regtest. Keep your recovery words and password with you.</p>
+    <p>Open Vase, choose Receive, and copy your test address. Keep your recovery words and password with you.</p>
     <a v-if="saved?.wallet" :href="saved.wallet" target="_blank" rel="noopener noreferrer">Open Vase for this test (new tab)</a>
     <p v-else-if="saved">The test wallet’s network could not be verified. Check again before saving an address.</p>
     <p role="status">{{ message }}</p>
@@ -105,7 +105,7 @@ onMounted(refresh)
 
 <style scoped>
 .distribution-form { min-width: 0; overflow-wrap: anywhere; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
-p:empty { margin: 0; }
+p:empty { position: absolute; margin: 0; }
 label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
 input { width: 100%; min-width: 0; min-height: 44px; padding: .65rem; font: inherit; }
 button {
