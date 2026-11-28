@@ -362,3 +362,52 @@ screenshots and the static build are under
 `~/repos/lotus-private-release-evidence/vase-testnet-target.WBXdZu/`.
 The SHA-256 of the build checksum manifest is
 `017298302d258095d256bfe4085caf22f279b63ab8344a1d6956c43bc9025806`.
+
+## Reconnect after going offline
+
+[Private Vase PWA preview](http://127.0.0.1:54894/live.html) ·
+[Private explorer block 4](http://127.0.0.1:6182/#/blocks/f1dc59495d5ee0f0164fc6de5980a6c7b20c365db946f8a9739bee17725a0000).
+
+The baseline continued to say “Connected” until the visitor pressed Check
+connection. Vase now clears that status and the explorer link on the
+browser's offline event. On reconnect it checks the exact network,
+checkpoint, and index again. The gateway shares a single verification
+while it is running so a standalone window and other tabs do not compete
+for the same Chronik snapshot. Each later request can start a fresh check.
+Keyboard focus moves to Check connection if the focused part of the
+verified panel disappears. Network details reopen at their previous setting.
+
+Simulated readers at seed `20261128161` included a phone-first commuter,
+a returning wallet owner, a low-vision reader, a second-language reader,
+a volunteer, a peer operator and a developer checking the explorer. Their
+concern was whether a still-visible block could be relied on after losing
+the connection. The next draw at `20261128162` included someone returning
+after a train ride, a returning wallet owner, a first-time visitor, a
+shopkeeper, a connection skeptic, a second-language reader and a volunteer.
+They needed the offline message to say what Vase would do next. Ask a real
+reader “When you open this again after a train ride, what tells you that the
+network is back?”
+
+Both independent reviewers passed exact
+`022dcc09bf850d4bff165821321e0e41763f49e6`. Two runs each passed Chromium
+and WebKit service-worker-controlled offline recovery, narrow keyboard
+navigation, and the pinned explorer link. An installed Chromium standalone
+window recovered after losing its connection and after reopening the cached
+page offline. Only static shell assets were cached. A separate one-shot
+503 keyboard retry is covered in Chromium. Four simultaneous requests
+verified the pinned testnet without any 503, which had failed before the
+fix. The gateway still returned 404 for Connect and transaction broadcast.
+All 29 Vase identity and parity tests passed.
+
+The preview uses daemon commit `5e8fa08fa05f3ad3cff102d56ee1bac08319a7af`
+and binary SHA-256
+`4d6cf9616021256b357025b4fc69e084ad0d1255e7da3dd80e23a43d9de94e37`.
+It reported one peer and checkpoint
+`000020f309c801f2999afc2feea6c541b2c1954fd36f32470bb9c36d7cbb39a2`.
+The packaged checksum manifest SHA-256 is
+`289a4ea38bd8f9226a02838eec1634da05b407033db24e6c2862084e1a4cca9c`.
+Build, identity, baseline logs and browser results are under
+`~/repos/lotus-private-release-evidence/vase-reconnect.vRnN3u/`.
+This checks a single installed status build and connectivity recovery.
+An installed update across two peer-testnet builds, physical devices, and
+funded peer-testnet wallet qualification remain open.
