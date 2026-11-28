@@ -1,0 +1,19 @@
+{
+  "source_commit": "143e3de95536f4e9336c8cbc72f3de2df6146f08",
+  "a_to_b": {
+    "amount_atoms": 12500000,
+    "fee_atoms": 287,
+    "height": 103
+  },
+  "b_to_c": {
+    "amount_atoms": 5000000,
+    "fee_atoms": 287,
+    "height": 104
+  },
+  "spend_edge": {
+    "txid": "ca888ad859f5f8e891ac75044269df4b6b39d4875a97bd99a7d45a66f66246e1",
+    "vout": 0,
+    "spent_by": "93b87669311abea01d63f2d511c3aa34a9a4c8e8bede75a0b7eaf67b7b43b673",
+    "input": 0
+  }
+}

@@ -123,6 +123,7 @@ function remove(item) {
     <p>Offer something you can make or do, or ask for something you need. Only members of your invited group can see its listings.</p>
     <p class="pilot">Private pilot · Test XPI only. Share a receiving address in a private reply and send the payment yourself in Vase. This pilot offers no cash withdrawal.</p>
     <p v-if="wallet"><a :href="wallet">Open Vase on private regtest</a></p>
+    <p><NuxtLink to="/review/circulation/">See a test payment spent again</NuxtLink></p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="loading">Opening the trade pilot…</p>

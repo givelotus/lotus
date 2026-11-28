@@ -44,6 +44,14 @@ try {
   const anonymous = await publicReader.newPage()
   await anonymous.goto(origin + '/review/trade/')
   await anonymous.getByRole('link', { name: 'Open your member account to join or post' }).waitFor()
+  await anonymous.getByRole('link', { name: 'See a test payment spent again' }).click()
+  await anonymous.getByRole('heading', { name: 'Follow a payment that gets spent again' }).waitFor()
+  await anonymous.getByText('12.5 test XPI', { exact: true }).waitFor()
+  await anonymous.getByText('5 test XPI', { exact: true }).waitFor()
+  await anonymous.getByText('Show the recorded transaction IDs', { exact: true }).click()
+  assert.equal(await anonymous.locator('main details code').count(), 2)
+  await anonymous.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+  assert.equal(await anonymous.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   assert.equal((await publicReader.request.get(origin + '/api/member/trade')).status(), 401)
   assert.equal((await host.context.request.post(origin + '/api/member/trade', {
     headers: { origin: 'https://example.test' }, data: { action: 'create', name: 'Cross-origin test' },

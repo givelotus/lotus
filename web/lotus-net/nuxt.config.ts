@@ -18,6 +18,10 @@ export default defineNuxtConfig({
           path: "/review/trade/",
           file: new URL("./app/review/trade.vue", import.meta.url).pathname,
         }, {
+          name: "review-circulation",
+          path: "/review/circulation/",
+          file: new URL("./app/review/circulation.vue", import.meta.url).pathname,
+        }, {
           name: "review-meetups",
           path: "/review/meetups/",
           file: new URL("./app/review/meetups.vue", import.meta.url).pathname,
