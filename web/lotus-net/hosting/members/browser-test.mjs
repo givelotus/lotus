@@ -117,9 +117,9 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
       assert.equal(saveCalls, 1)
     } finally {
       publishConsent.resolve()
-      await page.unroute(origin + '/api/member', holdSave)
     }
     await page.getByRole('status').filter({ hasText: 'You opted in' }).waitFor()
+    await page.unroute(origin + '/api/member', holdSave)
     assert.ok(await savePreference.evaluate(el => el === document.activeElement))
     if (providerConfigured) {
       await newsletter.getByText('Your choice is saved. The mailing list update is pending.').waitFor()
