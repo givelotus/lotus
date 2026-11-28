@@ -212,10 +212,7 @@ try {
   const previewBody = await anonymousView.json()
   assert.deepEqual(Object.keys(previewBody).sort(), ['host', 'starts', 'status', 'title', 'zone'])
   assert.equal((await guest.context.request.get(endpoint)).status(), 401)
-  if (expectInbox) {
-    assert.equal((await guest.context.request.get(inboxEndpoint)).status(), 401)
-    assert.equal(await guest.page.getByRole('link', { name: 'Open meetup notifications', exact: true }).count(), 0)
-  }
+  if (expectInbox) assert.equal((await guest.context.request.get(inboxEndpoint)).status(), 401)
   if (expectMeetupEmail) {
     assert.equal((await guest.context.request.get(emailEndpoint)).status(), 401)
     assert.equal((await guest.context.request.put(emailEndpoint, {
@@ -226,6 +223,7 @@ try {
   await guest.page.goto(new URL(inviteUrl, origin).href)
   await guest.page.getByRole('heading', { name: 'Saturday repair meetup' }).waitFor()
   await guest.page.getByText('Hosted by Eli').waitFor()
+  if (expectInbox) assert.equal(await guest.page.getByRole('link', { name: 'Open meetup notifications', exact: true }).count(), 0)
   assert.equal(await guest.page.getByText(venue, { exact: true }).count(), 0)
   assert.equal(await calendarLink(guest.page).count(), 0)
   await guest.page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
