@@ -10,6 +10,7 @@ const chapterSearch = ref(null)
 const chapterQuery = ref('')
 const route = useRoute()
 const savedChapterId = ref('')
+const bookmarkReady = ref(false)
 const showSavedPlace = computed(() => !route.hash)
 const bookmarkFeedback = ref(null)
 const bookmarkKey = 'lotus.history.saved-chapter.v1'
@@ -104,6 +105,7 @@ let stopTracking
 
 onMounted(() => {
   readBookmark()
+  bookmarkReady.value = true
   const sections = historyStops.map(({ id }) => document.getElementById(id))
   const graphics = story.value.querySelectorAll('.history-chapter .scene-art, .chapter-marker, .chapter-scenery')
   const visible = new Set()
@@ -241,7 +243,7 @@ onBeforeUnmount(() => stopTracking?.())
                       <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
                     </ul>
                   </details>
-                  <button type="button" class="bookmark" @click="toggleBookmark(scene.id)"
+                  <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(scene.id)"
                     :aria-label="(savedChapterId === scene.id ? 'Clear saved place at ' : 'Save my place at ') + scene.title">
                     {{ savedChapterId === scene.id ? 'Clear saved place' : 'Save my place' }}
                   </button>
@@ -308,7 +310,7 @@ onBeforeUnmount(() => stopTracking?.())
                       </ul>
                     </details>
                     <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
-                    <button type="button" class="bookmark" @click="toggleBookmark(chapter.id)"
+                    <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(chapter.id)"
                       :aria-label="(savedChapterId === chapter.id ? 'Clear saved place at ' : 'Save my place at ') + chapter.title">
                       {{ savedChapterId === chapter.id ? 'Clear saved place' : 'Save my place' }}
                     </button>
@@ -407,6 +409,7 @@ onBeforeUnmount(() => stopTracking?.())
   text-underline-offset: .18em;
   cursor: pointer;
 }
+.bookmark:disabled { cursor: default; }
 .history-body {
   width: min(92%, 76rem);
   margin-inline: auto;

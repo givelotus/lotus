@@ -609,6 +609,7 @@ const personas = [
       const history = new URL('/history/', site).href;
       const saved = page.getByRole('link', { name: /^Continue reading/ });
       await page.goto(history + '#grain-account');
+      await page.locator('#grain-account .bookmark:enabled').waitFor();
       await page.locator('#grain-account').getByRole('button', { name: /^Save my place at / }).press('Enter');
       await page.getByRole('status').filter({ hasText: 'Place saved in this browser.' }).waitFor();
       await page.goto(history + '#ethereum-london');
