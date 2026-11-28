@@ -135,3 +135,41 @@ suspensions, first disable both GET and POST of `/api/member/trade` at the
 routing layer. The earlier store treats retained suspended membership rows
 as active. Hiding only the page would leave the old endpoint reachable.
 Keep the database and turn the endpoints back on with a compatible API.
+
+## Find offers or requests without losing a report
+
+[Private trade preview](http://127.0.0.1:55833/review/trade/).
+The board shows All listings, Offers, or Requests inside the selected
+group. It announces the number shown and clears the filter on a group
+change. Posting a listing of the other type returns the member to All
+listings so their post is visible. A host opening a report can still
+reach the exact listing. If the filter hides it, the board clears the
+filter and focuses the listing heading.
+
+The baseline browser opened the authenticated repair group and found
+no way to look at offers separately. A buyer looking for a repair and a
+neighbor who could answer a request need different subsets. The host
+needs the report link to work independently of that choice. A question
+for the next participant trial is “What would you look for here first,
+and what would you post that someone else in your group needs?” Browser
+tasks exercise navigation and moderation. Actual trading demand still
+needs people making real decisions in a group.
+
+Chromium and WebKit 2370 each exercised disposable verified members and
+the real local member API at 320 px and 200% text. They switched between
+the bike repair offer and the request for garden help. Filtering to
+Requests hid the reported pump offer, and Enter on View listing cleared
+the filter and focused that exact offer. Both also passed the existing
+keep, remove, suspension, restoration, privacy, and wallet handoff checks.
+The first run encountered a stopped default wallet URL. Final checks
+use the running isolated regtest wallet on 54641. The wallet handoff
+checked the destination, and this test did not send a new payment.
+The member suite passed 63 tests with one optional daemon check skipped.
+
+Application commit `a408e145eb271b1e6aaadf52f71dffed415344a4`.
+The trade preview HTML SHA-256 is
+`98816d30b1a5008e802573e8687e8d0e87aa9b2f09e33fa129d6b3907f8682cd`.
+The fixture account, phone screenshot and logs are under
+`~/repos/lotus-private-release-evidence/trade-listing-filter.UDh77j/`.
+Use the local mode-0600 `preview-account.json` to open two labeled sample
+listings.
