@@ -105,3 +105,47 @@ The account preview continues to use the older isolated regtest profile.
 Repeat the real wallet, native explorer and mining checks on the exact
 peer-enabled profile before changing the preview's network binding. The
 public identity and exposure still require owner approval.
+
+## When a confirmed reward matures
+
+[Private mining account](http://127.0.0.1:8083/review/account/).
+Mining payouts now give the number of blocks still needed or say **Mature**.
+The countdown uses the same verified RPC and Chronik tip as the payout page.
+It uses the existing Vase regtest fixture only when the network, genesis,
+signing identity and receiving prefix match. A mature historical reward can
+already have been spent. The account sends readers to Vase for the available
+balance. The older daemon wallet's label waits one extra confirmation.
+This countdown follows Vase and the daemon's next-block consensus rule.
+
+The first reader draw at `20261128105` gave a returning miner,
+recipient of another worker's payout, battery-conscious member and
+first miner. They understood that the reward had arrived but wanted to
+know why Vase still showed zero and whether they had to keep mining.
+The second draw at `20261128106` gave a mobile reader using large type,
+merchant waiting to be paid, wallet newcomer and first miner. They could
+find the countdown next to the exact reward. The merchant prompted the
+distinction between maturity and today's balance. These are simulated
+reactions. Ask a real miner “If your history shows a reward with one block
+left, what would you expect Vase to show now?”
+
+Both independent reviewers passed `2ecca64dc22c5ad14e243e3feccc502363b2844e`.
+All 54 member tests passed with the retained daemon enabled. The real
+RPC and Chronik test covered rewards from another miner, restart, one
+remaining block, maturity and a one-block reorganization. A clean Chrome
+run mined test XPI with WebGPU, then matched the history row, Vase receipt
+and explorer to native transaction
+`c5115e1b1713e7a69f80e71d9268883fd0c8cb5c8e028928e7cfba58b134f16b`
+at height 2, for 4,937.499714 test XPI. WebKit passed onboarding, linking
+and the explicit start boundary. No WebKit GPU result is claimed.
+
+A second run used fresh browser-generated Vase addresses on the same
+isolated regtest node. Chromium and WebKit both saw 99 blocks remaining,
+then one, then **Mature** after an actual block. Vase went from zero to a
+positive available balance at the same boundary. Invalidating only the
+last block restored the account's one-block wait. Both ran at 320 px with
+200 percent account text. The checkpoint is
+`437bd24119e9a1e1e6560bbefcf0834a3c469b01f804d71c79da8e09eb90ef11`.
+Browser logs, two screenshots, and the verification script are under
+`/tmp/lotus-maturity-proof.qPYrhb`. This preview and evidence use private
+regtest. A separate peer-enabled testnet still needs funded wallet
+qualification and its network approval gates.
