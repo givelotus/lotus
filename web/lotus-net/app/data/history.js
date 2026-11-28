@@ -1508,7 +1508,7 @@ export const chapters = [
     date: 'May 7, 2022',
     paragraphs: [
       'TerraUSD was designed to trade for $1. Its software let holders turn in one TerraUSD for a dollar’s worth of newly created Luna, before fees. Anyone who wanted cash then needed a buyer for the Luna.',
-      'On May 7, large holders began pulling TerraUSD from Anchor, a service that paid about 20% a year on deposits. Others followed. As holders swapped for Luna and sold it, Luna’s price fell. At a lower price the software had to create more Luna with each swap, adding to the pressure. By May 13, TerraUSD had fallen below 20 cents.',
+      'On May 7, large holders began pulling TerraUSD from Anchor, a service that had offered nearly 20% a year on deposits, paid in TerraUSD. Others followed. Some sold TerraUSD directly. Others swapped for Luna and sold it, pushing down Luna’s price. At a lower price the software had to create more Luna with each swap, adding to the pressure. By May 13, TerraUSD had fallen below 20 cents.',
     ],
     related: [['What did Tether hold in reserve?', 'cftc-tether-order'], ['What do U.S. payment stablecoin rules require?', 'stablecoin-law']],
     sources: [
@@ -1912,7 +1912,7 @@ export const illustrations = {
     caption: 'About one in five Salvadoran adults kept using Chivo after spending the bonus. Chivo also handled dollar payments.' },
   'terrausd-run': {
     kind: 'redemption-run', steps: ['Swap TerraUSD', 'Terra issues Luna', 'Luna sells for less'],
-    caption: 'As Luna’s price fell, each swap created more Luna, adding to the selling pressure.',
+    caption: 'This was one way out. As Luna’s price fell, each swap created more Luna, adding to the selling pressure.',
   },
   'blockstream-satellite': { kind: 'transfer', labels: ['Satellite', 'Blocks', 'Receiver'],
     caption: 'A dish could pick up Bitcoin blocks without a terrestrial internet connection.' },
