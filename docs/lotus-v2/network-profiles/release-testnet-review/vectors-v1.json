@@ -44,6 +44,18 @@
       "extension_signing_enabled": false
     },
     {
+      "name": "matching lotus-v2-regtest-46f92f16",
+      "profile": "lotus-v2-regtest-46f92f16",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
+      "name": "matching lotus-v2-testnet-placeholder-46f92f16",
+      "profile": "lotus-v2-testnet-placeholder-46f92f16",
+      "observation_overrides": {},
+      "extension_signing_enabled": false
+    },
+    {
       "name": "Chronik genesis in reversed display order",
       "profile": "lotus-v2-public-testnet-1",
       "observation_overrides": {

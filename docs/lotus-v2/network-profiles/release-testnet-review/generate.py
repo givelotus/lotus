@@ -30,9 +30,18 @@ from check_network_identity import (
 
 SOURCE_COMMIT = "4d3103083789dba8a313f793faeb4af2b120f303"
 SOURCE_TREE = "32a01299d1192fd6f7a31ec3e6cbe0bc344bb450"
-CANDIDATE_COMMIT = "0181586ad43c8c903964aaa08640c81150ec41d5"
-CANDIDATE_TREE = "afc33eb923a15be792b5d311f0d144933e223935"
-CANDIDATE_NAME_SUFFIX = CANDIDATE_COMMIT[:8]
+SOURCE_VARIANTS = {
+    "0181586ad43c8c903964aaa08640c81150ec41d5": {
+        "source_tree": "afc33eb923a15be792b5d311f0d144933e223935",
+        "status": "compile-failed",
+        "compile_failure": "obsolete lotus_v2/blocksnap.h include in src/blockencodings.cpp",
+    },
+    "46f92f16282bbe7010c6a46e34b90010a61299e9": {
+        "source_tree": "faa263f756fcec835a4b02eb165ae153799114ed",
+        "status": "provisional-daemon",
+    },
+}
+ARTIFACT_SOURCE_COMMIT = "46f92f16282bbe7010c6a46e34b90010a61299e9"
 REGTEST = "lotus-v2-regtest-4d310308"
 PLACEHOLDER = "lotus-v2-testnet-placeholder-4d310308"
 RELEASE = "lotus-v2-public-testnet-1"
@@ -171,7 +180,7 @@ def release_proposal():
 
 def candidate_settings(network, address_hrp, genesis, chain_id, details):
     return {
-        "status": "provisional-daemon",
+        "status": "source-derived",
         "source_commit": SOURCE_COMMIT,
         "source_tree": SOURCE_TREE,
         "owner_approved": False,
@@ -273,16 +282,19 @@ def main():
         domain = profiles[draft]["signing_chain_id_hex"]
         require(sum(profile["signing_chain_id_hex"] == domain for profile in profiles.values()) == 1,
                 f"non-unique signing domain for {draft}")
-    for base in (REGTEST, PLACEHOLDER):
-        name = base.removesuffix("4d310308") + CANDIDATE_NAME_SUFFIX
-        profiles[name] = {
-            **profiles[base],
-            "source_commit": CANDIDATE_COMMIT,
-            "source_tree": CANDIDATE_TREE,
-            "identity_variant_of": base,
-        }
+    for commit, source in SOURCE_VARIANTS.items():
+        for base in (REGTEST, PLACEHOLDER):
+            name = base.removesuffix(SOURCE_COMMIT[:8]) + commit[:8]
+            profiles[name] = {
+                **profiles[base],
+                **source,
+                "source_commit": commit,
+                "identity_variant_of": base,
+            }
     vectors = make_vectors(profiles)
-    artifact_regtest = "lotus-v2-regtest-" + CANDIDATE_NAME_SUFFIX
+    artifact_regtest = "lotus-v2-regtest-" + ARTIFACT_SOURCE_COMMIT[:8]
+    require(profiles[artifact_regtest]["status"] == "provisional-daemon",
+            "artifact rehearsal must select the current provisional build")
     devnet = registry["active_profiles"]["devnet"]
     outputs = {
         "profiles-v1.json": {
