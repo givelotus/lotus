@@ -7,13 +7,36 @@ for (const engine of [chromium, webkit]) {
   try {
     const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
     let reject = true
+    let memberLoad
+    let refreshLoad
+    let refreshCalls = 0
+    let paidAfterCheckout = false
+    let signedIn = true
+    let failRefresh = false
     const member = {
       email: 'member@example.test', subscribed: false,
       sponsorship: { amountCents: 500, status: 'active', hasCustomer: true, ending: false, canSubscribe: false, showTitle: false, title: null },
     }
     await page.route(origin + '/api/**', async (route) => {
       const pathname = new URL(route.request().url()).pathname
-      if (pathname === '/api/member') return route.fulfill({ json: member })
+      if (pathname === '/api/member') {
+        await memberLoad?.promise
+        return route.fulfill(signedIn ? { json: member } : { status: 401, json: {} })
+      }
+      if (pathname === '/api/auth/sign-in/email') {
+        signedIn = true
+        return route.fulfill({ json: {} })
+      }
+      if (pathname === '/api/member/sponsorship/refresh') {
+        assert.equal(route.request().method(), 'POST')
+        refreshCalls++
+        await refreshLoad?.promise
+        if (failRefresh) return route.fulfill({ status: 503, json: { error: 'Stripe status check failed. Try again.' } })
+        if (paidAfterCheckout) {
+          member.sponsorship = { ...member.sponsorship, status: 'active', canSubscribe: false }
+        }
+        return route.fulfill({ json: member.sponsorship })
+      }
       if (pathname === '/api/member/sponsorship/title') {
         if (reject) return route.fulfill({ status: 409, json: { error: 'Refresh your sponsorship status and try again.' } })
         const { show } = route.request().postDataJSON()
@@ -57,6 +80,89 @@ for (const engine of [chromium, webkit]) {
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
     await panel.scrollIntoViewIfNeeded()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+    const heading = panel.getByRole('heading', { name: 'Help fund Lotus development' })
+    async function openReturn(kind) {
+      memberLoad = Promise.withResolvers()
+      try {
+        await page.goto(origin + '/review/account/?sponsorship=' + kind, { waitUntil: 'domcontentloaded' })
+        await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+      } finally {
+        memberLoad.resolve()
+        memberLoad = undefined
+      }
+    }
+    function focusedInViewport() {
+      return heading.evaluate(element => {
+        const bounds = element.getBoundingClientRect()
+        return element === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight
+      })
+    }
+    member.sponsorship = { ...member.sponsorship, status: 'none', canSubscribe: true, showTitle: false }
+    paidAfterCheckout = true
+    refreshLoad = Promise.withResolvers()
+    try {
+      await openReturn('returned')
+      const pending = panel.getByText('Checking your sponsorship with Stripe…', { exact: true })
+      await pending.waitFor()
+      assert.ok(await pending.evaluate(element => {
+        const bounds = element.getBoundingClientRect()
+        return bounds.top >= 0 && bounds.bottom <= innerHeight
+      }))
+      assert.equal(await check.count(), 0)
+    } finally {
+      refreshLoad.resolve()
+      refreshLoad = undefined
+    }
+    await panel.getByText('Your test sponsorship is active.', { exact: true }).waitFor({ timeout: 5000 })
+    assert.ok(await focusedInViewport())
+    assert.equal(refreshCalls, 1)
+    assert.equal(new URL(page.url()).searchParams.has('sponsorship'), false)
+    await page.reload()
+    await panel.getByText('Your test sponsorship is active.').waitFor()
+    assert.equal(refreshCalls, 1, 'Reload cannot repeat the automatic check')
+    paidAfterCheckout = false
+    member.sponsorship = { ...member.sponsorship, status: 'none', canSubscribe: true }
+    await openReturn('returned')
+    const unresolved = panel.getByText('Waiting for Stripe confirmation.', { exact: true })
+    await unresolved.waitFor()
+    assert.ok(await unresolved.evaluate(element => {
+      const bounds = element.getBoundingClientRect()
+      return bounds.top >= 0 && bounds.bottom <= innerHeight
+    }))
+    assert.equal(await check.count(), 0)
+    assert.equal(refreshCalls, 2)
+    failRefresh = true
+    await openReturn('returned')
+    const failure = panel.getByRole('alert').filter({ hasText: 'Stripe status check failed.' })
+    await failure.waitFor()
+    assert.ok(await failure.evaluate(element => {
+      const bounds = element.getBoundingClientRect()
+      return element === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight
+    }))
+    assert.equal(refreshCalls, 3)
+    failRefresh = false
+
+    member.sponsorship = { ...member.sponsorship, status: 'active', ending: true }
+    signedIn = false
+    await openReturn('portal')
+    await page.getByText('Sign in to check your sponsorship.', { exact: true }).waitFor({ timeout: 5000 })
+    assert.equal(refreshCalls, 3)
+    await page.getByLabel('Email address', { exact: true }).fill('member@example.test')
+    await page.getByLabel('Password', { exact: true }).fill('fixture-password')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await panel.getByText(/Your test sponsorship is still active. It is scheduled to end/).waitFor()
+    assert.ok(await focusedInViewport())
+    assert.equal(refreshCalls, 4)
+
+    member.sponsorship = { ...member.sponsorship, status: 'none', hasCustomer: false, ending: false, canSubscribe: true }
+    await openReturn('returned')
+    await panel.getByText('Your account has no Stripe sponsorship to check.').waitFor()
+    assert.equal(refreshCalls, 4, 'A return URL alone cannot cause a provider check for a new account')
+    assert.equal(await check.count(), 0)
+    await openReturn('cancelled')
+    await panel.getByText('You closed Stripe Checkout.', { exact: false }).waitFor()
+    assert.equal(refreshCalls, 4)
+    console.log(engine.name() + ': Stripe return focus, one provider refresh, signed-out portal continuation and no URL-based grants passed')
     console.log(engine.name() + ': keyboard opt-in, successful save and reload, rejected opt-in and opt-out, sponsor-card consistency' + ', cancellation and enlarged text passed')
   } catch (err) {
     failures.push(err)

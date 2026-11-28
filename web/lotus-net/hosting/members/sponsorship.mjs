@@ -179,7 +179,7 @@ export async function openSponsorship({ db, origin, env, stripe }) {
       if (!row) return { error: 'Start a sponsorship first.' }
       const session = await stripe.billingPortal.sessions.create({
         customer: row.customer_id,
-        return_url: origin + '/review/account/',
+        return_url: origin + '/review/account/?sponsorship=portal',
       })
       return { url: hostedUrl(session.url, 'billing.stripe.com') }
     },

@@ -40,8 +40,9 @@ test('test checkout, signed event replay, opt-in title, scheduled and completed 
           return value
         },
       } },
-      billingPortal: { sessions: { create: async ({ customer }) => {
+      billingPortal: { sessions: { create: async ({ customer, return_url }) => {
         assert.equal(customer, 'cus_member')
+        assert.equal(return_url, 'http://127.0.0.1:4283/review/account/?sponsorship=portal')
         return { url: 'https://billing.stripe.com/p/session/test_fixture' }
       } } },
     }

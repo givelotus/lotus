@@ -21,6 +21,11 @@ const meetupKey = 'lotus.pending-meetup.v1'
 const sponsorship = computed(() => member.value?.sponsorship)
 const sponsorMessage = ref('')
 const sponsorError = ref('')
+const sponsorHeading = ref(null)
+const sponsorSummary = ref(null)
+const sponsorAlert = ref(null)
+const stripeReturns = ['returned', 'cancelled', 'portal']
+let stripeReturn = ''
 const hasRecognition = computed(() => ['active', 'trialing'].includes(sponsorship.value?.status))
 const sponsorshipStatus = computed(() => {
   const plan = sponsorship.value
@@ -43,7 +48,14 @@ function showMember(value) {
 }
 
 onMounted(async () => {
-  if (new URL(location.href).searchParams.has('signin')) setMode('signin')
+  const entry = new URL(location.href)
+  const returnKind = entry.searchParams.get('sponsorship')
+  if (stripeReturns.includes(returnKind)) {
+    stripeReturn = returnKind
+    entry.searchParams.delete('sponsorship')
+    history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
+    setMode('signin')
+  } else if (entry.searchParams.has('signin')) setMode('signin')
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
   try {
     if (code === 'discover' || (code && /^[a-zA-Z0-9_-]{32}$/.test(code))) sessionStorage.setItem(meetupKey, code)
@@ -68,13 +80,8 @@ onMounted(async () => {
     }
     history.replaceState(history.state, '', '/review/account/' + location.hash)
   }
-  const checkout = new URL(location.href).searchParams.get('sponsorship')
-  if (checkout) {
-    sponsorMessage.value = checkout === 'returned'
-      ? 'Back from Stripe. Your sponsorship appears here when Stripe confirms it.'
-      : 'You closed Stripe Checkout. You can return whenever you like.'
-    history.replaceState(history.state, '', '/review/account/')
-  }
+  if (member.value) await showStripeReturn(document.activeElement === document.body)
+  else if (stripeReturn && !error.value && !message.value) message.value = 'Sign in to check your sponsorship.'
 })
 
 function clearMeetup() {
@@ -122,7 +129,9 @@ async function submit(event) {
       showMember(await $fetch('/api/member'))
       password.value = ''
       await nextTick()
-      if (document.activeElement === document.body || form.contains(document.activeElement)) {
+      const mayMoveFocus = document.activeElement === document.body || form.contains(document.activeElement)
+      if (stripeReturn) await showStripeReturn(mayMoveFocus)
+      else if (mayMoveFocus) {
         const action = (meetupReturn.value ?? firstSteps.value)?.querySelector('a')
         action?.focus({ preventScroll: true })
         action?.scrollIntoView({ block: 'center', behavior: 'instant' })
@@ -196,22 +205,50 @@ async function signOut() {
   }
 }
 
-async function sponsor(action, show) {
-  if (busy.value) return
+async function showStripeReturn(mayMoveFocus) {
+  if (!stripeReturn) return
+  const kind = stripeReturn
+  stripeReturn = ''
+  const checkStatus = kind !== 'cancelled' && sponsorship.value?.hasCustomer
+  sponsorMessage.value = kind === 'cancelled'
+    ? 'You closed Stripe Checkout. You can return whenever you like.'
+    : checkStatus ? 'Checking your sponsorship with Stripe…' : 'Your account has no Stripe sponsorship to check.'
+  await nextTick()
+  if (mayMoveFocus && sponsorHeading.value) {
+    sponsorHeading.value.focus({ preventScroll: true })
+    sponsorSummary.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }
+  if (checkStatus) await sponsor('refresh', undefined, kind)
+}
+
+async function sponsor(action, show, returnKind = '') {
+  if (busy.value && !returnKind) return
   busy.value = true
   sponsorError.value = ''
-  sponsorMessage.value = ''
+  if (!returnKind) sponsorMessage.value = ''
   try {
     const result = await $fetch('/api/member/sponsorship/' + action, { method: 'POST', body: { show } })
     if (result.url) {
       location.assign(result.url)
     } else {
       member.value.sponsorship = result
-      sponsorMessage.value = action === 'refresh' ? 'Sponsorship status refreshed.'
-        : show ? 'Sponsor added to your card.' : 'Sponsor removed from your card.'
+      if (returnKind === 'returned' && result.status === 'none') {
+        sponsorMessage.value = 'Waiting for Stripe confirmation.'
+      } else {
+        sponsorMessage.value = action === 'refresh' ? 'Sponsorship status refreshed.'
+          : show ? 'Sponsor added to your card.' : 'Sponsor removed from your card.'
+      }
     }
   } catch (failure) {
+    sponsorMessage.value = ''
     sponsorError.value = failure.data?.error ?? 'Sponsorship is temporarily unavailable. Try again.'
+    if (returnKind) {
+      await nextTick()
+      if (document.activeElement === sponsorHeading.value || document.activeElement === document.body) {
+        sponsorAlert.value?.focus({ preventScroll: true })
+        sponsorAlert.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
+      }
+    }
   } finally {
     busy.value = false
   }
@@ -261,12 +298,15 @@ async function changeSponsorRecognition(event) {
         <button type="submit" :disabled="busy">Save email preference</button>
       </form>
       <section class="member-form" aria-labelledby="support-title">
-        <h2 id="support-title">Help fund Lotus development</h2>
-        <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Every member has the same voice.</p>
-        <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
-        <p v-if="sponsorError" role="alert">{{ sponsorError }}</p>
+        <div ref="sponsorSummary" class="sponsor-summary">
+          <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
+          <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
+          <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
+        </div>
+        <p>Sponsorship helps pay for work on Vase, the explorer, and tools people can use to test Lotus together. Membership is free and every member has the same voice.</p>
         <template v-if="sponsorship">
           <p>Stripe test mode · {{ monthly }} per month · No real charge</p>
+          <p>You can cancel in Stripe and keep your Lotusia membership.</p>
           <p>{{ sponsorshipStatus }}</p>
           <template v-if="sponsorship.hasCustomer">
             <button type="button" :disabled="busy" @click="sponsor('portal')">Manage or cancel in Stripe</button>
@@ -325,7 +365,8 @@ async function changeSponsorRecognition(event) {
   max-inline-size: 30rem;
   margin-block: 1.5rem;
 }
-.member-form > :is(h2, p) { margin: 0; }
+.member-form > :is(h2, p), .sponsor-summary > :is(h2, p) { margin: 0; }
+.sponsor-summary { display: grid; gap: .45rem; }
 label:not(.choice) { display: grid; gap: .35rem; }
 input:not([type="checkbox"]) {
   min-inline-size: 0;
