@@ -99,3 +99,28 @@ Formal testnet is no-go pending exact identity, quorum and release-suite decisio
 ## Approval to make the network available
 
 Request approval for this exact versioned profile and package, an isolated operator-owned test host and its data root, and the named collaborator account allowlist. Proposed endpoint owner and stop/reset authority are Shammah or his explicitly named delegate. Proposed initial access window is seven days from first invitation. Provide the known-good peer URI and block-one checkpoint only to approved collaborators. Prefer an authenticated private TCP tunnel to the operator's WebSocket listener. Keep RPC and Chronik on loopback. Approval must identify the concrete target host, people who get access, expiry date and operator. Any external messaging, host changes, access grants, service start, upload, DNS or ingress needs approval before action.
+
+## Owner-only commissioning request
+
+Offline qualification passed again using the exact recovery archive and
+two actual Linux AMD64 testnet daemons with no outbound network. Both
+confirmed a signed V7 payment at height 102. RPC and native Chronik
+matched the payment, recipient, fee and serialized bytes. The restarted
+peer retained the payment and caught up to height 104. The proof is
+local. The block-one hash for the commissioned instance remains pending.
+
+The private infrastructure approval packet passed independent review at
+`e7887698aa7cc50984f6018344fc0310b9382930` on
+`review/hosted-v2-testnet`. See
+[`TEMPORARY-COLLABORATOR.md`](../../../lotus-infra-testnet/TEMPORARY-COLLABORATOR.md)
+for the proposed host, operator, data root, IAP forwarding restriction,
+commissioning deadline, exact startup flags, verifier, and rollback.
+Commissioning is proposed for Shammah alone. The collaborator allowlist
+is empty. Require a tested automatic stop at expiry before named invitations.
+
+Evidence and rerun scripts are in
+[`collaborator-approval.Gi2nYh`](../../../lotus-private-release-evidence/collaborator-approval.Gi2nYh/),
+including `evidence.SHA256SUMS` and the live local verifier receipts in
+`run.VUDQ5I/receipt/events.jsonl`. Review covered startup safety, forwarding
+scope, expiry and the live verifier evidence. Cloud host and IAP behavior
+remain to be checked after approval. Browser Connect signing stays disabled.
