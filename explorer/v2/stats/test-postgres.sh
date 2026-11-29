@@ -16,4 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
-STATS_TEST_POSTGRES_DIR="$scratch" go test -race -count=1 -v ./...
+if [ -n "${STATS_TEST_NATIVE_ARCHIVE:-}" ]; then
+    export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
+fi
+STATS_TEST_POSTGRES_DIR="$scratch" go test -race -count=1 -v "$@" ./...

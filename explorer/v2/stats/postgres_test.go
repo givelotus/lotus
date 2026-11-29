@@ -112,15 +112,8 @@ func (pg testPostgres) open(t *testing.T, role string) *pgxpool.Pool {
 	return pool
 }
 
-func TestPostgresWriterCrash(t *testing.T) {
-	pg := newTestPostgres(t)
-	binary := filepath.Join(t.TempDir(), "stats")
-	pgCommand(t, "go", "build", "-race", "-o", binary, ".")
-	source, chronik := testSource(t)
-	admin := pg.open(t, fixtureAdmin)
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
-	defer cancel()
-
+func initStatsRoles(t *testing.T, ctx context.Context, pg testPostgres, admin *pgxpool.Pool, id identity) store {
+	t.Helper()
 	if _, err := admin.Exec(ctx, `
 CREATE ROLE lotus_stats_owner LOGIN;
 CREATE ROLE lotus_stats_ingest LOGIN;
@@ -132,7 +125,7 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 `); err != nil {
 		t.Fatal(err)
 	}
-	owner := store{pg.open(t, fixtureOwner), source.id}
+	owner := store{pg.open(t, fixtureOwner), id}
 	if err := owner.init(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +133,23 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 GRANT USAGE ON SCHEMA lotus_stats TO lotus_stats_ingest, lotus_stats_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA lotus_stats TO lotus_stats_ingest;
 GRANT SELECT ON lotus_stats.state, lotus_stats.daily TO lotus_stats_reader;
+`); err != nil {
+		t.Fatal(err)
+	}
+	return owner
+}
 
+func TestPostgresWriterCrash(t *testing.T) {
+	pg := newTestPostgres(t)
+	binary := filepath.Join(t.TempDir(), "stats")
+	pgCommand(t, "go", "build", "-race", "-o", binary, ".")
+	source, chronik := testSource(t)
+	admin := pg.open(t, fixtureAdmin)
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+
+	owner := initStatsRoles(t, ctx, pg, admin, source.id)
+	if _, err := owner.db.Exec(ctx, `
 CREATE FUNCTION lotus_stats.fence_publish() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.revision <> OLD.revision THEN
@@ -307,9 +316,8 @@ SELECT EXISTS (
 	t.Log("fresh ingest atomically publishes revision 2, tip 3, transaction counts 3/7/9; duplicate poll retains revision and counts")
 }
 
-func startStatsWriter(t *testing.T, ctx context.Context, binary, dsn string, source source) *exec.Cmd {
-	t.Helper()
-	cmd := exec.CommandContext(ctx, binary, "ingest")
+func statsCommand(ctx context.Context, binary, mode, dsn string, source source) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary, mode)
 	cmd.Env = append(os.Environ(),
 		"STATS_PROFILE="+source.id.Profile,
 		"STATS_SIGNING_CHAIN="+source.id.Binding.ChainID,
@@ -319,6 +327,12 @@ func startStatsWriter(t *testing.T, ctx context.Context, binary, dsn string, sou
 		"STATS_CHRONIK_ORIGIN="+source.base.String(),
 		"STATS_DATABASE_URL="+dsn,
 	)
+	return cmd
+}
+
+func startStatsWriter(t *testing.T, ctx context.Context, binary, dsn string, source source) *exec.Cmd {
+	t.Helper()
+	cmd := statsCommand(ctx, binary, "ingest", dsn, source)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {

@@ -110,3 +110,45 @@ A fresh ingest process then publishes the replacement tip and UTC buckets
 in one revision. The test verifies exact canonical block hashes, recomputes
 the buckets, and checks that a subsequent poll preserves the replacement
 revision and counts.
+
+### Pinned native regtest fork
+
+On Darwin arm64, run the opt-in gate with the retained local archive,
+PostgreSQL tools, and the matching Homebrew OpenSSL 4, zstd, Protobuf
+and Abseil runtime libraries used by that archive. Put an installed Go
+toolchain directly on PATH with its module dependencies already cached.
+The offline runner disables toolchain downloads and checksum-server access.
+
+```sh
+STATS_TEST_NATIVE_ARCHIVE=/absolute/path/lotusd-v2-0464de78-darwin-arm64.1.tar.gz \
+    ./test-postgres.sh -run '^TestNativeRegtestFork$'
+```
+
+The test runs offline apart from loopback. It verifies these SHA-256 pins
+before starting anything from the archive.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Darwin arm64 archive | `a086af448d27a6faa93c16ab2d1c21cf3d2be1c2759af468e5860449751fd851` |
+| `lotusd` | `fa5177a32b1b3589300b8dfacc861f27d9a553885a56a3f6a59e2462291792e7` |
+| `lotus-cli` | `54ac91edeb296b3e5ab50f8c3cba2cbb267c0e6244d3cf2b05b6fe83424e0523` |
+
+The archive contains daemon source revision
+`0464de78596d78db30c769b09f7241ad15a99eb5`, tree
+`a304ef76fb0082c41de5e3339a88879aa14f823e`. It runs against the
+[registered regtest identity](../../../docs/lotus-v2/network-profiles/v1.json)
+with a fresh data directory, empty config, cookie authentication, loopback
+RPC and Chronik listeners, `-chronikpubliconrpcport=0`, and peer networking
+disabled with `-networkactive=0 -listen=0 -connect=0 -dnsseed=0 -discover=0`.
+
+The test enrolls block one from RPC, mines to height three using
+`setmocktime` and `generatetoaddress`, then uses `invalidateblock` at
+height two and mines a replacement suffix across UTC days. Both observations
+compare snapshot-pinned Chronik blocks to RPC headers by full hash, parent,
+time and transaction count. The real `stats ingest` and `stats serve`
+processes use separate PostgreSQL logins. The gate checks published
+revisions and buckets over HTTP and verifies every stored canonical hash.
+It then reopens the same disposable PostgreSQL cluster, reads the persisted
+revision before ingest resumes, and checks that a repeat poll preserves
+the revision and counts. Teardown stops the test services and removes the
+temporary PostgreSQL and regtest data.
