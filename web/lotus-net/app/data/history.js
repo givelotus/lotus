@@ -168,7 +168,7 @@ export const moneyHistory = [
     art: { kind: 'paper', labels: ['First federal coverage', 'Up to $2,500 per depositor'], caption: 'The initial limit applied at banks covered by the program.' },
   },
   {
-    id: 'bretton-woods', date: 'July AD 1944', title: 'Delegates put the dollar at the center',
+    id: 'bretton-woods', date: 'July AD 1944', title: 'The Bretton Woods agreement puts the dollar at the center',
     text: 'Delegates from 44 countries agreed on the framework for a postwar currency system. Other countries would peg their currencies to the dollar, with room for adjustments. Foreign monetary authorities could convert dollars to U.S. gold at $35 an ounce. That last promise mattered when other countries accumulated dollars faster than the United States accumulated gold.',
     sources: [['Federal Reserve History on Bretton Woods', 'https://www.federalreservehistory.org/essays/bretton-woods-launched'], ['Conference photograph and public-domain status', 'https://commons.wikimedia.org/wiki/File:Coe_Bretton_Woods_1944.jpg']],
     art: { kind: 'artifact', image: 'bretton-woods', alt: 'Attendees gather after the opening ceremonies at Bretton Woods', caption: 'Bretton Woods opening ceremonies · National Archives, public domain' },
