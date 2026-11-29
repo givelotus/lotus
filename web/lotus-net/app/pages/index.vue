@@ -2,6 +2,7 @@
 import receipt from '../../public/receipts/vase-206.json'
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
+const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const { amountAtoms, feeAtoms, blockHeight, txid } = receipt.wallet
 const amount = atoms => (atoms / receipt.atomsPerXpi).toFixed(6)
 useHead({ title: "Home" });
@@ -14,7 +15,8 @@ useHead({ title: "Home" });
         <h1>What if we chose what counts as <em>money?</em></h1>
         <p>You and a neighbor can choose what to take in payment. Lotus is a digital currency you can keep in your own wallet and use to pay someone directly, if they agree to take it.</p>
         <div class="actions">
-          <NuxtLink class="button" to="/learn/payment/">See a recorded Lotus payment</NuxtLink>
+          <NuxtLink v-if="canTryPayment" class="button" to="/get-started/#get-xpi">Try a test payment</NuxtLink>
+          <NuxtLink :class="{ button: !canTryPayment }" to="/learn/payment/">See a recorded Lotus payment</NuxtLink>
           <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink>
         </div>
         <div class="founder">
@@ -65,7 +67,7 @@ useHead({ title: "Home" });
         <div>
           <h3>Vase · Pay and get paid</h3>
           <p>Vase is the Lotus wallet. It shows what the other person gets and what leaves your wallet.
-            The network-connected browser version is in private testing.</p>
+            {{ canTryPayment ? 'Use test XPI to try it with a friend.' : 'The network-connected browser version is in private testing.' }}</p>
           <NuxtLink to="/get-started/">See how Vase works</NuxtLink>
         </div>
         <div>

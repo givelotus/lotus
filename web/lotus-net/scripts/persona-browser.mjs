@@ -4,6 +4,8 @@ import { chromium, webkit } from '../../../wallets/vase-web/node_modules/playwri
 import { chapters as historyChapters, historyStops, moneyHistory } from '../app/data/history.js';
 
 const site = process.env.LOTUS_SITE_URL ?? 'http://127.0.0.1:4179';
+const firstFundsPilot = process.env.LOTUS_PERSONA_FIRST_FUNDS === '1';
+const hostedReview = process.env.LOTUS_PERSONA_HOSTED_REVIEW === '1';
 const browser = await (process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium).launch();
 
 async function follow(page, name, path) {
@@ -45,10 +47,14 @@ const personas = [
   {
     name: 'First-time payer on a phone', width: 320, height: 568,
     async visit(page) {
+      const testPayment = page.getByRole('link', { name: 'Try a test payment', exact: true });
+      if (firstFundsPilot) await testPayment.waitFor();
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
         /digital currency/i, /pay someone directly/i, /keep in your own wallet/i, /see a recorded Lotus payment/i,
       ]);
-      const primary = await page.getByRole('link', { name: 'See a recorded Lotus payment', exact: true }).boundingBox();
+      assert.equal(await testPayment.count(), firstFundsPilot ? 1 : 0);
+      const primaryLabel = firstFundsPilot ? 'Try a test payment' : 'See a recorded Lotus payment';
+      const primary = await page.getByRole('link', { name: primaryLabel, exact: true }).boundingBox();
       assert.ok(primary && primary.y + primary.height <= 568, 'Payment link should fit on the first phone screen');
       await enlargeText(page);
       await page.evaluate(() => document.fonts.ready);
@@ -64,7 +70,20 @@ const personas = [
         }), `Featured payment receipt fits inside its artwork at ${width}px at double text size`);
       }
       await page.setViewportSize({ width: 320, height: 568 });
-      await follow(page, 'See a recorded Lotus payment', '/learn/payment/');
+      if (firstFundsPilot) {
+        await testPayment.press('Enter');
+        await page.waitForURL('**/get-started/#get-xpi');
+        await page.waitForFunction(() => document.activeElement?.id === 'get-xpi');
+        await page.getByRole('link', { name: 'Request test XPI', exact: true }).waitFor();
+        await answer(page, 'What do I need to try a test payment?', page.locator('#get-xpi + p'), [
+          /request test XPI/i, /open Vase from your account/i, /test XPI has no cash value/i,
+        ]);
+        const request = page.getByRole('link', { name: 'Request test XPI', exact: true });
+        assert.equal(await request.getAttribute('href'), '/review/account/#distribution-heading');
+        await page.goBack();
+      }
+      await page.getByRole('link', { name: 'See a recorded Lotus payment', exact: true }).press('Enter');
+      await page.waitForURL('**/learn/payment/');
       await answer(page, 'What was sent and where was it confirmed?', page.getByRole('main'), [
         /1\.234567 test XPI/, /0\.000287 test XPI/, /private regtest/,
       ]);
@@ -84,10 +103,11 @@ const personas = [
       await page.waitForURL(url => url.pathname + url.hash === '/get-started/#get-xpi');
       await page.waitForFunction(() => document.activeElement?.id === 'get-xpi');
       await enlargeText(page);
-      const firstFundsPilot = process.env.LOTUS_PERSONA_FIRST_FUNDS === '1';
       const requestFunds = page.getByRole('link', { name: 'Request test XPI', exact: true });
+      if (firstFundsPilot) await requestFunds.waitFor();
       await answer(page, 'Who can help me receive a test payment?', page.locator('#get-xpi + p'), firstFundsPilot ? [
-        /private wallet test/i, /request test XPI/i, /save its receiving address/i, /test XPI has no cash value/i,
+        ...(!hostedReview ? [/private wallet test/i] : []),
+        /request test XPI/i, /save its receiving address/i, /test XPI has no cash value/i,
       ] : [
         /test XPI in the private preview/i, /ask the group running it for test funds/i,
       ]);

@@ -1,6 +1,7 @@
 <script setup>
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
+const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const route = useRoute()
 const fundsHeading = ref(null)
 useHead({ title: "Get started" });
@@ -22,20 +23,19 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
     <h1>Send and receive Lotus</h1>
     <p>When you pay a neighbor, what actually lands in their wallet? Follow a payment from a Lotus test network
       to see what arrived, what it cost to send, and how both people could check it.</p>
-    <p><NuxtLink class="button" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
-    <p v-if="config.hostedReview && config.firstFundsPilot">Want to try a payment with a friend? Check whether test XPI is available in your Lotus account. You’ll need a Vase wallet and a verified email.</p>
-    <p v-else-if="config.hostedReview">The Vase preview shows the testnet status and opens blocks in the explorer. It’s read-only.</p>
-    <p v-else>Network-connected Vase Web is in private testing.</p>
+    <p v-if="canTryPayment"><NuxtLink class="button" to="#get-xpi">Get test XPI</NuxtLink></p>
+    <p><NuxtLink :class="{ button: !canTryPayment }" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
+    <p v-if="!config.hostedReview && !canTryPayment">Network-connected Vase Web is in private testing.</p>
     <PrivateTestnetLinks />
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
     <p>Think of a payment you already make together. Say a neighbor fixes your bike.
       Would they take Lotus for the repair? Ask what they could spend it on next.</p>
     <p><NuxtLink to="/gameplan/">See how a local group could start</NuxtLink>.</p>
     <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">How to get XPI</h2>
-    <p v-if="localReview && config.firstFundsPilot">
+    <p v-if="canTryPayment">
       <template v-if="!config.hostedReview">Taking part in the private wallet test? </template>
       <NuxtLink to="/review/account/#distribution-heading">Request test XPI</NuxtLink>.
-      Open Vase from your account, save its receiving address, and send the request. Test XPI has no cash value.</p>
+      Verify your email, then open Vase from your account, save its receiving address, and send the request. When the funds arrive, try paying a friend. Test XPI has no cash value.</p>
     <p v-else>Vase Web uses test XPI in the private preview. If you’re taking part in
       a test, ask the group running it for test funds.</p>
     <p>We haven’t verified a way to buy XPI for the network Vase Web is testing
