@@ -36,9 +36,9 @@ export const moneyHistory = [
     art: { kind: 'artifact', image: 'rome-gallienus', alt: 'A copper coin showing the emperor Gallienus in a spiked crown', caption: 'Coin of Gallienus · Ghent University, CC0' },
   },
   {
-    id: 'diocletian-price-edict', label: 'Roman inflation and price edict', date: 'Late AD 301', title: 'Rome sets a price for a pair of shoes',
-    text: 'With prices rising, Diocletian and his co-rulers set legal maximums for goods and wages. A stone fragment found in Athens lists a hundred denarii for soldiers’ shoes without nails. Lactantius, a critic of Diocletian, wrote that sellers became afraid to put goods on sale and shortages worsened. The edict could name a price. A buyer still needed someone willing to sell.',
-    sources: [['The surviving Athenian inscription, with translation', 'https://atticinscriptions.com/inscription/IGII25/13248'], ['Lactantius’s account in chapter VII', 'https://en.wikisource.org/wiki/Ante-Nicene_Fathers/Volume_VII/Lactantius/Of_the_Manner_in_Which_the_Persecutors_Died/Chap._VII']],
+    id: 'diocletian-price-edict', label: 'Roman inflation and price edict', date: 'Late AD 301', title: 'Rome caps shoe prices. Will anyone still sell?',
+    text: 'Diocletian and his co-rulers capped prices and wages. An inscription found in Athens lists a hundred denarii for soldiers’ shoes without nails. Lactantius, a critic of Diocletian, wrote that sellers grew afraid to offer goods and shortages worsened. Ludwig von Mises later explained how a binding price ceiling can cut supply. If the legal price makes it unprofitable to buy leather, pay workers and get shoes to market, some makers cut back or switch to other goods. More people want shoes at the lower price while fewer pairs reach the market.',
+    sources: [['The surviving Athenian inscription, with translation', 'https://atticinscriptions.com/inscription/IGII25/13248'], ['Lactantius’s account in chapter VII', 'https://en.wikisource.org/wiki/Ante-Nicene_Fathers/Volume_VII/Lactantius/Of_the_Manner_in_Which_the_Persecutors_Died/Chap._VII'], ['Mises on how producers respond to price ceilings in Human Action', 'https://mises.org/online-book/human-action/chapter-xxx-interference-structure-prices/2-markets-reaction-government-interference']],
     related: [['See how Rome’s silver coin changed', 'gallienus-coinage']],
     art: { kind: 'paper', labels: ['Roman price edict', 'Soldiers’ shoes: at most 100 denarii'], caption: 'The surviving list sets a maximum price for soldiers’ shoes without nails.' },
   },
