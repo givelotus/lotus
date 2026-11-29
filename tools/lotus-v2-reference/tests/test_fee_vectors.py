@@ -16,7 +16,9 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from lotus_v2_reference.vm import decode, static_cost
+from lotus_v2_reference.block import Parent, _complete_ordinary
+from lotus_v2_reference.coin import CoinRecord
+from lotus_v2_reference.vm import VMError, decode, static_cost
 
 VECTORS = Path(__file__).resolve().parent.parent / "vectors"
 GENERATOR = VECTORS / "gen_fee_vectors.py"
@@ -97,6 +99,48 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(OUTPUT.read_text(encoding="utf-8"), self.text,
                          "fee_vectors.json differs from its generator; rerun "
                          "vectors/gen_fee_vectors.py and review the diff")
+
+    def test_htlc_claim_and_refund_validate_under_block_context(self):
+        generator = self.generator
+        refund_height = generator.HTLC_REFUND_HEIGHT
+
+        def check(plan, height):
+            # The vector plan starts with a zero-valued placeholder for change.
+            output = replace(plan.outputs[0], value=4 * generator.XPI)
+            transaction = generator.build_signed(plan, [output])
+            txid = generator.outpoint(plan.spends[0].label)
+            coin = CoinRecord(txid, 0, plan.spends[0].coin, refund_height - 1,
+                              generator.COIN_MTP, False, 0)
+            parent = Parent(generator.CHAIN_ID, height - 1, generator.COIN_MTP,
+                            bytes(32), generator.parent_state(generator.W_G, generator.E_MIN))
+            return _complete_ordinary(
+                transaction, parent, {(txid, 0): coin}, generator.PROFILE,
+                height=height, mtp=generator.COIN_MTP, maturity=100,
+                vm_profile=generator.VM, tx_profile=generator.TX_PROFILE,
+                block_cap=generator.r.INVOCATION_CAP,
+            )
+
+        plans = generator.plans()
+        claim, refund = plans["htlc-claim"], plans["htlc-refund"]
+        check(claim, refund_height - 1)
+        with self.assertRaisesRegex(ValueError, "absolute lock"):
+            check(refund, refund_height - 1)
+        check(refund, refund_height)
+
+        claim.spends[0].extra = (bytes(32),)
+        with self.assertRaisesRegex(VMError, "EQUALVERIFY failed"):
+            check(claim, refund_height - 1)
+        claim.spends[0].extra = (generator.HTLC_PREIMAGE,)
+        claim.spends[0].key = 2
+        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY failed"):
+            check(claim, refund_height - 1)
+        refund.spends[0].key = 1
+        with self.assertRaisesRegex(VMError, "CHECKSIGVERIFY failed"):
+            check(refund, refund_height)
+        refund.spends[0].key = 2
+        refund.lock = ((refund_height - 1) << 8) | 1
+        with self.assertRaisesRegex(VMError, "absolute lock unsatisfied"):
+            check(refund, refund_height)
 
     def test_spec_worked_examples(self):
         # P05's secondary figures: the bare-key (PUSH32 key CHECKSIG) payments.
