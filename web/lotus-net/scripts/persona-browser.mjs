@@ -1072,7 +1072,8 @@ const personas = [
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await answer(page, 'What grows in the chart?', section.getByRole('figure'), [
         /People you can pay or be paid by/, /One example of how adoption could spread/,
-        /At first You and a friend/, /Later More people can earn it, spend it, and ask to be paid in it/,
+        /At first You and a friend/, /Then It spreads faster/,
+        /Later As more people nearby already use it, fewer are left to join/,
       ]);
     },
   },

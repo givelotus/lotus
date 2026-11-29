@@ -20,11 +20,15 @@ const specs = "/developers/specs/00505898"
 
       <figure class="spending-chart">
         <figcaption><strong>People you can pay or be paid by</strong><br>One example of how adoption could spread</figcaption>
-        <div class="chart-plot" aria-hidden="true"><div class="chart-curve"></div></div>
+        <div class="chart-plot" aria-hidden="true">
+          <svg viewBox="0 0 600 160" preserveAspectRatio="none" focusable="false">
+            <path d="M 8 142 C 152 142 207 134 300 80 S 448 18 592 18" vector-effect="non-scaling-stroke" />
+          </svg>
+        </div>
         <ol>
           <li><strong>At first</strong><span>You and a friend.</span></li>
-          <li><strong>Then</strong><span>Friends pay each other and bring in people they know.</span></li>
-          <li><strong>Later</strong><span>More people can earn it, spend it, and ask to be paid in it.</span></li>
+          <li><strong>Then</strong><span>It spreads faster as friends bring in more people.</span></li>
+          <li><strong>Later</strong><span>As more people nearby already use it, fewer are left to join.</span></li>
         </ol>
       </figure>
 
@@ -139,23 +143,20 @@ const specs = "/developers/specs/00505898"
   font-size: 1.25rem;
 }
 .chart-plot {
-  position: relative;
   height: clamp(7rem, 24vw, 11rem);
   margin-top: 1.2rem;
   border-inline-start: 1px solid #a68eae;
   border-bottom: 1px solid #a68eae;
   background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #e4d5e8 calc(25% - 1px) 25%);
 }
-.chart-curve {
-  position: absolute;
-  inset: 0;
-  background: var(--purple);
-  clip-path: polygon(
-    1% 87%, 16% 86%, 30% 84%, 44% 81%, 55% 75%, 65% 65%,
-    74% 52%, 82% 37%, 90% 20%, 97% 4%, 98% 8%, 91% 24%,
-    83% 41%, 75% 56%, 66% 69%, 56% 79%, 45% 85%, 30% 88%,
-    16% 90%, 1% 91%
-  );
+.chart-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--purple);
+  stroke-width: 4px;
+  stroke-linecap: round;
 }
 .spending-chart ol {
   display: grid;
