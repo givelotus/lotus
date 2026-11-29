@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -152,30 +153,43 @@ void main() {
     },
   );
 
-  testWidgets(
-    'request amount has no send balance dependency and copy matches QR units',
-    (tester) async {
-      wallet.balance = WalletBalance(balance: BigInt.zero);
-      send.setPayment('unchanged', BigInt.from(7));
-      await tester.pumpWidget(app(const RequestPage()));
-      await tester.tap(find.text('Set request amount'));
-      await tester.pumpAndSettle();
-      for (final label in ['1', '+', '2']) {
-        await key(tester, label);
-      }
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
-      expect(find.byType(QrImageView), findsOneWidget);
-      expect(find.text('3 XPI'), findsOneWidget);
-      expect(send.amount, BigInt.from(7));
-      expect(send.address, 'unchanged');
-      await tester.tap(find.byIcon(Icons.copy));
-      await tester.pump();
-      final uri = Uri.parse(copied!);
-      expect(uri.queryParameters['amount'], '3000000');
-      expect(uri.toString(), startsWith('lotus_'));
-    },
-  );
+  testWidgets('named copy action writes exact payment requests', (
+    tester,
+  ) async {
+    wallet.balance = WalletBalance(balance: BigInt.zero);
+    send.setPayment('unchanged', BigInt.from(7));
+    await tester.pumpWidget(app(const RequestPage()));
+
+    final copy = find.semantics.byLabel('Copy payment request');
+    expect(copy, findsOne);
+    final copySemantics = copy.evaluate().single.getSemanticsData();
+    expect(copySemantics.flagsCollection.isButton, isTrue);
+    expect(copySemantics.hasAction(SemanticsAction.tap), isTrue);
+    final address = wallet.fixture.keys.keys!.first.address!.toXAddress();
+
+    tester.semantics.tap(copy);
+    await tester.pump();
+    expect(copied, '$address?amount=0');
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text('Copied payment request to Clipboard'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 4));
+
+    await tester.tap(find.text('Set request amount'));
+    await tester.pumpAndSettle();
+    for (final label in ['1', '+', '0', '.', '0', '0', '0', '0', '0', '1']) {
+      await key(tester, label);
+    }
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.000001 XPI'), findsOneWidget);
+    expect(send.amount, BigInt.from(7));
+    expect(send.address, 'unchanged');
+    tester.semantics.tap(copy);
+    await tester.pump();
+    expect(copied, '$address?amount=1000001');
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text('Copied payment request to Clipboard'), findsOneWidget);
+  });
 
   testWidgets('division by zero never transfers stale amount through Done', (
     tester,

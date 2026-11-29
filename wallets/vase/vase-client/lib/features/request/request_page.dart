@@ -134,6 +134,8 @@ class RequestPage extends HookWidget {
                         ),
                         const SizedBox(width: 16),
                         TextButton(
+                          // Refresh the native accessibility frame when this row moves.
+                          key: ValueKey(hideAmount.value),
                           style: TextButton.styleFrom(
                             backgroundColor: Colors.white24,
                             shape: const CircleBorder(),
@@ -158,7 +160,11 @@ class RequestPage extends HookWidget {
                               ),
                             );
                           },
-                          child: const Icon(Icons.copy, color: Colors.white),
+                          child: const Icon(
+                            Icons.copy,
+                            color: Colors.white,
+                            semanticLabel: 'Copy payment request',
+                          ),
                         ),
                       ],
                     ),
