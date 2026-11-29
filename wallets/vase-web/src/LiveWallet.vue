@@ -49,6 +49,12 @@ const visiblePayments = computed(() => {
   if (!normalizedPaymentId.value) return history.value;
   return validPaymentId.value ? history.value?.filter(({ txid }) => txid === normalizedPaymentId.value) : [];
 });
+const historyStatus = computed(() => {
+  if (busy.value) return 'Checking for payments…';
+  if (!history.value) return 'Payment history is unavailable. Try refreshing.';
+  if (historyFresh.value) return '';
+  return history.value.length ? 'Showing the last loaded payments.' : 'Couldn’t refresh. The last check found no payments.';
+});
 const statusText = {
   pending: 'Accepted in mempool', confirmed: 'Mined', unknown: 'Submission outcome unknown',
   checking: 'Checking payment…',
@@ -280,10 +286,8 @@ onBeforeUnmount(() => {
           <h2 id="recent-payments">Recent payments</h2>
           <button type="button" class="text-button" :disabled="busy && !history" @click="show('history')">Payments</button>
         </header>
-        <p v-if="busy && !history" role="status">Checking for payments…</p>
-        <p v-else-if="!history" role="status">Payment history is unavailable. Try refreshing.</p>
-        <p v-else-if="!historyFresh" role="status">Showing the last loaded payments.</p>
-        <ActivityList v-if="recentPayments" :records="recentPayments" :disabled="busy"
+        <p v-if="historyStatus" role="status">{{ historyStatus }}</p>
+        <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
           :unresolved-payment="unresolved" @open="openReceipt" />
       </section>
       <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
@@ -330,7 +334,7 @@ onBeforeUnmount(() => {
       <template v-else-if="screen === 'history'">
         <p>Incoming payments appear here after the network confirms them.</p>
         <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
-        <p role="status">{{ busy ? 'Checking for payments…' : !history ? 'Payment history is unavailable. Try refreshing.' : historyFresh ? 'Payment history is up to date.' : 'Showing the last loaded payments.' }}</p>
+        <p role="status">{{ historyStatus || 'Payment history is up to date.' }}</p>
         <label for="payment-id-filter">Find by transaction ID</label>
         <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
           autocomplete="off" autocapitalize="off" @input="hasFilteredPayments = true">
@@ -342,7 +346,7 @@ onBeforeUnmount(() => {
           </template>
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
-        <ActivityList v-if="visiblePayments && (!normalizedPaymentId || visiblePayments.length)"
+        <ActivityList v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
           :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" @open="openReceipt" />
       </template>
 

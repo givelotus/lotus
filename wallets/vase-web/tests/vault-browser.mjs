@@ -24,14 +24,14 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function fillPassword(page, value = pass) { await page.getByLabel('Wallet password').fill(value); }
 async function address(page) {
   await button(page, 'Receive').click();
-  if (await button(page, 'Show QR code').count()) {
-    const qr = page.getByRole('img', { name: 'QR code for the regtest receive address' });
-    assert.equal(await qr.count(), 0);
-    await button(page, 'Show QR code').click();
-    await qr.waitFor();
-    await button(page, 'Hide QR code').click();
-    await qr.waitFor({ state: 'detached' });
-  }
+  const toggle = button(page, 'Show QR code');
+  await toggle.waitFor();
+  const qr = page.getByRole('img', { name: 'QR code for the regtest receive address' });
+  assert.equal(await qr.count(), 0);
+  await toggle.click();
+  await qr.waitFor();
+  await button(page, 'Hide QR code').click();
+  await qr.waitFor({ state: 'detached' });
   await button(page, 'Show full address').click();
   return page.getByRole('textbox', { name: 'Full receiving address' }).inputValue();
 }
@@ -58,17 +58,48 @@ try {
   assert.ok(await first.getByRole('button', { name: 'Settings', exact: true }).isVisible());
   assert.equal(await button(first, 'Scan a QR code').count(), 0);
   await capture(first, engine + '-desktop-overview.png');
+  const emptyHistory = first.getByText('No payments yet.', { exact: true });
+  await emptyHistory.waitFor();
+  const failRead = route => route.abort();
+  await first.route('**/chronik/**', failRead);
+  await button(first, 'Refresh balance').click();
+  const staleEmptyHistory = first.getByText('Couldn’t refresh. The last check found no payments.', { exact: true });
+  await staleEmptyHistory.waitFor();
+  assert.equal(await emptyHistory.count(), 0);
+  await button(first, 'Payments').click();
+  await staleEmptyHistory.waitFor();
+  assert.equal(await emptyHistory.count(), 0);
+  await first.unroute('**/chronik/**', failRead);
+  await button(first, 'Refresh payments').click();
+  await emptyHistory.waitFor();
+  assert.equal(await staleEmptyHistory.count(), 0);
+  await button(first, 'Back to balance').click();
   const firstAddress = await address(first);
   await button(first, 'Back to balance').click();
   await button(first, 'Settings').click();
   await first.getByRole('heading', { name: 'Restore a wallet' }).waitFor();
-  await first.getByText(/Restoring requires an empty wallet in that browser profile/).waitFor();
+  await first.getByText(/before creating a wallet in that browser profile/).waitFor();
   await capture(first, engine + '-desktop-settings.png');
   assert.equal(await first.getByRole('textbox', { name: 'Vase recovery code' }).count(), 0);
-  await first.getByText('Recovery code', { exact: true }).click();
-  await button(first, 'Show recovery code').click();
-  const code = await first.getByRole('textbox', { name: 'Vase recovery code' }).inputValue();
+  const recoveryOptions = first.getByText('Recovery code', { exact: true });
+  const showCode = button(first, 'Show recovery code');
+  const hideCode = button(first, 'Hide recovery code');
+  const codeField = first.getByRole('textbox', { name: 'Vase recovery code' });
+  const codeElement = first.locator('#wallet-recovery-code textarea');
+  await recoveryOptions.click();
+  await showCode.press('Enter');
+  const code = await codeField.inputValue();
   assert.match(code, /^ms10vases/);
+  assert.equal(await hideCode.evaluate(element => document.activeElement === element), true);
+  await hideCode.press('Enter');
+  await codeElement.waitFor({ state: 'detached' });
+  assert.equal(await showCode.evaluate(element => document.activeElement === element), true);
+  await showCode.press('Enter');
+  await recoveryOptions.press('Enter');
+  await codeElement.waitFor({ state: 'detached' });
+  await recoveryOptions.press('Enter');
+  assert.equal(await codeElement.count(), 0);
+  await showCode.press('Enter');
   await button(first, 'Back to balance').click();
   await button(first, 'Settings').click();
   assert.equal(await first.getByRole('textbox', { name: 'Vase recovery code' }).count(), 0);
@@ -83,7 +114,11 @@ try {
   await fillPassword(otherTab);
   await button(otherTab, 'Unlock wallet').click();
   await otherTab.getByRole('alert').filter({ hasText: 'other tab' }).waitFor();
+  await recoveryOptions.click();
+  await showCode.press('Enter');
+  await codeElement.waitFor();
   await button(first, 'Lock wallet').click();
+  await codeElement.waitFor({ state: 'detached' });
   await fillPassword(first, 'incorrect wallet password');
   await button(first, 'Unlock wallet').click();
   await first.getByRole('alert').filter({ hasText: 'Could not open' }).waitFor();
@@ -98,6 +133,10 @@ try {
 
   const fresh = await open(await browser.newContext());
   await button(fresh, 'Use a backup').click();
+  await fresh.getByText(/wallet password used at the time of the backup/).waitFor();
+  assert.equal(await fresh.getByText(/Choose a password to protect your disposable wallet/).count(), 0);
+  assert.equal(await fresh.getByText(/choose a new password to protect the wallet on this device/).count(), 0);
+  assert.equal(await fresh.getByLabel('Confirm password').count(), 0);
   await fresh.getByLabel('Backup file').setInputFiles({ name: 'vase.json', mimeType: 'application/json', buffer: data });
   await fillPassword(fresh, 'incorrect wallet password');
   await button(fresh, 'Restore wallet').click();
@@ -110,6 +149,9 @@ try {
   assert.equal(await address(fresh), nextAddress);
   const recovered = await open(await browser.newContext());
   await button(recovered, 'Use a recovery code').click();
+  await recovered.getByText(/choose a new password to protect the wallet on this device/).waitFor();
+  assert.equal(await recovered.getByText(/wallet password used at the time of the backup/).count(), 0);
+  assert.equal(await recovered.getByLabel('Backup file').count(), 0);
   await recovered.getByRole('textbox', { name: 'Vase recovery code' }).fill(code);
   const newPassword = randomBytes(24).toString('hex');
   await fillPassword(recovered, newPassword);
@@ -124,5 +166,5 @@ try {
   await fresh.getByRole('heading', { name: 'Unlock your wallet' }).waitFor();
   await fresh.reload();
   await fresh.getByRole('heading', { name: 'Unlock your wallet' }).waitFor();
-  console.log('Existing key migration, exclusive unlock, wrong passwords, encrypted export and fresh-profile recovery of a funded wallet from both file and code passed.');
+  console.log('Existing key migration, exclusive unlock, wrong passwords, encrypted export and fresh-profile recovery of a funded wallet from both file and code passed. Desktop QR, stale empty history and recovery control focus passed.');
 } finally { await browser.close(); }

@@ -94,6 +94,7 @@ try {
     middleClipped: true, ellipsis: 'ellipsis', suffixVisible: true, suffix: address.slice(-8),
   });
   await page.getByRole('img', { name: 'QR code for the regtest receive address' }).waitFor();
+  assert.equal(await button('Show QR code').count(), 0);
   await button('Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), address);
   execFileSync(process.execPath, ['scripts/fund-live.mjs', address], { stdio: 'inherit' });

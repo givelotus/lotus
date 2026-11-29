@@ -90,6 +90,9 @@ function clearSettings() {
   recoveryCode.value = '';
   backupError.value = '';
 }
+function toggleRecoveryCode() {
+  recoveryCode.value = recoveryCode.value ? '' : encodeRecoveryCode(seed.value, checkpoint.value);
+}
 function download() {
   backupError.value = '';
   try {
@@ -135,21 +138,22 @@ onBeforeUnmount(() => {
           <details class="recovery-options" @toggle="!$event.target.open && (recoveryCode = '')">
             <summary>Recovery code</summary>
             <p>Anyone with this code can restore your wallet and spend its funds. Save it privately.</p>
-            <button v-if="!recoveryCode" type="button" :disabled="walletBusy"
-              @click="recoveryCode = encodeRecoveryCode(seed, checkpoint)">Show recovery code</button>
-            <template v-else>
-              <label class="recovery-code">Vase recovery code
+            <button type="button" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
+              aria-controls="wallet-recovery-code" @click="toggleRecoveryCode">
+              {{ recoveryCode ? 'Hide recovery code' : 'Show recovery code' }}
+            </button>
+            <div id="wallet-recovery-code">
+              <label v-if="recoveryCode" class="recovery-code">Vase recovery code
                 <textarea readonly rows="4" autocomplete="off" spellcheck="false" :value="recoveryCode"></textarea>
               </label>
-              <button type="button" @click="recoveryCode = ''">Hide recovery code</button>
-            </template>
+            </div>
           </details>
         </section>
 
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>
           <p>Open this Vase address in a separate browser profile or on another device. On the setup screen, choose
-            <strong>Use a backup</strong> or <strong>Use a recovery code</strong>. Restoring requires an empty wallet in that browser profile.</p>
+            <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
           <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
         </section>
 
@@ -165,8 +169,8 @@ onBeforeUnmount(() => {
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
     <form v-if="mode" @submit.prevent="submit">
       <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
-      <p v-if="mode === 'recover'">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>
-      <p v-else-if="!['unlock', 'recover'].includes(mode)">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
+      <p v-else-if="mode === 'recover'">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>
+      <p v-else-if="mode === 'create' || mode === 'migrate'">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
       <p v-if="['restore', 'recover'].includes(mode)">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
       <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
