@@ -61,7 +61,7 @@ export function openDistributionAddress(db, checkpoint = '') {
     return { profile, ...(find.get(user.id, id, checkpoint) ?? { address: null, revision: verification.get(user.id)?.revision ?? null }) }
   }
 
-  function update(user, input) {
+  function update(user, input, beforeChange) {
     if (!input || typeof input !== 'object' || Object.keys(input).length !== 4
       || !['profileId', 'checkpoint', 'revision', 'address'].every(key => Object.hasOwn(input, key))) {
       throw new DistributionAddressError(400, 'Provide one receiving address choice for this test network.')
@@ -88,6 +88,7 @@ export function openDistributionAddress(db, checkpoint = '') {
         throw new DistributionAddressError(409, 'This address changed. Check the saved address before trying again.')
       }
       if (address !== current.address) {
+        beforeChange?.(user, current)
         store.run(user.id, id, checkpoint, address, randomUUID())
       }
       const result = read(user)

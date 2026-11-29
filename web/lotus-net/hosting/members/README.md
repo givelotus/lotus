@@ -93,26 +93,47 @@ address destination through verification and sign-in.
 To review the active queue for this instance, use the same
 `LOTUS_MEMBER_STATE` and `LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT` as the pilot
 and run `node hosting/members/first-funds-queue.mjs` from the site directory.
-The default command is a read-only operator view. Keep its private receiving
-addresses out of logs and public artifacts.
+The default command is a read-only operator view of requests that still need
+funding and prepared payments that still need settlement. It shows each
+prepared payment's ID and digest after an operator restart. Keep receiving
+addresses and signed bytes out of logs and public artifacts.
 
-In the disposable regtest rehearsal, have one operator recheck the pending
-request and pay its address from a funded Vase wallet. Once the transfer is
-mined, pass the raw signed hex from the daemon in a private file. Use the same
-regtest checkpoint, cookie, RPC port, and Chronik port as the Vase lab.
+To test the operator submission path on disposable regtest, use a signed
+native payment from an isolated funding wallet, before broadcasting it. Set
+the same regtest checkpoint, cookie, RPC port, and Chronik port as the Vase lab.
+
+```sh
+node hosting/members/first-funds-queue.mjs --prepare \
+  "$request_id" "$amount_atoms" "$signed_hex_file" "$change_address"
+node hosting/members/first-funds-queue.mjs --prepared-status "$request_id"
+node hosting/members/first-funds-queue.mjs --submit "$request_id" "$prepared_txid"
+```
+
+Preparation verifies the recipient and exact amount, allows at most one
+change output to the declared funding wallet address, checks node admission, and
+stores one set of signed bytes. The request moves to the prepared list and
+the member sees that a test payment is prepared. Run the same submit command
+after a lost response or once a block includes the payment. A confirmed
+transaction produces a receipt. A mempool transaction stays pending. The
+command can only retry the stored bytes and reports the transaction it sees.
+If a request's current account or address changes before submission, the
+command refuses to send. Keep the hold until the operator reconciles it.
+
+To record a previously broadcast payment, such as the earlier manual Vase
+rehearsal, pass the raw signed hex from the daemon once it is mined.
 
 ```sh
 node hosting/members/first-funds-queue.mjs --record-confirmed \
   "$request_id" "$amount_atoms" "$signed_hex_file"
 ```
 
-The command verifies the output and requires both independent RPC and Chronik
+Recording verifies the output and requires both independent RPC and Chronik
 observations on the isolated node. It rechecks the request in SQLite before
 recording the receipt. The member sees the recorded block and transaction ID.
 Use Vase to check the current spendable balance. The command records an
-existing transfer and has no broadcast authority. The public funding workflow
-still needs a durable reservation before any transfer and a reconciler for
-retries and chain reorganizations.
+existing transfer. The hosted funding workflow still needs operator custody
+and status reconciliation on the approved peer testnet, including how it
+handles chain reorganizations.
 
 ## Password recovery in the private pilot
 
