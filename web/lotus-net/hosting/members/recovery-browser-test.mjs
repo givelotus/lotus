@@ -8,7 +8,7 @@ const origin = process.env.LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183'
 assert.equal(new URL(origin).hostname, '127.0.0.1')
 assert.ok(process.env.LOTUS_MEMBER_STATE, 'Set LOTUS_MEMBER_STATE to the disposable member service directory.')
 const outbox = path.join(process.env.LOTUS_MEMBER_STATE, 'outbox')
-const responseText = 'If this email belongs to a verified account, a reset link will appear in the private outbox.'
+const responseText = 'If this email belongs to a verified account, check for a reset link.'
 
 async function findLink(email, kind, previous) {
   for (const name of await readdir(outbox)) {

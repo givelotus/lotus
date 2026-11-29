@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node'
+import { createBrevoAccountMail } from './account-mail.mjs'
 import { openSponsorship } from './sponsorship.mjs'
 import { createBrevoNewsletterProvider, createNewsletter } from './newsletter.mjs'
 import { createMiningProfileStore, InvalidMiningLink } from './mining-profile.mjs'
@@ -16,16 +17,23 @@ import { createMeetups, MeetupError } from './meetups.mjs'
 
 const { LOTUS_MEMBER_STATE, LOTUS_MEMBER_ORIGIN, BETTER_AUTH_SECRET } = process.env
 const origin = new URL(LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183')
-if (origin.origin !== origin.href.slice(0, -1) || origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') {
-  throw new Error('The member pilot requires a loopback HTTP origin.')
+const hosted = origin.origin === 'https://lotus.net'
+const local = origin.hostname === '127.0.0.1' && origin.protocol === 'http:'
+if (origin.href !== origin.origin + '/' || (!hosted && !local)) {
+  throw new Error('Set the member origin to loopback HTTP or https://lotus.net.')
 }
+const accountMail = hosted ? createBrevoAccountMail({
+  apiKey: process.env.LOTUS_MEMBER_ACCOUNT_BREVO_KEY,
+  sender: process.env.LOTUS_MEMBER_ACCOUNT_BREVO_SENDER,
+  origin: origin.origin,
+}) : writeAccountLink
 if (!LOTUS_MEMBER_STATE || !BETTER_AUTH_SECRET || BETTER_AUTH_SECRET.length < 32) {
   throw new Error('Set LOTUS_MEMBER_STATE and a random BETTER_AUTH_SECRET of at least 32 characters.')
 }
 
 process.umask(0o077)
 const outbox = path.resolve(LOTUS_MEMBER_STATE, 'outbox')
-await mkdir(outbox, { recursive: true, mode: 0o700 })
+await mkdir(hosted ? LOTUS_MEMBER_STATE : outbox, { recursive: true, mode: 0o700 })
 const db = new DatabaseSync(path.resolve(LOTUS_MEMBER_STATE, 'members.sqlite'))
 db.exec('PRAGMA journal_mode = WAL')
 
@@ -40,6 +48,7 @@ const options = {
   baseURL: origin.origin,
   secret: BETTER_AUTH_SECRET,
   appName: 'Lotus',
+  ...(hosted && { advanced: { useSecureCookies: true } }),
   rateLimit: {
     enabled: true,
     customRules: {
@@ -58,8 +67,8 @@ const options = {
       if (!user.emailVerified) return
       const url = new URL('/review/reset-password/', origin)
       url.hash = new URLSearchParams({ reset: token }).toString()
-      void writeAccountLink(user.email, url.href, 'password-reset').catch(() => {
-        console.error('Could not write a password reset link to the private outbox.')
+      void accountMail(user.email, url.href, 'password-reset').catch(() => {
+        console.error('Could not deliver the Lotus password reset link.')
       })
     },
     onPasswordReset({ user }) {
@@ -70,7 +79,7 @@ const options = {
     sendOnSignUp: true,
     expiresIn: 900,
     sendVerificationEmail({ user, url }) {
-      return writeAccountLink(user.email, url, 'verification')
+      return accountMail(user.email, url, 'verification')
     },
   },
 }
@@ -157,7 +166,11 @@ async function readBody(req, limit) {
 
 const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
   try {
-    const { pathname, searchParams } = new URL(req.url, origin)
+    const target = new URL(req.url, origin)
+    if (hosted && (req.headers.host !== origin.host || target.origin !== origin.origin)) {
+      return respond(res, 421, { error: 'Open your account on lotus.net.' })
+    }
+    const { pathname, searchParams } = target
     if (pathname === '/api/member/meetups/invite' && req.method === 'GET') {
       return respond(res, 200, meetups.preview(searchParams.get('invite')))
     }
@@ -184,6 +197,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
         if (session) memberPool.revoke(session.user.id)
       }
       res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('Referrer-Policy', 'no-referrer')
       return await (credentialChanges.has(pathname)
         ? withCredentialOrder(res, () => authHandler(req, res))
         : authHandler(req, res))

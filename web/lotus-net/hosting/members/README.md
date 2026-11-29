@@ -37,6 +37,27 @@ list before sending a campaign. The local preference does not sync contacts or
 send mail. Passkeys, shared groups and wallet linking are separate follow-on
 work. [Newsletter and payouts plan](../../review/newsletter-vase.md)
 
+## Account mail over HTTPS
+
+The local pilot uses its protected outbox. To run the member service behind
+the lotus.net HTTPS edge, set `LOTUS_MEMBER_ORIGIN=https://lotus.net`,
+`LOTUS_MEMBER_ACCOUNT_BREVO_KEY` and
+`LOTUS_MEMBER_ACCOUNT_BREVO_SENDER`. Use a verified sender. The service
+still listens on loopback and requires the canonical Host header. Route
+only the intended account and member API paths through the HTTPS edge,
+preserve Host and Origin, and keep account endpoints outside edge caches.
+Do not log verification query strings. Rate-limit signup, resend and reset
+at the edge by trusted client IP. The member service's fallback limit is a
+shared per-path bucket when it cannot determine the address.
+
+Account mail uses the transactional endpoint with per-recipient tracking
+consent set to false. Enable the corresponding Brevo account setting and
+check the delivered links in an approved test inbox before rollout. Keep
+the provider key outside the repository. Account mail creates no marketing
+subscription. The separate newsletter settings and opt-in control that.
+[Brevo transactional mail](https://developers.brevo.com/docs/send-a-transactional-email)
+· [Brevo tracking configuration](https://help.brevo.com/hc/en-us/articles/37113920427922-About-email-tracking-pixels-and-the-CNIL-recommendation-in-Brevo)
+
 ## Select a mining network
 
 The member service uses the admitted regtest profile by default. To test the

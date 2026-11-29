@@ -200,14 +200,14 @@ async function submit(event) {
         method: 'POST',
         body: { email: email.value.trim() },
       })
-      message.value = 'If this email belongs to a verified account, a reset link will appear in the private outbox.'
+      message.value = 'If this email belongs to a verified account, check for a reset link.'
     } else if (mode.value === 'signup') {
       await $fetch('/api/auth/sign-up/email', {
         method: 'POST',
         body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: verificationReturn.value },
       })
       setMode('signin')
-      message.value = 'Follow the verification link before signing in. The private pilot saves it to the local outbox.'
+      message.value = 'Follow the verification link before signing in.'
     } else {
       await $fetch('/api/auth/sign-in/email', {
         method: 'POST',
@@ -264,7 +264,7 @@ async function resend() {
       method: 'POST',
       body: { email: email.value.trim(), callbackURL: verificationReturn.value },
     })
-    message.value = 'If the account still needs verification, a new link will appear in the private outbox.'
+    message.value = 'If the account still needs verification, check for a new link.'
   } catch {
     error.value = 'A new link could not be requested. Check the email address and try again shortly.'
   } finally {

@@ -41,7 +41,7 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.getByRole('alert').filter({ hasText: 'Verify your email before signing in.' }).waitFor()
     await page.getByRole('button', { name: 'Request a new verification link' }).click()
-    await page.getByRole('status').filter({ hasText: 'a new link will appear' }).waitFor()
+    await page.getByRole('status').filter({ hasText: 'check for a new link' }).waitFor()
     const pending = await Promise.all((await readdir(outbox)).map(async (name) =>
       JSON.parse(await readFile(path.join(outbox, name), 'utf8'))))
     const verifications = pending.filter((entry) => entry.to === email)
