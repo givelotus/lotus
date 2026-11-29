@@ -1,4 +1,6 @@
 <script setup>
+const props = defineProps({ session: String })
+const emit = defineEmits(['session-changed'])
 const emailEndpoint = '/api/member/meetup-email'
 const emailHeading = ref(null)
 const emailEnabled = ref(null)
@@ -13,14 +15,21 @@ async function loadEmail(save = false, focusResults = false) {
   emailError.value = ''
   emailMessage.value = ''
   try {
-    const preference = await $fetch(emailEndpoint, save ? {
-      method: 'PUT', body: { enabled: emailEnabled.value },
-    } : undefined)
+    const preference = await $fetch(emailEndpoint, {
+      cache: 'no-store', retry: 0,
+      ...(props.session && { headers: { 'x-lotus-meetup-session': props.session } }),
+      ...(save && { method: 'PUT', body: { enabled: emailEnabled.value } }),
+    })
     emailEnabled.value = preference.enabled
     if (save) emailMessage.value = preference.enabled
       ? 'Choice saved. Meetup email drafts are on.'
       : 'Choice saved. Meetup email drafts are off.'
-  } catch {
+  } catch (failure) {
+    if (failure.statusCode === 401) {
+      emailEnabled.value = null
+      emit('session-changed')
+      return
+    }
     emailError.value = save ? 'Your choice could not be saved. Try again.' : 'Could not load your meetup email preference.'
   } finally {
     emailBusy.value = false

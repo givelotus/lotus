@@ -1,4 +1,6 @@
 <script setup>
+const props = defineProps({ session: String })
+const emit = defineEmits(['session-changed'])
 const endpoint = '/api/member/meetup-inbox'
 const route = useRoute()
 const heading = ref(null)
@@ -33,8 +35,17 @@ async function load(write, focusResults = false) {
   busy.value = true
   error.value = ''
   try {
-    inbox.value = await $fetch(endpoint, write ? { method: 'PUT', body: write } : undefined)
+    inbox.value = await $fetch(endpoint, {
+      cache: 'no-store', retry: 0,
+      ...(props.session && { headers: { 'x-lotus-meetup-session': props.session } }),
+      ...(write && { method: 'PUT', body: write }),
+    })
   } catch (failure) {
+    if (failure.statusCode === 401) {
+      inbox.value = null
+      emit('session-changed')
+      return
+    }
     error.value = failure.data?.error ?? 'Meetup notifications are temporarily unavailable.'
   } finally {
     busy.value = false

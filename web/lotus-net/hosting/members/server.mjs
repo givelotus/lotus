@@ -306,6 +306,16 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
     }
     const user = session.user
+    const meetupSession = meetupRequest || meetupInboxRequest || meetupEmailRequest || memberRequest
+      ? createHmac('sha256', BETTER_AUTH_SECRET).update('lotus-meetup-session:' + session.session.id).digest('base64url')
+      : null
+    if (meetupRequest || meetupInboxRequest || meetupEmailRequest) {
+      const expected = req.headers['x-lotus-meetup-session']
+      const scopeRequired = hosted && (!meetupRequest || req.method === 'POST')
+      if ((scopeRequired || expected !== undefined) && expected !== meetupSession) {
+        return respond(res, 401, { code: 'session_changed', error: 'Sign in again to see your meetups.' })
+      }
+    }
     if (meetupEmailRequest) {
       if (req.method === 'GET') return respond(res, 200, meetups.emailPreference(user))
       const body = await readBody(req, 128)
@@ -322,12 +332,6 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     }
     if (tradeRequest || meetupRequest) {
       const feature = meetupRequest ? meetups : tradeCircles
-      const meetupSession = meetupRequest ? createHmac('sha256', BETTER_AUTH_SECRET)
-        .update('lotus-meetup-session:' + session.session.id).digest('base64url') : null
-      const expectedSession = req.headers['x-lotus-meetup-session']
-      if (meetupRequest && expectedSession !== undefined && expectedSession !== meetupSession) {
-        return respond(res, 401, { error: 'Sign in again to see your meetups.' })
-      }
       if (req.method === 'GET') {
         const state = feature.view(user.id)
         return respond(res, 200, meetupRequest ? { ...state, meetupSession } : state)
@@ -406,6 +410,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       subscribed: newsletter.isSubscribed(user),
       newsletterDelivery: newsletter.deliveryStatus(user),
       sponsorship: sponsorship?.state(user.id) ?? null,
+      meetupSession,
       ...(distributionAddress && { distributionSession: distributionSession(session) }),
     })
   } catch (error) {

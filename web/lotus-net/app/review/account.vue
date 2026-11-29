@@ -112,7 +112,7 @@ function showMember(value) {
   subscribed.value = value?.subscribed ?? false
 }
 
-async function distributionSessionChanged() {
+async function accountSessionChanged() {
   showMember(null)
   mode.value = 'signin'
   error.value = 'Your account changed in another tab. Reload this page to continue.'
@@ -433,7 +433,8 @@ async function changeSponsorRecognition(event) {
         </template>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>
-      <MemberMeetupInbox :key="member.email" />
+      <MemberMeetupInbox :key="member.meetupSession ?? member.email" :session="member.meetupSession"
+        @session-changed="accountSessionChanged" />
       <section class="email-preferences" aria-labelledby="email-preferences">
         <h2 id="email-preferences" tabindex="-1">Email preferences</h2>
         <p>Choose what Lotus emails you. Meetup notices stay in your account.</p>
@@ -445,11 +446,12 @@ async function changeSponsorRecognition(event) {
           <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
           <button type="submit" :aria-disabled="busy">Save email preference</button>
         </form>
-        <MemberMeetupEmail :key="member.email" />
+        <MemberMeetupEmail :key="member.meetupSession ?? member.email" :session="member.meetupSession"
+          @session-changed="accountSessionChanged" />
       </section>
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
         :session="member.distributionSession" :show-unavailable="firstFundsDestination"
-        @ready="focusFirstFunds" @session-changed="distributionSessionChanged" />
+        @ready="focusFirstFunds" @session-changed="accountSessionChanged" />
       <section v-else-if="firstFundsDestination" class="member-form" aria-labelledby="distribution-heading">
         <h2 id="distribution-heading" tabindex="-1">Test XPI requests</h2>
         <p>Test XPI requests are unavailable right now. Check this page again later.</p>
