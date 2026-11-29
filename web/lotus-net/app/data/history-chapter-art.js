@@ -6,6 +6,14 @@ const poll = (description, rounds, outcome) => ({ kind: 'poll', description, rou
 const split = (description, heading, shares) => ({ kind: 'split', description, heading, shares })
 
 export const chapterArtwork = {
+  'debts-and-sins': ledger('The religious texts pair the release of real debts with forgiving what others owe.', 'Release and forgiveness', [
+    ['Deuteronomy', 'Release debts'], ['Matthew', 'Forgive us our debts'], ['Luke', 'Forgive us our sins'],
+  ]),
+  'venetian-bank-money': {
+    kind: 'plate', image: 'venice-banco-del-giro',
+    description: 'An open account ledger and a dish of silver coins on a desk overlooking the Venetian lagoon.',
+    caption: 'Illustration of ledger money and silver coin in 17th-century Venice.',
+  },
   'andresen-faucet': flow('The faucet took a CAPTCHA and a receiving address, then paid five BTC.', [
     ['Solve CAPTCHA', 'Prove you’re human'], ['Paste address', 'Tell the faucet where'], ['Receive 5 BTC', 'Try your first coins'],
   ]),
@@ -74,5 +82,74 @@ export const chapterArtwork = {
   ]),
   'stablecoin-law': ledger('The GENIUS Act includes rules for payment stablecoin reserves and redemption.', 'Federal rules for payment stablecoins', [
     ['Backing', 'Hold required reserves'], ['Redemption', 'Return the promised dollars'],
+  ]),
+  'wikileaks-debate': ledger('Bitcoin forum members discussed using Bitcoin for WikiLeaks donations. Satoshi urged them to wait.', 'The WikiLeaks discussion', [
+    ['Forum proposal', 'Send donations in Bitcoin'], ['Satoshi’s reply', 'Give the project time'],
+  ]),
+  'gavin-cia-talk': flow('An In-Q-Tel invitation brought a Bitcoin presentation to CIA headquarters.', [
+    ['In-Q-Tel', 'Invitation'], ['Gavin Andresen', 'Bitcoin talk'], ['Langley', 'Technology conference'],
+  ]),
+  'fincen-guidance': fork('FinCEN distinguished ordinary users from businesses that administer or exchange virtual currency.', 'FinCEN guidance', [
+    ['Pays for goods', 'Ordinary user'], ['Exchanges or transmits', 'Business duties may apply'],
+  ]),
+  'winklevoss-trust': flow('The proposed trust would hold bitcoin and issue shares that investors could buy through a broker.', [
+    ['Bitcoin', 'Held by the trust'], ['Trust shares', 'Track its holdings'], ['Brokerage account', 'Buys or holds shares'],
+  ]),
+  'bitcoin-senate-hearing': ledger('The Senate heard from the Justice Department, financial regulators and the Bitcoin Foundation after Silk Road.', 'Beyond Silk Road · Senate hearing', [
+    ['Justice Department', 'Enforcement'], ['Financial regulators', 'Oversight'], ['Bitcoin Foundation', 'Other uses for Bitcoin'],
+  ]),
+  'the-next-maintainer': flow('Wladimir van der Laan took over as lead Bitcoin Core maintainer while Gavin Andresen continued contributing.', [
+    ['Gavin Andresen', 'Hands off the role'], ['Wladimir van der Laan', 'Lead maintainer'],
+  ]),
+  'foundation-member-resignations': flow('Foundation members resigned after Brock Pierce’s election to the board.', [
+    ['Board vote', 'Brock Pierce elected'], ['Amsterdam conference', 'At least ten reported resignations'],
+  ]),
+  'voorhees-sec-settlement': ledger('Voorhees agreed to a $35,000 penalty and to surrender about $15,844 in profits.', 'SEC settlement', [
+    ['Penalty', '$35,000'], ['Profits surrendered', 'About $15,844'],
+  ]),
+  'bitinstant-sentencing': flow('Robert Faiella used BitInstant to fill Silk Road buyers’ bitcoin orders. Shrem received a two-year sentence.', [
+    ['Silk Road buyers', 'Place orders'], ['Robert Faiella', 'Fills orders'], ['BitInstant', 'Provides bitcoin'],
+  ]),
+  'bitcoin-core-mit': flow('Three Bitcoin Core developers moved to MIT’s Digital Currency Initiative after the Bitcoin Foundation funding crisis.', [
+    ['Bitcoin Foundation', 'Funding crisis'], ['Three developers', 'Andresen, van der Laan, Fields'], ['MIT DCI', 'New home for their work'],
+  ]),
+  'ito-funding-email': ledger('Ito said gift funds were used to underwrite the initiative. His email did not name a donor for those funds.', 'April 25 email', [
+    ['Use of funds', 'Underwrite MIT DCI'], ['Donor for these funds', 'Unnamed in the message'],
+  ]),
+  'the-bitlicense': fork('The rule applied to covered virtual-currency businesses while Bitcoin’s peer payment protocol remained open.', 'Two kinds of access', [
+    ['Peer payment', 'Publish to the Bitcoin network'], ['Covered business', 'Obtain a New York license'],
+  ]),
+  'the-forums-split': fork('As XT spread, two communities took different approaches to discussion of alternative Bitcoin clients.', 'Debate over Bitcoin XT', [
+    ['r/Bitcoin', 'XT promotion restricted'], ['r/btc', 'Big-block discussion continues'],
+  ]),
+  'gavin-loses-access': ledger('The GitHub organization privileges removed from Andresen were distinct from the Bitcoin payment network.', 'GitHub repository access', [
+    ['Account', 'Gavin Andresen'], ['Privilege', 'Organization access removed'],
+  ]),
+  'bitcoin-development-grant': flow('Industry backers announced a $1.2 million grant for Bitcoin protocol work across teams.', [
+    ['Industry backers', 'Pledge support'], ['$1.2 million', 'Development grant'], ['Protocol teams', 'Funding for shared work'],
+  ]),
+  'ico-boom': flow('Ethereum-based projects could receive ether in exchange for new tokens. The SEC treated The DAO tokens as securities.', [
+    ['Investor sends ETH', 'Funding for a project'], ['Contract issues tokens', 'A new asset'], ['SEC examines The DAO', 'Finds a securities offering'],
+  ]),
+  'ellithorpe-visits-chancellor': flow('An acquaintance from an IRC channel asked Chancellor to help with Bitcoin ABC before the fork.', [
+    ['#macfilez', 'Earlier connection'], ['Ellithorpe visits', 'Asks for help'], ['Bitcoin ABC', 'Work before the fork'],
+  ]),
+  'august-deadline': fork('BIP 148 asked operators to reject non-signaling blocks in a fixed window.', 'BIP 148 window', [
+    ['Signals for SegWit', 'Block can be accepted'], ['Does not signal', 'BIP 148 nodes reject it'],
+  ]),
+  'calvin-ayre-coingeek': ledger('After the Bodog case, Ayre bought the CoinGeek Bitcoin news site.', 'Calvin Ayre', [
+    ['Bodog case', 'Misdemeanor plea'], ['CoinGeek', 'Bitcoin news site acquired'],
+  ]),
+  'inside-abc': flow('Chancellor went from earlier compiler work with Séchet to Bitcoin ABC builds and releases.', [
+    ['D compiler', 'Earlier work with Séchet'], ['Bitcoin ABC', 'Builds and releases'],
+  ]),
+  'jason-cox-joins-abc': flow('The public record shows developer docs followed by reviews of tests for the new script instructions.', [
+    ['November 2017', 'Developer documentation'], ['March 16–17, 2018', 'Script instruction test reviews'],
+  ]),
+  'a-letter-before-the-upgrade': ledger('Token tracking and miner signaling were separate proposals under dispute before the May upgrade.', 'Two proposals before release day', [
+    ['OP_GROUP', 'Track tokens'], ['BIP 135', 'Let miners signal support'],
+  ]),
+  'the-bu-compromise': fork('Bitcoin Unlimited’s proposed single release let operators choose rules from different camps.', 'One client, different switches', [
+    ['Bitcoin ABC', 'Choose ABC rules'], ['Bitcoin SV', 'Choose SV rules'],
   ]),
 }

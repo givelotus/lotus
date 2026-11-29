@@ -5,8 +5,16 @@ defineProps({
 </script>
 
 <template>
-  <figure class="chapter-art" :data-chapter-art="artwork.kind" role="img" :aria-label="artwork.description">
-    <div v-if="artwork.kind === 'flow'" class="flow" aria-hidden="true">
+  <figure class="chapter-art" :data-chapter-art="artwork.kind"
+    :role="artwork.kind === 'plate' ? undefined : 'img'"
+    :aria-label="artwork.kind === 'plate' ? undefined : artwork.description">
+    <template v-if="artwork.kind === 'plate'">
+      <img :src="'/assets/history/' + artwork.image + '.webp'" :alt="artwork.description"
+        width="1120" height="523" loading="lazy" decoding="async" />
+      <figcaption>{{ artwork.caption }}</figcaption>
+    </template>
+
+    <div v-else-if="artwork.kind === 'flow'" class="flow" aria-hidden="true">
       <template v-for="([label, detail], index) in artwork.steps" :key="label">
         <span v-if="index" class="flow-arrow">→</span>
         <div class="flow-step">
@@ -88,6 +96,15 @@ defineProps({
   font: 630 .8rem/1.25 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
+
+.chapter-art[data-chapter-art="plate"] {
+  gap: .35rem;
+  padding: 0 0 .45rem;
+  overflow: clip;
+  text-align: center;
+}
+.chapter-art img { display: block; inline-size: 100%; block-size: auto; }
+.chapter-art figcaption { padding-inline: .5rem; }
 
 .flow { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .45rem; max-inline-size: 100%; }
 .flow-step {
