@@ -222,10 +222,24 @@ uninstalls the app.
 
 ## Wallet interaction design
 
-The wallet starts at the balance, with Send, Receive and activity available without setup in the practice edition. Desktop uses standard inputs for typing and pasting. Mobile adds optional QR scanning and an exact-decimal calculator. The Chromium popup uses the same practice actions in a compact layout. Receive still shows the address and QR on each surface.
+The practice edition starts at the balance and keeps its own compact layout. Open
+the live wallet for the desktop overview. It puts the balance and Send, Receive,
+and Settings controls beside recent payments. Use **Payments** to open the
+full activity view and search by transaction ID. If a refresh fails, Vase
+labels the last loaded records or says the history is unavailable. A confirmed
+receipt can copy its transaction ID or its Explorer link.
+
+Vase shows the receiving address and a **Copy address** button first. On a
+desktop browser, **Show QR code** reveals the code when sharing across devices.
+Mobile keeps the receive QR visible and offers an optional scanner and an exact
+decimal calculator. The Chromium popup uses the practice actions in a compact
+layout.
 
 Activity reads copied records through `readActivity(records)` in `src/activity.js`. Its input is native wallet transfer records or local practice receipts mapped to the same display fields. Pending activity leads, then records are ordered by block height and available recording time. Amounts are in atoms. This is an internal API for the wallet UI. Practice history is session-only. Live regtest activity uses Nakamoto and Chronik, including incoming payments discovered by the wallet.
 
-Settings includes resetting the practice wallet and accessing encrypted backup, recovery code, and lock actions in the private wallet. The private test wallet exports a BIP-93 `ms10vases...` code with a 32-byte seed followed by its 32-byte regtest checkpoint. Treat it as a private key. Import is available when creating a fresh vault and requires a new local encryption password. Run `npm run test:recovery` to verify checksum and checkpoint rejection, exact seed recovery and encrypted vault import. Rapture's `frk1` and `fr1` shares contain Rapture account recovery material. They have different framing and derivation requirements from the separate BIP-93 codec supported by Rapture. Vase interoperability requires agreement on payload and derivation plus verification that export and import recover the same wallet on each client.
+Settings includes resetting the practice wallet. In the live wallet, it groups
+encrypted backup, a deliberately revealed recovery code, and manual lock.
+Restore a file or code in a separate browser profile or device with an empty
+wallet. The existing wallet cannot be overwritten. The private test wallet exports a BIP-93 `ms10vases...` code with a 32-byte seed followed by its 32-byte regtest checkpoint. Treat it as a private key. Import is available when creating a fresh vault and requires a new local encryption password. Run `npm run test:recovery` to verify checksum and checkpoint rejection, exact seed recovery and encrypted vault import. Rapture's `frk1` and `fr1` shares contain Rapture account recovery material. They have different framing and derivation requirements from the separate BIP-93 codec supported by Rapture. Vase interoperability requires agreement on payload and derivation plus verification that export and import recover the same wallet on each client.
 
 The screen priorities reflect research on unclear payment fees and status and on making address confirmation usable without sight. Keep a labeled address and fee, a distinct review step and readable receipts. The scanner is a shortcut, with a keyboard-accessible address field retained. [CHI wallet-use interviews](https://doi.org/10.1145/3613904.3642534) · [SOUPS novice-wallet usability studies](https://www.usenix.org/conference/soups2023/presentation/zhou)

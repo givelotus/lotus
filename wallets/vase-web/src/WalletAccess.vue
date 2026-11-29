@@ -16,6 +16,7 @@ const password = ref('');
 const confirmation = ref('');
 const file = ref();
 const recoveryCode = ref('');
+const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
 const walletBusy = ref(false);
@@ -44,7 +45,7 @@ function lock() {
   if (checkpoint.value) mode.value = vaultStatus(checkpoint.value);
   password.value = confirmation.value = '';
   file.value = undefined;
-  recoveryCode.value = '';
+  clearSettings();
 }
 function resetTimer() {
   clearTimeout(timer);
@@ -85,13 +86,24 @@ async function submit() {
 function updateWhenLocked() {
   if (!seed.value && !busy.value && !walletBusy.value) return applyUpdate();
 }
+function clearSettings() {
+  recoveryCode.value = '';
+  backupError.value = '';
+}
+function toggleRecoveryCode() {
+  recoveryCode.value = recoveryCode.value ? '' : encodeRecoveryCode(seed.value, checkpoint.value);
+}
 function download() {
-  const url = URL.createObjectURL(new Blob([backup(checkpoint.value)], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = hostedPayments ? 'vase-testnet-backup.json' : 'vase-regtest-backup.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  backupError.value = '';
+  try {
+    const url = URL.createObjectURL(new Blob([backup(checkpoint.value)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = hostedPayments ? 'vase-testnet-backup.json' : 'vase-regtest-backup.json';
+    try { a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  } catch {
+    backupError.value = 'Vase couldn’t download the backup. Check browser storage and try again.';
+  }
 }
 function onVisible() {
   if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value) lock();
@@ -115,19 +127,40 @@ onBeforeUnmount(() => {
       @click="updateWhenLocked">Update Vase</button>
   </aside>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
-    <LiveWallet :seed="seed" @busy-change="walletBusy = $event" @leave-settings="recoveryCode = ''">
+    <LiveWallet :seed="seed" @busy-change="walletBusy = $event" @leave-settings="clearSettings">
       <template #settings>
-        <div class="actions">
+        <section class="wallet-setting" aria-labelledby="wallet-backup">
+          <h2 id="wallet-backup">Back up this wallet</h2>
+          <p>Keep the encrypted file and the password you use to unlock this wallet. You’ll need both to restore it.</p>
           <button type="button" @click="download">Download encrypted backup</button>
-          <button v-if="!recoveryCode" type="button" :disabled="walletBusy"
-            @click="recoveryCode = encodeRecoveryCode(seed, checkpoint)">Show recovery code</button>
-          <template v-else>
-            <p>Anyone with this code can restore this wallet. Keep it somewhere you control.</p>
-            <label class="recovery-code">Vase recovery code<textarea readonly rows="4" :value="recoveryCode"></textarea></label>
-            <button type="button" @click="recoveryCode = ''">Hide recovery code</button>
-          </template>
+          <p v-if="backupError" role="alert">{{ backupError }}</p>
+
+          <details class="recovery-options" @toggle="!$event.target.open && (recoveryCode = '')">
+            <summary>Recovery code</summary>
+            <p>Anyone with this code can restore your wallet and spend its funds. Save it privately.</p>
+            <button type="button" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
+              aria-controls="wallet-recovery-code" @click="toggleRecoveryCode">
+              {{ recoveryCode ? 'Hide recovery code' : 'Show recovery code' }}
+            </button>
+            <div id="wallet-recovery-code">
+              <label v-if="recoveryCode" class="recovery-code">Vase recovery code
+                <textarea readonly rows="4" autocomplete="off" spellcheck="false" :value="recoveryCode"></textarea>
+              </label>
+            </div>
+          </details>
+        </section>
+
+        <section class="wallet-setting" aria-labelledby="wallet-restore">
+          <h2 id="wallet-restore">Restore a wallet</h2>
+          <p>Open this Vase address in a separate browser profile or on another device. On the setup screen, choose
+            <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
+          <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
+        </section>
+
+        <section class="wallet-setting" aria-labelledby="wallet-lock">
+          <h2 id="wallet-lock">Lock this wallet</h2>
           <button type="button" class="secondary" :disabled="walletBusy" @click="lock">Lock wallet</button>
-        </div>
+        </section>
       </template>
     </LiveWallet>
   </div>
@@ -135,8 +168,9 @@ onBeforeUnmount(() => {
     <p class="fixture">{{ networkLabel }}</p>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
     <form v-if="mode" @submit.prevent="submit">
-      <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the password used to save it.</p>
-      <p v-else-if="!['unlock', 'recover'].includes(mode)">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
+      <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
+      <p v-else-if="mode === 'recover'">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>
+      <p v-else-if="mode === 'create' || mode === 'migrate'">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
       <p v-if="['restore', 'recover'].includes(mode)">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
       <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
@@ -153,5 +187,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .update-notice { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem; }
 .update-notice p { margin:0; }
+.wallet-setting { padding: 1rem 0; overflow-wrap: anywhere; }
+.wallet-setting + .wallet-setting { border-top: 1px solid #ffffff63; }
+.wallet-setting h2 { margin: 0 0 .55rem; font-size: 1.12rem; }
+.recovery-options { margin-top: .75rem; }
 .recovery-code textarea { resize: none; }
 </style>
