@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { openDistributionAddress } from './distribution-address.mjs'
+import { openFirstFunds, pendingFirstFunds } from './first-funds.mjs'
+import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
+
+test('the queue follows the exact receiving address and verified account', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec("CREATE TABLE user (id TEXT PRIMARY KEY, email TEXT NOT NULL, emailVerified INTEGER NOT NULL)")
+  const member = { id: 'member', email: 'member@example.test' }
+  db.prepare('INSERT INTO user VALUES (?, ?, 1)').run(member.id, member.email)
+  const checkpoint = '12'.repeat(32)
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(43), 1)
+  const replacement = encodeTyped('rxpi', new Uint8Array(32).fill(44), 1)
+  const addresses = openDistributionAddress(db, checkpoint)
+  const queue = openFirstFunds(db, addresses)
+  const { profile } = addresses.read(member)
+  const changeAddress = (newAddress, revision) =>
+    addresses.update(member, { profileId: profile.id, checkpoint, revision, address: newAddress })
+  assert.throws(() => queue.update(member, { checkpoint, revision: null, requestId: null }), { status: 409 })
+  const { revision } = changeAddress(address, null)
+  const intent = { checkpoint, revision, requestId: null }
+  const first = queue.update(member, intent)
+  assert.deepEqual(queue.update(member, intent), first)
+  assert.equal(pendingFirstFunds(db, profile).length, 1)
+  assert.equal(pendingFirstFunds(db, profile)[0].address, address)
+  assert.equal(pendingFirstFunds(db, { ...profile, checkpoint: '34'.repeat(32) }).length, 0)
+  assert.equal(queue.update(member, { ...intent, requestId: first.id }), null)
+  const second = queue.update(member, intent)
+  assert.throws(() => queue.update(member, { ...intent, requestId: first.id }), { status: 409 })
+  assert.notEqual(second.id, first.id)
+  const changed = changeAddress(replacement, revision)
+  assert.equal(queue.get(member, changed), null)
+  assert.equal(pendingFirstFunds(db, profile).length, 0)
+  assert.throws(() => queue.update(member, intent), { status: 409 })
+  queue.update(member, { ...intent, revision: changed.revision })
+  assert.equal(pendingFirstFunds(db, profile)[0].address, replacement)
+  db.prepare('UPDATE user SET emailVerified = 0 WHERE id = ?').run(member.id)
+  assert.equal(pendingFirstFunds(db, profile).length, 0)
+  assert.throws(() => queue.update(member, { ...intent, revision: changed.revision }), { status: 401 })
+})

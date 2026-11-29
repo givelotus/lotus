@@ -7,6 +7,7 @@ const visible = ref(false)
 const message = ref('')
 const error = ref('')
 const field = ref(null)
+const requestButton = ref(null)
 
 async function read() {
   const state = await $fetch(endpoint, { cache: 'no-store', retry: 0 })
@@ -72,6 +73,31 @@ async function save(nextAddress, event) {
   }
 }
 
+async function changeRequest() {
+  if (busy.value || !saved.value?.address || (!saved.value.request && !saved.value.wallet)) return
+  const { profile, revision, request } = saved.value
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    const result = await $fetch(endpoint, {
+      method: 'POST', retry: 0,
+      body: { checkpoint: profile.checkpoint, revision, requestId: request?.id ?? null },
+    })
+    saved.value = { ...saved.value, request: result.request }
+    message.value = result.request ? 'Test XPI requested.' : 'Test XPI request canceled.'
+    await nextTick()
+    requestButton.value?.focus()
+  } catch (failure) {
+    if (!hideIfUnavailable(failure)) {
+      if ([409, 503].includes(failure.statusCode) || !failure.statusCode) clearWalletLink()
+      error.value = failure.data?.error ?? 'Could not change your request. Check its status and try again.'
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
 onMounted(refresh)
 </script>
 
@@ -99,6 +125,12 @@ onMounted(refresh)
       <button v-if="saved.address" class="secondary-action" type="button" :aria-disabled="busy"
         @click="save(null, $event)">Remove test receiving address</button>
     </form>
+    <div v-if="saved?.address && Object.hasOwn(saved, 'request')" class="distribution-form">
+      <p v-if="saved.request">Request pending. Check your balance in Vase for test XPI.</p>
+      <p v-else>You can ask the team for test XPI to try a payment. Test XPI has no cash value.</p>
+      <button ref="requestButton" type="button" :aria-disabled="busy || (!saved.request && !saved.wallet)"
+        @click="changeRequest">{{ saved.request ? 'Cancel request' : 'Request test XPI' }}</button>
+    </div>
     <button type="button" class="secondary-action" :aria-disabled="busy" @click="refresh">Check saved address</button>
   </section>
 </template>
