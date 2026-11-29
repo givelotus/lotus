@@ -253,7 +253,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       }
       const session = await memberSession(req)
       const expectedSession = req.headers['x-lotus-distribution-session']
-      if (expectedSession !== undefined && (!session?.user.emailVerified || expectedSession !== distributionSession(session))) {
+      if ((hosted || expectedSession !== undefined) && (!session?.user.emailVerified || expectedSession !== distributionSession(session))) {
         return respond(res, 401, { code: 'session_changed', error: 'Reload to use the current account.' })
       }
       if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })

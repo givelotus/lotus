@@ -24,6 +24,12 @@ const email = ref('')
 const password = ref('')
 const member = ref(null)
 const meetupSummary = ref(null)
+const testFundsState = ref(null)
+const testFundsAction = computed(() => ({
+  available: 'Request test XPI',
+  waiting: 'Check your test XPI request',
+  confirmed: 'View your test XPI payment',
+}[testFundsState.value]))
 const meetupInboxLabel = computed(() => {
   if (!meetupSummary.value?.unread) return 'Meetup notifications'
   return 'Meetup notifications · ' + meetupSummary.value.unread + ' unread' + (meetupSummary.value.limited ? ' shown' : '')
@@ -109,6 +115,7 @@ function beginSponsorship() {
 
 function showMember(value) {
   if (member.value?.meetupSession !== value?.meetupSession) meetupSummary.value = null
+  if (member.value?.distributionSession !== value?.distributionSession) testFundsState.value = null
   if (member.value?.email !== value?.email) {
     stripeCheck.value = 'stored'
     sponsorChoice.value = ''
@@ -116,6 +123,10 @@ function showMember(value) {
   }
   member.value = value
   subscribed.value = value?.subscribed ?? false
+}
+
+function showTestFundsState({ session, state }) {
+  if (session === member.value?.distributionSession) testFundsState.value = state
 }
 
 function showMeetupSummary(summary) {
@@ -421,6 +432,8 @@ async function changeSponsorRecognition(event) {
       <LotusiaCard :recognition="sponsorship?.title || ''" />
       <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
+        <NuxtLink v-if="firstFundsPilot && testFundsAction" :to="{ path: '/review/account/', hash: firstFundsHash }"
+          @click="focusAccountLink($event, firstFundsHash)">{{ testFundsAction }}</NuxtLink>
         <NuxtLink to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/trade/">Offer or find something in a trade group</NuxtLink>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
@@ -488,7 +501,7 @@ async function changeSponsorRecognition(event) {
       </section>
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
         :session="member.distributionSession" :show-unavailable="firstFundsDestination"
-        @ready="focusFirstFunds" @session-changed="accountSessionChanged" />
+        @ready="focusFirstFunds" @session-changed="accountSessionChanged" @request-state="showTestFundsState" />
       <section v-else-if="firstFundsDestination" class="member-form" aria-labelledby="distribution-heading">
         <h2 id="distribution-heading" tabindex="-1">Test XPI requests</h2>
         <p>Test XPI requests are unavailable right now. Check this page again later.</p>

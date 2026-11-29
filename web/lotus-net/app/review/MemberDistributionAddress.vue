@@ -1,6 +1,6 @@
 <script setup>
 const props = defineProps({ session: { type: String, required: true }, showUnavailable: Boolean })
-const emit = defineEmits(['ready', 'session-changed'])
+const emit = defineEmits(['ready', 'session-changed', 'request-state'])
 const endpoint = '/api/member/distribution-address'
 const sessionHeaders = () => ({ 'x-lotus-distribution-session': props.session })
 const saved = ref(null)
@@ -18,6 +18,13 @@ const unavailable = ref(false)
 const addressOnly = computed(() => saved.value && !Object.hasOwn(saved.value, 'request'))
 const requestUnavailable = computed(() => props.showUnavailable && (unavailable.value || addressOnly.value))
 const paymentInProgress = computed(() => ['prepared', 'submitted'].includes(saved.value?.request?.status))
+const requestState = computed(() => {
+  const state = saved.value
+  if (!state?.wallet || !Object.hasOwn(state, 'request')) return null
+  if (!state.request) return 'available'
+  return state.request.status === 'confirmed' ? 'confirmed' : 'waiting'
+})
+watch(requestState, state => emit('request-state', { session: props.session, state }))
 const confirmedWalletPayment = computed(() => {
   const { wallet, request } = saved.value ?? {}
   if (!wallet || request?.status !== 'confirmed' || !/^[a-f0-9]{64}$/.test(request.txid)) return null

@@ -23,7 +23,7 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
     <p>When you pay a neighbor, what actually lands in their wallet? Follow a payment from a Lotus test network
       to see what arrived, what it cost to send, and how both people could check it.</p>
     <p><NuxtLink class="button" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
-    <p v-if="config.hostedReview && config.firstFundsPilot">Try a payment with a friend using test XPI. You’ll need a Vase wallet and a verified Lotus account to request test funds.</p>
+    <p v-if="config.hostedReview && config.firstFundsPilot">Want to try a payment with a friend? Check whether test XPI is available in your Lotus account. You’ll need a Vase wallet and a verified email.</p>
     <p v-else-if="config.hostedReview">The Vase preview shows the testnet status and opens blocks in the explorer. It’s read-only.</p>
     <p v-else>Network-connected Vase Web is in private testing.</p>
     <PrivateTestnetLinks />
