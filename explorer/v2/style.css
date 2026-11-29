@@ -64,3 +64,14 @@ header { padding-top: 24px; }
 .mining-cost-form label { margin: .9rem 0; }
 .mining-cost-form input { display: block; width: 100%; margin-top: .25rem; }
 #mining-payout-note { font-size: .9rem; margin-top: -.4rem; }
+
+.history-dates { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.history-dates label { margin: 0 0 .25rem; }
+.history-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.history-table caption { text-align: left; font-weight: 700; margin-bottom: .4rem; }
+.history-table th, .history-table td { text-align: left; border-bottom: 1px solid var(--line); padding: .45rem; }
+.history-table td:nth-child(2), .history-table td:nth-child(3) { text-align: right; }
+.history-table thead th:nth-child(2), .history-table thead th:nth-child(3) { text-align: right; }
+@media (max-width: 480px) {
+  .history-table th, .history-table td { padding: .3rem; }
+}

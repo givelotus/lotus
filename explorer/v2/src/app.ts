@@ -1,3 +1,4 @@
+import { historyView } from './history.js';
 import { miningCostCalculator } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
 import { recentBlockActivity, blockSummary, blockTransactions, inputCard, link, node, outputCard, transactionSummary } from './records.js';
@@ -148,6 +149,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
  anchor.replaceChildren();
  try{
   if (route === '/mining-cost') { results.append(...miningCostCalculator()); anchor.replaceChildren(); }
+  else if (route === '/history') { results.append(...historyView(!$('#open-history').hidden, own.signal)); }
   else if(route==='/status'){const status=await client.status(own.signal);own.signal.throwIfAborted();results.append(node('h2','Index status'),render(status));anchor.replaceChildren();}
   else if(route.startsWith('/branches')){results.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await section('Matching outputs',route,payload);}
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
@@ -181,7 +183,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(route.startsWith('/outputs/')){results.append(node('h2','Historical output'));await section('Output',route,undefined,data=>[outputCard(data,render(data))]);}
   else{results.append(node('h2','Native assets'));await section('Records',route);}
   own.signal.throwIfAborted();
-  if (route !== '/mining-cost') {
+  if (route !== '/mining-cost' && route !== '/history') {
    completedNavigation = own;
    saveObservation();
   }
@@ -287,7 +289,7 @@ window.addEventListener('hashchange', async () => {
   jump();
   return;
  }
- if (!/^\/(blocks|transactions|assets|outputs|status|mining-cost)(\/|\?|$)/.test(route)) {
+ if (route !== '/history' && !/^\/(blocks|transactions|assets|outputs|status|mining-cost)(\/|\?|$)/.test(route)) {
   notice.textContent = 'Unknown route';
   return;
  }

@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {historyPath, validDailyRange} from './dist/history.js';
 
 const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
@@ -9,6 +10,7 @@ if (hosted && (deployed || publicTestnet)) throw new Error('Hosted review runs a
 const canonicalHost = hosted || publicTestnet;
 const portIndex = args.indexOf('--port');
 const apiIndex = args.indexOf('--api');
+const statsIndex = args.indexOf('--stats-api');
 const port = deployed ? process.env.PORT ?? '8080' : args[portIndex + 1];
 if ((!deployed && portIndex < 0) || !/^\d+$/.test(port ?? '') || Number(port) > 65535) {
   throw new Error('Supply --port 0 (ephemeral) or a local port.');
@@ -25,7 +27,19 @@ if (api && !deployed && (api.protocol !== 'http:' || !loopback.includes(api.host
 }
 
 const pinned = deployed || canonicalHost || args.includes('--pinned');
+let stats;
+if (statsIndex >= 0) {
+  if (deployed || canonicalHost || !pinned) {
+    throw new Error('Chain history requires a private loopback server with --pinned.');
+  }
+  stats = new URL(args[statsIndex + 1]);
+  if (stats.protocol !== 'http:' || !loopback.includes(stats.hostname) ||
+      stats.username || stats.password || stats.pathname !== '/' || stats.search || stats.hash) {
+    throw new Error('Statistics must use a loopback HTTP origin without credentials, a path, or a query.');
+  }
+}
 let binding;
+let statsBinding;
 let networkLabel;
 let checkpointWire;
 if (pinned) {
@@ -69,6 +83,8 @@ if (pinned) {
     profile_id: profile.chronik_index_profile_id};
   const bytes = Buffer.from(checkpoint, 'hex');
   checkpointWire = (profile.rpc_genesis_byte_order === 'reverse-native' ? bytes.reverse() : bytes).toString('hex');
+  statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
+    index_profile_id: binding.profile_id, block_one: checkpointWire};
 }
 
 const apiPrefix = '/v2/explorer/v1';
@@ -89,6 +105,7 @@ const assets = new Map([
   ['/dist/records.js', ['dist/records.js', 'text/javascript']],
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
   ['/dist/mining-cost.js', ['dist/mining-cost.js', 'text/javascript']],
+  ['/dist/history.js', ['dist/history.js', 'text/javascript']],
 ]);
 const files = new Map(await Promise.all([...assets].map(async ([path, [file, type]]) => {
   const content = await readFile(new URL(file, import.meta.url), 'utf8');
@@ -97,23 +114,25 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
     content: pinned && file === 'index.html' ? content
       .replace('Private V2 explorer', canonicalHost ? 'Lotus V2 explorer' : deployed ? 'V2 explorer' : 'Private V2 explorer')
       .replace('PRIVATE · NATIVE PROTOCOL V2', networkLabel)
-      .replace('<form id="connect">', '<form id="connect" hidden>') : content,
+      .replace('<form id="connect">', '<form id="connect" hidden>')
+      .replace('id="open-history" href="#/history" hidden',
+        stats ? 'id="open-history" href="#/history"' : 'id="open-history" href="#/history" hidden') : content,
   }];
 })));
 const connectPolicy = pinned ? "'self'" : "'self' http://127.0.0.1:* http://localhost:*";
 
-function unavailable(res, meaning) {
+function unavailable(res, meaning, code = 'index_unavailable') {
   if (!res.headersSent) res.writeHead(503, {'Content-Type': 'application/json'});
   res.end(JSON.stringify({
     api_version: '1',
-    error: {code: 'index_unavailable', meaning},
+    error: {code, meaning},
     snapshot: null,
     coverage: null,
   }));
 }
 
-async function readUpstream(path, options) {
-  const remote = await fetch(new URL(path, api), {...options, redirect: 'error'});
+async function readUpstream(path, options, origin = api) {
+  const remote = await fetch(new URL(path, origin), {...options, redirect: 'error'});
   if (!remote.body) return {status: remote.status, bytes: Buffer.alloc(0)};
   const reader = remote.body.getReader();
   const parts = [];
@@ -129,6 +148,46 @@ async function readUpstream(path, options) {
     parts.push(value);
   }
   return {status: remote.status, bytes: Buffer.concat(parts)};
+}
+
+async function proxyHistory(req, res, incoming) {
+  if (req.method !== 'GET') {
+    res.writeHead(405, {Allow: 'GET'}).end();
+    return;
+  }
+  if (req.headers['transfer-encoding'] || (req.headers['content-length'] ?? '0') !== '0') {
+    res.writeHead(400, {Connection: 'close'}).end();
+    return;
+  }
+  const rawQuery = req.url.slice(historyPath.length);
+  const {searchParams} = incoming;
+  const from = searchParams.get('from');
+  const to = searchParams.get('to');
+  if (!req.url.startsWith(historyPath + '?') ||
+      !/^\?(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}&(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(rawQuery) ||
+      !from || !to || !validDailyRange(from, to)) {
+    res.writeHead(400).end();
+    return;
+  }
+
+  const abort = new AbortController();
+  res.on('close', () => abort.abort());
+  const remote = await readUpstream(historyPath + '?' + new URLSearchParams({from, to}), {
+    method: 'GET',
+    headers: {Accept: 'application/json'},
+    signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
+  }, stats);
+  if (remote.status !== 200) {
+    unavailable(res, 'Daily chain history is temporarily unavailable');
+    return;
+  }
+  const series = JSON.parse(remote.bytes);
+  if (!Object.entries(statsBinding).every(([key, expected]) => series?.[key] === expected)) {
+    unavailable(res, 'Statistics network or instance checkpoint differs from the configured binding',
+      'stats_identity_mismatch');
+    return;
+  }
+  res.writeHead(200, {'Content-Type': 'application/json'}).end(remote.bytes);
 }
 
 async function ready() {
@@ -180,6 +239,10 @@ const server = http.createServer(async (req, res) => {
         else unavailable(res, 'Chronik is unready or its network binding differs from the configured binding');
         return;
       }
+    }
+    if (stats && incoming.pathname === historyPath) {
+      await proxyHistory(req, res, incoming);
+      return;
     }
     if (incoming.pathname.startsWith(apiPrefix + '/') && api) {
       if (req.method !== 'GET' && (req.method !== 'POST' || !branchQueries.has(incoming.pathname))) {

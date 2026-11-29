@@ -130,6 +130,33 @@ It accepts GET and the two read-only branch query POST routes. Incoming proxy
 bodies and upstream requests have absolute 15-second deadlines. Status and data
 responses are read incrementally with a 256 KiB byte cap.
 
+## Preview chain history locally
+
+Start the [statistics API](stats/README.md) on loopback. Use its qualified
+profile for `LOTUS_PROFILE` and supply the independently recorded instance
+checkpoint in RPC display order as `LOTUS_BLOCK_ONE_RPC`. Use
+`LOTUS_PROFILE_REGISTRY` if your private preview uses a separate registry.
+
+```sh
+node server.mjs --pinned --port 0 --api http://127.0.0.1:18331 \
+  --stats-api http://127.0.0.1:8091
+```
+
+Open **Chain history** for blocks and transactions, including block rewards,
+over up to 31 UTC days. Both dates in the form are inclusive. The default is
+the last seven UTC days including today. Today’s bucket is provisional.
+Each result gives its revision, timestamps, the last block included in the
+counts and the last observed source block. Catch-up can leave those two blocks
+different. A stale revision retains its original bounds and counts.
+
+The opt-in exposes one same-origin GET, `/v1/stats/daily?from=YYYY-MM-DD&to=YYYY-MM-DD`.
+The API end date is exclusive. The proxy verifies the returned profile, genesis,
+signing chain, index profile and native block-one hash against the Explorer pin.
+The history source can serve its last published revision while Chronik is
+unready. A missing revision, identity mismatch or API failure shows an
+unavailable state. Omit `--stats-api` to disable the preview. Hosted and deployed
+modes reject the option.
+
 ## Deploy on GKE
 
 The container runs the existing explorer and a same-origin proxy on port 8080.
