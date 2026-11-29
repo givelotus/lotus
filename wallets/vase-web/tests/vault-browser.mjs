@@ -37,7 +37,11 @@ async function address(page) {
 }
 
 try {
-  const original = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // Route the wallet’s API request directly so service worker interception
+  // cannot bypass the controlled failure below.
+  const original = await browser.newContext({
+    viewport: { width: 1440, height: 900 }, serviceWorkers: 'block',
+  });
   const first = await open(original);
   const { checkpoint } = await (await fetch(origin + '/node-profile')).json();
   // A pre-vault installation must keep its original account when upgraded.
@@ -60,11 +64,16 @@ try {
   await capture(first, engine + '-desktop-overview.png');
   const emptyHistory = first.getByText('No payments yet.', { exact: true });
   await emptyHistory.waitFor();
-  const failRead = route => route.abort();
+  let blockedReads = 0;
+  const failRead = route => {
+    blockedReads++;
+    return route.abort();
+  };
   await first.route('**/chronik/**', failRead);
   await button(first, 'Refresh balance').click();
   const staleEmptyHistory = first.getByText('Couldn’t refresh. The last check found no payments.', { exact: true });
   await staleEmptyHistory.waitFor();
+  assert.ok(blockedReads > 0);
   assert.equal(await emptyHistory.count(), 0);
   await button(first, 'Payments').click();
   await staleEmptyHistory.waitFor();
