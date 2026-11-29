@@ -56,6 +56,8 @@ const cards = computed(() => {
       <div v-for="(chapter, index) in entries" :id="'stage-body-' + chapter.id" :key="chapter.id"
         v-show="cards.has(chapter.id)" class="stage-card" :class="{ 'stage-card-current': index === current }"
         :inert="(cards.get(chapter.id)?.opacity ?? 0) < .8" :tabindex="index === current ? 0 : undefined"
+        :role="index === current && chapter.title ? 'region' : undefined"
+        :aria-label="index === current ? chapter.title : undefined"
         :data-stage-chapter="chapter.id" :aria-current="index === current ? 'location' : undefined"
         :style="cards.has(chapter.id) ? {
           left: cards.get(chapter.id).x + '%',
@@ -133,12 +135,22 @@ const cards = computed(() => {
   min-block-size: 4.75rem;
   transform: translateX(-50%);
   contain: layout;
-  overflow: auto;
+  overflow: hidden scroll;
   border: 1px solid #d2b9cc;
   border-radius: 1rem;
   scrollbar-gutter: stable;
   background: #fffcf9;
   box-shadow: 0 .32rem 1.3rem #48244a12;
+}
+.stage-card::-webkit-scrollbar { width: .75rem; }
+.stage-card::-webkit-scrollbar-track { background: #ebdde8; }
+.stage-card::-webkit-scrollbar-thumb {
+  border: 2px solid #ebdde8;
+  border-radius: .5rem;
+  background: #8a4c7e;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .stage-card { scrollbar-color: #8a4c7e #ebdde8; }
 }
 .stage-card-current {
   border-color: #8a4c7e;

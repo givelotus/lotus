@@ -221,8 +221,11 @@ const personas = [
       await page.getByRole('heading', { name: 'What makes something money?', exact: true }).waitFor();
       assert.equal(await page.getByRole('link', { name: 'Start in 2008', exact: true }).count(), 0);
       await answer(page, 'What could Bitcoin invent, and what remained a choice?', page.locator('#money-before-bitcoin'), [
-        /scarce digital resource/, /Mises/, /Graeber/, /L. Randall Wray/, /how coins come into circulation/,
+        /scarce digital money/, /Who gets the new money/, /reason to earn it and spend it/,
       ]);
+      await page.getByText('Read more about money and incentives').click();
+      await page.getByRole('link', { name: 'David Graeber' }).waitFor();
+      await page.getByRole('link', { name: 'Ludwig von Mises argued' }).waitFor();
       assert.equal(await influences.count(), 7);
       await influences.filter({ hasText: 'Phil Zimmermann' }).getByText(/closed the case without bringing charges/).waitFor();
       await influences.filter({ hasText: 'Hashcash' }).getByText('Used as a model').waitFor();
@@ -479,11 +482,12 @@ const personas = [
         }, viewportTop);
         await page.waitForFunction(([lower, upper]) => {
           const art = document.querySelector('#first-bitcoin-payment .scene-art');
-          const position = .25 + .5 * Number(art.style.getPropertyValue('--prop-progress'));
-          return position >= lower && position <= upper;
+          const progress = art.style.getPropertyValue('--prop-progress');
+          const position = .25 + .5 * Number(progress);
+          return progress !== '' && position >= lower && position <= upper;
         }, [min, max]);
         const geometry = await transferGeometry(transfer);
-        assert.ok(geometry.clearsLabels && geometry.progress >= min - .01 && geometry.progress <= max + .01);
+        assert.ok(geometry.clearsLabels && geometry.progress >= min - .01 && geometry.progress <= max + .01, JSON.stringify({ geometry, min, max }));
       }
       const city = page.locator('#hong-kong-roundtable .chapter-scenery');
       await city.evaluate(el => el.closest('section').scrollIntoView());
@@ -723,6 +727,15 @@ const personas = [
         ['bitcoin-abc-early-work', /Adjustable Blocksize Cap/],
         ['bitconnect-shutdown', /about 98 percent/],
         ['onecoin-charges', /no public, verifiable ledger/],
+        ['asicboost-debate', /Gregory Maxwell/],
+        ['dragons-den', /Bram Cohen/],
+        ['genesis-block-bch', /Peter Ng/],
+        ['genesis-block-opens', /Wincent Hung/],
+        ['nostr-first-description', /Stamp and CashWeb/],
+        ['dorsey-funds-nostr', /14 bitcoin/],
+        ['bytemaster-vs-satoshi', /BitShares, Steem and EOS/],
+        ['ripple-labs-name', /100 billion XRP/],
+        ['coinbase-adds-litecoin', /Ankur Nandwani/],
       ]) {
         await page.evaluate(id => { location.hash = id; }, id);
         const card = current(id);
@@ -735,7 +748,20 @@ const personas = [
       await page.evaluate(() => { location.hash = '#money-before-bitcoin'; });
       const notes = current('money-before-bitcoin');
       await notes.getByRole('heading', { name: 'What makes something money?' }).waitFor();
-      assert.ok(await notes.getByText(/Bitcoin was a big bang/).isVisible());
+      assert.ok(await notes.getByText(/Bitcoin made it possible to send scarce digital money directly/).isVisible());
+      assert.ok(await notes.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'The opening reads in one view by default');
+      await notes.getByText('Read more about money and incentives').click();
+      await notes.getByRole('link', { name: 'David Graeber' }).waitFor();
+      await page.evaluate(() => { location.hash = '#coinbase-lists-bitcoin-cash'; });
+      const longCard = current('coinbase-lists-bitcoin-cash');
+      await longCard.getByText('Sources and recordings').click();
+      assert.ok(await longCard.evaluate(card =>
+        card.scrollHeight > card.clientHeight && card.offsetWidth - card.clientWidth > 8
+      ), 'An overflowing card has a visible scrollbar track');
+      await longCard.focus();
+      await page.keyboard.press('End');
+      await page.waitForFunction(() =>
+        document.querySelector('[data-stage-chapter="coinbase-lists-bitcoin-cash"]').scrollTop > 0);
       assert.equal(await notes.getByRole('link', { name: 'Start in 2008', exact: true }).count(), 0);
       await page.evaluate(() => { location.hash = '#bch-bangkok-meeting'; });
       await current('bch-bangkok-meeting').waitFor();

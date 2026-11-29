@@ -241,6 +241,18 @@ export const chapters = [
     ],
   },
   {
+    id: 'satoshi-on-trust',
+    title: "Satoshi asks how much trust money should require",
+    date: 'February 11, 2009',
+    paragraphs: [
+      "On the P2P Foundation forum, Satoshi asked why using money meant having to trust a central bank to preserve its value and a bank to hold it and protect your privacy. Bitcoin let people keep the keys themselves and use a shared record to check that a coin had been spent only once.",
+      "The whitepaper showed how the software could work. The forum post said what Satoshi thought it was for.",
+    ],
+    sources: [
+      ["Satoshi’s P2P Foundation post and replies", "https://satoshi.nakamotoinstitute.org/posts/p2pfoundation/threads/1/"],
+    ],
+  },
+  {
     id: 'bitcoin-pizza',
     label: 'The pizza trade',
     title: 'Laszlo Hanyecz pays 10,000 bitcoin for two pizzas',
@@ -262,6 +274,32 @@ export const chapters = [
     ],
     sources: [
       ['Andresen’s original faucet announcement', 'https://bitcointalk.org/index.php?topic=183.0'],
+    ],
+  },
+  {
+    id: 'satoshi-snack-machine',
+    title: "Can Bitcoin pay for a snack before you walk away?",
+    date: 'July 17, 2010',
+    paragraphs: [
+      "A forum user named Insti asked when a vending machine should release a snack. A Bitcoin payment could show up in seconds, but the machine had to decide what to do before a miner confirmed it. Hanyecz suggested that a small purchase might be worth accepting right away. Satoshi discussed having a payment processor listen across the network for a competing spend.",
+      "Seeing a payment and knowing it will stick are two different things. A candy bar made that distinction concrete.",
+    ],
+    sources: [
+      ["The original snack machine discussion, with Satoshi’s replies", "https://satoshi.nakamotoinstitute.org/posts/bitcointalk/threads/114/"],
+    ],
+  },
+  {
+    id: 'bytemaster-vs-satoshi',
+    title: "Bytemaster takes on Satoshi over checkout speed",
+    date: 'July 28, 2010',
+    paragraphs: [
+      "Dan Larimer, posting as bytemaster, argued that ten minutes was too long to confirm a purchase. He proposed trusted “bit-banks” that could process small payments and settle balances with one another later. Satoshi pointed to the snack machine discussion as a way to handle small payments and ended the reply with his often-quoted refusal to spend more time convincing Larimer.",
+      "Larimer later helped build BitShares, Steem and EOS. Those projects used a different approach to scale, giving a set of elected producers the job of making blocks.",
+    ],
+    related: [["The Bitcoin snack machine", "satoshi-snack-machine"], ["BitShares uses a ledger to run an exchange", "bitshares-launch"]],
+    sources: [
+      ["The BitcoinTalk exchange", "https://bitcointalk.org/index.php?topic=532.msg6306#msg6306"],
+      ["Larimer’s projects and the archival record", "https://bitcoin-institute.pages.dev/participants/daniel-larimer/"],
     ],
   },
   {
@@ -316,6 +354,17 @@ export const chapters = [
     sources: [['Schildbach’s announcement and Finney’s reply', 'https://bitcointalk.org/index.php?topic=4384.0']],
   },
   {
+    id: 'namecoin-announcement',
+    title: "Namecoin takes Bitcoin’s code and starts a ledger for names",
+    date: 'April 18, 2011',
+    paragraphs: [
+      "Vincent Durham, posting as vinced, published Namecoin after a forum discussion about replacing parts of the domain name system. Namecoin used its own ledger to record who could register and update a name. The same machinery that kept two people from spending one coin could keep two people from registering one name.",
+    ],
+    sources: [
+      ["Durham’s signed announcement on BitcoinTalk", "https://bitcointalk.org/index.php?topic=6017.msg88371"],
+    ],
+  },
+  {
     id: 'the-handoff',
     label: 'Satoshi steps away',
     title: 'Satoshi hands the alert key to Gavin Andresen',
@@ -343,6 +392,20 @@ export const chapters = [
       ['Gavin’s email to Satoshi, April 26', 'https://bitcoin-institute.pages.dev/entries/aftermath/2011-04-26-andresen-to-satoshi-cia-visit/'],
       ['Gavin’s June follow-up after the presentation', 'https://bitcointalk.org/index.php?topic=6652.480'],
       ['Satoshi’s April 23 reply to Hearn', 'https://plan99.net/~mike/satoshi-emails/thread5.html'],
+    ],
+  },
+  {
+    id: 'litecoin-launch',
+    title: "Charlie Lee tries again with Litecoin",
+    date: 'October 13, 2011',
+    paragraphs: [
+      "After helping launch Fairbrix, Charlie Lee adapted Bitcoin’s code for a new network with blocks roughly every two and a half minutes and a different mining algorithm. He gave forum readers the software before mining opened, so they could prepare to join at the same time.",
+    ],
+    related: [["Coinbase offers Litecoin to retail users", "coinbase-adds-litecoin"]],
+    sources: [
+      ["Lee’s original BitcoinTalk announcement", "https://bitcointalk.org/index.php?topic=47417.msg564478"],
+      ["Lee on Fairbrix and how Litecoin launched", "https://unchainedcrypto.com/charlie-lee-on-how-litecoin-can-be-truly-successful/"],
+      ["The Litecoin Foundation’s launch history", "https://litecoin.com/news/deep-dive-to-celebrate-litecoins-12th-birthday"],
     ],
   },
   {
@@ -433,6 +496,20 @@ export const chapters = [
     sources: [
       ["Voorhees’s sale announcement", "https://bitcointalk.org/index.php?topic=101902.msg2751536#msg2751536"],
       ["SEC order recording the offering and sale announcement", "https://www.sec.gov/files/litigation/admin/2014/33-9592.pdf"],
+    ],
+  },
+  {
+    id: 'ripple-labs-name',
+    title: "The Ripple name moves from a network of IOUs to a cryptocurrency",
+    date: 'September 2013',
+    paragraphs: [
+      "Ryan Fugger’s RipplePay began as a way for people to pass IOUs along a chain of people they trusted. It had no native cryptocurrency. A different team built the ledger now called the XRP Ledger in 2011 and 2012, with XRP as its native asset.",
+      "Fugger handed over the Ripple name. OpenCoin, the company formed to develop the new system, became Ripple Labs in 2013. The live ledger created 100 billion XRP at launch. The company received 80 billion, and trading and sales were underway by 2013. The same name now covered a company, a network and a tradeable asset.",
+    ],
+    sources: [
+      ["The XRP Ledger project’s account of its origins", "https://xrpl.org/about/history"],
+      ["The federal court’s account of the ledger, renaming and early XRP sales", "https://nysd.uscourts.gov/sites/default/files/2023-07/SEC%20vs%20Ripple%207-13-23.pdf"],
+      ["Historical research on Fugger’s RipplePay and the transfer of the name", "https://doi.org/10.1080/17530350.2020.1711532"],
     ],
   },
   {
@@ -580,6 +657,18 @@ export const chapters = [
     ],
   },
   {
+    id: 'bitshares-launch',
+    title: "BitShares uses a ledger to run an exchange",
+    date: 'July 19, 2014',
+    paragraphs: [
+      "Dan Larimer and his collaborators set out to let people trade digital assets on a shared ledger. BitShares X put exchange orders on-chain and used elected block producers. Larimer had raised the problem of quick payments with Satoshi. Here he chose to change who writes the blocks.",
+    ],
+    related: [["Larimer and Satoshi debate speed", "bytemaster-vs-satoshi"]],
+    sources: [
+      ["BitShares’ project history and release chronology", "https://docs.bitshares.org/en/latest/technology/history_bitshares.html"],
+    ],
+  },
+  {
     id: 'tether-on-omni',
     label: 'Tether on Omni',
     title: 'A dollar token rides on Bitcoin',
@@ -617,11 +706,12 @@ export const chapters = [
     title: 'Blockstream raises $21 million',
     date: 'November 17, 2014',
     paragraphs: [
-      'Reid Hoffman, Khosla Ventures and Real Ventures led the seed round. Other named backers included Nicolas Berggruen, Crypto Currency Partners, Future Perfect Ventures, Danny Hillis, Innovation Endeavors, Max Levchin, Mosaic Ventures, Ray Ozzie, Ribbit Capital and Jerry Yang’s AME Cloud Ventures.',
+      'Reid Hoffman, Khosla Ventures and Real Ventures led the seed round. Max Levchin was also a named investor. Both Hoffman and Levchin had held senior roles at PayPal, and the announcement named them in their own right. Other backers included Nicolas Berggruen, Crypto Currency Partners, Future Perfect Ventures, Danny Hillis, Innovation Endeavors, Mosaic Ventures, Ray Ozzie, Ribbit Capital and Jerry Yang’s AME Cloud Ventures.',
       'A company could pay people to spend years on sidechains. Bitcoin had no standing budget to pay a team to study what it would take to fit more everyday payments on the shared chain.',
     ],
     sources: [
       ['Blockstream’s seed round announcement and investor list', 'https://blog.blockstream.com/en-blockstream-closes-21m-seed-round/'],
+      ['PayPal’s prospectus names Levchin and Hoffman as executives', 'https://www.paypalobjects.com/html/PayPal_Prospectus.pdf'],
     ],
   },
   {
@@ -764,6 +854,16 @@ export const chapters = [
     ],
   },
   {
+    id: 'maxwell-questions-wright',
+    title: 'Gregory Maxwell questions the keys behind the first Wright story',
+    date: 'December 9, 2015',
+    paragraphs: [
+      'After Wired and Gizmodo reported that Craig Wright might be Satoshi, Bitcoin developer Gregory Maxwell posted as nullc about a digital key used to support the story. He pointed to settings in the key that did not fit its stated age and to older records that did not show it. A date attached to a key could be set by the person generating it.',
+    ],
+    related: [['The High Court rules on Wright’s claim', 'the-london-case']],
+    sources: [['The New Yorker’s December 2015 account of Maxwell’s findings', 'https://www.newyorker.com/business/currency/bizarre-saga-craig-wright-latest-inventor-bitcoin']],
+  },
+  {
     id: 'three-big-block-plans',
     label: 'Classic and Unlimited',
     title: 'Bigger blocks, different rules',
@@ -795,11 +895,12 @@ export const chapters = [
     title: 'Blockstream raises another $55 million',
     date: 'February 3, 2016',
     paragraphs: [
-      'Horizons Ventures, AXA Strategic Ventures and Digital Garage led the round. Existing backers AME Cloud Ventures, Blockchain Capital, Future Perfect Ventures, Khosla Ventures, Mosaic Ventures and Seven Seas Venture Partners also participated. The announcement put total funding at $76 million.',
+      'Horizons Ventures, the French insurer AXA’s venture arm and Japanese technology investor Digital Garage led the round. Existing backers AME Cloud Ventures, Blockchain Capital, Future Perfect Ventures, Khosla Ventures, Mosaic Ventures and Seven Seas Venture Partners also participated. The announcement put total funding at $76 million.',
       'Blockstream said it would use the money to build its sidechain business. It had already announced Liquid, a service for moving funds between participating exchanges and brokers. By the time the block-size fight intensified, sidechains were both an engineering proposal and a business Blockstream was raising money to build.',
     ],
     sources: [
       ['Blockstream’s Series A announcement and investor list', 'https://blockstream.com/press-releases/2016-02-03-blockstream-announces-55-million-series-a-investment/'],
+      ['Digital Garage on its investment and plans with financial-sector partners', 'https://www.garage.co.jp/en/pr/release/0204/'],
       ['Blockstream’s earlier announcement of Liquid', 'https://blog.blockstream.com/en-introducing-liquid'],
     ],
   },
@@ -917,6 +1018,35 @@ export const chapters = [
     ],
   },
   {
+    id: 'asicboost-debate',
+    title: "ASICBoost turns a mining shortcut into a fight over SegWit",
+    date: 'April 5, 2017',
+    paragraphs: [
+      "Timo Hanke and Sergio Demian Lerner published ASICBoost in 2016. Their method let mining chips reuse part of a calculation, potentially lowering the cost of mining. In April 2017, Gregory Maxwell said he had seen evidence that a manufacturer had built support for a hidden form of the technique into its chips. He argued that SegWit would interfere with that form of it.",
+      "Bitmain said it had tested ASICBoost and denied using it on Bitcoin’s live network at the time. The incentive was real. A rule change that takes away a cost advantage can cost a miner money. The dispute was over whether anyone was using that advantage on Bitcoin and whether it explained resistance to SegWit.",
+    ],
+    sources: [
+      ["Hanke and Lerner’s ASICBoost paper", "https://blog.bitmex.com/wp-content/uploads/2017/09/AsicBoostWhitepaperrev5.pdf"],
+      ["Maxwell’s April 5 proposal and the replies", "https://www.learnbitcoin.com/archive/t/2017/bip-proposal-inhibiting-a-covert-attack-on-the-bitcoin-pow-function"],
+      ["Jihan Wu’s response and Bitmain’s statement", "https://www.coindesk.com/markets/2017/04/06/bitcoins-new-controversy-the-asicboost-allegations-explained"],
+    ],
+  },
+  {
+    id: 'dragons-den',
+    title: "Dragon’s Den comes into view",
+    date: 'April 7, 2017',
+    paragraphs: [
+      "During the ASICBoost row, Lightning co-author Joseph Poon accused Bitcoin Core supporters of coordinating public messaging in a private channel. An April 7 post pointed to a January recording of BitTorrent creator Bram Cohen. His screen briefly showed a Slack channel called #dragonsden.",
+      "The clip shows a private discussion among some people in the block-size fight. It gives a brief view of a room that ordinary forum readers couldn’t see.",
+    ],
+    related: [["The ASICBoost dispute", "asicboost-debate"]],
+    sources: [
+      ["Cohen’s talk recording, starting at 14:26", "https://www.youtube.com/watch?v=aYG0NxoG7yw&t=866s"],
+      ["The contemporary April 7 post and screen capture", "https://telegra.ph/Inside-the-Dragons-Den-Bitcoin-Cores-Troll-Army-04-07"],
+      ["Samson Mow mentions Dragon’s Den in a later interview", "https://www.stephanlivera.com/20"],
+    ],
+  },
+  {
     id: 'bitcoin-abc-early-work',
     label: 'Bitcoin ABC takes shape',
     title: 'Bitcoin ABC starts as Adjustable Blocksize Cap',
@@ -930,6 +1060,19 @@ export const chapters = [
       ['GitHub’s repository creation record', 'https://api.github.com/repos/Bitcoin-ABC/bitcoin-abc'],
       ['Freetrader’s May 7 account of the early code', 'https://ftrader.github.io/posts/weekly_musings/20170507-weekly-musing-005-1.html'],
       ['Bitcoin ABC explains its name and its approach to the cap', 'https://www.bitcoinabc.org/2018-09-07-bitcoin-abc-and-the-block-size-limit/'],
+    ],
+  },
+  {
+    id: 'coinbase-adds-litecoin',
+    title: "Coinbase puts Litecoin in front of everyday buyers",
+    date: 'May 3, 2017',
+    paragraphs: [
+      "Coinbase added Litecoin to its website and mobile apps while its creator, Charlie Lee, was still a director of engineering there. The Litecoin Foundation says Lee first asked whether Coinbase would support the coin in 2013, before joining the company. Coinbase’s May 2017 announcement is by Ankur Nandwani.",
+      "A listing could turn a coin that traded on specialist exchanges into one anyone with a Coinbase account could buy. It also raised a question that would recur across the industry. How should an exchange handle a listing when an employee helped create the asset?",
+    ],
+    sources: [
+      ["Coinbase’s retail launch announcement", "https://www.coinbase.com/blog/coinbase-adds-support-for-litecoin"],
+      ["The Litecoin Foundation on Lee’s 2013 approach to Coinbase", "https://litecoin.com/news/10-things-you-probably-didnt-know-about-litecoin"],
     ],
   },
   {
@@ -1043,6 +1186,20 @@ export const chapters = [
     },
   },
   {
+    id: 'genesis-block-bch',
+    title: "A miner writes a Hong Kong street address into Bitcoin Cash",
+    date: 'August 1, 2017',
+    paragraphs: [
+      "ViaBTC mined the first two Bitcoin Cash blocks. In the third, the miner wrote a message pointing to Genesis Block at 269–273 Hennessy Road in Wan Chai. Jonathan Bier and BitMEX co-founder Ben Delo followed the address the next day and found a space still under construction. Bier identifies its owner as miner Peter Ng.",
+      "The new chain was barely hours old. Someone was already using it to send people to a place they could meet in person.",
+    ],
+    related: [["Genesis Block opens its doors", "genesis-block-opens"]],
+    sources: [
+      ["Block 478,561 and the miner’s message", "https://www.blockchain.com/en/explorer/blocks/bch/478561"],
+      ["Jonathan Bier’s firsthand account of following the address", "https://farside.co.uk/the-blocksize-war-chapter-19-bitcoin-cash/"],
+    ],
+  },
+  {
     id: 'blockstream-satellite',
     label: 'Blockstream broadcasts Bitcoin by satellite',
     title: 'Bitcoin comes down from space',
@@ -1080,6 +1237,19 @@ export const chapters = [
     sources: [
       ['Bitcoin Core’s guide and activation height', 'https://bitcoincore.org/en/segwit_wallet_dev/'],
       ['Bitcoin block 481,824', 'https://www.blockchain.com/explorer/blocks/btc/481824'],
+    ],
+  },
+  {
+    id: 'genesis-block-opens',
+    title: "Inside Genesis Block, Hong Kong’s Bitcoin meeting place",
+    date: 'October 4, 2017',
+    paragraphs: [
+      "Two months after the address showed up in a block, Wincent Hung showed reporters the newly opened Genesis Block space. It offered a place for meetups, coworking and face-to-face trading. A mining operation had left an address on a ledger. People could now walk through the door.",
+    ],
+    related: [["The address in an early Bitcoin Cash block", "genesis-block-bch"]],
+    sources: [
+      ["Wincent Hung’s tour of the space, with photographs", "https://news.bitcoin.com/an-inside-look-at-genesis-block-hong-kongs-new-cryptocurrency-working-space/"],
+      ["Hung on accepting Bitcoin from hostel guests", "https://www.fungfoundation.org/event/fung-scholars-online-sharing-introduction-to-blockchain-technology-by-wincent-hung/"],
     ],
   },
   {
@@ -1165,6 +1335,19 @@ export const chapters = [
     ],
     sources: [
       ["Valve’s announcement ending Bitcoin payments on Steam", "https://steamcommunity.com/games/593110/announcements/detail/1464096684955433613"],
+    ],
+  },
+  {
+    id: 'coinex-bch-markets',
+    title: "ViaBTC’s founder builds a market with Bitcoin Cash at its center",
+    date: 'December 2017',
+    paragraphs: [
+      "Haipo Yang, the founder of mining pool ViaBTC, launched CoinEx in December. The exchange made Bitcoin Cash its base trading currency at launch. A trader could exchange bitcoin, ether or litecoin for BCH without going through a dollar balance.",
+      "ViaBTC had helped give the new chain its first blocks. CoinEx was an attempt to give the new currency somewhere to trade.",
+    ],
+    sources: [
+      ["Yang’s account of starting ViaBTC and CoinEx", "https://fintecbuzz.com/interview-with-co-founder-and-ceo-coinex-haipo-yang/"],
+      ["December reporting on the launch and the planned BCH markets", "https://news.bitcoin.com/viabtc-announce-new-cryptocurrency-exchange-with-bitcoin-cash-as-base-currency/"],
     ],
   },
   {
@@ -1611,6 +1794,16 @@ export const chapters = [
     ],
   },
   {
+    id: 'ethereum-rollup-roadmap',
+    title: 'Vitalik proposes moving most Ethereum transactions to rollups',
+    date: 'October 2, 2020',
+    paragraphs: [
+      'Ethereum’s earlier plan would have divided transaction processing among several pieces of the network, called shards. With fees rising and rollups already taking shape, Vitalik Buterin proposed having rollups do most of the processing. Ethereum itself would make room to publish the data people need to check those batches.',
+    ],
+    related: [['Ethereum makes room for cheaper rollup data', 'ethereum-dencun']],
+    sources: [['Buterin’s original rollup proposal', 'https://ethereum-magicians.org/t/a-rollup-centric-ethereum-roadmap/4698']],
+  },
+  {
     id: 'paying-for-maintenance',
     label: 'Who funds the next release?',
     title: 'This time the fight is over the block reward',
@@ -1623,6 +1816,31 @@ export const chapters = [
       ['Bitcoin Cash Node’s first funding report', 'https://bitcoincashnode.org/en/newsroom/bchn-financial-report-2020-12-05'],
       ['Watch Amaury Séchet on the future of Bitcoin Cash', 'https://www.youtube.com/watch?v=gp4ErzplzvU'],
     ],
+  },
+  {
+    id: 'nostr-first-description',
+    title: "Nostr gives a person the same identity across different apps",
+    date: 'November 2020',
+    paragraphs: [
+      "Fiatjaf published a design in which people sign their own posts and hand them to relays. A person can switch apps and keep the same key. Different relays can carry their posts under the same identity.",
+      "Stamp and CashWeb were already exploring portable identity and messaging outside a single service. Stamp attached a payment to an encrypted message. Nostr’s basic protocol left payments out of the posting rules. Later apps could add tips.",
+    ],
+    related: [["Stamp puts payments to work in messages", "stamp"]],
+    sources: [
+      ["Nostr’s project repository", "https://github.com/nostr-protocol/nostr"],
+      ["November 2020 chronology and the first description", "https://nostr.com/nevent1qqs8wmegquyl93j08dp48c5uretupmdxs8895wsng5nt3yrt05cd25czypm4j48hx9q3yjy6fg57c6ftwguxl4sten4sxzx5yvgpa2tec4agqepy0gj"],
+      ["The CashWeb paper", "https://givelotus.github.io/pdfs/cashweb-en.pdf"],
+    ],
+  },
+  {
+    id: 'ethereum-beacon-chain',
+    title: 'Ethereum starts a proof-of-stake chain alongside mining',
+    date: 'December 1, 2020',
+    paragraphs: [
+      'The Beacon Chain began organizing validators that locked up ether. The existing Ethereum network still relied on miners for everyday transactions and contracts. The two ran side by side until the Merge brought the existing ledger under the staking system.',
+    ],
+    related: [['Ethereum switches its existing ledger to staking', 'ethereum-merge']],
+    sources: [['Ethereum’s record of the Beacon Chain launch', 'https://ethereum.org/roadmap/beacon-chain/']],
   },
   {
     id: 'tesla-bitcoin',
@@ -1676,6 +1894,20 @@ export const chapters = [
     ],
     sources: [
       ['Christie’s auction result', 'https://press.christies.com/results-beeples-purely-digital-nft-based-work-of-art-achieves-693-million-at-christies-1/?lang=eng'],
+    ],
+  },
+  {
+    id: 'cftc-coinbase-litecoin',
+    title: "Coinbase pays $6.5 million in a case that includes Litecoin wash trading",
+    date: 'March 19, 2021',
+    paragraphs: [
+      "The U.S. Commodity Futures Trading Commission announced a settlement with Coinbase over inaccurate transaction reporting and wash trades. Its order found that an unnamed employee bought and sold against their own orders on Coinbase’s GDAX Litecoin–Bitcoin market in 2016, making it look busier than it was.",
+      "The order covers trades on GDAX before Litecoin became available in Coinbase’s consumer app. The finding describes the trades. The regulator calls the trader Employee A.",
+    ],
+    related: [["Coinbase’s retail Litecoin listing", "coinbase-adds-litecoin"]],
+    sources: [
+      ["The CFTC’s settlement announcement", "https://www.cftc.gov/PressRoom/PressReleases/8369-21"],
+      ["The CFTC order, including the trading dates", "https://www.cftc.gov/media/5796/enfcoinbaseorder031921/download"],
     ],
   },
   {
@@ -1932,6 +2164,18 @@ export const chapters = [
     ],
   },
   {
+    id: 'dorsey-funds-nostr',
+    title: "Twitter’s co-founder sends about 14 bitcoin to Nostr’s creator",
+    date: 'December 15, 2022',
+    paragraphs: [
+      "Jack Dorsey gave fiatjaf about 14 bitcoin to fund Nostr development. Fiatjaf later published an account of the grants and bounties paid out of the donation. Nostr let people carry their identity between apps. The gift let one of the people working on it pay others to improve it.",
+    ],
+    sources: [
+      ["Contemporaneous reporting on the donation", "https://www.coindesk.com/tech/2022/12/15/jack-dorsey-gives-decentralized-social-network-nostr-14-btc-in-funding"],
+      ["Fiatjaf’s public record of awards from the donation", "https://nostr.com/naddr1qqyxvepkv33nxdmrqgsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8grqsqqqa28qjqkz8"],
+    ],
+  },
+  {
     id: 'chipmixer-seizure',
     label: 'German and U.S. authorities take down ChipMixer',
     title: 'Germany seizes ChipMixer’s servers while the U.S. charges its alleged operator',
@@ -1958,6 +2202,18 @@ export const chapters = [
     ],
   },
   {
+    id: 'dorsey-opensats',
+    title: "Dorsey’s #startsmall gives OpenSats $10 million",
+    date: 'May 4, 2023',
+    paragraphs: [
+      "The nonprofit OpenSats announced a $10 million gift from Jack Dorsey’s #startsmall. It would pay people to build and maintain open-source software for Bitcoin, Nostr and related projects. OpenSats set aside funding specifically for Nostr work, including apps, relays and the libraries other developers use.",
+    ],
+    sources: [
+      ["The OpenSats announcement", "https://opensats.org/blog/opensats-receives-additional-funding-of-dollar10m-from-startsmall"],
+      ["The Nostr Fund and what it supports", "https://opensats.org/funds/nostr"],
+    ],
+  },
+  {
     id: 'storm-semenov-charges',
     label: 'U.S. charges Roman Storm and Roman Semenov',
     title: 'U.S. agents arrest Roman Storm and prosecutors charge two Tornado Cash founders',
@@ -1980,6 +2236,18 @@ export const chapters = [
     ],
     sources: [
       ['The SEC’s January 10 order', 'https://www.sec.gov/files/rules/sro/nysearca/2024/34-99306.pdf'],
+    ],
+  },
+  {
+    id: 'ethereum-dencun',
+    title: 'Ethereum makes room for cheaper rollup data',
+    date: 'March 13, 2024',
+    paragraphs: [
+      'The Dencun upgrade added temporary bundles of data, called blobs, so rollups could post batches more cheaply. The old plan to run transactions on separate shard chains gave way to scaling the space for data. A rollup uses Ethereum to publish data and settle results. A sidechain can run under its own rules for who decides which transactions stand.',
+    ],
+    sources: [
+      ['The Ethereum Foundation’s Dencun announcement', 'https://blog.ethereum.org/2024/02/27/dencun-mainnet-announcement'],
+      ['Ethereum’s explanation of the updated sharding plan', 'https://ethereum.org/roadmap/danksharding/'],
     ],
   },
   {
@@ -2038,7 +2306,7 @@ export const chapters = [
     date: 'May 20, 2024',
     paragraphs: [
       'The High Court in London found that Craig Wright did not write the Bitcoin whitepaper, create Bitcoin, or operate as Satoshi Nakamoto.',
-      'The fight that once cost Gavin his repository access ended up in a judgment running hundreds of pages. A court could decide the identity claim. The work of making direct payments useful still belonged to the people building and using the software.',
+      'Forensic specialists examined Wright’s documents. Bitcoin developer Pieter Wuille traced early changes to the software and explained when they happened. The judge singled out Wuille’s written evidence for its importance in cross-examination. The court also considered an animation prepared by the developers that showed Wright editing purported drafts of the whitepaper.',
     ],
     sources: [
       ['The High Court’s May 2024 identity judgment', 'https://www.judiciary.uk/wp-content/uploads/2024/05/COPA-v-Wright-Judgment.pdf'],
@@ -2255,6 +2523,27 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  'maxwell-questions-wright': { kind: 'paper', labels: ['December 2015 · PGP keys', 'Does the date fit the evidence?'] },
+  'ethereum-rollup-roadmap': { kind: 'exchange', labels: ['Rollups process transactions', 'Bundle the data', 'Ethereum records the batch'] },
+  'ethereum-beacon-chain': { kind: 'branch', labels: ['Ethereum in December 2020', 'Mining secures existing accounts', 'Beacon Chain runs alongside it'] },
+  'ethereum-dencun': { kind: 'exchange', labels: ['One batch of transactions', 'A temporary data blob', 'Ethereum makes it available'] },
+  'satoshi-on-trust': { kind: 'paper', labels: ["P2P Foundation · February 2009", "How much trust should money require?"] },
+  'satoshi-snack-machine': { kind: 'exchange', labels: ["Pay a vending machine", "It sees the payment", "When does it release the snack?"] },
+  'bytemaster-vs-satoshi': { kind: 'branch', labels: ["How do we pay in seconds?", "Listen for a competing payment", "Settle through trusted bit-banks"] },
+  'namecoin-announcement': { kind: 'exchange', labels: ["Bitcoin source code", "Namecoin’s own ledger", "Register a name"] },
+  'litecoin-launch': { kind: 'paper', labels: ["Charlie Lee · October 2011", "Litecoin starts its own chain"] },
+  'ripple-labs-name': { kind: 'exchange', labels: ["RipplePay · personal IOUs", "The Ripple name", "XRP Ledger · native asset"] },
+  'bitshares-launch': { kind: 'exchange', labels: ["Place a trade", "Elected producers record it", "The ledger settles it"] },
+  'asicboost-debate': { kind: 'exchange', labels: ["Mining chip", "Reuses part of the work", "Lower cost per attempt"] },
+  'dragons-den': { kind: 'paper', labels: ["Bram Cohen’s presentation", "#dragonsden appears on screen"] },
+  'coinbase-adds-litecoin': { kind: 'exchange', labels: ["Litecoin", "Coinbase adds it to the app", "Retail customers can buy it"] },
+  'genesis-block-bch': { kind: 'paper', labels: ["Bitcoin Cash block 478,561", "269–273 Hennessy Road, Wan Chai"] },
+  'genesis-block-opens': { kind: 'city', image: 'hong-kong', caption: 'Victoria Harbour · skyline illustration' },
+  'coinex-bch-markets': { kind: 'exchange', labels: ["BTC, ETH or LTC", "CoinEx BCH markets", "Trade in or out of BCH"] },
+  'cftc-coinbase-litecoin': { kind: 'paper', labels: ["CFTC · March 2021", "The same trader on both sides"] },
+  'nostr-first-description': { kind: 'branch', labels: ["Sign a post with your key", "Send to one relay", "Send to another relay"] },
+  'dorsey-funds-nostr': { kind: 'exchange', labels: ["Jack Dorsey", "About 14 BTC", "Nostr grants and bounties"] },
+  'dorsey-opensats': { kind: 'exchange', labels: ["#startsmall", "OpenSats", "Grants for public software"] },
   'blockstream-seed': { kind: 'paper', labels: ['November 2014 seed round', '$21 million'] },
   'blockstream-core-maintainers': { kind: 'paper', labels: ['Early 2015 · Bitcoin Core', '2 of 5 had ties to Blockstream'] },
   'blockstream-series-a': { kind: 'paper', labels: ['February 2016 Series A', '$55 million'] },

@@ -9,7 +9,7 @@ const stageEntries = [
   ...moneyHistory,
   { id: 'money-transition' },
   ...origins.map((idea, index) => ({ ...idea, id: 'origin-idea-' + index })),
-  { id: 'money-before-bitcoin' },
+  { id: 'money-before-bitcoin', title: 'What makes something money?' },
   ...chapters,
 ]
 const stageTarget = id => '#stage-body-' + id
@@ -251,7 +251,7 @@ onBeforeUnmount(() => stopTracking?.())
       <section id="before-bitcoin" class="history-origins" tabindex="-1" aria-labelledby="origin-title">
           <h2 id="origin-title">Before Bitcoin</h2>
           <p>Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.</p>
-          <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. Money lets you fix one person’s roof and buy bread from somebody you’ve never met.</p>
+          <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. An account, a note or a coin can help carry it.</p>
       </section>
       <div class="history-timeline" :class="{ 'stage-enabled': stageEnabled }">
         <HistoryStage :entries="stageEntries" :position="stagePosition" :enabled="stageEnabled" />
@@ -309,16 +309,17 @@ onBeforeUnmount(() => stopTracking?.())
               <div class="story-bridge stage-content">
             <div class="money-prelude">
               <h3 id="money-prelude-title" tabindex="-1">What makes something money?</h3>
-              <p>Bitcoin was a big bang. It created a scarce digital resource people could send directly. That settled a technical question and left a monetary one. How should new money reach people, and what would make them want to earn it, accept it and spend it?</p>
-              <ul>
-                <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
-                <li><strong>Graeber starts with who owes whom.</strong> In <em>Debt: The First 5,000 Years</em>, he challenges the story that people first bartered, then invented money. He looks at how people recorded debts and settled obligations long before modern cash. <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">See Graeber’s book</a>.</li>
-                <li><strong>How many people can keep track of favors?</strong> Robin Dunbar’s research inspired an estimate of roughly 150 stable relationships. Later research questions whether there’s a single limit. That leaves the everyday question of how to return a favor across a town where people barely know each other. <a href="https://www.psy.ox.ac.uk/publication/945607">Read Dunbar’s study</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">the later analysis</a>.</li>
-                <li><strong>Most money now takes the form of bank deposits.</strong> A commercial bank creates a deposit when it lends. Repaying the principal extinguishes deposit money. Banks still face capital, liquidity and other limits on their lending. <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">Read the Bank of England’s explanation</a>.</li>
-                <li><strong>Modern Monetary Theory starts with who issues the money.</strong> L. Randall Wray argues that a government spending its own currency faces a different constraint from a household. It can issue money, but that cannot create more workers, fuel or food on demand. <a href="https://doi.org/10.1057%2F9781137265142">See Wray’s introduction</a>.</li>
-                <li><strong>When prices keep moving, waiting changes the deal.</strong> In one experiment, people who remembered the scenario put less value on future cash when asked to imagine higher inflation. Across 61 countries, higher inflation was associated with putting more weight on immediate money. Buying power, uncertainty and bills due now can all shape the choice. Whether people stay less willing to wait when inflation falls is still an open question. <a href="https://openaccess.city.ac.uk/id/eprint/19828/">Read the experiment</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">the cross-country study</a>.</li>
-              </ul>
-              <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
+              <p>Money lets you fix one person’s roof and buy bread from someone you’ve never met. It works when the baker expects someone else will accept it, too.</p>
+              <p>Bitcoin made it possible to send scarce digital money directly. Lotus takes up two questions that leaves open. Who gets the new money? What gives people a reason to earn it and spend it?</p>
+              <details>
+                <summary>Read more about money and incentives</summary>
+                <ul>
+                  <li><strong>Debt and favors.</strong> <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">David Graeber</a> challenged the story that money began with barter. <a href="https://www.psy.ox.ac.uk/publication/945607">Robin Dunbar</a> studied how many relationships people can keep up. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">Later researchers questioned</a> whether there’s a single limit.</li>
+                  <li><strong>What prices tell us.</strong> <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Ludwig von Mises argued</a> that without market prices for things like tools and machinery, planners lose a way to compare the costs of different projects.</li>
+                  <li><strong>Who can make more money?</strong> Commercial banks <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">create deposits when they lend</a>. <a href="https://doi.org/10.1057%2F9781137265142">L. Randall Wray argues</a> that governments issuing their own currency face a different limit. They can issue more money, while the supply of workers, food and fuel takes time to grow.</li>
+                  <li><strong>What makes it harder to wait?</strong> <a href="https://openaccess.city.ac.uk/id/eprint/19828/">An experiment</a> and a <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">study of 61 countries</a> linked higher inflation to preferring money sooner. Whether that preference lasts after inflation falls is an open question.</li>
+                </ul>
+              </details>
             </div>
               </div>
             </Teleport>
