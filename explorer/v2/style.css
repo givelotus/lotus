@@ -42,3 +42,25 @@ section > h3 { margin-top: 0; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+header { padding-top: 24px; }
+#search { margin-bottom: 1.25rem; }
+#query-label { font-size: 1.1rem; font-weight: 650; margin-bottom: .15rem; }
+#query-format { margin: 0 0 .55rem; }
+#query-error { color: #8c2030; margin: .45rem 0 0; }
+#search-options { display: inline-block; max-width: 100%; margin: .5rem 0 0; padding: .3rem .6rem; }
+#search-options label { margin-top: .45rem; }
+#notice:empty { display: none; }
+@media (max-width: 720px) {
+  header { gap: .75rem; }
+  #search input { flex-basis: auto; }
+}
+
+.block-transactions { padding: 0; margin: 0; list-style: none; }
+.block-transactions li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; }
+.block-transactions li:last-child { border-bottom: 0; }
+
+.mining-cost-form { max-width: 36rem; }
+.mining-cost-form label { margin: .9rem 0; }
+.mining-cost-form input { display: block; width: 100%; margin-top: .25rem; }
+#mining-payout-note { font-size: .9rem; margin-top: -.4rem; }
