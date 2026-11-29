@@ -483,21 +483,18 @@ it, sends a real regtest payment and verifies the mined transaction through
 RPC and Chronik. It then reopens the installed wallet after updating and
 checks the unlocked balance, receiving address and confirmed payment.
 Finally it restores the wallet from the recovery code in fresh Chromium
-and WebKit contexts and checks the balance, address and original confirmed funding
-receipt. The current SDK only derives incoming history from the chain.
-Outgoing receipts are kept in local browser storage and are unavailable
-after a seed-only restore. The test does not print the recovery code.
+and WebKit contexts. It checks the balance, address, original funding receipt
+and the original confirmed send by transaction ID. A recovered send shows
+the net debit from the wallet, including any fee. Original recipient and fee
+details remain in the sending browser. The test does not print the recovery code.
 The peer-testnet status update and the funded regtest update have separate
 results. Qualify the payment-enabled hosted build and Safari installation
 separately before release.
 
-For outgoing recovery, the next SDK test should restore an empty browser
-store from the same seed after a confirmed send with change and after a send
-with no change. Use confirmed spends of wallet outputs to locate those
-transactions within one Chronik snapshot. Cover self-transfers and a
-reorganized spend. Recover only details that can be derived from the
-confirmed transaction and its inputs. A recovery code cannot recreate a
-pending send that was never broadcast.
+The SDK checks confirmed spends of owned outputs within a single pinned
+Chronik snapshot. Its real regtest suite covers sends with and without
+change, self-transfers and a reorganized spend. A recovery code cannot
+recreate a pending send from another browser.
 
 ## Apply the next status update without quitting the browser
 

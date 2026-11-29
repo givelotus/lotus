@@ -11,7 +11,8 @@ const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice'
   <ul v-else class="payment-history">
     <li v-for="record in records" :key="record.txid">
       <button type="button" class="secondary" :disabled="disabled" @click="$emit('open', record.txid)">
-        <strong>{{ record.direction === 'sent' ? 'Sent' : 'Received' }} {{ formatXpi(record.value) }}</strong>
+        <strong>{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
+          {{ formatXpi(record.value) }}</strong>
         <span>{{ statuses[record.state] }}</span>
         <CompactAddress v-if="record.recipient" :address="record.recipient" />
       </button>

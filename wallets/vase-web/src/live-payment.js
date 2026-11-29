@@ -15,5 +15,6 @@ export function paymentDetails(recipient, amountAtoms, feeAtoms) {
 }
 
 export function receiptDetails(record) {
+  if (record.valueKind === 'net-wallet-debit') return undefined;
   return paymentDetails(record.recipient, record.value, record.fee);
 }

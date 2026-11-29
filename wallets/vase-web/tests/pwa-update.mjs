@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { chromium, webkit } from 'playwright';
+import { formatXpi } from '../src/profile.js';
 
 const previous = process.env.VASE_PREVIOUS_SHELL;
 if (!previous) throw new Error('Set VASE_PREVIOUS_SHELL to the previous live build directory.');
@@ -199,13 +200,18 @@ async function receivingAddress(page) {
   await press(page, 'Back to balance');
   return address;
 }
-async function assertWalletPayment(page, txid, label = /^Sent 1\.23/) {
+async function assertWalletPayment(page, txid, label = /^Sent 1\.23/, debit) {
   await press(page, 'Payments');
   await page.getByLabel('Find by transaction ID').fill(txid);
   await page.getByText('One matching payment.', { exact: true }).waitFor();
   await page.getByRole('button', { name: label }).press('Enter');
   await page.getByRole('status').filter({ hasText: 'Mined' }).waitFor();
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), txid);
+  if (debit !== undefined) {
+    await page.getByText('Left this wallet ' + formatXpi(debit), { exact: true }).waitFor();
+    const explorer = await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href');
+    assert.equal(new URL(explorer).hash, '#/transactions/by-id/' + txid);
+  }
   await press(page, 'Back to balance');
 }
 async function fundWallet(page) {
@@ -242,6 +248,11 @@ async function fundWallet(page) {
   assert.equal(response.ok, true);
   const { data } = await response.json();
   assert.equal(data.location.block_id, Buffer.from(rpcBlock, 'hex').reverse().toString('hex'));
+  const { ChronikClient } = await import('chronik-client');
+  const indexed = await new ChronikClient([walletNode.chronikUrl]).tx(rpcId);
+  const fee = indexed.inputs.reduce((sum, input) => sum + input.sats, 0n)
+    - indexed.outputs.reduce((sum, output) => sum + output.sats, 0n);
+  assert.equal(indexed.outputs[0].sats, 1_234_567n);
   const balance = await page.locator('#live-balance').textContent();
   assert.match(balance, /[1-9].*XPI/);
   const currentAddress = await receivingAddress(page);
@@ -251,10 +262,14 @@ async function fundWallet(page) {
   assert.match(recoveryCode, /^ms10vases/);
   await press(page, 'Hide recovery code');
   await press(page, 'Lock wallet');
-  return { address: currentAddress, txid, fundingTxid, rpcBlock, balance, recoveryCode };
+  return { address: currentAddress, txid, fundingTxid, rpcBlock, balance, recoveryCode,
+    debit: indexed.outputs[0].sats + fee };
 }
 async function assertFundedWallet(page, proof, restored = false) {
-  if (restored) await assertWalletPayment(page, proof.fundingTxid, /^Received /);
+  if (restored) {
+    await assertWalletPayment(page, proof.fundingTxid, /^Received /);
+    await assertWalletPayment(page, proof.txid, /^Left this wallet 1.23/, proof.debit);
+  }
   else await assertWalletPayment(page, proof.txid);
   assert.equal(await page.locator('#live-balance').textContent(), proof.balance);
   assert.equal(await receivingAddress(page), proof.address);
@@ -501,7 +516,7 @@ try {
         const restored = await clean.newPage({ viewport: { width: 320, height: 568 } });
         await restored.goto(app);
         await press(restored, 'Use a recovery code');
-        await restored.getByText('Restoring brings back your balance and incoming payments.', { exact: false }).waitFor();
+        await restored.getByText('Restoring brings back your balance and confirmed payments.', { exact: false }).waitFor();
         await restored.getByLabel('Vase recovery code').fill(funded.recoveryCode);
         await enterPassword(restored, true);
         await press(restored, 'Restore from code');

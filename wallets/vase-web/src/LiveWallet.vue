@@ -88,7 +88,7 @@ async function sync() {
 }
 
 async function updateHistory() {
-  const transfers = await wallet.getNativeTransfers();
+  const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
   history.value = readActivity(transfers);
   unresolved.value = '';
   for (const record of history.value) {
@@ -328,6 +328,10 @@ onBeforeUnmount(() => {
         <button type="button" class="text-button" @click="copyTransactionId">Copy transaction ID</button>
         <p role="status" class="inline-status">{{ copyStatus }}</p>
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" />
+        <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
+          <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
+          <p>This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
+        </template>
         <p v-else-if="receipt.record?.direction === 'received'">Received {{ formatXpi(receipt.record.value) }}</p>
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
         <a v-if="receipt.status === 'confirmed'" class="explorer-link"
