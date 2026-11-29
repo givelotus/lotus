@@ -10,7 +10,7 @@ defineProps({
     :aria-label="artwork.kind === 'plate' ? undefined : artwork.description">
     <template v-if="artwork.kind === 'plate'">
       <img :src="'/assets/history/' + artwork.image + '.webp'" :alt="artwork.description"
-        width="1120" height="523" loading="lazy" decoding="async" />
+        width="1120" :height="artwork.height" loading="lazy" decoding="async" />
       <figcaption>{{ artwork.caption }}</figcaption>
     </template>
 
