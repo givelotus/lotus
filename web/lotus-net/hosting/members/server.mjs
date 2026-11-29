@@ -301,6 +301,8 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       if (admitted?.pending) return respond(res, 200, await admitted.pending)
       return
     }
+    const updatesWrite = memberRequest && req.method === 'PUT'
+    const updatesBody = updatesWrite ? await readBody(req, 128) : null
     const session = await memberSession(req)
     if (!session?.user.emailVerified) {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
@@ -392,14 +394,15 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       }
       return respond(res, 404, { error: 'Page unavailable.' })
     }
-    if (req.method === 'PUT') {
-      let input = ''
-      for await (const chunk of req) {
-        input += chunk
-        if (input.length > 128) return respond(res, 413, { error: 'Request is too large.' })
+    const updatesSession = createHmac('sha256', BETTER_AUTH_SECRET)
+      .update('lotus-updates-session:' + JSON.stringify([session.session.id, user.email])).digest('base64url')
+    if (updatesWrite) {
+      const expected = req.headers['x-lotus-updates-session']
+      if ((hosted || expected !== undefined) && expected !== updatesSession) {
+        return respond(res, 401, { code: 'session_changed', error: 'Sign in again to change Lotus Updates.' })
       }
       let preference
-      try { preference = JSON.parse(input) } catch { /* malformed JSON */ }
+      try { preference = JSON.parse(updatesBody) } catch { /* malformed JSON */ }
       if (typeof preference?.subscribed !== 'boolean') {
         return respond(res, 400, { error: 'Choose whether to receive Lotus Updates.' })
       }
@@ -411,6 +414,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       newsletterDelivery: newsletter.deliveryStatus(user),
       sponsorship: sponsorship?.state(user.id) ?? null,
       meetupSession,
+      updatesSession,
       ...(distributionAddress && { distributionSession: distributionSession(session) }),
     })
   } catch (error) {

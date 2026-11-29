@@ -265,15 +265,25 @@ async function submit(event) {
 }
 
 async function save() {
-  if (busy.value) return
+  const account = member.value
+  if (busy.value || !account) return
   busy.value = true
   error.value = ''
   message.value = ''
   try {
-    showMember(await $fetch('/api/member', { method: 'PUT', body: { subscribed: subscribed.value } }))
+    const scope = account.updatesSession
+    const saved = await $fetch('/api/member', {
+      method: 'PUT', retry: 0,
+      ...(scope && { headers: { 'x-lotus-updates-session': scope } }),
+      body: { subscribed: subscribed.value },
+    })
+    if (member.value !== account) return
+    showMember(saved)
     message.value = member.value.subscribed ? 'You opted in to Lotus Updates.' : 'You opted out of Lotus Updates.'
-  } catch {
-    error.value = 'Your choice could not be saved. Try again.'
+  } catch (failure) {
+    if (member.value !== account) return
+    if (failure.statusCode === 401) await accountSessionChanged()
+    else error.value = 'Your choice could not be saved. Try again.'
   } finally {
     busy.value = false
   }
