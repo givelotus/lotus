@@ -9,8 +9,8 @@ const config = useRuntimeConfig().public
     <h1>Lotus explorer</h1>
     <p>An explorer lets you look up a block or follow a payment using its transaction ID. The Lotus explorer reads these records from Chronik, the indexer inside the node.</p>
     <h2>Availability</h2>
-    <p v-if="config.hostedReview">The testnet explorer looks up test blocks and transactions.</p>
-    <p v-else>The explorer is in private testing. A hosted public network explorer is pending.</p>
+    <p>The temporary testnet is live for node operators. The public web explorer is still being set up.</p>
+    <p><NuxtLink to="/learn/payment/">See what Explorer recorded for a test payment</NuxtLink>.</p>
     <p v-if="localReview && config.reviewGcpExplorer"><a :href="config.reviewGcpExplorer">Open the GCP regtest explorer</a></p>
     <p v-if="localReview && config.reviewExplorer"><a :href="config.reviewExplorer">Open the local regtest explorer</a></p>
     <PrivateTestnetLinks />
