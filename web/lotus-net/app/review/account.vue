@@ -19,6 +19,7 @@ const accountDestination = computed(() => firstFundsDestination.value ? firstFun
   : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
 
 const mode = ref('signup')
+const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'verify')
 const email = ref('')
 const password = ref('')
 const member = ref(null)
@@ -146,8 +147,10 @@ onNuxtReady(async () => {
   }
   if (new URL(location.href).searchParams.has('verified')) {
     if (new URL(location.href).searchParams.has('error')) {
-      mode.value = 'signin'
-      error.value = 'That verification link could not be used. Request a new one below.'
+      setMode('verify')
+      error.value = 'That verification link could not be used. Enter your email to request a new one.'
+      await nextTick()
+      if (document.activeElement === document.body) authHeading.value?.focus()
     } else {
       mode.value = 'signin'
       message.value = 'Email verified. Sign in to open your account.'
@@ -210,6 +213,12 @@ async function submit(event) {
         body: { email: email.value.trim() },
       })
       message.value = 'If this email belongs to a verified account, check for a reset link.'
+    } else if (mode.value === 'verify') {
+      await $fetch('/api/auth/send-verification-email', {
+        method: 'POST',
+        body: { email: email.value.trim(), callbackURL: verificationReturn.value },
+      })
+      message.value = 'If the account still needs verification, check for a new link.'
     } else if (mode.value === 'signup') {
       await $fetch('/api/auth/sign-up/email', {
         method: 'POST',
@@ -237,6 +246,7 @@ async function submit(event) {
   } catch (failure) {
     if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
     else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
+    else if (mode.value === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
     else if (mode.value === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
     else error.value = mode.value === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
   } finally {
@@ -254,28 +264,6 @@ async function save() {
     message.value = member.value.subscribed ? 'You opted in to Lotus Updates.' : 'You opted out of Lotus Updates.'
   } catch {
     error.value = 'Your choice could not be saved. Try again.'
-  } finally {
-    busy.value = false
-  }
-}
-
-async function resend() {
-  if (busy.value) return
-  if (!email.value.trim()) {
-    error.value = 'Enter the email address you used for the account.'
-    return
-  }
-  busy.value = true
-  error.value = ''
-  message.value = ''
-  try {
-    await $fetch('/api/auth/send-verification-email', {
-      method: 'POST',
-      body: { email: email.value.trim(), callbackURL: verificationReturn.value },
-    })
-    message.value = 'If the account still needs verification, check for a new link.'
-  } catch {
-    error.value = 'A new link could not be requested. Check the email address and try again shortly.'
   } finally {
     busy.value = false
   }
@@ -454,7 +442,10 @@ async function changeSponsorRecognition(event) {
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
-      <h2 ref="authHeading" tabindex="-1">{{ mode === 'recover' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
+      <h2 ref="authHeading" tabindex="-1">{{ ({
+        recover: 'Reset your password', verify: 'Get a new verification link',
+        signup: 'Create an account', signin: 'Sign in',
+      })[mode] }}</h2>
       <p v-if="emailDestination">Sign in to change your email preferences.</p>
       <p v-if="firstFundsDestination">Verify your email and sign in to request test XPI for Vase.</p>
       <p v-if="sponsorshipDestination">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
@@ -469,16 +460,19 @@ async function changeSponsorRecognition(event) {
       <label>Email address
         <input v-model="email" type="email" name="email" autocomplete="username" required :disabled="busy">
       </label>
-      <label v-if="mode !== 'recover'">Password
+      <label v-if="!emailOnly">Password
         <input v-model="password" type="password" name="password" :autocomplete="mode === 'signup' ? 'new-password' : 'current-password'"
           :minlength="mode === 'signup' ? 12 : undefined" maxlength="128" required :disabled="busy">
       </label>
       <p v-if="mode === 'signup'">Use at least 12 characters.</p>
-      <button type="submit" :disabled="busy">{{ mode === 'recover' ? 'Request a reset link' : mode === 'signup' ? 'Create account' : 'Sign in' }}</button>
+      <button type="submit" :disabled="busy">{{ ({
+        recover: 'Request a reset link', verify: 'Send verification link',
+        signup: 'Create account', signin: 'Sign in',
+      })[mode] }}</button>
       <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">Forgot your password?</button>
-      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="resend">Request a new verification link</button>
+      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('verify')">Request a new verification link</button>
       <button class="secondary-action" type="button" :disabled="busy" @click="switchMode(mode === 'signin' ? 'signup' : 'signin')">
-        {{ mode === 'recover' ? 'Back to sign in' : mode === 'signup' ? 'I already have an account' : 'Create an account instead' }}
+        {{ emailOnly ? 'Back to sign in' : mode === 'signup' ? 'I already have an account' : 'Create an account instead' }}
       </button>
     </form>
     <p><NuxtLink to="/community/">Visit the Lotus community</NuxtLink></p>
