@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
@@ -65,7 +66,11 @@ async function update(action) {
   try {
     await action();
   } catch (failure) {
-    if (mounted) error.value = failure.message;
+    if (mounted) {
+      error.value = failure instanceof LotusV2SnapshotExpired
+        ? 'The network changed while Vase was checking the wallet. Try again.'
+        : failure.message;
+    }
   } finally {
     busy.value = false;
     if (mounted) emit('busy-change', false);
@@ -178,6 +183,11 @@ async function send() {
       });
       if (mounted) await readReceipt(result.txHash);
     } catch (failure) {
+      if (!signedId && mounted && failure instanceof LotusV2SnapshotExpired) {
+        payment.value = undefined;
+        await show('send');
+        throw new Error('The network changed. Your payment wasn’t sent. Review it again to continue.');
+      }
       if (!signedId && mounted && failure instanceof LotusV2FeeChangedError) {
         payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, failure.actualFee);
         throw new Error('The fee changed. Review the updated total before sending.');
