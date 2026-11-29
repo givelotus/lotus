@@ -1,6 +1,8 @@
 <script setup>
-const emit = defineEmits(['ready'])
+const props = defineProps({ session: { type: String, required: true } })
+const emit = defineEmits(['ready', 'session-changed'])
 const endpoint = '/api/member/distribution-address'
+const sessionHeaders = () => ({ 'x-lotus-distribution-session': props.session })
 const saved = ref(null)
 const address = ref('')
 const busy = ref(false)
@@ -20,17 +22,12 @@ const confirmedWalletPayment = computed(() => {
   return url.href
 })
 
-async function read() {
-  const state = await $fetch(endpoint, { cache: 'no-store', retry: 0 })
-  saved.value = state
-  address.value = state.address ?? ''
-}
-
 function hideIfUnavailable(failure) {
   if (failure.statusCode !== 404 && failure.statusCode !== 401) return false
   visible.value = false
   saved.value = null
   address.value = ''
+  if (failure.data?.code === 'session_changed') emit('session-changed')
   return true
 }
 
@@ -38,22 +35,27 @@ function clearWalletLink() {
   if (saved.value) saved.value = { ...saved.value, wallet: null }
 }
 
-async function refresh(announce = false) {
+async function refresh(source = 'initial') {
   if (busy.value) return
   const wasConfirmed = saved.value?.request?.status === 'confirmed'
-  const moveFocus = announce && document.activeElement === checkButton.value
+  let previousFocus
+  const moveFocus = source === 'manual' && document.activeElement === checkButton.value
   busy.value = true
   error.value = ''
-  if (announce) message.value = ''
+  if (source === 'manual') message.value = ''
   try {
-    await read()
+    const state = await $fetch(endpoint, { cache: 'no-store', retry: 0, headers: sessionHeaders() })
+    if (source === 'return') previousFocus = document.activeElement
+    saved.value = state
+    address.value = state.address ?? ''
     visible.value = true
-    if (announce && !wasConfirmed && saved.value?.request?.status === 'confirmed') {
+    if (source !== 'initial' && !wasConfirmed && saved.value?.request?.status === 'confirmed') {
       message.value = 'Test payment confirmed.'
       await nextTick()
       if (moveFocus && document.activeElement === checkButton.value) paymentLink.value?.focus()
     }
   } catch (failure) {
+    if (source === 'return') previousFocus = document.activeElement
     if (!hideIfUnavailable(failure)) {
       clearWalletLink()
       visible.value = true
@@ -61,7 +63,20 @@ async function refresh(announce = false) {
     }
   } finally {
     busy.value = false
+    if (previousFocus) {
+      // Vue may remove a focused request control on its next render.
+      await nextTick()
+      if (!previousFocus.isConnected && document.activeElement === document.body) {
+        (paymentLink.value ?? checkButton.value)?.focus()
+      }
+    }
   }
+}
+
+function refreshRequestOnReturn() {
+  if (document.visibilityState !== 'visible' || !saved.value?.request ||
+      address.value !== (saved.value.address ?? '')) return
+  void refresh('return')
 }
 
 async function save(nextAddress, event) {
@@ -73,7 +88,7 @@ async function save(nextAddress, event) {
   try {
     const { profile, revision } = saved.value
     const next = await $fetch(endpoint, {
-      method: 'PUT', retry: 0, body: { profileId: profile.id, checkpoint: profile.checkpoint, revision, address: nextAddress },
+      method: 'PUT', retry: 0, headers: sessionHeaders(), body: { profileId: profile.id, checkpoint: profile.checkpoint, revision, address: nextAddress },
     })
     saved.value = { ...next, wallet: saved.value.wallet }
     address.value = next.address ?? ''
@@ -100,7 +115,7 @@ async function changeRequest() {
   message.value = ''
   try {
     const result = await $fetch(endpoint, {
-      method: 'POST', retry: 0,
+      method: 'POST', retry: 0, headers: sessionHeaders(),
       body: { checkpoint: profile.checkpoint, revision, requestId: request?.id ?? null },
     })
     saved.value = { ...saved.value, request: result.request }
@@ -118,9 +133,15 @@ async function changeRequest() {
 }
 
 onMounted(async () => {
+  window.addEventListener('focus', refreshRequestOnReturn)
+  document.addEventListener('visibilitychange', refreshRequestOnReturn)
   await refresh()
   await nextTick()
   if (visible.value) emit('ready')
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshRequestOnReturn)
+  document.removeEventListener('visibilitychange', refreshRequestOnReturn)
 })
 </script>
 
@@ -164,12 +185,12 @@ onMounted(async () => {
     </div>
     <p v-else-if="paymentPrepared">A test payment is prepared. You can check its status again here.</p>
     <div v-else-if="saved?.address && Object.hasOwn(saved, 'request')" class="distribution-form">
-      <p v-if="saved.request">Request pending. Check your balance in Vase for test XPI.</p>
+      <p v-if="saved.request">Request received. Come back here to check its status.</p>
       <p v-else>You can ask the team for test XPI to try a payment. Test XPI has no cash value.</p>
       <button ref="requestButton" type="button" :aria-disabled="busy || (!saved.request && !saved.wallet)"
         @click="changeRequest">{{ saved.request ? 'Cancel request' : 'Request test XPI' }}</button>
     </div>
-    <button ref="checkButton" type="button" class="secondary-action" :aria-disabled="busy" @click="refresh(true)">
+    <button ref="checkButton" type="button" class="secondary-action" :aria-disabled="busy" @click="refresh('manual')">
       {{ saved?.request ? 'Check payment status' : 'Check saved address' }}
     </button>
   </section>

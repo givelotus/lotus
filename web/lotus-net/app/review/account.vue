@@ -112,6 +112,14 @@ function showMember(value) {
   subscribed.value = value?.subscribed ?? false
 }
 
+async function distributionSessionChanged() {
+  showMember(null)
+  mode.value = 'signin'
+  error.value = 'Your account changed in another tab. Reload this page to continue.'
+  await nextTick()
+  if (document.activeElement === document.body) authHeading.value?.focus()
+}
+
 onNuxtReady(async () => {
   const entry = new URL(location.href)
   const tradeInvitation = localMemberPilot ? tradeInvitationFromHash(entry.hash) : ''
@@ -437,7 +445,8 @@ async function changeSponsorRecognition(event) {
         </form>
         <MemberMeetupEmail :key="member.email" />
       </section>
-      <MemberDistributionAddress :key="member.email" @ready="focusFirstFunds" />
+      <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
+        :session="member.distributionSession" @ready="focusFirstFunds" @session-changed="distributionSessionChanged" />
       <MemberMining />
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>

@@ -156,6 +156,11 @@ function memberSession(req) {
   return auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
 }
 
+function distributionSession(session) {
+  return createHmac('sha256', BETTER_AUTH_SECRET)
+    .update('lotus-distribution-session:' + session.session.id).digest('base64url')
+}
+
 function respond(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
   res.end(JSON.stringify(value))
@@ -221,13 +226,18 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
         try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid address details.' }) }
       }
       const session = await memberSession(req)
+      const expectedSession = req.headers['x-lotus-distribution-session']
+      if (expectedSession !== undefined && (!session?.user.emailVerified || expectedSession !== distributionSession(session))) {
+        return respond(res, 401, { code: 'session_changed', error: 'Reload to use the current account.' })
+      }
       if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })
       // Removing a choice needs no live gateway check. The store enforces any payment hold.
       const saving = requesting ? input?.requestId === null : input?.address !== null
       const wallet = reading || saving ? await verifyDistributionWallet() : null
       const latest = await memberSession(req)
-      if (!latest?.user.emailVerified || latest.user.id !== session.user.id || latest.user.email !== session.user.email) {
-        return respond(res, 401, { error: 'Sign in with a verified email first.' })
+      if (!latest?.user.emailVerified || latest.user.id !== session.user.id || latest.user.email !== session.user.email
+          || latest.session.id !== session.session.id) {
+        return respond(res, 401, { code: 'session_changed', error: 'Sign in with a verified email first.' })
       }
       if (!reading && saving && !wallet) return respond(res, 503, { error: 'Could not verify the Vase test network. Check again before saving.' })
       if (requesting) {
@@ -390,6 +400,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       subscribed: newsletter.isSubscribed(user),
       newsletterDelivery: newsletter.deliveryStatus(user),
       sponsorship: sponsorship?.state(user.id) ?? null,
+      ...(distributionAddress && { distributionSession: distributionSession(session) }),
     })
   } catch (error) {
     if ((error instanceof MeetupError || error instanceof TradeCircleError || error instanceof MemberPoolError || error instanceof DistributionAddressError) && !res.headersSent) {
