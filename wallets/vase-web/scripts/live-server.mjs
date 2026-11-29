@@ -163,7 +163,9 @@ if (hosted) {
 }
 await checkIdentity();
 await preview({
-  configFile: 'vite.live.config.js',
+  // The hosted release already contains the built assets and is read-only.
+  ...(hosted ? { configFile: false, base: './', build: { outDir: output } }
+    : { configFile: 'vite.live.config.js' }),
   appType: 'mpa',
   preview: { host, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
   plugins: [{
