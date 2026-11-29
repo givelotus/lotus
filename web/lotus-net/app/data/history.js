@@ -36,6 +36,13 @@ export const moneyHistory = [
     art: { kind: 'artifact', image: 'rome-gallienus', alt: 'A copper coin showing the emperor Gallienus in a spiked crown', caption: 'Coin of Gallienus · Ghent University, CC0' },
   },
   {
+    id: 'diocletian-price-edict', label: 'Roman inflation and price edict', date: 'Late AD 301', title: 'Rome sets a price for a pair of shoes',
+    text: 'With prices rising, Diocletian and his co-rulers set legal maximums for goods and wages. A stone fragment found in Athens lists a hundred denarii for soldiers’ shoes without nails. Lactantius, a critic of Diocletian, wrote that sellers became afraid to put goods on sale and shortages worsened. The edict could name a price. A buyer still needed someone willing to sell.',
+    sources: [['The surviving Athenian inscription, with translation', 'https://atticinscriptions.com/inscription/IGII25/13248'], ['Lactantius’s account in chapter VII', 'https://en.wikisource.org/wiki/Ante-Nicene_Fathers/Volume_VII/Lactantius/Of_the_Manner_in_Which_the_Persecutors_Died/Chap._VII']],
+    related: [['See how Rome’s silver coin changed', 'gallienus-coinage']],
+    art: { kind: 'paper', labels: ['Roman price edict', 'Soldiers’ shoes: at most 100 denarii'], caption: 'The surviving list sets a maximum price for soldiers’ shoes without nails.' },
+  },
+  {
     id: 'song-paper', date: 'Late AD 900s to early 1000s', title: 'Sichuan merchants trade heavy iron for paper',
     text: 'Iron coins weighed a lot. Merchants in Sichuan issued paper jiaozi redeemable in iron coin. People could pass a note around town instead of hauling the metal. When some issuers could no longer pay, holders discovered how much the convenience depended on the merchant behind the note.',
     sources: [['Richard von Glahn on private jiaozi and issuer insolvency', 'https://www.cambridge.org/core/books/abs/rise-and-demise-of-paper-money-in-imperial-china/northern-song-monetary-policy-and-the-invention-of-paper-currency-in-sichuan/8D4E47993802972BFFEE47EC0DF7CD22'], ['The coin redemption terms', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
@@ -92,8 +99,15 @@ export const moneyHistory = [
     id: 'yuan-paper-inflation', date: 'AD 1352–1355', title: 'Late Yuan printing accelerates',
     text: 'By the 1350s the Yuan government was issuing vastly more paper, and holders lost purchasing power. Researchers who reconstructed prices and issuance found that warfare was associated with more printing, particularly after the silver constraint was gone. The loss for a shopkeeper showed up in what the same note bought.',
     sources: [['The reconstruction of Yuan issuance, inflation and military spending', 'https://onlinelibrary.wiley.com/doi/10.1111/ehr.13305']],
-    related: [['Who checks new coin issuance in Lotus?', 'money-that-serves-people']],
+    related: [['What did people do when the notes lost value?', 'yuan-paper-rejected'], ['Who checks new coin issuance in Lotus?', 'money-that-serves-people']],
     art: { kind: 'paper', labels: ['Yuan currency reform', 'More notes, less buying power'], caption: 'The late Yuan issue was called zhizhengchao.' },
+  },
+  {
+    id: 'yuan-paper-rejected', label: 'Yuan inflation and barter', date: 'AD 1356–1368', title: 'People stop taking Yuan paper money',
+    text: 'As civil war strained Yuan finances, the notes people had used for wages, taxes and purchases lost much of their value. People began rejecting them after 1356. By the time the Yuan lost its rule in China in 1368, historical accounts describe widespread barter. The government had financed spending with notes. People still had to find terms they would accept from one another.',
+    sources: [['Guan and colleagues on the rejection of Yuan notes and the return of barter', 'https://onlinelibrary.wiley.com/doi/full/10.1111/ehr.13305']],
+    related: [['What drove the last Yuan paper issue?', 'yuan-paper-inflation']],
+    art: { kind: 'exchange', labels: ['Yuan notes', 'Lose acceptance', 'Goods for goods'], caption: 'Direct exchange took the place of paper in many transactions.' },
   },
   {
     id: 'medici-bills-of-exchange', date: 'AD 1397', title: 'The Medici build a bank across borders',
@@ -138,6 +152,13 @@ export const moneyHistory = [
     text: 'By the 1800s, Ethiopian bars of rock salt called amole circulated alongside silver Maria Theresa thalers. A bar was useful in the kitchen and could pass through many hands as payment before anybody used it for cooking. In the meantime, sellers could take it because they knew other people would take it too.',
     sources: [['National Bank of Ethiopia on early currencies', 'https://nbe.gov.et/about-us/bank-notes/'], ['Richard Pankhurst on salt bars in trade', 'https://www.persee.fr/doc/jafr_0037-9166_1962_num_32_2_1358?pageId=T1_216'], ['Photograph and attribution', 'https://commons.wikimedia.org/wiki/File:Amole1.jpg'], ['CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/']],
     art: { kind: 'artifact', image: 'ethiopia-amole', alt: 'A rectangular bar of rock salt used as currency in Ethiopia', caption: 'Amole salt bar · Bertramz, CC BY 3.0. Resized.' },
+  },
+  {
+    id: 'weimar-payday', label: 'Weimar hyperinflation', date: 'AD 1923', title: 'German workers rush to spend their pay',
+    text: 'During Weimar hyperinflation, many employers paid wages daily. Workers hurried to buy goods because the same notes could buy less tomorrow. Some sellers demanded food or coal in exchange. Others closed. In November the government introduced the Rentenmark. By then, savings held in the old mark had lost almost all their value.',
+    sources: [['Deutsche Bundesbank on daily wages, barter and the currency reform', 'https://www.bundesbank.de/en/tasks/topics/inflation-lessons-learnt-from-history-666006']],
+    related: [['See how people stopped accepting Yuan notes', 'yuan-paper-rejected']],
+    art: { kind: 'exchange', labels: ['Get paid', 'Spend today', 'Prices rise'], caption: 'Daily pay shortened the wait between earning money and buying what you needed.' },
   },
   {
     id: 'us-deposit-insurance', date: 'January 1, AD 1934', title: 'Deposit insurance changes who takes the loss',
