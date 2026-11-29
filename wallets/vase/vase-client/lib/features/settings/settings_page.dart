@@ -33,6 +33,7 @@ class SettingsPage extends HookWidget {
     final showPasswordTextController = useTextEditingController();
     final newSeedController = useTextEditingController();
     final newPasswordController = useTextEditingController();
+    final newPasswordFocus = useFocusNode();
 
     void showSeedDialog() {
       showDialog(
@@ -126,66 +127,52 @@ class SettingsPage extends HookWidget {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Enter Seed Phrase'),
+          scrollable: true,
           contentPadding: stdPadding,
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Restoring replaces the wallet currently open in Vase.',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Restoring replaces the wallet currently open in Vase.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                minLines: 2,
+                maxLines: 3,
+                controller: newSeedController,
+                textInputAction: TextInputAction.next,
+                onEditingComplete: newPasswordFocus.requestFocus,
+                decoration: const InputDecoration(
+                  labelText: 'Seed',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
                 ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(0, 12, 0, 12),
-                  child: Text('Seed'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                minLines: 2,
+                maxLines: 2,
+                controller: newPasswordController,
+                focusNode: newPasswordFocus,
+                autocorrect: false,
+                enableSuggestions: false,
+                smartDashesType: SmartDashesType.disabled,
+                smartQuotesType: SmartQuotesType.disabled,
+                decoration: const InputDecoration(
+                  labelText: 'Password (Optional)',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        maxLines: null,
-                        minLines: 2,
-                        controller: newSeedController,
-                        readOnly: false,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(0, 12, 0, 12),
-                  child: Text('Password (Optional)'),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        maxLines: null,
-                        minLines: 2,
-                        controller: newPasswordController,
-                        readOnly: false,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        smartDashesType: SmartDashesType.disabled,
-                        smartQuotesType: SmartQuotesType.disabled,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Capitalization and spaces matter. Earlier versions of Vase may have '
-                  'lowercased the passphrase and removed spaces at the beginning or end. '
-                  'If you still have the wallet you restored in Vase, use the passphrase '
-                  'shown under Seed Phrase on that wallet.',
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Capitalization and spaces matter. Earlier versions of Vase may have '
+                'lowercased the passphrase and removed spaces at the beginning or end. '
+                'If you still have the wallet you restored in Vase, use the passphrase '
+                'shown under Seed Phrase on that wallet.',
+              ),
+            ],
           ),
           actions: [
             TextButton(
