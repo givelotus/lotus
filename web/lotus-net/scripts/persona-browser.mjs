@@ -84,9 +84,15 @@ const personas = [
       await page.waitForURL(url => url.pathname + url.hash === '/get-started/#get-xpi');
       await page.waitForFunction(() => document.activeElement?.id === 'get-xpi');
       await enlargeText(page);
-      await answer(page, 'Who can help me receive a test payment?', page.locator('#get-xpi + p'), [
+      const firstFundsPilot = process.env.LOTUS_PERSONA_FIRST_FUNDS === '1';
+      const requestFunds = page.getByRole('link', { name: 'Request test XPI', exact: true });
+      await answer(page, 'Who can help me receive a test payment?', page.locator('#get-xpi + p'), firstFundsPilot ? [
+        /private wallet test/i, /request test XPI/i, /save its receiving address/i, /test XPI has no cash value/i,
+      ] : [
         /test XPI in the private preview/i, /ask the group running it for test funds/i,
       ]);
+      if (firstFundsPilot) assert.equal(await requestFunds.getAttribute('href'), '/review/account/#distribution-heading');
+      else assert.equal(await requestFunds.count(), 0);
       await answer(page, 'Can I buy XPI for this wallet or use an existing balance?', page.locator('#get-xpi + p + p'), [
         /haven’t verified a way to buy XPI.*and withdraw it to your wallet/i,
         /balances from the original Lotus network can’t be sent to this preview/i,
@@ -109,7 +115,7 @@ const personas = [
         await wallet.waitFor();
         await trade.waitFor();
       }
-      for (const link of [wallet, trade, meetup]) {
+      for (const link of [requestFunds, wallet, trade, meetup]) {
         if (!await link.count()) continue;
         await page.keyboard.press(nextLink);
         assert.ok(await link.evaluate(el => document.activeElement === el), 'First-funds actions follow reading order');

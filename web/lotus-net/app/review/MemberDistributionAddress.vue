@@ -1,4 +1,5 @@
 <script setup>
+const emit = defineEmits(['ready'])
 const endpoint = '/api/member/distribution-address'
 const saved = ref(null)
 const address = ref('')
@@ -98,12 +99,16 @@ async function changeRequest() {
   }
 }
 
-onMounted(refresh)
+onMounted(async () => {
+  await refresh()
+  await nextTick()
+  if (visible.value) emit('ready')
+})
 </script>
 
 <template>
   <section v-if="visible" class="member-form distribution-form" aria-labelledby="distribution-heading">
-    <h2 id="distribution-heading">Receiving address for test distributions</h2>
+    <h2 id="distribution-heading" tabindex="-1">Receiving address for test distributions</h2>
     <p>Optional. If we send test funds, we can send them to this address.
       This does not subscribe you to email or change your mining address.</p>
     <p>Open Vase, choose Receive, and copy your test address. Keep your recovery words and password with you.</p>

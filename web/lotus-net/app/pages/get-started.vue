@@ -31,10 +31,9 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       Would they take Lotus for the repair? Ask what they could spend it on next.</p>
     <p><NuxtLink to="/gameplan/">See how a local group could start</NuxtLink>.</p>
     <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">How to get XPI</h2>
-    <p v-if="config.hostedReview">Already have a receiving address on this testnet?
-      <template v-if="localReview"><NuxtLink to="/review/account/">Try browser mining</NuxtLink> from your member account.</template>
-      <template v-else>You can use it to try browser mining on lotus.net.</template>
-      Test rewards have no cash value.</p>
+    <p v-if="localReview && config.firstFundsPilot">Taking part in the private wallet test?
+      <NuxtLink to="/review/account/#distribution-heading">Request test XPI</NuxtLink>.
+      Open Vase from your account, save its receiving address, and send the request. Test XPI has no cash value.</p>
     <p v-else>Vase Web uses test XPI in the private preview. If you’re taking part in
       a test, ask the group running it for test funds.</p>
     <p>We haven’t verified a way to buy XPI for the network Vase Web is testing
