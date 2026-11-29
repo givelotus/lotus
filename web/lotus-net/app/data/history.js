@@ -2150,15 +2150,16 @@ export const chapters = [
   },
   {
     id: 'avalanche-on-ecash',
-    label: 'Avalanche on eCash',
-    title: 'A second way to agree on a block',
+    label: 'eCash launches Avalanche post-consensus',
+    title: 'eCash starts voting on blocks after miners make them',
     date: 'September 14, 2022',
     paragraphs: [
-      'The eCash network added Avalanche voting to finalize blocks after miners produced them. Proof of work still produced blocks. The new layer gave nodes a way to agree that a block should stay put even if a competing chain appeared later.',
+      'Miners still produced blocks by doing computing work. With Avalanche post-consensus, voting nodes asked samples of their peers whether to accept a block. Once the votes settled, the nodes could keep that block in place even if a competing chain appeared later.',
     ],
     sources: [
       ['Bitcoin ABC’s account of the September upgrade', 'https://www.bitcoinabc.org/2022-09-29-avalanche-post-consensus/'],
     ],
+    related: [['eCash starts paying the nodes that vote', 'ecash-staking-rewards'], ['eCash starts voting before the next block', 'ecash-preconsensus']],
   },
   {
     id: 'ethereum-merge',
@@ -2273,6 +2274,20 @@ export const chapters = [
       ['The Southern District of New York’s announcement', 'https://www.justice.gov/usao-sdny/pr/tornado-cash-founders-charged-money-laundering-and-sanctions-violations'],
       ['The indictment against Storm and Semenov', 'https://www.justice.gov/d9/2023-08/u.s._v._storm_and_semenov_indictment.pdf'],
     ],
+  },
+  {
+    id: 'ecash-staking-rewards',
+    label: 'eCash activates staking rewards',
+    title: 'eCash gives voting nodes a share of the block reward',
+    date: 'November 15, 2023',
+    paragraphs: [
+      'The upgrade directed 10 percent of each block reward to an address chosen from the Avalanche network. To qualify, operators had to run a voting node and prove they controlled enough XEC. The reward gave operators a reason to keep those nodes online. Miners still made the blocks.',
+    ],
+    sources: [
+      ['Bitcoin ABC’s release notes for the November 2023 upgrade', 'https://www.bitcoinabc.org/doc/release-notes/release-notes-0.28.0.html'],
+      ['eCash explains who can qualify for rewards', 'https://e.cash/staking'],
+    ],
+    related: [['The earlier vote on blocks', 'avalanche-on-ecash']],
   },
   {
     id: 'spot-bitcoin-funds',
@@ -2462,6 +2477,21 @@ export const chapters = [
       ['The April 2024 indictment', 'https://www.justice.gov/usao-sdny/media/1349321/dl'],
       ['The Southern District of New York’s sentencing announcement', 'https://www.justice.gov/usao-sdny/pr/founders-samourai-wallet-cryptocurrency-mixing-service-sentenced-five-and-four-years'],
     ],
+  },
+  {
+    id: 'ecash-preconsensus',
+    label: 'eCash launches Avalanche pre-consensus',
+    title: 'eCash starts voting on payments before the next block',
+    date: 'November 15, 2025',
+    paragraphs: [
+      'The upgrade went live at block 923,347. Avalanche nodes could agree on a payment while it was still waiting to go into a block. A shop watching those votes could check the result without waiting for the next block. Miners still produced the blocks that recorded the payments.',
+      'The same upgrade let voting nodes agree in advance on who should receive the next block’s staking reward.',
+    ],
+    sources: [
+      ['eCash’s record of the mainnet activation', 'https://e.cash/blog/preconsensus-launch'],
+      ['Bitcoin ABC’s release notes for the November 2025 upgrade', 'https://www.bitcoinabc.org/doc/release-notes/release-notes-0.32.0.html'],
+    ],
+    related: [['The earlier vote on blocks', 'avalanche-on-ecash'], ['Where the staking reward came from', 'ecash-staking-rewards']],
   },
   {
     id: 'lotus-v2',
@@ -2866,7 +2896,9 @@ const sceneMotifs = {
   taproot: ['network', 'More ways to set spending conditions'],
   kleiman: ['case', 'A jury weighs a claim to early bitcoin'],
   'bitfinex-arrests': ['case', 'An old theft reaches federal court'],
-  'avalanche-on-ecash': ['network', 'Mine the block, then poll peers'],
+  'avalanche-on-ecash': ['network', 'Mine a block · Poll peers'],
+  'ecash-staking-rewards': ['money', '10% of the block reward at launch'],
+  'ecash-preconsensus': ['network', 'Poll on the payment · Mine the block'],
   'keene-bitcoin-case': ['case', 'Bitcoin sales in Keene, New Hampshire'],
   'spot-bitcoin-funds': ['money', 'Fund shares at a stockbroker'],
   'goklu-localbitcoins': ['case', 'A cash trade in Queens'],
