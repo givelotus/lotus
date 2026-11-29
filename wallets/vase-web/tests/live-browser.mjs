@@ -67,9 +67,27 @@ try {
   await button('Create wallet').click();
   await waitText('#live-balance', '0.00 XPI');
   await button('Receive').click();
+  const compact = page.locator('.compact-address');
+  await compact.waitFor();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const compactLayout = await compact.evaluate(row => {
+    const middle = row.querySelector('.address-middle');
+    const suffix = row.querySelector('.address-end');
+    const bounds = row.getBoundingClientRect();
+    return {
+      middleClipped: middle.clientWidth > 16 && middle.clientWidth < middle.scrollWidth,
+      ellipsis: getComputedStyle(middle).textOverflow,
+      suffixVisible: suffix.getBoundingClientRect().right <= bounds.right + 1,
+      suffix: suffix.textContent,
+    };
+  });
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await button('Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
   assert.match(address, /^rxpi1p/);
+  assert.deepEqual(compactLayout, {
+    middleClipped: true, ellipsis: 'ellipsis', suffixVisible: true, suffix: address.slice(-8),
+  });
   await page.getByRole('img', { name: 'QR code for the regtest receive address' }).waitFor();
   await button('Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), address);
