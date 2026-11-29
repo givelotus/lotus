@@ -20,8 +20,8 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 <template>
   <main id="content" class="article">
     <h1>Send and receive Lotus</h1>
-    <p>Ever wonder what the other person actually gets when you pay? Follow a payment from a Lotus test network.
-      You can see what arrived, what the sender paid in fees, and how both people could check it.</p>
+    <p>When you pay a neighbor, what actually lands in their wallet? Follow a payment from a Lotus test network
+      to see what arrived, what it cost to send, and how both people could check it.</p>
     <p><NuxtLink class="button" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
     <p v-if="config.hostedReview">The Vase preview shows the testnet status and opens blocks in the explorer. It’s read-only.</p>
     <p v-else>Network-connected Vase Web is in private testing.</p>
