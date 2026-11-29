@@ -10,7 +10,9 @@ const { updateReady, applying, online, updateError, updated, applyUpdate, retryU
 const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const profile = selectTestnetReviewProfile(profileId);
 const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
-const explorer = `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/`;
+const hosted = import.meta.env.VITE_VASE_HOSTED_TESTNET === '1';
+const explorer = hosted ? 'https://explorer.lotus.net/'
+  : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/`;
 const connected = ref(null);
 const busy = ref(true);
 const error = ref('');
@@ -121,7 +123,7 @@ onBeforeUnmount(() => {
     <p>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
     <p role="status">{{ busy
       ? connected ? 'Checking again. The explorer link opens the last verified block.' : 'Checking the node and explorer index…'
-      : connected ? 'Connected to the private Lotus V2 testnet.' : '' }}</p>
+      : connected ? (hosted ? 'Connected to the Lotus V2 testnet.' : 'Connected to the private Lotus V2 testnet.') : '' }}</p>
     <p role="alert">{{ error }}</p>
     <div :class="{ 'app-update': updateReady || applying || updateError || updated }">
       <p role="status">{{ applying ? 'Updating Vase…' : updateReady

@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises';
 
 const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
+const hosted = args.includes('--hosted-review');
+if (deployed && hosted) throw new Error('Choose either the deployed explorer or the hosted testnet review.');
 const portIndex = args.indexOf('--port');
 const apiIndex = args.indexOf('--api');
 const port = deployed ? process.env.PORT ?? '8080' : args[portIndex + 1];
@@ -20,7 +22,7 @@ if (api && !deployed && (api.protocol !== 'http:' || !loopback.includes(api.host
   throw new Error('Private proxy requires a loopback HTTP origin without credentials.');
 }
 
-const pinned = deployed || args.includes('--pinned');
+const pinned = deployed || hosted || args.includes('--pinned');
 let binding;
 let networkLabel;
 let checkpointWire;
@@ -33,13 +35,14 @@ if (pinned) {
     && profile?.status === 'provisional-daemon' && profile.rpc_network === 'test'
     && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
     && profile.release_eligible === false && profile.extension_signing_enabled === false;
-  if (!api || (registry.schema !== 'lotus-v2/network-profiles/1' && !privateTestnetReview) ||
+  if (!api || (hosted && !privateTestnetReview) || (registry.schema !== 'lotus-v2/network-profiles/1' && !privateTestnetReview) ||
       !profile?.source_commit || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) ||
       ![profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
         checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS V2 · TEST FUNDS ONLY'
+    : hosted ? 'TESTNET · LOTUS V2 · TEST FUNDS ONLY'
     : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS V2 · TEST FUNDS ONLY' : 'LOTUS V2';
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
@@ -63,7 +66,7 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
   return [path, {
     type,
     content: pinned && file === 'index.html' ? content
-      .replace('Private V2 explorer', deployed ? 'V2 explorer' : 'Private V2 explorer')
+      .replace('Private V2 explorer', hosted ? 'Lotus V2 explorer' : deployed ? 'V2 explorer' : 'Private V2 explorer')
       .replace('PRIVATE · NATIVE PROTOCOL V2', networkLabel)
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
   }];
@@ -127,7 +130,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(413).end();
       return;
     }
-    const incoming = new URL(req.url, 'http://127.0.0.1');
+    const expectedOrigin = hosted ? 'https://explorer.lotus.net' : 'http://127.0.0.1';
+    const incoming = new URL(req.url, expectedOrigin);
+    if (hosted && (req.headers.host !== 'explorer.lotus.net' || incoming.origin !== expectedOrigin)) {
+      res.writeHead(421).end();
+      return;
+    }
     if (req.method === 'GET' && pinned) {
       if (incoming.pathname === '/healthz') {
         res.writeHead(200).end('ok');

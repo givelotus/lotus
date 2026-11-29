@@ -6,7 +6,10 @@ import { testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-pro
 
 const host = '127.0.0.1';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
-const origin = `http://${host}:${port}`;
+const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
+if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
+const origin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
+const originHost = new URL(origin).host;
 const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, checkpoint) : null;
 if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
   throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
@@ -60,8 +63,8 @@ async function gateway(request, response, next) {
   // Requests for wallet data and Chronik continue to require a same-origin context.
   const enteringWallet = request.method === 'GET' && (request.url === '/live.html' || request.url === launcherEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
-  if (request.headers.host !== `${host}:${port}` || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
-    send(response, 403, { error: 'This lab is restricted to its loopback origin.' });
+  if (request.headers.host !== originHost || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+    send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
   if (request.method === 'GET' && request.url === '/') {
@@ -145,7 +148,7 @@ await checkIdentity();
 await preview({
   configFile: 'vite.live.config.js',
   appType: 'mpa',
-  preview: { host, port, strictPort: true, cors: false },
+  preview: { host, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
   plugins: [{
     name: 'vase-lab-loopback-gateway',
     configurePreviewServer(server) {

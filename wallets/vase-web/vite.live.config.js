@@ -3,6 +3,9 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 
 const testnetReview = Boolean(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
+if (process.env.VITE_VASE_HOSTED_TESTNET === '1' && !testnetReview) {
+  throw new Error('Hosted Vase requires a pinned testnet profile.');
+}
 if (testnetReview && !/^[a-f0-9]{64}$/.test(process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT ?? '')) {
   throw new Error('Set the checkpoint recorded for this private testnet preview.');
 }
