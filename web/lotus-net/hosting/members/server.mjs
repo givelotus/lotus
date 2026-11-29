@@ -11,6 +11,7 @@ import { openSponsorship } from './sponsorship.mjs'
 import { createBrevoNewsletterProvider, createNewsletter } from './newsletter.mjs'
 import { createMiningProfileStore, InvalidMiningLink } from './mining-profile.mjs'
 import { DistributionAddressError, distributionWallet, openDistributionAddress } from './distribution-address.mjs'
+import { openFirstFunds } from './first-funds.mjs'
 import { MemberPoolError, openMemberPool } from './member-pool.mjs'
 import { createTradeCircles, TradeCircleError } from './trade-circles.mjs'
 import { createMeetups, MeetupError } from './meetups.mjs'
@@ -115,6 +116,8 @@ const miningProfile = createMiningProfileStore(db, process.env.LOTUS_MEMBER_POOL
 const distributionCheckpoint = process.env.LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT
 const distributionAddress = openDistributionAddress(db, distributionCheckpoint)
 const verifyDistributionWallet = distributionWallet(distributionCheckpoint, process.env.LOTUS_MEMBER_DISTRIBUTION_VASE_PORT)
+const firstFunds = local && distributionAddress && process.env.LOTUS_MEMBER_FIRST_FUNDS === '1'
+  ? openFirstFunds(db, distributionAddress) : null
 const memberPool = openMemberPool({ env: process.env, getAddress: miningProfile.get })
 const tradeCircles = createTradeCircles(db)
 const meetups = createMeetups(db)
@@ -207,25 +210,32 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
         ? withCredentialOrder(res, () => authHandler(req, res))
         : authHandler(req, res))
     }
-    if (pathname === '/api/member/distribution-address' && ['GET', 'PUT'].includes(req.method)) {
+    if (pathname === '/api/member/distribution-address' && ['GET', 'PUT', 'POST'].includes(req.method)) {
       if (!distributionAddress) return respond(res, 404, { error: 'Test distributions are unavailable.' })
+      const requesting = req.method === 'POST'
+      if (requesting && !firstFunds) return respond(res, 404, { error: 'Test fund requests are unavailable.' })
+      const reading = req.method === 'GET'
       let input
-      if (req.method === 'PUT') {
+      if (!reading) {
         const body = await readBody(req, 512)
         try { input = JSON.parse(body) } catch { return respond(res, 400, { error: 'Enter valid address details.' }) }
       }
       const session = await memberSession(req)
       if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })
-      const reading = req.method === 'GET'
       // An existing choice can always be removed, including while the gateway is offline.
-      const wallet = reading || input?.address !== null ? await verifyDistributionWallet() : null
+      const saving = requesting ? input?.requestId === null : input?.address !== null
+      const wallet = reading || saving ? await verifyDistributionWallet() : null
       const latest = await memberSession(req)
       if (!latest?.user.emailVerified || latest.user.id !== session.user.id || latest.user.email !== session.user.email) {
         return respond(res, 401, { error: 'Sign in with a verified email first.' })
       }
-      if (reading) return respond(res, 200, { ...distributionAddress.read(latest.user), wallet })
-      if (input?.address !== null && !wallet) return respond(res, 503, { error: 'Could not verify the Vase test network. Check again before saving.' })
-      return respond(res, 200, distributionAddress.update(latest.user, input))
+      if (!reading && saving && !wallet) return respond(res, 503, { error: 'Could not verify the Vase test network. Check again before saving.' })
+      if (requesting) {
+        return respond(res, 200, { request: firstFunds.update(latest.user, input) })
+      }
+      const state = reading ? distributionAddress.read(latest.user) : distributionAddress.update(latest.user, input)
+      const request = firstFunds ? { request: firstFunds.get(latest.user, state) } : {}
+      return respond(res, 200, { ...state, ...(reading && { wallet }), ...request })
     }
     if (pathname === '/api/member/merch-interest' && ['GET', 'PUT'].includes(req.method)) {
       const input = req.method === 'PUT' ? await readBody(req, 96) : null

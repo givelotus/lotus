@@ -77,6 +77,24 @@ per profile. Keep the testnet wallet and explorer on that same instance before
 offering this flow to reviewers. This switch does not enable wallet signing or
 configure hosted routes. [Browser mining and payout evidence](../../review/member-mining-pilot-20261128.md)
 
+## Request first test funds
+
+Start the local member pilot with `LOTUS_MEMBER_FIRST_FUNDS=1` and the exact
+regtest distribution checkpoint and Vase gateway configured. In a verified
+account, save the receiving address from that wallet. The address panel then
+offers **Request test XPI**. The pending request persists. Canceling it or
+replacing its receiving address removes it from the active queue. Newsletter
+and mining settings have no effect on eligibility.
+
+To review the active queue for this instance, use the same
+`LOTUS_MEMBER_STATE` and `LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT` as the pilot
+and run `node hosting/members/first-funds-queue.mjs` from the site directory.
+This is a read-only operator view. Keep its private receiving addresses out
+of logs and public artifacts. Treat the listing as a snapshot of interest.
+The funding worker still needs to reserve a current request, bind it to exact
+signed bytes, and reconcile independent RPC and Chronik observations before
+lifting the payment gate. This pilot never authorizes a transfer.
+
 ## Password recovery in the private pilot
 
 From [the sign-in page](http://127.0.0.1:6285/review/account/?signin=1), choose
