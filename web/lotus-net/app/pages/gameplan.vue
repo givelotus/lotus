@@ -49,6 +49,15 @@ useHead({
       </li>
     </ol>
 
+    <h2 id="help-more-people-join">Help more people join</h2>
+    <p>When people come back to pay again, invite more shops and people who can exchange Lotus
+      for local money. That gives the next person more places to spend what they earn and gives
+      shops a chance to see the same customers again. As more people join, we want small payments
+      to stay cheap even when the network is busy.</p>
+    <p>Some people may use Lotus without a phone. We’re exploring printed Lotusnotes that people
+      could hand to each other like cash. Before making them widely available, we’d test how
+      someone can check a note is genuine, spend it nearby, or exchange it when they need to.</p>
+
     <h2 id="lotusia">What is Lotusia?</h2>
     <p>Lotusia draws on the Bible’s idea of the Kingdom of Heaven. It can start among us whenever
       we change how we see and treat each other. A handful of people sharing what they have,
