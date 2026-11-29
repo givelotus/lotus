@@ -256,3 +256,40 @@ qualification remain separate work. [Private browser and daemon evidence](../../
 
 The retained preview volume, screenshots and receipts are under
 `~/repos/lotus-private-release-evidence/mining-worker-count.xiBehG/`.
+
+## Browser-mined block on the provisional peer testnet
+
+Chromium ran the repository's BLAKE3 WebGPU worker against a real pool job
+from the retained Linux daemon at `5e8fa08fa05f3ad3cff102d56ee1bac08319a7af`.
+The daemon SHA-256 was
+`4d6cf9616021256b357025b4fc69e084ad0d1255e7da3dd80e23a43d9de94e37`.
+Two separate datadirs in the local Linux guest ran ordinary `-testnet`.
+They started from a copy of the reviewer chain at block 4 with the same
+block-one checkpoint. The mining copy required an explicit native
+`-pooladdress`. Its commission was zero.
+
+The browser returned a nonce after a 2,048-hash dispatch. The repository's
+CPU reference verified it before the operator submitted it over local RPC.
+The daemon accepted the share and found block 5. Its peer received the same
+block. Both Chronik indexes found the coinbase transaction. The output
+policy matched the worker's native `txpi` address. After stopping the mining
+daemon and reopening the same disk, Chronik returned the same transaction
+and an indexed 5,000 test XPI at output 0. The peer reconnected. The pool
+share counter and PPLNS window were empty after restart.
+
+- Profile `lotus-v2-testnet-placeholder-5e8fa08f`
+- Application source `f85094e4fa348feb8b558793cd1c5a0ae84d3ed1`
+- RPC block `00000970869ddd0a820dbcc058115a040f44f10c046efb92512a40d4a70013e5`
+- Explorer transaction `0e3a55a378c76d98d96908f4f8e3d459ac98d7032742c09f0a0012836ce97d65`
+- Receipt SHA-256 `2006f4aba10200a9b3d5bb7599c8ebd914bc34e6c06b0be442abdbfca94989a9`
+
+The disposable fork has one confirmation for this immature coinbase.
+Finality was unknown. The evidence covers the browser worker, real pool RPC,
+P2P relay within one guest, and same-disk payout recovery. The member account
+and Vase signing still require explicit testnet profile integration and
+their own browser pass. The public reviewer site and cross-host testnet
+remain open. The local reviewer chain is still at block 4. The disposable
+miners were shut down after the check.
+
+Private evidence lives at
+`~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/testnet-pool.GSx1Uh/`.
