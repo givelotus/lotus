@@ -1,12 +1,16 @@
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
 import reviewRegistry from '../../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import { qualifiedHostedVaseProfile } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
 import { decodeTyped, K, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
-export function selectMiningProfile(id = registry.active_profiles.regtest) {
+export function selectMiningProfile(id = registry.active_profiles.regtest, {
+  hosted = false, checkpoint, profiles = registry,
+} = {}) {
   const activeRegtest = id === registry.active_profiles.regtest
-  const selected = activeRegtest ? registry.profiles[id] : reviewRegistry.profiles[id]
-  if ((activeRegtest ? selected?.rpc_network !== 'regtest'
-    : selected?.rpc_network !== 'test' || selected.status !== 'provisional-daemon')
+  const selected = hosted ? qualifiedHostedVaseProfile(profiles, id, checkpoint)
+    : activeRegtest ? registry.profiles[id] : reviewRegistry.profiles[id]
+  if (!selected || (!hosted && (activeRegtest ? selected.rpc_network !== 'regtest'
+    : selected.rpc_network !== 'test' || selected.status !== 'provisional-daemon'))
       || !Object.hasOwn(K, selected.native_address_hrp)) {
     throw new Error('Select the active regtest or a registered provisional Lotus V2 testnet profile.')
   }
@@ -19,14 +23,16 @@ export function selectMiningProfile(id = registry.active_profiles.regtest) {
     addressHrp: selected.native_address_hrp,
     chronikGenesis: selected.genesis_chronik_hex,
     chronikProfileId: selected.chronik_index_profile_id,
+    rpcHashOrder: selected.rpc_genesis_byte_order,
     coinbaseMaturityBlocks: selected.coinbase_maturity_blocks ?? null,
   })
 }
 
 export class InvalidMiningLink extends Error {}
 
-export function createMiningProfileStore(db, profileId) {
-  const { chronikGenesis, chronikProfileId, coinbaseMaturityBlocks, ...profile } = selectMiningProfile(profileId)
+export function createMiningProfileStore(db, profileId, options) {
+  const { chronikGenesis, chronikProfileId, rpcHashOrder, coinbaseMaturityBlocks, ...profile } =
+    selectMiningProfile(profileId, options)
   Object.freeze(profile)
   const { id } = profile
   db.exec(`

@@ -1,7 +1,7 @@
 import { request } from 'node:http';
 
 // Daemon credentials and request bodies must stay off environment proxies.
-export async function fetchLoopbackNode(url, { method = 'GET', headers, body, signal } = {}) {
+export async function fetchLoopbackNode(url, { method = 'GET', headers, body, signal, maxResponseBytes = 4_194_304 } = {}) {
   const target = new URL(url);
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || target.username || target.password) {
     throw new Error('Use a direct loopback node endpoint.');
@@ -17,7 +17,7 @@ export async function fetchLoopbackNode(url, { method = 'GET', headers, body, si
   let bytes = 0;
   for await (const chunk of response) {
     bytes += chunk.length;
-    if (bytes > 4_194_304) {
+    if (bytes > maxResponseBytes) {
       response.destroy();
       throw new Error('The node response exceeds the local read limit.');
     }

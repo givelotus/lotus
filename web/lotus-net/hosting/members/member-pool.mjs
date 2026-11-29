@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
+import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback-node-fetch.mjs'
 import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
@@ -22,7 +23,8 @@ export class MemberPoolError extends Error {
   }
 }
 
-export function openMemberPool({ env, getAddress }) {
+export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
+  if (hosted && env.LOTUS_MEMBER_POOL_HOSTED !== '1') return null
   const {
     LOTUS_MEMBER_POOL_PROFILE: profileId,
     LOTUS_MEMBER_POOL_RPC_PORT: port,
@@ -30,7 +32,7 @@ export function openMemberPool({ env, getAddress }) {
     LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
     LOTUS_MEMBER_POOL_CHRONIK_PORT: chronikPort,
   } = env
-  if (!port && !cookie && !checkpoint && !chronikPort) return null
+  if (!hosted && !port && !cookie && !checkpoint && !chronikPort) return null
   if (!portPattern.test(port) || Number(port) > 65535 || !cookie || !isAbsolute(cookie)
       || !hashPattern.test(checkpoint)) {
     throw new Error('The private pool requires a loopback RPC port, cookie path and block 1 checkpoint.')
@@ -39,9 +41,13 @@ export function openMemberPool({ env, getAddress }) {
   if (chronikPort && (!portPattern.test(chronikPort) || Number(chronikPort) > 65535)) {
     throw new Error('The payout history requires a loopback Chronik port.')
   }
-  const selected = selectMiningProfile(profileId)
+  const selected = selectMiningProfile(profileId, { hosted, checkpoint, profiles })
   const peerTestnet = selected.network === 'test'
-  if (peerTestnet && !chronikPort) throw new Error('A peer-testnet pool also requires loopback Chronik.')
+  if (peerTestnet && (!chronikPort || Number(chronikPort) === Number(port))) {
+    throw new Error('A peer-testnet pool requires a separate loopback Chronik port.')
+  }
+  const reverseHash = hash => Buffer.from(hash, 'hex').reverse().toString('hex')
+  const toWireHash = hash => selected.rpcHashOrder === 'reverse-native' ? reverseHash(hash) : hash
   const rpcUrl = 'http://127.0.0.1:' + port + '/'
   const sessions = new Map()
 
@@ -49,7 +55,7 @@ export function openMemberPool({ env, getAddress }) {
     try {
       const credential = (await readFile(cookie, 'utf8')).trim()
       beforeDispatch?.(credential)
-      const response = await fetch(rpcUrl, {
+      const response = await fetchLoopbackNode(rpcUrl, {
         method: 'POST',
         redirect: 'error',
         headers: {
@@ -58,6 +64,9 @@ export function openMemberPool({ env, getAddress }) {
         },
         body: JSON.stringify({ jsonrpc: '1.0', id: 'member-pool', method, params }),
         signal: AbortSignal.timeout(3500),
+        // The existing local and provisional receipt flow reads a verbose block.
+        // Preserve its response range while keeping hosted responses bounded.
+        ...(!hosted && method === 'getblock' && { maxResponseBytes: Infinity }),
       })
       if (response.status === 401 && beforeDispatch) beforeDispatch((await readFile(cookie, 'utf8')).trim())
       const body = await response.json()
@@ -103,7 +112,7 @@ export function openMemberPool({ env, getAddress }) {
     try {
       const url = new URL('http://127.0.0.1:' + chronikPort + '/v2/explorer/v1' + path)
       if (snapshotToken) url.searchParams.set('snapshot_token', snapshotToken)
-      const response = await fetch(url, {
+      const response = await fetchLoopbackNode(url, {
         method: body ? 'POST' : 'GET',
         headers: body ? { 'Content-Type': 'application/json' } : {},
         body: body ? JSON.stringify(body) : undefined,
@@ -126,17 +135,18 @@ export function openMemberPool({ env, getAddress }) {
   }
 
   function checkPayoutIndex(anchor, rpcBefore) {
-    const checkpointWire = Buffer.from(checkpoint, 'hex').reverse().toString('hex')
+    const checkpointWire = toWireHash(checkpoint)
     if (anchor.snapshot.genesis !== selected.chronikGenesis
         || anchor.snapshot.chain_id !== selected.signingChainId
         || anchor.snapshot.profile_id !== selected.chronikProfileId
-        || anchor.data?.block_id !== checkpointWire || anchor.data?.height !== '1'
-        || !decimalPattern.test(anchor.snapshot.height)) {
+        || anchor.data?.block_id !== checkpointWire || anchor.data?.height !== '1' || anchor.data?.status !== 'confirmed'
+        || !decimalPattern.test(anchor.snapshot.height) || BigInt(anchor.snapshot.height) < 1n
+        || (anchor.snapshot.height === '1' && anchor.snapshot.tip !== checkpointWire)) {
       throw new MemberPoolError(503, 'The payout index does not match this private chain.')
     }
 
     if (!hashPattern.test(rpcBefore.bestblockhash) || String(rpcBefore.blocks) !== anchor.snapshot.height
-        || Buffer.from(rpcBefore.bestblockhash, 'hex').reverse().toString('hex') !== anchor.snapshot.tip) {
+        || toWireHash(rpcBefore.bestblockhash) !== anchor.snapshot.tip) {
       throw new MemberPoolError(503, 'The payout index and mining node are on different chain tips.')
     }
   }
@@ -144,6 +154,7 @@ export function openMemberPool({ env, getAddress }) {
   async function checkPeerTestnetIndex(request = rpc) {
     const [anchor, tip] = await Promise.all([readHistory('/blocks/by-height/1'), request('getblockchaininfo')])
     checkPayoutIndex(anchor, tip)
+    return anchor.snapshot.tip
   }
 
   async function payoutHistory(userId, cursor) {
@@ -267,9 +278,7 @@ export function openMemberPool({ env, getAddress }) {
       atoms += value
     }
     if (!indexes.length || atoms === 0n) return null
-    // Browser wallet and native explorer use wire order; the Bitcoin-style
-    // RPC and legacy Chronik transaction route take display order.
-    const txid = Buffer.from(coinbase.txid, 'hex').reverse().toString('hex')
+    const txid = toWireHash(coinbase.txid)
     return { blockHash: block.hash, height: block.height, txid, rpcTxid: coinbase.txid,
       outputIndexes: indexes, atoms: String(atoms) }
   }
@@ -346,10 +355,17 @@ export function openMemberPool({ env, getAddress }) {
           session.working = true
           try {
             await checkNode(session.profile, request)
+            const verifiedTip = hosted ? await checkPeerTestnetIndex(request) : null
             const { terms } = await readTerms(request)
             if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
             current(userId, session)
-            const job = await request('getminingjob', [session.workerId, false])
+            const raw = await request('getminingjob', [session.workerId, false])
+            if (verifiedTip && toWireHash(raw?.prev_block_hash) !== verifiedTip) {
+              throw new MemberPoolError(409, 'The mining tip changed. Request a job on the verified tip.')
+            }
+            // The browser pool-job format compares the parent in display order.
+            const job = selected.rpcHashOrder === 'native' && hashPattern.test(raw?.prev_block_hash)
+              ? { ...raw, prev_block_hash: reverseHash(raw.prev_block_hash) } : raw
             decodePoolJob(job, session.descriptor, session.workerId, terms)
             current(userId, session)
             session.job = job
@@ -374,6 +390,7 @@ export function openMemberPool({ env, getAddress }) {
           session.job = null
           try {
             await checkNode(session.profile, request)
+            if (hosted) await checkPeerTestnetIndex(request)
             const { terms } = await readTerms(request)
             if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
             current(userId, session)

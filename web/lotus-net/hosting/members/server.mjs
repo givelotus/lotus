@@ -112,7 +112,10 @@ const saveMerchInterest = db.prepare(`INSERT INTO member_merch_interest (user_id
   ON CONFLICT (user_id) DO UPDATE SET item = excluded.item`)
 const sponsorship = await openSponsorship({ db, origin: origin.origin, env: process.env })
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
-const miningProfile = createMiningProfileStore(db, process.env.LOTUS_MEMBER_POOL_PROFILE)
+const hostedPool = hosted && process.env.LOTUS_MEMBER_POOL_HOSTED === '1'
+const miningProfile = createMiningProfileStore(db, !hosted || hostedPool ? process.env.LOTUS_MEMBER_POOL_PROFILE : undefined, {
+  hosted: hostedPool, checkpoint: process.env.LOTUS_MEMBER_POOL_CHECKPOINT,
+})
 const distributionCheckpoint = process.env.LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT
 const distributionProfileId = process.env.LOTUS_MEMBER_DISTRIBUTION_PROFILE
 if ((hosted && distributionCheckpoint && !distributionProfileId) || (local && distributionProfileId !== undefined)) {
@@ -124,7 +127,7 @@ const verifyDistributionWallet = distributionWallet(
   distributionCheckpoint, process.env.LOTUS_MEMBER_DISTRIBUTION_VASE_PORT, distributionOptions)
 const firstFunds = distributionAddress && process.env.LOTUS_MEMBER_FIRST_FUNDS === '1'
   ? openFirstFunds(db, distributionAddress) : null
-const memberPool = openMemberPool({ env: process.env, getAddress: miningProfile.get })
+const memberPool = openMemberPool({ env: process.env, getAddress: miningProfile.get, hosted })
 const tradeCircles = createTradeCircles(db)
 const meetups = createMeetups(db)
 const auth = betterAuth(options)
@@ -286,6 +289,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       && sponsorshipActions.has(pathname.slice(sponsorRoute.length))
     if (!memberRequest && !payoutRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupEmailRequest && !meetupInboxRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
+    }
+    if (hosted && (miningRequest || poolRequest || payoutRequest) && !memberPool) {
+      return respond(res, 404, { error: 'Testnet mining is unavailable.' })
     }
     if (poolRequest && req.method === 'POST') {
       const body = await readBody(req, 1024)

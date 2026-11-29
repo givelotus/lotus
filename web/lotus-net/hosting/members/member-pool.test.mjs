@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { chainDiscovery } from '../../../../wallets/node-pwa/test/helpers/chain-discovery.mjs'
 import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/regtest.mjs'
 import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
@@ -27,6 +32,107 @@ function blockNonce(work) {
 test('pool configuration is disabled by default and rejects incomplete configuration', () => {
   assert.equal(openMemberPool({ env: {} }), null)
   assert.throws(() => openMemberPool({ env: { LOTUS_MEMBER_POOL_RPC_PORT: '8332' } }), /requires a loopback/)
+})
+
+test('hosted pool uses the qualified native testnet and rejects a different Chronik view before submitting', async t => {
+  const id = 'lotus-v2-public-testnet-1'
+  const genesis = 'ab' + 'cd'.repeat(31)
+  const checkpoint = 'a1' + 'b2'.repeat(31)
+  const chainId = 'c3'.repeat(32)
+  const indexId = 'd4'.repeat(32)
+  const block = '12' + '34'.repeat(31)
+  const receipt = '98' + '76'.repeat(31)
+  const profiles = {
+    schema: 'lotus-v2/network-profiles/1', active_profiles: { testnet: id }, profiles: {
+      [id]: { status: 'implemented-testnet', owner_approved: true, release_eligible: true,
+        rpc_network: 'test', native_address_hrp: 'txpi', extension_signing_enabled: false,
+        native_transaction_version: 7, rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesis,
+        genesis_chronik_hex: genesis, signing_chain_id_hex: chainId, chronik_index_profile_id: indexId,
+        block_1_rpc_hex: checkpoint, daemon_sha256: 'a9'.repeat(32), source_commit: 'b8'.repeat(20),
+        source_tree: 'c7'.repeat(20), caip2: 'bip122:' + genesis.slice(0, 32) },
+    },
+  }
+  const selected = selectMiningProfile(id, { hosted: true, checkpoint, profiles })
+  const address = encodeTyped('txpi', new Uint8Array(32).fill(2), 1)
+  const config = chainDiscovery({ native: true, network: 'test', genesis })
+  config.chain.chainid = config.mining.pow.chainid = chainId
+  const terms = { enabled: true, payout_ready: true, pool_address: address, operator_address: '',
+    operator_fee_bps: 0, pplns_window_max: 5 }
+  const policy = '01' + 'e6'.repeat(32) + '010100'
+  const header = Buffer.alloc(134)
+  header.write(checkpoint, 'hex')
+  header.writeUInt32LE(0x207fffff, 32)
+  header.writeBigUInt64LE(1n << 40n, 42)
+  const target = '7fffff' + '00'.repeat(29)
+  let indexedTip = checkpoint
+  let jobParent = checkpoint
+  let submissions = 0
+  const directory = await mkdtemp(join(tmpdir(), 'lotus-hosted-pool-test-'))
+  const cookie = join(directory, 'cookie')
+  await writeFile(cookie, 'fixture:token')
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const rpc = createServer(async (request, response) => {
+    assert.equal(request.headers.authorization, 'Basic ' + Buffer.from('fixture:token').toString('base64'))
+    const parts = []
+    for await (const chunk of request) parts.push(chunk)
+    const { id, method, params } = JSON.parse(Buffer.concat(parts))
+    const result = {
+      getchainconfig: () => config,
+      getblockhash: () => params[0] === 0 ? genesis : checkpoint,
+      getnetworkinfo: () => ({ networkactive: true, connections: 1 }),
+      getblockchaininfo: () => ({ blocks: 1, bestblockhash: checkpoint }),
+      getpoolinfo: () => terms,
+      validateaddress: () => ({ isvalid: true, native: true, type: 1, scriptPubKey: '0'.repeat(18) + policy }),
+      getminingjob: () => ({ ...terms, protocol: 'v2', header_hex: header.toString('hex'), job_id: '1',
+        worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
+        coinbase_outputs: [], prev_block_hash: jobParent }),
+      submitminingshare: () => { submissions++; return { accepted: true, block_found: true, block_hash: block } },
+      getblock: () => ({ hash: block, height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
+        vin: [{ coinbase: '00' }], vout: [{ n: 0, scriptPubKey: { hex: '000100000000000000' + policy } }] }] }),
+    }[method]()
+    response.end(JSON.stringify({ id, result }))
+  }).listen(0, '127.0.0.1')
+  const chronik = createServer((_request, response) => {
+    response.end(JSON.stringify({ api_version: '1', snapshot_token: 'token',
+      snapshot: { genesis, chain_id: chainId, profile_id: indexId, height: '1', tip: indexedTip },
+      coverage: { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: '1' },
+      data: { status: 'confirmed', block_id: checkpoint, height: '1' },
+    }))
+  }).listen(0, '127.0.0.1')
+  t.after(() => { rpc.close(); chronik.close() })
+  await Promise.all([once(rpc, 'listening'), once(chronik, 'listening')])
+  const env = {
+    LOTUS_MEMBER_POOL_HOSTED: '1', LOTUS_MEMBER_POOL_PROFILE: id, LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
+    LOTUS_MEMBER_POOL_RPC_PORT: String(rpc.address().port), LOTUS_MEMBER_POOL_COOKIE: cookie,
+    LOTUS_MEMBER_POOL_CHRONIK_PORT: String(chronik.address().port),
+  }
+  const options = { env, hosted: true, profiles, getAddress: () => ({ profile: selected, address }) }
+  assert.throws(() => openMemberPool({ ...options, profiles: registry }), /qualified public testnet/)
+  assert.throws(() => openMemberPool({ ...options, env: { ...env, LOTUS_MEMBER_POOL_CHECKPOINT: block } }), /checkpoint differs/)
+  assert.equal(openMemberPool({ ...options, env: { ...env, LOTUS_MEMBER_POOL_HOSTED: '' } }), null)
+  const pool = openMemberPool(options)
+  const review = await pool.review('member')
+  const session = await pool.change('member', { action: 'start', ...review })
+  const getJob = () => pool.change('member', { action: 'getminingjob', sessionId: session.sessionId })
+  const submit = job => pool.change('member', { action: 'submitminingshare', sessionId: session.sessionId,
+    jobId: job.job_id, nonce: (1n << 40n).toString() })
+  jobParent = block
+  header.write(block, 'hex')
+  await assert.rejects(getJob(), /job on the verified tip/)
+  jobParent = checkpoint
+  header.write(checkpoint, 'hex')
+  const job = await getJob()
+  assert.equal(job.prev_block_hash, 'b2'.repeat(31) + 'a1')
+  indexedTip = block
+  await assert.rejects(submit(job), /payout index does not match/)
+  assert.equal(submissions, 0)
+  await assert.rejects(getJob(), /payout index does not match/)
+  indexedTip = checkpoint
+  const result = await submit(await getJob())
+  assert.equal(submissions, 1)
+  assert.equal(result.payout.txid, receipt)
+  assert.equal(result.payout.rpcTxid, receipt)
+  assert.equal(result.payout.atoms, '1')
 })
 
 test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node', { skip: !binary }, async (t) => {
