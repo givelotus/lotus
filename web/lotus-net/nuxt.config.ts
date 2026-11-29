@@ -37,7 +37,7 @@ export default defineNuxtConfig({
         pages.push({
           name: "review-account",
           path: "/review/account/",
-          ...(hostedReview && { alias: ["/review/"] }),
+          alias: ["/citizens/", ...(hostedReview ? ["/review/"] : [])],
           file: new URL("./app/review/account.vue", import.meta.url).pathname,
         }, {
           name: "review-reset-password",
@@ -79,7 +79,7 @@ export default defineNuxtConfig({
       "/api/auth": { target: memberBackend + "/api/auth" },
       "/api/member": { target: memberBackend + "/api/member" },
     } : {},
-    prerender: { routes: hostedReview ? ["/review/", "/review/reset-password/"] : [], ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//] },
+    prerender: { routes: hostedReview ? ["/citizens/", "/review/", "/review/reset-password/"] : [], ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//] },
     publicAssets: [{
       dir: "./hosting/vase-migration",
       baseURL: "/vase",

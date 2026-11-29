@@ -27,7 +27,7 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto(origin + '/community/')
     await page.getByRole('link', { name: 'Open your member account' }).click()
-    await page.waitForURL('**/review/account/')
+    await page.waitForURL('**/citizens/')
     await page.getByText(/Join Lotusia for free.*without a wallet/).waitFor()
     assert.equal(await page.getByRole('link', { name: 'Browse meetups before joining' }).getAttribute('href'),
       '/review/meetups/#find-a-meetup')

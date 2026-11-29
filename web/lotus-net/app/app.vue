@@ -26,7 +26,7 @@ const links = [
             <a v-if="localReview && !config.reviewPeerExplorer && link.label === 'Explorer'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ link.label }}</a>
             <NuxtLink v-else :to="link.to">{{ link.label }}</NuxtLink>
           </template>
-          <NuxtLink v-if="localReview && config.memberPilot" to="/review/account/">Member account</NuxtLink>
+          <NuxtLink v-if="localReview && config.memberPilot" to="/citizens/">Citizens</NuxtLink>
         </nav>
       </div>
     </header>

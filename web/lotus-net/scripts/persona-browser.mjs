@@ -1304,7 +1304,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       const card = page.getByRole('region', { name: 'Lotusia Citizen' });
       await answer(page, 'What is on a free membership card?', card, [/Community membership card · Sample/]);
       if (process.env.LOTUS_PERSONA_MEMBER_PILOT === '1') {
-        assert.equal(await page.getByRole('link', { name: 'Open your member account' }).getAttribute('href'), '/review/account/');
+        assert.equal(await page.getByRole('link', { name: 'Open your member account' }).getAttribute('href'), '/citizens/');
       }
       await page.getByLabel('Recognition').selectOption('Patron');
       await answer(page, 'What changes if I choose recognition?', card, [/Recognition · Patron/]);
