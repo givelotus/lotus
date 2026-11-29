@@ -132,6 +132,9 @@ class SettingsPage extends HookWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text(
+                  'Restoring replaces the wallet currently open in Vase.',
+                ),
                 const Padding(
                   padding: EdgeInsets.fromLTRB(0, 12, 0, 12),
                   child: Text('Seed'),
@@ -163,6 +166,10 @@ class SettingsPage extends HookWidget {
                         minLines: 2,
                         controller: newPasswordController,
                         readOnly: false,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        smartDashesType: SmartDashesType.disabled,
+                        smartQuotesType: SmartQuotesType.disabled,
                         decoration: const InputDecoration(
                           border: OutlineInputBorder(),
                         ),
@@ -170,17 +177,26 @@ class SettingsPage extends HookWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Capitalization and spaces matter. Earlier versions of Vase may have '
+                  'lowercased the passphrase and removed spaces at the beginning or end. '
+                  'If you still have the wallet you restored in Vase, use the passphrase '
+                  'shown under Seed Phrase on that wallet.',
+                ),
               ],
             ),
           ),
           actions: [
             TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
               onPressed: () {
                 final mnemonicGenerator = Mnemonic();
                 final enteredSeed = newSeedController.text.trim().toLowerCase();
-                final enteredPassword = newPasswordController.text
-                    .trim()
-                    .toLowerCase();
+                final enteredPassword = newPasswordController.text;
 
                 if (!mnemonicGenerator.validateMnemonic(enteredSeed)) {
                   ScaffoldMessenger.of(context).showSnackBar(

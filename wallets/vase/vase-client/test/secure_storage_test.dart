@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_dart/lotus.dart';
 import 'package:vase/chronik-client/client.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
@@ -129,24 +130,36 @@ void main() {
     );
   }
 
-  test('existing seed and password reach factory unchanged', () async {
+  test('stored passphrase still derives the same receive address', () async {
+    const mnemonic =
+        'abandon abandon abandon abandon abandon abandon '
+        'abandon abandon abandon abandon abandon about';
+    const storedPassphrase = 'trezor';
     final storage = MemoryStorage({
       SCHEMA_VERSION_KEY: CURRENT_SCHEMA_VERSION,
-      STORAGE_SEED_KEY: 'fixture seed',
-      STORAGE_PASSWORD_KEY: 'fixture password',
+      STORAGE_SEED_KEY: mnemonic,
+      STORAGE_PASSWORD_KEY: storedPassphrase,
     });
     final seen = <String?>[];
+    String? receiveAddress;
     final model = WalletModel(
       ChronikClient('http://unused.invalid'),
       storage: storage,
       initialize: false,
       walletFactory: (seed, password) async {
         seen.addAll([seed, password]);
+        final seedHex = Mnemonic().toSeedHex(seed!, password!);
+        receiveAddress = HDPrivateKey.fromSeed(seedHex, NetworkType.MAIN)
+            .deriveChildKey("m/44'/10605'/0'/0/0")
+            .privateKey
+            .toAddress()
+            .toXAddress();
         throw StateError('stop before creating a wallet');
       },
     );
     await model.initializeModel();
-    expect(seen, ['fixture seed', 'fixture password']);
+    expect(seen, [mnemonic, storedPassphrase]);
+    expect(receiveAddress, 'lotus_16PSJKoNfhkWV6U6rAQttyMkKmHG7injRGvt3VJUb');
     expect(storage.writes, isEmpty);
   });
 
