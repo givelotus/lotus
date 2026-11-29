@@ -11,7 +11,7 @@ import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { formatXpi } from './profile.js';
 import { parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
-import { explorerOrigin, openLabWallet } from './live-wallet.js';
+import { explorerOrigin, hostedPayments, networkLabel, openVaseWallet, paymentChain } from './live-wallet.js';
 
 const props = defineProps({ seed: { type: Uint8Array, required: true } });
 const emit = defineEmits(['busy-change']);
@@ -79,7 +79,7 @@ async function update(action) {
 
 async function sync() {
   await update(async () => {
-    const client = wallet ?? await openLabWallet(props.seed);
+    const client = wallet ?? await openVaseWallet(props.seed);
     if (!mounted) return;
     wallet = client;
     balance.value = await client.getBalance();
@@ -103,6 +103,8 @@ async function updateHistory() {
 function checkStatus(txid) {
   return wallet.getNativeTransactionStatus({ txHash: txid });
 }
+
+const checkRecipient = raw => parseLiveRecipient(raw, paymentChain);
 
 async function receive() {
   await show('receive');
@@ -135,7 +137,7 @@ function requestFor({ recipient: address, amountAtoms }) {
 async function review() {
   await update(async () => {
     if (unresolved.value) throw new Error('Check the previous payment before starting another.');
-    const address = parseLiveRecipient(recipient.value);
+    const address = checkRecipient(recipient.value);
     const amountAtoms = parseLiveAmount(amount.value);
     const fee = await wallet.estimateFee(requestFor({ recipient: address, amountAtoms }));
     if (!mounted) return;
@@ -239,9 +241,9 @@ onBeforeUnmount(() => {
         <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
         <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
         <p v-else role="status">{{ busy ? 'Checking the isolated node…' : 'The wallet is disconnected.' }}</p>
-        <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
+        <p class="fixture">{{ networkLabel }}</p>
       </div>
-      <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="parseLiveRecipient" @recipient="compose" />
+      <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
       <div v-else></div>
       <div>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -267,12 +269,12 @@ onBeforeUnmount(() => {
         <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
-      <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
+      <p class="fixture">{{ networkLabel }}</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
 
       <template v-if="screen === 'receive'">
         <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Disposable funding address"
-          qr-label="QR code for the regtest receive address" />
+          :qr-label="hostedPayments ? 'QR code for the testnet receive address' : 'QR code for the regtest receive address'" />
         <p v-else-if="busy" role="status">Getting a receive address…</p>
       </template>
 
@@ -329,7 +331,7 @@ onBeforeUnmount(() => {
         <p v-else-if="receipt.record?.direction === 'received'">Received {{ formatXpi(receipt.record.value) }}</p>
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
         <a v-if="receipt.status === 'confirmed'" class="explorer-link"
-          :href="explorerOrigin + '/#/transactions/by-id/' + receipt.txid" target="_blank" rel="noopener noreferrer">Open in private explorer</a>
+          :href="explorerOrigin + '/#/transactions/by-id/' + receipt.txid" target="_blank" rel="noopener noreferrer">{{ hostedPayments ? 'Open in explorer' : 'Open in private explorer' }}</a>
         <div class="actions">
           <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
         </div>

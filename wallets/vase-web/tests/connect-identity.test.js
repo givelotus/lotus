@@ -11,7 +11,7 @@ import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { ty
 import testnetRegistry from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
 import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
-import { qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
+import { hostedPaymentBuildMarker, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
 import { fixtureIdentity } from './connect-fixture.js';
 
 const devnet = profiles.profiles[profiles.active_profiles.devnet];
@@ -52,6 +52,17 @@ test('hosted node requests keep RPC auth and Chronik reads off environment proxi
     { path: '/v2/status', auth: undefined, length: undefined, body: '' },
   ]);
   assert.equal(proxyRequests, 0);
+});
+
+test('direct testnet payments require the hosted build and qualified registry', () => {
+  assert.equal(hostedPaymentBuildMarker({}), null);
+  assert.throws(() => hostedPaymentBuildMarker({ VITE_VASE_HOSTED_PAYMENTS: '1' }), /require hosted Vase/);
+  assert.throws(() => hostedPaymentBuildMarker({
+    VITE_VASE_HOSTED_PAYMENTS: '1',
+    VITE_VASE_HOSTED_TESTNET: '1',
+    VITE_VASE_TESTNET_REVIEW_PROFILE: 'lotus-v2-public-testnet-1',
+    VITE_VASE_TESTNET_REVIEW_CHECKPOINT: 'f1'.repeat(32),
+  }), /qualified public testnet/);
 });
 
 test('Vase hosted builds use the canonical admitted profile and cannot select a provisional one', () => {

@@ -1,13 +1,17 @@
-import { access } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, chronikUrl, testnetProfileId } from './lab-node.mjs';
-import { testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
+import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
+
+import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 
 const host = '127.0.0.1';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
 const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
+const paymentMarker = hostedPaymentBuildMarker(process.env);
+const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
 const origin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
 const originHost = new URL(origin).host;
 const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, checkpoint) : null;
@@ -83,13 +87,15 @@ async function gateway(request, response, next) {
   }
   if (request.method === 'GET' && request.url === '/node-profile') {
     try {
-      send(response, 200, await readIdentity());
+      const identity = await readIdentity();
+      send(response, 200, paymentMarker ? { ...identity, walletPayments: true } : identity);
     } catch {
       send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' });
     }
     return;
   }
-  if (testnetProfileId && (request.url.startsWith('/chronik/') || request.url.startsWith('/connect.html'))) {
+  if (testnetProfileId && (request.url.startsWith('/connect.html')
+      || (!paymentMarker && request.url.startsWith('/chronik/')))) {
     send(response, 404, { error: 'This testnet preview serves network status only.' });
     return;
   }
@@ -100,10 +106,11 @@ async function gateway(request, response, next) {
 
   const path = request.url.slice('/chronik'.length);
   const read = request.method === 'GET' &&
-    (/^\/(?:block\/[01]|tx\/[0-9a-f]{64}|v2\/status|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[01]))$/.test(path)
+    ((!hosted && /^\/(?:block\/[01]|v2\/status)$/.test(path))
+      || /^\/(?:tx\/[0-9a-f]{64}|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[01]))$/.test(path)
       || /^\/v2\/explorer\/v1\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[0-9a-f]{1,2048}$/.test(path));
   const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
-  const query = request.method === 'POST' && (nativeBranch || /^\/v2\/branches\/(?:outputs|utxos)$/.test(path));
+  const query = request.method === 'POST' && (nativeBranch || (!hosted && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path)));
   const broadcast = request.method === 'POST' && path === '/broadcast-tx';
   if (!read && !query && !broadcast) {
     send(response, 404, { error: 'Chronik route unavailable in the lab.' });
@@ -127,7 +134,7 @@ async function gateway(request, response, next) {
   }
   try {
     if (broadcast) await checkIdentity();
-    const upstream = await fetch(`${chronikUrl}${path}`, {
+    const upstream = await (hosted ? fetchLoopbackNode : fetch)(`${chronikUrl}${path}`, {
       method: request.method,
       body,
       headers: read ? undefined : { 'content-type': contentType },
@@ -146,7 +153,13 @@ async function gateway(request, response, next) {
 }
 
 if (launcherEntry) {
-  await access(resolve(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', testnetStatusPath.slice(1)));
+  await access(resolve(output, testnetStatusPath.slice(1)));
+}
+if (hosted) {
+  const html = await readFile(resolve(output, 'live.html'), 'utf8');
+  if (paymentMarker ? !html.includes(paymentMarker) : html.includes('name="vase-testnet-payments"')) {
+    throw new Error('The Vase bundle and gateway disagree about direct testnet payments.');
+  }
 }
 await checkIdentity();
 await preview({

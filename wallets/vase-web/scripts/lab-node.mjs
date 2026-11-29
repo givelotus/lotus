@@ -16,6 +16,9 @@ export const checkpoint = testnetProfile ? process.env.VASE_TESTNET_CHECKPOINT :
 if (!cookiePath || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {
   throw new Error('Set the isolated node cookie path and expected block-1 hash.');
 }
+if (hostedTestnet && checkpoint !== testnetProfile.block_1_rpc_hex) {
+  throw new Error('The hosted node must use the qualified block-one checkpoint.');
+}
 const chronik = new ChronikClient([chronikUrl]);
 
 async function readAuthorization() {

@@ -26,7 +26,7 @@ export function decodeRecoveryCode(text, checkpoint) {
       throw new Error('Enter a valid Vase recovery code.');
     }
     if (bytesToHex(seed.subarray(32)) !== checkpoint) {
-      throw new Error('This code belongs to a different regtest chain.');
+      throw new Error('This code belongs to a different Lotus test network.');
     }
     return seed.slice(0, 32);
   } finally {

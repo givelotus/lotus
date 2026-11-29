@@ -51,3 +51,12 @@ export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
 export function selectVaseTestnetProfile(id, hosted, checkpoint) {
   return hosted ? qualifiedHostedVaseProfile(canonicalRegistry, id, checkpoint) : selectTestnetReviewProfile(id);
 }
+
+export function hostedPaymentBuildMarker(env) {
+  if (env.VITE_VASE_HOSTED_PAYMENTS !== '1') return null;
+  if (env.VITE_VASE_HOSTED_TESTNET !== '1') throw new Error('Direct testnet payments require hosted Vase.');
+  const id = env.VITE_VASE_TESTNET_REVIEW_PROFILE;
+  const checkpoint = env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
+  selectVaseTestnetProfile(id, true, checkpoint);
+  return `<meta name="vase-testnet-payments" content="${id}:${checkpoint}">`;
+}

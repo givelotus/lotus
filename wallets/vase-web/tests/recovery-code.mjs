@@ -18,7 +18,7 @@ try {
   const code = encodeRecoveryCode(seed, checkpoint);
   assert.match(code, /^ms10vases/);
   assert.deepEqual(decodeRecoveryCode(code, checkpoint), seed);
-  assert.throws(() => decodeRecoveryCode(code, '32'.repeat(32)), /different regtest chain/);
+  assert.throws(() => decodeRecoveryCode(code, '32'.repeat(32)), /different Lotus test network/);
   assert.throws(() => decodeRecoveryCode(code.slice(0, -1) + '!', checkpoint), /valid Vase recovery code/);
   const password = 'Disposable test password';
   assert.deepEqual(await openVault(checkpoint, password, 'recover', code), seed);

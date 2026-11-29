@@ -1,9 +1,14 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import LiveWallet from './LiveWallet.vue';
-import { walletCheckpoint } from './live-wallet.js';
+import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin } from './live-wallet.js';
 import { encodeRecoveryCode } from './recovery-code.js';
+import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { backup, openVault, vaultStatus } from './vault.js';
+
+const props = defineProps({ registration: Promise });
+const { updateReady, applying, online, updateError, updated, applyUpdate } =
+  useTestnetAppUpdate(props.registration, walletOrigin);
 
 const checkpoint = ref('');
 const mode = ref('');
@@ -26,7 +31,7 @@ async function init() {
     checkpoint.value = (await walletCheckpoint()).hash;
     mode.value = vaultStatus(checkpoint.value);
     error.value = '';
-  } catch { error.value = 'Cannot reach the local wallet or its storage.'; }
+  } catch { error.value = 'Cannot reach the wallet or its storage.'; }
 }
 function lock() {
   generation++;
@@ -49,7 +54,7 @@ function resetTimer() {
   }
 }
 async function submit() {
-  if (busy.value) return;
+  if (busy.value || applying.value) return;
   error.value = '';
   const opening = generation;
   const selected = mode.value;
@@ -77,6 +82,9 @@ async function submit() {
   } catch (failure) { error.value = failure.message; }
   finally { busy.value = false; }
 }
+function updateWhenLocked() {
+  if (!seed.value && !busy.value && !walletBusy.value) return applyUpdate();
+}
 function clearClosedSettings(event) {
   if (!event.currentTarget.open) recoveryCode.value = '';
 }
@@ -84,7 +92,7 @@ function download() {
   const url = URL.createObjectURL(new Blob([backup(checkpoint.value)], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'vase-regtest-backup.json';
+  a.download = hostedPayments ? 'vase-testnet-backup.json' : 'vase-regtest-backup.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -104,6 +112,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <aside v-if="hostedPayments && (updateReady || applying || updated || updateError)" class="update-notice">
+    <p role="status">{{ updateError || (applying ? 'Updating Vase…' : updateReady ? seed ? 'Lock your wallet to update Vase.' : 'A Vase update is ready.' : 'Vase is up to date.') }}</p>
+    <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || Boolean(seed)"
+      @click="updateWhenLocked">Update Vase</button>
+  </aside>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <LiveWallet :seed="seed" @busy-change="walletBusy = $event" />
     <details class="vault-actions" @toggle="clearClosedSettings">
@@ -119,7 +132,7 @@ onBeforeUnmount(() => {
     </details>
   </div>
   <main v-else class="wallet panel">
-    <p class="fixture">Private Lotus V2 regtest · Test funds only</p>
+    <p class="fixture">{{ networkLabel }}</p>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
     <form v-if="mode" @submit.prevent="submit">
       <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the password used to save it.</p>
@@ -128,7 +141,7 @@ onBeforeUnmount(() => {
       <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
       <label>Wallet password<input v-model="password" type="password" required :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'"></label>
       <label v-if="['create','migrate','recover'].includes(mode)">Confirm password<input v-model="confirmation" type="password" required autocomplete="new-password"></label>
-      <div class="actions"><button :disabled="busy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+      <div class="actions"><button :disabled="busy || applying">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       <button v-if="['create','restore','recover'].includes(mode)" type="button" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
       <button v-if="mode === 'create'" type="button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
@@ -137,6 +150,8 @@ onBeforeUnmount(() => {
   </main>
 </template>
 <style scoped>
+.update-notice { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem; }
+.update-notice p { margin:0; }
 .vault-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem 1.5rem; }
 .vault-actions button { background:transparent; color:white; text-decoration:underline; font-size:.85rem; }
 </style>

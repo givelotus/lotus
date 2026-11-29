@@ -23,5 +23,9 @@ export async function fetchLoopbackNode(url, { method = 'GET', headers, body, si
     }
     chunks.push(chunk);
   }
-  return new Response(chunks.length ? Buffer.concat(chunks) : null, { status: response.statusCode });
+  const contentType = response.headers['content-type'];
+  return new Response(chunks.length ? Buffer.concat(chunks) : null, {
+    status: response.statusCode,
+    headers: contentType ? { 'content-type': contentType } : undefined,
+  });
 }

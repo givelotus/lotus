@@ -33,7 +33,7 @@ async function readSeed(sealed, password, checkpoint) {
     if (payload.checkpoint !== checkpoint) throw new Error('checkpoint');
     seed = hexToBytes(payload.seed);
   } catch (error) {
-    if (error.message === 'checkpoint') throw new Error('This backup belongs to a different regtest chain.');
+    if (error.message === 'checkpoint') throw new Error('This backup belongs to a different Lotus test network.');
     throw new Error('Could not open the wallet. Check the password and backup.');
   }
   return seed;

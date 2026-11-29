@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="testnet-status" aria-labelledby="testnet-title">
     <h1 id="testnet-title">Vase testnet status</h1>
-    <p v-if="hosted">Check the network and open the matching block in the explorer. This preview is read-only.</p>
+    <p v-if="hosted">Check the network and open the matching block in the explorer. {{ connected?.walletPayments ? 'You can also open Vase to receive and send test XPI.' : 'Payments are unavailable in this view.' }}</p>
     <p v-else>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
     <p role="status">{{ busy
       ? connected ? 'Checking again. The explorer link opens the last verified block.' : 'Checking the node and explorer index…'
@@ -138,6 +138,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <div v-if="connected" ref="verifiedPanel">
+      <a v-if="connected.walletPayments" class="explorer-link" href="/live.html">Open Vase wallet</a>
       <dl>
         <dt>{{ busy ? 'Last verified block' : 'Latest block' }}</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
         <dt>Connected peers</dt><dd>{{ connected.peerCount }}</dd>
