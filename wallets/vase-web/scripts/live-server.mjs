@@ -41,14 +41,15 @@ async function requestBody(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
-function validBranchQuery(body) {
+function validBranchQuery(body, native) {
   try {
     const query = JSON.parse(body.toString('utf8'));
     return Object.keys(query).every((key) => ['any_branch', 'page_size', 'cursor'].includes(key))
       && Array.isArray(query.any_branch) && query.any_branch.length === 1
       && typeof query.any_branch[0] === 'string' && /^[0-9a-f]{64}$/.test(query.any_branch[0])
-      && Number.isInteger(query.page_size) && query.page_size > 0 && query.page_size <= 100
-      && (query.cursor === undefined || (typeof query.cursor === 'string' && query.cursor.length <= 1_024));
+      && (native ? typeof query.page_size === 'string' && /^(?:[1-9][0-9]?|100)$/.test(query.page_size)
+        : Number.isInteger(query.page_size) && query.page_size > 0 && query.page_size <= 100)
+      && (query.cursor === undefined || (typeof query.cursor === 'string' && query.cursor.length <= (native ? 2_048 : 1_024)));
   } catch {
     return false;
   }
@@ -98,8 +99,10 @@ async function gateway(request, response, next) {
   }
 
   const path = request.url.slice('/chronik'.length);
-  const read = request.method === 'GET' && /^\/(?:block\/[01]|tx\/[0-9a-f]{64}|v2\/status)$/.test(path);
-  const query = request.method === 'POST' && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path);
+  const read = request.method === 'GET' &&
+    /^\/(?:block\/[01]|tx\/[0-9a-f]{64}|v2\/status|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[01]))$/.test(path);
+  const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
+  const query = request.method === 'POST' && (nativeBranch || /^\/v2\/branches\/(?:outputs|utxos)$/.test(path));
   const broadcast = request.method === 'POST' && path === '/broadcast-tx';
   if (!read && !query && !broadcast) {
     send(response, 404, { error: 'Chronik route unavailable in the lab.' });
@@ -114,8 +117,8 @@ async function gateway(request, response, next) {
   let body;
   if (!read) {
     try {
-      body = await requestBody(request, query ? 2_048 : 16_384);
-      if (query && !validBranchQuery(body)) throw new Error('Invalid branch query.');
+      body = await requestBody(request, query ? nativeBranch ? 4_096 : 2_048 : 16_384);
+      if (query && !validBranchQuery(body, nativeBranch)) throw new Error('Invalid branch query.');
     } catch {
       send(response, 400, { error: 'Invalid lab request body.' });
       return;

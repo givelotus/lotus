@@ -79,8 +79,9 @@ as described below.
 
 The peer-testnet status gateway uses the native Chronik explorer API.
 It reads block zero and block one in a single indexed snapshot and compares
-both with the pinned daemon identity and current RPC tip. The regtest
-wallet and its Browser Connect diagnostic continue to use their qualified
+both with the pinned daemon identity and current RPC tip. The private
+regtest wallet reads its balance and history through the native API.
+Pending transaction lookup and broadcast still use the qualified
 compatibility routes.
 
 With `VITE_VASE_HOSTED_TESTNET=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE`

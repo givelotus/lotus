@@ -29,7 +29,12 @@ export async function walletCheckpoint() {
 export async function openLabWallet(seed) {
   const checkpoint = await walletCheckpoint();
   const chainIdentifier = LOTUS_V2_REGTEST.protocolId;
-  const indexer = chronikLotusV2Indexer({ url: `${labOrigin}/chronik` });
+  const indexer = chronikLotusV2Indexer({ url: `${labOrigin}/chronik`, nativeRead: {
+    chainId: regtestProfile.signing_chain_id_hex,
+    genesis: regtestProfile.genesis_chronik_hex,
+    indexProfile: regtestProfile.chronik_index_profile_id,
+    rpcOrder: regtestProfile.rpc_genesis_byte_order,
+  } });
   return LotusV2Wallet.create({
     chainIdentifier, seed, checkpoint, indexer,
     storeFor: (firstAddress) => browserLotusV2WalletStore({
