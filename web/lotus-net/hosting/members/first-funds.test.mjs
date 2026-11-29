@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { openDistributionAddress } from './distribution-address.mjs'
-import { openFirstFunds, pendingFirstFunds } from './first-funds.mjs'
+import { openFirstFunds, pendingFirstFunds, recordFirstFunds } from './first-funds.mjs'
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 test('the queue follows the exact receiving address and verified account', t => {
@@ -37,6 +37,14 @@ test('the queue follows the exact receiving address and verified account', t => 
   assert.throws(() => queue.update(member, intent), { status: 409 })
   queue.update(member, { ...intent, revision: changed.revision })
   assert.equal(pendingFirstFunds(db, profile)[0].address, replacement)
+  const pending = pendingFirstFunds(db, profile)[0]
+  const payment = { txid: '56'.repeat(32), amountAtoms: '1250000', height: 102, blockId: '78'.repeat(32) }
+  assert.throws(() => recordFirstFunds(db, profile, { ...pending, address }, payment), /address changed/)
+  recordFirstFunds(db, profile, pending, payment)
+  assert.deepEqual(queue.get(member, changed), { id: pending.id, ...payment, status: 'confirmed' })
+  assert.equal(pendingFirstFunds(db, profile).length, 0)
+  assert.throws(() => queue.update(member, { ...intent, revision: changed.revision, requestId: pending.id }), { status: 409 })
+  assert.throws(() => recordFirstFunds(db, profile, pending, { ...payment, txid: '89'.repeat(32) }), /different payment/)
   db.prepare('UPDATE user SET emailVerified = 0 WHERE id = ?').run(member.id)
   assert.equal(pendingFirstFunds(db, profile).length, 0)
   assert.throws(() => queue.update(member, { ...intent, revision: changed.revision }), { status: 401 })

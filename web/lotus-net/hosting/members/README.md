@@ -89,11 +89,26 @@ and mining settings have no effect on eligibility.
 To review the active queue for this instance, use the same
 `LOTUS_MEMBER_STATE` and `LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT` as the pilot
 and run `node hosting/members/first-funds-queue.mjs` from the site directory.
-This is a read-only operator view. Keep its private receiving addresses out
-of logs and public artifacts. Treat the listing as a snapshot of interest.
-The funding worker still needs to reserve a current request, bind it to exact
-signed bytes, and reconcile independent RPC and Chronik observations before
-lifting the payment gate. This pilot never authorizes a transfer.
+The default command is a read-only operator view. Keep its private receiving
+addresses out of logs and public artifacts.
+
+In the disposable regtest rehearsal, have one operator recheck the pending
+request and pay its address from a funded Vase wallet. Once the transfer is
+mined, pass the raw signed hex from the daemon in a private file. Use the same
+regtest checkpoint, cookie, RPC port, and Chronik port as the Vase lab.
+
+```sh
+node hosting/members/first-funds-queue.mjs --record-confirmed \
+  "$request_id" "$amount_atoms" "$signed_hex_file"
+```
+
+The command verifies the output and requires both independent RPC and Chronik
+observations on the isolated node. It rechecks the request in SQLite before
+recording the receipt. The member sees the recorded block and transaction ID.
+Use Vase to check the current spendable balance. The command records an
+existing transfer and has no broadcast authority. The public funding workflow
+still needs a durable reservation before any transfer and a reconciler for
+retries and chain reorganizations.
 
 ## Password recovery in the private pilot
 
