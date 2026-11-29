@@ -295,9 +295,9 @@ onBeforeUnmount(() => stopTracking?.())
               <div class="chapter-marker"><span>{{ idea.date }}</span></div>
               <Teleport :to="stageTarget('origin-idea-' + index)" :disabled="!stageEnabled">
                 <div class="origin-card stage-content">
-                  <HistoryIllustration :scene="{ kind: 'motif', motif: idea.motif }" />
                   <p class="chapter-date">{{ idea.name }}</p>
                   <h3><a :href="idea.source">{{ idea.title }}</a></h3>
+                  <HistoryOriginIllustration :subject="idea.illustration[0]" :description="idea.illustration[1]" />
                   <p>{{ idea.summary }}</p>
                   <p class="origin-kind">{{ idea.kind }}</p>
                 </div>
@@ -497,7 +497,6 @@ onBeforeUnmount(() => stopTracking?.())
 .money-copy details ul { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
 .money-copy :deep(.artifact-image) { height: clamp(8rem, 18vw, 13rem); }
 .money-copy :deep(.scene-art) { min-height: clamp(6rem, 14vw, 10rem); }
-.origin-card .history-illustration { width: 4.8rem; }
 .origin-card .chapter-date, .origin-kind { color: #695366; font-size: .91rem; }
 .origin-card .origin-kind { font-weight: 650; }
 .money-prelude h3 { margin: 0 0 .65rem; color: var(--timeline-ink); font-size: clamp(1.3rem, 2.3vw, 2rem); }
