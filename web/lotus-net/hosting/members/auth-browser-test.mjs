@@ -7,6 +7,29 @@ const accountPath = '/review/account/'
 const callbackURL = accountPath + '?verified=1'
 const destination = '#newsletter-heading'
 const authPath = '/api/auth/'
+const duplicateName = 'Signup retry fixture'
+
+function comparableSignup({ user, ...response }) {
+  if (!user) return { ...response, user }
+  const { id, name, createdAt, updatedAt, ...identity } = user
+  return {
+    ...response,
+    user: {
+      ...identity,
+      id: typeof id,
+      name: typeof name,
+      createdAt: typeof createdAt,
+      updatedAt: typeof updatedAt,
+    },
+  }
+}
+
+function assertGenericSignup(fresh, duplicate) {
+  assert.deepEqual(comparableSignup(duplicate), comparableSignup(fresh))
+  if (duplicate.user?.id !== undefined) assert.notEqual(duplicate.user.id, fresh.user.id)
+  if (duplicate.user?.name !== undefined) assert.equal(duplicate.user.name, duplicateName)
+  if (duplicate.user?.emailVerified !== undefined) assert.equal(duplicate.user.emailVerified, false)
+}
 
 function postAuth(context, route, data) {
   return context.request.post(origin + authPath + route, { headers: { origin }, data })
@@ -40,13 +63,19 @@ try {
   await page.getByRole('status').filter({ hasText: 'Follow the verification link' }).waitFor()
   const fresh = await signup
   assert.equal(fresh.status(), 200)
+  const freshBody = await fresh.json()
+  const firstLink = await waitForLink(email, 'verification')
   await assertMemberStatus(context, 401)
 
-  const duplicate = await postAuth(context, 'sign-up/email', {
-    name: 'Lotus member', email, password: duplicatePassword, callbackURL,
-  })
-  assert.equal(duplicate.status(), fresh.status())
-  assert.deepEqual(Object.keys(await duplicate.json()).sort(), Object.keys(await fresh.json()).sort())
+  async function checkDuplicateSignup() {
+    const duplicate = await postAuth(context, 'sign-up/email', {
+      name: duplicateName, email, password: duplicatePassword, callbackURL,
+    })
+    assert.equal(duplicate.status(), fresh.status())
+    assertGenericSignup(freshBody, await duplicate.json())
+  }
+
+  await checkDuplicateSignup()
   await assertMemberStatus(context, 401)
 
   await page.getByLabel('Password', { exact: true }).fill(password)
@@ -54,7 +83,6 @@ try {
   await page.getByRole('alert').filter({ hasText: 'Verify your email before signing in.' }).waitFor()
   await assertMemberStatus(context, 401)
 
-  const firstLink = await waitForLink(email, 'verification')
   await page.goto(origin + accountPath + '?signin=1' + destination)
   await page.getByRole('button', { name: 'Request a new verification link' }).click()
   await page.getByLabel('Email address').fill(email)
@@ -75,9 +103,14 @@ try {
   await page.goto(invalid.href)
   await page.getByRole('alert').filter({ hasText: 'Enter your email to request a new one.' }).waitFor()
   assert.equal(new URL(page.url()).hash, destination)
-  await page.goto(link)
+  try {
+    await page.goto(link)
+  } catch {
+    assert.fail('Could not open the private verification link.')
+  }
   await page.getByRole('status').filter({ hasText: 'Email verified' }).waitFor()
   assert.equal(new URL(page.url()).hash, destination)
+  await checkDuplicateSignup()
   await assertMemberStatus(context, 401)
 
   const verified = await postAuth(context, 'send-verification-email', { email, callbackURL })
