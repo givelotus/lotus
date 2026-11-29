@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
+import testnetRegistry from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
 import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
 import { selectTestnetReviewProfile } from '../src/testnet-review-profile.js';
@@ -88,6 +89,35 @@ test('private testnet review requires its exact network and a connected peer', (
   observation.peerCount = 0;
   assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-regtest-5e8fa08f'));
+  assert.throws(() => selectTestnetReviewProfile('lotus-v2-public-testnet-1'));
+});
+
+test('native-order RPC identity agrees with both legacy and native Chronik routes', () => {
+  const profile = testnetRegistry.profiles['lotus-v2-public-testnet-1'];
+  const observation = fixtureIdentity();
+  const genesis = profile.genesis_rpc_hex;
+  const signing = profile.signing_chain_id_hex;
+  const index = profile.chronik_index_profile_id;
+  const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
+  Object.assign(observation, {
+    networkActive: true, peerCount: 1, addressHrp: profile.native_address_hrp,
+    rpcGenesis: genesis, chronikGenesis: reverse(genesis),
+    chronikCheckpoint: reverse(observation.checkpoint.hash),
+  });
+  Object.assign(observation.chain, { genesis, chainid: signing, network: 'test', identifier: 'lotus-v2-test:' + genesis });
+  observation.rpcBefore.chain = observation.rpcAfter.chain = 'test';
+  const tip = observation.rpcAfter.bestblockhash;
+  Object.assign(observation.snapshot.snapshot, { chain_id: signing, profile_id: index, tip });
+  Object.assign(observation.explorer.binding, { chain_id: signing, genesis, profile_id: index });
+  for (const anchor of [observation.explorer.indexed_anchor, observation.explorer.authoritative_anchor]) anchor.block_id = tip;
+
+  assert.equal(profileIdentityFailure(observation, profile, true), undefined);
+  assert.equal(profileIdentityFailure(observation, { ...profile, rpc_genesis_byte_order: 'unknown' }, true).code,
+    'CHAIN_IDENTITY_MISMATCH');
+  const wrongCheckpoint = { ...observation, chronikCheckpoint: observation.checkpoint.hash };
+  assert.equal(profileIdentityFailure(wrongCheckpoint, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
+  observation.explorer.indexed_anchor.block_id = reverse(tip);
+  assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHECKPOINT_UNAVAILABLE');
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-public-testnet-1'));
 });
 
