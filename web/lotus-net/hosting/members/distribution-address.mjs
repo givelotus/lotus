@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { get } from 'node:http'
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
-import { regtestIdentityFailure } from '../../../../wallets/vase-web/src/connect-check.js'
+import { profileIdentityFailure, regtestIdentityFailure } from '../../../../wallets/vase-web/src/connect-check.js'
+import { qualifiedHostedVaseProfile } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 export class DistributionAddressError extends Error {
@@ -10,7 +12,13 @@ export class DistributionAddressError extends Error {
   }
 }
 
-export function distributionProfile(checkpoint) {
+const hostedWalletOrigin = 'https://wallet.lotus.net'
+
+export function distributionProfile(checkpoint, { profileId, profiles = registry } = {}) {
+  if (profileId !== undefined) {
+    const selected = qualifiedHostedVaseProfile(profiles, profileId, checkpoint)
+    return Object.freeze({ id: profileId, checkpoint, addressHrp: selected.native_address_hrp, network: 'test' })
+  }
   if (typeof checkpoint !== 'string' || !/^[a-f0-9]{64}$/.test(checkpoint)) throw new Error('Set the exact regtest block-one checkpoint for distributions.')
   const id = registry.active_profiles.regtest
   const network = registry.profiles[id]
@@ -18,9 +26,9 @@ export function distributionProfile(checkpoint) {
   return Object.freeze({ id, checkpoint, addressHrp: network.native_address_hrp })
 }
 
-export function openDistributionAddress(db, checkpoint = '') {
-  if (!checkpoint) return null
-  const profile = distributionProfile(checkpoint)
+export function openDistributionAddress(db, checkpoint = '', options) {
+  if (!checkpoint && options?.profileId === undefined) return null
+  const profile = distributionProfile(checkpoint, options)
   const { id } = profile
   db.exec(`
     CREATE TABLE IF NOT EXISTS member_distribution_address (
@@ -103,7 +111,37 @@ export function openDistributionAddress(db, checkpoint = '') {
   return { read, update }
 }
 
-export function distributionWallet(checkpoint, port) {
+export function hostedDistributionWallet(identity, profile, profileId, checkpoint) {
+  return identity?.walletPayments === true && identity.profileId === profileId
+    && identity.expectedCheckpoint === checkpoint && !profileIdentityFailure(identity, profile, true)
+    ? hostedWalletOrigin + '/live.html' : null
+}
+
+export async function readHostedWalletIdentity(port) {
+  const reply = await new Promise((resolve, reject) => {
+    // Node fetch sets Host from the loopback URL instead of preserving the wallet Host.
+    get({ hostname: '127.0.0.1', port, path: '/node-profile', agent: false, signal: AbortSignal.timeout(4000),
+      headers: { host: new URL(hostedWalletOrigin).host, accept: 'application/json' } }, resolve).once('error', reject)
+  })
+  if (reply.statusCode !== 200 || reply.headers['content-type']?.split(';', 1)[0] !== 'application/json') {
+    reply.destroy()
+    return null
+  }
+  const chunks = []
+  let bytes = 0
+  for await (const chunk of reply) {
+    bytes += chunk.length
+    if (bytes > 32_768) {
+      reply.destroy()
+      return null
+    }
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+export function distributionWallet(checkpoint, port, { profileId } = {}) {
+  const hostedProfile = profileId === undefined ? null : qualifiedHostedVaseProfile(registry, profileId, checkpoint)
   if (!checkpoint || !port) return async () => null
   if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) {
     throw new Error('Set the distribution Vase gateway to a loopback port.')
@@ -111,6 +149,9 @@ export function distributionWallet(checkpoint, port) {
   const origin = `http://127.0.0.1:${Number(port)}`
   return async () => {
     try {
+      if (hostedProfile) {
+        return hostedDistributionWallet(await readHostedWalletIdentity(port), hostedProfile, profileId, checkpoint)
+      }
       const response = await fetch(origin + '/node-profile', {
         cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(4000),
       })

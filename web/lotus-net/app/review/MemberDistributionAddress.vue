@@ -158,7 +158,7 @@ onBeforeUnmount(() => {
     <form v-if="saved" class="distribution-form" @submit.prevent="save(address, $event)">
       <details>
         <summary>Which test network?</summary>
-        <p>Private regtest · Block 1 <code>{{ saved.profile.checkpoint }}</code></p>
+        <p>{{ saved.profile.network === 'test' ? 'Lotus testnet' : 'Private regtest' }} · Block 1 <code>{{ saved.profile.checkpoint }}</code></p>
       </details>
       <label>
         Test distribution address

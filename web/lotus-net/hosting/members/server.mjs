@@ -114,8 +114,14 @@ const sponsorship = await openSponsorship({ db, origin: origin.origin, env: proc
 const newsletter = createNewsletter(db, { provider: createBrevoNewsletterProvider() })
 const miningProfile = createMiningProfileStore(db, process.env.LOTUS_MEMBER_POOL_PROFILE)
 const distributionCheckpoint = process.env.LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT
-const distributionAddress = openDistributionAddress(db, distributionCheckpoint)
-const verifyDistributionWallet = distributionWallet(distributionCheckpoint, process.env.LOTUS_MEMBER_DISTRIBUTION_VASE_PORT)
+const distributionProfileId = process.env.LOTUS_MEMBER_DISTRIBUTION_PROFILE
+if ((hosted && distributionCheckpoint && !distributionProfileId) || (local && distributionProfileId !== undefined)) {
+  throw new Error('Hosted distributions require the qualified testnet profile. Loopback distributions use regtest.')
+}
+const distributionOptions = { profileId: distributionProfileId }
+const distributionAddress = openDistributionAddress(db, distributionCheckpoint, distributionOptions)
+const verifyDistributionWallet = distributionWallet(
+  distributionCheckpoint, process.env.LOTUS_MEMBER_DISTRIBUTION_VASE_PORT, distributionOptions)
 const firstFunds = local && distributionAddress && process.env.LOTUS_MEMBER_FIRST_FUNDS === '1'
   ? openFirstFunds(db, distributionAddress) : null
 const memberPool = openMemberPool({ env: process.env, getAddress: miningProfile.get })
