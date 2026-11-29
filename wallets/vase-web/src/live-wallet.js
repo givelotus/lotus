@@ -12,7 +12,8 @@ export const paymentChain = selected?.chain ?? LOTUS_V2_REGTEST;
 export const walletOrigin = hostedPayments ? 'https://wallet.lotus.net' : liveConnectOrigin;
 export const explorerOrigin = hostedPayments ? 'https://explorer.lotus.net'
   : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}`;
-export const networkLabel = hostedPayments ? 'Lotus testnet · Test funds only' : 'Private Lotus V2 regtest · Test funds only';
+export const networkName = selected ? 'Lotus testnet' : 'Private Lotus V2 regtest';
+export const networkLabel = networkName + ' · Test funds only';
 export async function walletCheckpoint() {
   if (location.origin !== walletOrigin || (!hostedPayments && LOTUS_V2_REGTEST.chainId !== regtestProfile.signing_chain_id_hex)) {
     throw new Error('Open Vase at its configured address.');

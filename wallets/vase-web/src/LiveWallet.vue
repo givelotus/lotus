@@ -11,7 +11,7 @@ import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { formatXpi } from './profile.js';
 import { parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
-import { explorerOrigin, hostedPayments, networkLabel, openVaseWallet, paymentChain } from './live-wallet.js';
+import { explorerOrigin, hostedPayments, networkLabel, networkName, openVaseWallet, paymentChain } from './live-wallet.js';
 
 const props = defineProps({ seed: { type: Uint8Array, required: true } });
 const emit = defineEmits(['busy-change']);
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
       </form>
 
       <template v-else-if="screen === 'review'">
-        <PaymentDetails :payment="payment" />
+        <PaymentDetails :payment="payment" :network="networkName" />
         <div class="actions">
           <button type="button" :disabled="busy" @click="send">Send payment</button>
           <button type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
         <button type="button" class="text-button" @click="copyTransactionId">Copy transaction ID</button>
         <p role="status" class="inline-status">{{ copyStatus }}</p>
-        <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" />
+        <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" />
         <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
           <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
           <p>This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>

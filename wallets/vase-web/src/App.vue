@@ -151,7 +151,7 @@ function decide(approved) {
           <p><strong>{{ approval.origin }}</strong> requests one simulated payment.</p>
           <p class="small muted">Approval returns a fixture receipt to this site.</p>
         </div>
-        <PaymentDetails :payment="payment" />
+        <PaymentDetails :payment="payment" network="Practice wallet · Simulated XPI" />
         <details>
           <summary>Payment details</summary>
           <p class="small">{{ profile.profile }} · {{ profile.observed_payment.bytes }} reference bytes</p>
@@ -175,7 +175,7 @@ function decide(approved) {
       <ActivityList v-else-if="screen === 'history'" :records="activity" @open="openReceipt" />
       <template v-else-if="screen === 'receipt'">
         <p class="muted">Practice payment complete. Return to your balance to see the amount spent. Reload to start over.</p>
-        <PaymentDetails :payment="receipt" />
+        <PaymentDetails :payment="receipt" network="Practice wallet · Simulated XPI" />
         <p class="receipt-id">{{ receipt.id }}</p>
       </template>
       <p v-else-if="screen === 'unavailable'" class="muted">Return to the requesting site to start again.</p>

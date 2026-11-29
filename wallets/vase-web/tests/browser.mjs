@@ -85,7 +85,7 @@ try {
   await button(page, 'Review payment').click();
   await heading(page, 'Review payment');
   assert.deepEqual(await page.locator('dd').allTextContents(), [
-    'Lotus V2 regtest', recipientAddress, '1.00 XPI', '0.287 XPI', '1.287 XPI',
+    'Practice wallet · Simulated XPI', recipientAddress, '1.00 XPI', '0.287 XPI', '1.287 XPI',
   ]);
   await button(page, 'Cancel').click();
   assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
@@ -95,6 +95,7 @@ try {
   await button(page, 'Review payment').click();
   await button(page, 'Simulate payment').click();
   await heading(page, 'Payment simulated');
+  assert.equal(await page.locator('.payment-details dd').first().textContent(), 'Practice wallet · Simulated XPI');
   assert.equal(await page.locator('.receipt-id').textContent(), 'vase-regtest-preview-0001');
   await button(page, 'Back to balance').click();
   assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
@@ -207,7 +208,7 @@ try {
     await checkAddressLayout(popup, recipientAddress);
     assert.match(await popup.locator('.request').textContent(), /http:\/\/127\.0\.0\.1:4180/);
     assert.deepEqual(await popup.locator('dd').allTextContents(), [
-      'Lotus V2 regtest', recipientAddress, '1.00 XPI', '0.287 XPI', '1.287 XPI',
+      'Practice wallet · Simulated XPI', recipientAddress, '1.00 XPI', '0.287 XPI', '1.287 XPI',
     ]);
     return popup;
   }
