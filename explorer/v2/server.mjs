@@ -221,15 +221,27 @@ const server = http.createServer(async (req, res) => {
         body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
       });
-      if (pinned && remote.status === 200) {
+      // Native 404s claim absence from a particular covered chain snapshot.
+      if (pinned && (remote.status === 200 || (canonicalHost && remote.status === 404))) {
         const result = JSON.parse(remote.bytes);
         const statusRoute = incoming.pathname === apiPrefix + '/status';
         const snapshot = statusRoute ? result : result.snapshot;
         const actualBinding = statusRoute ? result.binding : snapshot;
-        if ((statusRoute && !result.ready) || snapshot?.service_epoch !== verified.service_epoch ||
+        if ((statusRoute && result.ready !== true) || snapshot?.service_epoch !== verified.service_epoch ||
             !Object.entries(binding).every(([key, value]) => actualBinding?.[key] === value)) {
           unavailable(res, 'Chronik changed identity while serving the request');
           return;
+        }
+        if (canonicalHost) {
+          const tip = verified.indexed_anchor;
+          const sameTip = statusRoute
+            ? [result.indexed_anchor, result.authoritative_anchor].every(anchor =>
+              anchor?.block_id === tip.block_id && anchor?.height === tip.height)
+            : snapshot.tip === tip.block_id && snapshot.height === tip.height;
+          if (result.api_version !== '1' || snapshot.generation !== verified.generation || !sameTip) {
+            unavailable(res, 'Chronik changed publication while serving the request');
+            return;
+          }
         }
       }
       res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);

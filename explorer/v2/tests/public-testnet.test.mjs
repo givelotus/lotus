@@ -73,16 +73,28 @@ test('public explorer serves only matching testnet reads on the canonical host',
   const tip = {block_id: 'aa'.repeat(32), height: '5'};
   let authoritative = tip;
   let reportedCheckpoint = checkpoint;
+  let changeReadPublication = false;
+  let missingTransaction = false;
+  let statusReads = 0;
+  let changeStatusPublication = false;
   const calls = [];
   const upstream = createServer((incoming, response) => {
     calls.push(incoming.url);
     const epoch = {generation: '1', service_epoch: 'fixture'};
     const snapshot = {...binding, ...epoch, tip: tip.block_id, height: tip.height};
+    const changed = incoming.url === api + '/status'
+      ? ++statusReads % 2 === 0 && changeStatusPublication
+      : changeReadPublication && incoming.url.startsWith(api + '/transactions/');
     const result = incoming.url === api + '/status'
-      ? {ready: true, binding, ...epoch, indexed_anchor: tip, authoritative_anchor: authoritative}
+      ? {ready: true, binding, ...epoch, generation: changed ? '2' : epoch.generation,
+        indexed_anchor: tip, authoritative_anchor: authoritative}
       : incoming.url === api + '/blocks/by-height/1'
         ? {data: {height: '1', block_id: reportedCheckpoint}, snapshot}
-        : {data: [], snapshot};
+        : {data: [], snapshot: changed ? {...snapshot, generation: '2'} : snapshot};
+    if (missingTransaction && incoming.url.startsWith(api + '/transactions/')) {
+      response.statusCode = 404;
+      result.error = {code: 'not_in_covered_chain'};
+    }
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({api_version: '1', ...result}));
   });
@@ -96,7 +108,23 @@ test('public explorer serves only matching testnet reads on the canonical host',
   const port = Number(String(output).match(/127\.0\.0\.1:(\d+)/)[1]);
   assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
   assert.equal(await status(port, '/readyz'), 200);
-  assert.equal(await status(port, api + '/transactions/by-id/' + '12'.repeat(32)), 200);
+  const transaction = api + '/transactions/by-id/' + '12'.repeat(32);
+  assert.equal(await status(port, transaction), 200);
+  changeReadPublication = true;
+  assert.equal(await status(port, transaction), 503);
+  changeReadPublication = false;
+  assert.equal(await status(port, transaction), 200);
+  missingTransaction = true;
+  assert.equal(await status(port, transaction), 404);
+  changeReadPublication = true;
+  assert.equal(await status(port, transaction), 503);
+  changeReadPublication = false;
+  missingTransaction = false;
+  statusReads = 0;
+  changeStatusPublication = true;
+  assert.equal(await status(port, api + '/status'), 503);
+  changeStatusPublication = false;
+  assert.equal(await status(port, api + '/status'), 200);
   const forwarded = calls.length;
   assert.equal(await status(port, api + '/unlisted'), 404);
   assert.equal(await status(port, '/v2/status'), 404);
