@@ -89,12 +89,24 @@ qualified per-block measures by adding fields and replaying the source.
 ## Verification
 
 Run `go test ./...` for HTTP bounds and synthetic native-schema source
-checks. Run `./test-postgres.sh` with PostgreSQL's `initdb`, `pg_ctl` and
-`createdb` on PATH for the end-to-end race-enabled regression. The script
-creates a disposable database on a private Unix socket and sets
-`STATS_TEST_DATABASE_URL` for the test. The test covers UTC-boundary forks,
-a blocked and aborted commit, reconnect and replay, independent bucket
-recalculation, duplicate observations, stale writers, identity rejection,
-pin expiry, backfill staging, and automatic deep-fork recovery with
-restart, failed publication, inactive-slot reuse and retired-slot
-cleanup while the source stays stable.
+checks. Run `./test-postgres.sh` as a non-root user with PostgreSQL's
+`initdb`, `pg_ctl` and `createdb` on PATH for the race-enabled integration
+gate. Each PostgreSQL test creates its own disposable data directory and
+private Unix socket. The gate uses the synthetic Chronik HTTP fixture.
+
+The reconciliation test covers UTC-boundary forks, aborted publication,
+reconnect and replay, independent bucket recalculation, duplicate
+observations, stale writers, identity rejection, pin expiry, backfill
+staging, and automatic deep-fork recovery with durable progress,
+inactive-slot reuse and retired-slot cleanup.
+
+The process recovery test uses separate schema-owner, ingest and API reader
+roles. It builds and runs the ingest binary, waits for PostgreSQL to report
+its reorg transaction blocked in a deferred trigger at `COMMIT`, then sends
+`SIGKILL`. The test holds the commit fence through an immediate PostgreSQL
+restart on the same data directory. API reads through the reader role
+retain the previous revision and counts before and after the restart.
+A fresh ingest process then publishes the replacement tip and UTC buckets
+in one revision. The test verifies exact canonical block hashes, recomputes
+the buckets, and checks that a subsequent poll preserves the replacement
+revision and counts.

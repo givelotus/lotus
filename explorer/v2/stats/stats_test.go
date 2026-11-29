@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -31,6 +29,12 @@ func testChain() []block {
 		{2, firstDay + 86399, 4, digest(3), digest(2)},
 		{3, firstDay + 86400, 8, digest(4), digest(3)},
 	}
+}
+
+func testFork() []block {
+	original := testChain()
+	return append(original[:2:2], block{2, firstDay + 86400, 7, digest(5), digest(2)},
+		block{3, firstDay + 172800, 9, digest(6), digest(5)})
 }
 
 type fakeChronik struct {
@@ -161,33 +165,9 @@ func TestNativeSourceValidation(t *testing.T) {
 	}
 }
 
-func openFixture(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	dsn := os.Getenv("STATS_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("run ./test-postgres.sh for the socket-only PostgreSQL regression")
-	}
-	config, err := pgxpool.ParseConfig(dsn)
-	if err != nil || config.ConnConfig.Database != "lotus_stats_test" ||
-		!filepath.IsAbs(config.ConnConfig.Host) || len(config.ConnConfig.Fallbacks) != 0 {
-		t.Fatal("test requires a dedicated PostgreSQL fixture and a Unix socket")
-	}
-	config.MaxConns = readConcurrency + 2
-	db, err := pgxpool.NewWithConfig(t.Context(), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	var socketOnly bool
-	err = db.QueryRow(t.Context(), "SELECT inet_server_addr() IS NULL AND current_setting('listen_addresses') = ''").Scan(&socketOnly)
-	if err != nil || !socketOnly {
-		t.Fatalf("test requires a socket-only PostgreSQL fixture: %v", err)
-	}
-	return db
-}
-
 func TestPostgresReconciliation(t *testing.T) {
-	pool := openFixture(t)
+	postgres := newTestPostgres(t)
+	pool := postgres.open(t, fixtureAdmin)
 	source, fixture := testSource(t)
 	db := store{pool, source.id}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -243,9 +223,7 @@ func TestPostgresReconciliation(t *testing.T) {
 	if beforeFork.AsOf != beforeFork.SourceTip || beforeFork.AsOf.Height != "3" {
 		t.Fatalf("unexpected source pin: %+v", beforeFork)
 	}
-	original := testChain()
-	fork := append(original[:2:2], block{2, firstDay + 86400, 7, digest(5), digest(2)},
-		block{3, firstDay + 172800, 9, digest(6), digest(5)})
+	fork := testFork()
 	fixture.set(fork, "expired")
 	if err := reconcile(ctx, db, source); !errors.Is(err, errStalePin) {
 		t.Fatalf("expected stale source pin, got %v", err)
@@ -315,7 +293,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 		t.Fatalf("expected deferred commit abort, got %v", err)
 	}
 	pool.Close()
-	pool = openFixture(t)
+	pool = postgres.open(t, fixtureAdmin)
 	db = store{pool, source.id}
 	read("1", digest(4), "storage_error", oldDays)
 	if _, err := pool.Exec(ctx, "DROP TRIGGER fail_publish ON lotus_stats.state"); err != nil {
@@ -371,7 +349,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	read("5", long[len(long)-1].hash, "rebuilding", newDays[:2])
 	assertInactiveRows(ctx, t, pool, blockBudget)
 	pool.Close()
-	pool = openFixture(t)
+	pool = postgres.open(t, fixtureAdmin)
 	db = store{pool, source.id}
 	fixture.set(deep, "expired")
 	if err := reconcile(ctx, db, source); !errors.Is(err, errStalePin) {
@@ -421,7 +399,7 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lotus_stats.fail_pub
 	read("7", long[len(long)-1].hash, "current", newDays[:2])
 	assertInactiveRows(ctx, t, pool, len(deep)-blockBudget)
 	pool.Close()
-	pool = openFixture(t)
+	pool = postgres.open(t, fixtureAdmin)
 	db = store{pool, source.id}
 	poll()
 	afterCleanup := read("7", long[len(long)-1].hash, "current", newDays[:2])
