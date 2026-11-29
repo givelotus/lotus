@@ -17,6 +17,12 @@ import (
 //go:embed migrations/001_signup.sql
 var signupMigration string
 
+const signupSchemaProbe = `
+	SELECT version FROM citizens.schema_migrations LIMIT 0;
+	SELECT id, email, name, password_hash, created_at, email_verified_at FROM citizens.accounts LIMIT 0;
+	SELECT token_digest, account_id, expires_at, consumed_at FROM citizens.email_verifications LIMIT 0
+`
+
 func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1082598740, 1)"); err != nil {
@@ -40,7 +46,9 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 			_, err := tx.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (1)")
 			return err
 		case len(versions) == 1 && versions[0] == 1:
-			return nil
+			// An incomplete restore can preserve the version record without the tables.
+			_, err := tx.Exec(ctx, signupSchemaProbe)
+			return err
 		default:
 			return errors.New("unsupported Citizens schema version")
 		}

@@ -4,9 +4,10 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, webkit } from '../../../../../wallets/vase-web/node_modules/playwright/index.mjs'
 
-const origin = process.env.LOTUS_CITIZENS_ORIGIN
+const configuredOrigin = process.env.LOTUS_CITIZENS_ORIGIN
 const outbox = process.env.LOTUS_CITIZENS_OUTBOX
-assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+assert.match(configuredOrigin, /^http:\/\/127\.0\.0\.1:\d+$/)
+const origin = new URL(configuredOrigin).origin
 assert.ok(outbox)
 const engines = { chromium, webkit }
 const engineName = process.env.LOTUS_SITE_BROWSER ?? 'chromium'

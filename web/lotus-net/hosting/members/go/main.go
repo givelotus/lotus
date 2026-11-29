@@ -69,16 +69,7 @@ func run(ctx context.Context) error {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	})
-	routes.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		probe, cancel := context.WithTimeout(r.Context(), time.Second)
-		defer cancel()
-		if err := pool.Ping(probe); err != nil {
-			http.Error(w, "PostgreSQL is unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
+	routes.HandleFunc("GET /readyz", readiness(pool, privateSignup != nil))
 	server := &http.Server{
 		Addr: listen, Handler: routes,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
@@ -98,5 +89,25 @@ func run(ctx context.Context) error {
 			return err
 		}
 		return nil
+	}
+}
+
+func readiness(pool *pgxpool.Pool, signupEnabled bool) http.HandlerFunc {
+	check := pool.Ping
+	if signupEnabled {
+		check = func(ctx context.Context) error {
+			_, err := pool.Exec(ctx, signupSchemaProbe)
+			return err
+		}
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		probe, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if err := check(probe); err != nil {
+			http.Error(w, "PostgreSQL is unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
 }

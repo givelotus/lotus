@@ -57,6 +57,7 @@ func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPat
 		!validPort(origin.Port()) || browserOrigin != "http://"+origin.Host {
 		return nil, errors.New("Citizens signup requires an HTTP origin on 127.0.0.1 with an explicit port")
 	}
+	origin.Host = canonicalHTTPHost(origin)
 	connection := databaseConfig.ConnConfig
 	if !filepath.IsAbs(connection.Host) {
 		return nil, errors.New("Citizens signup requires a local PostgreSQL Unix socket")
@@ -79,6 +80,13 @@ func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPat
 		return nil, errors.New("Citizens signup requires a private outbox directory with mode 0700")
 	}
 	return &signup{origin: origin, listen: listen, outbox: outbox, hashes: make(chan struct{}, 2)}, nil
+}
+
+func canonicalHTTPHost(u *url.URL) string {
+	if u.Scheme == "http" && u.Port() == "80" {
+		return u.Hostname()
+	}
+	return u.Host
 }
 
 func validPort(port string) bool {
@@ -127,7 +135,7 @@ func (s *signup) callback(raw string) (*url.URL, bool) {
 		return nil, false
 	}
 	if (callback.Host != "" || callback.Scheme != "") &&
-		(callback.Host != s.origin.Host || callback.Scheme != s.origin.Scheme) {
+		(canonicalHTTPHost(callback) != s.origin.Host || callback.Scheme != s.origin.Scheme) {
 		return nil, false
 	}
 	switch callback.Fragment {

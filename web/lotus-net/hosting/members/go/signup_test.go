@@ -311,6 +311,68 @@ func TestSignupPostgreSQL(t *testing.T) {
 			t.Fatal("expired link changed the pending account")
 		}
 	})
+	t.Run("incomplete signup schema fails startup and readiness", func(t *testing.T) {
+		check := func(enabled bool) int {
+			res := httptest.NewRecorder()
+			readiness(pool, enabled).ServeHTTP(res, httptest.NewRequest("GET", "/readyz", nil))
+			return res.Code
+		}
+		if status := check(true); status != http.StatusNoContent {
+			t.Fatalf("complete signup schema was not ready, status %d", status)
+		}
+		if _, err := pool.Exec(ctx, "ALTER TABLE citizens.email_verifications RENAME TO missing_verifications"); err != nil {
+			t.Fatal("could not simulate an incomplete signup restore:", err)
+		}
+		t.Cleanup(func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if _, err := pool.Exec(cleanup, "ALTER TABLE citizens.missing_verifications RENAME TO email_verifications"); err != nil {
+				t.Error("could not restore the test schema:", err)
+			}
+		})
+		if err := migrateSignup(ctx, pool); err == nil {
+			t.Error("accepted the signup version record without its verification table")
+		}
+		if status := check(true); status != http.StatusServiceUnavailable {
+			t.Errorf("incomplete signup schema reported status %d", status)
+		}
+		if status := check(false); status != http.StatusNoContent {
+			t.Errorf("readiness without signup should only check PostgreSQL, got status %d", status)
+		}
+	})
+}
+
+func TestSignupDefaultPortOrigin(t *testing.T) {
+	database, err := pgxpool.ParseConfig("host=/tmp dbname=disposable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outbox := t.TempDir()
+	if err := os.Chmod(outbox, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	service, err := openSignup(database, "127.0.0.1:8000", "http://127.0.0.1:80", outbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.outbox.Close()
+	origin := "http://127.0.0.1"
+	handler := service.protect("POST", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	req := httptest.NewRequest("POST", origin+"/api/auth/sign-up/email", nil)
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusNoContent || service.origin.String() != origin {
+		t.Errorf("browser's canonical default-port origin failed with status %d", res.Code)
+	}
+	for _, raw := range []string{origin + accountCallback, origin + ":80" + accountCallback} {
+		if callback, ok := service.callback(raw); !ok || callback.String() != accountCallback {
+			t.Error("same-origin default-port callback was rejected")
+		}
+	}
 }
 
 func TestSignupPrivateConfiguration(t *testing.T) {

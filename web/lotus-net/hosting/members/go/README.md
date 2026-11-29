@@ -33,6 +33,8 @@ go run .
 
 Startup applies the versioned SQL in a transaction before serving signup.
 The database role needs schema creation privileges in the review database.
+With signup enabled, startup rejects an incomplete signup schema and
+`/readyz` also checks that the signup tables are available.
 The three enabled routes are `POST /api/auth/sign-up/email`,
 `POST /api/auth/send-verification-email`, and `GET /api/auth/verify-email`.
 Signup creates a pending account with a salted Argon2id credential and returns
