@@ -79,7 +79,12 @@ const options = {
     sendOnSignUp: true,
     expiresIn: 900,
     sendVerificationEmail({ user, url }) {
-      return accountMail(user.email, url, 'verification')
+      const delivery = accountMail(user.email, url, 'verification')
+      if (!hosted) return delivery
+      // Keep Brevo latency and failure out of the account lookup response.
+      void delivery.catch(() => {
+        console.error('Could not deliver the Lotus verification link.')
+      })
     },
   },
 }
