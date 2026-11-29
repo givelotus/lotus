@@ -51,3 +51,32 @@ If the update fails, open **Deployments** in the existing Pages project, select 
 Restore the apex in its owning zone configuration to the captured proxied CNAME (observed target cname.vercel-dns.com, TTL auto). Apply and verify HTTPS returns the old social frontend, including the www redirect. Check from independent resolvers and through the previous TTL. After routing is restored, detach the Pages custom domain if retiring the cutover. Keep the separate Pages project and GCP data intact. Starting the old product’s stopped backend is an independent recovery task.
 
 [Cloudflare direct upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) · [Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/) · [Terraform Pages domain resource](https://registry.terraform.io/providers/cloudflare/cloudflare/latest/docs/resources/pages_domain)
+
+## Hosted testnet reviewer build
+
+Generate the reviewer site with `LOTUS_HOSTED_REVIEW=1 npm run generate`.
+The normal marketing build still uses `LOTUS_PUBLIC_BUILD=1`. Build into
+separate output directories and record each revision. The two flags are
+mutually exclusive. The reviewer bundle prerenders `/review/`,
+`/review/account/`, `/review/reset-password/`, and `/review/meetups/`.
+Cloudflare's response headers mark those review routes noindex. The local trade
+and circulation pilots and private registry downloads stay in local builds.
+
+Reserve `https://wallet.lotus.net/live.html` for the network-bound Vase status
+and `https://explorer.lotus.net/` for the explorer. Before routing the reviewer
+bundle, prove both use the same testnet profile, block-one checkpoint and
+working tip as the member mining service. The wallet status endpoint is
+read-only. The build's configured URLs do not install either service.
+
+Serve member account requests same-origin under `/api/auth/` and
+`/api/member/`. Configure a route allowlist for the hosted features and send
+only those requests to the loopback member service. Preserve the canonical
+Host and Origin, keep authentication and member APIs out of caches, and
+apply the member service's HTTPS mail and edge rate-limit requirements.
+Approve and verify account email delivery before enabling signup. Record
+the prior Pages deployment and edge route settings for rollback.
+
+The local release review proved static routes and browser hydration using
+local artifacts. Repeat the actual hosted journey once routing and the
+pinned node are live. See [member hosting](members/README.md) and
+[the testnet mining evidence](../review/member-mining-pilot-20261128.md).
