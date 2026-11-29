@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { openDistributionAddress } from './distribution-address.mjs'
-import { openFirstFunds, pendingFirstFunds, recordFirstFunds } from './first-funds.mjs'
+import { openFirstFunds, pendingFirstFunds, prepareFirstFunds, preparedFirstFundsQueue, recordFirstFunds } from './first-funds.mjs'
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 test('the queue follows the exact receiving address and verified account', t => {
@@ -40,9 +40,23 @@ test('the queue follows the exact receiving address and verified account', t => 
   const pending = pendingFirstFunds(db, profile)[0]
   const payment = { txid: '56'.repeat(32), amountAtoms: '1250000', height: 102, blockId: '78'.repeat(32) }
   assert.throws(() => recordFirstFunds(db, profile, { ...pending, address }, payment), /address changed/)
-  recordFirstFunds(db, profile, pending, payment)
+  const prepared = { ...payment, sha256: '67'.repeat(32), signedHex: 'aa' }
+  assert.throws(() => prepareFirstFunds(db, profile, { ...pending, address }, prepared), /address changed/)
+  const saved = prepareFirstFunds(db, profile, pending, prepared)
+  assert.deepEqual(prepareFirstFunds(db, profile, pending, prepared), saved)
+  assert.throws(() => prepareFirstFunds(db, profile, pending, { ...prepared, sha256: 'ab'.repeat(32) }), /different signed bytes/i)
+  assert.deepEqual(queue.get(member, changed), { id: pending.id, status: 'prepared' })
+  assert.equal(pendingFirstFunds(db, profile).length, 0)
+  assert.deepEqual({ ...preparedFirstFundsQueue(db, profile)[0] },
+    { id: pending.id, txid: prepared.txid, amountAtoms: prepared.amountAtoms, sha256: prepared.sha256 })
+  assert.throws(() => queue.update(member, { ...intent, revision: changed.revision, requestId: pending.id }), { status: 409 })
+  assert.throws(() => addresses.update(member, { profileId: profile.id, checkpoint, revision: changed.revision, address: null },
+    queue.checkAddressChange), { status: 409 })
+  assert.throws(() => recordFirstFunds(db, profile, pending, payment), /differs from the prepared payment/)
+  recordFirstFunds(db, profile, pending, prepared)
   assert.deepEqual(queue.get(member, changed), { id: pending.id, ...payment, status: 'confirmed' })
   assert.equal(pendingFirstFunds(db, profile).length, 0)
+  assert.equal(preparedFirstFundsQueue(db, profile).length, 0)
   assert.throws(() => queue.update(member, { ...intent, revision: changed.revision, requestId: pending.id }), { status: 409 })
   assert.throws(() => recordFirstFunds(db, profile, pending, { ...payment, txid: '89'.repeat(32) }), /different payment/)
   db.prepare('UPDATE user SET emailVerified = 0 WHERE id = ?').run(member.id)

@@ -24,6 +24,19 @@ export function openFirstFunds(db, distributionAddress) {
       PRIMARY KEY (user_id, profile_id, checkpoint),
       UNIQUE (profile_id, checkpoint, txid)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_first_funds_prepared (
+      user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      profile_id TEXT NOT NULL,
+      checkpoint TEXT NOT NULL,
+      request_id TEXT NOT NULL UNIQUE,
+      address TEXT NOT NULL,
+      amount_atoms TEXT NOT NULL,
+      txid TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      signed_hex TEXT NOT NULL,
+      PRIMARY KEY (user_id, profile_id, checkpoint),
+      UNIQUE (profile_id, checkpoint, txid)
+    ) STRICT;
   `)
   const find = db.prepare(`
     SELECT request_id AS id, requested_at AS requestedAt FROM member_first_funds
@@ -44,13 +57,25 @@ export function openFirstFunds(db, distributionAddress) {
     SELECT request_id AS id, txid, amount_atoms AS amountAtoms, height, block_id AS blockId
     FROM member_first_funds_receipt WHERE user_id = ? AND profile_id = ? AND checkpoint = ?
   `)
+  const preparedForMember = db.prepare(`
+    SELECT request_id AS id FROM member_first_funds_prepared
+    WHERE user_id = ? AND profile_id = ? AND checkpoint = ?
+  `)
 
   function get(user, state) {
     const confirmed = receipt.get(user.id, state.profile.id, state.profile.checkpoint)
     if (confirmed) return { ...confirmed, status: 'confirmed' }
+    const prepared = preparedForMember.get(user.id, state.profile.id, state.profile.checkpoint)
+    if (prepared) return { ...prepared, status: 'prepared' }
     return state.address
       ? find.get(user.id, state.profile.id, state.profile.checkpoint, state.revision) ?? null
       : null
+  }
+
+  function checkAddressChange(user, state) {
+    if (get(user, state)?.status === 'prepared') {
+      throw new DistributionAddressError(409, 'A payment is prepared. Wait for its status before changing this address.')
+    }
   }
 
   function update(user, input) {
@@ -71,6 +96,7 @@ export function openFirstFunds(db, distributionAddress) {
       if (existing?.status === 'confirmed') {
         throw new DistributionAddressError(409, 'This request has a confirmed payment.')
       }
+      checkAddressChange(user, state)
       if (input.requestId === null) {
         if (!existing) save.run(...key, state.revision, randomUUID(), new Date().toISOString())
       } else {
@@ -88,7 +114,7 @@ export function openFirstFunds(db, distributionAddress) {
     }
   }
 
-  return { get, update }
+  return { get, update, checkAddressChange }
 }
 
 const activeRequests = `
@@ -106,14 +132,58 @@ const activeRequests = `
 export function pendingFirstFunds(db, profile) {
   return db.prepare(`
     SELECT r.request_id AS id, a.address, r.requested_at AS requestedAt
-    ${activeRequests} ORDER BY r.requested_at, r.request_id
+    ${activeRequests}
+    AND NOT EXISTS (SELECT 1 FROM member_first_funds_prepared p WHERE p.request_id = r.request_id)
+    ORDER BY r.requested_at, r.request_id
   `).all(profile.id, profile.checkpoint)
 }
 
 export function pendingFirstFundsRequest(db, profile, requestId) {
   return db.prepare(`
-    SELECT r.request_id AS id, a.address ${activeRequests} AND r.request_id = ?
+    SELECT r.request_id AS id, r.user_id AS userId, a.address ${activeRequests} AND r.request_id = ?
   `).get(profile.id, profile.checkpoint, requestId)
+}
+
+export function preparedFirstFunds(db, profile, id) {
+  return db.prepare(`
+    SELECT request_id AS id, user_id AS userId, address, amount_atoms AS amountAtoms,
+      txid, sha256, signed_hex AS signedHex
+    FROM member_first_funds_prepared WHERE profile_id = ? AND checkpoint = ? AND request_id = ?
+  `).get(profile.id, profile.checkpoint, id)
+}
+
+export function preparedFirstFundsQueue(db, profile) {
+  return db.prepare(`
+    SELECT p.request_id AS id, p.txid, p.amount_atoms AS amountAtoms, p.sha256
+    FROM member_first_funds_prepared p
+    LEFT JOIN member_first_funds_receipt r ON r.request_id = p.request_id
+    WHERE p.profile_id = ? AND p.checkpoint = ? AND r.request_id IS NULL
+    ORDER BY p.request_id
+  `).all(profile.id, profile.checkpoint)
+}
+
+export function prepareFirstFunds(db, profile, request, payment) {
+  db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
+  try {
+    const current = pendingFirstFundsRequest(db, profile, request.id)
+    if (!current || current.address !== request.address) throw new Error('The request or its receiving address changed.')
+    db.prepare(`
+      INSERT INTO member_first_funds_prepared
+        (user_id, profile_id, checkpoint, request_id, address, amount_atoms, txid, sha256, signed_hex)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (request_id) DO NOTHING
+    `).run(current.userId, profile.id, profile.checkpoint, request.id, request.address,
+      payment.amountAtoms, payment.txid, payment.sha256, payment.signedHex)
+    const saved = preparedFirstFunds(db, profile, request.id)
+    if (saved.txid !== payment.txid || saved.sha256 !== payment.sha256 || saved.amountAtoms !== payment.amountAtoms) {
+      throw new Error('Different signed bytes are already prepared for this request.')
+    }
+    db.exec('COMMIT')
+    return saved
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
 }
 
 export function recordFirstFunds(db, profile, request, payment) {
@@ -131,16 +201,20 @@ export function recordFirstFunds(db, profile, request, payment) {
         throw new Error('That request already has a different payment.')
       }
     } else {
-      const active = db.prepare(`
-        SELECT r.user_id ${activeRequests} AND r.request_id = ? AND a.address = ?
-      `)
-        .get(profile.id, profile.checkpoint, id, address)
-      if (!active) throw new Error('The request or its receiving address changed.')
+      const prepared = preparedFirstFunds(db, profile, id)
+      const current = pendingFirstFundsRequest(db, profile, id)
+      if (prepared) {
+        if (prepared.txid !== txid || prepared.sha256 !== payment.sha256 || prepared.amountAtoms !== amountAtoms) {
+          throw new Error('The confirmed payment differs from the prepared payment.')
+        }
+      } else if (!current || current.address !== address) {
+        throw new Error('The request or its receiving address changed.')
+      }
       db.prepare(`
         INSERT INTO member_first_funds_receipt
           (user_id, profile_id, checkpoint, request_id, txid, amount_atoms, height, block_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(active.user_id, profile.id, profile.checkpoint, id, txid, amountAtoms, height, blockId)
+      `).run((prepared ?? current).userId, profile.id, profile.checkpoint, id, txid, amountAtoms, height, blockId)
     }
     db.exec('COMMIT')
   } catch (error) {

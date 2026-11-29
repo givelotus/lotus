@@ -9,6 +9,7 @@ const message = ref('')
 const error = ref('')
 const field = ref(null)
 const requestButton = ref(null)
+const paymentPrepared = computed(() => saved.value?.request?.status === 'prepared')
 
 async function read() {
   const state = await $fetch(endpoint, { cache: 'no-store', retry: 0 })
@@ -47,7 +48,7 @@ async function refresh() {
 }
 
 async function save(nextAddress, event) {
-  if (busy.value || !saved.value || (nextAddress !== null && !saved.value.wallet)) return
+  if (busy.value || paymentPrepared.value || !saved.value || (nextAddress !== null && !saved.value.wallet)) return
   const control = event.currentTarget
   busy.value = true
   message.value = ''
@@ -123,17 +124,18 @@ onMounted(async () => {
       </details>
       <label>
         Test distribution address
-        <input ref="field" v-model="address" type="text" required maxlength="96" :readonly="busy"
+        <input ref="field" v-model="address" type="text" required maxlength="96" :readonly="busy || paymentPrepared"
           autocomplete="off" autocapitalize="off" spellcheck="false">
       </label>
-      <button type="submit" :aria-disabled="busy || !saved.wallet">Save test receiving address</button>
-      <button v-if="saved.address" class="secondary-action" type="button" :aria-disabled="busy"
+      <button type="submit" :aria-disabled="busy || paymentPrepared || !saved.wallet">Save test receiving address</button>
+      <button v-if="saved.address" class="secondary-action" type="button" :aria-disabled="busy || paymentPrepared"
         @click="save(null, $event)">Remove test receiving address</button>
     </form>
     <div v-if="saved?.request?.status === 'confirmed'" class="distribution-form">
       <p>Test XPI payment recorded in block {{ saved.request.height }}. Open Vase to check your balance.</p>
       <p>Transaction ID <code>{{ saved.request.txid }}</code></p>
     </div>
+    <p v-else-if="paymentPrepared">A test payment is prepared. You can check its status again here.</p>
     <div v-else-if="saved?.address && Object.hasOwn(saved, 'request')" class="distribution-form">
       <p v-if="saved.request">Request pending. Check your balance in Vase for test XPI.</p>
       <p v-else>You can ask the team for test XPI to try a payment. Test XPI has no cash value.</p>

@@ -222,7 +222,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       }
       const session = await memberSession(req)
       if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })
-      // An existing choice can always be removed, including while the gateway is offline.
+      // Removing a choice needs no live gateway check. The store enforces any payment hold.
       const saving = requesting ? input?.requestId === null : input?.address !== null
       const wallet = reading || saving ? await verifyDistributionWallet() : null
       const latest = await memberSession(req)
@@ -233,7 +233,8 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       if (requesting) {
         return respond(res, 200, { request: firstFunds.update(latest.user, input) })
       }
-      const state = reading ? distributionAddress.read(latest.user) : distributionAddress.update(latest.user, input)
+      const state = reading ? distributionAddress.read(latest.user)
+        : distributionAddress.update(latest.user, input, firstFunds?.checkAddressChange)
       const request = firstFunds ? { request: firstFunds.get(latest.user, state) } : {}
       return respond(res, 200, { ...state, ...(reading && { wallet }), ...request })
     }
