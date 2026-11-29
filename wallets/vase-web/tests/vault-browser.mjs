@@ -21,6 +21,46 @@ async function open(context) {
   return page;
 }
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+// WebKit's default desktop policy requires Option+Tab for full traversal.
+const forward = engine === 'webkit' ? 'Alt+Tab' : 'Tab';
+const focused = locator => locator.evaluate(element => document.activeElement === element);
+async function switchSetup(page, actionName, headingName, firstField) {
+  const action = button(page, actionName);
+  await action.waitFor();
+  for (let step = 0; step < 12 && !(await focused(action)); step++) {
+    await page.keyboard.press(forward);
+  }
+  assert.ok(await focused(action), `Cannot reach ${actionName} by keyboard`);
+  await page.keyboard.press('Enter');
+
+  const heading = page.getByRole('heading', { name: headingName, level: 1, exact: true });
+  await heading.waitFor();
+  assert.ok(await focused(heading), `Focus did not move to ${headingName}`);
+  await page.keyboard.press('Enter');
+  assert.ok(await focused(heading), `Enter left ${headingName}`);
+  await page.keyboard.press(forward);
+  assert.ok(await focused(firstField), `First ${forward} did not reach the field in ${headingName}`);
+  assert.ok(await firstField.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return element.matches(':focus-visible') && rect.width > 0 && rect.height > 0 &&
+      rect.top >= 0 && rect.bottom <= innerHeight;
+  }), `Keyboard focus is not visible in ${headingName}`);
+}
+async function returnToCreate(page) {
+  const password = page.getByLabel('Wallet password', { exact: true });
+  const confirmation = page.getByLabel('Confirm password');
+  await switchSetup(page, 'Create a new wallet', 'Create your wallet', password);
+  assert.ok(await password.evaluate(element => !element.value && element.autocomplete === 'new-password'));
+  assert.ok(await confirmation.evaluate(element => !element.value));
+  assert.equal(await page.getByRole('alert').textContent(), '');
+}
+async function chooseBackup(page, data) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('Enter'),
+  ]);
+  await chooser.setFiles({ name: 'vase.json', mimeType: 'application/json', buffer: data });
+}
 async function fillPassword(page, value = pass) { await page.getByLabel('Wallet password').fill(value); }
 async function address(page) {
   await button(page, 'Receive').click();
@@ -141,30 +181,50 @@ try {
   const nextAddress = await address(first);
 
   const fresh = await open(await browser.newContext());
-  await button(fresh, 'Use a backup').click();
+  const backupFile = fresh.getByLabel('Backup file');
+  const backupPassword = fresh.getByLabel('Wallet password', { exact: true });
+  await switchSetup(fresh, 'Use a backup', 'Restore your wallet', backupFile);
+  assert.equal(await backupPassword.getAttribute('autocomplete'), 'current-password');
   await fresh.getByText(/wallet password used at the time of the backup/).waitFor();
   assert.equal(await fresh.getByText(/Choose a password to protect your disposable wallet/).count(), 0);
   assert.equal(await fresh.getByText(/choose a new password to protect the wallet on this device/).count(), 0);
   assert.equal(await fresh.getByLabel('Confirm password').count(), 0);
-  await fresh.getByLabel('Backup file').setInputFiles({ name: 'vase.json', mimeType: 'application/json', buffer: data });
+  await chooseBackup(fresh, data);
   await fillPassword(fresh, 'incorrect wallet password');
   await button(fresh, 'Restore wallet').click();
   await fresh.getByRole('alert').filter({ hasText: 'Could not open' }).waitFor();
   assert.equal(await fresh.evaluate(() => localStorage.length), 0);
+  await returnToCreate(fresh);
+  await switchSetup(fresh, 'Use a backup', 'Restore your wallet', backupFile);
+  assert.ok(await backupFile.evaluate(element => element.files.length === 0 && element.validity.valueMissing));
+  assert.ok(await backupPassword.evaluate(element => !element.value));
+  await chooseBackup(fresh, data);
   await fillPassword(fresh);
   await button(fresh, 'Restore wallet').click();
   await fresh.locator('#live-balance').waitFor();
   assert.equal(await fresh.locator('#live-balance').textContent(), funded);
   assert.equal(await address(fresh), nextAddress);
   const recovered = await open(await browser.newContext());
-  await button(recovered, 'Use a recovery code').click();
+  const recoveryInput = recovered.getByRole('textbox', { name: 'Vase recovery code' });
+  await switchSetup(recovered, 'Use a recovery code', 'Import recovery code', recoveryInput);
   await recovered.getByText(/choose a new password to protect the wallet on this device/).waitFor();
   assert.equal(await recovered.getByText(/wallet password used at the time of the backup/).count(), 0);
   assert.equal(await recovered.getByLabel('Backup file').count(), 0);
-  await recovered.getByRole('textbox', { name: 'Vase recovery code' }).fill(code);
   const newPassword = randomBytes(24).toString('hex');
+  const recoveredPassword = recovered.getByLabel('Wallet password', { exact: true });
+  const recoveredConfirmation = recovered.getByLabel('Confirm password');
+  assert.equal(await recoveredPassword.getAttribute('autocomplete'), 'new-password');
+  await recoveryInput.fill(code);
   await fillPassword(recovered, newPassword);
-  await recovered.getByLabel('Confirm password').fill(newPassword);
+  await recoveredConfirmation.fill(pass);
+  await button(recovered, 'Restore from code').click();
+  await recovered.getByRole('alert').filter({ hasText: 'The passwords must match.' }).waitFor();
+  await returnToCreate(recovered);
+  await switchSetup(recovered, 'Use a recovery code', 'Import recovery code', recoveryInput);
+  assert.ok(await recoveryInput.evaluate(element => !element.value));
+  await recoveryInput.fill(code);
+  await fillPassword(recovered, newPassword);
+  await recoveredConfirmation.fill(newPassword);
   await button(recovered, 'Restore from code').click();
   await recovered.locator('#live-balance').waitFor();
   assert.equal(await recovered.locator('#live-balance').textContent(), funded);

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { nextTick, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import LiveWallet from './LiveWallet.vue';
 import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin } from './live-wallet.js';
 import { encodeRecoveryCode } from './recovery-code.js';
@@ -12,6 +12,7 @@ const { updateReady, applying, online, updateError, updated, applyUpdate } =
 
 const checkpoint = ref('');
 const mode = ref('');
+const setupTitle = ref();
 const password = ref('');
 const confirmation = ref('');
 const file = ref();
@@ -53,6 +54,16 @@ function resetTimer() {
     deadline = Date.now() + timeout;
     timer = setTimeout(() => walletBusy.value ? resetTimer() : lock(), timeout);
   }
+}
+async function switchSetup(nextMode) {
+  if (busy.value || mode.value === nextMode) return;
+  const switching = generation;
+  mode.value = nextMode;
+  error.value = '';
+  password.value = confirmation.value = recoveryCode.value = '';
+  file.value = undefined;
+  await nextTick();
+  if (generation === switching && mode.value === nextMode) setupTitle.value?.focus();
 }
 async function submit() {
   if (busy.value || applying.value) return;
@@ -166,7 +177,7 @@ onBeforeUnmount(() => {
   </div>
   <main v-else class="wallet panel">
     <p class="fixture">{{ networkLabel }}</p>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
+    <h1 ref="setupTitle" tabindex="-1">{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
     <form v-if="mode" @submit.prevent="submit">
       <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>
@@ -177,8 +188,8 @@ onBeforeUnmount(() => {
       <label>Wallet password<input v-model="password" type="password" required :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'"></label>
       <label v-if="['create','migrate','recover'].includes(mode)">Confirm password<input v-model="confirmation" type="password" required autocomplete="new-password"></label>
       <div class="actions"><button :disabled="busy || applying">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
-      <button v-if="['create','restore','recover'].includes(mode)" type="button" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
-      <button v-if="mode === 'create'" type="button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
+      <button v-if="['create','restore','recover'].includes(mode)" type="button" :disabled="busy" @click="switchSetup(mode === 'create' ? 'restore' : 'create')">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
+      <button v-if="mode === 'create'" type="button" :disabled="busy" @click="switchSetup('recover')">Use a recovery code</button></div>
     </form>
     <p role="alert">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>
