@@ -5,11 +5,13 @@ import { selectTestnetReviewProfile, testnetStatusEntry } from '../src/testnet-r
 
 const options = process.argv.slice(2);
 const hosted = options.includes('--hosted-launcher');
-const browserOptions = options.filter(option => option !== '--hosted-launcher');
+const regtestWallet = options.includes('--regtest-wallet');
+const browserOptions = options.filter(option => !['--hosted-launcher', '--regtest-wallet'].includes(option));
 const browsers = new Map([['--chromium', 'chromium'], ['--firefox', 'firefox'], ['--safari', 'safari']]);
 if (new Set(options).size !== options.length || browserOptions.length > 1 ||
-    browserOptions.some(option => !browsers.has(option))) {
-  throw new Error('Usage: package-live-launcher.mjs [--hosted-launcher] [--chromium | --firefox | --safari]');
+    browserOptions.some(option => !browsers.has(option)) ||
+    (regtestWallet && (hosted || browserOptions[0] !== '--firefox'))) {
+  throw new Error('Usage: package-live-launcher.mjs [--hosted-launcher] [--chromium | --firefox | --safari], or --regtest-wallet --firefox');
 }
 const browser = browsers.get(browserOptions[0]) ?? 'chromium';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
@@ -18,7 +20,10 @@ if (!hosted && (!Number.isInteger(port) || port < 1024 || port > 65535)) {
 }
 const testnetReview = !hosted && Boolean(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
 const privateArchive = !hosted && browser !== 'chromium';
-if (privateArchive && (!testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
+if (regtestWallet && (testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
+  throw new Error('Use an explicit loopback port and no testnet profile for regtest.');
+}
+if (privateArchive && !regtestWallet && (!testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
   throw new Error('Select the private testnet profile and its loopback wallet port.');
 }
 let target = 'https://wallet.lotus.net/live.html';
@@ -28,14 +33,14 @@ let description = 'Open the official Vase web wallet in a new tab.';
 let label = 'Open Vase';
 if (!hosted) {
   let entry = '/live.html';
-  if (privateArchive) {
+  if (privateArchive && !regtestWallet) {
     const { VITE_VASE_TESTNET_REVIEW_PROFILE: profile, VITE_VASE_TESTNET_REVIEW_CHECKPOINT: checkpoint } = process.env;
     selectTestnetReviewProfile(profile);
     entry = testnetStatusEntry(profile, checkpoint);
   }
   target = 'http://127.0.0.1:' + port + entry;
-  packageName = testnetReview ? browser + '-testnet-status' : 'chromium-network-wallet';
-  name = testnetReview ? 'Vase · Testnet status' : 'Vase · Network wallet review';
+  packageName = testnetReview ? browser + '-testnet-status' : browser + '-network-wallet';
+  name = testnetReview ? 'Vase · Testnet status' : regtestWallet ? 'Vase · Regtest wallet review' : 'Vase · Network wallet review';
   description = testnetReview ? 'Check the private Lotus V2 testnet.' : 'Open the isolated Lotus V2 wallet.';
   label = testnetReview ? 'Open Vase testnet status' : 'Open Vase network wallet';
 }
@@ -53,7 +58,7 @@ await writeFile(join(path, 'manifest.json'), JSON.stringify({
   ...(browser === 'firefox' && {
     browser_specific_settings: {
       gecko: {
-        id: hosted ? 'vase-web@lotus.net' : 'vase-testnet-status@lotus.net',
+        id: hosted ? 'vase-web@lotus.net' : regtestWallet ? 'vase-regtest-wallet@lotus.net' : 'vase-testnet-status@lotus.net',
         data_collection_permissions: { required: ['none'] },
       },
     },
@@ -92,7 +97,7 @@ await writeFile(join(path, 'index.html'), `<!doctype html><html lang="en">
   }
   a:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
 </style>
-<h1>Vase</h1><p>${hosted ? 'Opens the Vase web wallet in a new tab.' : testnetReview ? 'Private testnet · Read-only status' : 'Lotus V2 review network'}</p>
+<h1>Vase</h1><p>${hosted ? 'Opens the Vase web wallet in a new tab.' : testnetReview ? 'Private testnet · Read-only status' : regtestWallet ? 'Private regtest · Test funds only' : 'Lotus V2 review network'}</p>
 <a href="${target.replaceAll('&', '&amp;')}" target="_blank" rel="noopener noreferrer">${label}</a>
 </html>\n`);
 if (hosted || privateArchive) {

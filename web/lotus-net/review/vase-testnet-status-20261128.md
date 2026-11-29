@@ -298,6 +298,26 @@ launcher. Funded testnet wallet signing and Browser Connect still require
 their own approval and verification. Safari native toolbar activation
 also remains open.
 
+For a funded Firefox rehearsal, point both commands at the loopback port
+of a running Vase regtest gateway. Set the exact regtest checkpoint and
+daemon ports as for the live wallet test. Set `VASE_TESTNET_EXPLORER_ORIGIN`
+to the private explorer backed by that same Chronik instance. Start
+geckodriver on loopback with `--allow-system-access` so the test can use
+Firefox's native toolbar. It uses a disposable browser profile.
+
+```sh
+node scripts/package-live-launcher.mjs --regtest-wallet --firefox
+node tests/testnet-firefox-launcher.mjs --regtest-wallet
+```
+
+The temporary ZIP has a separate add-on ID and no extension permissions.
+Its popup opens the pinned loopback wallet in a new tab. The test creates a
+wallet, funds it, sends 1.234567 test XPI with Vase and follows the confirmed
+receipt to the same transaction in the explorer. RPC identifies the mined
+transaction and Chronik independently reports the receiving output and
+block. The regtest ZIP is for local qualification only. The exact hosted
+wallet and native Safari payment still need separate qualification.
+
 ## iOS Safari native extension
 
 Xcode 27.2 installed the Vase wrapper on a clean iPhone 17e simulator
