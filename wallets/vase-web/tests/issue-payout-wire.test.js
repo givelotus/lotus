@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  LOTUS_V2_ADDRESS_PREFIXES, LOTUS_V2_REGTEST, LOTUS_V2_NO_LOCK, decodeLotusV2Address, encodeLotusV2Address,
+  LOTUS_V2_REGTEST, LOTUS_V2_NO_LOCK, decodeLotusV2Address, encodeLotusV2Address,
   encodeLotusV2Transaction, lotusV2TransactionIdentities,
 } from '@frank/nakamoto/lotus-v2'
 import review from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import vectors from '../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json' with { type: 'json' }
+import { parseLiveRecipient } from '../src/live-payment.js'
+import { qualifiedHostedPaymentChain } from '../src/payment-chain.js'
 import { decodeIssuePayout, hostedPayoutInspector, inspectIssuePayout } from '../scripts/issue-payout-wire.mjs'
 
 const address = byte => encodeLotusV2Address(LOTUS_V2_REGTEST, 1, new Uint8Array(32).fill(byte))
@@ -28,12 +31,17 @@ test('hosted inspection selects the qualified signing domain and native hash ord
   assert.throws(() => hostedPayoutInspector(id, checkpoint, review), /qualified public testnet/)
   assert.throws(() => hostedPayoutInspector(id, 'fe'.repeat(32), registry), /checkpoint differs/)
   const inspector = hostedPayoutInspector(id, checkpoint, registry)
-  const chain = {
-    ...LOTUS_V2_REGTEST,
-    network: 'testnet',
-    chainId: profile.signing_chain_id_hex,
-    address: { ...LOTUS_V2_REGTEST.address, hrp: 'txpi', checksumConstant: LOTUS_V2_ADDRESS_PREFIXES.txpi.checksumConstant },
+  const { chain } = qualifiedHostedPaymentChain(id, checkpoint, registry)
+  const addressVectors = vectors.valid.filter(({ hrp }) => hrp === 'txpi')
+  assert.ok(addressVectors.length > 0)
+  for (const { address } of addressVectors) {
+    assert.equal(parseLiveRecipient(address.toUpperCase(), chain), address)
+    assert.throws(() => parseLiveRecipient(address), /regtest address/)
   }
+  assert.throws(() => parseLiveRecipient(alice, chain), /testnet address/)
+  assert.equal(parseLiveRecipient(alice.toUpperCase()), alice)
+  assert.equal(chain.chainId, proposed.signing_chain_id_hex)
+  assert.ok(Object.isFrozen(chain) && Object.isFrozen(chain.address))
   const recipient = encodeLotusV2Address(chain, 1, new Uint8Array(32).fill(1))
   const changeAddress = encodeLotusV2Address(chain, 1, new Uint8Array(32).fill(2))
   const destination = decodeLotusV2Address(chain, recipient).value.root

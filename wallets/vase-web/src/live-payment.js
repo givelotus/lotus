@@ -3,11 +3,11 @@ import {
 } from '@frank/nakamoto/lotus-v2';
 export { parseLiveAmount } from './live-amount.js';
 
-export function parseLiveRecipient(raw) {
-  const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, raw.trim());
-  if (!decoded.ok) throw new Error('Enter a valid Lotus V2 regtest address.');
+export function parseLiveRecipient(raw, chain = LOTUS_V2_REGTEST) {
+  const decoded = decodeLotusV2Address(chain, raw.trim());
+  if (!decoded.ok) throw new Error(`Enter a valid Lotus V2 ${chain.network} address.`);
   const { type, root, keyhash } = decoded.value;
-  return encodeLotusV2Address(LOTUS_V2_REGTEST, type, type === 0 ? root : keyhash);
+  return encodeLotusV2Address(chain, type, type === 0 ? root : keyhash);
 }
 
 export function paymentDetails(recipient, amountAtoms, feeAtoms) {
