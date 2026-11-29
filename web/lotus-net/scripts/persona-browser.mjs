@@ -955,9 +955,18 @@ const personas = [
       await page.reload();
       assert.equal(await page.getByRole('heading', { name: 'Your saved meetups' }).count(), 0);
       await follow(page, 'Print a sheet of Lotus stickers', '/community/stickers/');
+      for (const [name, filename] of [['US Letter PDF', 'lotus-stickers-letter.pdf'], ['A4 PDF', 'lotus-stickers-a4.pdf']]) {
+        const link = page.getByRole('link', { name, exact: true });
+        assert.equal(await link.getAttribute('href'), '/assets/' + filename);
+        const response = await page.request.get(new URL('/assets/' + filename, page.url()).href);
+        assert.ok(response.ok());
+        assert.match(response.headers()['content-type'], /^application\/pdf\b/i);
+        assert.equal((await response.body()).subarray(0, 5).toString(), '%PDF-');
+      }
       await page.emulateMedia({ media: 'print' });
-      assert.equal(await page.getByRole('list', { name: 'Six Lotus wordmark stickers' }).getByRole('img').count(), 6);
+      assert.equal(await page.getByRole('list', { name: 'Lotus wordmark stickers' }).getByRole('img').count(), 24);
       assert.equal(await page.getByRole('button', { name: 'Print sticker sheet' }).isVisible(), false);
+      await page.emulateMedia({ media: 'screen' });
     },
   },
   {
