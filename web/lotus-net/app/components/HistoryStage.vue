@@ -5,18 +5,34 @@ const props = defineProps({
   enabled: { type: Boolean, default: false },
 })
 
-const clamp = value => Math.max(0, Math.min(1, value))
+const ease = value => {
+  const t = Math.max(0, Math.min(1, value))
+  return t * t * (3 - 2 * t)
+}
+const attraction = .32
+const range = 1.65
 const current = computed(() => Math.round(props.position))
-const cards = computed(() => props.entries.map((chapter, index) => {
-  const side = index % 2 ? 1 : -1
-  const elapsed = props.position - index
-  const role = -Math.sign(elapsed) * clamp((Math.abs(elapsed) - .36) / .6)
-  const opacity = clamp((1.65 - Math.abs(elapsed)) / .6)
-  const flight = 1 - opacity
-  const x = 50 + side * (25 + flight ** 2 * 68)
-  const y = 50 + role * 25 + Math.sign(elapsed) * flight * 6
-  return { chapter, index, x, y, opacity, dateY: 50 - elapsed * 28, edgeX: x - side * 19 }
-}))
+const cards = computed(() => {
+  const first = Math.max(0, Math.ceil(props.position - range))
+  const last = Math.min(props.entries.length - 1, Math.floor(props.position + range))
+  const visible = new Map()
+  for (let index = first; index <= last; index++) {
+    const chapter = props.entries[index]
+    const side = index % 2 ? 1 : -1
+    const elapsed = props.position - index
+    const distance = Math.abs(elapsed)
+    const spotlight = 1 - ease((distance - attraction) / .63)
+    const opacity = ease((range - distance) / .6)
+    const flight = 1 - opacity
+    const x = 50 + side * (25 + flight ** 2 * 68)
+    const top = 9 + (elapsed < 0 ? 47 : -6) * (1 - spotlight)
+    visible.set(chapter.id, {
+      chapter, index, opacity, x, top, height: 40 + 42 * spotlight,
+      dateY: 50 - elapsed * 28, edgeX: x - side * 19,
+    })
+  }
+  return visible
+})
 </script>
 
 <template>
@@ -25,24 +41,28 @@ const cards = computed(() => props.entries.map((chapter, index) => {
       <div class="stage-present" aria-hidden="true"></div>
       <svg class="stage-rail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <line x1="50" x2="50" y1="0" y2="100" class="stage-axis" />
-        <template v-for="card in cards" :key="card.chapter.id">
-          <line v-if="card.opacity > 0" x1="50" :y1="card.dateY" :x2="card.edgeX" :y2="card.y"
-            :data-connector="card.chapter.id" :opacity="card.opacity"
-            class="stage-connector" :class="{ 'stage-connector-current': card.index === current }" />
-        </template>
+        <line v-for="card in cards.values()" :key="card.chapter.id"
+          x1="50" :y1="card.dateY" :x2="card.edgeX" :y2="card.top + 4"
+          :data-connector="card.chapter.id" :opacity="card.opacity"
+          class="stage-connector" :class="{ 'stage-connector-current': card.index === current }" />
       </svg>
-      <template v-for="card in cards" :key="card.chapter.id">
-        <div v-if="card.opacity > .05 && card.chapter.date" class="stage-date" aria-hidden="true"
+      <template v-for="card in cards.values()" :key="card.chapter.id">
+        <div v-if="card.chapter.date" class="stage-date" aria-hidden="true"
           :class="{ 'stage-date-current': card.index === current }" :data-tick="card.chapter.id"
           :style="{ top: card.dateY + '%', opacity: card.opacity }">
           {{ card.chapter.date }}
         </div>
-        <div :id="'stage-body-' + card.chapter.id" v-show="card.opacity > .05"
-          class="stage-card" :class="{ 'stage-card-current': card.index === current }"
-          :inert="card.opacity < .8" :tabindex="card.index === current ? 0 : undefined" :data-stage-chapter="card.chapter.id"
-          :aria-current="card.index === current ? 'location' : undefined"
-          :style="{ left: card.x + '%', top: card.y + '%', opacity: card.opacity }" />
       </template>
+      <div v-for="(chapter, index) in entries" :id="'stage-body-' + chapter.id" :key="chapter.id"
+        v-show="cards.has(chapter.id)" class="stage-card" :class="{ 'stage-card-current': index === current }"
+        :inert="(cards.get(chapter.id)?.opacity ?? 0) < .8" :tabindex="index === current ? 0 : undefined"
+        :data-stage-chapter="chapter.id" :aria-current="index === current ? 'location' : undefined"
+        :style="cards.has(chapter.id) ? {
+          left: cards.get(chapter.id).x + '%',
+          top: cards.get(chapter.id).top + '%',
+          maxBlockSize: cards.get(chapter.id).height + '%',
+          opacity: cards.get(chapter.id).opacity,
+        } : undefined" />
     </div>
   </section>
 </template>
@@ -110,7 +130,9 @@ const cards = computed(() => props.entries.map((chapter, index) => {
 }
 .stage-card {
   inline-size: 38%;
-  max-block-size: 41%;
+  min-block-size: 4.75rem;
+  transform: translateX(-50%);
+  contain: layout;
   overflow: auto;
   border: 1px solid #d2b9cc;
   border-radius: 1rem;
@@ -119,7 +141,6 @@ const cards = computed(() => props.entries.map((chapter, index) => {
   box-shadow: 0 .32rem 1.3rem #48244a12;
 }
 .stage-card-current {
-  max-block-size: 86%;
   border-color: #8a4c7e;
   box-shadow: 0 .38rem 1.35rem #48244a25;
 }

@@ -601,7 +601,7 @@ export const chapters = [
     title: 'Adam Back and fellow researchers start Blockstream',
     date: 'October 23, 2014',
     paragraphs: [
-      'Adam Back, Gregory Maxwell (nullc), Pieter Wuille and other researchers published a sidechains paper. Its pitch was to let other networks experiment while changes to Bitcoin’s base rules stayed conservative. Several of the authors founded Blockstream. The company raised $21 million in seed funding in 2014. Some of its engineers also maintained Bitcoin Core.',
+      'Adam Back, Gregory Maxwell (nullc), Pieter Wuille and other researchers published a sidechains paper. Its pitch was to let other networks experiment while changes to Bitcoin’s base rules stayed conservative. Several of the authors founded Blockstream. Some of its engineers also maintained Bitcoin Core.',
       'A salary changes what someone can afford to work on. Bitcoin paid miners for producing blocks. It had no built-in budget for the people maintaining the software. The teams competing to shape the network had to find their own money.',
     ],
     sources: [
@@ -609,6 +609,19 @@ export const chapters = [
       ['Sidechains paper', 'https://blockstream.com/sidechains.pdf'],
       ['Blockstream funding timeline', 'https://blockstream.com/about'],
       ['Blockstream’s account of its Bitcoin Core work', 'https://blockstream.com/'],
+    ],
+  },
+  {
+    id: 'blockstream-seed',
+    label: 'Blockstream’s seed round',
+    title: 'Blockstream raises $21 million',
+    date: 'November 17, 2014',
+    paragraphs: [
+      'Reid Hoffman, Khosla Ventures and Real Ventures led the seed round. Other named backers included Nicolas Berggruen, Crypto Currency Partners, Future Perfect Ventures, Danny Hillis, Innovation Endeavors, Max Levchin, Mosaic Ventures, Ray Ozzie, Ribbit Capital and Jerry Yang’s AME Cloud Ventures.',
+      'A company could pay people to spend years on sidechains. Bitcoin had no standing budget to pay a team to study what it would take to fit more everyday payments on the shared chain.',
+    ],
+    sources: [
+      ['Blockstream’s seed round announcement and investor list', 'https://blog.blockstream.com/en-blockstream-closes-21m-seed-round/'],
     ],
   },
   {
@@ -622,6 +635,21 @@ export const chapters = [
     sources: [
       ['The court’s August ruling in United States v. Faiella', 'https://sherloc.unodc.org/cld/uploads/res/case-law-doc/usa/2014/united-states-of-america_v__robert_m__faiella_aka_btcking_and_charlie_shrem_html/UnitedStatesvFaiella.pdf'],
       ['Manhattan U.S. Attorney’s account of Shrem’s sentence', 'https://www.justice.gov/archive/usao/nys/pressreleases/December14/ShremCharlieSentencingPR.php'],
+    ],
+  },
+  {
+    id: 'blockstream-core-maintainers',
+    label: 'Core’s five maintainers',
+    title: 'Two of five people with Bitcoin Core commit access co-founded Blockstream',
+    date: 'Early 2015',
+    paragraphs: [
+      'The five names in the 2015 snapshot were Gavin Andresen, Jeff Garzik, Gregory Maxwell, Wladimir van der Laan and Pieter Wuille. Maxwell and Wuille were Blockstream co-founders. That is two of five, or 40 percent, of the people listed with commit access in that snapshot.',
+      'Many other people wrote or reviewed patches. The five could merge changes into the main repository that most users relied on for releases. A release could steer what users ran by default. Each node still enforced the rules of the software its operator chose.',
+    ],
+    sources: [
+      ['Narayanan and colleagues’ early-2015 roster, chapter 7', 'https://www.cs.cmu.edu/~rdriley/330/papers/princeton_bitcoin_book.pdf#page=196'],
+      ['Blockstream names Wuille among its founders', 'https://blockstream.com/about'],
+      ['Blockstream describes Maxwell’s role as co-founder and CTO', 'https://blog.blockstream.com/en-blockstream-bids-farewell-to-gregory-maxwell/'],
     ],
   },
   {
@@ -762,6 +790,20 @@ export const chapters = [
     ],
   },
   {
+    id: 'blockstream-series-a',
+    label: 'Blockstream’s Series A',
+    title: 'Blockstream raises another $55 million',
+    date: 'February 3, 2016',
+    paragraphs: [
+      'Horizons Ventures, AXA Strategic Ventures and Digital Garage led the round. Existing backers AME Cloud Ventures, Blockchain Capital, Future Perfect Ventures, Khosla Ventures, Mosaic Ventures and Seven Seas Venture Partners also participated. The announcement put total funding at $76 million.',
+      'Blockstream said it would use the money to build its sidechain business. It had already announced Liquid, a service for moving funds between participating exchanges and brokers. By the time the block-size fight intensified, sidechains were both an engineering proposal and a business Blockstream was raising money to build.',
+    ],
+    sources: [
+      ['Blockstream’s Series A announcement and investor list', 'https://blockstream.com/press-releases/2016-02-03-blockstream-announces-55-million-series-a-investment/'],
+      ['Blockstream’s earlier announcement of Liquid', 'https://blog.blockstream.com/en-introducing-liquid'],
+    ],
+  },
+  {
     id: 'hong-kong-roundtable',
     label: 'The Hong Kong agreement',
     title: 'Hong Kong miners and developers agree on a plan to fit more payments',
@@ -860,6 +902,37 @@ export const chapters = [
     ],
   },
   {
+    id: 'extension-blocks-2017',
+    label: 'The extension blocks proposal',
+    title: 'Extension blocks offer extra room without a hard fork',
+    date: 'April 3, 2017',
+    paragraphs: [
+      'Christopher Jeffrey, Joseph Poon, Fedor Indutny and Stephen Pair put forward a design that linked an extra block of transactions to each regular Bitcoin block. Old software could keep following the regular blocks. Upgraded software could also check the extra ones.',
+      'Amaury Séchet recalls working on that approach because so many people opposed a hard fork. He says support moved to SegWit2x after the New York Agreement. He dropped the extension-block work and turned the client toward a separate chain that could accept larger blocks directly.',
+    ],
+    related: [['The Bitcoin ABC repository appears', 'bitcoin-abc-early-work']],
+    sources: [
+      ['The extension blocks proposal and prototype', 'https://github.com/tothemoon-org/extension-blocks/blob/master/spec.md'],
+      ['Séchet recounts how he started Bitcoin ABC at 7:58–10:52', 'https://bitcoin-takeover.com/transcripts/s15-e28-amaury-sechet-deadalnix-on-forking-bitcoin-big-blocks-scaling/'],
+    ],
+  },
+  {
+    id: 'bitcoin-abc-early-work',
+    label: 'Bitcoin ABC takes shape',
+    title: 'Bitcoin ABC starts as Adjustable Blocksize Cap',
+    date: 'May 1, 2017',
+    paragraphs: [
+      'GitHub records the Bitcoin ABC repository as created on May 1. In his May 7 notes, Freetrader described Amaury Séchet’s fork of Bitcoin Core 0.14 as a starting point for an Adjustable Blocksize Cap. Freetrader was already helping fix failing tests.',
+      'The name described what the team wanted to make possible. An operator could choose a block-size ceiling in the client. The first downloadable release came in July. The Bitcoin Cash ledger split followed in August.',
+    ],
+    related: [['The first Bitcoin ABC release', 'bitcoin-abc-first-release']],
+    sources: [
+      ['GitHub’s repository creation record', 'https://api.github.com/repos/Bitcoin-ABC/bitcoin-abc'],
+      ['Freetrader’s May 7 account of the early code', 'https://ftrader.github.io/posts/weekly_musings/20170507-weekly-musing-005-1.html'],
+      ['Bitcoin ABC explains its name and its approach to the cap', 'https://www.bitcoinabc.org/2018-09-07-bitcoin-abc-and-the-block-size-limit/'],
+    ],
+  },
+  {
     id: 'new-york-agreement',
     label: 'The New York Agreement',
     title: 'New York companies and miners back two ways to fit more payments',
@@ -869,6 +942,20 @@ export const chapters = [
     ],
     sources: [
       ['Digital Currency Group’s statement and signers', 'https://dcgco.medium.com/bitcoin-scaling-agreement-at-consensus-2017-133521fe9a77'],
+    ],
+  },
+  {
+    id: 'bitcoin-abc-first-release',
+    label: 'The first Bitcoin ABC release',
+    title: 'Bitcoin ABC publishes its first builds',
+    date: 'July 1, 2017',
+    paragraphs: [
+      'Amaury Séchet presented Bitcoin ABC at the Future of Bitcoin conference in Arnhem. Freetrader recorded July 1 as the first release. Both developers built binaries independently and got matching checksums. People now had a client they could download and inspect before the August split.',
+    ],
+    related: [['Bitcoin Cash begins', 'bitcoin-cash']],
+    sources: [
+      ['Freetrader’s first release record and signed checksums', 'https://ftrader.github.io/posts/weekly_musings/20170702-weekly-musing-013-1.html'],
+      ['Watch Amaury Séchet present Bitcoin ABC in Arnhem', 'https://www.youtube.com/watch?v=By0w43NQdiY'],
     ],
   },
   {
@@ -1109,6 +1196,20 @@ export const chapters = [
     sources: [
       ['Bitcoin ABC’s CashAddr release announcement', 'https://www.bitcoinabc.org/cashaddr/'],
       ['Chancellor’s account of the CashAddr campaign', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
+    ],
+  },
+  {
+    id: 'bitconnect-shutdown',
+    label: 'The BitConnect collapse',
+    title: 'BitConnect shuts its lending program',
+    date: 'January 16, 2018',
+    paragraphs: [
+      'BitConnect invited people to buy its coin with bitcoin and lend it back to the platform. It said a trading bot could earn unusually high returns. Texas had ordered it to stop selling the investments earlier that month. On January 16 it shut the lending program and credited customers in its own coin.',
+      'Federal prosecutors later put the fall from the coin’s early-January peak through the aftermath of the shutdown at about 98 percent. People had handed over bitcoin they could use elsewhere. Their account now showed coins whose value depended heavily on people still wanting to buy into the program.',
+    ],
+    sources: [
+      ['Texas State Securities Board’s January order announcement', 'https://ssb.texas.gov/news-publications/4-billion-crypto-promoter-ordered-halt-fraudulent-sales'],
+      ['Federal indictment describing the shutdown and price drop, paragraphs 51–53', 'https://www.justice.gov/criminal/media/1236066/dl?inline='],
     ],
   },
   {
@@ -1368,6 +1469,19 @@ export const chapters = [
     ],
     sources: [
       ['The Future of Bitcoin recording, participants and agenda', 'https://www.youtube.com/watch?v=D_JSri8qcNg'],
+    ],
+  },
+  {
+    id: 'onecoin-charges',
+    label: 'The OneCoin charges',
+    title: 'OneCoin buyers had a balance they could not verify',
+    date: 'March 8, 2019',
+    paragraphs: [
+      'U.S. prosecutors unsealed charges against leaders of OneCoin. They said the company sold training packages tied to its coin and paid members to recruit more buyers. They also said OneCoin had no public, verifiable ledger and that its operators set the price themselves.',
+      'A dashboard could show someone how many coins they supposedly had and how much they were supposedly worth. The people who sold the numbers were also the people telling buyers what the numbers meant.',
+    ],
+    sources: [
+      ['U.S. Attorney’s March 8 announcement setting out the allegations', 'https://www.justice.gov/usao-sdny/pr/manhattan-us-attorney-announces-charges-against-leaders-onecoin-multibillion-dollar'],
     ],
   },
   {
@@ -2141,6 +2255,14 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  'blockstream-seed': { kind: 'paper', labels: ['November 2014 seed round', '$21 million'] },
+  'blockstream-core-maintainers': { kind: 'paper', labels: ['Early 2015 · Bitcoin Core', '2 of 5 had ties to Blockstream'] },
+  'blockstream-series-a': { kind: 'paper', labels: ['February 2016 Series A', '$55 million'] },
+  'extension-blocks-2017': { kind: 'branch', labels: ['Regular Bitcoin blocks', 'What older nodes check', 'Extra blocks for upgraded nodes'] },
+  'bitcoin-abc-early-work': { kind: 'paper', labels: ['Early 2017', 'Adjustable Blocksize Cap'] },
+  'bitcoin-abc-first-release': { kind: 'paper', labels: ['July 1, 2017', 'Independently matched checksums'] },
+  'bitconnect-shutdown': { kind: 'exchange', labels: ['Bitcoin paid in', 'Lending program shuts', 'BitConnect coin credited'] },
+  'onecoin-charges': { kind: 'exchange', labels: ['Buyer pays in', 'Company sets price', 'Balance on a company dashboard'] },
   'satoshis-vision-tokyo': { kind: 'paper', labels: ['Satoshi’s Vision · Tokyo', 'Blocks, wallets and checkout'] },
   'coingeek-hong-kong': { kind: 'city', image: 'hong-kong', caption: 'Victoria Harbour, Hong Kong · skyline illustration' },
   'bch-funding-hong-kong': { kind: 'exchange', labels: ['Mining rewards', 'A share for development?', 'Who decides what to fund?'] },

@@ -6,11 +6,11 @@ const ready = ref(false)
 const expanded = ref(false)
 const playing = ref(false)
 const finished = ref(false)
-const speed = ref(48)
+const rates = [[25, 'Slow'], [78, 'Normal'], [110, 'Fast'], [220, 'Scan']]
+const speed = ref(rates[1][0])
 const controls = ref(null)
 const launch = ref(null)
 const toggle = ref(null)
-const rates = [[25, 'Slow'], [48, 'Normal'], [88, 'Fast'], [176, 'Scan']]
 const current = computed(() => historyStops[props.active])
 const checkpoints = historyStops.length
 watch(() => props.active, index => {
@@ -22,6 +22,8 @@ let target = 0
 let lastScroll = 0
 let distance = 0
 let reduced
+let end = 0
+let layoutObserver
 
 function pause() {
   playing.value = false
@@ -34,6 +36,10 @@ function scrollEnd() {
   const limit = window.innerHeight - Math.min(controls.value.offsetHeight + 30, window.innerHeight * .44)
   return Math.min(document.documentElement.scrollHeight - window.innerHeight,
     end.getBoundingClientRect().bottom + window.scrollY - limit)
+}
+
+function measureEnd() {
+  if (playing.value) end = scrollEnd()
 }
 
 function tick(now) {
@@ -53,7 +59,6 @@ function tick(now) {
   } else {
     target += travel
   }
-  const end = scrollEnd()
   const next = Math.min(end, target)
   if (Math.abs(window.scrollY - next) > .9) {
     window.scrollTo({ top: next, behavior: 'instant' })
@@ -75,7 +80,8 @@ async function togglePlayback() {
   const opening = !expanded.value
   expanded.value = true
   await nextTick()
-  if (window.scrollY >= scrollEnd() - 2) {
+  end = scrollEnd()
+  if (window.scrollY >= end - 2) {
     document.getElementById('before-bitcoin').scrollIntoView({ behavior: 'instant' })
   }
   target = lastScroll = window.scrollY
@@ -99,7 +105,7 @@ async function close() {
   }
   const focusTarget = [
     document.getElementById(current.value?.id ?? 'history-opening'),
-    document.querySelector('#money-before-bitcoin summary'),
+    document.querySelector('#money-prelude-title'),
     document.querySelector('#history-end > a'),
     ...document.querySelectorAll('#site-masthead, #before-bitcoin, .history-chapter, footer'),
   ].find(element => {
@@ -140,6 +146,10 @@ function yieldFocus(event) {
 onMounted(() => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   ready.value = true
+  layoutObserver = new ResizeObserver(measureEnd)
+  layoutObserver.observe(document.body)
+  layoutObserver.observe(controls.value)
+  window.addEventListener('resize', measureEnd)
   window.addEventListener('wheel', pause, { passive: true })
   window.addEventListener('touchmove', pause, { passive: true })
   window.addEventListener('keydown', byKey)
@@ -150,6 +160,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   pause()
+  layoutObserver?.disconnect()
+  window.removeEventListener('resize', measureEnd)
   window.removeEventListener('wheel', pause)
   window.removeEventListener('touchmove', pause)
   window.removeEventListener('keydown', byKey)

@@ -159,10 +159,9 @@ onMounted(() => {
         }
         const index = Math.max(0, low - 1)
         const from = stageStops[index].getBoundingClientRect().top
-        const next = stageStops[index + 1]?.getBoundingClientRect().top
+        const next = stageStops[index + 1]?.getBoundingClientRect().top ?? from + stageStops[index].offsetHeight
         // Switch chapters at the same reading line as the playback controls.
-        stagePosition.value = next === undefined ? index
-          : Math.max(0, index + clamp((line - from) / (next - from)) - .49)
+        stagePosition.value = Math.max(0, Math.min(stageStops.length - 1, index + clamp((line - from) / (next - from)) - .49))
         return
       }
       // Read geometry first so writing styles cannot force layout in the loop.
@@ -305,11 +304,11 @@ onBeforeUnmount(() => stopTracking?.())
               </Teleport>
             </li>
           </ol>
-          <section id="money-before-bitcoin" class="stage-stop">
+          <section id="money-before-bitcoin" class="stage-stop" aria-labelledby="money-prelude-title">
             <Teleport :to="stageTarget('money-before-bitcoin')" :disabled="!stageEnabled">
               <div class="story-bridge stage-content">
-            <details class="money-prelude">
-              <summary>What makes something money?</summary>
+            <div class="money-prelude">
+              <h3 id="money-prelude-title" tabindex="-1">What makes something money?</h3>
               <p>Bitcoin was a big bang. It created a scarce digital resource people could send directly. That settled a technical question and left a monetary one. How should new money reach people, and what would make them want to earn it, accept it and spend it?</p>
               <ul>
                 <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
@@ -320,8 +319,7 @@ onBeforeUnmount(() => stopTracking?.())
                 <li><strong>When prices keep moving, waiting changes the deal.</strong> In one experiment, people who remembered the scenario put less value on future cash when asked to imagine higher inflation. Across 61 countries, higher inflation was associated with putting more weight on immediate money. Buying power, uncertainty and bills due now can all shape the choice. Whether people stay less willing to wait when inflation falls is still an open question. <a href="https://openaccess.city.ac.uk/id/eprint/19828/">Read the experiment</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">the cross-country study</a>.</li>
               </ul>
               <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
-            </details>
-            <a class="origin-destination" href="#the-paper">Start in 2008</a>
+            </div>
               </div>
             </Teleport>
           </section>
@@ -494,25 +492,16 @@ onBeforeUnmount(() => stopTracking?.())
   line-height: 1.16;
 }
 .money-copy p, .origin-card p { margin: 0 0 .65rem; }
-.money-copy summary, .money-prelude summary { color: var(--purple); cursor: pointer; }
+.money-copy summary { color: var(--purple); cursor: pointer; }
 .money-copy details ul { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
 .money-copy :deep(.artifact-image) { height: clamp(8rem, 18vw, 13rem); }
 .money-copy :deep(.scene-art) { min-height: clamp(6rem, 14vw, 10rem); }
 .origin-card .history-illustration { width: 4.8rem; }
 .origin-card .chapter-date, .origin-kind { color: #695366; font-size: .91rem; }
 .origin-card .origin-kind { font-weight: 650; }
-.money-prelude summary { font-weight: 700; }
+.money-prelude h3 { margin: 0 0 .65rem; color: var(--timeline-ink); font-size: clamp(1.3rem, 2.3vw, 2rem); }
 .money-prelude ul { padding-inline-start: 1.35rem; }
 .money-prelude li { margin-block: .65rem; }
-.origin-destination {
-  position: relative;
-  display: table;
-  margin: 1rem auto;
-  padding: .23rem .7rem;
-  border: 1px solid var(--timeline-line);
-  border-radius: 1rem;
-  background: var(--timeline-paper);
-}
 .chapter-menu {
   width: fit-content;
   max-width: 100%;
@@ -836,7 +825,7 @@ blockquote cite { color: #695366; }
 .chapter-end .button { display: inline-block; }
 @media (max-width: 60rem) {
   .history-timeline { --line-offset: .46rem; }
-  .history-origins > :is(h2, h3, p, details), .origin-destination { margin-inline-start: 1.65rem; }
+  .history-origins > :is(h2, h3, p, details), .story-bridge { margin-inline-start: 1.65rem; }
   .history-chapter, .money-scenes > li, .origin-threads > li {
     grid-template-columns: 1.65rem minmax(0, 1fr);
     padding-block-end: 1.5rem;

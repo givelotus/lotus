@@ -218,14 +218,16 @@ const personas = [
       await follow(page, 'How much fiat did Tether hold against its tokens?', '/history/#cftc-tether-order');
       assert.match(await page.locator('#cftc-tether-order').innerText(), /27\.6%/);
       await page.goBack();
-      await page.getByText('What makes something money?', { exact: true }).click();
+      await page.getByRole('heading', { name: 'What makes something money?', exact: true }).waitFor();
+      assert.equal(await page.getByRole('link', { name: 'Start in 2008', exact: true }).count(), 0);
       await answer(page, 'What could Bitcoin invent, and what remained a choice?', page.locator('#money-before-bitcoin'), [
         /scarce digital resource/, /Mises/, /Graeber/, /L. Randall Wray/, /how coins come into circulation/,
       ]);
       assert.equal(await influences.count(), 7);
       await influences.filter({ hasText: 'Phil Zimmermann' }).getByText(/closed the case without bringing charges/).waitFor();
       await influences.filter({ hasText: 'Hashcash' }).getByText('Used as a model').waitFor();
-      await follow(page, 'Start in 2008', '/history/#the-paper');
+      await page.evaluate(() => { location.hash = '#the-paper'; });
+      await page.waitForURL(url => url.hash === '#the-paper');
       await page.getByText('Bitcoin whitepaper, abstract', { exact: true }).waitFor();
       await page.getByRole('link', { name: 'Find a chapter', exact: true }).focus();
       await page.keyboard.press('Enter');
@@ -566,7 +568,7 @@ const personas = [
         return bounds.top < innerHeight && bounds.bottom > 0;
       }), 'Focus stays within the viewport');
       for (const [id, focusSelector] of [
-        ['money-before-bitcoin', '#money-before-bitcoin summary'],
+        ['money-before-bitcoin', '#money-prelude-title'],
         ['history-end', '#history-end > a'],
       ]) {
         await start.click();
@@ -641,8 +643,11 @@ const personas = [
       await ancient.getByRole('heading', { name: 'Cancel the debt. Let the family go home.' }).waitFor();
       assert.equal(await timeline.locator('#return-to-mother .money-copy').count(), 0, 'The reading card lives on the stage');
       assert.match(await ancient.innerText(), /Enmetena of Lagash/);
+      const heading = ancient.getByRole('heading');
+      const beforeOpening = await heading.boundingBox();
       await ancient.locator('summary').click();
       await ancient.locator('details a').first().waitFor();
+      assert.ok(Math.abs((await heading.boundingBox()).y - beforeOpening.y) < 2, 'Opening sources keeps the headline in place');
       assert.equal(await ancient.locator('figure').count(), 1);
       assert.equal(await stage.locator('.stage-axis').count(), 1);
       assert.ok(await stage.evaluate(el => {
@@ -679,9 +684,32 @@ const personas = [
 
       const player = page.getByRole('group', { name: 'History playback' });
       const start = player.getByRole('button', { name: 'Play timeline' });
-      const beforePlayback = await page.evaluate(() => scrollY);
+      const entering = stage.locator('[data-stage-chapter="lydian-coins"]');
+      const measureHandoff = async offset => {
+        await page.evaluate(offset => {
+          const event = document.getElementById('lydian-coins');
+          scrollBy(0, event.getBoundingClientRect().top - innerHeight * .25 + offset);
+        }, offset);
+        await page.waitForFunction(offset => {
+          const node = document.querySelector('[data-stage-chapter="lydian-coins"]');
+          return (node.getAttribute('aria-current') === 'location') === (offset > 0);
+        }, offset);
+        return entering.evaluate(el => parseFloat(el.style.maxBlockSize));
+      };
+      const enteringHeight = await measureHandoff(-8);
+      const currentHeight = await measureHandoff(3);
+      assert.ok(Math.abs(currentHeight - enteringHeight) < 3, 'Card height changes smoothly across the current chapter threshold');
+
       await start.click();
-      await page.waitForFunction(before => scrollY > before + 8, beforePlayback);
+      const speed = player.getByRole('combobox', { name: 'Playback speed' });
+      assert.equal(await speed.inputValue(), '78');
+      const actualRate = await page.evaluate(async () => {
+        const before = scrollY;
+        const start = performance.now();
+        await new Promise(resolve => setTimeout(resolve, 800));
+        return (scrollY - before) / (performance.now() - start) * 1000;
+      });
+      assert.ok(actualRate >= 65 && actualRate <= 91, `Default autoplay advances near 78 px/s, observed ${actualRate}`);
       await player.getByRole('button', { name: 'Pause', exact: true }).click();
       await player.getByRole('button', { name: 'Close timeline controls' }).click();
 
@@ -691,6 +719,10 @@ const personas = [
         ['satoshis-vision-tokyo', /Antony Zegers/],
         ['bch-funding-hong-kong', /1 to 5 percent/],
         ['bch-bangkok-meeting', /No shared November rule set emerged/],
+        ['blockstream-core-maintainers', /two of five, or 40 percent/],
+        ['bitcoin-abc-early-work', /Adjustable Blocksize Cap/],
+        ['bitconnect-shutdown', /about 98 percent/],
+        ['onecoin-charges', /no public, verifiable ledger/],
       ]) {
         await page.evaluate(id => { location.hash = id; }, id);
         const card = current(id);
@@ -700,6 +732,13 @@ const personas = [
         await card.getByText('Sources and recordings').click();
         await card.locator('details a').first().waitFor();
       }
+      await page.evaluate(() => { location.hash = '#money-before-bitcoin'; });
+      const notes = current('money-before-bitcoin');
+      await notes.getByRole('heading', { name: 'What makes something money?' }).waitFor();
+      assert.ok(await notes.getByText(/Bitcoin was a big bang/).isVisible());
+      assert.equal(await notes.getByRole('link', { name: 'Start in 2008', exact: true }).count(), 0);
+      await page.evaluate(() => { location.hash = '#bch-bangkok-meeting'; });
+      await current('bch-bangkok-meeting').waitFor();
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await stage.waitFor({ state: 'hidden' });
       await timeline.locator('#bch-bangkok-meeting .chapter-panel').waitFor();
