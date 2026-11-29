@@ -48,20 +48,39 @@ async function chronikStatus(path) {
   return response.json();
 }
 
+async function readNativeCheckpoints() {
+  const genesis = await chronikStatus('/v2/explorer/v1/blocks/by-height/0');
+  if (typeof genesis.snapshot_token !== 'string' || !genesis.snapshot_token.length) {
+    throw new Error('Native Chronik did not pin the genesis observation.');
+  }
+  const query = new URLSearchParams({ snapshot_token: genesis.snapshot_token });
+  const checkpoint = await chronikStatus('/v2/explorer/v1/blocks/by-height/1?' + query);
+  return [genesis, checkpoint].map(({ api_version, snapshot_token, snapshot, data }) => ({
+    version: api_version, token: snapshot_token, snapshot,
+    blockId: data?.block_id, height: data?.height, status: data?.status,
+  }));
+}
+
 export async function checkIdentity(request = rpc) {
   const rpcBefore = await request('getblockchaininfo');
-  const [configuration, network, genesis, blockOne, indexedGenesis, indexedBlock] =
+  const [configuration, network, genesis, blockOne] =
     await Promise.all([
       request('getchainconfig'),
       request('getnetworkinfo'),
       request('getblockhash', [0]),
       request('getblockhash', [1]),
-      chronik.block(0),
-      chronik.block(1),
     ]);
   // Native index snapshots require a coherent read. Parallel snapshot requests can contend.
-  const snapshot = await chronikStatus('/v2/status');
   const explorer = await chronikStatus('/v2/explorer/v1/status');
+  let indexed;
+  if (testnetProfile) {
+    indexed = { nativeCheckpoints: await readNativeCheckpoints() };
+  } else {
+    const [indexedGenesis, indexedBlock] = await Promise.all([chronik.block(0), chronik.block(1)]);
+    const snapshot = await chronikStatus('/v2/status');
+    indexed = { snapshot, chronikGenesis: indexedGenesis.blockInfo?.hash,
+      chronikCheckpoint: indexedBlock.blockInfo?.hash };
+  }
   const rpcAfter = await request('getblockchaininfo');
   const tip = ({ chain, blocks, bestblockhash }) => ({ chain, blocks, bestblockhash });
   const identity = {
@@ -76,10 +95,8 @@ export async function checkIdentity(request = rpc) {
     rpcGenesis: genesis,
     checkpoint: { height: 1, hash: blockOne },
     expectedCheckpoint: checkpoint,
-    chronikGenesis: indexedGenesis.blockInfo?.hash,
-    chronikCheckpoint: indexedBlock.blockInfo?.hash,
-    snapshot,
     explorer,
+    ...indexed,
   };
   const failure = testnetProfile
     ? profileIdentityFailure(identity, testnetProfile, true) : regtestIdentityFailure(identity);

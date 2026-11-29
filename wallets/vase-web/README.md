@@ -77,6 +77,12 @@ toolbar and its destination, run
 `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver
 as described below.
 
+The peer-testnet status gateway uses the native Chronik explorer API.
+It reads block zero and block one in a single indexed snapshot and compares
+both with the pinned daemon identity and current RPC tip. The regtest
+wallet and its Browser Connect diagnostic continue to use their qualified
+compatibility routes.
+
 ### Firefox private testnet status launcher
 
 With the pinned private testnet gateway running, set

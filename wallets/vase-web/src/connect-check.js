@@ -26,20 +26,37 @@ function rpcHashToNative(hash, profile) {
   return undefined;
 }
 
+function nativeCheckpointsMatch(blocks, explorer, tip, height, genesis, checkpoint) {
+  if (!Array.isArray(blocks) || blocks.length !== 2) return false;
+  const token = blocks[0]?.token;
+  if (typeof token !== 'string' || token.length === 0
+      || typeof explorer.service_epoch !== 'string' || explorer.service_epoch.length === 0
+      || typeof explorer.generation !== 'string' || !/^[0-9]+$/.test(explorer.generation)) return false;
+  return [genesis, checkpoint].every((id, position) => {
+    const entry = blocks[position];
+    const view = entry?.snapshot;
+    return entry?.version === '1' && entry.token === token && entry.status === 'confirmed'
+      && entry.height === String(position) && entry.blockId === id
+      && view?.tip === tip && view.height === height
+      && view.service_epoch === explorer.service_epoch && view.generation === explorer.generation
+      && view.chain_id === explorer.binding.chain_id && view.profile_id === explorer.binding.profile_id
+      && view.genesis === explorer.binding.genesis;
+  });
+}
+
 // The gateway projects public identity fields from its fixed RPC and Chronik routes.
 // Readiness and stable anchors are instance checks, separate from the network constants.
 export function profileIdentityFailure(identity, profile, peerEnabled) {
   const { chain, rpcBefore, rpcAfter, snapshot, explorer, checkpoint } = identity ?? {};
   if (!chain || !rpcBefore || !rpcAfter || !checkpoint || !isHash(identity.expectedCheckpoint)
-      || snapshot?.ready !== true || explorer?.ready !== true
-      || !snapshot.snapshot || !explorer.binding || !explorer.indexed_anchor || !explorer.authoritative_anchor
+      || (!peerEnabled && (snapshot?.ready !== true || !snapshot.snapshot)) || explorer?.ready !== true
+      || !explorer.binding || !explorer.indexed_anchor || !explorer.authoritative_anchor
       || !Number.isSafeInteger(rpcBefore.blocks) || rpcBefore.blocks < 1
       || !isHash(rpcBefore.bestblockhash) || rpcAfter.blocks !== rpcBefore.blocks
       || rpcBefore.bestblockhash !== rpcAfter.bestblockhash) {
     return unavailable;
   }
   const binding = explorer.binding;
-  const view = snapshot.snapshot;
   const nativeGenesis = rpcHashToNative(identity.rpcGenesis, profile);
   const nativeCheckpoint = rpcHashToNative(checkpoint.hash, profile);
   if (identity.configVersion !== 1 || chain.family !== 'bitcoin' || chain.kind !== 'lotus-v2'
@@ -48,16 +65,18 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
       || (peerEnabled && (!Number.isSafeInteger(identity.peerCount) || identity.peerCount < 1))
       || chain.identifier !== `lotus-v2-${profile.rpc_network}:${profile.genesis_rpc_hex}`
       || chain.genesis !== profile.genesis_rpc_hex || identity.rpcGenesis !== profile.genesis_rpc_hex
-      // Chronik's protobuf block route returns legacy display order, independent of RPC.
       || !nativeGenesis || nativeGenesis !== profile.genesis_chronik_hex
-      || identity.chronikGenesis !== reverseHash(nativeGenesis)
       || profile.caip2 !== `bip122:${identity.rpcGenesis.slice(0, 32)}`
-      || identity.addressHrp !== profile.native_address_hrp || snapshot.version !== 2 || explorer.api_version !== '1'
-      || chain.chainid !== profile.signing_chain_id_hex || view.chain_id !== profile.signing_chain_id_hex
+      || identity.addressHrp !== profile.native_address_hrp || explorer.api_version !== '1'
+      || chain.chainid !== profile.signing_chain_id_hex
       || binding.chain_id !== profile.signing_chain_id_hex || binding.genesis !== profile.genesis_chronik_hex
-      || view.profile_id !== profile.chronik_index_profile_id || binding.profile_id !== profile.chronik_index_profile_id
+      || binding.profile_id !== profile.chronik_index_profile_id
       || checkpoint.height !== 1 || checkpoint.hash !== identity.expectedCheckpoint
-      || !nativeCheckpoint || identity.chronikCheckpoint !== reverseHash(nativeCheckpoint)) {
+      || !nativeCheckpoint
+      || (!peerEnabled && (snapshot.version !== 2 || snapshot.snapshot.chain_id !== profile.signing_chain_id_hex
+        || snapshot.snapshot.profile_id !== profile.chronik_index_profile_id
+        || identity.chronikGenesis !== reverseHash(nativeGenesis)
+        || identity.chronikCheckpoint !== reverseHash(nativeCheckpoint)))) {
     return {
       ...mismatch,
       ...(peerEnabled ? { error: 'The connected node and Chronik do not match the pinned Lotus V2 testnet.' } : {}),
@@ -67,11 +86,13 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
   }
   const height = String(rpcBefore.blocks);
   const tip = rpcHashToNative(rpcBefore.bestblockhash, profile);
-  if (view.height !== height || view.tip !== tip
+  if ((!peerEnabled && (snapshot.snapshot.height !== height || snapshot.snapshot.tip !== tip))
       || [explorer.indexed_anchor, explorer.authoritative_anchor]
         .some(anchor => anchor.height !== height || anchor.block_id !== tip)) {
     return unavailable;
   }
+  if (peerEnabled && !nativeCheckpointsMatch(identity.nativeCheckpoints, explorer, tip, height,
+    nativeGenesis, nativeCheckpoint)) return unavailable;
   return undefined;
 }
 
