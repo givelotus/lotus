@@ -9,7 +9,16 @@ const message = ref('')
 const error = ref('')
 const field = ref(null)
 const requestButton = ref(null)
+const checkButton = ref(null)
+const paymentLink = ref(null)
 const paymentPrepared = computed(() => saved.value?.request?.status === 'prepared')
+const confirmedWalletPayment = computed(() => {
+  const { wallet, request } = saved.value ?? {}
+  if (!wallet || request?.status !== 'confirmed' || !/^[a-f0-9]{64}$/.test(request.txid)) return null
+  const url = new URL(wallet)
+  url.hash = 'payments=' + request.txid
+  return url.href
+})
 
 async function read() {
   const state = await $fetch(endpoint, { cache: 'no-store', retry: 0 })
@@ -29,13 +38,21 @@ function clearWalletLink() {
   if (saved.value) saved.value = { ...saved.value, wallet: null }
 }
 
-async function refresh() {
+async function refresh(announce = false) {
   if (busy.value) return
+  const wasConfirmed = saved.value?.request?.status === 'confirmed'
+  const moveFocus = announce && document.activeElement === checkButton.value
   busy.value = true
   error.value = ''
+  if (announce) message.value = ''
   try {
     await read()
     visible.value = true
+    if (announce && !wasConfirmed && saved.value?.request?.status === 'confirmed') {
+      message.value = 'Test payment confirmed.'
+      await nextTick()
+      if (moveFocus && document.activeElement === checkButton.value) paymentLink.value?.focus()
+    }
   } catch (failure) {
     if (!hideIfUnavailable(failure)) {
       clearWalletLink()
@@ -132,7 +149,11 @@ onMounted(async () => {
         @click="save(null, $event)">Remove test receiving address</button>
     </form>
     <div v-if="saved?.request?.status === 'confirmed'" class="distribution-form">
-      <p>Test XPI payment recorded in block {{ saved.request.height }}. Open Vase to check your balance.</p>
+      <p>Test XPI payment confirmed in block {{ saved.request.height }}.</p>
+      <a v-if="confirmedWalletPayment" ref="paymentLink" :href="confirmedWalletPayment" target="_blank" rel="noopener noreferrer">
+        Open this payment in Vase (new tab)
+      </a>
+      <p v-if="confirmedWalletPayment">Use the wallet that received these test funds.</p>
       <p>Transaction ID <code>{{ saved.request.txid }}</code></p>
     </div>
     <div v-else-if="saved?.request?.txid" class="distribution-form">
@@ -148,7 +169,9 @@ onMounted(async () => {
       <button ref="requestButton" type="button" :aria-disabled="busy || (!saved.request && !saved.wallet)"
         @click="changeRequest">{{ saved.request ? 'Cancel request' : 'Request test XPI' }}</button>
     </div>
-    <button type="button" class="secondary-action" :aria-disabled="busy" @click="refresh">Check saved address</button>
+    <button ref="checkButton" type="button" class="secondary-action" :aria-disabled="busy" @click="refresh(true)">
+      {{ saved?.request ? 'Check payment status' : 'Check saved address' }}
+    </button>
   </section>
 </template>
 
