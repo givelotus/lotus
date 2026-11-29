@@ -3,7 +3,8 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 
 const testnetReview = Boolean(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
-if (process.env.VITE_VASE_HOSTED_TESTNET === '1' && !testnetReview) {
+const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
+if (hostedTestnet && !testnetReview) {
   throw new Error('Hosted Vase requires a pinned testnet profile.');
 }
 if (testnetReview && !/^[a-f0-9]{64}$/.test(process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT ?? '')) {
@@ -12,7 +13,11 @@ if (testnetReview && !/^[a-f0-9]{64}$/.test(process.env.VITE_VASE_TESTNET_REVIEW
 
 export default defineConfig({
   base: './',
-  plugins: [vue()],
+  plugins: [vue(), ...(hostedTestnet ? [{
+    name: 'vase-hosted-testnet-title',
+    transformIndexHtml: html => html.replace(/<title>Vase · Private (?:review|testnet status)<\/title>/,
+      '<title>Vase · Testnet status</title>'),
+  }] : [])],
   resolve: {
     alias: {
       '#frank-codex32': resolve('node_modules/.vase-frank-lab/packages/codex32/src/bip93-codex32.ts'),
