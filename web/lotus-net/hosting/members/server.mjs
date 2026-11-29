@@ -18,6 +18,8 @@ import { createTradeCircles, TradeCircleError } from './trade-circles.mjs'
 import { createMeetups, MeetupError } from './meetups.mjs'
 
 const { LOTUS_MEMBER_STATE, LOTUS_MEMBER_ORIGIN, BETTER_AUTH_SECRET } = process.env
+const bindHost = process.env.LOTUS_MEMBER_BIND_HOST ?? '127.0.0.1'
+if (!['127.0.0.1', '0.0.0.0'].includes(bindHost)) throw new Error('Invalid member listener address.')
 const origin = new URL(LOTUS_MEMBER_ORIGIN ?? 'http://127.0.0.1:4183')
 const hosted = origin.origin === 'https://lotus.net'
 const local = origin.hostname === '127.0.0.1' && origin.protocol === 'http:'
@@ -474,7 +476,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
   }
 })
 
-server.listen(Number(process.env.PORT ?? '4184'), '127.0.0.1', () => {
+server.listen(Number(process.env.PORT ?? '4184'), bindHost, () => {
   newsletter.start()
   console.log('Lotus member pilot listening on ' + server.address().port)
 })

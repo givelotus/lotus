@@ -7,6 +7,8 @@ import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from 
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 
 const host = '127.0.0.1';
+const bindHost = process.env.VASE_BIND_HOST ?? host;
+if (![host, '0.0.0.0'].includes(bindHost)) throw new Error('Invalid Vase listener address.');
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
 const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
@@ -167,7 +169,7 @@ await preview({
   ...(hosted ? { configFile: false, base: './', build: { outDir: output } }
     : { configFile: 'vite.live.config.js' }),
   appType: 'mpa',
-  preview: { host, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
+  preview: { host: bindHost, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
   plugins: [{
     name: 'vase-lab-loopback-gateway',
     configurePreviewServer(server) {
