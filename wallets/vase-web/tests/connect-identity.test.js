@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import test from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { promisify } from 'node:util';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
 import testnetRegistry from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
@@ -11,6 +15,44 @@ import { qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestn
 import { fixtureIdentity } from './connect-fixture.js';
 
 const devnet = profiles.profiles[profiles.active_profiles.devnet];
+
+test('hosted node requests keep RPC auth and Chronik reads off environment proxies', async t => {
+  const sent = [];
+  let proxyRequests = 0;
+  const node = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    sent.push({ path: req.url, auth: req.headers.authorization, length: req.headers['content-length'], body });
+    res.end('{"ok":true}');
+  }).listen(0, '127.0.0.1');
+  const proxy = createServer((req, res) => {
+    proxyRequests += 1;
+    res.end('{"proxied":true}');
+  }).listen(0, '127.0.0.1');
+  t.after(() => { node.close(); proxy.close(); });
+  await Promise.all([once(node, 'listening'), once(proxy, 'listening')]);
+  const module = new URL('../scripts/loopback-node-fetch.mjs', import.meta.url);
+  const base = `http://127.0.0.1:${node.address().port}`;
+  const source = `
+    import assert from 'node:assert/strict';
+    import { fetchLoopbackNode } from ${JSON.stringify(module.href)};
+    const base = ${JSON.stringify(base)};
+    const reply = await fetchLoopbackNode(base + '/', {
+      method: 'POST', headers: { authorization: 'Basic disposable' }, body: '{}',
+    });
+    assert.deepEqual(await reply.json(), { ok: true });
+    assert.deepEqual(await (await fetchLoopbackNode(base + '/v2/status')).json(), { ok: true });
+    await assert.rejects(fetchLoopbackNode('https://not-used.example/'), /loopback/);
+  `;
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', source], {
+    env: { ...process.env, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: `http://127.0.0.1:${proxy.address().port}`, NO_PROXY: '' },
+  });
+  assert.deepEqual(sent, [
+    { path: '/', auth: 'Basic disposable', length: '2', body: '{}' },
+    { path: '/v2/status', auth: undefined, length: undefined, body: '' },
+  ]);
+  assert.equal(proxyRequests, 0);
+});
 
 test('Vase hosted builds use the canonical admitted profile and cannot select a provisional one', () => {
   const id = 'lotus-v2-public-testnet-1';

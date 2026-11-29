@@ -122,7 +122,7 @@ const distributionOptions = { profileId: distributionProfileId }
 const distributionAddress = openDistributionAddress(db, distributionCheckpoint, distributionOptions)
 const verifyDistributionWallet = distributionWallet(
   distributionCheckpoint, process.env.LOTUS_MEMBER_DISTRIBUTION_VASE_PORT, distributionOptions)
-const firstFunds = local && distributionAddress && process.env.LOTUS_MEMBER_FIRST_FUNDS === '1'
+const firstFunds = distributionAddress && process.env.LOTUS_MEMBER_FIRST_FUNDS === '1'
   ? openFirstFunds(db, distributionAddress) : null
 const memberPool = openMemberPool({ env: process.env, getAddress: miningProfile.get })
 const tradeCircles = createTradeCircles(db)

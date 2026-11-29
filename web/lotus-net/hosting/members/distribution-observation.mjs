@@ -28,7 +28,7 @@ function observedWire(signedHex, expectedHash) {
 }
 
 // This is a status observation only. A missing transaction is never authorization to submit it.
-export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc, chronikUrl, rpcHashOrder }, fetchRequest = fetch) {
+export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc, chronikUrl, rpcHashOrder, fetchChronik }, fetchRequest = fetchChronik ?? fetch) {
   if (!isHash(txid) || !isHash(sha256)) throw new Error('The prepared payout record has invalid transaction identifiers.')
   if (rpcHashOrder !== 'native' && rpcHashOrder !== 'reverse-native') throw new Error('Unknown payout RPC hash order.')
   const rpcHash = value => rpcHashOrder === 'native' ? value : Buffer.from(value, 'hex').reverse().toString('hex')

@@ -2,11 +2,13 @@ import { readFile } from 'node:fs/promises';
 import { ChronikClient } from 'chronik-client';
 import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
 import { selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
+import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 
 const rpcUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`).href;
 export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CHRONIK_PORT ?? 42458)}`).origin;
 export const testnetProfileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
+const fetchNode = hostedTestnet ? fetchLoopbackNode : fetch;
 const testnetProfile = hostedTestnet || testnetProfileId
   ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT) : null;
 const cookiePath = testnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
@@ -30,7 +32,7 @@ export async function openRpcSession() {
 }
 
 async function requestRpc(authorization, method, params = []) {
-  const response = await fetch(rpcUrl, {
+  const response = await fetchNode(rpcUrl, {
     method: 'POST',
     headers: { authorization, 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '1.0', id: 'vase-lab', method, params }),
@@ -43,7 +45,7 @@ async function requestRpc(authorization, method, params = []) {
 }
 
 async function chronikStatus(path) {
-  const response = await fetch(`${chronikUrl}${path}`, {
+  const response = await fetchNode(`${chronikUrl}${path}`, {
     redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5_000),
   });
   if (!response.ok) throw new Error('Lotus V2 Chronik status is unavailable.');
