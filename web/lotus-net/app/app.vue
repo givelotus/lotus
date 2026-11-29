@@ -28,8 +28,9 @@ const links = [
         </NuxtLink>
         <nav :aria-label="t('navigation.main')">
           <template v-for="link in links" :key="link.to">
-            <a v-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ t('navigation.explorer') }}</a>
-            <NuxtLink v-else :to="link.to">{{ t(link.message) }}</NuxtLink>
+            <a v-if="config.publicExplorer && link.to === '/developers/explorer/'" :href="config.publicExplorer">{{ t('navigation.explorer') }}</a>
+            <a v-else-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ t('navigation.explorer') }}</a>
+            <NuxtLink v-else-if="localReview || link.to !== '/developers/explorer/'" :to="link.to">{{ t(link.message) }}</NuxtLink>
           </template>
           <NuxtLink :to="localReview && config.memberPilot ? '/citizens/' : '/community/'">{{ t('navigation.join') }}</NuxtLink>
         </nav>
