@@ -15,10 +15,15 @@ const groupId = ref('')
 const groupHeading = ref(null)
 const group = computed(() => groups.value.find(({ id }) => id === groupId.value))
 const listingFilter = ref('all')
-const visibleListings = computed(() => (group.value?.listings ?? [])
-  .filter(item => listingFilter.value === 'all' || item.kind === listingFilter.value))
+const visibleListings = computed(() => {
+  const listings = group.value?.listings ?? []
+  if (listingFilter.value === 'all') return listings
+  if (listingFilter.value === 'conversations') return listings.filter(item => item.responses.length > 0)
+  return listings.filter(item => item.kind === listingFilter.value)
+})
 const listingCount = computed(() => {
   const count = visibleListings.value.length
+  if (listingFilter.value === 'conversations' && count === 0) return 'No conversations in this group yet.'
   return count ? count + (count === 1 ? ' listing shown.' : ' listings shown.') : 'No listings match this filter.'
 })
 const loading = ref(true)
@@ -438,6 +443,7 @@ function remove(item) {
               <option value="all">All listings</option>
               <option value="offer">Offers</option>
               <option value="wanted">Requests</option>
+              <option value="conversations">My conversations</option>
             </select>
           </label>
           <p role="status">{{ listingCount }}</p>
