@@ -19,7 +19,7 @@ body { margin:0; min-width:240px; }
 .wallet-actions { display:flex; justify-content:center; gap:clamp(2rem,12vw,5rem); }
 .wallet-actions button { display:grid; justify-items:center; background:none; color:white; min-width:4rem; }
 .wallet-actions svg { width:2.4rem; height:2.4rem; fill:currentColor; }
-.panel { background:#7200d3; padding:max(12px,env(safe-area-inset-top)) 1.2rem max(1rem,env(safe-area-inset-bottom)); }
+.panel { background:#7200d3; padding:max(12px,env(safe-area-inset-top)) clamp(12px,5vw,22px) max(1rem,env(safe-area-inset-bottom)); }
 .toolbar { position:relative; display:grid; place-items:center; min-height:52px; }
 .toolbar button { position:absolute; left:-.5rem; background:transparent; font-size:2rem; line-height:1; }
 h1 { font-size:1.35rem; margin:0; } h1:focus { outline:none; }

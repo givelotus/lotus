@@ -8,7 +8,7 @@ const engine = process.env.VASE_TEST_BROWSER || 'chromium';
 const browserType = { chromium, firefox, webkit }[engine];
 if (!browserType) throw new Error('Choose chromium, firefox or webkit.');
 const browser = await browserType.launch(engine === 'chromium' ? { executablePath: process.env.VASE_CHROMIUM_PATH } : {});
-const origin = 'http://127.0.0.1:4181';
+const origin = `http://127.0.0.1:${Number(process.env.VITE_VASE_LIVE_PORT ?? 4181)}`;
 const pass = randomBytes(24).toString('hex');
 async function open(context) {
   const page = await context.newPage();
@@ -19,7 +19,8 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function fillPassword(page, value = pass) { await page.getByLabel('Wallet password').fill(value); }
 async function address(page) {
   await button(page, 'Receive').click();
-  return page.getByLabel('Disposable funding address').inputValue();
+  await button(page, 'Show full address').click();
+  return page.getByRole('textbox', { name: 'Full receiving address' }).inputValue();
 }
 
 try {
@@ -38,7 +39,8 @@ try {
   await first.locator('#live-balance').waitFor();
   assert.ok(await first.evaluate(() => !Object.keys(localStorage).some(key => key.startsWith('vase-regtest-disposable-seed:'))));
   const firstAddress = await address(first);
-  await first.locator("summary").filter({ hasText: "Settings" }).click();
+  await button(first, 'Back to balance').click();
+  await button(first, 'Settings').click();
   const download = first.waitForEvent('download');
   await button(first, 'Download encrypted backup').click();
   const data = await readFile(await (await download).path());

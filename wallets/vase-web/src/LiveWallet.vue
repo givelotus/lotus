@@ -14,7 +14,7 @@ import { parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } f
 import { explorerOrigin, hostedPayments, networkLabel, networkName, openVaseWallet, paymentChain } from './live-wallet.js';
 
 const props = defineProps({ seed: { type: Uint8Array, required: true } });
-const emit = defineEmits(['busy-change']);
+const emit = defineEmits(['busy-change', 'leave-settings']);
 const title = ref(null);
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
@@ -37,7 +37,7 @@ let wallet;
 let mounted = true;
 
 const screenTitle = computed(() => ({
-  receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', receipt: 'Chronik receipt',
+  receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Chronik receipt',
 })[screen.value]);
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
 const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
@@ -51,6 +51,7 @@ const statusText = {
 };
 
 async function show(next) {
+  if (screen.value === 'settings') emit('leave-settings');
   error.value = '';
   copyStatus.value = '';
   screen.value = next;
@@ -240,7 +241,7 @@ onBeforeUnmount(() => {
       <div class="balance-bar">
         <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
         <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-        <p v-else role="status">{{ busy ? 'Checking the isolated node…' : 'The wallet is disconnected.' }}</p>
+        <p v-else role="status">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         <p class="fixture">{{ networkLabel }}</p>
       </div>
       <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
@@ -259,7 +260,8 @@ onBeforeUnmount(() => {
         <div class="home-links">
           <button type="button" class="text-button" :disabled="busy" @click="sync">Refresh balance</button>
           <button v-if="unresolved" type="button" class="text-button" :disabled="busy" @click="openReceipt(unresolved)">Check payment</button>
-          <button v-else type="button" class="text-button" :disabled="!wallet || busy" @click="show('history')">Payments</button>
+          <button type="button" class="text-button" :disabled="!wallet || busy" @click="show('history')">Payments</button>
+          <button type="button" class="text-button" :disabled="busy" @click="show('settings')">Settings</button>
         </div>
       </div>
     </section>
@@ -278,7 +280,7 @@ onBeforeUnmount(() => {
         <p v-else-if="busy" role="status">Getting a receive address…</p>
       </template>
 
-      <form v-else-if="screen === 'send'" @submit.prevent="review">
+      <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
         <label for="live-amount">Amount in XPI</label>
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
           autocomplete="off" :disabled="busy" required>
@@ -321,6 +323,8 @@ onBeforeUnmount(() => {
           :records="visiblePayments" :disabled="busy" @open="openReceipt" />
       </template>
 
+      <slot v-else-if="screen === 'settings'" name="settings" />
+
       <template v-else-if="screen === 'receipt'">
         <p role="status">{{ statusText[receipt.status] }}</p>
         <label for="live-txid">Transaction ID</label>
@@ -349,7 +353,7 @@ onBeforeUnmount(() => {
 .home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .7rem; }
 .home-links button { font-size: .85rem; }
 .live-wallet .toolbar {
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: .35rem;
 }
 .live-wallet .toolbar button {
@@ -358,6 +362,10 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 .live-wallet .toolbar h1 { text-align: center; overflow-wrap: anywhere; }
+.send-form { display: grid; gap: .5rem; }
+.send-form > label { margin: .35rem 0 0; }
+.send-form > textarea { resize: none; }
+.send-form > .actions { margin-top: .65rem; }
 .inline-status:empty { margin: 0; }
 .explorer-link { display: inline-flex; min-height: 44px; align-items: center; color: white; }
 </style>

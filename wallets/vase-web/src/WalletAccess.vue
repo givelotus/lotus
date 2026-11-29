@@ -85,9 +85,6 @@ async function submit() {
 function updateWhenLocked() {
   if (!seed.value && !busy.value && !walletBusy.value) return applyUpdate();
 }
-function clearClosedSettings(event) {
-  if (!event.currentTarget.open) recoveryCode.value = '';
-}
 function download() {
   const url = URL.createObjectURL(new Blob([backup(checkpoint.value)], { type: 'application/json' }));
   const a = document.createElement('a');
@@ -118,18 +115,21 @@ onBeforeUnmount(() => {
       @click="updateWhenLocked">Update Vase</button>
   </aside>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
-    <LiveWallet :seed="seed" @busy-change="walletBusy = $event" />
-    <details class="vault-actions" @toggle="clearClosedSettings">
-      <summary>Settings</summary>
-      <button @click="download">Download encrypted backup</button>
-      <button v-if="!recoveryCode" :disabled="walletBusy" @click="recoveryCode = encodeRecoveryCode(seed, checkpoint)">Show recovery code</button>
-      <template v-else>
-        <p>Anyone with this code can restore this private test wallet. Keep it somewhere you control.</p>
-        <label>Vase recovery code<textarea readonly rows="4" :value="recoveryCode"></textarea></label>
-        <button @click="recoveryCode = ''">Hide recovery code</button>
+    <LiveWallet :seed="seed" @busy-change="walletBusy = $event" @leave-settings="recoveryCode = ''">
+      <template #settings>
+        <div class="actions">
+          <button type="button" @click="download">Download encrypted backup</button>
+          <button v-if="!recoveryCode" type="button" :disabled="walletBusy"
+            @click="recoveryCode = encodeRecoveryCode(seed, checkpoint)">Show recovery code</button>
+          <template v-else>
+            <p>Anyone with this code can restore this wallet. Keep it somewhere you control.</p>
+            <label class="recovery-code">Vase recovery code<textarea readonly rows="4" :value="recoveryCode"></textarea></label>
+            <button type="button" @click="recoveryCode = ''">Hide recovery code</button>
+          </template>
+          <button type="button" class="secondary" :disabled="walletBusy" @click="lock">Lock wallet</button>
+        </div>
       </template>
-      <button :disabled="walletBusy" @click="lock">Lock wallet</button>
-    </details>
+    </LiveWallet>
   </div>
   <main v-else class="wallet panel">
     <p class="fixture">{{ networkLabel }}</p>
@@ -153,6 +153,5 @@ onBeforeUnmount(() => {
 <style scoped>
 .update-notice { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem; }
 .update-notice p { margin:0; }
-.vault-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem 1.5rem; }
-.vault-actions button { background:transparent; color:white; text-decoration:underline; font-size:.85rem; }
+.recovery-code textarea { resize: none; }
 </style>

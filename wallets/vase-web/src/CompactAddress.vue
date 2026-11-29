@@ -1,7 +1,7 @@
 <script setup>
 defineProps({
   address: { type: String, required: true },
-  leadingChars: { type: Number, default: 10 },
+  leadingChars: { type: Number, default: 6 },
 });
 </script>
 

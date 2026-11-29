@@ -31,7 +31,7 @@ async function checkAddressLayout(page, address) {
   });
   assert.deepEqual(layout, {
     fitsPage: true, clipped: true, usesEllipsis: true, suffixVisible: true,
-    suffix: address.slice(-8), prefix: address.slice(0, 10),
+    suffix: address.slice(-8), prefix: address.slice(0, 6),
   });
 }
 
