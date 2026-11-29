@@ -18,6 +18,16 @@ async function answer(page, question, region, evidence) {
   console.log(JSON.stringify({ question, evidence: text.slice(0, 500), page: new URL(page.url()).pathname }));
 }
 
+async function enlargeText(page) {
+  const ratio = await page.evaluate(() => {
+    const root = document.documentElement;
+    const normal = parseFloat(getComputedStyle(root).fontSize);
+    root.style.setProperty('font-size', '200%', 'important');
+    return parseFloat(getComputedStyle(root).fontSize) / normal;
+  });
+  assert.equal(ratio, 2);
+}
+
 async function transferGeometry(transfer) {
   return transfer.evaluate(el => {
     const track = el.querySelector('.transfer-track').getBoundingClientRect();
@@ -40,6 +50,20 @@ const personas = [
       ]);
       const primary = await page.getByRole('link', { name: 'See a recorded Lotus payment', exact: true }).boundingBox();
       assert.ok(primary && primary.y + primary.height <= 568, 'Payment link should fit on the first phone screen');
+      await enlargeText(page);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 568 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Homepage fits at ${width}px at double text size`);
+        assert.ok(await page.locator('.hero .receipt').evaluate(receipt => {
+          const frame = receipt.closest('figure').getBoundingClientRect();
+          const bounds = receipt.getBoundingClientRect();
+          return bounds.left >= frame.left && bounds.right <= frame.right
+            && bounds.top >= frame.top && bounds.bottom <= frame.bottom
+            && receipt.scrollWidth <= receipt.clientWidth;
+        }), `Featured payment receipt fits inside its artwork at ${width}px at double text size`);
+      }
+      await page.setViewportSize({ width: 320, height: 568 });
       await follow(page, 'See a recorded Lotus payment', '/learn/payment/');
       await answer(page, 'What was sent and where was it confirmed?', page.getByRole('main'), [
         /1\.234567 test XPI/, /0\.000287 test XPI/, /private regtest/,
@@ -59,13 +83,7 @@ const personas = [
       await page.keyboard.press('Enter');
       await page.waitForURL(url => url.pathname + url.hash === '/get-started/#get-xpi');
       await page.waitForFunction(() => document.activeElement?.id === 'get-xpi');
-      const ratio = await page.evaluate(() => {
-        const root = document.documentElement;
-        const normal = parseFloat(getComputedStyle(root).fontSize);
-        root.style.setProperty('font-size', '200%', 'important');
-        return parseFloat(getComputedStyle(root).fontSize) / normal;
-      });
-      assert.equal(ratio, 2);
+      await enlargeText(page);
       await answer(page, 'Who can help me receive a test payment?', page.locator('#get-xpi + p'), [
         /test XPI in the private preview/i, /ask the group running it for test funds/i,
       ]);
@@ -122,23 +140,28 @@ const personas = [
   },
   {
     name: 'Small merchant looking for the practical Gameplan', width: 320, height: 568,
+    timezoneId: 'America/Argentina/Buenos_Aires',
     async visit(page) {
       await follow(page, 'Read the Gameplan', '/gameplan/');
       const meetup = page.getByRole('link', { name: 'Plan a meetup in this browser' });
       const meetupBounds = await meetup.boundingBox();
       assert.ok(meetupBounds && meetupBounds.y + meetupBounds.height <= 568, 'Meetup action fits on the first Gameplan screen');
-      await page.addStyleTag({ content: 'html { font-size: 150%; }' });
+      const gameplanZoom = await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await answer(page, 'How do we start and what counts as progress?', page.getByRole('main'), [
         /find three people and one job/i, /without buying in/i, /buying power can rise or fall/i,
         /kingdom of heaven/i, /same say in the community/i, /sponsorships are in development/i,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Gameplan fits at enlarged text size');
+      await gameplanZoom.evaluate(style => style.remove());
       await follow(page, 'Plan a meetup in this browser', '/community/#plan-meetup');
       const planner = page.getByRole('heading', { name: 'Plan your meetup' });
       await planner.waitFor();
       await page.waitForFunction(() => document.activeElement?.id === 'plan-meetup');
       await page.keyboard.press('Tab');
       assert.equal(await page.getByRole('textbox', { name: 'Meetup name' }).evaluate((el) => el === document.activeElement), true);
+      await enlargeText(page);
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Community planner fits the short phone at double text size');
       await page.goBack();
       await page.waitForURL(url => url.pathname === '/gameplan/');
       await follow(page, 'Read Money, Allegiance, and the Kingdom of Heaven', '/writing/money-allegiance-and-the-kingdom/');
@@ -1405,8 +1428,8 @@ try {
   const selected = process.env.LOTUS_PERSONA_FILTER
     ? personas.filter(({ name }) => name.includes(process.env.LOTUS_PERSONA_FILTER)) : personas;
   assert.ok(selected.length, 'Expected at least one matching persona');
-  for (const { name, width, height = 800, visit } of selected) {
-    const page = await browser.newPage({ viewport: { width, height } });
+  for (const { name, width, height = 800, timezoneId, visit } of selected) {
+    const page = await browser.newPage({ viewport: { width, height }, timezoneId });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(7000);
