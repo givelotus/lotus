@@ -11,7 +11,7 @@ const links = [
   { to: "/wallets/", message: "navigation.wallets" },
   { to: "/learn/", message: "navigation.learn" },
   { to: "/developers/", message: "navigation.developers" },
-  { to: "/developers/explorer/", message: "navigation.explorer" },
+  { to: "/developers/explorer/", message: "navigation.explorerStatus" },
   { to: "/downloads/", message: "navigation.downloads" },
   { to: "/get-started/", message: "navigation.getStarted" },
 ];
@@ -28,10 +28,10 @@ const links = [
         </NuxtLink>
         <nav :aria-label="t('navigation.main')">
           <template v-for="link in links" :key="link.to">
-            <a v-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ t(link.message) }}</a>
+            <a v-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ t('navigation.explorer') }}</a>
             <NuxtLink v-else :to="link.to">{{ t(link.message) }}</NuxtLink>
           </template>
-          <NuxtLink v-if="localReview && config.memberPilot" to="/citizens/">{{ t('navigation.citizens') }}</NuxtLink>
+          <NuxtLink :to="localReview && config.memberPilot ? '/citizens/' : '/community/'">{{ t('navigation.join') }}</NuxtLink>
         </nav>
       </div>
     </header>

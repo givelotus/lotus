@@ -1443,7 +1443,7 @@ if (process.env.LOTUS_MERCH_REVIEW === '1') {
       assert.equal(fromWallets, gcpPreview ? 'http://127.0.0.1:42759/live.html' : `http://127.0.0.1:${Number(process.env.LOTUS_REVIEW_WALLET_PORT ?? 4191)}/live.html`);
       await follow(page, 'Get started', '/get-started/');
       assert.equal(await walletLink.getAttribute('href'), fromWallets);
-      assert.equal(await page.getByRole('link', { name: 'Explorer', exact: true }).getAttribute('href'),
+      assert.equal(await page.getByRole('link', { name: peerTestnetReview ? 'Explorer status' : 'Explorer', exact: true }).getAttribute('href'),
         peerTestnetReview ? '/developers/explorer/' : gcpPreview ? 'http://127.0.0.1:42761/' : `http://127.0.0.1:${Number(process.env.LOTUS_REVIEW_EXPLORER_PORT ?? 4192)}/`);
     },
   });
