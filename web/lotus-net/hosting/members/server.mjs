@@ -129,6 +129,7 @@ const tradeCircles = createTradeCircles(db)
 const meetups = createMeetups(db)
 const auth = betterAuth(options)
 const authHandler = toNodeHandler(auth)
+const sponsorshipActions = new Set(['checkout', 'portal', 'refresh', 'title'])
 const credentialChanges = new Set([
   '/api/auth/sign-in/email', '/api/auth/request-password-reset', '/api/auth/reset-password',
 ])
@@ -280,7 +281,9 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     const meetupEmailRequest = pathname === '/api/member/meetup-email' && ['GET', 'PUT'].includes(req.method)
     const meetupInboxRequest = pathname === '/api/member/meetup-inbox' && ['GET', 'PUT'].includes(req.method)
     const meetupRequest = pathname === '/api/member/meetups' && ['GET', 'POST'].includes(req.method)
-    const sponsorshipAction = pathname.startsWith('/api/member/sponsorship/') && req.method === 'POST'
+    const sponsorRoute = '/api/member/sponsorship/'
+    const sponsorshipAction = req.method === 'POST' && pathname.startsWith(sponsorRoute)
+      && sponsorshipActions.has(pathname.slice(sponsorRoute.length))
     if (!memberRequest && !payoutRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupEmailRequest && !meetupInboxRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
@@ -301,6 +304,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       if (admitted?.pending) return respond(res, 200, await admitted.pending)
       return
     }
+    const sponsorshipBody = sponsorshipAction ? await readBody(req, 128) : null
     const updatesWrite = memberRequest && req.method === 'PUT'
     const updatesBody = updatesWrite ? await readBody(req, 128) : null
     const session = await memberSession(req)
@@ -361,15 +365,22 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       if (updated.address !== previous) memberPool?.revoke(user.id)
       return respond(res, 200, { ...updated, poolAvailable: Boolean(memberPool), historyAvailable: Boolean(memberPool?.historyAvailable) })
     }
+    const sponsorshipSession = sponsorship && (memberRequest || sponsorshipAction)
+      ? createHmac('sha256', BETTER_AUTH_SECRET)
+          .update('lotus-sponsorship-session:' + JSON.stringify([session.session.id, user.email])).digest('base64url')
+      : null
     if (sponsorshipAction) {
       if (!sponsorship) return respond(res, 404, { error: 'Sponsorship is unavailable.' })
-      const action = pathname.split('/').at(-1)
+      const expected = req.headers['x-lotus-sponsorship-session']
+      if ((hosted || expected !== undefined) && expected !== sponsorshipSession) {
+        return respond(res, 401, { code: 'session_changed', error: 'Sign in again to manage your sponsorship.' })
+      }
+      const action = pathname.slice(sponsorRoute.length)
       if (action === 'refresh') {
-        await readBody(req, 128)
         return respond(res, 200, await sponsorship.refresh(user.id))
       }
       if (action === 'checkout' || action === 'portal') {
-        const value = await readBody(req, 128)
+        const value = sponsorshipBody
         let amountCents
         if (action === 'checkout' && value.length) {
           try {
@@ -385,7 +396,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
         return respond(res, result.error ? 409 : 200, result)
       }
       if (action === 'title') {
-        const value = await readBody(req, 128)
+        const value = sponsorshipBody
         let show
         try { show = JSON.parse(value)?.show } catch { /* malformed JSON */ }
         if (typeof show !== 'boolean') return respond(res, 400, { error: 'Choose whether to show your title.' })
@@ -413,6 +424,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       subscribed: newsletter.isSubscribed(user),
       newsletterDelivery: newsletter.deliveryStatus(user),
       sponsorship: sponsorship?.state(user.id) ?? null,
+      ...(sponsorshipSession && { sponsorshipSession }),
       meetupSession,
       updatesSession,
       ...(distributionAddress && { distributionSession: distributionSession(session) }),

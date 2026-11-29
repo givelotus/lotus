@@ -330,13 +330,19 @@ async function showStripeReturn(mayMoveFocus) {
 }
 
 async function sponsor(action, body = {}, returnKind = '') {
-  if (busy.value && !returnKind) return
+  const account = member.value
+  if (!account || (busy.value && !returnKind)) return
   busy.value = true
   if (action === 'refresh') stripeCheck.value = 'unavailable'
   sponsorError.value = ''
   if (!returnKind) sponsorMessage.value = ''
   try {
-    const result = await $fetch('/api/member/sponsorship/' + action, { method: 'POST', body })
+    const scope = account.sponsorshipSession
+    const result = await $fetch('/api/member/sponsorship/' + action, {
+      method: 'POST', body, retry: 0,
+      ...(scope && { headers: { 'x-lotus-sponsorship-session': scope } }),
+    })
+    if (member.value !== account) return
     if (result.url) {
       location.assign(result.url)
     } else {
@@ -350,6 +356,11 @@ async function sponsor(action, body = {}, returnKind = '') {
       }
     }
   } catch (failure) {
+    if (member.value !== account) return
+    if (failure.statusCode === 401) {
+      await accountSessionChanged()
+      return
+    }
     sponsorMessage.value = ''
     sponsorError.value = failure.data?.error ?? 'Sponsorship is temporarily unavailable. Try again.'
     if (returnKind) {
