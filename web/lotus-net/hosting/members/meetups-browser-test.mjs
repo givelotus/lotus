@@ -171,12 +171,12 @@ function visibleKeyboardTarget(link) {
   })
 }
 
-async function holdMeetupRead(page) {
+async function holdMeetupRead(page, target = endpoint) {
   let release
   let receive
   const received = new Promise(resolve => { receive = resolve })
   const released = new Promise(resolve => { release = resolve })
-  await page.route(endpoint, async route => {
+  await page.route(target, async route => {
     const response = await route.fetch()
     receive(response.status())
     await released
@@ -432,6 +432,13 @@ try {
     await host.page.waitForFunction(() => document.activeElement?.id?.startsWith('meetup-'))
   }
   await host.page.getByText('I’m Jo. I can help with bike repairs.').waitFor()
+  const returning = expectInbox ? await newcomer.context.newPage() : null
+  const returningRead = returning ? await holdMeetupRead(returning, inboxEndpoint) : null
+  if (returning) {
+    await returning.goto(origin + '/review/account/')
+    assert.equal(await returningRead.received, 200)
+    assert.equal(await returning.getByRole('link', { name: 'Meetup notifications', exact: true }).count(), 0)
+  }
   await host.page.getByRole('button', { name: 'Approve guest', exact: true }).click()
   await host.page.getByText('Guest approved.', { exact: true }).waitFor()
   await host.page.getByText('Listing and guest requests', { exact: true }).waitFor()
@@ -442,6 +449,27 @@ try {
   assert.equal(await tradeBoard.getAttribute('href'), '/review/trade/')
   await newcomer.page.getByText(/Joining a trade group takes a separate invitation code/).waitFor()
   if (expectInbox) {
+    await returning.bringToFront()
+    await returning.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+    const retainedFocus = returning.getByRole('link', { name: 'Manage email preferences' })
+    await retainedFocus.focus()
+    // Some headless browsers report both tabs as visible. Drive the return event explicitly.
+    try {
+      await returning.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    } finally {
+      returningRead.release()
+    }
+    const returnedShortcut = returning.getByRole('link', { name: 'Meetup notifications · 1 unread', exact: true })
+    await returnedShortcut.waitFor()
+    assert.equal(await retainedFocus.evaluate(link => link === document.activeElement), true)
+    assert.equal(await returning.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    assert.ok((await returnedShortcut.boundingBox())?.height >= 44)
+    await returnedShortcut.focus()
+    await returning.keyboard.press('Enter')
+    await returning.waitForURL('**/review/account/#meetup-inbox-title')
+    await returning.waitForFunction(() => document.activeElement?.id === 'meetup-inbox-title')
+    await returning.close()
+    await newcomer.page.bringToFront()
     const notifications = await openMeetupInbox(newcomer.page)
     await notifications.getByText('The host approved your request.').waitFor()
     await notifications.getByText('1 unread', { exact: true }).waitFor()
@@ -458,6 +486,7 @@ try {
     await mark.focus()
     await newcomer.page.keyboard.press('Enter')
     await notifications.getByText('0 unread', { exact: true }).waitFor()
+    await newcomer.page.getByRole('link', { name: 'Meetup notifications', exact: true }).waitFor()
     await newcomer.page.waitForFunction(() => document.activeElement?.id === 'meetup-inbox-title')
     await newcomer.page.reload()
     await notifications.getByText('0 unread', { exact: true }).waitFor()

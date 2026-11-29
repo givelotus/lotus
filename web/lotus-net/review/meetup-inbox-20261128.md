@@ -74,6 +74,22 @@ The release question for a real member is “Would you prefer a meetup
 decision to appear here, come as an email you opt into, or both?” The
 account-only path gives participants a usable first step for that research.
 
+## Returning to the account
+
+The account links to meetup notifications beside email preferences. It
+shows the number of unread items when the inbox has any. The count comes
+from the private inbox and refreshes when the member returns to the tab.
+It clears after an account switch or if the inbox cannot be checked.
+Opening the shortcut takes keyboard focus to the notification heading.
+
+In an editorial walkthrough a guest waiting for approval wanted the
+decision near the top of the account. A member who signed in to change
+email preferences wanted a separate link to the inbox. A keyboard reader
+needed the new count to leave focus in place until they chose to open it.
+The revised link identifies the task and shows the number without
+including meetup names or meeting places. Ask real members where they
+would look for the host's answer before pointing out the shortcut.
+
 ## Meetup schedule email opt-in
 
 [Private account preview](http://127.0.0.1:5485/review/account/#meetup-email).

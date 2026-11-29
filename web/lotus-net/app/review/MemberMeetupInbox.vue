@@ -1,12 +1,14 @@
 <script setup>
 const props = defineProps({ session: String })
-const emit = defineEmits(['session-changed'])
+const emit = defineEmits(['session-changed', 'summary'])
 const endpoint = '/api/member/meetup-inbox'
 const route = useRoute()
 const heading = ref(null)
 const inbox = ref(null)
 const busy = ref(false)
 const error = ref('')
+let mounted = false
+let refreshPending = false
 const unread = computed(() => inbox.value?.items.filter(item => !item.read).length ?? 0)
 
 function summary(item) {
@@ -32,16 +34,23 @@ function actionLabel(item) {
 
 async function load(write, focusResults = false) {
   if (busy.value) return
+  const session = props.session
   busy.value = true
   error.value = ''
   try {
-    inbox.value = await $fetch(endpoint, {
+    const next = await $fetch(endpoint, {
       cache: 'no-store', retry: 0,
-      ...(props.session && { headers: { 'x-lotus-meetup-session': props.session } }),
+      ...(session && { headers: { 'x-lotus-meetup-session': session } }),
       ...(write && { method: 'PUT', body: write }),
     })
+    if (!mounted || session !== props.session) return
+    inbox.value = next
+    emit('summary', { session, unread: unread.value, limited: inbox.value.limited })
   } catch (failure) {
+    if (!mounted || session !== props.session) return
+    emit('summary', { session, unread: null })
     if (failure.statusCode === 401) {
+      refreshPending = false
       inbox.value = null
       emit('session-changed')
       return
@@ -49,9 +58,13 @@ async function load(write, focusResults = false) {
     error.value = failure.data?.error ?? 'Meetup notifications are temporarily unavailable.'
   } finally {
     busy.value = false
-    if (focusResults) {
+    if (focusResults && mounted && session === props.session) {
       await nextTick()
       heading.value?.focus()
+    }
+    if (refreshPending && mounted && session === props.session) {
+      refreshPending = false
+      refreshOnReturn()
     }
   }
 }
@@ -63,9 +76,21 @@ function focusLinkedHeading() {
   }
 }
 
+function refreshOnReturn() {
+  if (document.visibilityState !== 'visible') return
+  if (busy.value) refreshPending = true
+  else void load()
+}
+
 onMounted(() => {
-  load()
+  mounted = true
+  document.addEventListener('visibilitychange', refreshOnReturn)
+  void load()
   focusLinkedHeading()
+})
+onBeforeUnmount(() => {
+  mounted = false
+  document.removeEventListener('visibilitychange', refreshOnReturn)
 })
 // Nuxt can commit the new fragment after the component has mounted.
 watch(() => route.hash, focusLinkedHeading, { flush: 'post' })

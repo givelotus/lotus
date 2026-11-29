@@ -23,6 +23,11 @@ const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'ver
 const email = ref('')
 const password = ref('')
 const member = ref(null)
+const meetupSummary = ref(null)
+const meetupInboxLabel = computed(() => {
+  if (!meetupSummary.value?.unread) return 'Meetup notifications'
+  return 'Meetup notifications · ' + meetupSummary.value.unread + ' unread' + (meetupSummary.value.limited ? ' shown' : '')
+})
 const subscribed = ref(false)
 const newsletterStatus = computed(() => ({
   local: 'Email delivery is paused in this preview. You can still save your choice.',
@@ -103,6 +108,7 @@ function beginSponsorship() {
 }
 
 function showMember(value) {
+  if (member.value?.meetupSession !== value?.meetupSession) meetupSummary.value = null
   if (member.value?.email !== value?.email) {
     stripeCheck.value = 'stored'
     sponsorChoice.value = ''
@@ -110,6 +116,12 @@ function showMember(value) {
   }
   member.value = value
   subscribed.value = value?.subscribed ?? false
+}
+
+function showMeetupSummary(summary) {
+  if (summary.session && summary.session === member.value?.meetupSession) {
+    meetupSummary.value = summary.unread === null ? null : summary
+  }
 }
 
 async function accountSessionChanged() {
@@ -179,8 +191,8 @@ function focusFirstFunds() {
   if (firstFundsDestination.value && document.activeElement === document.body) focusAccountDestination()
 }
 
-function openEmailPreferences(event) {
-  if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAccountDestination('#email-preferences')
+function focusAccountLink(event, hash) {
+  if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAccountDestination(hash)
 }
 
 watch([member, accountDestination, loading], ([account, destination, pending]) => {
@@ -397,7 +409,11 @@ async function changeSponsorRecognition(event) {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
-      <p><NuxtLink to="/review/account/#email-preferences" @click="openEmailPreferences">Manage email preferences</NuxtLink></p>
+      <p><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
+      <p v-if="meetupSummary">
+        <NuxtLink class="meetup-shortcut" to="/review/account/#meetup-inbox-title"
+          @click="focusAccountLink($event, '#meetup-inbox-title')">{{ meetupInboxLabel }}</NuxtLink>
+      </p>
       <p v-if="tradeCode" ref="tradeReturn"><NuxtLink class="button" :to="{ path: '/review/trade/', hash: '#trade=' + tradeCode }" @click="clearTradeInvitation">Return to your trade invitation</NuxtLink></p>
       <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
       <p v-else-if="meetupListing" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#' + meetupListing }" @click="clearMeetup">Return to the meetup you chose</NuxtLink></p>
@@ -455,7 +471,7 @@ async function changeSponsorRecognition(event) {
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>
       <MemberMeetupInbox :key="member.meetupSession ?? member.email" :session="member.meetupSession"
-        @session-changed="accountSessionChanged" />
+        @session-changed="accountSessionChanged" @summary="showMeetupSummary" />
       <section class="email-preferences" aria-labelledby="email-preferences">
         <h2 id="email-preferences" tabindex="-1">Email preferences</h2>
         <p>Choose what Lotus emails you. Meetup notices stay in your account.</p>
@@ -529,6 +545,7 @@ async function changeSponsorRecognition(event) {
 }
 :is(h1, h2, p, label, button) { overflow-wrap: anywhere; }
 .email-preferences > h2 { font-size: clamp(1.3rem, 1.05rem + 1vw, 1.75rem); line-height: 1.15; }
+.meetup-shortcut { display: inline-flex; align-items: center; min-block-size: 44px; max-inline-size: 100%; }
 .member-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
