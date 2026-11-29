@@ -1,5 +1,5 @@
 <script setup>
-const props = defineProps({ receipt: String })
+const props = defineProps({ receipt: String, testnet: Boolean })
 const explorer = useRuntimeConfig().public.memberPoolExplorer
 const heading = ref(null)
 const pageLabel = ref(null)
@@ -81,16 +81,18 @@ onBeforeUnmount(() => request?.abort())
         <button v-if="history.nextCursor" type="button"
           @click="load([...pageCursors, history.nextCursor], 'page')">Next page</button>
       </nav>
-      <p>See rewards sent to your linked address, including from blocks other people mine. Rewards may already have been spent. Check Vase for your available balance.</p>
+      <p>See rewards sent to your linked address, including from blocks other people mine. Rewards may already have been spent.</p>
+      <p v-if="testnet">For your available balance, open the wallet that owns this address. The Vase status preview only shows network status.</p>
+      <p v-else>Check Vase for your available balance.</p>
       <p v-if="history.payouts.length === 0">No rewards on this page.</p>
       <ul v-else>
         <li v-for="reward in history.payouts" :key="reward.txid + ':' + reward.output">
           <strong>{{ formatXpi(reward.atoms, history.atomicUnitsPerCoin) }} test XPI</strong>
           <span>Block {{ reward.height }} · output {{ reward.output }}</span>
           <span>{{ maturityLabel(reward.blocksToMaturity) }}</span>
-          <a v-if="explorer" :href="explorer + '/#/transactions/by-id/' + reward.txid"
+          <a v-if="explorer" :href="explorer + '/#/outputs/' + reward.txid + '/' + reward.output"
             :aria-label="'View reward at block ' + reward.height + ', output ' + reward.output + ' in explorer'"
-            target="_blank" rel="noopener noreferrer">View in explorer</a>
+            target="_blank" rel="noopener noreferrer">View reward output in explorer</a>
         </li>
       </ul>
       <p role="status">Checked through block {{ history.throughHeight }}.</p>

@@ -6,6 +6,7 @@ import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/
 const endpoint = '/api/member/mining'
 const { memberPoolWallet, memberPoolExplorer, reviewWallet, hostedReview } = useRuntimeConfig().public
 const link = ref(null)
+const peerTestnet = computed(() => link.value?.profile.network === 'test')
 const address = ref('')
 const loading = ref(true)
 const busy = ref(false)
@@ -302,9 +303,9 @@ async function save(value) {
 <template>
   <section class="member-mining" aria-labelledby="member-mining-heading">
     <h2 id="member-mining-heading">Mining payout address</h2>
-    <p v-if="link?.poolAvailable">Link a Vase receiving address to try browser mining on {{ hostedReview ? 'Lotus testnet' : 'a private test chain' }}. Test rewards have no cash value.</p>
+    <p v-if="link?.poolAvailable">Link a receiving address to try browser mining on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test rewards have no cash value.</p>
     <p v-else>Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
-    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
+    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview || (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Loading mining profile…</p>
@@ -316,11 +317,14 @@ async function save(value) {
         <div><dt>Genesis block</dt><dd><code>{{ link.profile.genesis }}</code></dd></div>
         <div><dt>Signing ChainID</dt><dd><code>{{ link.profile.signingChainId }}</code></dd></div>
       </dl>
-      <p id="member-mining-hint">Copy the <code>{{ link.profile.addressHrp }}1…</code> receiving address from a Vase wallet you control.</p>
+      <p id="member-mining-hint">
+        <template v-if="peerTestnet">You need an existing <code>{{ link.profile.addressHrp }}1…</code> receiving address from a wallet you control on this testnet.</template>
+        <template v-else>Copy the <code>{{ link.profile.addressHrp }}1…</code> receiving address from a Vase wallet you control.</template>
+      </p>
       <p v-if="link.address">Linked address <code :title="link.address" :aria-label="link.address">{{ link.address.slice(0, 12) }}…{{ link.address.slice(-8) }}</code></p>
       <p v-else>No receiving address linked.</p>
       <form @submit.prevent="save(address.trim())">
-        <label for="member-mining-address">Vase receiving address</label>
+        <label for="member-mining-address">{{ peerTestnet ? 'Testnet receiving address' : 'Vase receiving address' }}</label>
         <input id="member-mining-address" v-model="address" type="text" autocomplete="off"
           autocapitalize="none" spellcheck="false" aria-describedby="member-mining-hint" required :disabled="busy">
         <div class="actions">
@@ -366,9 +370,9 @@ async function save(value) {
             </dd>
           </div>
         </dl>
-        <p v-if="payout">Mining rewards must mature before Vase can spend them. Check Payments in Vase for other payouts.</p>
+        <p v-if="payout">Mining rewards must mature before you can spend them. <template v-if="!peerTestnet">Check Payments in Vase for other payouts.</template></p>
       </section>
-      <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" />
+      <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" :testnet="peerTestnet" />
     </template>
   </section>
 </template>
