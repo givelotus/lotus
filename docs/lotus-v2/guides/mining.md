@@ -35,7 +35,8 @@ optionally followed by `.rig`. A plain label such as `rig1` pays the node's
 that also meets the network target becomes a block.
 
 Pool mode is where the reward is split by PPLNS. Solo mode pays the whole block to one
-address. Both run the same searcher.
+address. Both run the same searcher. See the [built-in pool protocol](../mining-pool.md)
+for RPC, HTTP and payout rules.
 
 Before starting, the miner calls `getchainconfig`. It checks that `mining.pow` reports
 algorithm `lotus-v2-blockid`, a 134-byte header, the nonce at offset 42 (8 bytes,
