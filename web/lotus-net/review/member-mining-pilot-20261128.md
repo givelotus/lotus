@@ -293,3 +293,40 @@ miners were shut down after the check.
 
 Private evidence lives at
 `~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/testnet-pool.GSx1Uh/`.
+
+## Member account mining on the isolated peer testnet
+
+The operator selects a registered provisional testnet with
+`LOTUS_MEMBER_POOL_PROFILE`. Address links remain scoped to the selected
+registry profile. Review and Start require a live peer, matching RPC and
+Chronik identity and block-one checkpoint, and the same tip. The service
+denied a regtest link, a wrong RPC checkpoint, and an index on the original
+reviewer chain's lower tip. The member suite passed 66 checks including the
+real regtest integration. The additional opt-in peer test passed against the
+exact Linux candidate. Independent source review passed at
+`ec9567fc8e8c7d4ea475777a1c08136213fb8270`. Index agreement is checked at
+admission and for indexed history. An index lag after admission does not
+stop an existing session.
+
+Chrome followed Community into a fresh member account, verified its email
+through the local outbox, signed in and checked the linked read-only Vase
+status. The browser pasted the disposable testnet payout address. Its
+earlier reward appeared in history. The screen fit at 320 pixels with 200%
+text. Reviewing terms sent no mining write. Keyboard activation of Start
+ran the real WebGPU miner. The member page submitted a share and opened
+the resulting block-six payout in Chronik. The independent peer indexed
+the same block. The output contained 5,000 test XPI. Email delivery beyond
+the local outbox and signed wallet sends are still separate checks.
+
+- [Member account](http://127.0.0.1:50113/review/account/)
+- [Vase status for the mining fork](http://127.0.0.1:50116/live.html)
+- [Block-six reward](http://127.0.0.1:50115/#/transactions/by-id/e46927e1368260fa568bd161148a47961740ed1fae33be4c414f13ffb5d4b6af)
+- Receipt SHA-256 `e3d02d71f665484773d8c3b030e4a36256935fc166a96ad1f747a1fb31de81e9`
+- Browser evidence SHA-256 `45d19cb83b4b0458d9f5516c2a22ac264a8f784a5134c144c794facbc877175f`
+
+The browser used a pre-existing disposable `txpi` address because Vase on
+this testnet is read-only. The browser and service ran against two daemons
+in one VM. The next hosted checkpoint requires a second host and the same
+reviewer journey over HTTPS. Public site and GCP resources received no changes.
+Evidence is under
+`~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/testnet-pool.GSx1Uh/`.
