@@ -49,6 +49,13 @@ export const moneyHistory = [
     art: { kind: 'artifact', image: 'song-paper', alt: 'The print shows Chinese characters above people carrying goods', caption: 'A print associated with Song paper money · public domain' },
   },
   {
+    id: 'geniza-hawala-flax', label: 'Medieval hawala in the Cairo Geniza', date: 'May–June AD 1038', title: 'A flax trader sends instructions to collect what he is owed',
+    text: 'Yosef ibn Awkal kept track of bales of flax, shipping charges and warehouse fees. In the account that survives in the Cairo Geniza, he assigned collections to other people using hawala, a way to transfer who could collect a debt or who had to pay it. An associate could collect from the person named in the record. The trader could settle an account at a distance without carrying the coins himself.',
+    sources: [['The flax account, with image and Marina Rustow’s translation', 'https://geniza.princeton.edu/en/documents/1272/']],
+    related: [['See how two brokers pay a family in local cash', 'hawala-across-borders']],
+    art: { kind: 'exchange', labels: ['Flax trader', 'Assigns collection', 'Associate'], caption: 'The account tells an associate who owes what and who can collect it.' },
+  },
+  {
     id: 'song-unbacked-notes', date: 'AD 1070s', title: 'The Song issues paper without matching coin',
     text: 'As spending on the northern frontier grew, the Song put out more jiaozi without taking in a matching amount of coin. Larger issues paid for grain purchases and recruitment. As the notes lost value, people who had already accepted them carried the loss into their next purchase.',
     sources: [['History of Song, chapter 181, on the issues and frontier spending', 'https://deltoi.com/zh/twenty-four-histories/songshi/chapter-181'], ['Research on coin received and notes issued from 1073', 'https://epress.lib.uts.edu.au/journals/index.php/provincial_china/article/download/2844/pdf'], ['Journal of Financial Research on fiscal over-issuance', 'https://www.jryj.org.cn/CN/abstract/abstract1233.shtml']],
@@ -65,8 +72,15 @@ export const moneyHistory = [
     id: 'templars-pay-in-paris', date: 'AD 1206', title: 'The Templars pay a ransom in Paris',
     text: 'An English knight was held prisoner by Philip Augustus. At King John’s request, the Templars paid 500 marks of silver in Paris to secure his release. The English treasury was to reimburse the order in London. Money was already available where it was needed, and the debt could be settled in another city.',
     sources: [['Léopold Delisle’s study of Templar financial records', 'https://www.persee.fr/doc/crai_0065-0536_1887_num_31_3_69362?pageId=T1_333'], ['Inner Temple on Templar banking and deposits', 'https://publications.innertemple.org.uk/yearbook/articles/%2525yearbook%2525/the-knights-templars-the-first-city-bankers/']],
-    related: [['How hawala brokers settle across borders', 'hawala-across-borders']],
+    related: [['Three Templars borrow against the king’s promise', 'templars-letter-of-credit'], ['How hawala brokers settle across borders', 'hawala-across-borders']],
     art: { kind: 'exchange', labels: ['Paris pays', 'Owed in', 'London'], caption: 'The Templars advanced the ransom in Paris. The English treasury owed them in London.' },
+  },
+  {
+    id: 'templars-letter-of-credit', date: 'AD 1225', title: 'Three Templars carry the king’s promise to pay',
+    text: 'A letter of credit let three English Templars on royal business borrow up to 25 marks. A lender who advanced the money could claim repayment from Henry III. The king also put his smaller treasury, called the wardrobe, at London’s New Temple that year. The order could hold cash, make payments on the king’s instructions and work with its houses abroad.',
+    sources: [['Ignacio de la Torre on the letter of credit and the London treasury', 'https://www.ignaciodelatorre.com/web/data/articulo%20ashgate.pdf']],
+    related: [['See the Paris ransom and London repayment', 'templars-pay-in-paris']],
+    art: { kind: 'exchange', labels: ['Lender advances', 'Up to 25 marks', 'King repays'], caption: 'A letter backed by the king let the envoys borrow where they needed the money.' },
   },
   {
     id: 'yuan-paper-standard', date: 'AD 1260', title: 'Kublai Khan puts paper on a silver standard',
@@ -149,7 +163,7 @@ export const moneyHistory = [
     id: 'hawala-across-borders', date: 'December AD 2002', title: 'Hawala sends money home through two brokers',
     text: 'In its December 2002 issue, an IMF magazine described a practice older than the report. A worker pays a broker and sends a code home. The broker instructs a partner near the family to pay. The partner checks the code and hands over local cash. The two brokers settle what they owe each other later, sometimes by offsetting a transfer going the other way.',
     sources: [['The IMF’s December 2002 issue', 'https://www.imf.org/external/pubs/ft/fandd/2002/12/elqorchi.htm']],
-    related: [['The Templars paid in Paris and were owed in London', 'templars-pay-in-paris']],
+    related: [['See a medieval hawala in the Cairo Geniza', 'geniza-hawala-flax'], ['The Templars paid in Paris and were owed in London', 'templars-pay-in-paris']],
     art: { kind: 'exchange', labels: ['Worker pays', 'Code travels', 'Family paid'], caption: 'The code helps identify the recipient. The brokers settle their balance separately.' },
   },
 ]
