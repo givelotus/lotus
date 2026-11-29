@@ -8,12 +8,15 @@ import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invi
 
 useHead({ title: 'Your Lotus account' })
 const route = useRoute()
-const { hostedReview, localMemberPilot } = useRuntimeConfig().public
+const { hostedReview, localMemberPilot, firstFundsPilot } = useRuntimeConfig().public
 const emailHashes = new Set(['#email-preferences', '#newsletter-heading', '#meetup-email'])
 const emailDestination = computed(() => emailHashes.has(route.hash) ? route.hash : '')
 const sponsorshipHash = '#support-title'
 const sponsorshipDestination = computed(() => route.hash === sponsorshipHash)
-const accountDestination = computed(() => sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
+const firstFundsHash = '#distribution-heading'
+const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
+const accountDestination = computed(() => firstFundsDestination.value ? firstFundsHash
+  : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
 
 const mode = ref('signup')
 const email = ref('')
@@ -159,6 +162,10 @@ function focusAccountDestination(destination = accountDestination.value) {
   const heading = document.getElementById(destination.slice(1))
   heading?.focus({ preventScroll: true })
   heading?.scrollIntoView({ block: 'center', behavior: 'instant' })
+}
+
+function focusFirstFunds() {
+  if (firstFundsDestination.value && document.activeElement === document.body) focusAccountDestination()
 }
 
 function openEmailPreferences(event) {
@@ -442,13 +449,14 @@ async function changeSponsorRecognition(event) {
         </form>
         <MemberMeetupEmail :key="member.email" />
       </section>
-      <MemberDistributionAddress :key="member.email" />
+      <MemberDistributionAddress :key="member.email" @ready="focusFirstFunds" />
       <MemberMining />
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
       <h2 ref="authHeading" tabindex="-1">{{ mode === 'recover' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in' }}</h2>
       <p v-if="emailDestination">Sign in to change your email preferences.</p>
+      <p v-if="firstFundsDestination">Verify your email and sign in to request test XPI for Vase.</p>
       <p v-if="sponsorshipDestination">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
       <template v-if="tradeCode">
         <p>Once you sign in, you can return to the trade invitation and choose whether to join.</p>

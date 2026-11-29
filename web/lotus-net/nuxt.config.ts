@@ -111,6 +111,7 @@ export default defineNuxtConfig({
       integratedReview,
       memberPilot,
       localMemberPilot,
+      firstFundsPilot: localMemberPilot && process.env.LOTUS_MEMBER_FIRST_FUNDS === "1",
       hostedReview,
     },
   },

@@ -86,6 +86,10 @@ offers **Request test XPI**. The pending request persists. Canceling it or
 replacing its receiving address removes it from the active queue. Newsletter
 and mining settings have no effect on eligibility.
 
+Use the same flag in the local Nuxt member preview to show **Request test
+XPI** under Get started → How to get XPI. The link preserves the receiving
+address destination through verification and sign-in.
+
 To review the active queue for this instance, use the same
 `LOTUS_MEMBER_STATE` and `LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT` as the pilot
 and run `node hosting/members/first-funds-queue.mjs` from the site directory.
