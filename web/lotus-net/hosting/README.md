@@ -80,3 +80,22 @@ The local release review proved static routes and browser hydration using
 local artifacts. Repeat the actual hosted journey once routing and the
 pinned node are live. See [member hosting](members/README.md) and
 [the testnet mining evidence](../review/member-mining-pilot-20261128.md).
+
+### Read-only testnet origins
+
+For the wallet artifact, set `VITE_VASE_HOSTED_TESTNET=1` at both Vite
+build and gateway start. Use the selected `VITE_VASE_TESTNET_REVIEW_PROFILE`
+and `VITE_VASE_TESTNET_REVIEW_CHECKPOINT` at build time. Start the gateway
+with the same checkpoint and the protected RPC cookie. The gateway listens
+on loopback and accepts the Host header `wallet.lotus.net`. Its status API
+requires the pinned peer and an agreeing Chronik index. Browser Connect
+and native broadcast are unavailable in this mode.
+
+For the explorer, start `node explorer/v2/server.mjs --hosted-review --port
+<port> --api http://127.0.0.1:<chronik-port>` with `LOTUS_PROFILE_REGISTRY`,
+`LOTUS_PROFILE` and `LOTUS_BLOCK_ONE_RPC` set to the reviewed testnet and
+checkpoint. The explorer accepts `explorer.lotus.net`, binds loopback and
+uses the existing read-only proxy. This mode is separate from `--deployed`.
+Keep both backends off the public interface and preserve their canonical
+Host headers at the HTTPS edge. Use the same testnet and tip for the member
+miner. The reviewer site links these two origins but does not change DNS.
