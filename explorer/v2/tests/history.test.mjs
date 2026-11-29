@@ -81,6 +81,14 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   assert.equal(calls[0].headers.authorization, undefined);
   assert.equal(calls[0].headers.cookie, undefined);
 
+  const authority = new URL(origin).host;
+  for (const host of ['another.example', '127.0.0.1:1', 'user@' + authority]) {
+    const [rejected] = await once(http.get(origin + route, {headers: {Host: host}}), 'response');
+    assert.equal(rejected.statusCode, 421, host);
+    rejected.resume();
+  }
+  assert.equal(calls.length, 1);
+
   for (const query of [
     '', '?from=2026-11-28&to=2026-12-30', '?from=2026-11-28&to=2026-11-28',
     '?from=2026-02-29&to=2026-03-01', '?from=0000-01-01&to=0000-01-02',
@@ -96,7 +104,7 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   const socket = connect({host: '127.0.0.1', port: Number(new URL(origin).port)});
   try {
     await once(socket, 'connect');
-    socket.write('GET ' + route + ' HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 200\r\n\r\na');
+    socket.write('GET ' + route + ' HTTP/1.1\r\nHost: ' + authority + '\r\nContent-Length: 200\r\n\r\na');
     const [badBody] = await once(socket, 'data', {signal: AbortSignal.timeout(1000)});
     assert.match(String(badBody), /HTTP\/1.1 400/);
     assert.match(String(badBody), /Connection: close/i);
@@ -179,6 +187,14 @@ test('history navigation renders exact source and counts and distinguishes provi
   assert.match(text(), /Revision observed at2026-11-29 01:02:03 UTC/);
   assert.match(text(), /Last verified at2026-11-29 01:03:04 UTC/);
   assert.match(text(), new RegExp('Last observed source block' + BigInt(asOf.height).toLocaleString() + ' · ' + asOf.block_id));
+  const table = query('#results table');
+  const details = query('#results details');
+  assert.match(table.previousElementSibling.textContent, /^Counts through block /);
+  assert.ok(table.compareDocumentPosition(details) & win.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.equal(details.open, false);
+  assert.equal(details.querySelector('summary').textContent, 'Observation details');
+  assert.deepEqual([...details.querySelectorAll('code')].map(code => code.textContent),
+    [asOf.block_id, asOf.block_id]);
   assert.equal(query('caption').textContent, 'Confirmed daily activity (UTC)');
   assert.deepEqual([...query('tbody tr:first-child').children].map(cell => cell.textContent), [from, '5', '23', '—']);
   assert.deepEqual([...query('tbody tr:nth-child(2)').children].map(cell => cell.textContent),
@@ -194,6 +210,8 @@ test('history navigation renders exact source and counts and distinguishes provi
   await resubmit({...response, freshness: 'catching_up', fresh: false, last_observed_source_tip: sourceTip},
     () => text().includes('Catching up.'));
   assert.match(text(), new RegExp('Last observed source block' + BigInt(sourceTip.height).toLocaleString() + ' · ' + sourceTip.block_id));
+  assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+    [asOf.block_id, sourceTip.block_id]);
   await resubmit({...response, freshness: 'rebuilding', fresh: false}, () => text().includes('Stale.'));
   assert.match(text(), new RegExp(asOf.block_id));
   assert.ok(query('table'));

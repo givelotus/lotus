@@ -73,5 +73,9 @@ header { padding-top: 24px; }
 .history-table td:nth-child(2), .history-table td:nth-child(3) { text-align: right; }
 .history-table thead th:nth-child(2), .history-table thead th:nth-child(3) { text-align: right; }
 @media (max-width: 480px) {
+  .history-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .history-dates input { width: 100%; }
+  .history-dates button { justify-self: start; }
+  .history-table { font-size: .875rem; }
   .history-table th, .history-table td { padding: .3rem; }
 }

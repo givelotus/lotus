@@ -145,9 +145,9 @@ node server.mjs --pinned --port 0 --api http://127.0.0.1:18331 \
 Open **Chain history** for blocks and transactions, including block rewards,
 over up to 31 UTC days. Both dates in the form are inclusive. The default is
 the last seven UTC days including today. Today’s bucket is provisional.
-Each result gives its revision, timestamps, the last block included in the
-counts and the last observed source block. Catch-up can leave those two blocks
-different. A stale revision retains its original bounds and counts.
+The table follows the last included block height. Open **Observation details**
+for the revision, timestamps and full hashes of the included and observed
+source blocks. Catch-up can leave those two blocks different. A stale revision retains its original bounds and counts.
 
 The opt-in exposes one same-origin GET, `/v1/stats/daily?from=YYYY-MM-DD&to=YYYY-MM-DD`.
 The API end date is exclusive. The proxy verifies the returned profile, genesis,

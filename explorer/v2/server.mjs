@@ -151,6 +151,14 @@ async function readUpstream(path, options, origin = api) {
 }
 
 async function proxyHistory(req, res, incoming) {
+  const [host, duplicate] = req.headersDistinct.host ?? [];
+  const port = req.socket.localPort;
+  const authority = host?.toLowerCase();
+  if (duplicate !== undefined || !['127.0.0.1', 'localhost'].some(name =>
+      authority === name + ':' + port || (port === 80 && authority === name))) {
+    res.writeHead(421).end();
+    return;
+  }
   if (req.method !== 'GET') {
     res.writeHead(405, {Allow: 'GET'}).end();
     return;

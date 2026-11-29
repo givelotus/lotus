@@ -85,8 +85,39 @@ function freshnessLabel(freshness: string): string {
   }
 }
 
+function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTableElement {
+  const table = document.createElement('table');
+  table.className = 'history-table';
+  table.createCaption().textContent = 'Confirmed daily activity (UTC)';
+  const headings = table.createTHead().insertRow();
+  for (const heading of ['UTC day', 'Blocks', 'Transactions', 'Day status']) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = heading;
+    headings.append(cell);
+  }
+  const rows = table.createTBody();
+  for (const bucket of buckets) {
+    const row = rows.insertRow();
+    const day = document.createElement('th');
+    day.scope = 'row';
+    day.textContent = bucket.day;
+    row.append(day);
+    row.insertCell().textContent = count(bucket.blocks);
+    row.insertCell().textContent = count(bucket.transactions);
+    row.insertCell().textContent = bucket.provisional ? 'Provisional' : '—';
+  }
+  return table;
+}
+
 function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   const content = node('div');
+  content.append(node('p', 'Counts through block ' + count(series.asOf.height)));
+  if (series.buckets.length) {
+    content.append(dailyTable(series.buckets),
+      node('p', 'Transaction counts include block rewards. Today’s counts can still change.'));
+  }
+  const details = document.createElement('details');
   const anchors = node('dl');
   for (const [label, value] of [
     ['Network profile', series.profile],
@@ -106,30 +137,8 @@ function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
     detail.append(count(block.height) + ' · ', node('code', block.id));
     anchors.append(node('dt', label), detail);
   }
-  content.append(anchors);
-  if (!series.buckets.length) return content;
-  const table = document.createElement('table');
-  table.className = 'history-table';
-  table.createCaption().textContent = 'Confirmed daily activity (UTC)';
-  const headings = table.createTHead().insertRow();
-  for (const heading of ['UTC day', 'Blocks', 'Transactions', 'Day status']) {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
-    cell.textContent = heading;
-    headings.append(cell);
-  }
-  const rows = table.createTBody();
-  for (const bucket of series.buckets) {
-    const row = rows.insertRow();
-    const day = document.createElement('th');
-    day.scope = 'row';
-    day.textContent = bucket.day;
-    row.append(day);
-    row.insertCell().textContent = count(bucket.blocks);
-    row.insertCell().textContent = count(bucket.transactions);
-    row.insertCell().textContent = bucket.provisional ? 'Provisional' : '—';
-  }
-  content.append(node('p', 'Transaction counts include block rewards. Today’s counts can still change.'), table);
+  details.append(node('summary', 'Observation details'), anchors);
+  content.append(details);
   return content;
 }
 
