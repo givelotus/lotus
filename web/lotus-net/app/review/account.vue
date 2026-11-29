@@ -14,6 +14,7 @@ const emailDestination = computed(() => emailHashes.has(route.hash) ? route.hash
 const sponsorshipHash = '#support-title'
 const sponsorshipDestination = computed(() => route.hash === sponsorshipHash)
 const firstFundsHash = '#distribution-heading'
+const miningHash = '#member-mining-heading'
 const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
 const accountDestination = computed(() => firstFundsDestination.value ? firstFundsHash
   : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
@@ -413,7 +414,7 @@ async function changeSponsorRecognition(event) {
 <template>
   <main id="content" class="article">
     <h1>Your Lotus account</h1>
-    <p v-if="hostedReview">Use this account to organize meetups, manage Lotus Updates, and try testnet mining.</p>
+    <p v-if="hostedReview">Use this account to organize meetups and manage Lotus Updates.</p>
     <p v-else>Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -437,6 +438,8 @@ async function changeSponsorRecognition(event) {
         <NuxtLink to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/trade/">Offer or find something in a trade group</NuxtLink>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
+        <NuxtLink v-if="member.miningSession" :to="{ path: '/review/account/', hash: miningHash }"
+          @click="focusAccountLink($event, miningHash)">View mining and payouts</NuxtLink>
         <NuxtLink to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>

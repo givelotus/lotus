@@ -327,7 +327,7 @@ async function save(value) {
 
 <template>
   <section class="member-mining" aria-labelledby="member-mining-heading">
-    <h2 id="member-mining-heading">Mining payout address</h2>
+    <h2 id="member-mining-heading" tabindex="-1">Mining and payouts</h2>
     <p v-if="link?.poolAvailable">Link a receiving address to try browser mining on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test rewards have no cash value.</p>
     <p v-else>Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
     <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
@@ -336,12 +336,15 @@ async function save(value) {
     <p v-if="loading" role="status">Loading mining profile…</p>
     <button v-else-if="!link" type="button" class="secondary-action" @click="load">Retry</button>
     <template v-else>
-      <dl>
-        <div><dt>Profile</dt><dd><code>{{ link.profile.id }}</code></dd></div>
-        <div><dt>Network</dt><dd>{{ link.profile.network }} · <code>{{ link.profile.caip2 }}</code></dd></div>
-        <div><dt>Genesis block</dt><dd><code>{{ link.profile.genesis }}</code></dd></div>
-        <div><dt>Signing ChainID</dt><dd><code>{{ link.profile.signingChainId }}</code></dd></div>
-      </dl>
+      <details class="network-details">
+        <summary>Network details</summary>
+        <dl>
+          <div><dt>Profile</dt><dd><code>{{ link.profile.id }}</code></dd></div>
+          <div><dt>Network</dt><dd>{{ link.profile.network }} · <code>{{ link.profile.caip2 }}</code></dd></div>
+          <div><dt>Genesis block</dt><dd><code>{{ link.profile.genesis }}</code></dd></div>
+          <div><dt>Signing ChainID</dt><dd><code>{{ link.profile.signingChainId }}</code></dd></div>
+        </dl>
+      </details>
       <p id="member-mining-hint">
         <template v-if="peerTestnet">You need an existing <code>{{ link.profile.addressHrp }}1…</code> receiving address from a wallet you control on this testnet.</template>
         <template v-else>Copy the <code>{{ link.profile.addressHrp }}1…</code> receiving address from a Vase wallet you control.</template>
@@ -405,6 +408,7 @@ async function save(value) {
 <style scoped>
 .mining-controls { margin-block-start: 1.5rem; }
 .member-mining { margin-block: 1.5rem; max-inline-size: 36rem; }
+.network-details summary { min-block-size: 44px; align-content: center; cursor: pointer; }
 form, dl { display: grid; gap: .5rem; }
 dt { font-weight: 600; }
 dd { margin: 0; }
