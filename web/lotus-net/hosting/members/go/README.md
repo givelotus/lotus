@@ -1,8 +1,8 @@
 # Citizens backend in Go
 
 This service is the start of the Citizens backend rewrite. It uses Go's HTTP
-server and PostgreSQL via pgx. The Nuxt client still uses the existing private
-pilot. The Go service currently exposes liveness and database readiness.
+server and PostgreSQL via pgx. The package includes liveness, database readiness,
+and an opt-in local signup and email verification prototype for new test accounts.
 
 ## Run locally
 
@@ -12,6 +12,46 @@ The server listens on `127.0.0.1:8080` by default. Set
 process. `GET /readyz` returns 204 when PostgreSQL responds and 503 when it
 is unavailable. Neither route is cached. Keep deployment values and
 credentials in the private infrastructure repository or secret store.
+
+## Private signup review
+
+Point `DATABASE_URL` to a **disposable** PostgreSQL database over an absolute
+Unix socket path and create a review directory with mode 0700 for the outbox.
+Enable signup explicitly and choose the browser origin used by the local Nuxt
+preview. The Go listener and browser origin both require `127.0.0.1` and an
+explicit port.
+
+```sh
+export DATABASE_URL='host=/absolute/path/to/socket dbname=citizens_review sslmode=disable'
+export LOTUS_CITIZENS_PRIVATE_SIGNUP=1
+export LOTUS_CITIZENS_LISTEN=127.0.0.1:4184
+export LOTUS_CITIZENS_ORIGIN=http://127.0.0.1:4183
+export LOTUS_CITIZENS_OUTBOX="$(mktemp -d)"
+chmod 700 "$LOTUS_CITIZENS_OUTBOX"
+go run .
+```
+
+Startup applies the versioned SQL in a transaction before serving signup.
+The database role needs schema creation privileges in the review database.
+The three enabled routes are `POST /api/auth/sign-up/email`,
+`POST /api/auth/send-verification-email`, and `GET /api/auth/verify-email`.
+Signup creates a pending account with a salted Argon2id credential and returns
+a null session token. Each link is valid for 15 minutes. Verification updates the
+account once, and valid links replay the success callback within their original
+lifetime. Resends are capped at 32 outstanding links per pending account.
+
+Open a link from its `{to,url,kind}` JSON entry in the private outbox. Files are
+mode 0600, and the database stores the link token's SHA-256 digest. If delivery
+fails after the database commit, a pending account can request another link.
+Use synthetic addresses and discard the outbox alongside the review database.
+Unset `LOTUS_CITIZENS_PRIVATE_SIGNUP` to disable the three routes.
+
+Set `LOTUS_CITIZENS_SIGNUP_TEST_DATABASE_URL` to a disposable Unix socket
+database and run `go test -race ./...` for the PostgreSQL checks. The browser
+test is `node browser-signup-test.mjs`, with Chromium by default and WebKit
+available via `LOTUS_SITE_BROWSER=webkit`. Run it against a loopback Nuxt
+preview with the three auth routes forwarded to Go. For a signup-only review,
+serve a fixture 401 for the anonymous `GET /api/member` probe.
 
 ## Container
 
@@ -25,10 +65,9 @@ docker buildx build --platform linux/amd64 --load -t citizens-go:local .
 
 ## Replacement order
 
-1. Port email verification, sign-in, session revocation, and password
-   recovery. Select the auth implementation before defining its schema or
-   importing pilot accounts. Keep the same-origin API and replay the
-   existing signup and recovery browser tests against the new service.
+1. Review the private signup candidate and choose the auth provider and durable
+   schema before adopting Go auth. Qualify sign-in, session revocation, and
+   password recovery against the existing browser contract.
 2. Port Lotus Updates preferences with versioned SQL migrations. Test
    default opt-out, restart persistence, and retries that preserve the
    member's latest choice. Keep transactional mail and newsletter

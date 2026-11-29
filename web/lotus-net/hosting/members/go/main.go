@@ -27,17 +27,44 @@ func run(ctx context.Context) error {
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	pool, err := pgxpool.New(ctx, databaseURL)
+	databaseConfig, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return errors.New("invalid PostgreSQL connection configuration")
 	}
-	defer pool.Close()
 
 	listen := os.Getenv("LOTUS_CITIZENS_LISTEN")
 	if listen == "" {
 		listen = "127.0.0.1:8080"
 	}
+	var privateSignup *signup
+	switch os.Getenv("LOTUS_CITIZENS_PRIVATE_SIGNUP") {
+	case "", "0":
+	case "1":
+		privateSignup, err = openSignup(databaseConfig, listen, os.Getenv("LOTUS_CITIZENS_ORIGIN"), os.Getenv("LOTUS_CITIZENS_OUTBOX"))
+		if err != nil {
+			return err
+		}
+		defer privateSignup.outbox.Close()
+	default:
+		return errors.New("LOTUS_CITIZENS_PRIVATE_SIGNUP must be 0 or 1")
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, databaseConfig)
+	if err != nil {
+		return errors.New("could not initialize the PostgreSQL pool")
+	}
+	defer pool.Close()
+
 	routes := http.NewServeMux()
+	if privateSignup != nil {
+		privateSignup.pool = pool
+		migration, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err = migrateSignup(migration, pool)
+		cancel()
+		if err != nil {
+			return errors.New("Citizens signup schema could not be prepared")
+		}
+		privateSignup.register(routes)
+	}
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
@@ -55,7 +82,7 @@ func run(ctx context.Context) error {
 	server := &http.Server{
 		Addr: listen, Handler: routes,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
-		WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute,
+		WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 	}
 
 	result := make(chan error, 1)
