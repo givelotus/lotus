@@ -4,7 +4,9 @@ import {readFile} from 'node:fs/promises';
 const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
 const hosted = args.includes('--hosted-review');
-if (deployed && hosted) throw new Error('Choose either the deployed explorer or the hosted testnet review.');
+const publicTestnet = args.includes('--public-testnet');
+if ([deployed, hosted, publicTestnet].filter(Boolean).length > 1) throw new Error('Choose one explorer deployment mode.');
+const canonicalHost = hosted || publicTestnet;
 const portIndex = args.indexOf('--port');
 const apiIndex = args.indexOf('--api');
 const port = deployed ? process.env.PORT ?? '8080' : args[portIndex + 1];
@@ -22,19 +24,27 @@ if (api && !deployed && (api.protocol !== 'http:' || !loopback.includes(api.host
   throw new Error('Private proxy requires a loopback HTTP origin without credentials.');
 }
 
-const pinned = deployed || hosted || args.includes('--pinned');
+const pinned = deployed || canonicalHost || args.includes('--pinned');
 let binding;
 let networkLabel;
 let checkpointWire;
 if (pinned) {
   const registry = JSON.parse(await readFile(process.env.LOTUS_PROFILE_REGISTRY ??
     new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url), 'utf8'));
-  const profile = registry.profiles[process.env.LOTUS_PROFILE];
+  const id = process.env.LOTUS_PROFILE;
+  const profile = Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined;
   const checkpoint = process.env.LOTUS_BLOCK_ONE_RPC;
-  const privateTestnetReview = !deployed && registry.schema === 'lotus-v2/release-testnet-review/1'
+  const privateTestnetReview = !deployed && !publicTestnet && registry.schema === 'lotus-v2/release-testnet-review/1'
     && profile?.status === 'provisional-daemon' && profile.rpc_network === 'test'
     && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
     && profile.release_eligible === false && profile.extension_signing_enabled === false;
+  if (publicTestnet && !(registry.schema === 'lotus-v2/network-profiles/1'
+      && id === registry.active_profiles?.testnet && profile?.owner_approved === true && profile.release_eligible === true
+      && profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi'
+      && profile.rpc_genesis_byte_order === 'native' && profile.genesis_rpc_hex === profile.genesis_chronik_hex
+      && /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') && /^[0-9a-f]{40}$/.test(profile.source_tree ?? ''))) {
+    throw new Error('Select the owner-approved, qualified public testnet from the canonical profile registry.');
+  }
   if (!api || (hosted && !privateTestnetReview) || (registry.schema !== 'lotus-v2/network-profiles/1' && !privateTestnetReview) ||
       !profile?.source_commit || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) ||
       ![profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
@@ -42,7 +52,7 @@ if (pinned) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS V2 · TEST FUNDS ONLY'
-    : hosted ? 'TESTNET · LOTUS V2 · TEST FUNDS ONLY'
+    : canonicalHost ? 'TESTNET · LOTUS V2 · TEST FUNDS ONLY'
     : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS V2 · TEST FUNDS ONLY' : 'LOTUS V2';
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
@@ -52,6 +62,13 @@ if (pinned) {
 
 const apiPrefix = '/v2/explorer/v1';
 const branchQueries = new Set([apiPrefix + '/branches/outputs', apiPrefix + '/branches/utxos']);
+const explorerReads = [
+  /^\/(?:status|blocks|assets|branches\/(?:outputs|utxos))$/,
+  /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64}(?:\/transactions)?)$/,
+  /^\/transactions\/(?:by-hash\/[0-9a-f]{64}|by-id\/[0-9a-f]{64}(?:\/(?:inputs|outputs|witnesses|wire))?)$/,
+  /^\/outputs\/[0-9a-f]{64}\/[0-9]+$/,
+  /^\/assets\/[0-9a-f]{64}(?:\/(?:events|outputs))?$/,
+];
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
@@ -66,7 +83,7 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
   return [path, {
     type,
     content: pinned && file === 'index.html' ? content
-      .replace('Private V2 explorer', hosted ? 'Lotus V2 explorer' : deployed ? 'V2 explorer' : 'Private V2 explorer')
+      .replace('Private V2 explorer', canonicalHost ? 'Lotus V2 explorer' : deployed ? 'V2 explorer' : 'Private V2 explorer')
       .replace('PRIVATE · NATIVE PROTOCOL V2', networkLabel)
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
   }];
@@ -115,6 +132,11 @@ async function ready() {
       state.binding?.[key] === value && anchor.snapshot?.[key] === value) &&
     typeof state.service_epoch === 'string' && state.service_epoch === anchor.snapshot.service_epoch &&
     typeof state.generation === 'string' && state.generation === anchor.snapshot.generation;
+  if (canonicalHost && !(state.indexed_anchor?.block_id === anchor.snapshot?.tip &&
+      state.indexed_anchor?.height === anchor.snapshot?.height &&
+      state.authoritative_anchor?.block_id === anchor.snapshot?.tip &&
+      state.authoritative_anchor?.height === anchor.snapshot?.height &&
+      /^[0-9a-f]{64}$/.test(anchor.snapshot?.tip ?? '') && /^[0-9]+$/.test(anchor.snapshot?.height ?? ''))) return null;
   return valid ? state : null;
 }
 
@@ -130,9 +152,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(413).end();
       return;
     }
-    const expectedOrigin = hosted ? 'https://explorer.lotus.net' : 'http://127.0.0.1';
+    const expectedOrigin = canonicalHost ? 'https://explorer.lotus.net' : 'http://127.0.0.1';
     const incoming = new URL(req.url, expectedOrigin);
-    if (hosted && (req.headers.host !== 'explorer.lotus.net' || incoming.origin !== expectedOrigin)) {
+    if (canonicalHost && (req.headers.host !== 'explorer.lotus.net' || incoming.origin !== expectedOrigin)) {
       res.writeHead(421).end();
       return;
     }
@@ -150,6 +172,10 @@ const server = http.createServer(async (req, res) => {
     if (incoming.pathname.startsWith(apiPrefix + '/') && api) {
       if (req.method !== 'GET' && (req.method !== 'POST' || !branchQueries.has(incoming.pathname))) {
         res.writeHead(405).end();
+        return;
+      }
+      if (canonicalHost && !explorerReads.some(pattern => pattern.test(incoming.pathname.slice(apiPrefix.length)))) {
+        res.writeHead(404).end();
         return;
       }
       const verified = pinned && await ready();
