@@ -60,6 +60,23 @@ The content script reads the revalidated loopback gateway profile. RPC configura
 
 When identity matches, the extension returns local diagnostic `NATIVE_INTENT_UNAVAILABLE`. There is no live merchant chain grant, wallet access, signing or broadcast. The direct wallet and the fixture simulator remain separate. Run `node tests/connect-browser.mjs` with the updated live lab and unpacked extension to verify the path. The `--fixture-gateway` mode uses the same built extension and page with synthetic responses inside the test browser. It qualifies extension behavior only.
 
+### Hosted Vase launcher candidates
+
+From this directory, run `node scripts/package-live-launcher.mjs --hosted-launcher`
+with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run
+generates an unpacked extension and a reproducible
+`artifacts/vase-<browser>-hosted-launcher.zip`. Each popup opens
+`https://wallet.lotus.net/live.html` in a new tab and requires no extension
+permissions. Wallet setup and payments take place in Vase Web when the hosted
+wallet is ready. The launcher has no Browser Connect signing.
+
+These archives are candidates for review. Chrome and Brave can load the
+unpacked directory, Firefox can temporarily load the ZIP, and the Safari
+resources can be packaged into an Xcode project. To test the Firefox
+toolbar and its destination, run
+`node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver
+as described below.
+
 ### Firefox private testnet status launcher
 
 With the pinned private testnet gateway running, set

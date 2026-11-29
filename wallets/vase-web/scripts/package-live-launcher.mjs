@@ -3,43 +3,64 @@ import { chmod, copyFile, mkdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import { selectTestnetReviewProfile, testnetStatusEntry } from '../src/testnet-review-profile.js';
 
+const options = process.argv.slice(2);
+const hosted = options.includes('--hosted-launcher');
+const browserOptions = options.filter(option => option !== '--hosted-launcher');
+const browsers = new Map([['--chromium', 'chromium'], ['--firefox', 'firefox'], ['--safari', 'safari']]);
+if (new Set(options).size !== options.length || browserOptions.length > 1 ||
+    browserOptions.some(option => !browsers.has(option))) {
+  throw new Error('Usage: package-live-launcher.mjs [--hosted-launcher] [--chromium | --firefox | --safari]');
+}
+const browser = browsers.get(browserOptions[0]) ?? 'chromium';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
-if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid review wallet port.');
-const testnetReview = Boolean(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
-const option = process.argv[2];
-const browser = option === '--firefox' ? 'firefox' : option === '--safari' ? 'safari' : 'chromium';
-if (option && browser === 'chromium') throw new Error('Use --firefox, --safari, or no browser option for Chromium.');
-const pinnedArchive = browser !== 'chromium';
-if (pinnedArchive && (!testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
+if (!hosted && (!Number.isInteger(port) || port < 1024 || port > 65535)) {
+  throw new Error('Invalid review wallet port.');
+}
+const testnetReview = !hosted && Boolean(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
+const privateArchive = !hosted && browser !== 'chromium';
+if (privateArchive && (!testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
   throw new Error('Select the private testnet profile and its loopback wallet port.');
 }
-if (pinnedArchive) selectTestnetReviewProfile(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
-const target = pinnedArchive
-  ? testnetStatusEntry(process.env.VITE_VASE_TESTNET_REVIEW_PROFILE, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT)
-  : '/live.html';
-const path = testnetReview
-  ? 'artifacts/' + browser + '-testnet-status'
-  : 'artifacts/chromium-network-wallet';
+let target = 'https://wallet.lotus.net/live.html';
+let packageName = browser + '-hosted-launcher';
+let name = 'Vase';
+let description = 'Open the official Vase web wallet in a new tab.';
+let label = 'Open Vase';
+if (!hosted) {
+  let entry = '/live.html';
+  if (privateArchive) {
+    const { VITE_VASE_TESTNET_REVIEW_PROFILE: profile, VITE_VASE_TESTNET_REVIEW_CHECKPOINT: checkpoint } = process.env;
+    selectTestnetReviewProfile(profile);
+    entry = testnetStatusEntry(profile, checkpoint);
+  }
+  target = 'http://127.0.0.1:' + port + entry;
+  packageName = testnetReview ? browser + '-testnet-status' : 'chromium-network-wallet';
+  name = testnetReview ? 'Vase · Testnet status' : 'Vase · Network wallet review';
+  description = testnetReview ? 'Check the private Lotus V2 testnet.' : 'Open the isolated Lotus V2 wallet.';
+  label = testnetReview ? 'Open Vase testnet status' : 'Open Vase network wallet';
+}
+const path = join('artifacts', packageName);
+const background = !hosted && browser === 'chromium';
 await mkdir(path, { recursive: true });
 await copyFile('public/icon-192.png', join(path, 'icon.png'));
 await writeFile(join(path, 'manifest.json'), JSON.stringify({
   manifest_version: 3,
-  name: testnetReview ? 'Vase · Testnet status' : 'Vase · Network wallet review',
-  description: testnetReview ? 'Check the private Lotus V2 testnet.' : 'Open the isolated Lotus V2 wallet.',
+  name,
+  description,
   version: '0.1.0',
   icons: { 192: 'icon.png' },
   action: { default_title: 'Vase', default_popup: 'index.html' },
   ...(browser === 'firefox' && {
     browser_specific_settings: {
       gecko: {
-        id: 'vase-testnet-status@lotus.net',
+        id: hosted ? 'vase-web@lotus.net' : 'vase-testnet-status@lotus.net',
         data_collection_permissions: { required: ['none'] },
       },
     },
   }),
-  ...(browser === 'chromium' && { background: { service_worker: 'worker.js' } }),
+  ...(background && { background: { service_worker: 'worker.js' } }),
 }, null, 2) + '\n');
-if (browser === 'chromium') {
+if (background) {
   await writeFile(join(path, 'worker.js'), '// The launcher requests no background capabilities.\n');
 }
 await writeFile(join(path, 'index.html'), `<!doctype html><html lang="en">
@@ -71,17 +92,17 @@ await writeFile(join(path, 'index.html'), `<!doctype html><html lang="en">
   }
   a:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
 </style>
-<h1>Vase</h1><p>${testnetReview ? 'Private testnet · Read-only status' : 'Lotus V2 review network'}</p>
-<a href="http://127.0.0.1:${port}${target.replaceAll('&', '&amp;')}" target="_blank" rel="noopener noreferrer">${testnetReview ? 'Open Vase testnet status' : 'Open Vase network wallet'}</a>
+<h1>Vase</h1><p>${hosted ? 'Opens the Vase web wallet in a new tab.' : testnetReview ? 'Private testnet · Read-only status' : 'Lotus V2 review network'}</p>
+<a href="${target.replaceAll('&', '&amp;')}" target="_blank" rel="noopener noreferrer">${label}</a>
 </html>\n`);
-if (pinnedArchive) {
+if (hosted || privateArchive) {
   const files = ['icon.png', 'index.html', 'manifest.json'];
   const date = new Date('2020-01-01T00:00:00Z');
   for (const file of files) {
     await chmod(join(path, file), 0o644);
     await utimes(join(path, file), date, date);
   }
-  const zip = 'vase-' + browser + '-testnet-status.zip';
+  const zip = 'vase-' + packageName + '.zip';
   await rm(join('artifacts', zip), { force: true });
   execFileSync('zip', ['-qX', '../' + zip, ...files], { cwd: path, env: { ...process.env, TZ: 'UTC' } });
 }
