@@ -1,0 +1,24 @@
+{
+  "navigation": {
+    "skip": "Skip to content",
+    "home": "Lotus home",
+    "main": "Main",
+    "whyLotus": "Why Lotus",
+    "wallets": "Wallets",
+    "learn": "Learn",
+    "developers": "Developers",
+    "explorer": "Explorer",
+    "downloads": "Downloads",
+    "getStarted": "Get started",
+    "citizens": "Citizens",
+    "build": "Build with Lotus",
+    "rapture": "Rapture",
+    "research": "Research",
+    "writing": "Writing",
+    "history": "History",
+    "gameplan": "Gameplan",
+    "community": "Community",
+    "updates": "Updates",
+    "legacy": "Legacy"
+  }
+}
