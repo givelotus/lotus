@@ -352,3 +352,28 @@ The [account preview](http://127.0.0.1:50113/review/account/) and
 use the local fork. Chromium receipt SHA-256 is `2033dcf447571090cd08a09904fd6016b876f4eb2dd0ed92c026c94b01168832`. The logs,
 harness and WebKit screenshot are in
 `~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/testnet-pool.GSx1Uh/member-restart/`.
+
+### Show the block wait for a confirmed reward
+
+The provisional testnet source at `5e8fa08fa05f3ad3cff102d56ee1bac08319a7af`
+sets `COINBASE_MATURITY` to 100 in `src/consensus/consensus.h`.
+`CheckTxInputsFromSpentCoins` enforces the delay and mempool admission
+uses the next candidate height. At tip 6, a reward created in block 6 has
+99 more blocks to wait. The generated profile records that source-derived
+rule. The other testnet profiles receive no maturity value from it. The
+previous regtest fixture remains the source for ordinary regtest.
+
+In [the current member preview](http://127.0.0.1:50117/review/account/),
+Chromium and WebKit signed in to disposable accounts, linked the test
+address, refreshed at 320 px and 200% text, read “Wait 99 more blocks
+before spending,” and opened the confirmed block-six transaction in
+Chronik. The earlier block-five reward correctly showed 98. Both
+browser runs sent zero mining writes. The account still directs members
+to Vase for their available balance.
+
+The six targeted tests passed with both real daemon profiles.
+All 28 generated profile vectors passed. Independent source review passed
+for `fd18fdd470a9d85eeb847989a584e25010b59870`. The generated registry SHA-256 is
+`8e87dd566ed1414957d6deb05a4fe1df678a547c2eb9afe023cf2cf47453c27d`.
+Logs and screenshots are in
+`~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/testnet-pool.GSx1Uh/maturity/`.
