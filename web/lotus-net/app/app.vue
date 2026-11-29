@@ -23,8 +23,9 @@ const links = [
         </NuxtLink>
         <nav aria-label="Main">
           <template v-for="link in links" :key="link.to">
-            <a v-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">Explorer</a>
-            <NuxtLink v-else :to="link.to">{{ link.label }}</NuxtLink>
+            <a v-if="config.publicExplorer && link.to === '/developers/explorer/'" :href="config.publicExplorer">Explorer</a>
+            <a v-else-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">Explorer</a>
+            <NuxtLink v-else-if="localReview || link.to !== '/developers/explorer/'" :to="link.to">{{ link.label }}</NuxtLink>
           </template>
           <NuxtLink :to="localReview && config.memberPilot ? '/review/account/' : '/community/'">Join</NuxtLink>
         </nav>
