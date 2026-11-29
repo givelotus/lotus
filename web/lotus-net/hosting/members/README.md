@@ -30,6 +30,15 @@ resume. Run the Chromium and WebKit journey by setting `LOTUS_MEMBER_STATE` to
 that same directory and running `node hosting/members/browser-test.mjs`.
 The test creates disposable accounts.
 
+To exercise signup, verification, sign-in, and sign-out without the member
+features, run `node hosting/members/auth-browser-test.mjs` from the site directory.
+Set `LOTUS_MEMBER_ORIGIN` to the loopback Nuxt origin if it differs from the
+default and `LOTUS_MEMBER_STATE` to the disposable directory containing the
+backend's `outbox/`. This test uses Chromium by default. Repeat it with
+`LOTUS_SITE_BROWSER=webkit` against a fresh pilot so the browsers do not share
+a throttling bucket. The same test can target a different backend through the
+Nuxt proxy. The recovery journey is described below.
+
 Before launch, qualify provider delivery for verification and password recovery,
 then deploy the service behind a same-origin HTTPS route with persistent state
 and backup. Exercise the Brevo sync and suppression flow with its dedicated
