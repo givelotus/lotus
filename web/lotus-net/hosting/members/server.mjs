@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { isIP } from 'node:net'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { betterAuth } from 'better-auth'
@@ -49,7 +50,12 @@ const options = {
   baseURL: origin.origin,
   secret: BETTER_AUTH_SECRET,
   appName: 'Lotus',
-  ...(hosted && { advanced: { useSecureCookies: true } }),
+  ...(hosted && {
+    advanced: {
+      useSecureCookies: true,
+      ipAddress: { ipAddressHeaders: ['x-lotus-client-ip'] },
+    },
+  }),
   rateLimit: {
     enabled: true,
     customRules: {
@@ -229,6 +235,8 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       }
     }
     if (authRoutes.has(req.method + ' ' + pathname)) {
+      // Only the Access-protected Pages route sets this header. Reject chains and other invalid values.
+      if (hosted && !isIP(req.headers['x-lotus-client-ip'] ?? '')) delete req.headers['x-lotus-client-ip']
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('Referrer-Policy', 'no-referrer')
       const handleAuth = async () => {

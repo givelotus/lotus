@@ -47,8 +47,11 @@ still listens on loopback and requires the canonical Host header. Route
 only the intended account and member API paths through the HTTPS edge,
 preserve Host and Origin, and keep account endpoints outside edge caches.
 Do not log verification query strings. Rate-limit signup, resend and reset
-at the edge by trusted client IP. The member service's fallback limit is a
-shared per-path bucket when it cannot determine the address.
+at the edge by trusted client IP. The hosted origin is reachable only
+through the Access-protected Pages path and trusts only the
+`X-Lotus-Client-IP` header set by that worker from Cloudflare request
+metadata. The fallback is a shared per-path bucket when the address is
+unavailable. Keep address headers out of request logs.
 
 Account mail uses the transactional endpoint with per-recipient tracking
 consent set to false. Enable the corresponding Brevo account setting and
