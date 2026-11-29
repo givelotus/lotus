@@ -145,3 +145,13 @@ and stale states, bounded 503 retries, cancellation during backoff/body reads,
 and preservation of snapshot tokens across retries. Fixture success establishes client behavior only. Actual
 native API screen validation remains a separate integration gate and must name
 the exact native service revision and observed chain/profile.
+
+## Public testnet origin
+
+Run the VM origin in `--public-testnet` mode. Supply the canonical generated
+profile registry, its active owner-approved and release-eligible testnet row,
+the trusted block-one RPC hash, and a loopback Chronik URL. The process
+requires the canonical explorer Host header and serves only read routes.
+Readiness requires Chronik to match the profile, checkpoint and current
+authoritative tip. The private `--hosted-review` mode remains available for
+testing an exact provisional profile.

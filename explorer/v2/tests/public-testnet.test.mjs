@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {createServer, request} from 'node:http';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {test} from 'node:test';
+
+const proposalPath = '../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json';
+const id = 'lotus-v2-public-testnet-1';
+const api = '/v2/explorer/v1';
+const checkpoint = '12' + 'ab'.repeat(31);
+
+function status(port, path, {host = 'explorer.lotus.net', method = 'GET'} = {}) {
+  return new Promise((resolve, reject) => {
+    const outgoing = request({hostname: '127.0.0.1', port, path, method, headers: {host}}, response => {
+      response.resume();
+      response.on('end', () => resolve(response.statusCode));
+    });
+    outgoing.on('error', reject);
+    outgoing.end();
+  });
+}
+
+function launch(registry, upstream) {
+  return spawn(process.execPath, ['server.mjs', '--public-testnet', '--port', '0', '--api', upstream], {
+    env: {...process.env, LOTUS_PROFILE: id, LOTUS_PROFILE_REGISTRY: registry, LOTUS_BLOCK_ONE_RPC: checkpoint},
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+test('public explorer refuses the current unapproved registry proposal', async () => {
+  const child = launch(proposalPath, 'http://127.0.0.1:1');
+  let stderr = '';
+  child.stderr.on('data', chunk => stderr += chunk);
+  const [code] = await once(child, 'close');
+  assert.notEqual(code, 0);
+  assert.match(stderr, /owner-approved, qualified public testnet/);
+});
+
+test('public explorer serves only matching testnet reads on the canonical host', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const proposal = JSON.parse(await readFile(proposalPath, 'utf8')).profiles[id];
+  const registryPath = join(directory, 'fixture.json');
+  await writeFile(registryPath, JSON.stringify({
+    schema: 'lotus-v2/network-profiles/1', active_profiles: {testnet: id}, profiles: {
+      [id]: {...proposal, owner_approved: true, release_eligible: true, source_commit: '12'.repeat(20), source_tree: '34'.repeat(20)},
+    },
+  }));
+  const binding = {chain_id: proposal.signing_chain_id_hex, genesis: proposal.genesis_chronik_hex,
+    profile_id: proposal.chronik_index_profile_id};
+  const tip = {block_id: 'aa'.repeat(32), height: '5'};
+  let authoritative = tip;
+  let reportedCheckpoint = checkpoint;
+  const calls = [];
+  const upstream = createServer((incoming, response) => {
+    calls.push(incoming.url);
+    const epoch = {generation: '1', service_epoch: 'fixture'};
+    const snapshot = {...binding, ...epoch, tip: tip.block_id, height: tip.height};
+    const result = incoming.url === api + '/status'
+      ? {ready: true, binding, ...epoch, indexed_anchor: tip, authoritative_anchor: authoritative}
+      : incoming.url === api + '/blocks/by-height/1'
+        ? {data: {height: '1', block_id: reportedCheckpoint}, snapshot}
+        : {data: [], snapshot};
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({api_version: '1', ...result}));
+  });
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  t.after(() => new Promise(resolve => upstream.close(resolve)));
+  const child = launch(registryPath, 'http://127.0.0.1:' + upstream.address().port);
+  const closed = once(child, 'close');
+  t.after(async () => { child.kill(); await closed; });
+  const [output] = await once(child.stdout, 'data');
+  const port = Number(String(output).match(/127\.0\.0\.1:(\d+)/)[1]);
+  assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
+  assert.equal(await status(port, '/readyz'), 200);
+  assert.equal(await status(port, api + '/transactions/by-id/' + '12'.repeat(32)), 200);
+  const forwarded = calls.length;
+  assert.equal(await status(port, api + '/unlisted'), 404);
+  assert.equal(await status(port, '/v2/status'), 404);
+  assert.equal(await status(port, api + '/blocks', {method: 'POST'}), 405);
+  assert.equal(calls.length, forwarded);
+  authoritative = {...tip, height: '6'};
+  assert.equal(await status(port, '/readyz'), 503);
+  authoritative = tip;
+  reportedCheckpoint = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
+  assert.equal(await status(port, '/readyz'), 503);
+});
