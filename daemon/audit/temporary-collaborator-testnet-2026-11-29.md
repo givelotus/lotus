@@ -2,6 +2,20 @@
 
 **Temporary testnet with public WebSocket peering.** The exact Linux artifact passed local qualification, including ordinary startup after a forced stop. Live deployment and public ingress need explicit approval and external verification. The earlier owner-only commissioning proposal below is historical. Formal testnet and mainnet remain separate release decisions. [Public peering runbook](../../../lotus-infra-testnet/PUBLIC-TESTNET-PEERING.md)
 
+## Seeded GitHub prerelease
+
+The temporary-testnet prerelease includes the default bootstrap peer `wss://testnet.lotus.net:11605/p2p/ws`. It is a persistent WebSocket peer for a fresh default `-testnet` node and uses ordinary hostname resolution. Explicit peer options, `-dns=0`, and `-fixedseeds=0` suppress the built-in peer. Genesis, signing ChainID, and profile ID are unchanged. Report the public endpoint and live block-one checkpoint after commissioning. The prior VM packet below remains tied to its own exact binary.
+
+| Pin | Value |
+| --- | --- |
+| Source commit | `5808431583dd375f16b28db12c07e5cc0393ff9d` |
+| Source tree | `8ffeceedb8044d85db1a35dc9e6757e302fb998d` |
+| `lotusd` SHA-256 | `de41160b4976dd98d768262649fa57f940bde9451a79fdcf5ae2459b77413964` |
+| Linux AMD64 archive SHA-256 | `97301244ff44e14d9d21f74f8da661951f3e735306cba5585276adfb5809ebbb` |
+| Profile registry SHA-256 | `5ec819036e812729c67d3616d41669e169c3427bfc17319ff74efdc2e164da85` |
+
+The exact seeded build passed a fresh two-peer hostname bootstrap with a local hostname mapping and no public network access. Both daemons confirmed a signed V7 payment. The restarted observer preserved the payment, caught up to height 104, and replayed from its rollback snapshot. The saved crash, fresh forced stop, and simulated interrupted recovery also passed on this build. Public DNS and cross-network peering remain commissioning evidence. [GitHub prerelease](https://github.com/givelotus/lotusd/releases/tag/lotus-v2-0.34.1-testnet.1) · [Release checksums](../../../lotus-private-release-evidence/testnet-host-bootstrap.v9sHgg/github-prerelease/SHA256SUMS) · [Bootstrap and payment receipts](../../../lotus-private-release-evidence/testnet-host-bootstrap.v9sHgg/run.UrZcog/receipt/events.jsonl) · [Recovery rerun](../../../lotus-private-release-evidence/testnet-host-bootstrap.v9sHgg/crash-qualified.log)
+
 ## Qualified crash recovery candidate
 
 Source `34a6aa64a3f6b067d695530f7edb76818d3c2ab7`, tree `a329703b0b9e2d054588a91685cf09ba7e990a7c`, based on `a6d79759b0edd0a40149d0a685f22927796e7143`. Commit `cafccb4879bda6e57975bf5b55443a0745836e94` adds startup recovery, publication ordering and regressions. Commit `a241cf485c55dfd049d7a49c3bbd4618f8a7b35f` hardens index-open and resync failures. The tip rejects truncated MDBX files before the database library can initialize over them. The incremental source bundle requires that base and has SHA-256 `0a92124bf6f29d46c23b1e6383dfb415184b0a0500fb1dc599dcbff518463856`. The daemon, CLI and seeder were built for Linux AMD64 with native C++ Chronik and MDBX in image `sha256:f0c1b64769da60cb1c8f50593673cd10ca2c4a72312b25195aa2049df9c5b462`. [Source bundle](../../../lotus-private-release-evidence/chronik-recovery-fix.lQKuOb/final-source.bundle) · [Build log](../../../lotus-private-release-evidence/chronik-recovery-fix.lQKuOb/compile-release-final.log) · [Evidence manifest](../../../lotus-private-release-evidence/chronik-recovery-fix.lQKuOb/QUALIFICATION.SHA256)
