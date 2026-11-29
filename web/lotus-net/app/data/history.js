@@ -261,12 +261,18 @@ export const chapters = [
   {
     id: 'bitcoin-genesis',
     label: 'Bitcoin’s first block',
-    title: 'The first block carries a newspaper headline',
+    title: 'Satoshi puts a bank bailout headline in Bitcoin’s first block',
     date: 'January 3, 2009',
+    quote: 'The Times 03/Jan/2009 Chancellor on brink of second bailout for banks',
+    quoteCredit: 'Text in Bitcoin block 0',
     paragraphs: [
-      'The first Bitcoin block records a Times headline about a possible second bailout for banks. By dating the block with a fresh headline, Satoshi left a public marker at the start of the ledger. The headline gives the launch its setting. The software release came several days later.',
+      'The Times reported that Britain’s chancellor, Alistair Darling, was considering more support for banks as lending dried up. Satoshi put that day’s print headline in the first block, leaving a public marker of when the ledger began. The software release followed five days later.',
     ],
-    sources: [['Bitcoin’s first block and its embedded headline', 'https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f']],
+    related: [['A mining pool echoes the headline in 2020', 'bitcoin-halving-headline-2020']],
+    sources: [
+      ['The original Times article, archived', 'https://web.archive.org/web/20090708112425/http://business.timesonline.co.uk/tol/business/industry_sectors/banking_and_finance/article5434660.ece'],
+      ['Bitcoin block 0 and its embedded headline', 'https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'],
+    ],
   },
   {
     id: 'bitcoin-first-release',
@@ -1839,6 +1845,53 @@ export const chapters = [
     ],
   },
   {
+    id: 'bank-of-england-treasury-overdraft',
+    label: 'Britain’s pandemic overdraft',
+    title: 'The Bank of England gives the Treasury more room to borrow directly',
+    date: 'April 9, 2020',
+    paragraphs: [
+      'As the pandemic disrupted markets, Britain’s Treasury and central bank agreed to temporarily extend the government’s existing overdraft. It let the Treasury borrow cash directly from the Bank of England if needed. The Financial Times framed the move as the Bank directly financing extra government spending.',
+    ],
+    related: [['The British bank bailout headline in Bitcoin’s first block', 'bitcoin-genesis']],
+    sources: [
+      ['HM Treasury and Bank of England’s joint announcement', 'https://www.bankofengland.co.uk/news/2020/april/hmt-and-boe-announce-temporary-extension-to-ways-and-means-facility'],
+      ['The original Financial Times article', 'https://www.ft.com/content/664c575b-0f54-44e5-ab78-2fd30ef213cb'],
+    ],
+  },
+  {
+    id: 'fed-pandemic-lending',
+    label: 'The Fed’s pandemic lending plan',
+    title: 'The Federal Reserve announces up to $2.3 trillion in emergency lending',
+    date: 'April 9, 2020',
+    paragraphs: [
+      'The Federal Reserve laid out programs to support lending to businesses, states and cities during the pandemic. The New York Times compared the plan’s scale with the Fed’s response in 2008. A month later, that headline appeared in a Bitcoin block.',
+    ],
+    related: [['See the block that carried the headline', 'bitcoin-halving-headline-2020']],
+    sources: [
+      ['The Federal Reserve’s April 9 announcement', 'https://www.federalreserve.gov/newsevents/pressreleases/monetary20200409a.htm'],
+      ['The original New York Times article', 'https://www.nytimes.com/2020/04/09/business/economy/fed-economic-rescue-coronavirus.html'],
+    ],
+  },
+  {
+    id: 'bitcoin-halving-headline-2020',
+    label: 'A headline at the third halving',
+    title: 'F2Pool echoes Bitcoin’s first headline just before the third halving',
+    date: 'May 11, 2020',
+    quote: 'NYTimes 09/Apr/2020 With $2.3T Injection, Fed’s Plan Far Exceeds 2008 Rescue',
+    quoteCredit: 'Text in Bitcoin block 629,999',
+    paragraphs: [
+      'F2Pool put the April headline in block 629,999 as a tribute to Satoshi’s message in block 0. It was the last block to issue 12.5 new bitcoin. Starting with block 630,000, Bitcoin’s rules cut that amount to 6.25.',
+    ],
+    related: [
+      ['Read about the Fed’s April announcement', 'fed-pandemic-lending'],
+      ['See the headline in Bitcoin’s first block', 'bitcoin-genesis'],
+    ],
+    sources: [
+      ['The text recorded in Bitcoin block 629,999', 'https://www.blockchain.com/explorer/blocks/btc/0000000000000000000d656be18bb095db1b23bd797266b0ac3ba720b1962b1e'],
+      ['F2Pool’s account of the tribute', 'https://f2pool.io/mining/insights/20200727-2020-bitcoin-mining/'],
+    ],
+  },
+  {
     id: 'may-2020-funding-vote',
     label: 'May 2020 and the funding vote',
     title: 'Bitcoin Cash upgrades its script rules. The funding vote falls short.',
@@ -2858,6 +2911,9 @@ export const illustrations = {
 }
 
 const milestoneVisuals = {
+  'bank-of-england-treasury-overdraft': { kind: 'paper', labels: ['Bank of England → HM Treasury', 'Temporary overdraft extension'] },
+  'fed-pandemic-lending': { kind: 'paper', labels: ['Federal Reserve · April 9, 2020', 'Up to $2.3 trillion in loans'] },
+  'bitcoin-halving-headline-2020': { kind: 'paper', labels: ['Block 629,999 · May 11, 2020', 'One last block at 12.5 BTC'] },
   'bitcoin-genesis': {
     kind: 'paper', labels: ['Bitcoin block zero', 'The Times · January 3, 2009'],
     caption: 'A newspaper headline is recorded inside Bitcoin’s first block.',
