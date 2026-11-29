@@ -330,3 +330,25 @@ in one VM. The next hosted checkpoint requires a second host and the same
 reviewer journey over HTTPS. Public site and GCP resources received no changes.
 Evidence is under
 `~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/testnet-pool.GSx1Uh/`.
+
+### Member payout recovery after restart
+
+Chromium opened the block-six reward from a signed-in member account, then
+the disposable mining node stopped and reopened its original data disk. Its
+RPC cookie changed and the peer reconnected at height 6. The member service
+stayed running. In the same browser session, keyboard refresh found the
+5,000 test XPI reward and moved focus to Mining payouts. Enter opened the
+confirmed transaction in the Chronik explorer. The browser sent zero mining
+writes during recovery. A fresh WebKit member repeated the post-restart
+refresh and explorer journey. The payout panel fit at 320 px and 200%
+text in both browsers.
+
+The daemon reported zero accepted shares and an empty unpaid share window
+after restart. The history UI showed “Maturity unavailable” because this
+peer-testnet profile has no verified maturity value in the member adapter.
+That label needs plain-language treatment before the designer review.
+The [account preview](http://127.0.0.1:50113/review/account/) and
+[reward](http://127.0.0.1:50115/#/transactions/by-id/e46927e1368260fa568bd161148a47961740ed1fae33be4c414f13ffb5d4b6af)
+use the local fork. Chromium receipt SHA-256 is `2033dcf447571090cd08a09904fd6016b876f4eb2dd0ed92c026c94b01168832`. The logs,
+harness and WebKit screenshot are in
+`~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/testnet-pool.GSx1Uh/member-restart/`.
