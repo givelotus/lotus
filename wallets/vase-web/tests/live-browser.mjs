@@ -66,6 +66,11 @@ try {
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button('Create wallet').click();
   await waitText('#live-balance', '0.00 XPI');
+  await page.getByRole('heading', { name: 'Recent payments' }).waitFor();
+  await page.getByText('No payments yet.', { exact: true }).waitFor();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await button('Receive').click();
   const compact = page.locator('.compact-address');
   await compact.waitFor();
@@ -171,6 +176,9 @@ try {
     assert.equal(await page.getByRole('definition').first().textContent(), 'Private Lotus V2 regtest');
     assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
       `http://127.0.0.1:${Number(process.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/#/transactions/by-id/${txid}`);
+    await button('Copy explorer link').click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+      await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'));
     const indexed = await chronik.tx(rpcTxid);
     assert.ok(indexed.block);
     assert.equal(await rpc('getrawtransaction', [rpcTxid, false, indexed.block.hash]), bytesToHex(raw));
@@ -186,12 +194,22 @@ try {
   await page.reload();
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await button('Unlock wallet').click();
+  await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
   await button('Payments').click();
   await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
   await waitText('[role="status"]', 'Mined');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), receiptOne.txid);
   assert.equal(await page.getByRole('definition').nth(1).textContent(), first.address);
   assert.equal(await page.getByRole('definition').nth(2).textContent(), '1.234567 XPI');
+  await button('Back to payments').click();
+  const blockReads = route => route.abort();
+  await page.route('**/chronik/**', blockReads);
+  await button('Refresh payments').click();
+  await waitText('[role="status"]', 'Showing the last loaded payments.');
+  await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
+  await page.unroute('**/chronik/**', blockReads);
+  await button('Refresh payments').click();
+  await waitText('[role="status"]', 'Payment history is up to date.');
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);
   console.log(JSON.stringify([receiptOne, receiptTwo]));
 } finally {

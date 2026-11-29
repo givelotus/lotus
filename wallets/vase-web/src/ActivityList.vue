@@ -1,7 +1,7 @@
 <script setup>
 import CompactAddress from './CompactAddress.vue';
 import { formatXpi } from './profile.js';
-defineProps({ records: { type: Array, required: true }, disabled: Boolean });
+defineProps({ records: { type: Array, required: true }, disabled: Boolean, unresolvedPayment: String });
 defineEmits(['open']);
 const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice' };
 </script>
@@ -13,7 +13,7 @@ const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice'
       <button type="button" class="secondary" :disabled="disabled" @click="$emit('open', record.txid)">
         <strong>{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
           {{ formatXpi(record.value) }}</strong>
-        <span>{{ statuses[record.state] }}</span>
+        <span>{{ record.txid === unresolvedPayment ? 'Submission unverified' : statuses[record.state] }}</span>
         <CompactAddress v-if="record.recipient" :address="record.recipient" />
       </button>
     </li>

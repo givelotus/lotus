@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright';
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 
 const engine = process.env.VASE_TEST_BROWSER || 'chromium';
 const browserType = { chromium, firefox, webkit }[engine];
@@ -10,6 +11,10 @@ if (!browserType) throw new Error('Choose chromium, firefox or webkit.');
 const browser = await browserType.launch(engine === 'chromium' ? { executablePath: process.env.VASE_CHROMIUM_PATH } : {});
 const origin = `http://127.0.0.1:${Number(process.env.VITE_VASE_LIVE_PORT ?? 4181)}`;
 const pass = randomBytes(24).toString('hex');
+const evidence = process.env.VASE_UX_EVIDENCE_DIR;
+async function capture(page, name) {
+  if (evidence) await page.screenshot({ path: join(evidence, name) });
+}
 async function open(context) {
   const page = await context.newPage();
   await page.goto(origin);
@@ -19,12 +24,20 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function fillPassword(page, value = pass) { await page.getByLabel('Wallet password').fill(value); }
 async function address(page) {
   await button(page, 'Receive').click();
+  if (await button(page, 'Show QR code').count()) {
+    const qr = page.getByRole('img', { name: 'QR code for the regtest receive address' });
+    assert.equal(await qr.count(), 0);
+    await button(page, 'Show QR code').click();
+    await qr.waitFor();
+    await button(page, 'Hide QR code').click();
+    await qr.waitFor({ state: 'detached' });
+  }
   await button(page, 'Show full address').click();
   return page.getByRole('textbox', { name: 'Full receiving address' }).inputValue();
 }
 
 try {
-  const original = await browser.newContext();
+  const original = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const first = await open(original);
   const { checkpoint } = await (await fetch(origin + '/node-profile')).json();
   // A pre-vault installation must keep its original account when upgraded.
@@ -38,9 +51,27 @@ try {
   await button(first, 'Protect wallet').click();
   await first.locator('#live-balance').waitFor();
   assert.ok(await first.evaluate(() => !Object.keys(localStorage).some(key => key.startsWith('vase-regtest-disposable-seed:'))));
+  await first.getByRole('heading', { name: 'Recent payments' }).waitFor();
+  const balanceCard = await first.locator('.overview-card').boundingBox();
+  const paymentsCard = await first.locator('.recent-payments').boundingBox();
+  assert.ok(balanceCard && paymentsCard && balanceCard.x + balanceCard.width <= paymentsCard.x);
+  assert.ok(await first.getByRole('button', { name: 'Settings', exact: true }).isVisible());
+  assert.equal(await button(first, 'Scan a QR code').count(), 0);
+  await capture(first, engine + '-desktop-overview.png');
   const firstAddress = await address(first);
   await button(first, 'Back to balance').click();
   await button(first, 'Settings').click();
+  await first.getByRole('heading', { name: 'Restore a wallet' }).waitFor();
+  await first.getByText(/Restoring requires an empty wallet in that browser profile/).waitFor();
+  await capture(first, engine + '-desktop-settings.png');
+  assert.equal(await first.getByRole('textbox', { name: 'Vase recovery code' }).count(), 0);
+  await first.getByText('Recovery code', { exact: true }).click();
+  await button(first, 'Show recovery code').click();
+  const code = await first.getByRole('textbox', { name: 'Vase recovery code' }).inputValue();
+  assert.match(code, /^ms10vases/);
+  await button(first, 'Back to balance').click();
+  await button(first, 'Settings').click();
+  assert.equal(await first.getByRole('textbox', { name: 'Vase recovery code' }).count(), 0);
   const download = first.waitForEvent('download');
   await button(first, 'Download encrypted backup').click();
   const data = await readFile(await (await download).path());
@@ -77,11 +108,21 @@ try {
   await fresh.locator('#live-balance').waitFor();
   assert.equal(await fresh.locator('#live-balance').textContent(), funded);
   assert.equal(await address(fresh), nextAddress);
+  const recovered = await open(await browser.newContext());
+  await button(recovered, 'Use a recovery code').click();
+  await recovered.getByRole('textbox', { name: 'Vase recovery code' }).fill(code);
+  const newPassword = randomBytes(24).toString('hex');
+  await fillPassword(recovered, newPassword);
+  await recovered.getByLabel('Confirm password').fill(newPassword);
+  await button(recovered, 'Restore from code').click();
+  await recovered.locator('#live-balance').waitFor();
+  assert.equal(await recovered.locator('#live-balance').textContent(), funded);
+  assert.equal(await address(recovered), nextAddress);
   await fresh.clock.install();
   await fresh.getByRole('heading', { name: 'Receive', exact: true }).click();
   await fresh.clock.fastForward(5 * 60 * 1000 + 1);
   await fresh.getByRole('heading', { name: 'Unlock your wallet' }).waitFor();
   await fresh.reload();
   await fresh.getByRole('heading', { name: 'Unlock your wallet' }).waitFor();
-  console.log('Existing key migration, exclusive unlock, wrong passwords, encrypted export and fresh-profile recovery of a funded wallet passed.');
+  console.log('Existing key migration, exclusive unlock, wrong passwords, encrypted export and fresh-profile recovery of a funded wallet from both file and code passed.');
 } finally { await browser.close(); }

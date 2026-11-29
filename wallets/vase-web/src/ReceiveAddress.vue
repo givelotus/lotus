@@ -7,23 +7,31 @@ const props = defineProps({
   address: { type: String, required: true },
   label: { type: String, required: true },
   qrLabel: { type: String, required: true },
+  showQrByDefault: { type: Boolean, default: true },
 });
 const qr = ref('');
 const copyStatus = ref('');
+const qrStatus = ref('');
+const showQr = ref(props.showQrByDefault);
 const showFull = ref(false);
 const fullAddress = ref(null);
 
-watch(() => props.address, async (address, _, onCleanup) => {
+watch(() => props.address, () => {
+  copyStatus.value = '';
+  showFull.value = false;
+  showQr.value = props.showQrByDefault;
+});
+watch([() => props.address, showQr], async ([address, visible], _, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   qr.value = '';
-  copyStatus.value = '';
-  showFull.value = false;
+  qrStatus.value = '';
+  if (!visible) return;
   try {
     const rendered = await QRCode.toDataURL(address, { errorCorrectionLevel: 'M', width: 256 });
     if (current) qr.value = rendered;
   } catch {
-    if (current) copyStatus.value = 'QR code unavailable. You can still copy the address.';
+    if (current) qrStatus.value = 'QR code unavailable. You can still copy the address.';
   }
 }, { immediate: true });
 
@@ -42,7 +50,6 @@ async function copyAddress() {
 
 <template>
   <section class="receive-address" aria-label="Receiving address">
-    <img v-if="qr" :src="qr" :alt="qrLabel" class="qr" width="192" height="192">
     <p class="address-label">{{ label }}</p>
     <CompactAddress v-if="!showFull" :address="address" />
     <textarea v-if="showFull" id="receive-address" ref="fullAddress" :value="address" readonly rows="3"
@@ -53,7 +60,12 @@ async function copyAddress() {
       <button type="button" class="text-button" :aria-expanded="showFull" @click="showFull = !showFull">
         {{ showFull ? 'Show shortened address' : 'Show full address' }}
       </button>
+      <button v-if="!showQrByDefault" type="button" class="text-button" :aria-expanded="showQr" @click="showQr = !showQr">
+        {{ showQr ? 'Hide QR code' : 'Show QR code' }}
+      </button>
     </div>
+    <img v-if="qr" :src="qr" :alt="qrLabel" class="qr" width="192" height="192">
+    <p v-if="qrStatus" role="status" class="small">{{ qrStatus }}</p>
   </section>
 </template>
 

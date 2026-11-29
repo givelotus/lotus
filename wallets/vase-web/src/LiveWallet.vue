@@ -25,10 +25,14 @@ const recipient = ref('');
 const amount = ref('');
 const payment = ref();
 const history = ref();
+const historyFresh = ref(false);
+const recentPayments = computed(() => history.value?.slice(0, 4));
 const paymentId = ref(reportedPaymentId);
 const hasFilteredPayments = ref(Boolean(reportedPaymentId));
 const receipt = ref();
 const receiptIdField = ref(null);
+const receiptUrl = computed(() => receipt.value?.status === 'confirmed'
+  ? explorerOrigin + '/#/transactions/by-id/' + receipt.value.txid : '');
 const copyStatus = ref('');
 const unresolved = ref('');
 const busy = ref(false);
@@ -47,7 +51,7 @@ const visiblePayments = computed(() => {
 });
 const statusText = {
   pending: 'Accepted in mempool', confirmed: 'Mined', unknown: 'Submission outcome unknown',
-  checking: 'Checking Chronik…',
+  checking: 'Checking payment…',
 };
 
 async function show(next) {
@@ -80,6 +84,7 @@ async function update(action) {
 
 async function sync() {
   await update(async () => {
+    historyFresh.value = false;
     const client = wallet ?? await openVaseWallet(props.seed);
     if (!mounted) return;
     wallet = client;
@@ -89,6 +94,7 @@ async function sync() {
 }
 
 async function updateHistory() {
+  historyFresh.value = false;
   const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
   history.value = readActivity(transfers);
   unresolved.value = '';
@@ -96,9 +102,10 @@ async function updateHistory() {
     if (!mounted) return;
     if (record.direction === 'sent' && record.state === 'pending' && await checkStatus(record.txid) === 'unknown') {
       unresolved.value = record.txid;
-      return;
+      break;
     }
   }
+  historyFresh.value = true;
 }
 
 function checkStatus(txid) {
@@ -220,6 +227,17 @@ async function copyTransactionId(event) {
   }
 }
 
+async function copyExplorerLink() {
+  const url = receiptUrl.value;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    if (screen.value === 'receipt' && receiptUrl.value === url) copyStatus.value = 'Explorer link copied.';
+  } catch {
+    if (screen.value === 'receipt' && receiptUrl.value === url) copyStatus.value = 'Open the explorer and copy the link from the address bar.';
+  }
+}
+
 async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
@@ -237,33 +255,38 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="wallet live-wallet">
-    <section v-if="screen === 'home'" class="scan-home" aria-labelledby="live-heading">
-      <div class="balance-bar">
-        <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
-        <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-        <p v-else role="status">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
-        <p class="fixture">{{ networkLabel }}</p>
-      </div>
-      <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
-      <div v-else></div>
-      <div>
+    <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
+      <div class="overview-card">
+        <div class="balance-bar">
+          <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
+          <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
+          <p v-else role="status">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+          <p class="fixture">{{ networkLabel }}</p>
+        </div>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
         <p v-if="unresolved" role="status">Check the previous payment before starting another.</p>
         <div class="wallet-actions">
-          <button type="button" :disabled="!wallet || busy || !!unresolved" @click="compose()">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>Send
-          </button>
-          <button type="button" :disabled="!wallet || busy" @click="receive">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v10l4-4 1.5 1.5L12 16l-6.5-6.5L7 8l4 4zM3 14h2v6h14v-6h2v8H3z"/></svg>Receive
-          </button>
+          <button type="button" :disabled="!wallet || busy || !!unresolved" @click="compose()">Send</button>
+          <button type="button" class="secondary" :disabled="!wallet || busy" @click="receive">Receive</button>
         </div>
         <div class="home-links">
           <button type="button" class="text-button" :disabled="busy" @click="sync">Refresh balance</button>
           <button v-if="unresolved" type="button" class="text-button" :disabled="busy" @click="openReceipt(unresolved)">Check payment</button>
-          <button type="button" class="text-button" :disabled="!wallet || busy" @click="show('history')">Payments</button>
           <button type="button" class="text-button" :disabled="busy" @click="show('settings')">Settings</button>
         </div>
       </div>
+      <section class="recent-payments" aria-labelledby="recent-payments">
+        <header>
+          <h2 id="recent-payments">Recent payments</h2>
+          <button type="button" class="text-button" :disabled="busy && !history" @click="show('history')">Payments</button>
+        </header>
+        <p v-if="busy && !history" role="status">Checking for payments…</p>
+        <p v-else-if="!history" role="status">Payment history is unavailable. Try refreshing.</p>
+        <p v-else-if="!historyFresh" role="status">Showing the last loaded payments.</p>
+        <ActivityList v-if="recentPayments" :records="recentPayments" :disabled="busy"
+          :unresolved-payment="unresolved" @open="openReceipt" />
+      </section>
+      <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
     </section>
 
     <section v-else class="panel" aria-labelledby="live-heading">
@@ -276,6 +299,7 @@ onBeforeUnmount(() => {
 
       <template v-if="screen === 'receive'">
         <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Disposable funding address"
+          :show-qr-by-default="mobile"
           :qr-label="hostedPayments ? 'QR code for the testnet receive address' : 'QR code for the regtest receive address'" />
         <p v-else-if="busy" role="status">Getting a receive address…</p>
       </template>
@@ -306,7 +330,7 @@ onBeforeUnmount(() => {
       <template v-else-if="screen === 'history'">
         <p>Incoming payments appear here after the network confirms them.</p>
         <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
-        <p role="status">{{ busy ? 'Checking for payments…' : history && !error ? 'Payment history is up to date.' : '' }}</p>
+        <p role="status">{{ busy ? 'Checking for payments…' : !history ? 'Payment history is unavailable. Try refreshing.' : historyFresh ? 'Payment history is up to date.' : 'Showing the last loaded payments.' }}</p>
         <label for="payment-id-filter">Find by transaction ID</label>
         <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
           autocomplete="off" autocapitalize="off" @input="hasFilteredPayments = true">
@@ -314,13 +338,12 @@ onBeforeUnmount(() => {
           <template v-if="normalizedPaymentId">
             <template v-if="!validPaymentId">Enter all 64 characters of the transaction ID.</template>
             <template v-else-if="visiblePayments?.length">One matching payment.</template>
-            <template v-else-if="error && !history">Payment history is unavailable. Try refreshing.</template>
-            <template v-else-if="!busy && history">{{ error ? 'No match in the last loaded history.' : 'No payment in this wallet matches that ID.' }}</template>
+            <template v-else-if="!busy && history">{{ historyFresh ? 'No payment in this wallet matches that ID.' : 'No match in the last loaded history.' }}</template>
           </template>
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
         <ActivityList v-if="visiblePayments && (!normalizedPaymentId || visiblePayments.length)"
-          :records="visiblePayments" :disabled="busy" @open="openReceipt" />
+          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" @open="openReceipt" />
       </template>
 
       <slot v-else-if="screen === 'settings'" name="settings" />
@@ -338,10 +361,13 @@ onBeforeUnmount(() => {
         </template>
         <p v-else-if="receipt.record?.direction === 'received'">Received {{ formatXpi(receipt.record.value) }}</p>
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
-        <a v-if="receipt.status === 'confirmed'" class="explorer-link"
-          :href="explorerOrigin + '/#/transactions/by-id/' + receipt.txid" target="_blank" rel="noopener noreferrer">{{ hostedPayments ? 'Open in explorer' : 'Open in private explorer' }}</a>
+        <div v-if="receiptUrl" class="receipt-links">
+          <a class="explorer-link" :href="receiptUrl" target="_blank" rel="noopener noreferrer">{{ hostedPayments ? 'Open in explorer' : 'Open in private explorer' }}</a>
+          <button type="button" class="text-button" @click="copyExplorerLink">Copy explorer link</button>
+        </div>
         <div class="actions">
           <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
+          <button type="button" class="secondary" :disabled="busy" @click="show('history')">Back to payments</button>
         </div>
       </template>
     </section>
@@ -350,8 +376,23 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .live-wallet button:disabled { opacity: .55; cursor: default; }
-.home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .7rem; }
+.wallet-overview { display: grid; gap: 1rem; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+.overview-card, .recent-payments { min-width: 0; padding: 1rem; background: #241430; border: 1px solid #573a69; border-radius: 1rem; overflow-wrap: anywhere; }
+.overview-card .fixture { text-align: left; }
+.wallet-overview .wallet-actions, .home-links { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: .5rem; margin-top: .7rem; }
+.wallet-overview .wallet-actions button { display: block; min-width: 0; background: white; color: #540094; }
+.wallet-overview .wallet-actions button.secondary { background: #ffffff24; color: white; }
+.recent-payments > header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.recent-payments h2 { margin: 0; font-size: 1.05rem; }
 .home-links button { font-size: .85rem; }
+@media (min-width: 52rem) {
+  .live-wallet { max-width: 66rem; }
+  .wallet-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; gap: 1.4rem; padding: 2rem 1.5rem; }
+  .overview-card, .recent-payments { padding: 1.35rem; }
+  .live-wallet .balance { font-size: 2.25rem; }
+  .live-wallet .panel { min-height: 0; max-width: 44rem; margin: 2rem auto; border-radius: 1rem; padding: 1.4rem 2rem 2rem; }
+  .live-wallet .send-form .actions { display: flex; flex-wrap: wrap; }
+}
 .live-wallet .toolbar {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: .35rem;
@@ -367,5 +408,6 @@ onBeforeUnmount(() => {
 .send-form > textarea { resize: none; }
 .send-form > .actions { margin-top: .65rem; }
 .inline-status:empty { margin: 0; }
+.receipt-links { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .explorer-link { display: inline-flex; min-height: 44px; align-items: center; color: white; }
 </style>
