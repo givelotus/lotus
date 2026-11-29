@@ -1,6 +1,6 @@
 # Temporary Lotus V2 collaborator testnet
 
-**Temporary collaborator testnet: technically qualified for an isolated, invite-only rehearsal after owner approval.** Ordinary startup recovery passed on the replacement Linux artifact. Formal testnet and mainnet remain no-go. No rollout, invitations, or live endpoints have been approved or started.
+**Temporary testnet with public WebSocket peering.** The exact Linux artifact passed local qualification, including ordinary startup after a forced stop. Live deployment and public ingress need explicit approval and external verification. The earlier owner-only commissioning proposal below is historical. Formal testnet and mainnet remain separate release decisions. [Public peering runbook](../../../lotus-infra-testnet/PUBLIC-TESTNET-PEERING.md)
 
 ## Qualified crash recovery candidate
 
@@ -96,11 +96,11 @@ The 8 GiB DB-crash replay reached iteration 11 of 40 and recorded one cgroup OOM
 
 Formal testnet is no-go pending exact identity, quorum and release-suite decisions. Mainnet is no-go pending live monetary parity and separate policy and release qualification. The independent single-GPU arithmetic replay passed. The running temporary binary uses inherited disposable issuance. [Single-GPU profile](../../docs/lotus-v2/network-profiles/single-gpu-provisional/README.md)
 
-## Approval to make the network available
+## Earlier invite-only approval proposal
 
 Request approval for this exact versioned profile and package, an isolated operator-owned test host and its data root, and the named collaborator account allowlist. Proposed endpoint owner and stop/reset authority are Shammah or his explicitly named delegate. Proposed initial access window is seven days from first invitation. Provide the known-good peer URI and block-one checkpoint only to approved collaborators. Prefer an authenticated private TCP tunnel to the operator's WebSocket listener. Keep RPC and Chronik on loopback. Approval must identify the concrete target host, people who get access, expiry date and operator. Any external messaging, host changes, access grants, service start, upload, DNS or ingress needs approval before action.
 
-## Owner-only commissioning request
+## Earlier owner-only commissioning evidence
 
 Offline qualification passed again using the exact recovery archive and
 two actual Linux AMD64 testnet daemons with no outbound network. Both
