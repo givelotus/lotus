@@ -17,7 +17,12 @@ import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
 
-const _endpoint = 'http://127.0.0.1:22331';
+const _port = int.fromEnvironment(
+  'VASE_REGTEST_CHRONIK_PORT',
+  defaultValue: 22331,
+);
+const _endpoint = 'http://127.0.0.1:$_port';
+const _receive = bool.fromEnvironment('VASE_REGTEST_RECEIVE');
 const _genesis =
     '106050de32db2a668422cc34aa0f96d739d4189b8e5d6e763deeca527bba9c9f';
 
@@ -34,6 +39,15 @@ class _FixtureModel extends WalletModel {
   void setSeed(String newValue, {String password = ''}) =>
       throw UnsupportedError('Regtest preview uses fixed public fixture keys');
 }
+
+Widget _receivePlaceholder(BuildContext context, String message) => Scaffold(
+  appBar: AppBar(
+    leading: BackButton(
+      onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+    ),
+  ),
+  body: Center(child: Text(message)),
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -70,18 +84,48 @@ Future<void> main() async {
     await wallet.updateUtxosChronik();
     wallet.refreshBalanceLocal();
     model.initialized = true;
-    final send = SendModel()
-      ..setPayment(
+    final send = SendModel();
+    if (!_receive) {
+      send.setPayment(
         BCHPrivateKey.fromBigInt(
           BigInt.from(3),
         ).toAddress(networkType: NetworkType.MAIN).toXAddress(),
         BigInt.from(1000001),
       );
+    }
     final router = GoRouter(
-      initialLocation: '/send',
+      initialLocation: _receive ? '/' : '/send',
       routes: [
-        ...walletPageRoutes(),
-        GoRoute(path: '/send', builder: (_, _) => const SendPage()),
+        ...walletPageRoutes(
+          scannerBuilder: _receive
+              ? (_) => const ColoredBox(color: Colors.black)
+              : null,
+          contactsBuilder: _receive
+              ? (onBack) => Scaffold(
+                  appBar: AppBar(leading: BackButton(onPressed: onBack)),
+                )
+              : null,
+        ).where(
+          (route) =>
+              !_receive || route is! GoRoute || route.path != '/settings',
+        ),
+        if (_receive)
+          GoRoute(
+            path: '/settings',
+            builder: (context, _) => _receivePlaceholder(
+              context,
+              'Settings are unavailable in this receive preview.',
+            ),
+          ),
+        GoRoute(
+          path: '/send',
+          builder: (context, _) => _receive
+              ? _receivePlaceholder(
+                  context,
+                  'Sending is unavailable in this receive preview.',
+                )
+              : const SendPage(),
+        ),
       ],
     );
     runApp(
