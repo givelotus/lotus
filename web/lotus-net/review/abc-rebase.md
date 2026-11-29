@@ -79,22 +79,30 @@ above on the exact Darwin and Linux binaries before testing a two-host relay.
 ## Pool restart checkpoint
 
 From `wallets/node-pwa`, run against an exact candidate and a new evidence
-directory. The runner starts its own peer-disabled regtest node, submits a
-CPU-verified share to the real pool RPC, stops the node through RPC and
-restarts the same data directory with the same payout settings.
+directory. The runner starts its own peer-disabled regtest node. One worker
+mines a block and a second worker submits a share that does not mine a block.
+The runner stops the node through RPC, restarts the same data directory and
+has the first worker mine again. It checks the second confirmed coinbase for
+the previously unpaid worker's output.
 
 ```sh
 node test/smoke/pool-restart-proof.mjs /path/to/lotusd /path/to/new-evidence-directory
+LOTUS_REQUIRE_DURABLE_POOL=1 node test/smoke/pool-restart-proof.mjs \
+  /path/to/lotusd /path/to/another-new-evidence-directory
 ```
 
 On the Darwin daemon above, the block and coinbase were byte-identical after
 restart. The 125-basis-point payout split yielded 62,499,996 atoms of operator
-commission and 4,937,499,714 atoms for the worker. The pool's accepted share
-and block counts, the PPLNS window size, and the worker's accepted share and
-block counts each fell from one to zero. The receipt records this as
-`share_accounting_preserved: false`. For a durable pool, define the persisted
-share record, bounded PPLNS recovery and replay rules before requiring those
-counters to survive restart.
+commission and 4,937,499,714 atoms for the first worker. The unpaid second
+worker appeared in the pre-restart template for 2,468,749,835 atoms and received
+zero atoms in the block mined after restart. The strict run exits unsuccessfully
+if the unpaid weight or actual payout is missing or changes. The receipt
+records lifetime counters separately because those can reset even if the
+reward window is preserved. This rehearsal covers a clean restart. The Linux
+release gate also needs an abrupt stop after the pool acknowledges a share
+and verification on the mounted testnet data disk with Chronik and Vase.
+Qualify stale share rejection separately, including after the daemon issues
+new jobs that could reuse the old job ID and nonce prefix.
 
 The prior opt-in browser proof ran at frontend commit `cd4ebab32833`. Parent
 commit `97c4d5568f60` rejected the retained daemon's

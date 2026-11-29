@@ -23,15 +23,15 @@ const report = {
   lotusd_sha256: createHash('sha256').update(readFileSync(binary)).digest('hex'),
 };
 
-function mineBlockCandidate(work) {
+function findShare(work, requireBlock) {
   const limit = work.nonceStart + 1024n;
   for (let nonce = work.nonceStart; nonce < limit; nonce++) {
     const digest = v2BlockHash(setHeaderNonce(work.header, nonce), work.chainid);
-    if (meetsTarget(digest, work.networkTarget) && meetsTarget(digest, work.target)) {
+    if (meetsTarget(digest, work.target) && meetsTarget(digest, work.networkTarget) === requireBlock) {
       return validatePoolCandidate(work, nonce);
     }
   }
-  throw new Error('No block candidate found within 1024 regtest nonces');
+  throw new Error(`No ${requireBlock ? 'block' : 'non-block share'} found within 1024 regtest nonces`);
 }
 
 async function accounting(node, workerId) {
@@ -49,11 +49,26 @@ async function accounting(node, workerId) {
   return counters;
 }
 
+async function confirmedPayout(node, coinbase, address) {
+  const recipient = await node.rpc('validateaddress', [address]);
+  assert.equal(recipient.isvalid, true);
+  const policy = recipient.scriptPubKey.slice(18);
+  assert.match(policy, /^01[a-f0-9]{64}010100$/);
+  return coinbase.vout.reduce((sum, output) => {
+    const script = output.scriptPubKey.hex;
+    if (script.length !== 90 || !script.startsWith('00') || script.slice(18) !== policy) return sum;
+    return sum + Buffer.from(script.slice(2, 18), 'hex').readBigUInt64LE();
+  }, 0n);
+}
+
 let node;
 try {
   const operator = encode('rxpi', new Uint8Array(32).fill(1));
   const worker = encode('rxpi', new Uint8Array(32).fill(2));
   const workerId = `${worker}.restart-proof`;
+  const unpaidRoot = '03'.repeat(32);
+  const unpaidAddress = encode('rxpi', Buffer.from(unpaidRoot, 'hex'));
+  const unpaidWorker = `${unpaidAddress}.restart-proof`;
   node = await startNode(binary, {
     datadirBase: output,
     extraArgs: ['-networkactive=0', '-connect=0', '-listenonion=0', '-gbtwithoutpeers=1',
@@ -72,7 +87,7 @@ try {
   const job = await node.rpc('getminingjob', [workerId, false]);
   const work = decodePoolJob(job, mining.pow, workerId, terms);
   assert.equal(work.parent, genesis);
-  const candidate = mineBlockCandidate(work);
+  const candidate = findShare(work, true);
   const share = await node.rpc('submitminingshare', [work.jobId, workerId, candidate.nonce]);
   assert.equal(share.accepted, true);
   assert.equal(share.block_found, true);
@@ -92,6 +107,26 @@ try {
   report.accounting_before = await accounting(node, workerId);
   assert.ok(Object.values(report.accounting_before).every((value) => value === 1));
 
+  // Prove an earlier worker contributed without receiving a coinbase.
+  const unpaidJob = decodePoolJob(await node.rpc('getminingjob', [unpaidWorker, false]),
+    mining.pow, unpaidWorker, terms);
+  const unpaidShare = findShare(unpaidJob, false);
+  const beforeRestart = await node.rpc('submitminingshare', [unpaidJob.jobId, unpaidWorker, unpaidShare.nonce]);
+  assert.equal(beforeRestart.accepted, true);
+  assert.equal(beforeRestart.block_found, false);
+  assert.equal(await node.rpc('getbestblockhash'), blockHash);
+  const unpaidBefore = await node.rpc('getpoolworker', [unpaidWorker]);
+  assert.equal(unpaidBefore.accepted_shares, 1);
+  assert.ok(unpaidBefore.pplns_weight > 0);
+  const allocation = (job, root) => job.coinbase_outputs
+    .filter(output => output.branch_root === root)
+    .reduce((sum, output) => sum + BigInt(output.value_sats), 0n);
+  const beforeTemplate = await node.rpc('getminingjob', [workerId, false]);
+  const unpaidAtoms = allocation(beforeTemplate, unpaidRoot);
+  assert.ok(unpaidAtoms > 0n, 'The pool includes the unpaid worker in a later template');
+  report.accounting_before = await accounting(node, workerId);
+  report.unpaid_worker = { weight_before: unpaidBefore.pplns_weight, template_atoms_before: unpaidAtoms.toString() };
+
   await node.restart();
   assert.equal(await node.rpc('getbestblockhash'), blockHash);
   assert.equal(await node.rpc('getblockhash', [1]), blockHash);
@@ -102,6 +137,35 @@ try {
   assertPoolTerms(resumed, terms);
   report.accounting_after = await accounting(node, workerId);
   report.share_accounting_preserved = isDeepStrictEqual(report.accounting_before, report.accounting_after);
+  const unpaidAfter = await node.rpc('getpoolworker', [unpaidWorker]);
+
+  // Have the other worker mine the next block. Require both recipients
+  // when qualifying durable PPLNS, and record the absence on older builds.
+  const payoutJob = await node.rpc('getminingjob', [workerId, false]);
+  const payoutWork = decodePoolJob(payoutJob, mining.pow, workerId, terms);
+  assert.equal(payoutWork.parent, blockHash);
+  const nextShare = await node.rpc('submitminingshare',
+    [payoutWork.jobId, workerId, findShare(payoutWork, true).nonce]);
+  assert.equal(nextShare.accepted, true);
+  assert.equal(nextShare.block_found, true);
+  const nextBlock = await node.rpc('getblock', [nextShare.block_hash, 2]);
+  assert.equal(await node.rpc('getblockhash', [2]), nextShare.block_hash);
+  const nextCoinbase = nextBlock.tx[0];
+  assert.equal(nextCoinbase.hex, payoutJob.coinbase_tx_hex, 'The accepted block contains the serialized job coinbase');
+  assert.ok(await confirmedPayout(node, nextCoinbase, worker) > 0n, 'The other worker receives a payout');
+  const paidAtoms = await confirmedPayout(node, nextCoinbase, unpaidAddress);
+  const unpaidCreditPreserved = unpaidAfter.pplns_weight === unpaidBefore.pplns_weight
+    && paidAtoms === unpaidAtoms;
+  Object.assign(report.unpaid_worker, {
+    weight_after: unpaidAfter.pplns_weight,
+    paid_atoms: paidAtoms.toString(),
+    credit_preserved: unpaidCreditPreserved,
+    payout_block: nextShare.block_hash,
+    payout_coinbase_txid: nextCoinbase.txid,
+  });
+  if (process.env.LOTUS_REQUIRE_DURABLE_POOL === '1') {
+    assert.ok(unpaidCreditPreserved, 'The earlier unpaid share must contribute to the actual post-restart payout');
+  }
   report.status = 'ok';
 } catch (error) {
   report.status = 'failed';
