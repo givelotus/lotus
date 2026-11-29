@@ -1,4 +1,5 @@
 <script setup>
+import { chapterArtwork } from '../data/history-chapter-art.js'
 import { chapters, chapterVisuals, historyStops, illustrations, junctions, moneyHistory, origins } from '../data/history.js'
 
 const story = ref(null)
@@ -265,7 +266,8 @@ onBeforeUnmount(() => stopTracking?.())
                   <h3>{{ scene.title }}</h3>
                   <p>{{ scene.text }}</p>
                   <p v-for="[label, id] in scene.related" :key="id" class="money-related"><a :href="'#' + id">{{ label }}</a></p>
-                  <HistoryIllustration :scene="scene.art" />
+                  <HistoryChapterArtwork v-if="chapterArtwork[scene.id]" :artwork="chapterArtwork[scene.id]" />
+                  <HistoryIllustration v-else :scene="scene.art" />
                   <details>
                     <summary>Sources</summary>
                     <ul>
@@ -352,7 +354,8 @@ onBeforeUnmount(() => stopTracking?.())
                     alt="" loading="lazy" decoding="async" />
                   <figcaption>{{ illustrations[chapter.id].caption }}</figcaption>
                 </figure>
-                <HistoryIllustration v-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
+                <HistoryChapterArtwork v-if="chapterArtwork[chapter.id]" :artwork="chapterArtwork[chapter.id]" />
+                <HistoryIllustration v-else-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
                 <figure v-if="junctions[chapter.id]?.genesis" class="history-junction history-genesis">
                   <figcaption>Software and ledger</figcaption>
                   <dl>
