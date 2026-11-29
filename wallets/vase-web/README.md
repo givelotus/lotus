@@ -83,6 +83,14 @@ both with the pinned daemon identity and current RPC tip. The regtest
 wallet and its Browser Connect diagnostic continue to use their qualified
 compatibility routes.
 
+With `VITE_VASE_HOSTED_TESTNET=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE`
+to the active, owner-approved and release-eligible testnet entry in
+`docs/lotus-v2/network-profiles/v1.json`. Both the build and the gateway
+reject the provisional review registry in hosted mode. Supply the matching
+block-one RPC hash for the instance through the existing checkpoint settings.
+This hosted build serves network status. It has no wallet setup, signing, or
+broadcast capability.
+
 ### Firefox private testnet status launcher
 
 With the pinned private testnet gateway running, set

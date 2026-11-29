@@ -1,12 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient } from 'chronik-client';
 import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
+import { selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
 
 const rpcUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`).href;
 export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CHRONIK_PORT ?? 42458)}`).origin;
 export const testnetProfileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
-const testnetProfile = testnetProfileId
-  ? (await import('../src/testnet-review-profile.js')).selectTestnetReviewProfile(testnetProfileId) : null;
+const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
+const testnetProfile = hostedTestnet || testnetProfileId
+  ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet) : null;
 const cookiePath = testnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
 export const checkpoint = testnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
 if (!cookiePath || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {

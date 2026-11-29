@@ -7,10 +7,47 @@ import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { ty
 import testnetRegistry from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
 import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
-import { selectTestnetReviewProfile } from '../src/testnet-review-profile.js';
+import { qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
 import { fixtureIdentity } from './connect-fixture.js';
 
 const devnet = profiles.profiles[profiles.active_profiles.devnet];
+
+test('Vase hosted builds use the canonical admitted profile and cannot select a provisional one', () => {
+  const id = 'lotus-v2-public-testnet-1';
+  const provisional = 'lotus-v2-testnet-placeholder-5e8fa08f';
+  assert.equal(selectVaseTestnetProfile(provisional, false).owner_approved, false);
+  assert.throws(() => selectVaseTestnetProfile(provisional, true), /qualified public testnet/);
+  assert.throws(() => selectVaseTestnetProfile(id, true), /qualified public testnet/);
+  assert.throws(() => selectVaseTestnetProfile(undefined, true), /qualified public testnet/);
+
+  // Model the shape of a future approved row in memory. No build or gateway
+  // consumes this fixture as a trusted registry.
+  const profile = {
+    ...testnetRegistry.profiles[id], owner_approved: true, release_eligible: true,
+    source_commit: 'c'.repeat(40), source_tree: 'e'.repeat(40),
+  };
+  const registry = { schema: profiles.schema, active_profiles: { testnet: id }, profiles: { [id]: profile } };
+  assert.deepEqual(qualifiedHostedVaseProfile(registry, id), profile);
+  for (const change of [
+    { owner_approved: false }, { release_eligible: false }, { extension_signing_enabled: true },
+    { rpc_genesis_byte_order: 'reverse-native' }, { genesis_chronik_hex: 'a'.repeat(64) },
+    { signing_chain_id_hex: '0'.repeat(64) }, { chronik_index_profile_id: 'wrong' },
+    { source_tree: null }, { native_address_hrp: 'rxpi' }, { native_transaction_version: 1 },
+    { caip2: 'wrong' },
+  ]) {
+    assert.throws(() => qualifiedHostedVaseProfile({
+      ...registry, profiles: { [id]: { ...profile, ...change } },
+    }, id), /qualified public testnet/);
+  }
+  assert.throws(() => qualifiedHostedVaseProfile({ ...registry, active_profiles: {} }, id), /qualified public testnet/);
+  assert.throws(() => qualifiedHostedVaseProfile({ ...registry, schema: testnetRegistry.schema }, id), /qualified public testnet/);
+  for (const field of ['caip2', 'genesis_chronik_hex', 'signing_chain_id_hex', 'chronik_index_profile_id']) {
+    const retired = { status: 'retired-testnet', [field]: profile[field] };
+    assert.throws(() => qualifiedHostedVaseProfile({
+      ...registry, profiles: { ...registry.profiles, retired },
+    }, id), /identity collides/);
+  }
+});
 test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {
   assert.equal(profiles.schema, 'lotus-v2/network-profiles/1');
   assert.equal(regtestProfile.source_commit, vaseFixture.daemon);

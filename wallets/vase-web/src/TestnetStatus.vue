@@ -1,15 +1,15 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { liveConnectOrigin, profileIdentityFailure } from './connect-check.js';
-import { selectTestnetReviewProfile } from './testnet-review-profile.js';
+import { selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 
 const props = defineProps({ registration: Promise });
 
 const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
-const profile = selectTestnetReviewProfile(profileId);
-const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
 const hosted = import.meta.env.VITE_VASE_HOSTED_TESTNET === '1';
+const profile = selectVaseTestnetProfile(profileId, hosted);
+const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
 const statusOrigin = hosted ? 'https://wallet.lotus.net' : liveConnectOrigin;
 const { updateReady, applying, online, updateError, updated, applyUpdate, retryUpdateCheck } = useTestnetAppUpdate(props.registration, statusOrigin);
 const explorer = hosted ? 'https://explorer.lotus.net/'
