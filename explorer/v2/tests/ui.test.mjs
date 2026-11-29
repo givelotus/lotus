@@ -16,7 +16,7 @@ const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain
 test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire and stale states',async()=>{
  const win=new Window({url:'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});win.document.write(await readFile('index.html','utf8'));
  for(const k of ['window','document','location','sessionStorage'])globalThis[k]=k==='window'?win:win[k];
- let fail=0,stale=0;let visibleBlocks=[block];const calls=[];
+ let fail=0,stale=0;let holdPayment=false;let visibleBlocks=[block];const calls=[];
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/v2/explorer/v1','');calls.push({path,url:String(url),options});
@@ -42,6 +42,9 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
    assert.equal(u.searchParams.get('offset'),'59');
    assert.equal(u.searchParams.get('length'),messageLength);
    return Response.json(env({txid:coinbaseId,txhash:x,total_bytes:'150',offset:'59',bytes_hex:messageHex,next_offset:String(59+Number(messageLength))}));
+  }
+  if(path==='/transactions/by-id/'+h && holdPayment) {
+   return new Promise((_,reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true}));
   }
   if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...tx,note:'<img src=x onerror=alert(1)>'}));
   if(path.endsWith('/inputs'))return Response.json(env(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
@@ -95,6 +98,10 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.match(payment, /Included in block 0 · 1 confirmation/);
  assert.match(payment, /Network fee unavailable/);
  assert.ok(payment.indexOf('Amounts in this transaction') < payment.indexOf('Mints a native asset'));
+ query.focus();
+ submit();
+ await wait();
+ assert.equal(win.document.activeElement, win.document.querySelector('#results h2'));
  await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
  content.querySelectorAll('button')[0].click();await wait();assert.match(content.textContent,/Public witnesses/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);
@@ -103,7 +110,11 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  await go(outputLink.hash);assert.match(content.textContent,/Historical output/);assert.equal(content.querySelector('a[href="#/outputs/'+h+'/0"]'),null);
  await go('/assets/'+token);assert.match(content.textContent,/mint cap and supply unknown/);assert.match(content.textContent,/Output history including burns/);
  win.document.querySelector('#roots').value=root;win.document.querySelector('#positions').value=JSON.stringify([{position:'0',roots:[root]}]);win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));await wait();assert.match(content.textContent,/Public branch \/ path inspector/);assert.equal(calls.at(-1).options.method,'POST');
- const previous=content.textContent;fail=1;await go('/blocks');for(let i=0;i<150&&!win.document.querySelector('#notice').textContent.startsWith('Showing the previous result');i++)await new Promise(r=>setTimeout(r,10));assert.equal(content.textContent,previous);assert.ok(content.classList.contains('stale'));assert.match(win.document.querySelector('#notice').textContent,/Showing the previous result/);for(const b of content.querySelectorAll('button'))assert.ok(b.disabled);
+ const previous = content.textContent;
+ holdPayment = true;
+ await go('/transactions/by-id/' + h);
+ assert.equal(content.textContent, 'Transaction');
+ fail=1;await go('/blocks');for(let i=0;i<150&&!win.document.querySelector('#notice').textContent.startsWith('Showing the previous result');i++)await new Promise(r=>setTimeout(r,10));assert.equal(content.textContent,previous);assert.ok(content.classList.contains('stale'));assert.match(win.document.querySelector('#notice').textContent,/Showing the previous result/);for(const b of content.querySelectorAll('button'))assert.ok(b.disabled);
  fail=0;stale=20;const start=calls.length;win.document.querySelector('#notice button').click();await wait();assert.ok(calls.length-start<=4);assert.match(win.document.querySelector('#notice').textContent,/Snapshot changed/);assert.equal(content.textContent,'');
  stale=1;
  visibleBlocks=[{...block,block_id:x,tx_count:'3'}];

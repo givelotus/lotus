@@ -5,6 +5,25 @@ import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } 
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 let client:Client,controller=new AbortController(),view:PinnedView,current='/blocks',body:ObjectValue|undefined;
 const results=$('#results'),notice=$('#notice'),anchor=$('#anchor');
+let lastObservation: {records: ChildNode[]; anchor: ChildNode[]} | undefined;
+
+function saveObservation() {
+ lastObservation = {records: Array.from(results.childNodes), anchor: Array.from(anchor.childNodes)};
+}
+
+function clearObservation() {
+ lastObservation = undefined;
+ results.replaceChildren();
+ anchor.replaceChildren();
+}
+
+function focusHeading(heading: HTMLElement | null) {
+ if (!heading) return;
+ heading.tabIndex = -1;
+ heading.focus({preventScroll: true});
+ heading.scrollIntoView({block: 'start'});
+}
+
 function button(label:string,fn:()=>void){const b=node('button',label) as HTMLButtonElement;b.type='button';b.onclick=fn;return b;}
 function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  if(value===null)return node('span','Unknown / not applicable');
@@ -18,7 +37,7 @@ function observation(e:Envelope){const details=node('details');details.append(no
 function error(e:unknown){
  if(e instanceof ApiError){
   if(e.status===503){controller.abort();notice.textContent=results.firstElementChild ? 'Showing the previous result. New results are temporarily unavailable.' : 'The explorer is temporarily unavailable.';results.classList.add('stale');for(const button of results.querySelectorAll('button'))button.disabled=true;}
-  else if(e.status===409){controller.abort();notice.textContent='Snapshot changed. Paging cleared; reload for a fresh observation.';results.replaceChildren();anchor.replaceChildren();}
+  else if(e.status===409){controller.abort();notice.textContent='Snapshot changed. Paging cleared; reload for a fresh observation.';clearObservation();}
   else if(e.status===404)notice.textContent=current.startsWith('/transactions/')
    ? 'No confirmed transaction found. Check the network in your wallet or try again after confirmation.'
    : 'No matching record was found in the indexed blocks.';
@@ -26,17 +45,60 @@ function error(e:unknown){
  }else notice.textContent='Invalid or unavailable response: '+String(e);
  if (!(e instanceof ApiError && e.status === 404)) notice.append(button('Retry', () => void navigate(current, body)));
 }
-async function extra(fn:()=>Promise<unknown>){const own=controller;try{await fn();}catch(e){if(own.signal.aborted)return;if(e instanceof ApiError&&e.status===409){own.abort();results.replaceChildren();anchor.replaceChildren();await navigate(current,body,1);}else error(e);}}
-async function section(title:string,route:string,payload?:ObjectValue,presentation?:(data:ObjectValue)=>HTMLElement[]){
- const pinned=view,signal=controller.signal;const env=await pinned.get(route,payload);signal.throwIfAborted();observation(env);
- const s=node('section');s.append(node('h3',title),...(presentation ? presentation(env.data) : [render(env.data)]));results.append(s);
- if(Array.isArray(env.data.items)){
-  const cursor=env.data.next_cursor;
-  if(typeof env.data.exhausted!=='boolean'||!(cursor===null||typeof cursor==='string')||(!env.data.exhausted&&cursor===null))throw new Error('Invalid page continuation');
-  if(cursor!==null){const url=new URL(route,'http://local');if(url.searchParams.get('cursor')===cursor||payload?.cursor===cursor)throw new Error('Nonadvancing cursor');
-   const nextPage=button('Load next page',()=>{s.querySelector('[data-next-page]')?.remove();if(payload)void extra(()=>section(title,route,{...payload,cursor},presentation));else{url.searchParams.set('cursor',cursor);void extra(()=>section(title,url.pathname+url.search,undefined,presentation));}});nextPage.dataset.nextPage='';s.append(nextPage);}
+async function extra(fn: () => Promise<unknown>) {
+ const own = controller;
+ try {
+  await fn();
+  own.signal.throwIfAborted();
+  saveObservation();
+ } catch (e) {
+  if (own.signal.aborted) return;
+  if (e instanceof ApiError && e.status === 409) {
+   clearObservation();
+   await navigate(current, body, 1);
+  } else {
+   error(e);
+  }
  }
- return env;
+}
+async function section(title: string, route: string, payload?: ObjectValue,
+ presentation?: (data: ObjectValue) => HTMLElement[], focusPage = false) {
+ const pinned = view;
+ const signal = controller.signal;
+ const envelope = await pinned.get(route, payload);
+ signal.throwIfAborted();
+ observation(envelope);
+
+ const page = node('section');
+ const heading = node('h3', title);
+ page.append(heading, ...(presentation ? presentation(envelope.data) : [render(envelope.data)]));
+ if (Array.isArray(envelope.data.items)) {
+  const cursor = envelope.data.next_cursor;
+  if (typeof envelope.data.exhausted !== 'boolean' || !(cursor === null || typeof cursor === 'string')
+      || (!envelope.data.exhausted && cursor === null)) throw new Error('Invalid page continuation');
+
+  if (cursor !== null) {
+   const url = new URL(route, 'http://local');
+   if (url.searchParams.get('cursor') === cursor || payload?.cursor === cursor) throw new Error('Nonadvancing cursor');
+   const nextPage = button('Load next page', () => {
+    nextPage.disabled = true;
+    void extra(async () => {
+     if (payload) {
+      await section(title, route, {...payload, cursor}, presentation, true);
+     } else {
+      url.searchParams.set('cursor', cursor);
+      await section(title, url.pathname + url.search, undefined, presentation, true);
+     }
+     nextPage.remove();
+    });
+   });
+   nextPage.dataset.nextPage = '';
+   page.append(nextPage);
+  }
+ }
+ results.append(page);
+ if (focusPage) focusHeading(heading);
+ return envelope;
 }
 async function wire(id:string,offset:string){const env=await section('Exact wire bytes at '+offset,'/transactions/by-id/'+id+'/wire?offset='+offset+'&length=32768');if(env.data.next_offset!==null){const next=decimal(env.data.next_offset);if(BigInt(next)<=BigInt(offset))throw new Error('Nonadvancing wire offset');results.append(button('Next wire chunk',()=>void extra(()=>wire(id,next))));}}
 async function showMinerMessage(transactions: Envelope, pinned: PinnedView) {
@@ -74,7 +136,8 @@ async function showMinerMessage(transactions: Envelope, pinned: PinnedView) {
 }
 async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>{
  controller.abort();controller=new AbortController();const own=controller;view=new PinnedView(client,own.signal);current=route;body=payload;notice.textContent='Loading canonical observation…';results.classList.remove('stale');
- const previousAnchor=Array.from(anchor.childNodes);const previous=Array.from(results.childNodes);results.replaceChildren();
+ results.replaceChildren();
+ anchor.replaceChildren();
  try{
   if (route === '/mining-cost') { results.append(...miningCostCalculator()); anchor.replaceChildren(); }
   else if(route==='/status'){const status=await client.status(own.signal);own.signal.throwIfAborted();results.append(node('h2','Index status'),render(status));anchor.replaceChildren();}
@@ -109,10 +172,24 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(route==='/blocks'){results.append(node('h2','Canonical blocks'));await section('Latest blocks',route+'?page_size=12',undefined,data => recentBlockActivity((data.items as Json[]).map(object)));}
   else if(route.startsWith('/outputs/')){results.append(node('h2','Historical output'));await section('Output',route,undefined,data=>[outputCard(data,render(data))]);}
   else{results.append(node('h2','Native assets'));await section('Records',route);}
-  own.signal.throwIfAborted();notice.textContent='';
- }catch(e){if(own.signal.aborted)return;if(e instanceof ApiError&&e.status===409&&retry<1){results.replaceChildren();anchor.replaceChildren();await navigate(route,payload,retry+1);return;}if(e instanceof ApiError&&e.status===503){results.replaceChildren(...previous);anchor.replaceChildren(...previousAnchor);}error(e);}
+  own.signal.throwIfAborted();
+  if (route !== '/mining-cost') saveObservation();
+  notice.textContent = '';
+ } catch (e) {
+  if (own.signal.aborted) return;
+  if (e instanceof ApiError && e.status === 409 && retry < 1) {
+   clearObservation();
+   await navigate(route, payload, retry + 1);
+   return;
+  }
+  if (e instanceof ApiError && e.status === 503) {
+   results.replaceChildren(...(lastObservation?.records ?? []));
+   anchor.replaceChildren(...(lastObservation?.anchor ?? []));
+  }
+  error(e);
+ }
 }
-$('#connect').addEventListener('submit',e=>{e.preventDefault();try{client=new Client($<HTMLInputElement>('#base').value);sessionStorage.setItem('lotus-explorer-base',client.base);void navigate('/blocks');}catch(e){error(e);}});
+$('#connect').addEventListener('submit',e=>{e.preventDefault();try{client=new Client($<HTMLInputElement>('#base').value);clearObservation();sessionStorage.setItem('lotus-explorer-base',client.base);void navigate('/blocks');}catch(e){error(e);}});
 const searchKind = $<HTMLSelectElement>('#kind');
 const query = $<HTMLInputElement>('#query');
 const queryError = $('#query-error');
@@ -158,7 +235,7 @@ $('#search').addEventListener('submit', event => {
  if (kind === 'branch') {
   void navigate('/branches/outputs', {any_branch: [hash(query.value.trim())], page_size: '25', include_burn: true});
  } else if (location.hash === '#' + route) {
-  void navigate(route);
+  void navigateHash(route);
  } else {
   location.hash = route;
  }
@@ -189,6 +266,12 @@ $('#branches').addEventListener('submit',e=>{e.preventDefault();try{
  if(!Array.isArray(positions))throw new Error('Positions must be an array');for(const p of positions){decimal(p.position,255n);if(!Array.isArray(p.roots))throw new Error('Position requires roots');p.roots.forEach(hash);}
  const unspent=$<HTMLInputElement>('#unspent').checked;const payload:ObjectValue={any_branch,positions,page_size:'25'};if(!unspent)payload.include_burn=$<HTMLInputElement>('#burn').checked;void navigate(unspent?'/branches/utxos':'/branches/outputs',payload);
  }catch(e){error(e);}});
+async function navigateHash(route: string) {
+ await navigate(route);
+ if ((location.hash.slice(1) || '/blocks') === route && !notice.textContent) {
+  focusHeading(results.querySelector('h2'));
+ }
+}
 window.addEventListener('hashchange', async () => {
  const route = location.hash.slice(1) || '/blocks';
  const jump = localJumps.get(route);
@@ -200,14 +283,7 @@ window.addEventListener('hashchange', async () => {
   notice.textContent = 'Unknown route';
   return;
  }
- await navigate(route);
- if ((location.hash.slice(1) || '/blocks') === route && !notice.textContent) {
-  const heading = results.querySelector('h2');
-  if (heading) {
-   heading.tabIndex = -1;
-   heading.focus({preventScroll: true});
-  }
- }
+ await navigateHash(route);
 });
 const configured = $('#connect').hidden ? location.origin :
  new URL(location.href).searchParams.get('api') ?? sessionStorage.getItem('lotus-explorer-base') ?? location.origin;
