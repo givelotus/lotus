@@ -137,6 +137,7 @@ onBeforeUnmount(() => {
     <form v-if="mode" @submit.prevent="submit">
       <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the password used to save it.</p>
       <p v-else-if="!['unlock', 'recover'].includes(mode)">Choose a password to protect your disposable wallet. Keep your encrypted backup and password so you can restore it on another device.</p>
+      <p v-if="['restore', 'recover'].includes(mode)">Restoring brings back your balance and incoming payments. To look up a payment you sent in the explorer, keep its transaction ID from the original wallet.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
       <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
       <label>Wallet password<input v-model="password" type="password" required :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'"></label>

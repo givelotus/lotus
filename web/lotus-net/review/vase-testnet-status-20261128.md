@@ -470,6 +470,35 @@ gateway. Set `VASE_TESTNET_EXPLORER_ORIGIN` and
 `VASE_TESTNET_EXPECTED_TIP` to its explorer origin and pinned RPC tip.
 From `wallets/vase-web` run `node tests/pwa-update.mjs`.
 
+For the funded regtest upgrade, build two distinct wallet revisions with the
+same explicit `VITE_VASE_LIVE_PORT` and set `VASE_PREVIOUS_SHELL` and
+`VASE_LIVE_OUT_DIR` to those two builds. Keep the separate private Vase
+gateway connected to the isolated daemon and set
+`VASE_PWA_REGTEST_GATEWAY` to its loopback origin. Use the same
+`VASE_RPC_PORT`, `VASE_CHRONIK_PORT`, `VASE_REGTEST_COOKIE` and
+`VASE_REGTEST_CHECKPOINT` as that gateway.
+
+The funded check opens the older wallet as an installed Chromium app, funds
+it, sends a real regtest payment and verifies the mined transaction through
+RPC and Chronik. It then reopens the installed wallet after updating and
+checks the unlocked balance, receiving address and confirmed payment.
+Finally it restores the wallet from the recovery code in fresh Chromium
+and WebKit contexts and checks the balance, address and original confirmed funding
+receipt. The current SDK only derives incoming history from the chain.
+Outgoing receipts are kept in local browser storage and are unavailable
+after a seed-only restore. The test does not print the recovery code.
+The peer-testnet status update and the funded regtest update have separate
+results. Qualify the payment-enabled hosted build and Safari installation
+separately before release.
+
+For outgoing recovery, the next SDK test should restore an empty browser
+store from the same seed after a confirmed send with change and after a send
+with no change. Use confirmed spends of wallet outputs to locate those
+transactions within one Chronik snapshot. Cover self-transfers and a
+reorganized spend. Recover only details that can be derived from the
+confirmed transaction and its inputs. A recovery code cannot recreate a
+pending send that was never broadcast.
+
 ## Apply the next status update without quitting the browser
 
 [Private Vase status preview](http://127.0.0.1:54893/live.html) ·

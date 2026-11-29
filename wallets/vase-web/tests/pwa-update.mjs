@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -10,6 +11,7 @@ const previous = process.env.VASE_PREVIOUS_SHELL;
 if (!previous) throw new Error('Set VASE_PREVIOUS_SHELL to the previous live build directory.');
 const current = resolve(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live');
 const statusGateway = process.env.VASE_PWA_TESTNET_GATEWAY;
+const walletGateway = process.env.VASE_PWA_REGTEST_GATEWAY;
 const requireFastReopen = process.env.VASE_PWA_REQUIRE_FAST_REOPEN === '1';
 const applyInWindow = process.env.VASE_PWA_APPLY_UPDATE === '1';
 const keepPreviousShell = applyInWindow || process.env.VASE_PWA_EXPECT_PREVIOUS_SHELL === '1';
@@ -17,16 +19,26 @@ const broken = process.env.VASE_PWA_BROKEN_SHELL;
 const explorerOrigin = process.env.VASE_TESTNET_EXPLORER_ORIGIN;
 const previousExplorerOrigin = process.env.VASE_PREVIOUS_TESTNET_EXPLORER_ORIGIN ?? explorerOrigin;
 assert.ok(!applyInWindow || (statusGateway && !requireFastReopen), 'Choose the installed status update journey.');
+assert.ok(!(walletGateway && statusGateway), 'Choose one upgrade journey.');
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 0);
+function loopbackGateway(value) {
+  const url = new URL(value);
+  assert.ok(url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port
+    && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash);
+  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Use the same explicit build port for both releases.');
+  assert.notEqual(url.port, String(port), 'Use a separate upgrade origin.');
+  return url;
+}
+const walletUpstream = walletGateway ? loopbackGateway(walletGateway) : null;
+const walletNode = walletUpstream ? await import('../scripts/lab-node.mjs') : null;
+if (walletNode) {
+  assert.equal(walletNode.testnetProfileId, undefined, 'Use only an isolated regtest wallet gateway.');
+  await walletNode.checkIdentity();
+}
 let profileUrl;
 let expectedBlock;
 if (statusGateway) {
-  const upstream = new URL(statusGateway);
-  assert.ok(upstream.protocol === 'http:' && upstream.hostname === '127.0.0.1' && upstream.port
-    && !upstream.username && !upstream.password && upstream.pathname === '/' && !upstream.search && !upstream.hash,
-  'Use the private read-only loopback gateway.');
-  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Use the same explicit build port for both testnet builds.');
-  assert.ok(upstream.port !== String(port), 'Use a separate upgrade origin.');
+  const upstream = loopbackGateway(statusGateway);
   profileUrl = new URL('/node-profile', upstream);
   assert.match(process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT ?? '', /^[a-f0-9]{64}$/);
   assert.match(process.env.VASE_TESTNET_EXPECTED_TIP ?? '', /^[a-f0-9]{64}$/);
@@ -48,6 +60,14 @@ async function readStatusBuild(directory) {
 const previousBuild = statusGateway ? await readStatusBuild(previous) : undefined;
 const currentBuild = statusGateway ? await readStatusBuild(current) : undefined;
 if (statusGateway) assert.notDeepEqual(previousBuild, currentBuild, 'Choose two distinguishable status builds');
+async function walletModule(directory) {
+  const entries = (await readdir(join(directory, 'assets'))).filter(name => /^WalletAccess-.+\.js$/.test(name));
+  assert.equal(entries.length, 1, 'Expected one wallet access module');
+  return '/assets/' + entries[0];
+}
+const oldWalletModule = walletUpstream ? await walletModule(previous) : null;
+const newWalletModule = walletUpstream ? await walletModule(current) : null;
+if (walletUpstream) assert.notEqual(oldWalletModule, newWalletModule, 'Choose two distinct wallet releases');
 
 let serving = previous;
 let verifiedReads = 0;
@@ -55,8 +75,40 @@ let failedPrecacheRequests = 0;
 const types = {'.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.otf': 'font/otf'};
 const server = createServer(async (request, response) => {
-  const path = new URL(request.url, 'http://localhost').pathname;
-  if (request.method !== 'GET' || request.headers.host !== `127.0.0.1:${server.address().port}`) {
+  const url = new URL(request.url, 'http://localhost');
+  const path = url.pathname;
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  if (request.headers.host !== new URL(origin).host) {
+    response.writeHead(404).end();
+    return;
+  }
+  if (walletUpstream && (path === '/node-profile' || path.startsWith('/chronik/'))) {
+    const headers = {};
+    if (request.method === 'POST' && request.headers.origin === origin) {
+      headers.origin = walletUpstream.origin;
+      headers['content-type'] = request.headers['content-type'];
+      headers['content-length'] = request.headers['content-length'];
+    } else if (request.method !== 'GET') {
+      response.writeHead(403).end();
+      return;
+    }
+    headers['sec-fetch-site'] = request.headers['sec-fetch-site'] ?? 'none';
+    try {
+      const upstream = await fetch(walletUpstream.origin + path + url.search, {
+        method: request.method, headers,
+        ...(request.method === 'POST' ? { body: request, duplex: 'half' } : {}),
+        redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000),
+      });
+      response.writeHead(upstream.status, {
+        'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+        'Cache-Control': 'no-store',
+      }).end(Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      response.writeHead(503, { 'Cache-Control': 'no-store' }).end();
+    }
+    return;
+  }
+  if (request.method !== 'GET') {
     response.writeHead(404).end();
     return;
   }
@@ -93,7 +145,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(404).end();
   }
 });
-server.listen(statusGateway ? port : 0, '127.0.0.1');
+server.listen(statusGateway || walletUpstream ? port : 0, '127.0.0.1');
 await once(server, 'listening');
 const app = `http://127.0.0.1:${server.address().port}/live.html`;
 const profile = await mkdtemp(join(tmpdir(), 'vase-pwa-install-'));
@@ -125,6 +177,87 @@ async function assertNewCache(page) {
   assert.ok(paths.includes('/live.html'));
   assert.ok(paths.every(path => !path.startsWith('/chronik') && path !== '/node-profile'));
   return paths;
+}
+
+async function assertWalletModule(page, expected) {
+  const modules = await page.evaluate(() => performance.getEntriesByType('resource')
+    .map(item => new URL(item.name).pathname)
+    .filter(path => /^\/assets\/WalletAccess-.+\.js$/.test(path)));
+  assert.deepEqual(modules, [expected], 'The window must load the expected wallet module');
+}
+
+const password = 'Disposable PWA update password';
+const press = (page, name) => page.getByRole('button', { name, exact: true }).and(page.locator(':enabled')).press('Enter');
+async function enterPassword(page, confirm = false) {
+  await page.getByLabel('Wallet password', { exact: true }).fill(password);
+  if (confirm) await page.getByLabel('Confirm password', { exact: true }).fill(password);
+}
+async function receivingAddress(page) {
+  await press(page, 'Receive');
+  await press(page, 'Show full address');
+  const address = await page.getByLabel('Full receiving address').inputValue();
+  await press(page, 'Back to balance');
+  return address;
+}
+async function assertWalletPayment(page, txid, label = /^Sent 1\.23/) {
+  await press(page, 'Payments');
+  await page.getByLabel('Find by transaction ID').fill(txid);
+  await page.getByText('One matching payment.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: label }).press('Enter');
+  await page.getByRole('status').filter({ hasText: 'Mined' }).waitFor();
+  assert.equal(await page.getByLabel('Transaction ID').inputValue(), txid);
+  await press(page, 'Back to balance');
+}
+async function fundWallet(page) {
+  await page.getByRole('heading', { name: 'Create your wallet', exact: true }).waitFor();
+  await assertWalletModule(page, oldWalletModule);
+  await enterPassword(page, true);
+  await press(page, 'Create wallet');
+  await page.locator('#live-balance').filter({ hasText: '0.00 XPI' }).waitFor();
+  const address = await receivingAddress(page);
+  const firstFundingHeight = (await walletNode.rpc('getblockcount')) + 1;
+  execFileSync(process.execPath, ['scripts/fund-live.mjs', address]);
+  const firstFundingBlock = await walletNode.rpc('getblockhash', [firstFundingHeight]);
+  const firstFundingCoinbase = (await walletNode.rpc('getblock', [firstFundingBlock])).tx[0];
+  const fundingTxid = Buffer.from(firstFundingCoinbase, 'hex').reverse().toString('hex');
+  await press(page, 'Refresh balance');
+  const { encodeTyped } = await import('../../node-pwa/src/lib/xpiaddr.js');
+  const recipient = encodeTyped('rxpi', new Uint8Array(32).fill(42), 1);
+  await press(page, 'Send');
+  await page.getByLabel('Recipient address').fill(recipient);
+  await page.getByLabel('Amount in XPI').fill('1.234567');
+  await press(page, 'Review payment');
+  await press(page, 'Send payment');
+  await page.getByRole('status').filter({ hasText: 'Accepted in mempool' }).waitFor();
+  const txid = await page.getByLabel('Transaction ID').inputValue();
+  assert.match(txid, /^[0-9a-f]{64}$/);
+  const rpcId = Buffer.from(txid, 'hex').reverse().toString('hex');
+  assert.ok((await walletNode.rpc('getrawmempool')).includes(rpcId));
+  const [rpcBlock] = await walletNode.rpc('generatetoaddress', [1, recipient]);
+  assert.ok((await walletNode.rpc('getblock', [rpcBlock])).tx.includes(rpcId));
+  await press(page, 'Back to balance');
+  await press(page, 'Refresh balance');
+  await assertWalletPayment(page, txid);
+  const response = await fetch(walletNode.chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid);
+  assert.equal(response.ok, true);
+  const { data } = await response.json();
+  assert.equal(data.location.block_id, Buffer.from(rpcBlock, 'hex').reverse().toString('hex'));
+  const balance = await page.locator('#live-balance').textContent();
+  assert.match(balance, /[1-9].*XPI/);
+  const currentAddress = await receivingAddress(page);
+  await page.getByText('Settings', { exact: true }).press('Enter');
+  await press(page, 'Show recovery code');
+  const recoveryCode = await page.getByLabel('Vase recovery code').inputValue();
+  assert.match(recoveryCode, /^ms10vases/);
+  await press(page, 'Hide recovery code');
+  await press(page, 'Lock wallet');
+  return { address: currentAddress, txid, fundingTxid, rpcBlock, balance, recoveryCode };
+}
+async function assertFundedWallet(page, proof, restored = false) {
+  if (restored) await assertWalletPayment(page, proof.fundingTxid, /^Received /);
+  else await assertWalletPayment(page, proof.txid);
+  assert.equal(await page.locator('#live-balance').textContent(), proof.balance);
+  assert.equal(await receivingAddress(page), proof.address);
 }
 
 async function verifyWebKitUpgrade() {
@@ -227,6 +360,7 @@ try {
   const oldApp = await launch();
   await oldApp.waitForFunction(() => !!navigator.serviceWorker.controller);
   if (statusGateway) await assertPeerView(oldApp, previousBuild, previousExplorerOrigin);
+  const funded = walletUpstream ? await fundWallet(oldApp) : null;
   if (applyInWindow) assert.equal(await oldApp.getByRole('button', { name: 'Update Vase', exact: true }).count(), 0);
   await oldApp.evaluate(() => localStorage.setItem('vase-upgrade-probe', 'retained'));
   if (applyInWindow && broken) {
@@ -314,7 +448,7 @@ try {
   } else {
     await initial.close();
     await oldApp.close();
-    if (statusGateway && !requireFastReopen) {
+    if ((statusGateway && !requireFastReopen) || funded) {
       cdp = undefined;
       await context.close();
       context = undefined;
@@ -354,18 +488,47 @@ try {
       }
       console.log('Installed Chromium rolled back and retained the previously active bundle');
     }
+  } else if (funded) {
+    await updated.getByRole('heading', { name: 'Unlock your wallet', exact: true }).waitFor();
+    await assertWalletModule(updated, newWalletModule);
+    await enterPassword(updated);
+    await press(updated, 'Unlock wallet');
+    await assertFundedWallet(updated, funded);
+    const recoveryEngines = [];
+    for (const engine of [chromium, webkit]) {
+      const clean = await engine.launch(engine === chromium ? { executablePath: process.env.VASE_CHROMIUM_PATH } : {});
+      try {
+        const restored = await clean.newPage({ viewport: { width: 320, height: 568 } });
+        await restored.goto(app);
+        await press(restored, 'Use a recovery code');
+        await restored.getByText('Restoring brings back your balance and incoming payments.', { exact: false }).waitFor();
+        await restored.getByLabel('Vase recovery code').fill(funded.recoveryCode);
+        await enterPassword(restored, true);
+        await press(restored, 'Restore from code');
+        await assertFundedWallet(restored, funded, true);
+        recoveryEngines.push(engine.name());
+      } finally {
+        await clean.close();
+      }
+    }
+    await context.setOffline(true);
+    await updated.reload();
+    await updated.getByRole('alert').filter({ hasText: 'Cannot reach the wallet or its storage.' }).waitFor();
+    assert.equal(await updated.locator('#live-balance').count(), 0);
+    console.log(JSON.stringify({ fundedWalletRetained: true, recoveryEngines,
+      paymentTxId: funded.txid, recoveredIncomingTxId: funded.fundingTxid, rpcBlock: funded.rpcBlock }));
   } else {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
     await assert.rejects(fetch(app), /fetch failed/);
     await updated.reload();
     await updated.getByRole('button', {name: 'Retry'}).waitFor();
-    assert.match(await updated.getByRole('alert').textContent(), /Cannot reach the local wallet/);
+    assert.match(await updated.getByRole('alert').textContent(), /Cannot reach the (?:local )?wallet/);
     assert.equal(await updated.locator('#live-balance').count(), 0);
   }
   console.log(JSON.stringify({ engine: 'chromium', installed: true, launchedStandalone: true, oldCache, newCache,
     offlineWalletShell: true, retainedOriginStorage: true, shellFiles: paths.length, peerVerified: Boolean(statusGateway),
-    restartedBrowser: Boolean(statusGateway && !requireFastReopen && !applyInWindow), applyInWindow }));
+    restartedBrowser: Boolean(funded || (statusGateway && !requireFastReopen && !applyInWindow)), applyInWindow }));
   if (statusGateway) await verifyWebKitUpgrade();
 } finally {
   try {
