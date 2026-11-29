@@ -5,12 +5,13 @@ import { selectTestnetReviewProfile } from './testnet-review-profile.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 
 const props = defineProps({ registration: Promise });
-const { updateReady, applying, online, updateError, updated, applyUpdate, retryUpdateCheck } = useTestnetAppUpdate(props.registration, liveConnectOrigin);
 
 const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const profile = selectTestnetReviewProfile(profileId);
 const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
 const hosted = import.meta.env.VITE_VASE_HOSTED_TESTNET === '1';
+const statusOrigin = hosted ? 'https://wallet.lotus.net' : liveConnectOrigin;
+const { updateReady, applying, online, updateError, updated, applyUpdate, retryUpdateCheck } = useTestnetAppUpdate(props.registration, statusOrigin);
 const explorer = hosted ? 'https://explorer.lotus.net/'
   : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/`;
 const connected = ref(null);
@@ -69,7 +70,7 @@ async function scan() {
     current.abort();
   }, 15_000);
   try {
-    if (location.origin !== liveConnectOrigin) throw new Error('Open this preview at its configured address.');
+    if (location.origin !== statusOrigin) throw new Error('Open this preview at its configured address.');
     const response = await fetch('/node-profile', { cache: 'no-store', signal: current.signal });
     if (!response.ok) throw new Error('The testnet connection could not be verified.');
     const result = await response.json();
