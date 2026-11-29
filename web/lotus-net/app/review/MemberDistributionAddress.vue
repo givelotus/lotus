@@ -135,6 +135,12 @@ onMounted(async () => {
       <p>Test XPI payment recorded in block {{ saved.request.height }}. Open Vase to check your balance.</p>
       <p>Transaction ID <code>{{ saved.request.txid }}</code></p>
     </div>
+    <div v-else-if="saved?.request?.txid" class="distribution-form">
+      <p>{{ saved.request.status === 'pending'
+        ? 'The test payment is waiting for a new block.'
+        : 'The test payment is being checked after a network change.' }}</p>
+      <p>Transaction ID <code>{{ saved.request.txid }}</code></p>
+    </div>
     <p v-else-if="paymentPrepared">A test payment is prepared. You can check its status again here.</p>
     <div v-else-if="saved?.address && Object.hasOwn(saved, 'request')" class="distribution-form">
       <p v-if="saved.request">Request pending. Check your balance in Vase for test XPI.</p>

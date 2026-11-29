@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { openDistributionAddress } from './distribution-address.mjs'
-import { openFirstFunds, pendingFirstFunds, prepareFirstFunds, preparedFirstFundsQueue, recordFirstFunds } from './first-funds.mjs'
+import {
+  openFirstFunds, pendingFirstFunds, prepareFirstFunds, preparedFirstFundsQueue, reconcileFirstFunds, recordFirstFunds,
+} from './first-funds.mjs'
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
-test('the queue follows the exact receiving address and verified account', t => {
+test('the queue follows the exact receiving address and verified account', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec("CREATE TABLE user (id TEXT PRIMARY KEY, email TEXT NOT NULL, emailVerified INTEGER NOT NULL)")
@@ -52,13 +54,27 @@ test('the queue follows the exact receiving address and verified account', t => 
   assert.throws(() => queue.update(member, { ...intent, revision: changed.revision, requestId: pending.id }), { status: 409 })
   assert.throws(() => addresses.update(member, { profileId: profile.id, checkpoint, revision: changed.revision, address: null },
     queue.checkAddressChange), { status: 409 })
-  assert.throws(() => recordFirstFunds(db, profile, pending, payment), /differs from the prepared payment/)
-  recordFirstFunds(db, profile, pending, prepared)
+  assert.throws(() => recordFirstFunds(db, profile, pending, payment), /Use --reconcile/)
+  await reconcileFirstFunds(db, profile, saved, () => ({ state: 'confirmed', height: payment.height, blockId: payment.blockId }))
   assert.deepEqual(queue.get(member, changed), { id: pending.id, ...payment, status: 'confirmed' })
   assert.equal(pendingFirstFunds(db, profile).length, 0)
   assert.equal(preparedFirstFundsQueue(db, profile).length, 0)
   assert.throws(() => queue.update(member, { ...intent, revision: changed.revision, requestId: pending.id }), { status: 409 })
-  assert.throws(() => recordFirstFunds(db, profile, pending, { ...payment, txid: '89'.repeat(32) }), /different payment/)
+  await assert.rejects(reconcileFirstFunds(db, profile, { ...saved, txid: '89'.repeat(32) },
+    () => ({ state: 'confirmed', height: payment.height, blockId: payment.blockId })), /different payment/)
+  await assert.rejects(reconcileFirstFunds(db, profile, saved, () => { throw new Error('Index unavailable.') }),
+    /Index unavailable/)
+  assert.equal(queue.get(member, changed).status, 'confirmed')
+  const unseen = await reconcileFirstFunds(db, profile, saved, () => ({ state: 'unseen' }))
+  assert.equal(unseen.previouslyConfirmed, true)
+  assert.deepEqual(queue.get(member, changed), { id: pending.id, status: 'unseen', txid: payment.txid })
+  assert.equal(pendingFirstFunds(db, profile).length, 0)
+  assert.equal(preparedFirstFundsQueue(db, profile).length, 1)
+  assert.throws(() => queue.update(member, { ...intent, revision: changed.revision }), { status: 409 })
+  const replacementBlock = { height: 103, blockId: '89'.repeat(32) }
+  await reconcileFirstFunds(db, profile, saved, () => ({ state: 'confirmed', ...replacementBlock }))
+  assert.deepEqual(queue.get(member, changed), { id: pending.id, ...payment, ...replacementBlock, status: 'confirmed' })
+  assert.equal(preparedFirstFundsQueue(db, profile).length, 0)
   db.prepare('UPDATE user SET emailVerified = 0 WHERE id = ?').run(member.id)
   assert.equal(pendingFirstFunds(db, profile).length, 0)
   assert.throws(() => queue.update(member, { ...intent, revision: changed.revision }), { status: 401 })
