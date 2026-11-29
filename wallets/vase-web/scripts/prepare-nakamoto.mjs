@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const revision = '331030d3fb2d03c5b7b86a910b03f14cf427498a';
+const revision = '9f32a09ccd419cabb7163fd2fca9f311215b99f0';
 const tree = 'aadc9fecdfb9413c1b9951201a53bd072b322e18';
 const sourcePath = 'packages/nakamoto';
 const scope = 'node_modules/@frank';

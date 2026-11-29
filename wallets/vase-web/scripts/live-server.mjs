@@ -100,7 +100,8 @@ async function gateway(request, response, next) {
 
   const path = request.url.slice('/chronik'.length);
   const read = request.method === 'GET' &&
-    /^\/(?:block\/[01]|tx\/[0-9a-f]{64}|v2\/status|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[01]))$/.test(path);
+    (/^\/(?:block\/[01]|tx\/[0-9a-f]{64}|v2\/status|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[01]))$/.test(path)
+      || /^\/v2\/explorer\/v1\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[0-9a-f]{1,2048}$/.test(path));
   const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
   const query = request.method === 'POST' && (nativeBranch || /^\/v2\/branches\/(?:outputs|utxos)$/.test(path));
   const broadcast = request.method === 'POST' && path === '/broadcast-tx';
