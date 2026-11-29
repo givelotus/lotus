@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  LOTUS_V2_REGTEST, LOTUS_V2_NO_LOCK, decodeLotusV2Address, encodeLotusV2Address, encodeLotusV2Transaction,
+  LOTUS_V2_ADDRESS_PREFIXES, LOTUS_V2_REGTEST, LOTUS_V2_NO_LOCK, decodeLotusV2Address, encodeLotusV2Address,
+  encodeLotusV2Transaction, lotusV2TransactionIdentities,
 } from '@frank/nakamoto/lotus-v2'
-import { inspectIssuePayout } from '../scripts/issue-payout-wire.mjs'
+import review from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import { decodeIssuePayout, hostedPayoutInspector, inspectIssuePayout } from '../scripts/issue-payout-wire.mjs'
 
 const address = byte => encodeLotusV2Address(LOTUS_V2_REGTEST, 1, new Uint8Array(32).fill(byte))
 const alice = address(1)
@@ -12,6 +14,43 @@ const change = address(3)
 const amount = 1_250_000n
 const output = (address, value = amount) => ({
   value, branches: [decodeLotusV2Address(LOTUS_V2_REGTEST, address).value.root], paths: [[0]],
+})
+
+test('hosted inspection selects the qualified signing domain and native hash order', () => {
+  const id = 'lotus-v2-public-testnet-1'
+  const proposed = review.profiles[id]
+  const checkpoint = 'a1'.repeat(32)
+  const profile = { ...proposed, status: 'implemented-testnet', owner_approved: true, release_eligible: true,
+    source_commit: '11'.repeat(20), source_tree: '22'.repeat(20), daemon_sha256: '33'.repeat(32),
+    block_1_rpc_hex: checkpoint }
+  const registry = { schema: 'lotus-v2/network-profiles/1', active_profiles: { testnet: id }, profiles: { [id]: profile } }
+  assert.throws(() => hostedPayoutInspector(id, checkpoint), /qualified public testnet/)
+  assert.throws(() => hostedPayoutInspector(id, checkpoint, review), /qualified public testnet/)
+  assert.throws(() => hostedPayoutInspector(id, 'fe'.repeat(32), registry), /checkpoint differs/)
+  const inspector = hostedPayoutInspector(id, checkpoint, registry)
+  const chain = {
+    ...LOTUS_V2_REGTEST,
+    network: 'testnet',
+    chainId: profile.signing_chain_id_hex,
+    address: { ...LOTUS_V2_REGTEST.address, hrp: 'txpi', checksumConstant: LOTUS_V2_ADDRESS_PREFIXES.txpi.checksumConstant },
+  }
+  const recipient = encodeLotusV2Address(chain, 1, new Uint8Array(32).fill(1))
+  const changeAddress = encodeLotusV2Address(chain, 1, new Uint8Array(32).fill(2))
+  const destination = decodeLotusV2Address(chain, recipient).value.root
+  const output = { value: amount, branches: [destination], paths: [[0]] }
+  const signedHex = wire([output])
+  const transaction = inspector.decodeIssuePayout(signedHex)
+  const { txid: expected } = lotusV2TransactionIdentities(chain, transaction.tx)
+  const txid = Buffer.from(expected).toString('hex')
+  assert.equal(transaction.txid, txid)
+  assert.equal(transaction.rpcTxid, txid)
+  assert.notEqual(decodeIssuePayout(signedHex).txid, txid)
+  assert.equal(inspector.inspectFirstFundsPayment(signedHex, recipient, amount).txid, txid)
+  assert.doesNotThrow(() => inspector.inspectIssuePayout(signedHex, changeAddress).assertRecipients([recipient], amount))
+  assert.throws(() => inspector.inspectFirstFundsPayment(signedHex, alice, amount), /testnet receiving address/)
+  assert.throws(() => inspector.inspectFirstFundsPayment(signedHex, recipient, amount - 1n), /this address and amount/)
+  assert.throws(() => inspector.inspectIssuePayout(signedHex, changeAddress).assertRecipients([recipient, changeAddress], amount),
+    /change address must differ/)
 })
 
 function wire(outputs) {
