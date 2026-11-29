@@ -23,11 +23,17 @@ function status(port, path, {host = 'explorer.lotus.net', method = 'GET'} = {}) 
   });
 }
 
-function launch(upstream, {directory = process.cwd(), instanceCheckpoint = checkpoint, override} = {}) {
+function launch(upstream, {directory = process.cwd(), instanceCheckpoint = checkpoint, override, deployed = false} = {}) {
   const env = {...process.env, LOTUS_PROFILE: id, LOTUS_BLOCK_ONE_RPC: instanceCheckpoint};
   delete env.LOTUS_PROFILE_REGISTRY;
   if (override) env.LOTUS_PROFILE_REGISTRY = override;
-  return spawn(process.execPath, ['server.mjs', '--public-testnet', '--port', '0', '--api', upstream], {
+  let transport = ['--port', '0', '--api', upstream];
+  if (deployed) {
+    env.PORT = '0';
+    env.CHRONIK_ORIGIN = upstream;
+    transport = ['--deployed'];
+  }
+  return spawn(process.execPath, ['server.mjs', '--public-testnet', ...transport], {
     cwd: directory, env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -57,7 +63,7 @@ test('public explorer refuses the unapproved registry and path overrides', async
   await expectRefusal(launch('http://127.0.0.1:1', {directory, override: proposalPath}), /registry bundled with its release/);
 });
 
-test('public explorer serves only matching testnet reads on the canonical host', async t => {
+async function checkPublicReads(t, deployed) {
   const proposal = JSON.parse(await readFile(proposalPath, 'utf8')).profiles[id];
   const directory = await stageReleaseFixture(t, {
     schema: 'lotus-v2/network-profiles/1', active_profiles: {testnet: id}, profiles: {
@@ -66,7 +72,7 @@ test('public explorer serves only matching testnet reads on the canonical host',
         block_1_rpc_hex: checkpoint},
     },
   });
-  await expectRefusal(launch('http://127.0.0.1:1', {directory, instanceCheckpoint: 'cd'.repeat(32)}),
+  await expectRefusal(launch('http://127.0.0.1:1', {directory, deployed, instanceCheckpoint: 'cd'.repeat(32)}),
     /checkpoint differs from the canonical public testnet/);
   const binding = {chain_id: proposal.signing_chain_id_hex, genesis: proposal.genesis_chronik_hex,
     profile_id: proposal.chronik_index_profile_id};
@@ -101,11 +107,11 @@ test('public explorer serves only matching testnet reads on the canonical host',
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   t.after(() => new Promise(resolve => upstream.close(resolve)));
-  const child = launch('http://127.0.0.1:' + upstream.address().port, {directory});
+  const child = launch('http://127.0.0.1:' + upstream.address().port, {directory, deployed});
   const closed = once(child, 'close');
   t.after(async () => { child.kill(); await closed; });
   const [output] = await once(child.stdout, 'data');
-  const port = Number(String(output).match(/127\.0\.0\.1:(\d+)/)[1]);
+  const port = Number(String(output).match(deployed ? /0\.0\.0\.0:(\d+)/ : /127\.0\.0\.1:(\d+)/)[1]);
   assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
   assert.equal(await status(port, '/readyz'), 200);
   const transaction = api + '/transactions/by-id/' + '12'.repeat(32);
@@ -135,4 +141,8 @@ test('public explorer serves only matching testnet reads on the canonical host',
   authoritative = tip;
   reportedCheckpoint = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
   assert.equal(await status(port, '/readyz'), 503);
-});
+}
+for (const deployed of [false, true]) {
+  const mode = deployed ? 'container' : 'loopback';
+  test(`public explorer serves only matching testnet reads in ${mode} mode`, t => checkPublicReads(t, deployed));
+}

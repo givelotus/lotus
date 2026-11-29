@@ -5,7 +5,7 @@ const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
 const hosted = args.includes('--hosted-review');
 const publicTestnet = args.includes('--public-testnet');
-if ([deployed, hosted, publicTestnet].filter(Boolean).length > 1) throw new Error('Choose one explorer deployment mode.');
+if (hosted && (deployed || publicTestnet)) throw new Error('Hosted review runs as a separate loopback mode.');
 const canonicalHost = hosted || publicTestnet;
 const portIndex = args.indexOf('--port');
 const apiIndex = args.indexOf('--api');
@@ -32,8 +32,10 @@ if (pinned) {
   if (publicTestnet && process.env.LOTUS_PROFILE_REGISTRY) {
     throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
   }
-  const registryPath = publicTestnet ? new URL('./dist/network-profiles.json', import.meta.url)
-    : process.env.LOTUS_PROFILE_REGISTRY ?? new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url);
+  const bundledRegistry = new URL('./dist/network-profiles.json', import.meta.url);
+  const repositoryRegistry = new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url);
+  const registryPath = publicTestnet ? bundledRegistry
+    : process.env.LOTUS_PROFILE_REGISTRY ?? (deployed ? bundledRegistry : repositoryRegistry);
   const registry = JSON.parse(await readFile(registryPath, 'utf8'));
   const id = process.env.LOTUS_PROFILE;
   const profile = Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined;
