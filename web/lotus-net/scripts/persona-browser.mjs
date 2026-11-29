@@ -627,6 +627,25 @@ const personas = [
     },
   },
   {
+    name: 'Reader following one history timeline on a wide screen', width: 1440, height: 900,
+    async visit(page) {
+      await follow(page, 'History', '/history/');
+      const stage = page.getByRole('complementary', { name: 'Scrolling chapter timeline' });
+      await stage.locator('.stage-rail').waitFor();
+      const chapter = page.locator('#return-to-mother');
+      await chapter.evaluate(element => scrollTo(0, scrollY + element.getBoundingClientRect().top - innerHeight * .25 + 8));
+      await stage.locator('[data-stage-chapter="return-to-mother"][aria-current]').waitFor();
+      assert.equal(await stage.locator('[data-connector="return-to-mother"]').count(), 1);
+      assert.equal(await chapter.getByRole('heading').innerText(), 'Cancel the debt. Let the family go home.');
+      for (const selector of ['.money-scenes', '#return-to-mother', '.origin-threads', '.history-story']) {
+        assert.equal(await page.locator(selector).evaluate(element => getComputedStyle(element, '::before').display), 'none');
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.equal(await stage.isVisible(), false);
+      assert.notEqual(await page.locator('.money-scenes').evaluate(element => getComputedStyle(element, '::before').display), 'none');
+    },
+  },
+  {
     name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1120, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');

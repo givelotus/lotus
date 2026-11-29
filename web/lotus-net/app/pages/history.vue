@@ -994,23 +994,24 @@ blockquote cite { color: #695366; }
     gap: clamp(1.5rem, 4vw, 3.3rem);
     align-items: start;
   }
-  .history-story::before, .chapter-reset::before { display: none; }
+  .history-story::before,
+  .chapter-reset::before,
+  .money-scenes::before,
+  .money-scenes > li::before,
+  .origin-threads::before,
+  .origin-threads li::after { display: none; }
   .history-sticky-stage { display: block; }
   .history-reading { min-width: 0; }
   .history-origins { margin-top: .8rem; }
-  .money-scenes::before, .money-scenes > li::before { inset-inline-start: .5rem; }
   .money-scenes > li {
     grid-template-columns: minmax(0, 1fr);
-    padding-inline-start: 1.5rem;
     row-gap: .35rem;
   }
   .money-scenes > li:nth-child(n) .money-copy { grid-area: 1 / 1; }
   .money-scenes > li:nth-child(n) .money-copy::before { display: none; }
   .money-scenes > li:nth-child(n) .history-illustration { grid-area: 2 / 1; }
   .origin-threads { grid-template-columns: 1fr; }
-  .origin-threads::before { left: .5rem; }
-  .origin-threads li { padding-inline: 1.8rem 0; }
-  .origin-threads li::after, .origin-threads li:nth-child(even)::after { left: .5rem; width: .9rem; }
+  .origin-threads li { padding-inline: 0; }
   .history-chapter, .history-chapter:nth-child(even) {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -1024,7 +1025,14 @@ blockquote cite { color: #695366; }
     margin: 1.1rem 0 .75rem;
   }
   .chapter-marker::before, .chapter-marker::after { display: none; }
-  .chapter-marker span { max-width: 100%; }
+  .history-chapter .chapter-marker span {
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--timeline-ink);
+  }
   .chapter-panel, .history-chapter:nth-child(even) .chapter-panel { grid-area: 2 / 1; padding: 0; }
   .history-chapter:nth-child(n) .history-illustration,
   .history-chapter:nth-child(n) .scene-motif {
