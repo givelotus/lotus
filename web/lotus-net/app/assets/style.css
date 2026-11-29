@@ -138,8 +138,11 @@ p {
   isolation: isolate;
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
+  padding-block: 0.5rem 1rem;
   min-height: clamp(23rem, 34vw, 31rem);
   background: linear-gradient(135deg, #ff1b9c, #b100eb 74%);
   border-radius: 48% 48% 2px 2px / 28% 28% 2px 2px;
@@ -200,6 +203,21 @@ p {
   display: block;
   font-size: 0.85rem;
   line-height: 1.45;
+}
+@container (max-width: 25em) {
+  .receipt {
+    width: calc(100% - 1rem);
+    margin-inline: 0;
+    padding-inline: 0.75rem;
+    overflow-wrap: anywhere;
+    transform: none;
+  }
+  .receipt dl div {
+    flex-wrap: wrap;
+  }
+  .receipt dd {
+    white-space: normal;
+  }
 }
 .founder {
   display: flex;
@@ -389,9 +407,6 @@ footer .brand img {
     justify-content: flex-start;
     column-gap: 0.8rem;
   }
-  .receipt {
-    width: 84%;
-  }
   .print {
     min-height: 21rem;
   }
@@ -407,7 +422,14 @@ footer .brand img {
 
 @media (max-width: 760px) {
   .bar .brand { padding: .5rem 0; }
-  .hero { padding-block: 1.5rem; }
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 1.5rem;
+  }
+  .hero .founder > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .hero h1 { font-size: clamp(2.3rem, 8vw, 3.1rem); }
   .hero-text > p { font-size: 1.03rem; }
   .hero .actions { gap: .65rem 1.2rem; margin-top: 1rem; }

@@ -162,12 +162,15 @@ function remove(meetup) {
 }
 .meetup-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.8rem;
   max-width: 32rem;
 }
 label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.2rem;
+  overflow-wrap: anywhere;
 }
 input, textarea {
   width: 100%;
