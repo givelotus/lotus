@@ -1,0 +1,4 @@
+#include "Generated.xcconfig"
+
+// Keep the simulator preview off Flutter debugger Bonjour discovery.
+DISABLE_PORT_PUBLICATION = YES

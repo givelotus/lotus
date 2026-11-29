@@ -4,7 +4,7 @@ This private Flutter app watches one public Lotus V2 receive address at a time o
 the admitted isolated regtest profile `lotus-v2-regtest-0464de78`. It shows
 the address, the total of exact matching confirmed outputs, and the result
 of a known version-7 transaction ID lookup. The package is `vase_client_v2` and the
-macOS bundle ID is `net.lotus.preview.vaseClientV2`.
+native bundle ID is `net.lotus.preview.vaseClientV2` on macOS and iOS.
 
 The client uses the repository Dart SDK for addressing, exact amount
 formatting, transaction ID byte order, and Chronik protobufs. The read adapter keeps
@@ -37,6 +37,36 @@ flutter run -d macos \
   --dart-define="VASE_V2_BLOCK_ONE_RPC=$VASE_PREVIEW_CHECKPOINT" \
   --dart-define="VASE_V2_ADDRESS=$VASE_PREVIEW_ADDRESS"
 ```
+
+### iOS simulator
+
+Use Flutter 3.47.4 / Dart 3.13.3 and a disposable iOS simulator. Set
+`VASE_PREVIEW_CHRONIK` to the host loopback listener
+(`http://127.0.0.1:PORT`) and use the same independently enrolled checkpoint.
+The native app appears as **Vase V2 Preview** and installs alongside V1
+(`org.cryptonumismatics.cashew`) in its own app container.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+flutter pub get
+flutter build ios --simulator --debug --no-pub --no-codesign \
+  --dart-define=VASE_V2_NETWORK=regtest \
+  --dart-define="VASE_V2_CHRONIK_URL=$VASE_PREVIEW_CHRONIK" \
+  --dart-define="VASE_V2_BLOCK_ONE_RPC=$VASE_PREVIEW_CHECKPOINT" \
+  --dart-define="VASE_V2_ADDRESS=$VASE_PREVIEW_ADDRESS"
+xcrun simctl install "$VASE_PREVIEW_SIMULATOR_UDID" build/ios/iphonesimulator/Runner.app
+xcrun simctl launch "$VASE_PREVIEW_SIMULATOR_UDID" net.lotus.preview.vaseClientV2 \
+  --disable-vm-service-publication
+```
+
+Set `VASE_PREVIEW_SIMULATOR_UDID` to the UUID of the disposable simulator
+you booted. The runner uses the app's existing loopback-only endpoint
+validation. The Xcode build settings omit Flutter's debugger Bonjour
+declaration and the launch flag disables its publication. The preview requires
+no camera or local-network permission, shared app group, keychain entitlement,
+associated domain, or transport exception.
+
+### Browser
 
 For a private browser check, use the same defines with
 `flutter build web --no-web-resources-cdn --pwa-strategy=none`. Set the
