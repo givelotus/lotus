@@ -1,5 +1,5 @@
 <script setup>
-const props = defineProps({ receipt: String, testnet: Boolean })
+const props = defineProps({ receipt: String, testnet: Boolean, fetchPage: { type: Function, required: true } })
 const explorer = useRuntimeConfig().public.memberPoolExplorer
 const heading = ref(null)
 const pageLabel = ref(null)
@@ -32,7 +32,7 @@ async function load(cursors = [null], moveFocus = false) {
   busy.value = true
   error.value = ''
   try {
-    const page = await $fetch('/api/member/mining/payouts', {
+    const page = await props.fetchPage('/api/member/mining/payouts', {
       query: cursor ? { cursor } : undefined,
       signal: controller.signal,
       retry: cursor ? 0 : 1,

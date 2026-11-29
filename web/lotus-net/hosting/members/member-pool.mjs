@@ -50,6 +50,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
   const toWireHash = hash => selected.rpcHashOrder === 'reverse-native' ? reverseHash(hash) : hash
   const rpcUrl = 'http://127.0.0.1:' + port + '/'
   const sessions = new Map()
+  const starting = new Map()
 
   async function rpc(method, params = [], beforeDispatch) {
     try {
@@ -235,7 +236,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
   }
 
   function current(userId, session) {
-    if (sessions.get(userId) !== session || session.expires <= Date.now()
+    if ((sessions.get(userId) !== session && starting.get(userId) !== session) || session.expires <= Date.now()
         || session.address !== getAddress(userId).address) {
       throw new MemberPoolError(409, 'This mining session ended. Review pool terms and start again.')
     }
@@ -247,7 +248,8 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
       const daemon = createHash('sha256').update(credential).digest('hex')
       session.daemon ??= daemon
       if (session.daemon !== daemon) {
-        sessions.delete(userId)
+        if (sessions.get(userId) === session) sessions.delete(userId)
+        if (starting.get(userId) === session) starting.delete(userId)
         throw new MemberPoolError(409, 'The mining node changed. Unpaid work may have been lost. Review pool terms to start again.', 'mining-node-changed')
       }
     })
@@ -293,21 +295,34 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
       const { terms } = await readTerms()
       return { terms, checkpoint, address: link.address }
     },
-    revoke(userId) {
-      sessions.delete(userId)
+    revoke(userId, accountScope) {
+      for (const reservations of [sessions, starting]) {
+        if (accountScope === undefined || reservations.get(userId)?.accountScope === accountScope) reservations.delete(userId)
+      }
     },
-    async change(userId, input) {
+    async change(userId, input, accountScope) {
       if (input?.action === 'start') {
         const link = reviewLink(userId)
-        for (const [id, entry] of sessions) {
-          if (entry.expires <= Date.now()) sessions.delete(id)
+        for (const reservations of [sessions, starting]) {
+          for (const [id, entry] of reservations) {
+            if (entry.expires <= Date.now()) reservations.delete(id)
+          }
         }
-        if (sessions.size >= maxSessions && !sessions.has(userId)) {
+        const pending = starting.get(userId)
+        if (pending && !pending.awaitingActivation) {
+          throw new MemberPoolError(409, 'A mining start is already in progress.')
+        }
+        const occupied = new Set([...sessions.keys(), ...starting.keys()])
+        if (occupied.size >= maxSessions && !occupied.has(userId)) {
           throw new MemberPoolError(503, 'All private mining slots are in use. Try again later.')
         }
-        if (sessions.has(userId)) throw new MemberPoolError(409, 'A mining session is already active for this account.')
-        const session = { id: randomUUID(), expires: Date.now() + sessionDuration, ...link }
-        sessions.set(userId, session)
+        // A successful explicit Start on another login hands work over.
+        const previous = sessions.get(userId)
+        if (previous && previous.accountScope === accountScope) {
+          throw new MemberPoolError(409, 'A mining session is already active for this account.')
+        }
+        const session = { id: randomUUID(), expires: Date.now() + sessionDuration, accountScope, ...link }
+        starting.set(userId, session)
         try {
           const request = sessionRpc(userId, session)
           const config = await checkNode(link.profile, request)
@@ -322,19 +337,36 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
           const workerId = poolWorkerId(link.address, label, config)
           const descriptor = config.mining.descriptor
           Object.assign(session, { terms, workerId, descriptor, policy })
-          return { sessionId: session.id, workerId, descriptor, terms, atomicUnitsPerCoin: config.currency.atomicUnitsPerCoin }
-        } catch (error) {
-          if (sessions.get(userId) === session) sessions.delete(userId)
-          throw error
+          // Keep the first miner running until the new tab confirms it still wants work.
+          const awaitingActivation = sessions.has(userId)
+          if (awaitingActivation) session.awaitingActivation = true
+          else sessions.set(userId, session)
+          return { sessionId: session.id, workerId, descriptor, terms, atomicUnitsPerCoin: config.currency.atomicUnitsPerCoin,
+            ...(awaitingActivation && { awaitingActivation }) }
+        } finally {
+          if (!session.awaitingActivation && starting.get(userId) === session) starting.delete(userId)
         }
       }
 
-      const session = sessions.get(userId)
+      if (input?.action === 'activate') {
+        const pending = starting.get(userId)
+        if (!pending?.awaitingActivation || pending.accountScope !== accountScope || pending.id !== input.sessionId) {
+          throw new MemberPoolError(409, 'Review the pool terms and start mining again.')
+        }
+        current(userId, pending)
+        starting.delete(userId)
+        sessions.set(userId, pending)
+        return { activated: true }
+      }
       if (input?.action === 'stop') {
-        if (session && session.id === input.sessionId) sessions.delete(userId)
+        for (const reservations of [sessions, starting]) {
+          const target = reservations.get(userId)
+          if (target && target.accountScope === accountScope && target.id === input.sessionId) reservations.delete(userId)
+        }
         return { stopped: true }
       }
-      if (!session?.workerId || session.id !== input?.sessionId) {
+      const session = sessions.get(userId)
+      if (!session?.workerId || session.accountScope !== accountScope || session.id !== input?.sessionId) {
         throw new MemberPoolError(409, 'Start mining in this tab before requesting work.')
       }
       current(userId, session)

@@ -3,6 +3,8 @@ import MemberPayoutHistory from './MemberPayoutHistory.vue'
 import { BrowserPoolMiner } from '../../../../wallets/node-pwa/src/lib/browser-pool-miner.js'
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
+const props = defineProps({ session: String })
+const emit = defineEmits(['session-changed'])
 const endpoint = '/api/member/mining'
 const { memberPoolWallet, memberPoolExplorer, reviewWallet, hostedReview } = useRuntimeConfig().public
 const link = ref(null)
@@ -38,9 +40,27 @@ let epoch = 0
 let poolSession = null
 let sessionToRelease = null
 let miner = null
+let accountActive = true
+
+async function requestMining(path, options = {}) {
+  try {
+    return await $fetch(path, {
+      cache: 'no-store', retry: 0,
+      ...options,
+      headers: props.session ? { 'x-lotus-mining-session': props.session } : undefined,
+    })
+  } catch (failure) {
+    if (failure.statusCode === 401 && accountActive) {
+      accountActive = false
+      stopMining()
+      emit('session-changed')
+    }
+    throw failure
+  }
+}
 
 function poolAction(body, options = {}) {
-  return $fetch(poolEndpoint, { method: 'POST', body, ...options })
+  return requestMining(poolEndpoint, { method: 'POST', body, ...options })
 }
 
 async function releaseSession(sessionId) {
@@ -110,7 +130,7 @@ async function reviewPool() {
   poolError.value = ''
   poolStatus.value = ''
   try {
-    const response = await $fetch(poolEndpoint)
+    const response = await requestMining(poolEndpoint)
     if (attempt === epoch) reviewed.value = response
   } catch (failure) {
     if (attempt === epoch) poolError.value = failure.data?.error || 'The mining pool could not be reached.'
@@ -123,12 +143,16 @@ async function reserveSession(attempt) {
   reserving.value = true
   try {
     const session = await poolAction({ action: 'start', ...reviewed.value })
-    if (attempt === epoch) {
-      poolSession = session.sessionId
-      return session
+    if (attempt !== epoch) {
+      await releaseSession(session.sessionId)
+      return null
     }
-    await releaseSession(session.sessionId)
-    return null
+    poolSession = session.sessionId
+    if (session.awaitingActivation) {
+      await poolAction({ action: 'activate', sessionId: session.sessionId })
+      if (attempt !== epoch) return null
+    }
+    return session
   } finally {
     reserving.value = false
     canceling.value = false
@@ -245,7 +269,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    showLink(await $fetch(endpoint))
+    showLink(await requestMining(endpoint))
   } catch {
     error.value = 'Your mining address could not be loaded.'
   } finally {
@@ -260,6 +284,7 @@ onMounted(() => {
   load()
 })
 onBeforeUnmount(() => {
+  accountActive = false
   document.removeEventListener('visibilitychange', whenHidden)
   window.removeEventListener('pagehide', whenPageHides)
   stopMining()
@@ -285,7 +310,7 @@ async function save(value) {
   accepted.value = null
   busy.value = true
   try {
-    showLink(await $fetch(endpoint, {
+    showLink(await requestMining(endpoint, {
       method: 'PUT',
       body: { profileId: link.value.profile.id, address: value },
     }))
@@ -305,7 +330,7 @@ async function save(value) {
     <h2 id="member-mining-heading">Mining payout address</h2>
     <p v-if="link?.poolAvailable">Link a receiving address to try browser mining on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test rewards have no cash value.</p>
     <p v-else>Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
-    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview || (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
+    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Loading mining profile…</p>
@@ -372,7 +397,7 @@ async function save(value) {
         </dl>
         <p v-if="payout">Mining rewards must mature before you can spend them. <template v-if="!peerTestnet">Check Payments in Vase for other payouts.</template></p>
       </section>
-      <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" :testnet="peerTestnet" />
+      <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" :testnet="peerTestnet && !hostedReview" :fetch-page="requestMining" />
     </template>
   </section>
 </template>

@@ -112,10 +112,40 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   assert.equal(openMemberPool({ ...options, env: { ...env, LOTUS_MEMBER_POOL_HOSTED: '' } }), null)
   const pool = openMemberPool(options)
   const review = await pool.review('member')
-  const session = await pool.change('member', { action: 'start', ...review })
-  const getJob = () => pool.change('member', { action: 'getminingjob', sessionId: session.sessionId })
+  const firstSession = await pool.change('member', { action: 'start', ...review }, 'old-account-scope')
+  await assert.rejects(pool.change('member', { action: 'start', ...review }, 'old-account-scope'), /already active/)
+  await assert.rejects(pool.change('member', { action: 'getminingjob', sessionId: firstSession.sessionId }, 'new-account-scope'),
+    /Start mining/)
+  await assert.rejects(pool.change('member', { action: 'start', ...review,
+    terms: { ...review.terms, window: 1 } }, 'new-account-scope'), /terms changed/)
+  assert.equal((await pool.change('member', { action: 'getminingjob', sessionId: firstSession.sessionId },
+    'old-account-scope')).worker_id, firstSession.workerId, 'Refused handoff leaves the prior miner running')
+  const cancelled = await pool.change('member', { action: 'start', ...review }, 'new-account-scope')
+  assert.equal(cancelled.awaitingActivation, true)
+  await pool.change('member', { action: 'stop', sessionId: cancelled.sessionId }, 'new-account-scope')
+  assert.equal((await pool.change('member', { action: 'getminingjob', sessionId: firstSession.sessionId },
+    'old-account-scope')).worker_id, firstSession.workerId, 'Canceling a handoff leaves the prior miner running')
+  async function takeOver(scope) {
+    const next = await pool.change('member', { action: 'start', ...review }, scope)
+    assert.equal(next.awaitingActivation, true)
+    assert.deepEqual(await pool.change('member', { action: 'activate', sessionId: next.sessionId }, scope), { activated: true })
+    return next
+  }
+  const abandoned = await pool.change('member', { action: 'start', ...review }, 'new-account-scope')
+  const replacement = await takeOver('new-account-scope')
+  await assert.rejects(pool.change('member', { action: 'activate', sessionId: abandoned.sessionId }, 'new-account-scope'),
+    /start mining again/)
+  await assert.rejects(pool.change('member', { action: 'getminingjob', sessionId: firstSession.sessionId }, 'old-account-scope'),
+    /Start mining/)
+  await takeOver('old-account-scope')
+  await assert.rejects(pool.change('member', { action: 'getminingjob', sessionId: replacement.sessionId }, 'new-account-scope'),
+    /Start mining/)
+  const session = await takeOver('new-account-scope')
+  await pool.change('member', { action: 'stop', sessionId: session.sessionId }, 'old-account-scope')
+  pool.revoke('member', 'old-account-scope')
+  const getJob = () => pool.change('member', { action: 'getminingjob', sessionId: session.sessionId }, 'new-account-scope')
   const submit = job => pool.change('member', { action: 'submitminingshare', sessionId: session.sessionId,
-    jobId: job.job_id, nonce: (1n << 40n).toString() })
+    jobId: job.job_id, nonce: (1n << 40n).toString() }, 'new-account-scope')
   jobParent = block
   header.write(block, 'hex')
   await assert.rejects(getJob(), /job on the verified tip/)

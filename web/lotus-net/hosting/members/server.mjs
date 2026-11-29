@@ -134,7 +134,7 @@ const auth = betterAuth(options)
 const authHandler = toNodeHandler(auth)
 const sponsorshipActions = new Set(['checkout', 'portal', 'refresh', 'title'])
 const credentialChanges = new Set([
-  '/api/auth/sign-in/email', '/api/auth/request-password-reset', '/api/auth/reset-password',
+  '/api/auth/sign-in/email', '/api/auth/request-password-reset', '/api/auth/reset-password', '/api/auth/sign-out',
 ])
 const maxQueuedCredentialRequests = 8
 let queuedCredentials = 0
@@ -164,6 +164,20 @@ function withCredentialOrder(res, action) {
 
 function memberSession(req) {
   return auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+}
+
+function miningScope(session) {
+  return createHmac('sha256', BETTER_AUTH_SECRET)
+    .update('lotus-mining-session:' + JSON.stringify([session.session.id, session.user.email])).digest('base64url')
+}
+
+function miningScopeChanged(req, session) {
+  const scope = req.headers['x-lotus-mining-session']
+  return (hosted || scope !== undefined) && scope !== miningScope(session)
+}
+
+function refuseMining(res) {
+  return respond(res, 401, { code: 'session_changed', error: 'Sign in again to use testnet mining.' })
 }
 
 function distributionSession(session) {
@@ -215,16 +229,18 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       }
     }
     if (authRoutes.has(req.method + ' ' + pathname)) {
-      if (memberPool && pathname === '/api/auth/sign-out') {
-        const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
-        if (session) memberPool.revoke(session.user.id)
-      }
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('Referrer-Policy', 'no-referrer')
-      return await (credentialChanges.has(pathname)
-        ? withCredentialOrder(res, () => authHandler(req, res))
-        : authHandler(req, res))
+      const handleAuth = async () => {
+        if (memberPool && pathname === '/api/auth/sign-out') {
+          const session = await memberSession(req)
+          if (session) memberPool.revoke(session.user.id, miningScope(session))
+        }
+        return authHandler(req, res)
+      }
+      return await (credentialChanges.has(pathname) ? withCredentialOrder(res, handleAuth) : handleAuth())
     }
+
     if (pathname === '/api/member/distribution-address' && ['GET', 'PUT', 'POST'].includes(req.method)) {
       if (!distributionAddress) return respond(res, 404, { error: 'Test distributions are unavailable.' })
       const requesting = req.method === 'POST'
@@ -290,7 +306,8 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     if (!memberRequest && !payoutRequest && !poolRequest && !miningRequest && !tradeRequest && !meetupEmailRequest && !meetupInboxRequest && !meetupRequest && !sponsorshipAction) {
       return respond(res, 404, { error: 'Page unavailable.' })
     }
-    if (hosted && (miningRequest || poolRequest || payoutRequest) && !memberPool) {
+    const miningRoute = miningRequest || poolRequest || payoutRequest
+    if (hosted && miningRoute && !memberPool) {
       return respond(res, 404, { error: 'Testnet mining is unavailable.' })
     }
     if (poolRequest && req.method === 'POST') {
@@ -300,16 +317,18 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       const admitted = await withCredentialOrder(res, async () => {
         const session = await memberSession(req)
         if (!session?.user.emailVerified) return respond(res, 401, { error: 'Sign in with a verified email first.' })
+        if (miningScopeChanged(req, session)) return refuseMining(res)
         if (!memberPool) return respond(res, 404, { error: 'Private mining is unavailable.' })
         // Reserve the pool session before releasing the lock. Daemon work can
         // finish outside it, where the pool checks that the reservation still exists.
-        const pending = memberPool.change(session.user.id, input)
+        const pending = memberPool.change(session.user.id, input, miningScope(session))
         void pending.catch(() => {})
         return { pending }
       })
       if (admitted?.pending) return respond(res, 200, await admitted.pending)
       return
     }
+    const miningAddressBody = miningRequest && req.method === 'PUT' ? await readBody(req, 256) : null
     const sponsorshipBody = sponsorshipAction ? await readBody(req, 128) : null
     const updatesWrite = memberRequest && req.method === 'PUT'
     const updatesBody = updatesWrite ? await readBody(req, 128) : null
@@ -317,6 +336,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     if (!session?.user.emailVerified) {
       return respond(res, 401, { error: 'Sign in with a verified email first.' })
     }
+    if (miningRoute && miningScopeChanged(req, session)) return refuseMining(res)
     const user = session.user
     const meetupSession = meetupRequest || meetupInboxRequest || meetupEmailRequest || memberRequest
       ? createHmac('sha256', BETTER_AUTH_SECRET).update('lotus-meetup-session:' + session.session.id).digest('base64url')
@@ -363,9 +383,8 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
     }
     if (miningRequest) {
       if (req.method === 'GET') return respond(res, 200, { ...miningProfile.get(user.id), poolAvailable: Boolean(memberPool), historyAvailable: Boolean(memberPool?.historyAvailable) })
-      const value = await readBody(req, 256)
       let input
-      try { input = JSON.parse(value) } catch { return respond(res, 400, { error: 'Enter a valid receiving address.' }) }
+      try { input = JSON.parse(miningAddressBody) } catch { return respond(res, 400, { error: 'Enter a valid receiving address.' }) }
       const previous = miningProfile.get(user.id).address
       const updated = miningProfile.update(user.id, input)
       if (updated.address !== previous) memberPool?.revoke(user.id)
@@ -433,6 +452,7 @@ const server = createServer({ requestTimeout: 10000 }, async (req, res) => {
       ...(sponsorshipSession && { sponsorshipSession }),
       meetupSession,
       updatesSession,
+      ...((!hosted || memberPool) && { miningSession: miningScope(session) }),
       ...(distributionAddress && { distributionSession: distributionSession(session) }),
     })
   } catch (error) {

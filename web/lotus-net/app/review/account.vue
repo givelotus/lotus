@@ -477,7 +477,8 @@ async function changeSponsorRecognition(event) {
         <h2 id="distribution-heading" tabindex="-1">Test XPI requests</h2>
         <p>Test XPI requests are unavailable right now. Check this page again later.</p>
       </section>
-      <MemberMining />
+      <MemberMining v-if="!hostedReview || member.miningSession"
+        :key="member.miningSession ?? member.email" :session="member.miningSession" @session-changed="accountSessionChanged" />
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
     <form v-else class="member-form" @submit.prevent="submit">
