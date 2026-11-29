@@ -24,6 +24,19 @@ export function decodeIssuePayout(signedHex) {
   }
 }
 
+export function inspectFirstFundsPayment(signedHex, address, amount) {
+  const { tx, ...identifiers } = decodeIssuePayout(signedHex)
+  const root = keyRoot(address)
+  if (!tx.inputs.length || tx.inputs.some(input => input.kind !== 'spend')) {
+    throw new Error('The funding transaction must spend existing coins.')
+  }
+  const matches = tx.outputs.filter(({ value, branches, paths, burn, tokenId, stateRoot }) =>
+    value === amount && !burn && !tokenId && !stateRoot && branches.length === 1
+      && paths.length === 1 && paths[0].length === 1 && paths[0][0] === 0 && hex(branches[0]) === root)
+  if (matches.length !== 1) throw new Error('The payment does not identify one output for this address and amount.')
+  return identifiers
+}
+
 export function inspectIssuePayout(signedHex, changeAddress) {
   const { tx, ...identifiers } = decodeIssuePayout(signedHex)
   const changeRoot = keyRoot(changeAddress)

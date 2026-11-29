@@ -161,7 +161,7 @@ export async function approveIssueDistribution(options, fingerprint) {
   }
 }
 
-async function readSignedHex(path) {
+export async function readSignedHex(path) {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const stat = await file.stat()
@@ -180,7 +180,7 @@ async function readSignedHex(path) {
   }
 }
 
-async function openIssuePayoutNode(checkpoint) {
+export async function openRegtestPayoutNode(checkpoint) {
   if (!process.env.VASE_RPC_PORT || !process.env.VASE_CHRONIK_PORT || process.env.VITE_VASE_TESTNET_REVIEW_PROFILE
       || process.env.VASE_REGTEST_CHECKPOINT !== checkpoint) {
     throw new Error('Configure the isolated regtest RPC and Chronik with the same checkpoint.')
@@ -198,7 +198,7 @@ async function openIssuePayoutNode(checkpoint) {
 async function reconcileIssueDistribution(options) {
   const record = issueDistributionStatus(options, 'member_issue_distribution_payment', readPrepared)
   if (!record) throw new Error('Prepare a payment for this issue and checkpoint first.')
-  const node = await openIssuePayoutNode(record.checkpoint)
+  const node = await openRegtestPayoutNode(record.checkpoint)
   return { ...record, ...await observeIssueDistribution(record, node) }
 }
 
@@ -219,7 +219,7 @@ async function prepareIssueDistribution({ issueId, stateDir, checkpoint, port },
   }
   try {
     checkRoster()
-    const { identity, rpc } = await openIssuePayoutNode(checkpoint)
+    const { identity, rpc } = await openRegtestPayoutNode(checkpoint)
     await identity()
     const [verdict] = await rpc('testmempoolaccept', [[signedHex]])
     if (verdict?.allowed !== true || verdict.txid !== payment.rpcTxid || await rpc('getblockhash', [1]) !== checkpoint) {
@@ -268,7 +268,7 @@ async function submitIssueDistribution(options, txid) {
   }
   const record = issueDistributionStatus(options, 'member_issue_distribution_payment', readPrepared)
   if (record?.txid !== txid) throw new Error('That transaction is not prepared for this issue and checkpoint.')
-  const node = await openIssuePayoutNode(record.checkpoint)
+  const node = await openRegtestPayoutNode(record.checkpoint)
   async function observe() {
     const status = await observeIssueDistribution(record, node)
     if (status.state === 'wire-mismatch') throw new Error('The node has this transaction ID with different bytes. Review the payout.')

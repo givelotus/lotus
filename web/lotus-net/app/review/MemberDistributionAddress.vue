@@ -125,7 +125,11 @@ onMounted(refresh)
       <button v-if="saved.address" class="secondary-action" type="button" :aria-disabled="busy"
         @click="save(null, $event)">Remove test receiving address</button>
     </form>
-    <div v-if="saved?.address && Object.hasOwn(saved, 'request')" class="distribution-form">
+    <div v-if="saved?.request?.status === 'confirmed'" class="distribution-form">
+      <p>Test XPI payment recorded in block {{ saved.request.height }}. Open Vase to check your balance.</p>
+      <p>Transaction ID <code>{{ saved.request.txid }}</code></p>
+    </div>
+    <div v-else-if="saved?.address && Object.hasOwn(saved, 'request')" class="distribution-form">
       <p v-if="saved.request">Request pending. Check your balance in Vase for test XPI.</p>
       <p v-else>You can ask the team for test XPI to try a payment. Test XPI has no cash value.</p>
       <button ref="requestButton" type="button" :aria-disabled="busy || (!saved.request && !saved.wallet)"
