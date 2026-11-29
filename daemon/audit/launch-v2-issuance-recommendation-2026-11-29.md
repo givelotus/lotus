@@ -36,6 +36,22 @@ At the 15 TH/s reference, sustained 150 TH/s, 1.5 PH/s and 15 PH/s imply approxi
 
 Lowering the genesis work while retaining the 75,000 XPI anchor raises future issuance at the same physical hashrate. If preserving the current curve in physical hashrate is the objective, rescale the tail anchor by the square root of the new genesis work divided by the old. For example, a 1.5 TH/s anchor would use approximately 23,717 XPI per block and still pay approximately 75,000 XPI per block at 15 TH/s. Re-run the exact supply and first-block scenarios if the genesis anchor changes.
 
+### Single-GPU launch case
+
+The owner now expects approximately one MacBook Pro GPU at launch. Using the earlier M5 Max's 120-second measured rate of 2.13 GH/s gives candidate compact bits `0x1c044d3b` and work `255600425794`. With the current P06 rule, use a provisional genesis tail of `893728731` atoms (893.728731 XPI) to preserve the 75,000 XPI tail near the 15 TH/s economic reference. Keeping a 75,000 XPI genesis tail at laptop difficulty would instead yield about 6.29M XPI per block at 15 TH/s. Genesis difficulty and the payout curve remain open. At constant laptop hashrate, the smaller tail meets the 490,000 XPI starting bootstrap around year 101 under two-minute spacing. The earlier 30-year crossing needs work to rise toward the economic reference by then or a separate change to the reward rule.
+
+An offline sensitivity used the exact integer P04 ASERT reference, the two-day working half-life, and 24 random block-arrival samples per shock. The recovery measurement ends once the scheduled next-block mean enters 60–240 seconds. Hashrate remains constant after each jump. Fast cases omit networking, mining job turnover, propagation and contention, so they model difficulty response under idealized conditions. The largest case generated a 25-second timestamp lead under the median-time rule. Production eligibility and relay at those rates still need qualification. [Model](../../../lotus-release-artifacts/v2/single-gpu-genesis-20261129/check.py) · [Raw summary](../../../lotus-release-artifacts/v2/single-gpu-genesis-20261129/results.csv)
+
+| Hashrate before → after | Initial mean block interval | Median time to expected interval within 2× of target | Median blocks to recovery |
+| --- | ---: | ---: | ---: |
+| 1× → 10× | 12 seconds | 1.68 days | 4,556 |
+| 1× → 100× | 1.2 seconds | 1.96 days | 9,542 |
+| 1× → 1,000× | 0.12 seconds | 1.99 days | 14,345 |
+| 10× → 1× | 20 minutes | 6.35 days | 1,229 |
+| 100× → 1× | 200 minutes | 13.27 days | 1,423 |
+
+The 100× jump draws approximately 4.67B XPI from a fresh reserve before recovery in the median trace. A sole miner going offline halts block production until mining resumes. Before a public mainnet decision, measure the actual laptop on continuous native jobs, rehearse additional and departing miners on the same network, and review payout concentration during the single-miner period. Hardware accelerating native tagged BLAKE3 is modeled as a hashrate shock. Bitcoin SHA256d ASIC reuse requires a separate mining format and consensus decision. [Mining envelope discussion](../../docs/lotus-v2/research/mining-envelope-alternative.md)
+
 ## Unscaled comparison
 
 Use the rounded slower schedule as the proposed mainnet monetary candidate for private reference and daemon parity work. It rewards mining over a longer period, gives the ongoing reward meaningful weight from block 1, and uses less gross issuance by year 60 than the higher-tail cases at constant genesis work. The proposal is open for an owner decision. The November 18 starting values and the release testnet profile retain their separate status. [P06 decision packet](../../docs/lotus-v2/decisions/issuance-and-time.md)
