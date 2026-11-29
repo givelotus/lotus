@@ -9,7 +9,7 @@ export const moneyHistory = [
     id: 'return-to-mother', date: 'Around 2400 BC', title: 'Cancel the debt. Let the family go home.',
     text: 'Enmetena of Lagash left an inscription that describes canceling obligations and returning children and mothers to one another. The Sumerian term ama-gi₄, used for release or remission, is conventionally glossed “return to mother.” In a world where debt could bind a person to service, erasing what was owed could mean going home.',
     sources: [['Enmetena’s inscription', 'https://cdli.earth/artifacts/222593'], ['The inscription and the meaning of ama-gi₄', 'https://www.divlaw.uzh.ch/dam/jcr%3Afdbda831-078c-450f-b850-066c1e864b42/Johnson%2C%2520Lawgiving%2C%2520Manuscript%2520Version.pdf']],
-    art: { kind: 'motif', motif: 'people', mark: 'Return to mother' },
+    art: { kind: 'redemption-run', steps: ['Debt binds a person to service', 'Enmetena cancels the obligation', 'Families go home'] },
   },
   {
     id: 'lydian-coins', date: 'Late 600s BC', title: 'Lydia puts a lion on money',
@@ -281,6 +281,18 @@ export const chapters = [
     ],
   },
   {
+    id: "satoshi-block-size",
+    title: "Satoshi shows how Bitcoin could raise the one-megabyte limit",
+    date: "October 3–4, 2010",
+    paragraphs: [
+      "Jeff Garzik posted a patch to make room for more payments. Bitcoin already capped the data in each block at one megabyte. Running Garzik’s patch on your own could put you out of step with everyone else.",
+      "Satoshi suggested shipping the new rule in advance and switching it on at an agreed block number, if Bitcoin got close to needing the room. The exchange already showed what made a capacity upgrade hard. The code could fit on a few lines. Getting people to change rules together was the work.",
+    ],
+    sources: [
+      ["Garzik’s patch and Satoshi’s replies", "https://bitcointalk.org/index.php?topic=1347.0"],
+    ],
+  },
+  {
     id: 'wikileaks-debate',
     label: 'Satoshi asks WikiLeaks to wait',
     title: 'Forum users pitch Bitcoin for WikiLeaks. Satoshi says wait.',
@@ -331,6 +343,19 @@ export const chapters = [
       ['Gavin’s email to Satoshi, April 26', 'https://bitcoin-institute.pages.dev/entries/aftermath/2011-04-26-andresen-to-satoshi-cia-visit/'],
       ['Gavin’s June follow-up after the presentation', 'https://bitcointalk.org/index.php?topic=6652.480'],
       ['Satoshi’s April 23 reply to Hearn', 'https://plan99.net/~mike/satoshi-emails/thread5.html'],
+    ],
+  },
+  {
+    id: "satoshidice-launch",
+    title: "SatoshiDICE turns a Bitcoin payment into a bet",
+    date: "April 24, 2012",
+    paragraphs: [
+      "Erik Voorhees announced a game that took bets directly from a Bitcoin wallet. A player sent a payment to an address associated with certain odds. The game could send a payout back to the player’s wallet.",
+      "A payment could do more than settle a bill. Here it was the instruction that made the game run. Every on-chain bet and payout also took space in the same blocks as everyone else’s transactions.",
+    ],
+    sources: [
+      ["Voorhees’s original launch thread", "https://bitcointalk.org/index.php?topic=77870.0"],
+      ["A 2013 analysis of the transaction graph before and after launch", "https://snap.stanford.edu/class/cs224w-2013/projects2013/cs224w-029-final.pdf"],
     ],
   },
   {
@@ -396,6 +421,18 @@ export const chapters = [
     ],
     sources: [
       ['The trust’s original filing with the SEC', 'https://www.sec.gov/Archives/edgar/data/1579346/000119312513279830/0001193125-13-279830-index.htm'],
+    ],
+  },
+  {
+    id: "satoshidice-sold",
+    title: "SatoshiDICE sells for 126,315 bitcoin",
+    date: "July 17, 2013",
+    paragraphs: [
+      "Voorhees posted the sale price to the forum where he had offered shares in the game. The business that had taken bets in bitcoin was changing hands for bitcoin, too. The sale announcement said holders’ outstanding shares would be bought back.",
+    ],
+    sources: [
+      ["Voorhees’s sale announcement", "https://bitcointalk.org/index.php?topic=101902.msg2751536#msg2751536"],
+      ["SEC order recording the offering and sale announcement", "https://www.sec.gov/files/litigation/admin/2014/33-9592.pdf"],
     ],
   },
   {
@@ -616,6 +653,19 @@ export const chapters = [
     ],
   },
   {
+    id: "blocks-fill-in-bursts",
+    title: "A one-megabyte block can fill before the average does",
+    date: "May 2015",
+    paragraphs: [
+      "Gavin Andresen estimated that Bitcoin blocks were about 30–40 percent full on average. But Bitcoin finds blocks at irregular intervals. When the network went longer than usual between blocks, transactions could pile up and fill the next one even on a day that looked quiet in the averages.",
+      "That was the practical question behind the capacity fight. Would Bitcoin make room for more payments on the shared ledger before congestion became routine? Or would it leave the limit in place and find ways to keep payments from needing so much of that space?",
+    ],
+    sources: [
+      ["Andresen’s May arguments, preserved in the Bitcoin Journal", "https://bitcoinwords.github.io/cy15m5"],
+      ["His later proposal to raise the limit, BIP 101", "https://bitcoin.org/bip/101/"],
+    ],
+  },
+  {
     id: 'bitcoin-xt',
     label: 'Bitcoin XT',
     title: 'Gavin Andresen and Mike Hearn propose room for more payments',
@@ -663,6 +713,7 @@ export const chapters = [
     paragraphs: [
       'As Bitcoin XT shipped, r/Bitcoin moderator theymos said the subreddit would treat promotion of XT as promotion of a competing currency. On BitcoinTalk, the fight was over whether XT threads belonged in the main Bitcoin boards or in the altcoin section. XT still followed the Bitcoin ledger while it waited for its proposed rules to activate.',
       'Big-block supporters called the restrictions censorship. They could take the debate to r/BitcoinXT or r/btc, but a user still reading the main forums was less likely to hear that XT existed, find the download, or learn why they might run it. XT needed people to choose the software. The places where those people already looked for Bitcoin news could decide whether they saw it at all.',
+      'This was a Ship of Theseus question in software. Change enough planks and is it still the same ship? XT shared Bitcoin’s past transactions. Its supporters thought making room for more payments kept faith with the original purpose. Its critics argued that changing the rules this way could make it a different system. Did its identity come from the shared history, the rules, the purpose, or the people who chose to keep using it?',
     ],
     sources: [
       ['Theymos’s August r/Bitcoin moderation announcement', 'https://www.reddit.com/r/Bitcoin/comments/3h9cq4/its_time_for_a_break_about_the_recent_mess/'],
@@ -699,6 +750,18 @@ export const chapters = [
     ],
   },
   {
+    id: "hearn-leaves-bitcoin",
+    title: "Mike Hearn quits Bitcoin and says the experiment failed",
+    date: "January 14, 2016",
+    paragraphs: [
+      "The developer behind Bitcoin XT wrote that he had sold his coins and was leaving Bitcoin development. He pointed to delayed payments, fees that buyers could not predict, and a community that could not agree on how to make more room. To him, those problems defeated the purpose of building a new kind of money that people could use directly.",
+      "Bitcoin kept producing blocks. Hearn’s farewell shows how differently people judged the same network. It could keep working as software while a longtime developer had given up on the kind of payment system he wanted it to become.",
+    ],
+    sources: [
+      ["Mike Hearn, The resolution of the Bitcoin experiment", "https://blog.plan99.net/the-resolution-of-the-bitcoin-experiment-dabb30201f7"],
+    ],
+  },
+  {
     id: 'hong-kong-roundtable',
     label: 'The Hong Kong agreement',
     title: 'Hong Kong miners and developers agree on a plan to fit more payments',
@@ -710,6 +773,17 @@ export const chapters = [
     sources: [
       ['The original Hong Kong Roundtable agreement', 'https://medium.com/@bitcoinroundtable/bitcoin-roundtable-consensus-266d475a61ff'],
       ['The follow-up from the Bitcoin Foundation’s executive director', 'https://medium.com/bitcoinfoundation/which-is-better-for-bitcoins-scalability-a-bitcoin-unlimited-hard-fork-or-a-bitcoin-core-soft-86314e1acab4'],
+    ],
+  },
+  {
+    id: "steam-accepts-bitcoin",
+    title: "Steam lets players buy games with bitcoin",
+    date: "April 27, 2016",
+    paragraphs: [
+      "Valve added Bitcoin through BitPay. Players could pay from a Bitcoin wallet and add funds to their Steam balance. With BitPay in the middle, a big store could try Bitcoin payments without pricing its games in bitcoin.",
+    ],
+    sources: [
+      ["BitPay’s launch announcement", "https://www.bitpay.com/blog/load-your-steam-wallet-using-bitcoin"],
     ],
   },
   {
@@ -995,6 +1069,18 @@ export const chapters = [
     ],
   },
   {
+    id: "steam-drops-bitcoin",
+    title: "Steam drops Bitcoin after fees rise and quotes expire",
+    date: "December 6, 2017",
+    paragraphs: [
+      "Valve said customers had paid fees close to $20 in the previous week, compared with about 20 cents when Steam added Bitcoin. When a payment took too long, the exchange rate could move before the store credited the purchase. A refund or a second payment to make up the difference brought another fee.",
+      "Bitcoin was worth more in dollars than when Steam added it. The payment option had become worse for someone who just wanted to buy a game.",
+    ],
+    sources: [
+      ["Valve’s announcement ending Bitcoin payments on Steam", "https://steamcommunity.com/games/593110/announcements/detail/1464096684955433613"],
+    ],
+  },
+  {
     id: 'coinbase-lists-bitcoin-cash',
     label: 'Coinbase halts its BCH launch',
     title: 'Coinbase lists BCH. The market lasts 160 seconds.',
@@ -1023,6 +1109,18 @@ export const chapters = [
     sources: [
       ['Bitcoin ABC’s CashAddr release announcement', 'https://www.bitcoinabc.org/cashaddr/'],
       ['Chancellor’s account of the CashAddr campaign', 'https://web.archive.org/web/20210512023648/https://shablag.com/article/the-future-of-bitcoin-cash/'],
+    ],
+  },
+  {
+    id: "stripe-winds-down-bitcoin",
+    title: "Stripe announces the end of Bitcoin checkout",
+    date: "January 23, 2018",
+    paragraphs: [
+      "Stripe said long waits, changing exchange rates, and higher fees made Bitcoin payments fail more often. It reported declining payment revenue from the businesses that still accepted Bitcoin on Stripe. The company set April 23 as the last day it would process those payments.",
+      "Steam was one checkout. Stripe was a way for many businesses to offer one. The decision shows how the loss of a payment option can spread when stores rely on the same processor.",
+    ],
+    sources: [
+      ["Tom Karlo explains Stripe’s decision and gives the April cutoff", "https://stripe.com/blog/ending-bitcoin-support"],
     ],
   },
   {
@@ -1152,6 +1250,7 @@ export const chapters = [
       'Bitcoin ABC adopted a common transaction order called CTOR and added OP_CHECKDATASIG and OP_CHECKDATASIGVERIFY so spending programs could check a signature on outside data. It also required a minimum transaction length and tightened the rules for spending scripts. Bitcoin SV took a different set of rules, including the four instructions nChain had restored.',
       'As soon as a block used a new instruction the other software rejected, the two sides could disagree on that block. More mining power could replace recent blocks only with a history that a node’s own rules allowed. Payments from replaced blocks could return to the queue if they were still valid. That is separate from replay across the two chains, where a payment could be accepted on both if the coins it spent and the rules it needed still matched.',
       'Craig Wright publicly said the competition would continue. Calvin Ayre’s CoinGeek mined on SV while other pools mined on ABC. On November 20, ABC introduced rolling checkpoints to limit how far an otherwise valid replacement history could reach back. The exchanges that kept the BCH symbol on the ABC chain listed SV separately as BSV.',
+      'The Ship of Theseus question came back inside Bitcoin Cash. Both chains had the same past. Each camp believed it was carrying something essential forward. The software decided which blocks a node could accept. People, merchants, and exchanges decided which chain they meant when they said Bitcoin Cash.',
     ],
     sources: [
       ['Bitcoin ABC’s November upgrade', 'https://www.bitcoinabc.org/2018-08-20-announcing-bitcoin-abc-0-18-0/'],
@@ -1243,6 +1342,19 @@ export const chapters = [
     sources: [
       ['The founders’ Tornado Cash paper', 'https://berkeley-defi.github.io/assets/material/Tornado%20Cash%20Whitepaper.pdf'],
       ['Federal indictment dating the first public pool', 'https://www.justice.gov/d9/2023-08/u.s._v._storm_and_semenov_indictment.pdf'],
+    ],
+  },
+  {
+    id: "bitcoin-cash-city",
+    title: "Townsville tries paying with Bitcoin Cash",
+    date: "September 4–5, 2019",
+    paragraphs: [
+      "Bitcoin Cash City brought developers and businesses to Townsville, Australia. Some local merchants already took Bitcoin Cash. For visitors, the experiment extended from a conference to ordinary purchases such as a meal.",
+      "Getting merchants in the same town to accept the same money gave people a reason to carry it. The harder test was whether buyers and shops would keep using it after the event.",
+    ],
+    sources: [
+      ["WIPO case record confirms the conference and its setting", "https://www.wipo.int/amc/en/domains/decisions/pdf/2022/d2022-3446.pdf"],
+      ["Bitcoin Cash City’s own recordings of local businesses", "https://www.youtube.com/channel/UCITfFRIHm4RD2xv_RB378IQ"],
     ],
   },
   {
@@ -1602,6 +1714,18 @@ export const chapters = [
     ],
   },
   {
+    id: "bitcoin-cash-city-return",
+    title: "A visitor finds the limits of living on Bitcoin Cash",
+    date: "November 2022",
+    paragraphs: [
+      "Jonathan Silverblood returned to Townsville and spent 69 nights trying to pay in Bitcoin Cash wherever he could. He found businesses that would take it. He also reported that some shops had trouble with the payment setup, found the bookkeeping burdensome, or did not want the risk of a changing exchange rate.",
+      "Townsville showed both what local adoption could accomplish and what it asked of merchants. A shop that could take a payment still had to work out what it would be worth by the time wages and bills came due.",
+    ],
+    sources: [
+      ["Jonathan Silverblood talks through his Townsville stay", "https://www.youtube.com/watch?v=CPDr4RzjDX4"],
+    ],
+  },
+  {
     id: 'ftx-collapse',
     label: 'FTX files for bankruptcy',
     title: 'FTX customers find out who was holding their money',
@@ -1922,6 +2046,16 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  "satoshi-block-size": { kind: "exchange", labels: ["1 MB blocks", "Upgrade in advance", "New limit at an agreed block"] },
+  "satoshidice-launch": { kind: "exchange", labels: ["Player’s wallet", "A payment places a bet", "The game can pay back"] },
+  "satoshidice-sold": { kind: "exchange", labels: ["A Bitcoin business", "126,315 BTC", "Sale announced"] },
+  "blocks-fill-in-bursts": { kind: "exchange", labels: ["Payments keep coming", "A long gap between blocks", "The next block can fill"] },
+  "hearn-leaves-bitcoin": { kind: "paper", labels: ["The resolution of the Bitcoin experiment", "Mike Hearn leaves"] },
+  "steam-accepts-bitcoin": { kind: "exchange", labels: ["Bitcoin wallet", "BitPay checkout", "Steam balance"] },
+  "steam-drops-bitcoin": { kind: "exchange", labels: ["Buyer sends BTC", "Quote expires in transit", "Another fee to fix it"] },
+  "stripe-winds-down-bitcoin": { kind: "exchange", labels: ["Businesses offer BTC", "Stripe winds down support", "Checkout option goes away"] },
+  "bitcoin-cash-city": { kind: "exchange", labels: ["Local wallet", "A purchase in town", "Participating merchant"] },
+  "bitcoin-cash-city-return": { kind: "exchange", labels: ["A shop takes BCH", "The exchange rate changes", "Bills still come due"] },
   'ethereum-london': {
     kind: 'fee-split', label: 'Ethereum transaction fee',
     paths: [['Base fee', 'Removed from circulation'], ['Optional tip', 'Paid to the miner']],

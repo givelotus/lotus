@@ -3,8 +3,6 @@ import { chapters, chapterVisuals, historyStops, illustrations, junctions, money
 
 const story = ref(null)
 const active = ref(-1)
-const stagePosition = ref(0)
-const stageReducedMotion = ref(false)
 const chapterMenu = ref(null)
 const chapterSearch = ref(null)
 const chapterQuery = ref('')
@@ -107,12 +105,10 @@ onMounted(() => {
   readBookmark()
   bookmarkReady.value = true
   const sections = historyStops.map(({ id }) => document.getElementById(id))
-  const graphics = story.value.querySelectorAll('.history-chapter .scene-art, .chapter-marker, .chapter-scenery')
+  const graphics = story.value.querySelectorAll('.history-timeline .scene-art, .chapter-marker, .chapter-scenery')
   const visible = new Set()
   const clamp = progress => Math.max(0, Math.min(1, progress))
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const stageLayout = window.matchMedia('(min-width: 74rem) and (min-height: 42rem)')
-  const firstDatedStop = 1
   let frame = 0
 
   function track() {
@@ -130,17 +126,9 @@ onMounted(() => {
         else last = middle
       }
       active.value = first - 1
-      if (stageLayout.matches) {
-        const index = Math.max(firstDatedStop, active.value)
-        const from = sections[index].getBoundingClientRect().top
-        const next = sections[index + 1]
-        const progress = next ? clamp((readingLine - from) / (next.getBoundingClientRect().top - from)) : 0
-        stagePosition.value = index - firstDatedStop + progress
-        stageReducedMotion.value = reduced
-      }
       // Read geometry first so writing styles cannot force layout in the loop.
       const scroll = window.scrollY
-      const bounds = [...visible].map(figure => [figure, figure.parentElement.getBoundingClientRect()])
+      const bounds = [...visible].map(figure => [figure, (figure.classList.contains('chapter-marker') ? figure : figure.parentElement).getBoundingClientRect()])
       bounds.forEach(([figure, { top, bottom }]) => {
         const edge = Math.max(clamp((top / height - .57) / .43), clamp((.26 - bottom / height) / .26))
         if (figure.classList.contains('chapter-marker')) {
@@ -222,141 +210,140 @@ onBeforeUnmount(() => stopTracking?.())
             @click="chooseChapter($event, chapter)">{{ chapter.label || chapter.title }}</a>
         </nav>
       </details>
-      <div class="history-stage-layout">
-        <HistoryStage class="history-sticky-stage" :position="stagePosition" :reduced-motion="stageReducedMotion" />
-        <div class="history-reading">
-          <section id="before-bitcoin" class="history-origins" tabindex="-1" aria-labelledby="origin-title">
-            <h2 id="origin-title">Before Bitcoin</h2>
-            <p>Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.</p>
-            <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. Money lets you fix one person’s roof and buy bread from somebody you’ve never met.</p>
-            <ol class="money-scenes" aria-label="A short history of money">
-              <li v-for="(scene, index) in moneyHistory" :id="scene.id" :key="scene.id" tabindex="-1"
-                :class="{ 'money-current': active === index + 1 }" :aria-current="active === index + 1 ? 'step' : undefined">
-                <div class="money-copy">
-                  <p class="chapter-date">{{ scene.date }}</p>
-                  <h3>{{ scene.title }}</h3>
-                  <p>{{ scene.text }}</p>
-                  <p v-for="[label, id] in scene.related" :key="id" class="money-related"><a :href="'#' + id">{{ label }}</a></p>
-                  <details>
-                    <summary>Sources</summary>
-                    <ul>
-                      <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
-                    </ul>
-                  </details>
-                  <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(scene.id)"
-                    :aria-label="(savedChapterId === scene.id ? 'Clear saved place at ' : 'Save my place at ') + scene.title">
-                    {{ savedChapterId === scene.id ? 'Clear saved place' : 'Save my place' }}
-                  </button>
-                  <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === scene.id ? bookmarkFeedback.message : '' }}</span>
-                </div>
+      <div class="history-timeline">
+        <section id="before-bitcoin" class="history-origins" tabindex="-1" aria-labelledby="origin-title">
+          <h2 id="origin-title">Before Bitcoin</h2>
+          <p>Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.</p>
+          <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. Money lets you fix one person’s roof and buy bread from somebody you’ve never met.</p>
+          <ol class="money-scenes" aria-label="A short history of money">
+            <li v-for="(scene, index) in moneyHistory" :id="scene.id" :key="scene.id" tabindex="-1"
+              :class="{ 'money-current': active === index + 1 }" :aria-current="active === index + 1 ? 'step' : undefined">
+              <div class="chapter-marker"><span>{{ scene.date }}</span></div>
+              <div class="money-copy">
+                <h3>{{ scene.title }}</h3>
+                <p>{{ scene.text }}</p>
+                <p v-for="[label, id] in scene.related" :key="id" class="money-related"><a :href="'#' + id">{{ label }}</a></p>
                 <HistoryIllustration :scene="scene.art" />
-              </li>
-            </ol>
-            <p class="origin-takeaway">Money can carry the value of work you’ve already done. A bank deposit is a claim on a bank. A paper note might promise coin. The claim can fail even while the number on the account stays the same. With money people hold directly, purchasing power can still fall. The next chapters follow who can issue new units, what people can verify for themselves, and where the losses land.</p>
-            <h3 class="origin-transition">How do you send money through a computer?</h3>
-            <p>Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
-            <ol class="origin-threads">
-              <li v-for="idea in origins" :key="idea.title">
+                <details>
+                  <summary>Sources</summary>
+                  <ul>
+                    <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
+                  </ul>
+                </details>
+                <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(scene.id)"
+                  :aria-label="(savedChapterId === scene.id ? 'Clear saved place at ' : 'Save my place at ') + scene.title">
+                  {{ savedChapterId === scene.id ? 'Clear saved place' : 'Save my place' }}
+                </button>
+                <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === scene.id ? bookmarkFeedback.message : '' }}</span>
+              </div>
+            </li>
+          </ol>
+          <p class="origin-takeaway">Money can carry the value of work you’ve already done. A bank deposit is a claim on a bank. A paper note might promise coin. The claim can fail even while the number on the account stays the same. With money people hold directly, purchasing power can still fall. The next chapters follow who can issue new units, what people can verify for themselves, and where the losses land.</p>
+          <h3 class="origin-transition">How do you send money through a computer?</h3>
+          <p>Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
+          <ol class="origin-threads">
+            <li v-for="idea in origins" :key="idea.title">
+              <div class="chapter-marker"><span>{{ idea.date }}</span></div>
+              <div class="origin-card">
                 <HistoryIllustration :scene="{ kind: 'motif', motif: idea.motif }" />
-                <p class="chapter-date">{{ idea.date }} · {{ idea.name }}</p>
+                <p class="chapter-date">{{ idea.name }}</p>
                 <h3><a :href="idea.source">{{ idea.title }}</a></h3>
                 <p>{{ idea.summary }}</p>
                 <p class="origin-kind">{{ idea.kind }}</p>
-              </li>
-            </ol>
-            <details id="money-before-bitcoin" class="money-prelude">
-              <summary>What makes something money?</summary>
-              <p>Bitcoin was a big bang. It created a scarce digital resource people could send directly. That settled a technical question and left a monetary one. How should new money reach people, and what would make them want to earn it, accept it and spend it?</p>
-              <ul>
-                <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
-                <li><strong>Graeber starts with who owes whom.</strong> In <em>Debt: The First 5,000 Years</em>, he challenges the story that people first bartered, then invented money. He looks at how people recorded debts and settled obligations long before modern cash. <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">See Graeber’s book</a>.</li>
-                <li><strong>How many people can keep track of favors?</strong> Robin Dunbar’s research inspired an estimate of roughly 150 stable relationships. Later research questions whether there’s a single limit. That leaves the everyday question of how to return a favor across a town where people barely know each other. <a href="https://www.psy.ox.ac.uk/publication/945607">Read Dunbar’s study</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">the later analysis</a>.</li>
-                <li><strong>Most money now takes the form of bank deposits.</strong> A commercial bank creates a deposit when it lends. Repaying the principal extinguishes deposit money. Banks still face capital, liquidity and other limits on their lending. <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">Read the Bank of England’s explanation</a>.</li>
-                <li><strong>Modern Monetary Theory starts with who issues the money.</strong> L. Randall Wray argues that a government spending its own currency faces a different constraint from a household. It can issue money, but that cannot create more workers, fuel or food on demand. <a href="https://doi.org/10.1057%2F9781137265142">See Wray’s introduction</a>.</li>
-                <li><strong>When prices keep moving, waiting changes the deal.</strong> In one experiment, people who remembered the scenario put less value on future cash when asked to imagine higher inflation. Across 61 countries, higher inflation was associated with putting more weight on immediate money. Buying power, uncertainty and bills due now can all shape the choice. Whether people stay less willing to wait when inflation falls is still an open question. <a href="https://openaccess.city.ac.uk/id/eprint/19828/">Read the experiment</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">the cross-country study</a>.</li>
-              </ul>
-              <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
-            </details>
-            <a class="origin-destination" href="#the-paper">Start in 2008</a>
-          </section>
+              </div>
+            </li>
+          </ol>
+          <details id="money-before-bitcoin" class="money-prelude">
+            <summary>What makes something money?</summary>
+            <p>Bitcoin was a big bang. It created a scarce digital resource people could send directly. That settled a technical question and left a monetary one. How should new money reach people, and what would make them want to earn it, accept it and spend it?</p>
+            <ul>
+              <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
+              <li><strong>Graeber starts with who owes whom.</strong> In <em>Debt: The First 5,000 Years</em>, he challenges the story that people first bartered, then invented money. He looks at how people recorded debts and settled obligations long before modern cash. <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">See Graeber’s book</a>.</li>
+              <li><strong>How many people can keep track of favors?</strong> Robin Dunbar’s research inspired an estimate of roughly 150 stable relationships. Later research questions whether there’s a single limit. That leaves the everyday question of how to return a favor across a town where people barely know each other. <a href="https://www.psy.ox.ac.uk/publication/945607">Read Dunbar’s study</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">the later analysis</a>.</li>
+              <li><strong>Most money now takes the form of bank deposits.</strong> A commercial bank creates a deposit when it lends. Repaying the principal extinguishes deposit money. Banks still face capital, liquidity and other limits on their lending. <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">Read the Bank of England’s explanation</a>.</li>
+              <li><strong>Modern Monetary Theory starts with who issues the money.</strong> L. Randall Wray argues that a government spending its own currency faces a different constraint from a household. It can issue money, but that cannot create more workers, fuel or food on demand. <a href="https://doi.org/10.1057%2F9781137265142">See Wray’s introduction</a>.</li>
+              <li><strong>When prices keep moving, waiting changes the deal.</strong> In one experiment, people who remembered the scenario put less value on future cash when asked to imagine higher inflation. Across 61 countries, higher inflation was associated with putting more weight on immediate money. Buying power, uncertainty and bills due now can all shape the choice. Whether people stay less willing to wait when inflation falls is still an open question. <a href="https://openaccess.city.ac.uk/id/eprint/19828/">Read the experiment</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">the cross-country study</a>.</li>
+            </ul>
+            <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
+          </details>
+          <a class="origin-destination" href="#the-paper">Start in 2008</a>
+        </section>
 
-          <div class="history-story">
-              <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
-                class="history-chapter" :class="{ 'chapter-reached': index + moneyHistory.length + 1 <= active, 'chapter-current': index + moneyHistory.length + 1 === active, 'chapter-reset': junctions[chapter.id]?.genesis, 'chapter-has-scenery': illustrations[chapter.id]?.kind === 'city', 'chapter-plain': !illustrations[chapter.id] && !junctions[chapter.id] && !chapter.parallel }"
-                tabindex="-1"
-                :aria-labelledby="chapter.id + '-heading'" :aria-current="index + moneyHistory.length + 1 === active ? 'step' : undefined">
-                <span v-if="chapter.previousId" :id="chapter.previousId" class="chapter-alias" aria-hidden="true"></span>
-                <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
-                  <img :src="'/assets/history/' + illustrations[chapter.id].image + '.webp'" width="1050" height="700"
-                    alt="" loading="lazy" decoding="async" />
-                  <figcaption>{{ illustrations[chapter.id].caption }}</figcaption>
-                </figure>
-                <div class="chapter-marker"><span>{{ chapter.date }}</span></div>
-                <div class="chapter-panel">
-                  <h2 :id="chapter.id + '-heading'">{{ chapter.title }}</h2>
-                  <blockquote v-if="chapter.quote">
-                    <p>“{{ chapter.quote }}”</p>
-                    <cite>{{ chapter.quoteCredit }}</cite>
-                  </blockquote>
-                  <p v-for="paragraph in chapter.paragraphs" :key="paragraph">{{ paragraph }}</p>
-                  <p v-for="[label, id] in chapter.related" :key="id">
-                    <a :href="'#' + id">{{ label }}</a>
-                  </p>
-                  <div class="chapter-actions">
-                    <details class="chapter-sources">
-                      <summary>Sources and recordings</summary>
-                      <ul>
-                        <li v-for="[label, href] in chapter.sources" :key="href"><a :href="href">{{ label }}</a></li>
-                      </ul>
-                    </details>
-                    <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
-                    <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(chapter.id)"
-                      :aria-label="(savedChapterId === chapter.id ? 'Clear saved place at ' : 'Save my place at ') + chapter.title">
-                      {{ savedChapterId === chapter.id ? 'Clear saved place' : 'Save my place' }}
-                    </button>
-                    <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
-                    <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === chapter.id ? bookmarkFeedback.message : '' }}</span>
+        <div class="history-story">
+          <section v-for="(chapter, index) in chapters" :id="chapter.id" :key="chapter.id"
+            class="history-chapter" :class="{ 'chapter-reached': index + moneyHistory.length + 1 <= active, 'chapter-current': index + moneyHistory.length + 1 === active, 'chapter-reset': junctions[chapter.id]?.genesis }"
+            tabindex="-1"
+            :aria-labelledby="chapter.id + '-heading'" :aria-current="index + moneyHistory.length + 1 === active ? 'step' : undefined">
+            <span v-if="chapter.previousId" :id="chapter.previousId" class="chapter-alias" aria-hidden="true"></span>
+            <div class="chapter-marker"><span>{{ chapter.date }}</span></div>
+            <div class="chapter-panel">
+              <h2 :id="chapter.id + '-heading'">{{ chapter.title }}</h2>
+              <blockquote v-if="chapter.quote">
+                <p>“{{ chapter.quote }}”</p>
+                <cite>{{ chapter.quoteCredit }}</cite>
+              </blockquote>
+              <p v-for="paragraph in chapter.paragraphs" :key="paragraph">{{ paragraph }}</p>
+              <p v-for="[label, id] in chapter.related" :key="id">
+                <a :href="'#' + id">{{ label }}</a>
+              </p>
+              <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
+                <img :src="'/assets/history/' + illustrations[chapter.id].image + '.webp'" width="1050" height="700"
+                  alt="" loading="lazy" decoding="async" />
+                <figcaption>{{ illustrations[chapter.id].caption }}</figcaption>
+              </figure>
+              <HistoryIllustration v-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
+              <figure v-if="junctions[chapter.id]?.genesis" class="history-junction history-genesis">
+                <figcaption>Software and ledger</figcaption>
+                <dl>
+                  <div>
+                    <dt>Code inheritance</dt>
+                    <dd class="code-inheritance">
+                      <span>{{ junctions[chapter.id].code[0] }}</span>
+                      <span>{{ junctions[chapter.id].code[1] }}</span>
+                    </dd>
                   </div>
-                </div>
-                <HistoryIllustration v-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
-                <figure v-if="junctions[chapter.id]?.genesis" class="history-junction history-genesis"
-                  :class="{ 'genesis-companion': !chapterVisuals[chapter.id] }">
-                  <figcaption>Software and ledger</figcaption>
-                  <dl>
-                    <div>
-                      <dt>Code inheritance</dt>
-                      <dd class="code-inheritance">
-                        <span>{{ junctions[chapter.id].code[0] }}</span>
-                        <span>{{ junctions[chapter.id].code[1] }}</span>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Independent ledger</dt>
-                      <dd class="ledger-genesis">{{ junctions[chapter.id].genesis }}</dd>
-                    </div>
-                  </dl>
-                </figure>
-                <figure v-else-if="junctions[chapter.id]" class="history-junction"
-                  :class="{ 'junction-tentative': junctions[chapter.id].tentative }">
-                  <figcaption>{{ junctions[chapter.id].type }}</figcaption>
-                  <p>{{ junctions[chapter.id].from }}</p>
-                  <ul :class="{ 'junction-fork': junctions[chapter.id].to.length > 1 }">
-                    <li v-for="branch in junctions[chapter.id].to" :key="branch">{{ branch }}</li>
+                  <div>
+                    <dt>Independent ledger</dt>
+                    <dd class="ledger-genesis">{{ junctions[chapter.id].genesis }}</dd>
+                  </div>
+                </dl>
+              </figure>
+              <figure v-else-if="junctions[chapter.id]" class="history-junction"
+                :class="{ 'junction-tentative': junctions[chapter.id].tentative }">
+                <figcaption>{{ junctions[chapter.id].type }}</figcaption>
+                <p>{{ junctions[chapter.id].from }}</p>
+                <ul :class="{ 'junction-fork': junctions[chapter.id].to.length > 1 }">
+                  <li v-for="branch in junctions[chapter.id].to" :key="branch">{{ branch }}</li>
+                </ul>
+              </figure>
+              <div v-if="chapter.parallel" class="parallel-events">
+                <h3>{{ chapter.parallel.title }}</h3>
+                <ol>
+                  <li v-for="event in chapter.parallel.events" :id="event.id" :key="event.id"
+                    :tabindex="relatedTargets.has(event.id) ? -1 : undefined">
+                    <p class="parallel-date">{{ event.date }}</p>
+                    <h4><a :href="event.source">{{ event.title }}</a></h4>
+                    <p>{{ event.summary }}</p>
+                  </li>
+                </ol>
+              </div>
+              <div class="chapter-actions">
+                <details class="chapter-sources">
+                  <summary>Sources and recordings</summary>
+                  <ul>
+                    <li v-for="[label, href] in chapter.sources" :key="href"><a :href="href">{{ label }}</a></li>
                   </ul>
-                </figure>
-                <div v-if="chapter.parallel" class="parallel-events">
-                  <h3>{{ chapter.parallel.title }}</h3>
-                  <ol>
-                    <li v-for="event in chapter.parallel.events" :id="event.id" :key="event.id"
-                      :tabindex="relatedTargets.has(event.id) ? -1 : undefined">
-                      <p class="parallel-date">{{ event.date }}</p>
-                      <h4><a :href="event.source">{{ event.title }}</a></h4>
-                      <p>{{ event.summary }}</p>
-                    </li>
-                  </ol>
-                </div>
-              </section>
-          </div>
+                </details>
+                <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
+                <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(chapter.id)"
+                  :aria-label="(savedChapterId === chapter.id ? 'Clear saved place at ' : 'Save my place at ') + chapter.title">
+                  {{ savedChapterId === chapter.id ? 'Clear saved place' : 'Save my place' }}
+                </button>
+                <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
+                <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === chapter.id ? bookmarkFeedback.message : '' }}</span>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
       <p id="history-end" class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
@@ -411,125 +398,53 @@ onBeforeUnmount(() => stopTracking?.())
 }
 .bookmark:disabled { cursor: default; }
 .history-body {
-  width: min(92%, 76rem);
+  width: min(94%, 92rem);
   margin-inline: auto;
   padding-block: 1.5rem clamp(3rem, 7vw, 6rem);
 }
 .history-origins {
   margin: 1.5rem auto 2.5rem;
-  max-width: 59rem;
   scroll-margin-top: 1rem;
 }
-.money-scenes {
+.history-origins > :is(h2, h3, p, details) {
   position: relative;
-  list-style: none;
-  margin-block: 2rem;
-  padding: 0;
-}
-.money-scenes::before {
-  position: absolute;
-  inset: 0 auto 0 50%;
-  border-inline-start: 1px solid var(--timeline-line);
-  content: '';
-}
-.money-scenes > li {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  column-gap: clamp(3rem, 8vw, 7rem);
-  padding-block: .75rem 1.15rem;
-  scroll-margin-top: 1rem;
-}
-.money-scenes > li::before {
-  position: absolute;
-  inset: 1.45rem auto auto 50%;
-  transform: translateX(-50%);
-  width: .6rem;
-  height: .6rem;
-  border: 1px solid var(--timeline-line);
-  border-radius: 50%;
+  max-width: 57ch;
+  margin-inline: auto;
+  padding: .35rem .6rem;
   background: var(--timeline-paper);
-  content: '';
 }
-.money-scenes > .money-current::before { background: var(--timeline-ink); }
-.money-copy { position: relative; min-width: 0; grid-area: 1 / 1; overflow-wrap: anywhere; }
-.money-copy::before {
-  position: absolute;
-  inset: .95rem auto auto 100%;
-  width: clamp(1.5rem, 4vw, 3.5rem);
-  border-block-start: 1px solid var(--timeline-line);
-  content: '';
-}
-.money-scenes > li:nth-child(even) .money-copy { grid-column: 2; }
-.money-scenes > li:nth-child(even) .money-copy::before { inset-inline: auto 100%; }
-.money-scenes .history-illustration { grid-area: 1 / 2; align-self: center; margin: 0; min-width: 0; }
-.money-scenes > li:nth-child(even) .history-illustration { grid-column: 1; }
-.money-scenes :deep(.artifact-image) { height: clamp(6rem, 16vw, 12rem); }
-.money-scenes :deep(.scene-art) { min-height: clamp(6rem, 14vw, 10rem); }
-.money-scenes :deep(figcaption) { font-size: .82rem; line-height: 1.35; overflow-wrap: anywhere; }
-.money-scenes .money-related { font-size: .91rem; }
-.origin-threads .history-illustration { margin: 0 0 .65rem; }
-.money-scenes h3 { margin: .25rem 0 .45rem; color: var(--timeline-ink); font-size: 1.2rem; line-height: 1.18; }
-.money-scenes p { margin: 0 0 .52rem; }
-.money-scenes summary { color: var(--purple); cursor: pointer; }
-.money-scenes details ul { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
-.origin-takeaway { max-width: 55ch; margin: 0 auto 2rem; }
-.origin-transition { margin-block: 1rem .4rem; text-align: center; color: var(--timeline-ink); }
-.origin-threads .history-illustration { width: 4.8rem; }
-.money-prelude {
-  max-width: 52ch;
-  margin: 1.2rem auto;
-}
-.money-prelude summary { color: var(--purple); cursor: pointer; font-weight: 700; }
-.money-prelude ul { padding-inline-start: 1.35rem; }
-.money-prelude li { margin-block: .65rem; }
+.history-origins > :is(h2, h3, p) { text-align: center; }
 .history-origins > h2 {
   color: var(--timeline-ink);
   font-size: clamp(2rem, 5vw, 4rem);
-  margin: 0 0 .55rem;
-  text-align: center;
+  margin-block: 0 .55rem;
 }
-.history-origins > p {
-  max-width: 53ch;
-  margin-inline: auto;
-  text-align: center;
-}
-.origin-threads {
+.money-scenes, .origin-threads {
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 3.5rem;
-  position: relative;
-  margin: 1.7rem 0 0;
+  margin-block: 1.65rem 2rem;
   padding: 0;
 }
-.origin-threads::before {
-  position: absolute;
-  inset: .75rem auto 0 50%;
-  border-left: 1px dashed var(--timeline-line);
-  content: '';
+.money-scenes h3, .origin-card h3 {
+  margin: .1rem 0 .55rem;
+  color: var(--timeline-ink);
+  font-size: clamp(1.2rem, 2.5vw, 1.75rem);
+  line-height: 1.16;
 }
-.origin-threads li {
-  padding: 0 .75rem 1.1rem;
-  position: relative;
-}
-.origin-threads li::after {
-  position: absolute;
-  top: .7rem;
-  right: -1.75rem;
-  width: 1.75rem;
-  border-top: 1px dashed var(--timeline-line);
-  content: '';
-}
-.origin-threads li:nth-child(even)::after { right: auto; left: -1.75rem; }
-.origin-threads h3 { font-size: 1.3rem; margin: .15rem 0 .35rem; }
-.origin-threads p { margin: 0; }
-.origin-threads .chapter-date, .origin-kind { color: #695366; font-size: .91rem; }
-.origin-threads .origin-kind { margin-top: .35rem; font-weight: 650; }
+.money-copy p, .origin-card p { margin: 0 0 .65rem; }
+.money-copy summary, .money-prelude summary { color: var(--purple); cursor: pointer; }
+.money-copy details ul { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
+.money-copy :deep(.artifact-image) { height: clamp(8rem, 18vw, 13rem); }
+.money-copy :deep(.scene-art) { min-height: clamp(6rem, 14vw, 10rem); }
+.origin-card .history-illustration { width: 4.8rem; }
+.origin-card .chapter-date, .origin-kind { color: #695366; font-size: .91rem; }
+.origin-card .origin-kind { font-weight: 650; }
+.money-prelude summary { font-weight: 700; }
+.money-prelude ul { padding-inline-start: 1.35rem; }
+.money-prelude li { margin-block: .65rem; }
 .origin-destination {
+  position: relative;
   display: table;
-  margin: 0 auto;
+  margin: 1rem auto;
   padding: .23rem .7rem;
   border: 1px solid var(--timeline-line);
   border-radius: 1rem;
@@ -556,38 +471,42 @@ onBeforeUnmount(() => stopTracking?.())
 .chapter-nav a, .chapter-nav a:last-child { padding: .2rem .35rem; border: 0; }
 .chapter-nav a[aria-current] { background: #f3e8f1; font-weight: 700; }
 
-.history-story {
+.history-timeline {
+  --marker-width: clamp(8.75rem, 14vw, 12rem);
+  --line-offset: 50%;
   position: relative;
-  padding-block: 1.25rem 2rem;
 }
-.history-sticky-stage { display: none; }
-.history-story::before {
+.history-timeline::before {
   position: absolute;
-  z-index: 1;
   pointer-events: none;
-  inset: 0 auto 0 50%;
+  inset: 0 auto 0 var(--line-offset);
   width: 2px;
   transform: translateX(-50%);
   background: linear-gradient(transparent, var(--timeline-line) 2rem, var(--timeline-line) calc(100% - 2rem), transparent);
   content: '';
 }
-.history-chapter {
-  --marker-width: clamp(9rem, 15vw, 12rem);
+.history-story { padding-block: 1.25rem 2rem; }
+.history-chapter, .money-scenes > li, .origin-threads > li {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--marker-width) minmax(0, 1fr);
   align-items: start;
-  padding-block: 0 clamp(2.2rem, 5vw, 4rem);
+  padding-block-end: clamp(1.35rem, 3.5vw, 3rem);
   scroll-margin-top: 1.25rem;
 }
 .history-chapter:last-child { padding-block-end: 0; }
+.history-chapter:focus, .money-scenes > li:focus { outline: none; }
+.history-chapter:focus-visible > .chapter-panel, .money-scenes > li:focus-visible > .money-copy {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
 .chapter-alias { position: absolute; inset: 0 auto auto 0; scroll-margin-top: 1.25rem; }
 .chapter-reset::before {
   position: absolute;
   z-index: 2;
   pointer-events: none;
   top: -1.15rem;
-  left: 50%;
+  left: var(--line-offset);
   width: .5rem;
   height: 1.5rem;
   transform: translateX(-50%);
@@ -605,14 +524,15 @@ onBeforeUnmount(() => stopTracking?.())
 }
 .chapter-marker::before {
   position: absolute;
-  inset-inline: 0;
+  inset-inline: 0 50%;
   top: 50%;
   height: 2px;
   background: repeating-linear-gradient(90deg, var(--timeline-line) 0 5px, #e8d7e5 5px 8px)
     var(--rail-cursor, 0px) 0;
   content: '';
 }
-.history-chapter:nth-child(even) .chapter-marker::before {
+:is(.history-chapter, .money-scenes > li, .origin-threads > li):nth-child(even) .chapter-marker::before {
+  inset-inline: 50% 0;
   background-position-x: calc(-1 * var(--rail-cursor, 0px));
 }
 .chapter-marker::after {
@@ -626,7 +546,7 @@ onBeforeUnmount(() => stopTracking?.())
   transform: rotate(-135deg);
   content: '';
 }
-.history-chapter:nth-child(even) .chapter-marker::after {
+:is(.history-chapter, .money-scenes > li, .origin-threads > li):nth-child(even) .chapter-marker::after {
   right: 0;
   left: auto;
   transform: rotate(45deg);
@@ -647,36 +567,40 @@ onBeforeUnmount(() => stopTracking?.())
   text-align: center;
   text-wrap: balance;
 }
-.chapter-reached .chapter-marker span {
+.chapter-reached .chapter-marker span, .money-current .chapter-marker span {
   border-color: var(--timeline-ink);
   background: var(--timeline-ink);
   color: #fff7ee;
 }
-.chapter-current .chapter-marker span { outline: 2px solid var(--timeline-line); outline-offset: 3px; }
-.chapter-panel {
+.chapter-current .chapter-marker span, .money-current .chapter-marker span { outline: 2px solid var(--timeline-line); outline-offset: 3px; }
+.chapter-panel, .money-copy, .origin-card {
+  --art-direction: -1;
   grid-area: 1 / 1;
   position: relative;
-  padding: clamp(.5rem, 2.4vw, 1.9rem);
+  min-width: 0;
+  padding: clamp(.85rem, 2.3vw, 1.65rem);
+  border: 1px solid #e8d7e5;
+  border-radius: 1.1rem;
+  background: #fffaf7;
   overflow-wrap: anywhere;
 }
-.history-chapter:nth-child(even) .chapter-panel { grid-column: 3; }
-.history-illustration {
+:is(.history-chapter, .money-scenes > li, .origin-threads > li):nth-child(even) > :is(.chapter-panel, .money-copy, .origin-card) {
   --art-direction: 1;
-  grid-area: 1 / 3;
-  align-self: start;
+  grid-column: 3;
+}
+.history-illustration {
   min-width: 0;
-  margin: clamp(.75rem, 4vh, 2.5rem) clamp(.45rem, 2vw, 1.25rem) .6rem;
-}
-.history-chapter:nth-child(even) .history-illustration {
-  --art-direction: -1;
-  grid-column: 1;
-}
-.history-chapter .scene-motif {
-  align-self: center;
-  justify-self: center;
-  width: min(100%, 18rem);
   margin: 1rem 0;
 }
+.history-illustration :deep(figcaption),
+.chapter-scenery figcaption {
+  margin-top: .45rem;
+  color: #695366;
+  font-size: .86rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.history-chapter .scene-motif { width: min(100%, 18rem); margin-inline: auto; }
 .history-illustration :deep(.scene-art) {
   transform: translateX(calc(var(--art-shift, 0rem) * var(--art-direction)));
   opacity: var(--art-opacity, 1);
@@ -698,42 +622,14 @@ onBeforeUnmount(() => stopTracking?.())
   transform-origin: bottom;
   transform: scaleY(calc(.10 + .9 * var(--prop-progress, 1)));
 }
-.chapter-has-scenery { min-height: clamp(24rem, 63vh, 35rem); }
-.chapter-scenery {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  pointer-events: none;
-  margin: 0;
-  opacity: var(--art-opacity, 1);
-}
-.chapter-scenery img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 65%; }
-.chapter-scenery::after {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(0deg, var(--timeline-paper), transparent 21%, transparent 74%, var(--timeline-paper)),
-    linear-gradient(90deg, var(--timeline-paper) 39%, #fbf7f3db 53%, #fbf7f300 77%);
-  content: '';
-}
-.history-chapter:nth-child(even) .chapter-scenery::after {
-  background:
-    linear-gradient(0deg, var(--timeline-paper), transparent 21%, transparent 74%, var(--timeline-paper)),
-    linear-gradient(270deg, var(--timeline-paper) 39%, #fbf7f3db 53%, #fbf7f300 77%);
-}
-.chapter-scenery figcaption {
-  position: absolute;
-  z-index: 1;
-  inset: auto 1rem 1.25rem auto;
-  padding: .22rem .55rem;
-  border-radius: .25rem;
-  background: var(--timeline-paper);
-  color: var(--timeline-ink);
-  font-size: .86rem;
-}
-.history-chapter:nth-child(even) .chapter-scenery figcaption { inset-inline: 1rem auto; }
-@media (min-width: 60.01rem) {
-  .chapter-plain + .chapter-plain { margin-block-start: -2.7rem; }
+.chapter-scenery { margin: 1rem 0; opacity: var(--art-opacity, 1); }
+.chapter-scenery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 18rem;
+  object-fit: cover;
+  border-radius: .65rem;
 }
 .chapter-panel h2 {
   color: var(--timeline-ink);
@@ -760,8 +656,6 @@ blockquote cite { color: #695366; }
 }
 .chapter-actions [role="status"] { color: var(--timeline-ink); }
 .history-junction {
-  grid-area: 2 / 1 / auto / -1;
-  z-index: 2;
   width: min(100%, 28rem);
   margin: 1rem auto 1.8rem;
   padding: .75rem;
@@ -825,12 +719,6 @@ blockquote cite { color: #695366; }
   background: #301f37;
   color: #fff0e2;
 }
-.history-chapter .genesis-companion {
-  grid-area: 1 / 3;
-  margin: clamp(.75rem, 4vh, 2.5rem) auto .6rem;
-  width: calc(100% - 2rem);
-}
-.history-chapter:nth-child(even) .genesis-companion { grid-column: 1; }
 .history-genesis dl { margin: .55rem 0 0; }
 .history-genesis dl > div + div {
   margin-block-start: .65rem;
@@ -858,56 +746,25 @@ blockquote cite { color: #695366; }
   vertical-align: .12em;
   content: '';
 }
-.parallel-events {
-  grid-area: 3 / 1 / auto / -1;
-  position: relative;
-  z-index: 2;
-  margin: 1rem auto .4rem;
-  width: min(100%, 61rem);
-}
+.parallel-events { margin: 1.15rem 0; }
 .parallel-events h3 {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 auto 1.2rem;
-  padding: .35rem .75rem;
-  background: var(--timeline-paper);
+  margin: 0 0 .8rem;
   color: var(--timeline-ink);
-  text-align: center;
-  font-size: clamp(1.15rem, 2.4vw, 1.6rem);
+  font-size: clamp(1.12rem, 2.2vw, 1.45rem);
 }
 .parallel-events ol {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.15rem 6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .7rem;
   list-style: none;
   padding: 0;
   margin: 0;
 }
 .parallel-events li {
-  position: relative;
   min-width: 0;
-  padding-bottom: .75rem;
+  padding: .55rem .68rem;
+  border-inline-start: 2px solid var(--timeline-line);
   scroll-margin-top: 1.25rem;
-}
-.parallel-events li:nth-child(odd) { padding-inline-start: clamp(0rem, 5vw, 3rem); }
-.parallel-events li:nth-child(even) { margin-top: 1.5rem; padding-inline-end: clamp(0rem, 5vw, 3rem); }
-.parallel-events li::before {
-  position: absolute;
-  top: .7rem;
-  left: 100%;
-  width: 3rem;
-  height: 1px;
-  background: var(--timeline-line);
-  transform: skewY(26deg);
-  transform-origin: left;
-  content: '';
-}
-.parallel-events li:nth-child(even)::before {
-  right: 100%;
-  left: auto;
-  transform: skewY(-26deg);
-  transform-origin: right;
 }
 .parallel-events h4 { margin: .1rem 0 .25rem; font-size: 1.2rem; }
 .parallel-events p { margin: 0; }
@@ -915,138 +772,33 @@ blockquote cite { color: #695366; }
 .chapter-end { margin-block: 1.7rem 0; text-align: center; }
 .chapter-end .button { display: inline-block; }
 @media (max-width: 60rem) {
-  .history-story::before, .chapter-reset::before { left: .5rem; }
-  .history-chapter, .history-chapter:nth-child(even) {
-    grid-template-columns: 1rem minmax(0, 1fr);
-    column-gap: .75rem;
-    padding-block-end: 1.45rem;
+  .history-timeline { --line-offset: .46rem; }
+  .history-origins > :is(h2, h3, p, details), .origin-destination { margin-inline-start: 1.65rem; }
+  .history-chapter, .money-scenes > li, .origin-threads > li {
+    grid-template-columns: 1.65rem minmax(0, 1fr);
+    padding-block-end: 1.5rem;
+  }
+  :is(.history-chapter, .money-scenes > li, .origin-threads > li):nth-child(n) > :is(.chapter-panel, .money-copy, .origin-card) {
+    --art-direction: 1;
+    grid-area: 2 / 2;
+    margin-top: .5rem;
   }
   .chapter-marker {
     grid-area: 1 / 2;
     justify-self: start;
     min-width: 0;
     min-height: auto;
-    margin: 0 0 .45rem;
+    margin: 0;
   }
-  .chapter-marker::before, .history-chapter:nth-child(even) .chapter-marker::before {
-    inset-inline: -1.25rem 50%;
+  :is(.history-chapter, .money-scenes > li, .origin-threads > li):nth-child(n) .chapter-marker::before {
+    inset-inline: -1.19rem 50%;
   }
-  .chapter-marker::after, .history-chapter:nth-child(even) .chapter-marker::after {
-    inset-inline: -1.2rem auto;
+  :is(.history-chapter, .money-scenes > li, .origin-threads > li):nth-child(n) .chapter-marker::after {
+    inset-inline: -1.19rem auto;
     transform: rotate(45deg);
   }
-  .chapter-has-scenery { padding-block-end: clamp(7rem, 27vh, 12rem); }
-  .chapter-scenery img { object-position: 62% bottom; }
-  .chapter-has-scenery .chapter-scenery::after {
-    background: linear-gradient(180deg, var(--timeline-paper) 5%, #fbf7f3f4 46%, #fbf7f3be 65%, transparent 87%, var(--timeline-paper));
-  }
-  .chapter-scenery figcaption { max-width: calc(100% - 2rem); }
   .chapter-marker span { max-width: 100%; }
-  .chapter-panel, .history-chapter:nth-child(even) .chapter-panel { grid-area: 2 / 2; }
-  .history-chapter:nth-child(n) .history-illustration {
-    --art-direction: 1;
-    grid-area: 3 / 2;
-    margin: .55rem 0 .9rem;
-  }
-  .history-chapter:nth-child(n) .scene-motif {
-    width: min(100%, 16rem);
-    margin-block: .28rem .52rem;
-    justify-self: start;
-  }
   .history-illustration :deep(.scene-art) { transform: translateX(calc(var(--art-shift, 0rem) * .26)); }
-  .history-junction, .history-chapter:nth-child(n) .genesis-companion { grid-area: 4 / 2; }
-  .history-chapter:nth-child(n) .genesis-companion { margin: .6rem 0; width: 100%; }
-  .parallel-events { grid-area: 5 / 2; }
-  .parallel-events h3 { margin-inline-start: 0; padding-inline: 0; text-align: left; }
-  .parallel-events ol { grid-template-columns: 1fr; gap: .65rem; }
-  .parallel-events li:nth-child(n) { margin: 0; padding-inline: .5rem 0; }
-  .parallel-events li:nth-child(n)::before {
-    left: -1.25rem;
-    right: auto;
-    width: 1.45rem;
-    transform: skewY(18deg);
-    transform-origin: right;
-  }
-}
-@media (max-width: 38rem) {
-  .money-scenes::before { inset-inline-start: .5rem; }
-  .money-scenes > li {
-    grid-template-columns: minmax(0, 1fr);
-    padding-inline-start: 1.5rem;
-    row-gap: .35rem;
-  }
-  .money-scenes > li::before { inset-inline-start: .5rem; }
-  .money-scenes > li:nth-child(n) .money-copy { grid-area: 1 / 1; }
-  .money-scenes > li:nth-child(n) .money-copy::before { display: none; }
-  .money-scenes > li:nth-child(n) .history-illustration { grid-area: 2 / 1; }
-  .money-scenes :deep(.scene-art) { min-height: 4.75rem; }
-
-  .origin-threads { grid-template-columns: 1fr; }
-  .origin-threads::before { left: .5rem; }
-  .origin-threads li { padding-inline: 1.8rem 0; }
-  .origin-threads li::after, .origin-threads li:nth-child(even)::after { left: .5rem; width: .9rem; }
-  .origin-destination { margin-inline: 0 auto; }
-}
-@media (min-width: 74rem) and (min-height: 42rem) {
-  .history-stage-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: clamp(1.5rem, 4vw, 3.3rem);
-    align-items: start;
-  }
-  .history-story::before,
-  .chapter-reset::before,
-  .money-scenes::before,
-  .money-scenes > li::before,
-  .origin-threads::before,
-  .origin-threads li::after { display: none; }
-  .history-sticky-stage { display: block; }
-  .history-reading { min-width: 0; }
-  .history-origins { margin-top: .8rem; }
-  .money-scenes > li {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: .35rem;
-  }
-  .money-scenes > li:nth-child(n) .money-copy { grid-area: 1 / 1; }
-  .money-scenes > li:nth-child(n) .money-copy::before { display: none; }
-  .money-scenes > li:nth-child(n) .history-illustration { grid-area: 2 / 1; }
-  .origin-threads { grid-template-columns: 1fr; }
-  .origin-threads li { padding-inline: 0; }
-  .history-chapter, .history-chapter:nth-child(even) {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    min-height: 49vh;
-    padding-block-end: 2.5rem;
-  }
-  .chapter-marker {
-    grid-area: 1 / 1;
-    justify-self: start;
-    min-height: 0;
-    margin: 1.1rem 0 .75rem;
-  }
-  .chapter-marker::before, .chapter-marker::after { display: none; }
-  .history-chapter .chapter-marker span {
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--timeline-ink);
-  }
-  .chapter-panel, .history-chapter:nth-child(even) .chapter-panel { grid-area: 2 / 1; padding: 0; }
-  .history-chapter:nth-child(n) .history-illustration,
-  .history-chapter:nth-child(n) .scene-motif {
-    grid-area: 3 / 1;
-    margin: .3rem 0 1rem;
-    justify-self: stretch;
-  }
-  .history-junction, .history-chapter:nth-child(n) .genesis-companion { grid-area: 4 / 1; }
-  .parallel-events { grid-area: 5 / 1; }
-  .chapter-has-scenery { padding-block-end: 7rem; }
-  .chapter-has-scenery .chapter-scenery::after {
-    background: linear-gradient(180deg, var(--timeline-paper) 5%, #fbf7f3f4 46%, #fbf7f3be 65%, transparent 87%, var(--timeline-paper));
-  }
-  .history-illustration :deep(.scene-art) { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .history-illustration :deep(.scene-art), .chapter-scenery { transform: none; opacity: 1; }

@@ -179,8 +179,10 @@ const personas = [
       }
       const compactRail = await prehistory.locator(':scope > li').evaluateAll(items => items.every((item, index) => {
         const art = item.querySelector('figure').getBoundingClientRect();
-        const date = item.querySelector('.chapter-date').getBoundingClientRect();
-        return item.querySelector('.money-copy').getBoundingClientRect().bottom <= art.top
+        const date = item.querySelector('.chapter-marker').getBoundingClientRect();
+        const card = item.querySelector('.money-copy');
+        const text = card.querySelector('h3').getBoundingClientRect();
+        return card.contains(item.querySelector('figure')) && text.bottom <= art.top
           && date.right <= innerWidth && art.right <= innerWidth
           && (!index || items[index - 1].getBoundingClientRect().bottom <= item.getBoundingClientRect().top);
       }));
@@ -359,7 +361,7 @@ const personas = [
         return date.left >= 0 && date.right <= innerWidth && el.scrollWidth <= el.clientWidth;
       });
       assert.ok(dateFits, 'A long date range fits at enlarged text size');
-      const mobileRail = await origin.locator('..').evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').left));
+      const mobileRail = await page.locator('.history-timeline').evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').left));
       assert.ok(mobileRail > 0 && mobileRail <= 12, 'The phone rail stays in the left margin');
       const abc = page.getByRole('region', { name: 'The argument becomes two chains' });
       await answer(page, 'Which client launched the fork and which added support?', abc.locator('.parallel-events'), [
@@ -630,19 +632,42 @@ const personas = [
     name: 'Reader following one history timeline on a wide screen', width: 1440, height: 900,
     async visit(page) {
       await follow(page, 'History', '/history/');
-      const stage = page.getByRole('complementary', { name: 'Scrolling chapter timeline' });
-      await stage.locator('.stage-rail').waitFor();
-      const chapter = page.locator('#return-to-mother');
-      await chapter.evaluate(element => scrollTo(0, scrollY + element.getBoundingClientRect().top - innerHeight * .25 + 8));
-      await stage.locator('[data-stage-chapter="return-to-mother"][aria-current]').waitFor();
-      assert.equal(await stage.locator('[data-connector="return-to-mother"]').count(), 1);
-      assert.equal(await chapter.getByRole('heading').innerText(), 'Cancel the debt. Let the family go home.');
-      for (const selector of ['.money-scenes', '#return-to-mother', '.origin-threads', '.history-story']) {
-        assert.equal(await page.locator(selector).evaluate(element => getComputedStyle(element, '::before').display), 'none');
+      const timeline = page.locator('.history-timeline');
+      assert.equal(await timeline.count(), 1);
+      assert.equal(await page.getByRole('complementary', { name: 'Scrolling chapter timeline' }).count(), 0);
+      const ancient = timeline.locator('#return-to-mother .money-copy');
+      assert.equal(await ancient.getByRole('heading').innerText(), 'Cancel the debt. Let the family go home.');
+      assert.match(await ancient.innerText(), /Enmetena of Lagash/);
+      assert.equal(await ancient.locator('figure').count(), 1);
+      await ancient.locator('summary').click();
+      await ancient.locator('details a').first().waitFor();
+      for (const [id, content] of [
+        ['steam-drops-bitcoin', /fees close to \$20/],
+        ['bitcoin-cash-city-return', /69 nights/],
+        ['satoshidice-launch', /took bets directly/],
+        ['hearn-leaves-bitcoin', /sold his coins/],
+        ['the-forums-split', /Ship of Theseus/],
+      ]) {
+        const panel = timeline.locator(`#${id} .chapter-panel`);
+        assert.match(await panel.innerText(), content);
+        assert.ok(await panel.locator('figure').count());
+        await panel.getByText('Sources and recordings').click();
+        await panel.locator('details a').first().waitFor();
       }
-      await page.setViewportSize({ width: 390, height: 844 });
-      assert.equal(await stage.isVisible(), false);
-      assert.notEqual(await page.locator('.money-scenes').evaluate(element => getComputedStyle(element, '::before').display), 'none');
+      assert.ok(await timeline.evaluate(el => {
+        const line = getComputedStyle(el, '::before');
+        return Math.abs(parseFloat(line.height) - el.getBoundingClientRect().height) < 2;
+      }), 'One line runs through both prehistory and modern chapters');
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        const panel = timeline.locator('#steam-drops-bitcoin .chapter-panel');
+        assert.ok(await panel.evaluate(card => {
+          const art = card.querySelector('figure').getBoundingClientRect();
+          const bounds = card.getBoundingClientRect();
+          return bounds.right <= innerWidth && art.left >= bounds.left && art.right <= bounds.right
+            && document.documentElement.scrollWidth <= innerWidth;
+        }), 'The card and illustration fit on a phone');
+      }
     },
   },
   {
@@ -651,9 +676,9 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
-      assert.equal(await chapters.locator(':scope > :is(.history-illustration, .chapter-scenery, .history-genesis)').count(), historyChapters.length + 1);
+      assert.equal(await chapters.locator(':scope > .chapter-panel > :is(.history-illustration, .chapter-scenery, .history-genesis)').count(), historyChapters.length + 1);
       assert.deepEqual(await chapters.evaluateAll(sections => sections.filter(section =>
-        !section.querySelector(':scope > :is(.history-illustration, .chapter-scenery, .history-genesis)')
+        !section.querySelector(':scope > .chapter-panel > :is(.history-illustration, .chapter-scenery, .history-genesis)')
       ).map(section => section.id)), [], 'Every chapter has an illustration or a genesis diagram');
       const fork = page.locator('#bitcoin-overflow .scene-overflow-fork');
       const moveFork = (position) => fork.evaluate((element, offset) => {
@@ -696,7 +721,7 @@ const personas = [
       await answer(page, 'Who joined the Foundation board in 2014?', page.locator('#foundation-board-election'), [
         /Bobby Lee ran BTC China/, /Brock Pierce had acted in The Mighty Ducks/,
       ]);
-      const misplacedCaptions = await chapters.locator(':scope > .history-illustration').evaluateAll(figures =>
+      const misplacedCaptions = await chapters.locator(':scope > .chapter-panel > .history-illustration').evaluateAll(figures =>
         figures.filter(figure => {
           const caption = figure.querySelector('figcaption');
           return caption && caption.getBoundingClientRect().top < figure.querySelector('.scene-art').getBoundingClientRect().bottom;
@@ -712,7 +737,7 @@ const personas = [
         /\$4,329\.51/, /\$3,699\.99/,
       ]);
       const rail = await page.waitForFunction(() => {
-        const story = document.querySelector('.history-story');
+        const story = document.querySelector('.history-timeline');
         if (!story) return false;
         const bounds = story.getBoundingClientRect();
         const line = getComputedStyle(story, '::before');
@@ -720,8 +745,9 @@ const personas = [
         return spansStory ? { center: bounds.x + bounds.width / 2 } : false;
       }, undefined, { timeout: 5000 });
       const spine = await rail.jsonValue();
-      for (const [index, direction] of [[1, 1], [2, -1]]) {
-        const section = chapters.nth(index);
+      for (const id of ['first-bitcoin-payment', 'bitcoin-pizza']) {
+        const section = story.locator('#' + id);
+        const direction = await section.evaluate(el => [...el.parentElement.children].indexOf(el) % 2 ? 1 : -1);
         const marker = await section.locator('.chapter-marker span').boundingBox();
         assert.ok(marker && Math.abs(marker.x + marker.width / 2 - spine.center) < 2, 'Date stays on the rail');
 
@@ -749,7 +775,7 @@ const personas = [
           const art = document.querySelector(`#${id} .scene-art`);
           const x = new DOMMatrix(getComputedStyle(art).transform).m41;
           return x * side > 4 && Number(getComputedStyle(art).opacity) < .9;
-        }, { id: await section.getAttribute('id'), side: -direction });
+        }, { id: await section.getAttribute('id'), side: direction });
       }
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.waitForFunction(() => {
