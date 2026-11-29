@@ -17,7 +17,7 @@ const unavailableHeading = ref(null)
 const unavailable = ref(false)
 const addressOnly = computed(() => saved.value && !Object.hasOwn(saved.value, 'request'))
 const requestUnavailable = computed(() => props.showUnavailable && (unavailable.value || addressOnly.value))
-const paymentPrepared = computed(() => saved.value?.request?.status === 'prepared')
+const paymentInProgress = computed(() => ['prepared', 'submitted'].includes(saved.value?.request?.status))
 const confirmedWalletPayment = computed(() => {
   const { wallet, request } = saved.value ?? {}
   if (!wallet || request?.status !== 'confirmed' || !/^[a-f0-9]{64}$/.test(request.txid)) return null
@@ -86,7 +86,7 @@ function refreshRequestOnReturn() {
 }
 
 async function save(nextAddress, event) {
-  if (busy.value || paymentPrepared.value || !saved.value || (nextAddress !== null && !saved.value.wallet)) return
+  if (busy.value || paymentInProgress.value || !saved.value || (nextAddress !== null && !saved.value.wallet)) return
   const control = event.currentTarget
   busy.value = true
   message.value = ''
@@ -168,11 +168,11 @@ onBeforeUnmount(() => {
       </details>
       <label>
         Test distribution address
-        <input ref="field" v-model="address" type="text" required maxlength="96" :readonly="busy || paymentPrepared"
+        <input ref="field" v-model="address" type="text" required maxlength="96" :readonly="busy || paymentInProgress"
           autocomplete="off" autocapitalize="off" spellcheck="false">
       </label>
-      <button type="submit" :aria-disabled="busy || paymentPrepared || !saved.wallet">Save test receiving address</button>
-      <button v-if="saved.address" class="secondary-action" type="button" :aria-disabled="busy || paymentPrepared"
+      <button type="submit" :aria-disabled="busy || paymentInProgress || !saved.wallet">Save test receiving address</button>
+      <button v-if="saved.address" class="secondary-action" type="button" :aria-disabled="busy || paymentInProgress"
         @click="save(null, $event)">Remove test receiving address</button>
     </form>
     <div v-if="saved?.request?.status === 'confirmed'" class="distribution-form">
@@ -184,12 +184,12 @@ onBeforeUnmount(() => {
       <p>Transaction ID <code>{{ saved.request.txid }}</code></p>
     </div>
     <div v-else-if="saved?.request?.txid" class="distribution-form">
-      <p>{{ saved.request.status === 'pending'
-        ? 'The test payment is waiting for a new block.'
-        : 'The test payment is being checked after a network change.' }}</p>
+      <p v-if="saved.request.status === 'submitted'">The node received your test payment. It’s waiting to be included in a block.</p>
+      <p v-else-if="saved.request.status === 'pending'">The test payment is waiting for a new block.</p>
+      <p v-else>The test payment is being checked after a network change.</p>
       <p>Transaction ID <code>{{ saved.request.txid }}</code></p>
     </div>
-    <p v-else-if="paymentPrepared">A test payment is prepared. You can check its status again here.</p>
+    <p v-else-if="paymentInProgress">A test payment is prepared. You can check its status again here.</p>
     <div v-else-if="saved?.address && Object.hasOwn(saved, 'request')" class="distribution-form">
       <p v-if="saved.request">Request received. Come back here to check its status.</p>
       <p v-else>You can ask the team for test XPI to try a payment. Test XPI has no cash value.</p>

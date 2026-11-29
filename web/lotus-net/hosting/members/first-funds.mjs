@@ -41,6 +41,9 @@ export function openFirstFunds(db, distributionAddress) {
       request_id TEXT PRIMARY KEY REFERENCES member_first_funds_receipt(request_id) ON DELETE CASCADE,
       state TEXT NOT NULL CHECK (state IN ('pending', 'unseen'))
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_first_funds_mempool (
+      request_id TEXT PRIMARY KEY REFERENCES member_first_funds_prepared(request_id) ON DELETE CASCADE
+    ) STRICT;
   `)
   const find = db.prepare(`
     SELECT request_id AS id, requested_at AS requestedAt FROM member_first_funds
@@ -65,8 +68,10 @@ export function openFirstFunds(db, distributionAddress) {
     WHERE p.user_id = ? AND p.profile_id = ? AND p.checkpoint = ?
   `)
   const preparedForMember = db.prepare(`
-    SELECT request_id AS id FROM member_first_funds_prepared
-    WHERE user_id = ? AND profile_id = ? AND checkpoint = ?
+    SELECT p.request_id AS id, p.txid, m.request_id IS NOT NULL AS observed
+    FROM member_first_funds_prepared p
+    LEFT JOIN member_first_funds_mempool m ON m.request_id = p.request_id
+    WHERE p.user_id = ? AND p.profile_id = ? AND p.checkpoint = ?
   `)
 
   function get(user, state) {
@@ -74,15 +79,17 @@ export function openFirstFunds(db, distributionAddress) {
     if (confirmed?.status === 'confirmed') return { ...confirmed }
     if (confirmed) return { id: confirmed.id, status: confirmed.status, txid: confirmed.txid }
     const prepared = preparedForMember.get(user.id, state.profile.id, state.profile.checkpoint)
-    if (prepared) return { ...prepared, status: 'prepared' }
+    if (prepared) return prepared.observed
+      ? { id: prepared.id, txid: prepared.txid, status: 'submitted' }
+      : { id: prepared.id, status: 'prepared' }
     return state.address
       ? find.get(user.id, state.profile.id, state.profile.checkpoint, state.revision) ?? null
       : null
   }
 
   function checkAddressChange(user, state) {
-    if (get(user, state)?.status === 'prepared') {
-      throw new DistributionAddressError(409, 'A payment is prepared. Wait for its status before changing this address.')
+    if (['prepared', 'submitted'].includes(get(user, state)?.status)) {
+      throw new DistributionAddressError(409, 'A test payment is in progress. Wait for its status before changing this address.')
     }
   }
 
@@ -264,6 +271,15 @@ export async function reconcileFirstFunds(db, profile, prepared, observe) {
     // Serialize the checked node snapshot and its receipt update with other operators.
     const observation = await observe()
     const previouslyConfirmed = !!recordedPayment(db, profile, prepared.id)
+    if (observation.state === 'pending' && !previouslyConfirmed) {
+      const saved = preparedFirstFunds(db, profile, prepared.id)
+      if (!saved || saved.txid !== prepared.txid || saved.sha256 !== prepared.sha256) {
+        throw new Error('The observed payment differs from the prepared payment.')
+      }
+      db.prepare('INSERT OR IGNORE INTO member_first_funds_mempool (request_id) VALUES (?)').run(prepared.id)
+    } else if (['confirmed', 'unseen', 'wire-mismatch'].includes(observation.state)) {
+      db.prepare('DELETE FROM member_first_funds_mempool WHERE request_id = ?').run(prepared.id)
+    }
     if (observation.state === 'confirmed') {
       writeReceipt(db, profile, prepared, { ...prepared, ...observation })
     } else if (['pending', 'unseen'].includes(observation.state) && previouslyConfirmed) {

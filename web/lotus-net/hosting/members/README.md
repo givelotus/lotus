@@ -114,8 +114,12 @@ change output to the declared funding wallet address, checks node admission, and
 stores one set of signed bytes. The request moves to the prepared list and
 the member sees that a test payment is prepared. Run the same submit command
 after a lost response or once a block includes the payment. A confirmed
-transaction produces a receipt. A mempool transaction stays pending. The
-command can only retry the stored bytes and reports the transaction it sees.
+transaction produces a receipt. Once reconciliation finds the exact signed
+payment in the node's mempool, the member sees that it is waiting for a
+block. If an unconfirmed payment is later absent from both the mempool
+and the confirmed chain, the account returns it to the prepared state.
+The command can only retry the stored bytes and reports
+the transaction it sees.
 If a request's current account or address changes before submission, the
 command refuses to send. Keep the hold until the operator reconciles it.
 
@@ -137,6 +141,10 @@ earlier confirmations. A check failure is reported per request and the
 process exits nonzero after checking the page. Retry the failed request
 with `--reconcile` or start a new sweep. The command needs the same verified
 network instance as the single-payment command.
+
+When upgrading an existing member database, start the member service with
+first funds enabled before using the upgraded operator command. The service
+creates the table for unconfirmed observations during startup.
 
 For a payment sent outside the preparation flow, such as the earlier manual
 Vase rehearsal, pass the raw signed hex from the daemon once it is mined.

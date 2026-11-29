@@ -56,8 +56,22 @@ test('the queue follows the exact receiving address and verified account', async
   assert.throws(() => addresses.update(member, { profileId: profile.id, checkpoint, revision: changed.revision, address: null },
     queue.checkAddressChange), { status: 409 })
   assert.throws(() => recordFirstFunds(db, profile, pending, payment), /Use --reconcile/)
+  await assert.rejects(reconcileFirstFunds(db, profile, { ...saved, sha256: 'ba'.repeat(32) },
+    () => ({ state: 'pending' })), /differs from the prepared payment/)
+  await reconcileFirstFunds(db, profile, saved, () => ({ state: 'pending' }))
+  assert.deepEqual(queue.get(member, changed), { id: pending.id, txid: payment.txid, status: 'submitted' })
+  assert.throws(() => queue.update(member, { ...intent, revision: changed.revision, requestId: pending.id }), { status: 409 })
+  assert.throws(() => addresses.update(member, { profileId: profile.id, checkpoint, revision: changed.revision, address: null },
+    queue.checkAddressChange), { status: 409 })
+  await assert.rejects(reconcileFirstFunds(db, profile, saved, () => { throw new Error('Index unavailable.') }),
+    /Index unavailable/)
+  assert.equal(queue.get(member, changed).status, 'submitted')
+  await reconcileFirstFunds(db, profile, saved, () => ({ state: 'unseen' }))
+  assert.deepEqual(queue.get(member, changed), { id: pending.id, status: 'prepared' })
+  await reconcileFirstFunds(db, profile, saved, () => ({ state: 'pending' }))
   await reconcileFirstFunds(db, profile, saved, () => ({ state: 'confirmed', height: payment.height, blockId: payment.blockId }))
   assert.deepEqual(queue.get(member, changed), { id: pending.id, ...payment, status: 'confirmed' })
+  assert.equal(db.prepare('SELECT count(*) AS recorded FROM member_first_funds_mempool').get().recorded, 0)
   assert.equal(pendingFirstFunds(db, profile).length, 0)
   assert.equal(preparedFirstFundsQueue(db, profile).length, 0)
   assert.deepEqual(firstFundsReconciliationPage(db, profile, '').payments.map(row => row.id), [pending.id])
