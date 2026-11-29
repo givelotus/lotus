@@ -993,6 +993,33 @@ const personas = [
     },
   },
   {
+    name: 'Wallet developer checking an opcode on a phone', width: 320, height: 568,
+    async visit(page) {
+      await follow(page, 'Run the developer quickstart', '/developers/#quickstart');
+      await follow(page, 'Browse the full protocol documentation', '/developers/docs/');
+      const search = page.getByRole('searchbox', { name: 'Search documentation' });
+      await search.fill('not-a-lotus-instruction');
+      await page.getByText('No matches. Try a different term.').waitFor();
+      await search.fill('OP_EMITLOG');
+      await page.getByRole('link', { name: 'EMITLOG · 0x6c', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.hash === '#opcode-6c');
+      const instruction = page.locator('#opcode-6c');
+      assert.match(await instruction.innerText(), /EMITLOG\s+0x6c/);
+      await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await instruction.getByRole('link', { name: 'EMITLOG' }).click();
+      await page.waitForURL(url => url.hash === '#instruction-6c');
+      assert.match(await page.locator('#instruction-6c').innerText(), /off-chain simulation.*invalid on-chain/is);
+      await page.locator('.docs-outline summary').click();
+      await page.getByRole('link', { name: 'Values and parsing', exact: true }).click();
+      await page.waitForURL(url => url.hash === '#values-and-parsing');
+      assert.match(await page.locator('#values-and-parsing + p').innerText(), /signed two's-complement little-endian/);
+      await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'VM chapter fits at enlarged text size');
+    },
+  },
+  {
     name: 'Node operator looking for an actual release', width: 1280,
     async visit(page) {
       await follow(page, 'Find a release', '/downloads/');
