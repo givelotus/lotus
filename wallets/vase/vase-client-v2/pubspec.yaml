@@ -1,0 +1,24 @@
+name: vase_client_v2
+description: Private watch-only Lotus V2 regtest preview.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  collection: ^1.19.1
+  hex: ^0.2.0
+  http: ^1.6.0
+  lotus_dart:
+    path: ../../../sdk/dart
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
