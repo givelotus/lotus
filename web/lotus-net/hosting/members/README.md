@@ -37,6 +37,25 @@ list before sending a campaign. The local preference does not sync contacts or
 send mail. Passkeys, shared groups and wallet linking are separate follow-on
 work. [Newsletter and payouts plan](../../review/newsletter-vase.md)
 
+## Select a mining network
+
+The member service uses the admitted regtest profile by default. To test the
+peer-enabled pool, explicitly set `LOTUS_MEMBER_POOL_PROFILE` to the reviewed
+provisional testnet registry ID. The current local mining proof used
+`lotus-v2-testnet-placeholder-5e8fa08f`.
+
+Set `LOTUS_MEMBER_POOL_RPC_PORT` and `LOTUS_MEMBER_POOL_CHRONIK_PORT` to the
+local ports, `LOTUS_MEMBER_POOL_COOKIE` to the absolute path to the protected
+RPC cookie, and `LOTUS_MEMBER_POOL_CHECKPOINT` to this instance's verified
+block-one hash in RPC byte order. Configure the daemon with its own native
+testnet pool payout address. Keep the node endpoints behind the member service.
+
+The peer-testnet adapter requires a connected peer and matching RPC and Chronik
+identity, checkpoint and tip before review or start. Address links are stored
+per profile. Keep the testnet wallet and explorer on that same instance before
+offering this flow to reviewers. This switch does not enable wallet signing or
+configure hosted routes. [Browser mining and payout evidence](../../review/member-mining-pilot-20261128.md)
+
 ## Password recovery in the private pilot
 
 From [the sign-in page](http://127.0.0.1:6285/review/account/?signin=1), choose

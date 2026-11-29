@@ -5,6 +5,7 @@ import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/reg
 import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { openMemberPool } from './member-pool.mjs'
+import { selectMiningProfile } from './mining-profile.mjs'
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 
@@ -185,4 +186,42 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   await node.rpc('invalidateblock', [maturityBlock])
   assert.equal((await firstReward()).blocksToMaturity, 1)
   assert.equal(await walletCategory(), 'immature')
+})
+
+
+test('peer testnet admits the pinned mining node and rejects an index on another tip', {
+  skip: process.env.LOTUS_MEMBER_POOL_TEST_PEER !== '1',
+}, async () => {
+  const env = process.env
+  const selected = selectMiningProfile(env.LOTUS_MEMBER_POOL_PROFILE)
+  assert.equal(selected.network, 'test')
+  const address = encodeTyped(selected.addressHrp, new Uint8Array(32).fill(9), 1)
+  const getAddress = () => ({ profile: selected, address })
+  const pool = openMemberPool({ env, getAddress })
+  const wrongIndex = openMemberPool({
+    env: { ...env, LOTUS_MEMBER_POOL_CHRONIK_PORT: env.LOTUS_MEMBER_POOL_TEST_STALE_CHRONIK },
+    getAddress,
+  })
+  await assert.rejects(wrongIndex.review('member'), /different chain tips/)
+  const wrongCheckpoint = openMemberPool({
+    env: { ...env, LOTUS_MEMBER_POOL_CHECKPOINT: 'e'.repeat(64) },
+    getAddress,
+  })
+  await assert.rejects(wrongCheckpoint.review('member'), /no longer matches/)
+  const wrongLink = openMemberPool({ env, getAddress: () => ({ profile, address: encodeTyped(profile.addressHrp, new Uint8Array(32).fill(9), 1) }) })
+  await assert.rejects(wrongLink.review('member'), /no longer matches/)
+  const review = await pool.review('member')
+  assert.equal(review.checkpoint, env.LOTUS_MEMBER_POOL_CHECKPOINT)
+  await assert.rejects(wrongIndex.change('member', { action: 'start', ...review }), /different chain tips/)
+  const session = await pool.change('member', { action: 'start', ...review })
+  try {
+    const job = await pool.change('member', { action: 'getminingjob', sessionId: session.sessionId })
+    const work = decodePoolJob(job, session.descriptor, session.workerId, session.terms)
+    assert.equal(work.descriptor.chainid, selected.signingChainId)
+    const history = await pool.payoutHistory('member', null)
+    assert.ok(history.payouts.some(payout => payout.txid === env.LOTUS_MEMBER_POOL_TEST_PAYOUT
+      && payout.atoms === '5000000000' && payout.blocksToMaturity === null))
+  } finally {
+    await pool.change('member', { action: 'stop', sessionId: session.sessionId })
+  }
 })

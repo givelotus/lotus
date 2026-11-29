@@ -1,24 +1,33 @@
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import reviewRegistry from '../../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
 import { decodeTyped, K, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
-const id = registry.active_profiles.regtest
-const selected = registry.profiles[id]
-if (selected?.rpc_network !== 'regtest' || !Object.hasOwn(K, selected.native_address_hrp)) {
-  throw new Error('The private Vase regtest profile has no supported native address codec.')
+export function selectMiningProfile(id = registry.active_profiles.regtest) {
+  const activeRegtest = id === registry.active_profiles.regtest
+  const selected = activeRegtest ? registry.profiles[id] : reviewRegistry.profiles[id]
+  if ((activeRegtest ? selected?.rpc_network !== 'regtest'
+    : selected?.rpc_network !== 'test' || selected.status !== 'provisional-daemon')
+      || !Object.hasOwn(K, selected.native_address_hrp)) {
+    throw new Error('Select the active regtest or a registered provisional Lotus V2 testnet profile.')
+  }
+  return Object.freeze({
+    id,
+    network: selected.rpc_network,
+    caip2: selected.caip2,
+    genesis: selected.genesis_rpc_hex,
+    signingChainId: selected.signing_chain_id_hex,
+    addressHrp: selected.native_address_hrp,
+    chronikGenesis: selected.genesis_chronik_hex,
+    chronikProfileId: selected.chronik_index_profile_id,
+  })
 }
-
-const profile = Object.freeze({
-  id,
-  network: selected.rpc_network,
-  caip2: selected.caip2,
-  genesis: selected.genesis_rpc_hex,
-  signingChainId: selected.signing_chain_id_hex,
-  addressHrp: selected.native_address_hrp,
-})
 
 export class InvalidMiningLink extends Error {}
 
-export function createMiningProfileStore(db) {
+export function createMiningProfileStore(db, profileId) {
+  const { chronikGenesis, chronikProfileId, ...profile } = selectMiningProfile(profileId)
+  Object.freeze(profile)
+  const { id } = profile
   db.exec(`
     CREATE TABLE IF NOT EXISTS member_mining_address (
       user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,

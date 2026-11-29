@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
 import { decodePoolJob, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
@@ -24,6 +24,7 @@ export class MemberPoolError extends Error {
 
 export function openMemberPool({ env, getAddress }) {
   const {
+    LOTUS_MEMBER_POOL_PROFILE: profileId,
     LOTUS_MEMBER_POOL_RPC_PORT: port,
     LOTUS_MEMBER_POOL_COOKIE: cookie,
     LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
@@ -38,6 +39,9 @@ export function openMemberPool({ env, getAddress }) {
   if (chronikPort && (!portPattern.test(chronikPort) || Number(chronikPort) > 65535)) {
     throw new Error('The payout history requires a loopback Chronik port.')
   }
+  const selected = selectMiningProfile(profileId)
+  const peerTestnet = selected.network === 'test'
+  if (peerTestnet && !chronikPort) throw new Error('A peer-testnet pool also requires loopback Chronik.')
   const rpcUrl = 'http://127.0.0.1:' + port + '/'
   const sessions = new Map()
 
@@ -72,11 +76,14 @@ export function openMemberPool({ env, getAddress }) {
     let config
     try { config = new ChainConfig(chain) }
     catch { throw new MemberPoolError(503, 'The mining node returned an unsupported profile.') }
-    if (profile.network !== 'regtest' || config.network.kind !== 'lotus-v2'
-        || config.network.chain !== profile.network || config.network.genesis !== profile.genesis
-        || genesis !== profile.genesis || config.network.chainid !== profile.signingChainId
-        || config.address.nativeHrp !== profile.addressHrp || firstBlock !== checkpoint
-        || network.networkactive !== false) {
+    const networkReady = peerTestnet
+      ? network?.networkactive === true && Number.isInteger(network.connections) && network.connections > 0
+      : network?.networkactive === false
+    if (profile.id !== selected.id || config.network.kind !== 'lotus-v2'
+        || config.network.chain !== selected.network || config.network.genesis !== selected.genesis
+        || genesis !== selected.genesis || config.network.chainid !== selected.signingChainId
+        || config.address.nativeHrp !== selected.addressHrp || firstBlock !== checkpoint
+        || !networkReady) {
       throw new MemberPoolError(503, 'The mining node no longer matches this private chain.')
     }
     return config
@@ -118,20 +125,11 @@ export function openMemberPool({ env, getAddress }) {
     }
   }
 
-  async function payoutHistory(userId, cursor) {
-    if (!chronikPort) throw new MemberPoolError(404, 'Payout history is unavailable.')
-    if (cursor !== null && (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > 2048)) {
-      throw new MemberPoolError(400, 'The payout history page is invalid.')
-    }
-    const { profile, address } = reviewLink(userId)
-    const [config, policy, anchor, rpcBefore] = await Promise.all([
-      checkNode(profile), addressPolicy(address), readHistory('/blocks/by-height/1'), rpc('getblockchaininfo'),
-    ])
-    const selected = registry.profiles[profile.id]
+  function checkPayoutIndex(anchor, rpcBefore) {
     const checkpointWire = Buffer.from(checkpoint, 'hex').reverse().toString('hex')
-    if (anchor.snapshot.genesis !== selected?.genesis_chronik_hex
-        || anchor.snapshot.chain_id !== selected.signing_chain_id_hex
-        || anchor.snapshot.profile_id !== selected.chronik_index_profile_id
+    if (anchor.snapshot.genesis !== selected.chronikGenesis
+        || anchor.snapshot.chain_id !== selected.signingChainId
+        || anchor.snapshot.profile_id !== selected.chronikProfileId
         || anchor.data?.block_id !== checkpointWire || anchor.data?.height !== '1'
         || !decimalPattern.test(anchor.snapshot.height)) {
       throw new MemberPoolError(503, 'The payout index does not match this private chain.')
@@ -141,6 +139,23 @@ export function openMemberPool({ env, getAddress }) {
         || Buffer.from(rpcBefore.bestblockhash, 'hex').reverse().toString('hex') !== anchor.snapshot.tip) {
       throw new MemberPoolError(503, 'The payout index and mining node are on different chain tips.')
     }
+  }
+
+  async function checkPeerTestnetIndex(request = rpc) {
+    const [anchor, tip] = await Promise.all([readHistory('/blocks/by-height/1'), request('getblockchaininfo')])
+    checkPayoutIndex(anchor, tip)
+  }
+
+  async function payoutHistory(userId, cursor) {
+    if (!chronikPort) throw new MemberPoolError(404, 'Payout history is unavailable.')
+    if (cursor !== null && (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > 2048)) {
+      throw new MemberPoolError(400, 'The payout history page is invalid.')
+    }
+    const { profile, address } = reviewLink(userId)
+    const [config, policy, anchor, rpcBefore] = await Promise.all([
+      checkNode(profile), addressPolicy(address), readHistory('/blocks/by-height/1'), rpc('getblockchaininfo'),
+    ])
+    checkPayoutIndex(anchor, rpcBefore)
     const [, root] = nativeKeyPolicy.exec(policy)
     const page = await readHistory('/branches/outputs',
       { any_branch: [root], page_size: '25', ...(cursor === null ? {} : { cursor }) }, anchor.snapshot_token)
@@ -262,6 +277,7 @@ export function openMemberPool({ env, getAddress }) {
     async review(userId) {
       const link = reviewLink(userId)
       await checkNode(link.profile)
+      if (peerTestnet) await checkPeerTestnetIndex()
       const { terms } = await readTerms()
       return { terms, checkpoint, address: link.address }
     },
@@ -283,6 +299,7 @@ export function openMemberPool({ env, getAddress }) {
         try {
           const request = sessionRpc(userId, session)
           const config = await checkNode(link.profile, request)
+          if (peerTestnet) await checkPeerTestnetIndex(request)
           const { terms } = await readTerms(request)
           if (input.address !== link.address || input.checkpoint !== checkpoint || !sameTerms(terms, input.terms)) {
             throw new MemberPoolError(409, 'The address or pool terms changed. Review them before starting.')

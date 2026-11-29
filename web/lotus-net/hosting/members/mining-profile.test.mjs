@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
 import typeOneFixtures from '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json' with { type: 'json' }
-import { createMiningProfileStore, InvalidMiningLink } from './mining-profile.mjs'
+import { createMiningProfileStore, InvalidMiningLink, selectMiningProfile } from './mining-profile.mjs'
 
 const { vectors } = typeOneFixtures
 const profileId = registry.active_profiles.regtest
@@ -84,4 +84,24 @@ test('invalid payloads leave the existing address intact', context => {
   }
   assert.equal(store.get('member-a').address, first)
   assert.equal(db.prepare('SELECT count(*) AS rows FROM member_mining_address').get().rows, 1)
+})
+
+
+test('an explicitly selected provisional testnet keeps links separate from regtest', () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    const regtest = initialize(db)
+    const id = 'lotus-v2-testnet-placeholder-5e8fa08f'
+    const testnet = createMiningProfileStore(db, id)
+    const address = vectors.find(vector => vector.hrp === 'txpi').address
+    assert.throws(() => selectMiningProfile('lotus-v2-testnet-placeholder-01ee783e'), /registered provisional/)
+    regtest.update('member-a', { profileId, address: first })
+    assert.equal(testnet.get('member-a').address, null)
+    assert.equal(testnet.get('member-a').profile.network, 'test')
+    assert.throws(() => testnet.update('member-a', { profileId: id, address: first }), InvalidMiningLink)
+    assert.equal(testnet.update('member-a', { profileId: id, address }).address, address)
+    assert.equal(regtest.get('member-a').address, first)
+  } finally {
+    db.close()
+  }
 })
