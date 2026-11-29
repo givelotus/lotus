@@ -208,6 +208,15 @@ export const chapters = [
     ],
   },
   {
+    id: 'satoshi-napster',
+    title: 'Satoshi explains why Bitcoin has no head to cut off',
+    date: 'November 6, 2008',
+    paragraphs: [
+      'A reader of the cryptography mailing list argued that cryptography could not solve political problems. Satoshi pointed to Napster, which depended on a central service, and to Gnutella and Tor, which were harder to shut down. A way to exchange money directly could give people room to act even when they had little power over the rules.',
+    ],
+    sources: [['Satoshi’s original mailing-list reply', 'https://www.metzdowd.com/pipermail/cryptography/2008-November/014823.html']],
+  },
+  {
     id: 'bitcoin-genesis',
     label: 'Bitcoin’s first block',
     title: 'The first block carries a newspaper headline',
@@ -253,6 +262,15 @@ export const chapters = [
     ],
   },
   {
+    id: 'satoshi-investment-pitch',
+    title: 'Satoshi asks Malmi to take the investment pitch off the site',
+    date: 'June 11, 2009',
+    paragraphs: [
+      'Martti Malmi helped build Bitcoin’s early website. In an email about the wording, Satoshi asked him to delete a bullet point that encouraged visitors to treat bitcoin as an investment. Readers could reach their own conclusions. He also asked Malmi what he thought of a word someone had suggested for Bitcoin: cryptocurrency.',
+    ],
+    sources: [['Satoshi’s June 11 email, published by Martti Malmi', 'https://mmalmi.github.io/satoshi/#email-19']],
+  },
+  {
     id: 'bitcoin-pizza',
     label: 'The pizza trade',
     title: 'Laszlo Hanyecz pays 10,000 bitcoin for two pizzas',
@@ -275,6 +293,16 @@ export const chapters = [
     sources: [
       ['Andresen’s original faucet announcement', 'https://bitcointalk.org/index.php?topic=183.0'],
     ],
+  },
+  {
+    id: 'satoshi-on-anonymity',
+    title: 'Satoshi takes “anonymous” off the Bitcoin homepage',
+    date: 'July 6, 2010',
+    paragraphs: [
+      'Satoshi told Martti Malmi that someone could dig through the public transaction history and identify people who thought their payments were private. Bitcoin addresses could be used as stand-ins for names. Once an address was linked to a person, the record of its payments was still there to read.',
+    ],
+    related: [['Stamp puts private messages and payments together', 'stamp']],
+    sources: [['Satoshi’s July 6 email, published by Martti Malmi', 'https://mmalmi.github.io/satoshi/#email-197']],
   },
   {
     id: 'satoshi-snack-machine',
@@ -303,6 +331,15 @@ export const chapters = [
     ],
   },
   {
+    id: 'satoshi-on-mining-energy',
+    title: 'Bitcoin’s first miners argue over the power bill',
+    date: 'August 7, 2010',
+    paragraphs: [
+      'A forum reader questioned whether mining used more resources than Bitcoin was worth. Satoshi compared it to digging for gold. He expected the exchanges people could make with Bitcoin to be worth more than the electricity miners would use. It was an argument about what the system would do for people and what it would cost to run.',
+    ],
+    sources: [['The BitcoinTalk discussion and Satoshi’s replies', 'https://satoshi.nakamotoinstitute.org/posts/bitcointalk/threads/167/']],
+  },
+  {
     id: 'bitcoin-overflow',
     label: 'The 184 billion bitcoin bug',
     title: 'One block creates more than 184 billion bitcoin',
@@ -317,6 +354,16 @@ export const chapters = [
       ['Satoshi tracks the two branches', 'https://bitcointalk.org/index.php?topic=823.msg9648#msg9648'],
       ['The block at height 74,638 that Bitcoin kept', 'https://blockstream.info/block/000000000069e1affe7161ab4bcbeacebb4ddf155b50e807f42de971b688a09b'],
     ],
+  },
+  {
+    id: 'satoshi-grey-metal',
+    title: 'Satoshi imagines a grey metal you can send over a wire',
+    date: 'August 27, 2010',
+    paragraphs: [
+      'In a discussion about Ludwig von Mises, Satoshi imagined a metal as scarce as gold with no use in jewelry or industry. It had one unusual property. You could send it over a communications channel.',
+      'If someone would buy it at the other end, it could carry value across a distance. Satoshi wondered if people would want some because they could picture using it that way. A collector might give it the first price. The next buyer might want it because somebody else would take it in payment.',
+    ],
+    sources: [['Satoshi’s original BitcoinTalk reply', 'https://bitcointalk.org/index.php?topic=583.msg5984#msg5984']],
   },
   {
     id: "satoshi-block-size",
@@ -370,11 +417,12 @@ export const chapters = [
     title: 'Satoshi hands the alert key to Gavin Andresen',
     date: 'April 23–26, 2011',
     paragraphs: [
-      'Satoshi told Mike Hearn that Bitcoin was in good hands with Gavin Andresen and the other contributors. Around the same time, Satoshi sent Gavin the key used to warn Bitcoin users about emergencies.',
+      'Satoshi told Mike Hearn that Bitcoin was in good hands with Gavin Andresen and the other contributors. On April 26, Satoshi sent Gavin the key used to warn Bitcoin users about emergencies. In the same email, he asked Gavin to draw attention to the open-source project and give its developers more credit.',
       'Anyone could still download and change the source code. Far fewer people could put out the version most users would install. Bitcoin had taken the cashier out of a payment. The people who maintained it still had to trust one another.',
     ],
     sources: [
       ['Satoshi’s email to Mike Hearn', 'https://plan99.net/~mike/satoshi-emails/thread5.html'],
+      ['Satoshi’s April 26 email, preserved by Gavin Andresen', 'https://bitcoin-institute.pages.dev/entries/threads/correspondence/gavin-andresen/'],
       ['The High Court’s chronology of Satoshi’s departure', 'https://www.judiciary.uk/wp-content/uploads/2024/05/COPA-v-Wright-Judgment.pdf'],
     ],
   },
@@ -2523,6 +2571,11 @@ export const chapters = [
 ]
 
 export const illustrations = {
+  'satoshi-napster': { kind: 'branch', labels: ['Two ways to share a file', 'Napster needs a central service', 'Peers connect directly'] },
+  'satoshi-investment-pitch': { kind: 'paper', labels: ['Email to Martti Malmi', 'Remove the investment pitch'] },
+  'satoshi-on-anonymity': { kind: 'exchange', labels: ['Public payment', 'An address is linked to a name', 'Past payments can be traced'] },
+  'satoshi-on-mining-energy': { kind: 'exchange', labels: ['Electricity', 'Mining secures the record', 'People can exchange value'] },
+  'satoshi-grey-metal': { kind: 'exchange', labels: ['A piece of grey metal', 'Send it over a wire', 'Someone else accepts it'] },
   'maxwell-questions-wright': { kind: 'paper', labels: ['December 2015 · PGP keys', 'Does the date fit the evidence?'] },
   'ethereum-rollup-roadmap': { kind: 'exchange', labels: ['Rollups process transactions', 'Bundle the data', 'Ethereum records the batch'] },
   'ethereum-beacon-chain': { kind: 'branch', labels: ['Ethereum in December 2020', 'Mining secures existing accounts', 'Beacon Chain runs alongside it'] },
