@@ -99,7 +99,7 @@ const personas = [
       ]);
       await answer(page, 'What can I safely share?', page.getByRole('list').filter({ hasText: 'Share the receiving address' }), [
         /open Receive.*same test network/i, /share the receiving address or its QR code/i,
-        /recovery words stay with you/i, /check your own wallet for the payment/i,
+        /recovery code stays with you/i, /check your own wallet for the payment/i,
       ]);
       await answer(page, 'Can I count on cash from a sale to pay a bill?', page.locator('#cash-out + p'), [
         /test XPI has no cash value/i, /haven’t verified a way to sell Lotus for cash/i,

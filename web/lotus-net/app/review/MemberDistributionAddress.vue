@@ -1,5 +1,5 @@
 <script setup>
-const props = defineProps({ session: { type: String, required: true } })
+const props = defineProps({ session: { type: String, required: true }, showUnavailable: Boolean })
 const emit = defineEmits(['ready', 'session-changed'])
 const endpoint = '/api/member/distribution-address'
 const sessionHeaders = () => ({ 'x-lotus-distribution-session': props.session })
@@ -13,6 +13,10 @@ const field = ref(null)
 const requestButton = ref(null)
 const checkButton = ref(null)
 const paymentLink = ref(null)
+const unavailableHeading = ref(null)
+const unavailable = ref(false)
+const addressOnly = computed(() => saved.value && !Object.hasOwn(saved.value, 'request'))
+const requestUnavailable = computed(() => props.showUnavailable && (unavailable.value || addressOnly.value))
 const paymentPrepared = computed(() => saved.value?.request?.status === 'prepared')
 const confirmedWalletPayment = computed(() => {
   const { wallet, request } = saved.value ?? {}
@@ -24,6 +28,7 @@ const confirmedWalletPayment = computed(() => {
 
 function hideIfUnavailable(failure) {
   if (failure.statusCode !== 404 && failure.statusCode !== 401) return false
+  unavailable.value = failure.statusCode === 404
   visible.value = false
   saved.value = null
   address.value = ''
@@ -38,7 +43,7 @@ function clearWalletLink() {
 async function refresh(source = 'initial') {
   if (busy.value) return
   const wasConfirmed = saved.value?.request?.status === 'confirmed'
-  let previousFocus
+  let previousFocus = source === 'manual' ? document.activeElement : null
   const moveFocus = source === 'manual' && document.activeElement === checkButton.value
   busy.value = true
   error.value = ''
@@ -46,6 +51,7 @@ async function refresh(source = 'initial') {
   try {
     const state = await $fetch(endpoint, { cache: 'no-store', retry: 0, headers: sessionHeaders() })
     if (source === 'return') previousFocus = document.activeElement
+    unavailable.value = false
     saved.value = state
     address.value = state.address ?? ''
     visible.value = true
@@ -67,7 +73,7 @@ async function refresh(source = 'initial') {
       // Vue may remove a focused request control on its next render.
       await nextTick()
       if (!previousFocus.isConnected && document.activeElement === document.body) {
-        (paymentLink.value ?? checkButton.value)?.focus()
+        (paymentLink.value ?? checkButton.value ?? unavailableHeading.value)?.focus()
       }
     }
   }
@@ -137,7 +143,7 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', refreshRequestOnReturn)
   await refresh()
   await nextTick()
-  if (visible.value) emit('ready')
+  if (visible.value || requestUnavailable.value) emit('ready')
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshRequestOnReturn)
@@ -146,11 +152,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-if="visible" class="member-form distribution-form" aria-labelledby="distribution-heading">
+  <section v-if="visible && !requestUnavailable" class="member-form distribution-form" aria-labelledby="distribution-heading">
     <h2 id="distribution-heading" tabindex="-1">Receiving address for test distributions</h2>
     <p>Optional. If we send test funds, we can send them to this address.
       This does not subscribe you to email or change your mining address.</p>
-    <p>Open Vase, choose Receive, and copy your test address. Keep your recovery words and password with you.</p>
+    <p>Open Vase, choose Receive, and copy your test address. Keep your recovery code and wallet password private.</p>
     <a v-if="saved?.wallet" :href="saved.wallet" target="_blank" rel="noopener noreferrer">Open Vase for this test (new tab)</a>
     <p v-else-if="saved">The test wallet’s network could not be verified. Check again before saving an address.</p>
     <p role="status">{{ message }}</p>
@@ -193,6 +199,10 @@ onBeforeUnmount(() => {
     <button ref="checkButton" type="button" class="secondary-action" :aria-disabled="busy" @click="refresh('manual')">
       {{ saved?.request ? 'Check payment status' : 'Check saved address' }}
     </button>
+  </section>
+  <section v-else-if="requestUnavailable" class="member-form" aria-labelledby="distribution-heading">
+    <h2 id="distribution-heading" ref="unavailableHeading" tabindex="-1">Test XPI requests</h2>
+    <p>Test XPI requests are unavailable right now. Check this page again later.</p>
   </section>
 </template>
 

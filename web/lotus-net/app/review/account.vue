@@ -183,8 +183,10 @@ function openEmailPreferences(event) {
   if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAccountDestination('#email-preferences')
 }
 
-watch([member, accountDestination], ([account, destination]) => {
-  if (account && destination && !stripeReturn && document.activeElement === document.body) focusAccountDestination()
+watch([member, accountDestination, loading], ([account, destination, pending]) => {
+  if (pending || !destination || stripeReturn || document.activeElement !== document.body) return
+  if (account) focusAccountDestination()
+  else if (destination === firstFundsHash) authHeading.value?.focus()
 }, { flush: 'post' })
 
 function clearMeetup() {
@@ -446,7 +448,12 @@ async function changeSponsorRecognition(event) {
         <MemberMeetupEmail :key="member.email" />
       </section>
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
-        :session="member.distributionSession" @ready="focusFirstFunds" @session-changed="distributionSessionChanged" />
+        :session="member.distributionSession" :show-unavailable="firstFundsDestination"
+        @ready="focusFirstFunds" @session-changed="distributionSessionChanged" />
+      <section v-else-if="firstFundsDestination" class="member-form" aria-labelledby="distribution-heading">
+        <h2 id="distribution-heading" tabindex="-1">Test XPI requests</h2>
+        <p>Test XPI requests are unavailable right now. Check this page again later.</p>
+      </section>
       <MemberMining />
       <p><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
     </template>
