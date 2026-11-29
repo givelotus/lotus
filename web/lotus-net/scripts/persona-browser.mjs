@@ -413,7 +413,7 @@ const personas = [
     },
   },
   {
-    name: 'Viewer plays and scrubs the same history page', width: 1120, height: 850,
+    name: 'Viewer plays and scrubs the same history page', width: 1030, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
       const player = page.getByRole('group', { name: 'History playback' });
@@ -566,7 +566,7 @@ const personas = [
         return bounds.top < innerHeight && bounds.bottom > 0;
       }), 'Focus stays within the viewport');
       for (const [id, focusSelector] of [
-        ['money-before-bitcoin', '#money-before-bitcoin > summary'],
+        ['money-before-bitcoin', '#money-before-bitcoin summary'],
         ['history-end', '#history-end > a'],
       ]) {
         await start.click();
@@ -633,45 +633,84 @@ const personas = [
     async visit(page) {
       await follow(page, 'History', '/history/');
       const timeline = page.locator('.history-timeline');
-      assert.equal(await timeline.count(), 1);
-      assert.equal(await page.getByRole('complementary', { name: 'Scrolling chapter timeline' }).count(), 0);
-      const ancient = timeline.locator('#return-to-mother .money-copy');
-      assert.equal(await ancient.getByRole('heading').innerText(), 'Cancel the debt. Let the family go home.');
+      const stage = timeline.getByRole('region', { name: 'Scrolling chapter timeline' });
+      const current = id => stage.locator(`[data-stage-chapter="${id}"][aria-current="location"]`);
+      await stage.waitFor();
+      await page.evaluate(() => { location.hash = '#return-to-mother'; });
+      const ancient = current('return-to-mother');
+      await ancient.getByRole('heading', { name: 'Cancel the debt. Let the family go home.' }).waitFor();
+      assert.equal(await timeline.locator('#return-to-mother .money-copy').count(), 0, 'The reading card lives on the stage');
       assert.match(await ancient.innerText(), /Enmetena of Lagash/);
-      assert.equal(await ancient.locator('figure').count(), 1);
       await ancient.locator('summary').click();
       await ancient.locator('details a').first().waitFor();
+      assert.equal(await ancient.locator('figure').count(), 1);
+      assert.equal(await stage.locator('.stage-axis').count(), 1);
+      assert.ok(await stage.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        return bounds.width >= innerWidth * .96 && bounds.height >= innerHeight * .96
+          && Math.abs(bounds.top) < 16;
+      }), 'The single stage fills the viewport');
+
+      for (const [fromId, incomingId, direction] of [
+        ['return-to-mother', 'lydian-coins', 1],
+        ['lydian-coins', 'debts-and-sins', -1],
+      ]) {
+        const setScroll = fraction => page.evaluate(({ fromId, incomingId, fraction }) => {
+          const from = document.getElementById(fromId).getBoundingClientRect();
+          const next = document.getElementById(incomingId).getBoundingClientRect();
+          scrollTo(0, scrollY + from.top - innerHeight * .25 + (next.top - from.top) * fraction);
+        }, { fromId, incomingId, fraction });
+        const incoming = stage.locator(`[data-stage-chapter="${incomingId}"]`);
+        const placement = () => incoming.evaluate(el => parseFloat(el.style.left));
+        const partlyVisible = id => {
+          const card = document.querySelector(`[data-stage-chapter="${id}"]`);
+          return Number(card.style.opacity) > .25 && Number(card.style.opacity) < .8;
+        };
+        await setScroll(.15);
+        await page.waitForFunction(partlyVisible, incomingId);
+        const edge = await placement();
+        await setScroll(.45);
+        await page.waitForFunction(id => Number(document.querySelector(`[data-stage-chapter="${id}"]`).style.opacity) > .9, incomingId);
+        assert.ok(((await placement()) - edge) * direction > 5, 'The card enters from the outer edge of its own side');
+        await setScroll(.15);
+        await page.waitForFunction(partlyVisible, incomingId);
+        assert.ok(Math.abs((await placement()) - edge) < 1, 'Reverse scrolling sends the card back outward');
+      }
+
+      const player = page.getByRole('group', { name: 'History playback' });
+      const start = player.getByRole('button', { name: 'Play timeline' });
+      const beforePlayback = await page.evaluate(() => scrollY);
+      await start.click();
+      await page.waitForFunction(before => scrollY > before + 8, beforePlayback);
+      await player.getByRole('button', { name: 'Pause', exact: true }).click();
+      await player.getByRole('button', { name: 'Close timeline controls' }).click();
+
       for (const [id, content] of [
         ['steam-drops-bitcoin', /fees close to \$20/],
-        ['bitcoin-cash-city-return', /69 nights/],
-        ['satoshidice-launch', /took bets directly/],
         ['hearn-leaves-bitcoin', /sold his coins/],
-        ['the-forums-split', /Ship of Theseus/],
+        ['satoshis-vision-tokyo', /Antony Zegers/],
+        ['bch-funding-hong-kong', /1 to 5 percent/],
+        ['bch-bangkok-meeting', /No shared November rule set emerged/],
       ]) {
-        const panel = timeline.locator(`#${id} .chapter-panel`);
-        assert.match(await panel.innerText(), content);
-        assert.ok(await panel.locator('figure').count());
-        await panel.getByText('Sources and recordings').click();
-        await panel.locator('details a').first().waitFor();
+        await page.evaluate(id => { location.hash = id; }, id);
+        const card = current(id);
+        await card.waitFor();
+        assert.match(await card.innerText(), content);
+        assert.ok(await card.locator('figure').count());
+        await card.getByText('Sources and recordings').click();
+        await card.locator('details a').first().waitFor();
       }
-      assert.ok(await timeline.evaluate(el => {
-        const line = getComputedStyle(el, '::before');
-        return Math.abs(parseFloat(line.height) - el.getBoundingClientRect().height) < 2;
-      }), 'One line runs through both prehistory and modern chapters');
-      for (const width of [390, 320]) {
-        await page.setViewportSize({ width, height: 844 });
-        const panel = timeline.locator('#steam-drops-bitcoin .chapter-panel');
-        assert.ok(await panel.evaluate(card => {
-          const art = card.querySelector('figure').getBoundingClientRect();
-          const bounds = card.getBoundingClientRect();
-          return bounds.right <= innerWidth && art.left >= bounds.left && art.right <= bounds.right
-            && document.documentElement.scrollWidth <= innerWidth;
-        }), 'The card and illustration fit on a phone');
-      }
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await stage.waitFor({ state: 'hidden' });
+      await timeline.locator('#bch-bangkok-meeting .chapter-panel').waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      assert.equal(await stage.isVisible(), false);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     },
   },
   {
-    name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1120, height: 850,
+    name: 'Desktop reader scrolling through the Bitcoin handoff', width: 1030, height: 850,
     async visit(page) {
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
@@ -823,7 +862,10 @@ const personas = [
         /own starting block/, /launch settings are still in development/,
       ]);
       const lineage = page.locator('#lotus-v2 .parallel-events');
-      assert.equal(await lineage.getByRole('link').count(), 8);
+      assert.equal(await lineage.getByRole('link').count(), 17);
+      for (const id of ['stealth', 'merklix', 'turbine', 'jellyfish', 'firedancer', 'codex32', 'mdbx', 'native-transactions', 'native-vm']) {
+        assert.equal(await lineage.locator('#lotus-lineage-' + id + ' a').count(), 1);
+      }
       await answer(page, 'Which earlier proposals shaped Lotus?', lineage, [
         /SegWit/, /Johnson Lau/, /Andrew Stone/, /Team Rocket/, /split up validation work/, /EIP-1559/, /Taproot/, /ASERT/,
       ]);

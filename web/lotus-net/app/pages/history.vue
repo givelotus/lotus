@@ -3,6 +3,16 @@ import { chapters, chapterVisuals, historyStops, illustrations, junctions, money
 
 const story = ref(null)
 const active = ref(-1)
+const stageEnabled = ref(false)
+const stagePosition = ref(0)
+const stageEntries = [
+  ...moneyHistory,
+  { id: 'money-transition' },
+  ...origins.map((idea, index) => ({ ...idea, id: 'origin-idea-' + index })),
+  { id: 'money-before-bitcoin' },
+  ...chapters,
+]
+const stageTarget = id => '#stage-body-' + id
 const chapterMenu = ref(null)
 const chapterSearch = ref(null)
 const chapterQuery = ref('')
@@ -109,6 +119,18 @@ onMounted(() => {
   const visible = new Set()
   const clamp = progress => Math.max(0, Math.min(1, progress))
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const stageViewport = window.matchMedia('(min-width: 66rem) and (min-height: 40rem) and (prefers-reduced-motion: no-preference)')
+  const stageStops = stageEntries.map(({ id }) => document.getElementById(id))
+  function syncStage() {
+    const fontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const enabled = stageViewport.matches && fontSize <= 20
+    if (stageEnabled.value !== enabled) {
+      const id = historyStops[active.value]?.id || location.hash.slice(1)
+      stageEnabled.value = enabled
+      if (id) nextTick(() => document.getElementById(id)?.scrollIntoView())
+    }
+    track()
+  }
   let frame = 0
 
   function track() {
@@ -126,6 +148,23 @@ onMounted(() => {
         else last = middle
       }
       active.value = first - 1
+      if (stageEnabled.value) {
+        const line = height * .25
+        let low = 0
+        let high = stageStops.length
+        while (low < high) {
+          const mid = Math.floor((low + high) / 2)
+          if (stageStops[mid].getBoundingClientRect().top <= line) low = mid + 1
+          else high = mid
+        }
+        const index = Math.max(0, low - 1)
+        const from = stageStops[index].getBoundingClientRect().top
+        const next = stageStops[index + 1]?.getBoundingClientRect().top
+        // Switch chapters at the same reading line as the playback controls.
+        stagePosition.value = next === undefined ? index
+          : Math.max(0, index + clamp((line - from) / (next - from)) - .49)
+        return
+      }
       // Read geometry first so writing styles cannot force layout in the loop.
       const scroll = window.scrollY
       const bounds = [...visible].map(figure => [figure, (figure.classList.contains('chapter-marker') ? figure : figure.parentElement).getBoundingClientRect()])
@@ -153,21 +192,21 @@ onMounted(() => {
   }, { rootMargin: '20% 0px' })
   graphics.forEach(figure => artworkObserver.observe(figure))
   window.addEventListener('scroll', track, { passive: true })
-  window.addEventListener('resize', track)
+  window.addEventListener('resize', syncStage)
   window.addEventListener('hashchange', openFinderFromHash)
   window.addEventListener('storage', bookmarkChanged)
-  reducedMotion.addEventListener('change', track)
-  const observer = new ResizeObserver(track)
+  reducedMotion.addEventListener('change', syncStage)
+  const observer = new ResizeObserver(syncStage)
   observer.observe(story.value)
-  track()
+  syncStage()
 
   stopTracking = () => {
     cancelAnimationFrame(frame)
     window.removeEventListener('scroll', track)
-    window.removeEventListener('resize', track)
+    window.removeEventListener('resize', syncStage)
     window.removeEventListener('hashchange', openFinderFromHash)
     window.removeEventListener('storage', bookmarkChanged)
-    reducedMotion.removeEventListener('change', track)
+    reducedMotion.removeEventListener('change', syncStage)
     observer.disconnect()
     artworkObserver.disconnect()
   }
@@ -210,63 +249,82 @@ onBeforeUnmount(() => stopTracking?.())
             @click="chooseChapter($event, chapter)">{{ chapter.label || chapter.title }}</a>
         </nav>
       </details>
-      <div class="history-timeline">
-        <section id="before-bitcoin" class="history-origins" tabindex="-1" aria-labelledby="origin-title">
+      <section id="before-bitcoin" class="history-origins" tabindex="-1" aria-labelledby="origin-title">
           <h2 id="origin-title">Before Bitcoin</h2>
           <p>Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.</p>
           <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. Money lets you fix one person’s roof and buy bread from somebody you’ve never met.</p>
+      </section>
+      <div class="history-timeline" :class="{ 'stage-enabled': stageEnabled }">
+        <HistoryStage :entries="stageEntries" :position="stagePosition" :enabled="stageEnabled" />
+        <section class="history-origins history-prologue" aria-label="From early money to Bitcoin">
           <ol class="money-scenes" aria-label="A short history of money">
             <li v-for="(scene, index) in moneyHistory" :id="scene.id" :key="scene.id" tabindex="-1"
               :class="{ 'money-current': active === index + 1 }" :aria-current="active === index + 1 ? 'step' : undefined">
               <div class="chapter-marker"><span>{{ scene.date }}</span></div>
-              <div class="money-copy">
-                <h3>{{ scene.title }}</h3>
-                <p>{{ scene.text }}</p>
-                <p v-for="[label, id] in scene.related" :key="id" class="money-related"><a :href="'#' + id">{{ label }}</a></p>
-                <HistoryIllustration :scene="scene.art" />
-                <details>
-                  <summary>Sources</summary>
-                  <ul>
-                    <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
-                  </ul>
-                </details>
-                <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(scene.id)"
-                  :aria-label="(savedChapterId === scene.id ? 'Clear saved place at ' : 'Save my place at ') + scene.title">
-                  {{ savedChapterId === scene.id ? 'Clear saved place' : 'Save my place' }}
-                </button>
-                <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === scene.id ? bookmarkFeedback.message : '' }}</span>
-              </div>
+              <Teleport :to="stageTarget(scene.id)" :disabled="!stageEnabled">
+                <div class="money-copy stage-content">
+                  <h3>{{ scene.title }}</h3>
+                  <p>{{ scene.text }}</p>
+                  <p v-for="[label, id] in scene.related" :key="id" class="money-related"><a :href="'#' + id">{{ label }}</a></p>
+                  <HistoryIllustration :scene="scene.art" />
+                  <details>
+                    <summary>Sources</summary>
+                    <ul>
+                      <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
+                    </ul>
+                  </details>
+                  <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(scene.id)"
+                    :aria-label="(savedChapterId === scene.id ? 'Clear saved place at ' : 'Save my place at ') + scene.title">
+                    {{ savedChapterId === scene.id ? 'Clear saved place' : 'Save my place' }}
+                  </button>
+                  <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === scene.id ? bookmarkFeedback.message : '' }}</span>
+                </div>
+              </Teleport>
             </li>
           </ol>
-          <p class="origin-takeaway">Money can carry the value of work you’ve already done. A bank deposit is a claim on a bank. A paper note might promise coin. The claim can fail even while the number on the account stays the same. With money people hold directly, purchasing power can still fall. The next chapters follow who can issue new units, what people can verify for themselves, and where the losses land.</p>
-          <h3 class="origin-transition">How do you send money through a computer?</h3>
-          <p>Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
+          <section id="money-transition" class="stage-stop">
+            <Teleport :to="stageTarget('money-transition')" :disabled="!stageEnabled">
+              <div class="story-bridge stage-content">
+            <p class="origin-takeaway">Money can carry the value of work you’ve already done. A bank deposit is a claim on a bank. A paper note might promise coin. The claim can fail even while the number on the account stays the same. With money people hold directly, purchasing power can still fall. The next chapters follow who can issue new units, what people can verify for themselves, and where the losses land.</p>
+            <h3 class="origin-transition">How do you send money through a computer?</h3>
+            <p>Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
+              </div>
+            </Teleport>
+          </section>
           <ol class="origin-threads">
-            <li v-for="idea in origins" :key="idea.title">
+            <li v-for="(idea, index) in origins" :id="'origin-idea-' + index" :key="idea.title">
               <div class="chapter-marker"><span>{{ idea.date }}</span></div>
-              <div class="origin-card">
-                <HistoryIllustration :scene="{ kind: 'motif', motif: idea.motif }" />
-                <p class="chapter-date">{{ idea.name }}</p>
-                <h3><a :href="idea.source">{{ idea.title }}</a></h3>
-                <p>{{ idea.summary }}</p>
-                <p class="origin-kind">{{ idea.kind }}</p>
-              </div>
+              <Teleport :to="stageTarget('origin-idea-' + index)" :disabled="!stageEnabled">
+                <div class="origin-card stage-content">
+                  <HistoryIllustration :scene="{ kind: 'motif', motif: idea.motif }" />
+                  <p class="chapter-date">{{ idea.name }}</p>
+                  <h3><a :href="idea.source">{{ idea.title }}</a></h3>
+                  <p>{{ idea.summary }}</p>
+                  <p class="origin-kind">{{ idea.kind }}</p>
+                </div>
+              </Teleport>
             </li>
           </ol>
-          <details id="money-before-bitcoin" class="money-prelude">
-            <summary>What makes something money?</summary>
-            <p>Bitcoin was a big bang. It created a scarce digital resource people could send directly. That settled a technical question and left a monetary one. How should new money reach people, and what would make them want to earn it, accept it and spend it?</p>
-            <ul>
-              <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
-              <li><strong>Graeber starts with who owes whom.</strong> In <em>Debt: The First 5,000 Years</em>, he challenges the story that people first bartered, then invented money. He looks at how people recorded debts and settled obligations long before modern cash. <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">See Graeber’s book</a>.</li>
-              <li><strong>How many people can keep track of favors?</strong> Robin Dunbar’s research inspired an estimate of roughly 150 stable relationships. Later research questions whether there’s a single limit. That leaves the everyday question of how to return a favor across a town where people barely know each other. <a href="https://www.psy.ox.ac.uk/publication/945607">Read Dunbar’s study</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">the later analysis</a>.</li>
-              <li><strong>Most money now takes the form of bank deposits.</strong> A commercial bank creates a deposit when it lends. Repaying the principal extinguishes deposit money. Banks still face capital, liquidity and other limits on their lending. <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">Read the Bank of England’s explanation</a>.</li>
-              <li><strong>Modern Monetary Theory starts with who issues the money.</strong> L. Randall Wray argues that a government spending its own currency faces a different constraint from a household. It can issue money, but that cannot create more workers, fuel or food on demand. <a href="https://doi.org/10.1057%2F9781137265142">See Wray’s introduction</a>.</li>
-              <li><strong>When prices keep moving, waiting changes the deal.</strong> In one experiment, people who remembered the scenario put less value on future cash when asked to imagine higher inflation. Across 61 countries, higher inflation was associated with putting more weight on immediate money. Buying power, uncertainty and bills due now can all shape the choice. Whether people stay less willing to wait when inflation falls is still an open question. <a href="https://openaccess.city.ac.uk/id/eprint/19828/">Read the experiment</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">the cross-country study</a>.</li>
-            </ul>
-            <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
-          </details>
-          <a class="origin-destination" href="#the-paper">Start in 2008</a>
+          <section id="money-before-bitcoin" class="stage-stop">
+            <Teleport :to="stageTarget('money-before-bitcoin')" :disabled="!stageEnabled">
+              <div class="story-bridge stage-content">
+            <details class="money-prelude">
+              <summary>What makes something money?</summary>
+              <p>Bitcoin was a big bang. It created a scarce digital resource people could send directly. That settled a technical question and left a monetary one. How should new money reach people, and what would make them want to earn it, accept it and spend it?</p>
+              <ul>
+                <li><strong>Mises asks how planners can calculate costs.</strong> In 1920, the Austrian economist argued that a socialist economy without markets for capital goods would lack the prices planners need to tell which uses of scarce resources cost more. <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Read Mises’s essay</a>.</li>
+                <li><strong>Graeber starts with who owes whom.</strong> In <em>Debt: The First 5,000 Years</em>, he challenges the story that people first bartered, then invented money. He looks at how people recorded debts and settled obligations long before modern cash. <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">See Graeber’s book</a>.</li>
+                <li><strong>How many people can keep track of favors?</strong> Robin Dunbar’s research inspired an estimate of roughly 150 stable relationships. Later research questions whether there’s a single limit. That leaves the everyday question of how to return a favor across a town where people barely know each other. <a href="https://www.psy.ox.ac.uk/publication/945607">Read Dunbar’s study</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">the later analysis</a>.</li>
+                <li><strong>Most money now takes the form of bank deposits.</strong> A commercial bank creates a deposit when it lends. Repaying the principal extinguishes deposit money. Banks still face capital, liquidity and other limits on their lending. <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">Read the Bank of England’s explanation</a>.</li>
+                <li><strong>Modern Monetary Theory starts with who issues the money.</strong> L. Randall Wray argues that a government spending its own currency faces a different constraint from a household. It can issue money, but that cannot create more workers, fuel or food on demand. <a href="https://doi.org/10.1057%2F9781137265142">See Wray’s introduction</a>.</li>
+                <li><strong>When prices keep moving, waiting changes the deal.</strong> In one experiment, people who remembered the scenario put less value on future cash when asked to imagine higher inflation. Across 61 countries, higher inflation was associated with putting more weight on immediate money. Buying power, uncertainty and bills due now can all shape the choice. Whether people stay less willing to wait when inflation falls is still an open question. <a href="https://openaccess.city.ac.uk/id/eprint/19828/">Read the experiment</a> and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">the cross-country study</a>.</li>
+              </ul>
+              <p>Lotus builds on the technical breakthrough and changes the monetary design, starting with how coins come into circulation and why people would use them.</p>
+            </details>
+            <a class="origin-destination" href="#the-paper">Start in 2008</a>
+              </div>
+            </Teleport>
+          </section>
         </section>
 
         <div class="history-story">
@@ -275,74 +333,79 @@ onBeforeUnmount(() => stopTracking?.())
             tabindex="-1"
             :aria-labelledby="chapter.id + '-heading'" :aria-current="index + moneyHistory.length + 1 === active ? 'step' : undefined">
             <span v-if="chapter.previousId" :id="chapter.previousId" class="chapter-alias" aria-hidden="true"></span>
+            <template v-if="stageEnabled">
+              <span v-for="event in chapter.parallel?.events" :id="event.id" :key="event.id" class="chapter-alias" aria-hidden="true"></span>
+            </template>
             <div class="chapter-marker"><span>{{ chapter.date }}</span></div>
-            <div class="chapter-panel">
-              <h2 :id="chapter.id + '-heading'">{{ chapter.title }}</h2>
-              <blockquote v-if="chapter.quote">
-                <p>“{{ chapter.quote }}”</p>
-                <cite>{{ chapter.quoteCredit }}</cite>
-              </blockquote>
-              <p v-for="paragraph in chapter.paragraphs" :key="paragraph">{{ paragraph }}</p>
-              <p v-for="[label, id] in chapter.related" :key="id">
-                <a :href="'#' + id">{{ label }}</a>
-              </p>
-              <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
-                <img :src="'/assets/history/' + illustrations[chapter.id].image + '.webp'" width="1050" height="700"
-                  alt="" loading="lazy" decoding="async" />
-                <figcaption>{{ illustrations[chapter.id].caption }}</figcaption>
-              </figure>
-              <HistoryIllustration v-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
-              <figure v-if="junctions[chapter.id]?.genesis" class="history-junction history-genesis">
-                <figcaption>Software and ledger</figcaption>
-                <dl>
-                  <div>
-                    <dt>Code inheritance</dt>
-                    <dd class="code-inheritance">
-                      <span>{{ junctions[chapter.id].code[0] }}</span>
-                      <span>{{ junctions[chapter.id].code[1] }}</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Independent ledger</dt>
-                    <dd class="ledger-genesis">{{ junctions[chapter.id].genesis }}</dd>
-                  </div>
-                </dl>
-              </figure>
-              <figure v-else-if="junctions[chapter.id]" class="history-junction"
-                :class="{ 'junction-tentative': junctions[chapter.id].tentative }">
-                <figcaption>{{ junctions[chapter.id].type }}</figcaption>
-                <p>{{ junctions[chapter.id].from }}</p>
-                <ul :class="{ 'junction-fork': junctions[chapter.id].to.length > 1 }">
-                  <li v-for="branch in junctions[chapter.id].to" :key="branch">{{ branch }}</li>
-                </ul>
-              </figure>
-              <div v-if="chapter.parallel" class="parallel-events">
-                <h3>{{ chapter.parallel.title }}</h3>
-                <ol>
-                  <li v-for="event in chapter.parallel.events" :id="event.id" :key="event.id"
-                    :tabindex="relatedTargets.has(event.id) ? -1 : undefined">
-                    <p class="parallel-date">{{ event.date }}</p>
-                    <h4><a :href="event.source">{{ event.title }}</a></h4>
-                    <p>{{ event.summary }}</p>
-                  </li>
-                </ol>
-              </div>
-              <div class="chapter-actions">
-                <details class="chapter-sources">
-                  <summary>Sources and recordings</summary>
-                  <ul>
-                    <li v-for="[label, href] in chapter.sources" :key="href"><a :href="href">{{ label }}</a></li>
+            <Teleport :to="stageTarget(chapter.id)" :disabled="!stageEnabled">
+              <div class="chapter-panel stage-content">
+                <h2 :id="chapter.id + '-heading'">{{ chapter.title }}</h2>
+                <blockquote v-if="chapter.quote">
+                  <p>“{{ chapter.quote }}”</p>
+                  <cite>{{ chapter.quoteCredit }}</cite>
+                </blockquote>
+                <p v-for="paragraph in chapter.paragraphs" :key="paragraph">{{ paragraph }}</p>
+                <p v-for="[label, id] in chapter.related" :key="id">
+                  <a :href="'#' + id">{{ label }}</a>
+                </p>
+                <figure v-if="illustrations[chapter.id]?.kind === 'city'" class="chapter-scenery">
+                  <img :src="'/assets/history/' + illustrations[chapter.id].image + '.webp'" width="1050" height="700"
+                    alt="" loading="lazy" decoding="async" />
+                  <figcaption>{{ illustrations[chapter.id].caption }}</figcaption>
+                </figure>
+                <HistoryIllustration v-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
+                <figure v-if="junctions[chapter.id]?.genesis" class="history-junction history-genesis">
+                  <figcaption>Software and ledger</figcaption>
+                  <dl>
+                    <div>
+                      <dt>Code inheritance</dt>
+                      <dd class="code-inheritance">
+                        <span>{{ junctions[chapter.id].code[0] }}</span>
+                        <span>{{ junctions[chapter.id].code[1] }}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Independent ledger</dt>
+                      <dd class="ledger-genesis">{{ junctions[chapter.id].genesis }}</dd>
+                    </div>
+                  </dl>
+                </figure>
+                <figure v-else-if="junctions[chapter.id]" class="history-junction"
+                  :class="{ 'junction-tentative': junctions[chapter.id].tentative }">
+                  <figcaption>{{ junctions[chapter.id].type }}</figcaption>
+                  <p>{{ junctions[chapter.id].from }}</p>
+                  <ul :class="{ 'junction-fork': junctions[chapter.id].to.length > 1 }">
+                    <li v-for="branch in junctions[chapter.id].to" :key="branch">{{ branch }}</li>
                   </ul>
-                </details>
-                <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
-                <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(chapter.id)"
-                  :aria-label="(savedChapterId === chapter.id ? 'Clear saved place at ' : 'Save my place at ') + chapter.title">
-                  {{ savedChapterId === chapter.id ? 'Clear saved place' : 'Save my place' }}
-                </button>
-                <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
-                <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === chapter.id ? bookmarkFeedback.message : '' }}</span>
+                </figure>
+                <div v-if="chapter.parallel" class="parallel-events">
+                  <h3>{{ chapter.parallel.title }}</h3>
+                  <ol>
+                    <li v-for="event in chapter.parallel.events" :id="stageEnabled ? undefined : event.id" :key="event.id"
+                      :tabindex="relatedTargets.has(event.id) ? -1 : undefined">
+                      <p class="parallel-date">{{ event.date }}</p>
+                      <h4><a :href="event.source">{{ event.title }}</a></h4>
+                      <p>{{ event.summary }}</p>
+                    </li>
+                  </ol>
+                </div>
+                <div class="chapter-actions">
+                  <details class="chapter-sources">
+                    <summary>Sources and recordings</summary>
+                    <ul>
+                      <li v-for="[label, href] in chapter.sources" :key="href"><a :href="href">{{ label }}</a></li>
+                    </ul>
+                  </details>
+                  <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
+                  <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(chapter.id)"
+                    :aria-label="(savedChapterId === chapter.id ? 'Clear saved place at ' : 'Save my place at ') + chapter.title">
+                    {{ savedChapterId === chapter.id ? 'Clear saved place' : 'Save my place' }}
+                  </button>
+                  <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
+                  <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === chapter.id ? bookmarkFeedback.message : '' }}</span>
+                </div>
               </div>
-            </div>
+            </Teleport>
           </section>
         </div>
       </div>
@@ -799,6 +862,41 @@ blockquote cite { color: #695366; }
   }
   .chapter-marker span { max-width: 100%; }
   .history-illustration :deep(.scene-art) { transform: translateX(calc(var(--art-shift, 0rem) * .26)); }
+}
+.story-bridge {
+  position: relative;
+  max-width: 57ch;
+  margin-inline: auto;
+  padding: .6rem;
+  background: var(--timeline-paper);
+}
+.stage-enabled {
+  margin-inline: calc((min(94vw, 92rem) - 100vw) / 2 + .5rem);
+  padding-block-end: 40vh;
+}
+.stage-enabled::before,
+.stage-enabled .chapter-reset::before,
+.stage-enabled .chapter-marker { display: none; }
+.stage-enabled :is(.history-story, .history-prologue, .money-scenes, .origin-threads) {
+  margin: 0;
+  padding: 0;
+}
+.stage-enabled :is(.history-chapter, .money-scenes > li, .origin-threads > li, .stage-stop) {
+  height: clamp(19rem, 54vh, 38rem);
+  padding: 0;
+  scroll-margin-block-start: 1rem;
+}
+.history-timeline :deep(.stage-card) .stage-content {
+  display: block;
+  width: 100%;
+  max-width: none;
+  padding: clamp(.75rem, 1.6vw, 1.55rem);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.history-timeline :deep(.stage-card) .chapter-panel h2 {
+  font-size: clamp(1.45rem, 2.5vw, 2.4rem);
 }
 @media (prefers-reduced-motion: reduce) {
   .history-illustration :deep(.scene-art), .chapter-scenery { transform: none; opacity: 1; }

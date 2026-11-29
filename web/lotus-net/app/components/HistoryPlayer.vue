@@ -99,7 +99,7 @@ async function close() {
   }
   const focusTarget = [
     document.getElementById(current.value?.id ?? 'history-opening'),
-    document.querySelector('#money-before-bitcoin > summary'),
+    document.querySelector('#money-before-bitcoin summary'),
     document.querySelector('#history-end > a'),
     ...document.querySelectorAll('#site-masthead, #before-bitcoin, .history-chapter, footer'),
   ].find(element => {
