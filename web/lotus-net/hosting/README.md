@@ -100,6 +100,24 @@ Keep both backends off the public interface and preserve their canonical
 Host headers at the HTTPS edge. Use the same testnet and tip for the member
 miner. The reviewer site links these two origins but does not change DNS.
 
+Run the read-only origin preflight from the Lotus repo before advertising the
+preview, and repeat it after a persistent-volume restart. Supply the approved
+review profile ID and trusted block-one RPC hash from the deployment record.
+
+```sh
+node web/lotus-net/hosting/check-review-origins.mjs \
+  --profile "$LOTUS_PROFILE" --checkpoint "$LOTUS_BLOCK_ONE_RPC"
+```
+
+The default targets are the canonical Vase and explorer HTTPS origins. Pass
+both `--wallet` and `--explorer` with HTTP loopback origins for a private run.
+Keep the JSON receipt. The check requires a peer-connected wallet, matching
+RPC and Chronik identity at Vase, and the same checkpoint and current tip at
+the explorer. If reading across a new block or service restart causes a
+snapshot mismatch, repeat the check. It exercises only reads. The separate
+cross-host peer, installed wallet, payment, and member mining checks remain
+part of the reviewer gate.
+
 The hosted Vase shell at `037efffe02` passed a loopback TLS rehearsal with
 the actual wallet and explorer hostnames and a live local testnet. Chromium
 installed the app, reloaded it offline, applied the current shell, retained
