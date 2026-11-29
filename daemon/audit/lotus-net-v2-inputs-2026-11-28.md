@@ -1,5 +1,9 @@
 # Lotus V2 inputs for lotus.net
 
+## Temporary collaborator candidate
+
+The isolated two-peer payment and rollback rehearsal now uses Linux AMD64 `a6d79759b0edd0a40149d0a685f22927796e7143`, daemon SHA-256 `a4b0b96d380441cfbde02ff4b54a309452551104d8fafa9c1c7a1b084adb9b5b`, and the `lotus-v2-testnet-placeholder-a6d79759-stake-trial` profile. Use it privately for integration with the explicit provisional registry. RPC, Chronik, the Nakamoto wire check and the read-only Explorer replay agreed on the signed V7 transaction. The temporary wallet in the artifact pack is the tested signer. Browser Connect signing remains disabled. [Exact registry](../../docs/lotus-v2/network-profiles/collaborator-testnet/profiles-v1.json) · [Checksums, compatibility, and rerun](temporary-collaborator-testnet-2026-11-29.md)
+
 ## Use now in private previews
 
 - The generated profile `lotus-v2-regtest-0464de78` is the admitted development baseline. It pins daemon `0464de78596d78db30c769b09f7241ad15a99eb5`, tree `a304ef76fb0082c41de5e3339a88879aa14f823e`, RPC genesis `1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe`, native Chronik genesis `fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419`, `bip122:1974af31d01f0a6fdc73ce1d3cd26074`, a 32-byte zero signing ChainID, address HRP `rxpi`, and native transaction version 7. Chronik index profile ID `79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96` identifies index settings and is distinct from the signing ChainID and the generated profile name. Browser Connect stays diagnostic-only. [Registry](../../docs/lotus-v2/network-profiles/v1.json) · [Vectors](../../docs/lotus-v2/network-profiles/v1-vectors.json)
