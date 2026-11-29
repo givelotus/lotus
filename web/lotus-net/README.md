@@ -18,6 +18,14 @@ For the integrated release review, generate with `LOTUS_INTEGRATED_REVIEW=1 npm 
 
 For a separate loopback build, set `LOTUS_REVIEW_SITE_PORT` to the port that will serve its files. Enable `LOTUS_PEER_TESTNET_REVIEW=1` to link the read-only peer testnet. Set `LOTUS_PEER_WALLET_PORT` and `LOTUS_PEER_EXPLORER_PORT` to the matching status gateway and pinned explorer. Use `LOTUS_REVIEW_WALLET_PORT` and `LOTUS_REVIEW_EXPLORER_PORT` for the independent regtest pair. The member pilot continues to use `LOTUS_MEMBER_WEB_PORT`. Confirm both pairs against their own checkpoints before sharing the local URL.
 
+## Site languages
+
+English is the only site locale. Shared navigation and accessibility labels
+read from `app/locales/en.json` through the Vue I18n plugin. The layout sets
+the document language from the active locale. Editable body copy stays
+in the pages and writing sources during English review. Add locales only
+after that review.
+
 ## Website brief
 
 Lead with Lotus. Tell a first-time wallet user why Lotus exists, how it works and what they can do today. Keep V1 out of the homepage, primary navigation and onboarding. Put older software and specifications under Build → Documentation → Legacy releases and label each linked file with its version. Mark Lotus V2 as in development wherever availability matters.

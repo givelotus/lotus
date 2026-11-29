@@ -1,32 +1,37 @@
 <script setup>
+import { useI18n } from "vue-i18n"
+
+const { locale, t } = useI18n({ useScope: "global" })
+useHead({ htmlAttrs: { lang: locale } })
+
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const links = [
-  { to: "/why-lotus/", label: "Why Lotus" },
-  { to: "/wallets/", label: "Wallets" },
-  { to: "/learn/", label: "Learn" },
-  { to: "/developers/", label: "Developers" },
-  { to: "/developers/explorer/", label: "Explorer" },
-  { to: "/downloads/", label: "Downloads" },
-  { to: "/get-started/", label: "Get started" },
+  { to: "/why-lotus/", message: "navigation.whyLotus" },
+  { to: "/wallets/", message: "navigation.wallets" },
+  { to: "/learn/", message: "navigation.learn" },
+  { to: "/developers/", message: "navigation.developers" },
+  { to: "/developers/explorer/", message: "navigation.explorer" },
+  { to: "/downloads/", message: "navigation.downloads" },
+  { to: "/get-started/", message: "navigation.getStarted" },
 ];
 </script>
 
 <template>
   <div>
     <NuxtRouteAnnouncer />
-    <a class="skip" href="#content">Skip to content</a>
+    <a class="skip" href="#content">{{ t('navigation.skip') }}</a>
     <header id="site-masthead">
       <div class="bar">
-        <NuxtLink class="brand" to="/" aria-label="Lotus home">
+        <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
           <img alt="Lotus" src="/assets/lotus-primary.png" />
         </NuxtLink>
-        <nav aria-label="Main">
+        <nav :aria-label="t('navigation.main')">
           <template v-for="link in links" :key="link.to">
-            <a v-if="localReview && !config.reviewPeerExplorer && link.label === 'Explorer'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ link.label }}</a>
-            <NuxtLink v-else :to="link.to">{{ link.label }}</NuxtLink>
+            <a v-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ t(link.message) }}</a>
+            <NuxtLink v-else :to="link.to">{{ t(link.message) }}</NuxtLink>
           </template>
-          <NuxtLink v-if="localReview && config.memberPilot" to="/citizens/">Citizens</NuxtLink>
+          <NuxtLink v-if="localReview && config.memberPilot" to="/citizens/">{{ t('navigation.citizens') }}</NuxtLink>
         </nav>
       </div>
     </header>
@@ -36,16 +41,16 @@ const links = [
         <NuxtLink class="brand" to="/"
           ><img alt="Lotus" src="/assets/lotus-primary.png"
         /></NuxtLink>
-        <NuxtLink to="/downloads/">Downloads</NuxtLink>
-        <NuxtLink to="/developers/">Build with Lotus</NuxtLink>
-        <NuxtLink to="/rapture/">Rapture</NuxtLink>
-        <NuxtLink to="/research/">Research</NuxtLink>
-        <NuxtLink to="/writing/">Writing</NuxtLink>
-        <NuxtLink to="/history/">History</NuxtLink>
-        <NuxtLink to="/gameplan/">Gameplan</NuxtLink>
-        <NuxtLink to="/community/">Community</NuxtLink>
-        <NuxtLink to="/updates/">Updates</NuxtLink>
-        <NuxtLink to="/legacy/">Legacy</NuxtLink>
+        <NuxtLink to="/downloads/">{{ t('navigation.downloads') }}</NuxtLink>
+        <NuxtLink to="/developers/">{{ t('navigation.build') }}</NuxtLink>
+        <NuxtLink to="/rapture/">{{ t('navigation.rapture') }}</NuxtLink>
+        <NuxtLink to="/research/">{{ t('navigation.research') }}</NuxtLink>
+        <NuxtLink to="/writing/">{{ t('navigation.writing') }}</NuxtLink>
+        <NuxtLink to="/history/">{{ t('navigation.history') }}</NuxtLink>
+        <NuxtLink to="/gameplan/">{{ t('navigation.gameplan') }}</NuxtLink>
+        <NuxtLink to="/community/">{{ t('navigation.community') }}</NuxtLink>
+        <NuxtLink to="/updates/">{{ t('navigation.updates') }}</NuxtLink>
+        <NuxtLink to="/legacy/">{{ t('navigation.legacy') }}</NuxtLink>
       </div>
     </footer>
   </div>
