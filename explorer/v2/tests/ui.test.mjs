@@ -43,6 +43,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/assets/'+token)return Response.json(env(asset));
   if(path.endsWith('/events'))return Response.json(env(page([{token_id:token,location:fullLocation,spent_units:'0',output_units:'1',explicit_burn_units:'0',minted_units:'1',implicit_burn_units:'0',has_mint_input:true}])));
   if(path.startsWith('/branches/'))return Response.json(env({...page([{record:output,matching_positions:['0']}]),posting_reads:'1',work:'1'}));
+  if(path==='/outputs/'+h+'/0')return Response.json(env(output));
   if(path.endsWith('/outputs'))return Response.json(env(page([output])));
   throw new Error('Unexpected route '+path);
  };
@@ -61,6 +62,8 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  content.querySelectorAll('button')[0].click();await wait();assert.match(content.textContent,/Public witnesses/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);
  for(const c of calls.filter(c=>/\/(inputs|outputs|witnesses|wire)$/.test(c.path)))assert.match(c.url,/snapshot_token=test-snapshot/);
+ const outputLink=content.querySelector('a[href="#/outputs/'+h+'/0"]');assert.equal(outputLink?.textContent,'Output 0');
+ await go(outputLink.hash);assert.match(content.textContent,/Historical output/);assert.equal(content.querySelector('a[href="#/outputs/'+h+'/0"]'),null);
  await go('/assets/'+token);assert.match(content.textContent,/mint cap and supply unknown/);assert.match(content.textContent,/Output history including burns/);
  win.document.querySelector('#roots').value=root;win.document.querySelector('#positions').value=JSON.stringify([{position:'0',roots:[root]}]);win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));await wait();assert.match(content.textContent,/Public branch \/ path inspector/);assert.equal(calls.at(-1).options.method,'POST');
  const previous=content.textContent;fail=1;await go('/blocks');for(let i=0;i<150&&!win.document.querySelector('#notice').textContent.startsWith('Index unavailable');i++)await new Promise(r=>setTimeout(r,10));assert.equal(content.textContent,previous);assert.ok(content.classList.contains('stale'));assert.match(win.document.querySelector('#notice').textContent,/stale/);for(const b of content.querySelectorAll('button'))assert.ok(b.disabled);

@@ -1,5 +1,5 @@
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { blockRows, inputCard, node, outputCard, transactionSummary } from './records.js';
+import { blockRows, inputCard, link, node, outputCard, transactionSummary } from './records.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 let client:Client,controller=new AbortController(),view:PinnedView,current='/blocks',body:ObjectValue|undefined;
@@ -86,7 +86,8 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    }));
    results.append(node('p','Each output lists its spending paths by zero-based branch position. A branch root commits to a spending rule.'));
    await section('Outputs',txRoute+'/outputs',undefined,data=>(data.items as Json[]).map(item=>{
-    const output=object(item);return outputCard(output,render(output));
+    const output=object(item),index=decimal(output.out_idx,4294967295n);
+    return outputCard(output,render(output),link('/outputs/'+id+'/'+index,'Output '+index));
    }));
    results.append(button('Inspect exact transaction wire',()=>void extra(()=>wire(id,'0'))));
   }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){

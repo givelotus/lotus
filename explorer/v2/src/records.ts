@@ -104,7 +104,7 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   return card;
 }
 
-export function outputCard(record: ObjectValue, raw: HTMLElement) {
+export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement) {
   const card = node('article');
   card.className = 'flow-card';
   const spend = record.spend === null ? undefined : object(record.spend);
@@ -124,7 +124,9 @@ export function outputCard(record: ObjectValue, raw: HTMLElement) {
     item.append(node('code', branch));
     branchList.append(item);
   }
-  card.append(node('h4', 'Output ' + String(record.out_idx)), fields(rows),
+  const title = node('h4', detailLink ? undefined : 'Output ' + String(record.out_idx));
+  if (detailLink) title.append(detailLink);
+  card.append(title, fields(rows),
     details('Ordered branch roots (' + branches.length + ')', branchList),
     details('All output fields', raw));
   return card;
