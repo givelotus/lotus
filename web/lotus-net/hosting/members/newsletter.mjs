@@ -28,6 +28,28 @@ export function createBrevoNewsletterProvider(env = process.env, fetchRequest = 
     return response
   }
 
+  function isListIds(value) {
+    return Array.isArray(value) && value.every(id => Number.isSafeInteger(id) && id > 0)
+  }
+
+  async function readContact(path) {
+    const response = await request('GET', path)
+    if (response.status === 404) {
+      await response.body?.cancel()
+      return null
+    }
+    const contact = await response.json()
+    if (typeof contact?.emailBlacklisted !== 'boolean' || !isListIds(contact.listIds)
+      || (contact.listUnsubscribed !== undefined && !isListIds(contact.listUnsubscribed))) {
+      throw new Error('Brevo returned an invalid contact.')
+    }
+    return contact
+  }
+
+  function isSuppressed(contact) {
+    return contact.emailBlacklisted || contact.listUnsubscribed?.includes(listId)
+  }
+
   return {
     scope: createHmac('sha256', apiKey).update('lotus-newsletter-list:' + listId).digest('hex'),
     async setSubscribed(email, subscribed, isCurrent = () => true) {
@@ -35,31 +57,23 @@ export function createBrevoNewsletterProvider(env = process.env, fetchRequest = 
       if (!subscribed) {
         const response = await request('PUT', path, { unlinkListIds: [listId] })
         await response.body?.cancel()
+        const contact = await readContact(path)
+        if (contact?.listIds.includes(listId)) throw new Error('Brevo still lists the contact in Lotus Updates.')
         return 'applied'
       }
 
-      const response = await request('GET', path)
-      if (response.status === 404) {
-        await response.body?.cancel()
-        if (!isCurrent()) return
-        const created = await request('POST', '', { email, listIds: [listId] })
-        await created.body?.cancel()
-        return 'applied'
-      }
-      const contact = await response.json()
-      if (typeof contact.emailBlacklisted !== 'boolean' || !Array.isArray(contact.listIds)
-        || (contact.listUnsubscribed !== undefined && !Array.isArray(contact.listUnsubscribed))) {
-        throw new Error('Brevo returned an invalid contact.')
-      }
+      const contact = await readContact(path)
       if (!isCurrent()) return
-      if (contact.emailBlacklisted || contact.listUnsubscribed?.includes(listId)) return 'suppressed'
-      if (contact.listIds.includes(listId)) return 'applied'
-      const updated = await request('PUT', path, { listIds: [listId] })
-      if (updated.status === 404) {
-        await updated.body?.cancel()
-        throw new Error('Brevo contact disappeared before list assignment.')
-      }
+      if (contact && isSuppressed(contact)) return 'suppressed'
+      if (contact?.listIds.includes(listId)) return 'applied'
+      const updated = contact
+        ? await request('PUT', path, { listIds: [listId] })
+        : await request('POST', '', { email, listIds: [listId] })
       await updated.body?.cancel()
+
+      const readback = await readContact(path)
+      if (readback && isSuppressed(readback)) return 'suppressed'
+      if (!readback?.listIds.includes(listId)) throw new Error('Brevo has not listed the contact in Lotus Updates.')
       return 'applied'
     },
   }

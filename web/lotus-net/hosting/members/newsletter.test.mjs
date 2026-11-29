@@ -180,7 +180,7 @@ test('pending choice survives restart, failure, and a missing credential configu
   assert.equal(brevo.requests.length, 1)
   clock += 1000
   await restarted.flush()
-  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'GET', 'POST'])
+  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'GET', 'POST', 'GET'])
   assert.deepEqual(brevo.contacts.get(member.email)?.listIds, [pilotList])
   assert.equal(restarted.deliveryStatus(member), 'subscribed')
 })
@@ -243,7 +243,7 @@ test('a concurrent opt-out supersedes an in-flight opt-in across SQLite connecti
   }
   assert.equal(second.isSubscribed(member), false)
   assert.equal(second.deliveryStatus(member), 'unsubscribed')
-  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'POST', 'PUT'])
+  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'POST', 'GET', 'PUT', 'GET'])
   assert.deepEqual(brevo.contacts.get(member.email)?.listIds, [])
 })
 
@@ -257,7 +257,7 @@ test('an opt-out before the provider starts a mutation prevents the stale add', 
   }
   newsletter.savePreference(member, true)
   await newsletter.flush()
-  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'PUT'])
+  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'PUT', 'GET'])
   assert.equal(brevo.contacts.has(member.email), false)
 })
 
@@ -274,7 +274,7 @@ test('an obsolete failed operation cannot delay a newer choice', async t => {
   }
   newsletter.savePreference(member, true)
   await newsletter.flush()
-  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'PUT'])
+  assert.deepEqual(brevo.requests.map(request => request.method), ['GET', 'PUT', 'GET'])
   assert.equal(brevo.contacts.has(member.email), false)
 })
 
@@ -325,5 +325,49 @@ test('Brevo list mutations preserve other lists and existing marketing suppressi
   assert.deepEqual(contact.listIds, [otherList, pilotList])
   await provider.setSubscribed(member.email, false)
   await provider.setSubscribed(member.email, false)
+  assert.deepEqual(contact.listIds, [otherList])
+})
+
+test('Brevo acknowledgment does not settle a choice until contact readback agrees', async t => {
+  const { db, open, verify } = fixture(t)
+  const { fixture: brevo, provider } = await fakeBrevo(t)
+  const contact = { listIds: [otherList], emailBlacklisted: false, listUnsubscribed: [] }
+  brevo.contacts.set(member.email, contact)
+  let clock = 0
+  const options = { provider, now: () => clock }
+  verify()
+  const newsletter = createNewsletter(db, options)
+
+  brevo.beforeRequest = async ({ method }) => method === 'PUT' ? 204 : undefined
+  newsletter.savePreference(member, true)
+  await newsletter.flush()
+  assert.equal(newsletter.deliveryStatus(member), 'pending')
+  assert.deepEqual(contact.listIds, [otherList])
+
+  brevo.beforeRequest = async () => undefined
+  clock += 1001
+  await newsletter.flush()
+  assert.equal(newsletter.deliveryStatus(member), 'subscribed')
+
+  brevo.beforeRequest = async ({ method }) => method === 'PUT' ? 204 : undefined
+  newsletter.savePreference(member, false)
+  await newsletter.flush()
+  assert.equal(newsletter.isSubscribed(member), false)
+  assert.equal(newsletter.deliveryStatus(member), 'pending')
+  assert.deepEqual(contact.listIds, [otherList, pilotList])
+
+  db.close()
+  const restarted = createNewsletter(open(), options)
+  assert.equal(restarted.deliveryStatus(member), 'pending')
+  clock += 1001
+  contact.listIds = [otherList, String(pilotList)]
+  await restarted.flush()
+  assert.equal(restarted.deliveryStatus(member), 'pending')
+
+  clock += 2001
+  contact.listIds = [otherList, pilotList]
+  brevo.beforeRequest = async () => undefined
+  await restarted.flush()
+  assert.equal(restarted.deliveryStatus(member), 'unsubscribed')
   assert.deepEqual(contact.listIds, [otherList])
 })
