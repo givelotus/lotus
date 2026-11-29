@@ -1,5 +1,20 @@
 # Lotus V2 initial issuance recommendation
 
+## 10× working variant
+
+The requested 10× variant scales both starting rewards and the bootstrap reserve at the existing six-decimal denomination. It is the working variant for private evaluation. Shift 22, 120-second spacing and the work-responsive rule carry over. Genesis itself issues zero.
+
+| Parameter | XPI | Atoms |
+| --- | ---: | ---: |
+| First bootstrap payment | 490,000 | 490,000,000,000 |
+| Bootstrap reserve | 2,055,208,960,000 | 2,055,208,960,000,000,000 |
+| Genesis tail per block | 75,000 | 75,000,000,000 |
+| First gross subsidy | 565,000 | 565,000,000,000 |
+
+At steady genesis work the integer reference yields 534.780B XPI by year 4, 1.15546T XPI by year 10, 2.33362T XPI by year 30, and 3.19086T XPI by year 60. The ongoing reward makes up about 25.36% of cumulative issuance at year 30 and pays 19.7235B XPI per year at steady genesis work. The split and crossover are effectively the same as in the unscaled case, up to integer rounding. The on-chain atom amounts and their relation to fixed-value thresholds change. Before freezing the mainnet monetary profile, reconcile fixed atom values for minimum fees, dust, staking and payouts, and verify large amount and aggregate calculations in the daemon, Chronik and SDKs. The reference accepted zero genesis issuance and the exact first-block subsidy. It returned 37,500, 75,000 and 150,000 XPI per block at ¼×, 1× and 4× genesis work respectively. Mainnet parameters remain pending.
+
+## Unscaled comparison
+
 Use the rounded slower schedule as the proposed mainnet monetary candidate for private reference and daemon parity work. It rewards mining over a longer period, gives the ongoing reward meaningful weight from block 1, and uses less gross issuance by year 60 than the higher-tail cases at constant genesis work. The proposal is open for an owner decision. The November 18 starting values and the release testnet profile retain their separate status. [P06 decision packet](../../docs/lotus-v2/decisions/issuance-and-time.md)
 
 | Initial parameter | XPI | Consensus quantity |
@@ -34,4 +49,4 @@ Calculated with the P06 reference's integer bootstrap recurrence and exact squar
 
 ## Decision and qualification
 
-Approve the 49,000 XPI bootstrap start, shift 22 and 7,500 XPI tail together as the mainnet design target, or reopen the target for first-four-year issuance or ongoing mining budget. Retain the moderate tail as the comparison for mining economics. Before genesis freeze, check profitability and time to first spendable payout for small miners under explicit price, work, fee and energy assumptions, and verify the approved formula end to end in block assembly, validation, state commitments, alternate-branch replay and Chronik. Genesis work, payout rules and public launch remain separately gated.
+Settle the base amounts and shift as one mainnet design decision. Retain the unscaled and moderate-tail cases for comparison. Before genesis freeze, check profitability and time to first spendable payout for small miners under explicit price, work, fee and energy assumptions, and verify the approved formula end to end in block assembly, validation, state commitments, alternate-branch replay and Chronik. Genesis work, payout rules and public launch remain separately gated.
