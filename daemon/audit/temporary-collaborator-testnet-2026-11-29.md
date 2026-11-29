@@ -1,6 +1,14 @@
 # Temporary Lotus V2 collaborator testnet
 
-**Private readiness: GO for a limited temporary collaborator testnet. Deployment and access: pending owner approval.** This network is for disposable test coins. The formal testnet, mainnet, V1, and production are distinct release decisions. No rehearsal process or container remains running.
+**Collaborator rollout: NO-GO pending ordinary startup recovery.** The private install and graceful-restart qualification below predates the forced-stop finding. Deployment and access still require owner approval. The formal testnet, mainnet, V1, and production are distinct release decisions.
+
+## Forced-stop startup regression
+
+After the original candidate relayed block 105 and was killed, the daemon reopened at 104 while Chronik retained 105. Chronik could not find the block-index entry needed to rewind and startup exited. Both tested repair flags preserved the earlier signed payment. A chain reindex recovered 105 from local files. A Chronik reindex recovered 104, then the surviving peer supplied 105. [Original failure and workaround evidence](../../../lotus-private-release-evidence/native-chronik-crash.dgOAaD/SHA256SUMS)
+
+The per-block durability trial `779e20cb7b69b64ca48255c47c05025f7579360dd84b4b46ff34731a62da4b8d` passed a fresh forced-stop replay. It reopened RPC and Chronik at the newly relayed block 105 while disconnected and reverified the earlier signed payment after reconnect. Running the very same trial against an untouched recovery copy of the old 104/105 mismatch still exited with code 1 on ordinary startup. Qualification needs both fresh-crash prevention and ordinary startup recovery of the captured state. [Fresh forced-stop replay](../../../lotus-private-release-evidence/chronik-prevention-confirm.2XoGIh/run.log) · [Captured-volume retry](../../../lotus-private-release-evidence/chronik-captured-reopen.ngUv4s/reopen-trial.log)
+
+A paired no-egress smoke mined 32 empty blocks per binary on fresh copies of the same height-104 volume, sequentially in one Linux AMD64 container. The trial performed 32 block/undo flushes and 32 block-index writes during the measured interval. The baseline performed zero of each. Elapsed mining RPC time was 3,375 ms for the baseline and 3,489 ms for the trial. The single pair includes proof-of-work variance. It demonstrates the per-block disk work and leaves loaded throughput and cache costs open. Chronik rewind calls the host for the block-index entry, block data and undo. A follow-up can test persisting those dependencies before index publication while retaining the coins cache, and separately provide bounded recovery for previously indexed blocks whose node data is unavailable. [Paired smoke and raw logs](../../../lotus-private-release-evidence/chronik-durable-cost.X7bjfK/SHA256SUMS)
 
 ## Private collaborator rehearsal
 
