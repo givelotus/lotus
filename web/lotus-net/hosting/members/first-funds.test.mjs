@@ -3,7 +3,8 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { openDistributionAddress } from './distribution-address.mjs'
 import {
-  openFirstFunds, pendingFirstFunds, prepareFirstFunds, preparedFirstFundsQueue, reconcileFirstFunds, recordFirstFunds,
+  firstFundsReconciliationPage, openFirstFunds, pendingFirstFunds, prepareFirstFunds,
+  preparedFirstFundsQueue, reconcileFirstFunds, recordFirstFunds,
 } from './first-funds.mjs'
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
@@ -59,6 +60,7 @@ test('the queue follows the exact receiving address and verified account', async
   assert.deepEqual(queue.get(member, changed), { id: pending.id, ...payment, status: 'confirmed' })
   assert.equal(pendingFirstFunds(db, profile).length, 0)
   assert.equal(preparedFirstFundsQueue(db, profile).length, 0)
+  assert.deepEqual(firstFundsReconciliationPage(db, profile, '').payments.map(row => row.id), [pending.id])
   assert.throws(() => queue.update(member, { ...intent, revision: changed.revision, requestId: pending.id }), { status: 409 })
   await assert.rejects(reconcileFirstFunds(db, profile, { ...saved, txid: '89'.repeat(32) },
     () => ({ state: 'confirmed', height: payment.height, blockId: payment.blockId })), /different payment/)
@@ -78,4 +80,29 @@ test('the queue follows the exact receiving address and verified account', async
   db.prepare('UPDATE user SET emailVerified = 0 WHERE id = ?').run(member.id)
   assert.equal(pendingFirstFunds(db, profile).length, 0)
   assert.throws(() => queue.update(member, { ...intent, revision: changed.revision }), { status: 401 })
+})
+
+test('reconciliation pages are bounded, deterministic and isolated by network instance', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const profile = { id: 'first-funds-test', checkpoint: 'ab'.repeat(32) }
+  db.exec(`
+    CREATE TABLE user (id TEXT PRIMARY KEY);
+  `)
+  openFirstFunds(db, null)
+  const member = db.prepare('INSERT INTO user VALUES (?)')
+  const insert = db.prepare('INSERT INTO member_first_funds_prepared VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  const ids = Array.from({ length: 9 }, (_, i) => `00000000-0000-0000-0000-00000000000${i}`)
+  for (const id of [...ids].reverse()) {
+    member.run(id)
+    insert.run(id, profile.id, profile.checkpoint, id, 'unused', '1', id, 'unused', 'unused')
+  }
+  member.run('other')
+  insert.run('other', profile.id, 'cd'.repeat(32), 'other', 'unused', '1', 'other', 'unused', 'unused')
+  const first = firstFundsReconciliationPage(db, profile, '')
+  assert.deepEqual(first.payments.map(row => row.id), ids.slice(0, 8))
+  assert.equal(first.next, ids[7])
+  const second = firstFundsReconciliationPage(db, profile, first.next)
+  assert.deepEqual(second.payments.map(row => row.id), ids.slice(8))
+  assert.equal(second.next, null)
 })

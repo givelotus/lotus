@@ -129,6 +129,15 @@ block updates the receipt. Neither reconciliation nor a later submit
 command will broadcast a previously confirmed payment. An unavailable
 index leaves the last successful observation in place.
 
+To check up to eight prepared payouts at a time without broadcasting, run
+`node hosting/members/first-funds-queue.mjs --reconcile-page`. Pass the returned
+`next` request ID to the next invocation and continue until `next` is null.
+Begin every new sweep without a cursor to pick up new requests and recheck
+earlier confirmations. A check failure is reported per request and the
+process exits nonzero after checking the page. Retry the failed request
+with `--reconcile` or start a new sweep. The command needs the same verified
+network instance as the single-payment command.
+
 For a payment sent outside the preparation flow, such as the earlier manual
 Vase rehearsal, pass the raw signed hex from the daemon once it is mined.
 
@@ -141,9 +150,9 @@ Recording verifies the output and requires both independent RPC and Chronik
 observations on the isolated node. It rechecks the request in SQLite before
 recording the receipt. The member sees the recorded block and transaction ID.
 Use Vase to check the current spendable balance. The command records an
-existing transfer. Automatic monitoring, operator custody, and the same
-reorganization checks on the approved peer testnet are still hosted rollout
-work.
+existing transfer. Scheduling the reconciliation sweep, operator custody,
+and the same reorganization checks on the approved peer testnet are still
+hosted rollout work.
 
 ## Password recovery in the private pilot
 

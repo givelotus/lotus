@@ -171,6 +171,18 @@ export function preparedFirstFundsQueue(db, profile) {
   `).all(profile.id, profile.checkpoint)
 }
 
+export function firstFundsReconciliationPage(db, profile, after) {
+  const pageSize = 8
+  // Revisit confirmed prepared payments too. A reorganization can remove their receipts.
+  const payments = db.prepare(`
+    SELECT request_id AS id, txid, amount_atoms AS amountAtoms FROM member_first_funds_prepared
+    WHERE profile_id = ? AND checkpoint = ? AND request_id > ?
+    ORDER BY request_id LIMIT ?
+  `).all(profile.id, profile.checkpoint, after, pageSize + 1)
+  const next = payments.length > pageSize ? payments[pageSize - 1].id : null
+  return { payments: payments.slice(0, pageSize), next }
+}
+
 export function prepareFirstFunds(db, profile, request, payment) {
   db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
   try {

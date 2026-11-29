@@ -5,7 +5,7 @@ import { distributionProfile } from './distribution-address.mjs'
 import { observeIssueDistribution } from './distribution-observation.mjs'
 import { openRegtestPayoutNode, readSignedHex } from './distribution-preview.mjs'
 import {
-  pendingFirstFunds, pendingFirstFundsRequest, prepareFirstFunds, preparedFirstFunds,
+  firstFundsReconciliationPage, pendingFirstFunds, pendingFirstFundsRequest, prepareFirstFunds, preparedFirstFunds,
   preparedFirstFundsQueue, reconcileFirstFunds, recordFirstFunds,
 } from './first-funds.mjs'
 
@@ -85,17 +85,19 @@ async function main() {
   const preparing = action === '--prepare'
   const recording = action === '--record-confirmed'
   const status = action === '--prepared-status' && validId && args.length === 2
+  const reconcilePage = action === '--reconcile-page' && (args.length === 1 || (args.length === 2 && validId))
   const checking = ['--submit', '--reconcile'].includes(action)
     && validId && /^[0-9a-f]{64}$/.test(value ?? '') && args.length === 3
   const signedInput = (preparing ? args.length === 5 : recording && args.length === 4) && validId
     && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= (1n << 63n) - 1n && signedFile
-  if (!listing && !status && !checking && !signedInput) throw new Error([
+  if (!listing && !status && !checking && !signedInput && !reconcilePage) throw new Error([
     'Usage: first-funds-queue.mjs',
     '       first-funds-queue.mjs --prepare <request-id> <amount-atoms> <signed-hex-file> <change-address>',
     '       first-funds-queue.mjs --record-confirmed <request-id> <amount-atoms> <signed-hex-file>',
     '       first-funds-queue.mjs --prepared-status <request-id>',
     '       first-funds-queue.mjs --submit <request-id> <prepared-txid>',
     '       first-funds-queue.mjs --reconcile <request-id> <prepared-txid>',
+    '       first-funds-queue.mjs --reconcile-page [after-request-id]',
   ].join('\n'))
   if (hosted && recording) throw new Error('Prepare and reconcile the exact hosted payout instead of importing a receipt.')
   if (hosted && !listing && !status && process.env.LOTUS_MEMBER_FIRST_FUNDS !== '1') {
@@ -116,6 +118,20 @@ async function main() {
     const wire = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
     const { inspectFirstFundsPayment, inspectIssuePayout } = hosted ? wire.hostedPayoutInspector(profile.id, profile.checkpoint) : wire
     const node = hosted ? await openHostedPayoutNode(profile) : await openRegtestPayoutNode(profile.checkpoint)
+    if (reconcilePage) {
+      const { payments, next } = firstFundsReconciliationPage(db, profile, id ?? '')
+      const results = []
+      for (const payment of payments) {
+        try {
+          results.push(await checkPrepared(db, profile, payment.id, payment.txid, inspectFirstFundsPayment, node, false))
+        } catch {
+          // Node faults must not skip later payments or put request details in logs.
+          results.push({ ...publicPayment(payment), state: 'check-failed' })
+          process.exitCode = 1
+        }
+      }
+      return { results, next }
+    }
     if (checking) return await checkPrepared(db, profile, id, value, inspectFirstFundsPayment, node, action === '--submit')
     const request = pendingFirstFundsRequest(db, profile, id)
     if (!request) throw new Error('That request is not pending on this network.')
