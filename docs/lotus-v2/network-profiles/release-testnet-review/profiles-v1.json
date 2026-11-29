@@ -486,6 +486,7 @@
         "initial_dns_seeds": [],
         "initial_fixed_seeds": []
       },
+      "coinbase_maturity_blocks": 100,
       "identity_variant_of": "lotus-v2-testnet-placeholder-4d310308"
     }
   }

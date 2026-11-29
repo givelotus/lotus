@@ -219,8 +219,11 @@ test('peer testnet admits the pinned mining node and rejects an index on another
     const work = decodePoolJob(job, session.descriptor, session.workerId, session.terms)
     assert.equal(work.descriptor.chainid, selected.signingChainId)
     const history = await pool.payoutHistory('member', null)
-    assert.ok(history.payouts.some(payout => payout.txid === env.LOTUS_MEMBER_POOL_TEST_PAYOUT
-      && payout.atoms === '5000000000' && payout.blocksToMaturity === null))
+    const reward = history.payouts.find(payout => payout.txid === env.LOTUS_MEMBER_POOL_TEST_PAYOUT)
+    assert.equal(reward?.atoms, '5000000000')
+    assert.equal(reward.height, '6')
+    assert.equal(history.throughHeight, '6')
+    assert.equal(reward.blocksToMaturity, 99)
   } finally {
     await pool.change('member', { action: 'stop', sessionId: session.sessionId })
   }

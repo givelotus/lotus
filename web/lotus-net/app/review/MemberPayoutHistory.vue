@@ -18,9 +18,9 @@ function formatXpi(atoms, units) {
 }
 
 function maturityLabel(blocks) {
-  if (blocks == null) return 'Maturity unavailable'
-  if (blocks === 0) return 'Mature'
-  return 'Matures after ' + blocks + ' more ' + (blocks === 1 ? 'block' : 'blocks')
+  if (blocks == null) return 'Spend timing unknown'
+  if (blocks === 0) return 'Block wait complete'
+  return 'Wait ' + blocks + ' more ' + (blocks === 1 ? 'block' : 'blocks') + ' before spending'
 }
 
 async function load(cursors = [null], moveFocus = false) {
@@ -81,7 +81,7 @@ onBeforeUnmount(() => request?.abort())
         <button v-if="history.nextCursor" type="button"
           @click="load([...pageCursors, history.nextCursor], 'page')">Next page</button>
       </nav>
-      <p>See rewards sent to your linked address, including from blocks other people mine. Mature rewards may already have been spent. Check Vase for your available balance.</p>
+      <p>See rewards sent to your linked address, including from blocks other people mine. Rewards may already have been spent. Check Vase for your available balance.</p>
       <p v-if="history.payouts.length === 0">No rewards on this page.</p>
       <ul v-else>
         <li v-for="reward in history.payouts" :key="reward.txid + ':' + reward.output">

@@ -59,6 +59,10 @@ PROFILE_OVERRIDES = {
     "lotus-v2-regtest-01ee783e": {
         "runtime_evidence": "Linux artifact rehearsal and wallet smoke passed",
     },
+    "lotus-v2-testnet-placeholder-5e8fa08f": {
+        # src/consensus/consensus.h and CheckTxInputsFromSpentCoins at this source pin.
+        "coinbase_maturity_blocks": 100,
+    },
     "lotus-v2-testnet-placeholder-01ee783e": {
         "status": "runtime-failed",
         "runtime_failure": "Chronik attempted to resolve missing undo data for a symbolic genesis spend",

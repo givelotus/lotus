@@ -168,9 +168,12 @@ export function openMemberPool({ env, getAddress }) {
     }
     const payouts = []
     const tipHeight = BigInt(anchor.snapshot.height)
-    const maturity = profile.network === regtestFixture.network && profile.genesis === regtestFixture.genesis_rpc_hex
-      && profile.signingChainId === regtestFixture.signing_chain_id_hex && profile.addressHrp === regtestFixture.address_hrp
-      ? BigInt(regtestFixture.coinbase_maturity_blocks) : null
+    const maturityBlocks = selected.coinbaseMaturityBlocks ?? (
+      selected.network === regtestFixture.network && selected.genesis === regtestFixture.genesis_rpc_hex
+        && selected.signingChainId === regtestFixture.signing_chain_id_hex && selected.addressHrp === regtestFixture.address_hrp
+        ? regtestFixture.coinbase_maturity_blocks : null
+    )
+    const maturity = Number.isSafeInteger(maturityBlocks) && maturityBlocks > 0 ? BigInt(maturityBlocks) : null
     for (const item of items) {
       const record = item?.record
       if (record?.creation?.tx_index !== '0' || record.flags !== '0' || record.branches?.length !== 1

@@ -240,7 +240,7 @@ for (const engine of [chromium, webkit]) {
           .toFixed(6).replace(/\.?0+$/, '') + ' test XPI'
         await history.getByText(rewardAmount, { exact: true }).waitFor()
         const reward = history.getByRole('listitem').filter({ has: page.getByRole('link', { name: receiptName, exact: true }) })
-        await reward.getByText('Matures after ' + (regtestFixture.coinbase_maturity_blocks - 1) + ' more blocks', { exact: true }).waitFor()
+        await reward.getByText('Wait ' + (regtestFixture.coinbase_maturity_blocks - 1) + ' more blocks before spending', { exact: true }).waitFor()
 
       }
 
