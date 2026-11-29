@@ -2,7 +2,7 @@
 
 ## Temporary collaborator candidate
 
-The isolated two-peer payment and rollback rehearsal now uses Linux AMD64 `a6d79759b0edd0a40149d0a685f22927796e7143`, daemon SHA-256 `a4b0b96d380441cfbde02ff4b54a309452551104d8fafa9c1c7a1b084adb9b5b`, and the `lotus-v2-testnet-placeholder-a6d79759-stake-trial` profile. Use it privately for integration with the explicit provisional registry. RPC, Chronik, the Nakamoto wire check and the read-only Explorer replay agreed on the signed V7 transaction. The temporary wallet in the artifact pack is the tested signer. Browser Connect signing remains disabled. [Exact registry](../../docs/lotus-v2/network-profiles/collaborator-testnet/profiles-v1.json) · [Checksums, compatibility, and rerun](temporary-collaborator-testnet-2026-11-29.md)
+Use Linux AMD64 `34a6aa64a3f6b067d695530f7edb76818d3c2ab7`, daemon SHA-256 `676fda2dd4feb7c93f8e19f863292309a4934388946d6b7e7d142f7e63890dee`, for private collaborator integration. The network profile remains `lotus-v2-testnet-placeholder-a6d79759-stake-trial`. Two isolated `-testnet` peers relayed a block, and RPC and Chronik agreed after crash recovery and rejoin. The same signed V7 payment remains readable. The prior Nakamoto wire and read-only Explorer receipts use the same identity and fixture. Use the bundled temporary wallet for signing with disposable keys. Browser Connect signing stays disabled. [Recovery registry](../../docs/lotus-v2/network-profiles/collaborator-testnet/profiles-recovery-v1.json) · [Exact checksums and rerun](temporary-collaborator-testnet-2026-11-29.md#qualified-crash-recovery-candidate)
 
 ## Use now in private previews
 

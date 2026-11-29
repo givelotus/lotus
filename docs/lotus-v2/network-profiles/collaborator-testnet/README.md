@@ -1,5 +1,7 @@
 # Temporary collaborator testnet profile
 
+The [recovery candidate registry](profiles-recovery-v1.json) pins Linux AMD64 source `34a6aa64a3f6b067d695530f7edb76818d3c2ab7` and daemon SHA-256 `676fda2dd4feb7c93f8e19f863292309a4934388946d6b7e7d142f7e63890dee`. Its file SHA-256 is `09d01a6be8c8ea4b22769e4ff7e58d8697ec96ebe469ae10e15113b4ac39d048`. It uses the identity below. See the [private handoff and exact-artifact checks](../../../../daemon/audit/temporary-collaborator-testnet-2026-11-29.md#qualified-crash-recovery-candidate).
+
 Use `lotus-v2-testnet-placeholder-a6d79759-stake-trial` for the private disposable candidate. [Versioned profile](profiles-v1.json) is the unchanged registry used by the retained nine-peer native-stake trial. Its SHA-256 is `06738ebba22d7a4d0e4d9dbabec10310cff47306a1f9ee021a86a5edf5f5f715`. Browser Connect signing is disabled. Use fresh isolated datadirs and explicit trusted WebSocket peers. This profile has no built-in DNS or fixed seeds. Formal testnet has its own proposal and approval. [Formal identity proposal](../release-testnet-review/README.md)
 
 | Field | Value |
@@ -15,7 +17,7 @@ Use `lotus-v2-testnet-placeholder-a6d79759-stake-trial` for the private disposab
 | WebSocket P2P path | `/p2p/ws` |
 | Wire and disk magic | `c2b6f0cf`, `f39ff496` |
 
-The verified Linux AMD64 runtime source is `a6d79759b0edd0a40149d0a685f22927796e7143`, tree `b0455c06144889fc1fdf625aad2e7eb87b7533e3`. The preserved build cache sets `BUILD_CHRONIK=ON`, `CHRONIK_IMPLEMENTATION=native` and `CHRONIK_NATIVE_MDBX=ON`. The review bundle tip is `67bfafc24e0bef2f894fb55fa20ff68549d00bc0`, tree `13791ba0ee211ce61caab4b799da597488e9190a`. Its 13 changed paths are confined to the functional suite and Avalanche unit tests. Binary provenance stays with the runtime source.
+The earlier Linux AMD64 topology and native-stake reference used source `a6d79759b0edd0a40149d0a685f22927796e7143`, tree `b0455c06144889fc1fdf625aad2e7eb87b7533e3`. The preserved build cache sets `BUILD_CHRONIK=ON`, `CHRONIK_IMPLEMENTATION=native` and `CHRONIK_NATIVE_MDBX=ON`. The review bundle tip is `67bfafc24e0bef2f894fb55fa20ff68549d00bc0`, tree `13791ba0ee211ce61caab4b799da597488e9190a`. Its 13 changed paths are confined to the functional suite and Avalanche unit tests. Binary provenance stays with the runtime source.
 
 | Executable | SHA-256 |
 | --- | --- |
