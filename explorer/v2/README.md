@@ -23,6 +23,89 @@ search and navigation. The native V2 Chronik contract owns chain observations.
 Nakamoto can decode transaction bytes for additional inspection without acting
 as a second indexer.
 
+## Network statistics and member views
+
+The V1 explorer exposed public supply, burned XPI, difficulty, hashrate and
+mining charts. Keep chain-wide V2 measurements public and use the same
+read-only data in any member view. A Citizen account can add saved views,
+alerts, or an operator's own worker and payout history.
+
+V2 can show confirmed block counts and timestamps, reward transactions, and
+unverified miner messages today. A pool share chart needs an explicit block
+window, an unknown category, and documented attribution. A coinbase message
+alone does not establish pool identity. Individual worker shares and estimated
+payouts come from the pool operator and do not follow from public blocks.
+
+Before displaying a V2 supply total, agree on which outputs the figure counts
+and reconcile consensus issuance, burns and any maturity treatment against one
+network and block hash. Show gross issuance and outstanding XPI as separate
+metrics. Keep amounts in exact integer atoms and label testnet data. Estimates
+such as network hashrate need a stated work and time window.
+
+### Mining electricity cost
+
+The scenario calculator uses the miner's wall power and expected share of
+network payouts to estimate kWh per XPI and the electricity-only break-even
+in USD. One AVU is one kWh. Payout and network hashrate should use the same
+period and the same Lotus chain. Include only the miner's share of subsidy
+and fees. If fees are unavailable, use the miner's subsidy and disclose the
+basis when reporting the result. The calculator takes user inputs and
+publishes no live price or testnet valuation.
+
+A future observed series should use block work and actual miner receipts
+over the same pinned window, dated Lotus hardware efficiency, and a named
+electricity rate or Frank benchmark. Keep the electricity-only result,
+all-in mining costs, and any separately sourced market quote distinct.
+
+### Reorg-safe aggregation
+
+The recent-activity count comes from the displayed Chronik page and its pinned
+snapshot. It includes block reward transactions. The client discards the old
+page on a stale snapshot and loads a new one. This path requires no additional
+database or scheduled job.
+
+For a long-range stats API, prefer an existing daemon index if its V2
+accounting qualifies. The source has `gettxoutsetinfo` with an optional
+`coinstatsindex` and block-hash lookup. The inspected source at
+`666033be0e222e84e845ec129e22f1597f7d3b75` adds and removes output face values
+in its running total without a token flag check in either direction. Treat
+that total as unqualified for public XPI statistics. Verify the exact artifact
+with a mixed XPI/token block, a burn, a fork that replaces both, and a restart.
+Check each total against the native monetary state at the same block hash.
+Keep RPC private.
+
+Use a small Go stats service with PostgreSQL on the instance planned for
+Citizens. Match the Citizens service's Go HTTP and pgx stack. Give the
+indexer its own logical database and credentials, with a read-only API role
+and an ingest role. Keep its migrations and connection pool independent.
+Explorer and Citizens can use the same read-only HTTP API.
+
+Start with bounded historical block and transaction-count series. Store one
+row per canonical block with profile and genesis, height, full native block
+hash, parent hash, timestamp, and the contributions available at that block.
+Report time buckets as UTC intervals. Use exact integer atoms for money
+(`numeric(39,0)` for unsigned 128-bit amounts, JSON decimal strings).
+Keep unqualified measurements absent.
+
+Track the last published tip hash, height, and revision in the database.
+On startup and source changes, compare the stored tip with a pinned Chronik
+view, find the common ancestor by hash, and fetch the canonical replacement
+range. If the source pin expires, retry the fetch. Apply deletion and insertion
+of the suffix, recompute the union of affected time buckets, and advance the
+cursor in the same PostgreSQL transaction. Serialize writers per chain. Fetch
+and validate replacement blocks before locking the database. If the retained
+rows cannot support replay, rebuild in parallel and switch to the complete
+replacement revision atomically.
+
+Read every API response from one database revision. Return profile, genesis,
+source tip hash and height, revision and observation time, covered interval,
+and freshness. If reconciliation or source catch-up is underway, a cached
+revision can be served explicitly as stale, including its original block
+hash. Bound API windows and indexing batches to limit load on the shared
+instance. Qualify duplicate observations, restart before commit, multi-block
+reorgs across bucket boundaries, and comparison with the source at the same
+tip. Keep the public API free of daemon RPC and database endpoints.
+
 ## Build and connect
 
 Requires Node.js 22 or newer and the pinned TypeScript compiler:
