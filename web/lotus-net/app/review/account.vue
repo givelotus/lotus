@@ -24,6 +24,7 @@ const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'ver
 const email = ref('')
 const password = ref('')
 const member = ref(null)
+const canUseMeetups = computed(() => !hostedReview || Boolean(member.value?.meetupSession))
 const meetupSummary = ref(null)
 const testFundsState = ref(null)
 const testFundsAction = computed(() => ({
@@ -414,7 +415,7 @@ async function changeSponsorRecognition(event) {
 <template>
   <main id="content" class="article">
     <h1>Your Lotus account</h1>
-    <p v-if="hostedReview">Use this account to organize meetups and manage Lotus Updates.</p>
+    <p v-if="hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else>Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -427,20 +428,23 @@ async function changeSponsorRecognition(event) {
           @click="focusAccountLink($event, '#meetup-inbox-title')">{{ meetupInboxLabel }}</NuxtLink>
       </p>
       <p v-if="tradeCode" ref="tradeReturn"><NuxtLink class="button" :to="{ path: '/review/trade/', hash: '#trade=' + tradeCode }" @click="clearTradeInvitation">Return to your trade invitation</NuxtLink></p>
-      <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
-      <p v-else-if="meetupListing" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#' + meetupListing }" @click="clearMeetup">Return to the meetup you chose</NuxtLink></p>
-      <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
+      <template v-if="canUseMeetups">
+        <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
+        <p v-else-if="meetupListing" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#' + meetupListing }" @click="clearMeetup">Return to the meetup you chose</NuxtLink></p>
+        <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
+      </template>
+      <p v-else-if="meetupCode" role="status">Shared meetups are temporarily unavailable. Keep your meetup link to try again later.</p>
       <LotusiaCard :recognition="sponsorship?.title || ''" />
       <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
         <NuxtLink v-if="firstFundsPilot && testFundsAction" :to="{ path: '/review/account/', hash: firstFundsHash }"
           @click="focusAccountLink($event, firstFundsHash)">{{ testFundsAction }}</NuxtLink>
-        <NuxtLink to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
+        <NuxtLink v-if="canUseMeetups" to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/trade/">Offer or find something in a trade group</NuxtLink>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
         <NuxtLink v-if="member.miningSession" :to="{ path: '/review/account/', hash: miningHash }"
           @click="focusAccountLink($event, miningHash)">View mining and payouts</NuxtLink>
-        <NuxtLink to="/review/meetups/">Host or join a shared meetup</NuxtLink>
+        <NuxtLink v-if="canUseMeetups" to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
@@ -486,11 +490,11 @@ async function changeSponsorRecognition(event) {
         </template>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>
-      <MemberMeetupInbox :key="member.meetupSession ?? member.email" :session="member.meetupSession"
+      <MemberMeetupInbox v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
         @session-changed="accountSessionChanged" @summary="showMeetupSummary" />
       <section class="email-preferences" aria-labelledby="email-preferences">
         <h2 id="email-preferences" tabindex="-1">Email preferences</h2>
-        <p>Choose what Lotus emails you. Meetup notices stay in your account.</p>
+        <p>Choose what Lotus emails you.<template v-if="canUseMeetups"> Meetup notices stay in your account.</template></p>
         <form class="member-form" aria-labelledby="newsletter-heading" @submit.prevent="save">
           <h3 id="newsletter-heading" tabindex="-1">Lotus Updates</h3>
           <p>New releases and ways to take part.</p>
@@ -499,7 +503,7 @@ async function changeSponsorRecognition(event) {
           <label class="choice"><input v-model="subscribed" type="checkbox" :disabled="busy"> Send me Lotus Updates</label>
           <button type="submit" :aria-disabled="busy">Save email preference</button>
         </form>
-        <MemberMeetupEmail :key="member.meetupSession ?? member.email" :session="member.meetupSession"
+        <MemberMeetupEmail v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
           @session-changed="accountSessionChanged" />
       </section>
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
@@ -526,8 +530,9 @@ async function changeSponsorRecognition(event) {
         <p>If you verify your email in another tab, sign in there and reopen the original invitation.</p>
       </template>
       <template v-if="mode === 'signup'">
-        <p>Join Lotusia for free to find or host meetups. You can join without a wallet.</p>
-        <NuxtLink v-if="!meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
+        <p v-if="hostedReview">Join Lotusia for free. You can join without a wallet.</p>
+        <p v-else>Join Lotusia for free to find or host meetups. You can join without a wallet.</p>
+        <NuxtLink v-if="!hostedReview && !meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
       </template>
       <label>Email address
         <input v-model="email" type="email" name="email" autocomplete="username" required :disabled="busy">
