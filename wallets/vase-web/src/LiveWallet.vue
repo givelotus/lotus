@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import AmountCalculator from './AmountCalculator.vue';
@@ -161,18 +162,11 @@ async function send() {
     if (screen.value !== 'review' || !payment.value || unresolved.value) return;
     const client = wallet;
     const quoted = payment.value;
-    const request = requestFor(quoted);
-    const fee = await client.estimateFee(request);
-    if (!mounted) return;
-    if (fee !== quoted.feeAtoms) {
-      payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, fee);
-      throw new Error('The fee changed. Review the updated total before sending.');
-    }
     let signedId;
     try {
       const result = await client.sendNative({
-        ...request,
-        maxFee: fee,
+        ...requestFor(quoted),
+        expectedFee: quoted.feeAtoms,
         onSigned: async ({ txHash }) => {
           signedId = txHash;
           if (!mounted) return;
@@ -184,6 +178,10 @@ async function send() {
       });
       if (mounted) await readReceipt(result.txHash);
     } catch (failure) {
+      if (!signedId && mounted && failure instanceof LotusV2FeeChangedError) {
+        payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, failure.actualFee);
+        throw new Error('The fee changed. Review the updated total before sending.');
+      }
       if (signedId && mounted) await readReceipt(signedId).catch(() => {});
       throw failure;
     }
