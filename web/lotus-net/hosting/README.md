@@ -99,3 +99,13 @@ uses the existing read-only proxy. This mode is separate from `--deployed`.
 Keep both backends off the public interface and preserve their canonical
 Host headers at the HTTPS edge. Use the same testnet and tip for the member
 miner. The reviewer site links these two origins but does not change DNS.
+
+The hosted Vase shell at `037efffe02` passed a loopback TLS rehearsal with
+the actual wallet and explorer hostnames and a live local testnet. Chromium
+installed the app, reloaded it offline, applied the current shell, retained
+local storage and opened the verified block. WebKit recovered after an
+offline reload and applied the update by keyboard with `controllerchange`
+suppressed. The rehearsal used a test certificate and a unique previous
+shell. Repeat installation and updates on the actual edge. Native Safari
+Home Screen behavior remains a separate check. Evidence is in
+`~/repos/lotus-private-release-evidence/peer-runtime-recovery.ild6I7/hosted-readers.JKmlg6/tls-pwa.GtgoTK/`.
