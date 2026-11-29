@@ -192,7 +192,7 @@ export async function openRegtestPayoutNode(checkpoint) {
     if (status.peerCount !== 0 || status.checkpoint.hash !== checkpoint) throw new Error('Use the isolated payout node.')
     return status
   }
-  return { identity, rpc, chronikUrl }
+  return { identity, rpc, chronikUrl, rpcHashOrder: 'reverse-native' }
 }
 
 async function reconcileIssueDistribution(options) {
