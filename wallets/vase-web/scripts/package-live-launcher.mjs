@@ -10,8 +10,8 @@ const browserOptions = options.filter(option => !['--hosted-launcher', '--regtes
 const browsers = new Map([['--chromium', 'chromium'], ['--firefox', 'firefox'], ['--safari', 'safari']]);
 if (new Set(options).size !== options.length || browserOptions.length > 1 ||
     browserOptions.some(option => !browsers.has(option)) ||
-    (regtestWallet && (hosted || browserOptions[0] !== '--firefox'))) {
-  throw new Error('Usage: package-live-launcher.mjs [--hosted-launcher] [--chromium | --firefox | --safari], or --regtest-wallet --firefox');
+    (regtestWallet && (hosted || !['--firefox', '--safari'].includes(browserOptions[0])))) {
+  throw new Error('Usage: package-live-launcher.mjs [--hosted-launcher] [--chromium | --firefox | --safari], or --regtest-wallet [--firefox | --safari]');
 }
 const browser = browsers.get(browserOptions[0]) ?? 'chromium';
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);

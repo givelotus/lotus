@@ -318,6 +318,19 @@ transaction and Chronik independently reports the receiving output and
 block. The regtest ZIP is for local qualification only. The exact hosted
 wallet and native Safari payment still need separate qualification.
 
+For the iOS payment rehearsal, pass `--regtest-wallet --safari` to the
+launcher packager and embed that temporary ZIP's resources in the Safari
+extension wrapper. Build and install the wrapper in the simulator before
+opening the private explorer in Safari. Restart Safari on that simulator
+after installing the wrapper so the extension appears in its Page Menu. Run
+`SafariLauncherTests/testRegtestPayment` after setting the loopback fixture
+ports and exact checkpoint. Pass the disposable daemon cookie only to the
+test runner via `TEST_RUNNER_VASE_RPC_FIXTURE_COOKIE`, never to the extension
+or web page. See the test for the matching `VASE_RPC_PORT`,
+`VASE_CHRONIK_PORT`, `VASE_WALLET_PORT`, `VASE_REGTEST_CHECKPOINT` and
+`VASE_DISPOSABLE_RECIPIENT` variables. Xcode passes them to the simulator
+test with the `TEST_RUNNER_` prefix removed.
+
 ## iOS Safari native extension
 
 Xcode 27.2 installed the Vase wrapper on a clean iPhone 17e simulator
