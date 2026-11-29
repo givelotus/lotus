@@ -1,0 +1,27 @@
+{
+  "schema": "lotus-v2-provisional-monetary-inputs-v1",
+  "profile_id": "lotus-v2-single-gpu-provisional-1",
+  "scope": "private reference and implementation qualification",
+  "atoms_per_xpi": 1000000,
+  "genesis": {
+    "native_issuance_atoms": "0",
+    "measured_nonce_trials_per_second": "2130000000",
+    "measurement_seconds": 120,
+    "bits": "1c044d3b",
+    "work": "255600425794",
+    "target_spacing_seconds": 120,
+    "asert_half_life_seconds": 172800
+  },
+  "monetary": {
+    "bootstrap_shift": 22,
+    "initial_bootstrap_atoms": "490000000000",
+    "initial_bootstrap_reserve_atoms": "2055208960000000000",
+    "tail_formula_version": 1,
+    "genesis_tail_atoms": "893728731",
+    "first_gross_subsidy_atoms": "490893728731"
+  },
+  "economic_reference": {
+    "work": "1800000641450944",
+    "tail_atoms": "75000000000"
+  }
+}
