@@ -8,7 +8,9 @@ from pathlib import Path
 import re
 import sys
 
-from check_network_identity import PROFILE_DIR, load_json, require, reverse_hash, rpc_hash
+from check_network_identity import (
+    PROFILE_DIR, hash32, load_json, reference_observation, require, reverse_hash, rpc_hash,
+)
 from development_genesis import H, build_absolute_v1
 
 
@@ -21,6 +23,42 @@ def identity_fields(native, chain_id, order):
         "caip2": "bip122:" + rpc[:32],
         "rpc_genesis_byte_order": order,
         "extension_signing_enabled": False,
+    }
+
+
+def qualified_testnet(entry):
+    require(entry.get("status") == "qualified-daemon"
+            and entry.get("owner_approved") is True and entry.get("release_eligible") is True,
+            "public testnet requires an owner-approved, qualified daemon")
+    require(entry.get("rpc_network") == "test" and entry.get("native_address_hrp") == "txpi"
+            and entry.get("rpc_genesis_byte_order") == "native"
+            and entry.get("native_transaction_version") == 7
+            and entry.get("extension_signing_enabled") is False,
+            "public testnet requires native RPC order, txpi, v7 and disabled extension signing")
+    for field in ("source_commit", "source_tree"):
+        value = entry.get(field)
+        require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) and value != "0" * 40,
+                f"public testnet requires an exact {field}")
+    for field in ("genesis_chronik_hex", "signing_chain_id_hex", "chronik_index_profile_id",
+                  "block_1_rpc_hex", "daemon_sha256"):
+        value = entry.get(field)
+        require(hash32(value) and value != "0" * 64, f"public testnet requires an exact {field}")
+    native = entry["genesis_chronik_hex"]
+    chain = entry["signing_chain_id_hex"]
+    checkpoint = entry["block_1_rpc_hex"]
+    require(checkpoint != native, "public testnet block 1 must differ from genesis")
+    require(entry["chronik_index_profile_id"] == H("Lotus/v2/header/body", bytes.fromhex(native)).hex(),
+            "public testnet Chronik profile does not bind the genesis")
+    return {
+        "status": "implemented-testnet",
+        "owner_approved": True,
+        "release_eligible": True,
+        "rpc_network": entry["rpc_network"],
+        "native_address_hrp": entry["native_address_hrp"],
+        "native_transaction_version": entry["native_transaction_version"],
+        **identity_fields(native, chain, entry["rpc_genesis_byte_order"]),
+        **{field: entry[field] for field in ("source_commit", "source_tree", "daemon_sha256",
+                                             "chronik_index_profile_id", "block_1_rpc_hex")},
     }
 
 
@@ -58,15 +96,27 @@ def build_registry(inputs):
             "native_transaction_version": 7,
         }
     require(artifacts, "a devnet revision is required")
-    for field in ("caip2", "signing_chain_id_hex"):
-        require(len({profile[field] for profile in profiles.values()}) == len(profiles),
+    active = {"regtest": regtest_id, "devnet": next(reversed(artifacts))}
+    profiles[active["devnet"]]["status"] = "draft-owner-ratification-required"
+    for entry in inputs.get("testnets", []):
+        name = entry["id"]
+        require(re.fullmatch(r"lotus-v2-public-testnet-[1-9][0-9]*", name) is not None,
+                "invalid versioned public testnet name")
+        require(name not in profiles, "duplicate profile name")
+        profile = qualified_testnet(entry)
+        if "testnet" in active:
+            profiles[active["testnet"]].update(status="retired-testnet", release_eligible=False)
+        active["testnet"] = name
+        profiles[name] = profile
+    for field in ("caip2", "genesis_chronik_hex", "signing_chain_id_hex",
+                  "chronik_index_profile_id", "block_1_rpc_hex"):
+        values = [profile[field] for profile in profiles.values() if field in profile]
+        require(len(set(values)) == len(values),
                 f"duplicate {field} across network revisions")
-    devnet_id = next(reversed(artifacts))
-    profiles[devnet_id]["status"] = "draft-owner-ratification-required"
     return {
         "schema": "lotus-v2/network-profiles/1",
         "caip2_derivation": "bip122:first-32-lowercase-hex-of-rpc-getblockhash-0",
-        "active_profiles": {"regtest": regtest_id, "devnet": devnet_id},
+        "active_profiles": active,
         "profiles": profiles,
     }, {"schema": "lotus-v2/devnet-genesis/1", "revisions": artifacts}
 
@@ -132,17 +182,26 @@ def make_vectors(registry):
                 "chronik_signing_chain_id_hex": retired["signing_chain_id_hex"],
                 "caip2": retired["caip2"],
             }, "genesis differs from profile")
+    if "testnet" in active:
+        tid = active["testnet"]
+        add("qualified public testnet, extension signing disabled", tid, {})
+        for name, retired in profiles.items():
+            if retired["status"] == "retired-testnet":
+                add(f"retired network {name} presented as active testnet", tid,
+                    reference_observation(retired), "genesis differs from profile")
     return {"schema": "lotus-v2/network-identity-vectors/1", "vectors": vectors}
 
 
 def guard_revision_history(previous, registry):
     fields = ("genesis_rpc_hex", "genesis_chronik_hex", "signing_chain_id_hex", "caip2",
               "development_profile_digest_hex", "rpc_genesis_byte_order",
-              "native_transaction_version")
-    historical_devnets = [name for name in previous["profiles"] if name.startswith("lotus-v2-devnet-")]
-    current_devnets = [name for name in registry["profiles"] if name.startswith("lotus-v2-devnet-")]
-    require(current_devnets[:len(historical_devnets)] == historical_devnets,
-            "keep devnet history in order and append new revisions")
+              "native_transaction_version", "block_1_rpc_hex", "chronik_index_profile_id",
+              "native_address_hrp", "rpc_network")
+    for prefix in ("lotus-v2-devnet-", "lotus-v2-public-testnet-"):
+        historical = [name for name in previous["profiles"] if name.startswith(prefix)]
+        current_ids = [name for name in registry["profiles"] if name.startswith(prefix)]
+        require(current_ids[:len(historical)] == historical,
+                f"keep {prefix} history in order and append new revisions")
     for name, old in previous["profiles"].items():
         current = registry["profiles"].get(name)
         require(current is not None, f"retain historical profile {name}")

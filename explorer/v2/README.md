@@ -148,9 +148,11 @@ the exact native service revision and observed chain/profile.
 
 ## Public testnet origin
 
-Run the VM origin in `--public-testnet` mode. Supply the canonical generated
-profile registry, its active owner-approved and release-eligible testnet row,
-the trusted block-one RPC hash, and a loopback Chronik URL. The process
+Run the VM origin in `--public-testnet` mode. Keep the
+`dist/network-profiles.json` copied by `npm run build:public-testnet` in the reviewed release
+bundle. Configure its active owner-approved and release-eligible row,
+the matching block-one RPC hash, and a loopback Chronik URL. Public mode
+rejects runtime registry overrides. The process
 requires the canonical explorer Host header and serves only read routes.
 Readiness requires Chronik to match the profile, checkpoint and current
 authoritative tip. The private `--hosted-review` mode remains available for

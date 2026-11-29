@@ -29,8 +29,12 @@ let binding;
 let networkLabel;
 let checkpointWire;
 if (pinned) {
-  const registry = JSON.parse(await readFile(process.env.LOTUS_PROFILE_REGISTRY ??
-    new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url), 'utf8'));
+  if (publicTestnet && process.env.LOTUS_PROFILE_REGISTRY) {
+    throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
+  }
+  const registryPath = publicTestnet ? new URL('./dist/network-profiles.json', import.meta.url)
+    : process.env.LOTUS_PROFILE_REGISTRY ?? new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url);
+  const registry = JSON.parse(await readFile(registryPath, 'utf8'));
   const id = process.env.LOTUS_PROFILE;
   const profile = Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined;
   const checkpoint = process.env.LOTUS_BLOCK_ONE_RPC;
@@ -39,11 +43,16 @@ if (pinned) {
     && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
     && profile.release_eligible === false && profile.extension_signing_enabled === false;
   if (publicTestnet && !(registry.schema === 'lotus-v2/network-profiles/1'
-      && id === registry.active_profiles?.testnet && profile?.owner_approved === true && profile.release_eligible === true
+      && id === registry.active_profiles?.testnet && profile?.status === 'implemented-testnet'
+      && profile.owner_approved === true && profile.release_eligible === true
       && profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi'
       && profile.rpc_genesis_byte_order === 'native' && profile.genesis_rpc_hex === profile.genesis_chronik_hex
-      && /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') && /^[0-9a-f]{40}$/.test(profile.source_tree ?? ''))) {
+      && /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') && /^[0-9a-f]{40}$/.test(profile.source_tree ?? '')
+      && /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? ''))) {
     throw new Error('Select the owner-approved, qualified public testnet from the canonical profile registry.');
+  }
+  if (publicTestnet && checkpoint !== profile.block_1_rpc_hex) {
+    throw new Error('The explorer checkpoint differs from the canonical public testnet.');
   }
   if (!api || (hosted && !privateTestnetReview) || (registry.schema !== 'lotus-v2/network-profiles/1' && !privateTestnetReview) ||
       !profile?.source_commit || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) ||

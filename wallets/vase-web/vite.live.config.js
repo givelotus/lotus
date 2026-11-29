@@ -6,7 +6,9 @@ import { selectVaseTestnetProfile } from './src/testnet-review-profile.js';
 const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const testnetReview = Boolean(profileId);
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
-if (hostedTestnet || testnetReview) selectVaseTestnetProfile(profileId, hostedTestnet);
+if (hostedTestnet || testnetReview) {
+  selectVaseTestnetProfile(profileId, hostedTestnet, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT);
+}
 if (testnetReview && !/^[a-f0-9]{64}$/.test(process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT ?? '')) {
   throw new Error('Set the checkpoint recorded for this private testnet preview.');
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {cp, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer, request} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -23,32 +23,51 @@ function status(port, path, {host = 'explorer.lotus.net', method = 'GET'} = {}) 
   });
 }
 
-function launch(registry, upstream) {
+function launch(upstream, {directory = process.cwd(), instanceCheckpoint = checkpoint, override} = {}) {
+  const env = {...process.env, LOTUS_PROFILE: id, LOTUS_BLOCK_ONE_RPC: instanceCheckpoint};
+  delete env.LOTUS_PROFILE_REGISTRY;
+  if (override) env.LOTUS_PROFILE_REGISTRY = override;
   return spawn(process.execPath, ['server.mjs', '--public-testnet', '--port', '0', '--api', upstream], {
-    env: {...process.env, LOTUS_PROFILE: id, LOTUS_PROFILE_REGISTRY: registry, LOTUS_BLOCK_ONE_RPC: checkpoint},
+    cwd: directory, env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 }
 
-test('public explorer refuses the current unapproved registry proposal', async () => {
-  const child = launch(proposalPath, 'http://127.0.0.1:1');
+async function expectRefusal(child, message) {
   let stderr = '';
   child.stderr.on('data', chunk => stderr += chunk);
   const [code] = await once(child, 'close');
   assert.notEqual(code, 0);
-  assert.match(stderr, /owner-approved, qualified public testnet/);
+  assert.match(stderr, message);
+}
+
+async function stageReleaseFixture(t, registry) {
+  const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  for (const file of ['server.mjs', 'index.html', 'style.css', 'dist']) {
+    await cp(file, join(directory, file), {recursive: true});
+  }
+  await writeFile(join(directory, 'dist', 'network-profiles.json'), JSON.stringify(registry));
+  return directory;
+}
+
+test('public explorer refuses the unapproved registry and path overrides', async t => {
+  const directory = await stageReleaseFixture(t, JSON.parse(await readFile(proposalPath, 'utf8')));
+  await expectRefusal(launch('http://127.0.0.1:1', {directory}), /owner-approved, qualified public testnet/);
+  await expectRefusal(launch('http://127.0.0.1:1', {directory, override: proposalPath}), /registry bundled with its release/);
 });
 
 test('public explorer serves only matching testnet reads on the canonical host', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
-  t.after(() => rm(directory, {recursive: true, force: true}));
   const proposal = JSON.parse(await readFile(proposalPath, 'utf8')).profiles[id];
-  const registryPath = join(directory, 'fixture.json');
-  await writeFile(registryPath, JSON.stringify({
+  const directory = await stageReleaseFixture(t, {
     schema: 'lotus-v2/network-profiles/1', active_profiles: {testnet: id}, profiles: {
-      [id]: {...proposal, owner_approved: true, release_eligible: true, source_commit: '12'.repeat(20), source_tree: '34'.repeat(20)},
+      [id]: {...proposal, status: 'implemented-testnet', owner_approved: true, release_eligible: true,
+        source_commit: '12'.repeat(20), source_tree: '34'.repeat(20), daemon_sha256: '56'.repeat(32),
+        block_1_rpc_hex: checkpoint},
     },
-  }));
+  });
+  await expectRefusal(launch('http://127.0.0.1:1', {directory, instanceCheckpoint: 'cd'.repeat(32)}),
+    /checkpoint differs from the canonical public testnet/);
   const binding = {chain_id: proposal.signing_chain_id_hex, genesis: proposal.genesis_chronik_hex,
     profile_id: proposal.chronik_index_profile_id};
   const tip = {block_id: 'aa'.repeat(32), height: '5'};
@@ -70,7 +89,7 @@ test('public explorer serves only matching testnet reads on the canonical host',
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   t.after(() => new Promise(resolve => upstream.close(resolve)));
-  const child = launch(registryPath, 'http://127.0.0.1:' + upstream.address().port);
+  const child = launch('http://127.0.0.1:' + upstream.address().port, {directory});
   const closed = once(child, 'close');
   t.after(async () => { child.kill(); await closed; });
   const [output] = await once(child.stdout, 'data');

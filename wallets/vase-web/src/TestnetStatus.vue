@@ -8,8 +8,8 @@ const props = defineProps({ registration: Promise });
 
 const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const hosted = import.meta.env.VITE_VASE_HOSTED_TESTNET === '1';
-const profile = selectVaseTestnetProfile(profileId, hosted);
 const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
+const profile = selectVaseTestnetProfile(profileId, hosted, checkpoint);
 const statusOrigin = hosted ? 'https://wallet.lotus.net' : liveConnectOrigin;
 const { updateReady, applying, online, updateError, updated, applyUpdate, retryUpdateCheck } = useTestnetAppUpdate(props.registration, statusOrigin);
 const explorer = hosted ? 'https://explorer.lotus.net/'

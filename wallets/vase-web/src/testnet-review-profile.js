@@ -19,21 +19,26 @@ export function selectTestnetReviewProfile(id) {
   return Object.freeze(profile);
 }
 
-export function qualifiedHostedVaseProfile(registry, id) {
+export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
   const profile = Object.hasOwn(registry?.profiles ?? {}, id) ? registry.profiles[id] : undefined;
   if (registry?.schema !== 'lotus-v2/network-profiles/1' || id !== registry.active_profiles?.testnet
-      || profile?.owner_approved !== true || profile.release_eligible !== true
+      || profile?.status !== 'implemented-testnet'
+      || profile.owner_approved !== true || profile.release_eligible !== true
       || profile.rpc_network !== 'test' || profile.native_address_hrp !== 'txpi'
       || profile.native_transaction_version !== 7 || profile.extension_signing_enabled !== false
       || profile.rpc_genesis_byte_order !== 'native' || profile.genesis_rpc_hex !== profile.genesis_chronik_hex
-      || ![profile.genesis_rpc_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id]
+      || ![profile.genesis_rpc_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id,
+        profile.block_1_rpc_hex, profile.daemon_sha256]
         .every(hash => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) && hash !== '0'.repeat(64))
       || ![profile.source_commit, profile.source_tree]
         .every(revision => typeof revision === 'string' && /^[0-9a-f]{40}$/.test(revision))
       || profile.caip2 !== `bip122:${profile.genesis_rpc_hex.slice(0, 32)}`) {
     throw new Error('Select the owner-approved, qualified public testnet from the canonical Lotus profile registry.');
   }
-  const identityFields = ['caip2', 'genesis_chronik_hex', 'signing_chain_id_hex', 'chronik_index_profile_id'];
+  if (checkpoint !== profile.block_1_rpc_hex) {
+    throw new Error('The hosted Vase checkpoint differs from the canonical public testnet.');
+  }
+  const identityFields = ['caip2', 'genesis_chronik_hex', 'signing_chain_id_hex', 'chronik_index_profile_id', 'block_1_rpc_hex'];
   if (Object.entries(registry.profiles).some(([otherId, other]) => otherId !== id
       && identityFields.some(field => other?.[field] === profile[field]))) {
     throw new Error('The qualified public testnet identity collides with another canonical profile.');
@@ -43,6 +48,6 @@ export function qualifiedHostedVaseProfile(registry, id) {
 
 // The build and gateway use the committed registry. Environment settings select
 // a row and instance checkpoint, but cannot supply a replacement profile.
-export function selectVaseTestnetProfile(id, hosted) {
-  return hosted ? qualifiedHostedVaseProfile(canonicalRegistry, id) : selectTestnetReviewProfile(id);
+export function selectVaseTestnetProfile(id, hosted, checkpoint) {
+  return hosted ? qualifiedHostedVaseProfile(canonicalRegistry, id, checkpoint) : selectTestnetReviewProfile(id);
 }

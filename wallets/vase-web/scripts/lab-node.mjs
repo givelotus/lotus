@@ -8,7 +8,7 @@ export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CH
 export const testnetProfileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 const testnetProfile = hostedTestnet || testnetProfileId
-  ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet) : null;
+  ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT) : null;
 const cookiePath = testnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
 export const checkpoint = testnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
 if (!cookiePath || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {

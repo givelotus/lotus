@@ -76,6 +76,32 @@ vectors together. Applications import the generated registry and resolve
 `active_profiles` at build time. Persist the exact profile ID in wallet
 state and grants. Use the network name only to select a profile.
 
+### Qualifying a public testnet
+
+After owner approval and two-host qualification, append the verified
+network to the optional `testnets` list in the profile inputs. Give it a
+new ID in the form `lotus-v2-public-testnet-1`. The input must declare
+`status: qualified-daemon`, `owner_approved: true`, and
+`release_eligible: true`. Record the exact source commit and tree, daemon
+SHA-256, native genesis, signing ChainID, observed Chronik profile ID, and
+block-one RPC hash. Use the keys `source_commit`, `source_tree`,
+`daemon_sha256`, `genesis_chronik_hex`, `signing_chain_id_hex`,
+`chronik_index_profile_id`, and `block_1_rpc_hex`. The other required
+fields are `rpc_network: test`, `native_address_hrp: txpi`,
+`rpc_genesis_byte_order: native`, `native_transaction_version: 7`, and
+`extension_signing_enabled: false`.
+
+The generator checks that the Chronik profile ID derives from genesis and
+rejects reused identities. It emits the latest qualified row as
+`active_profiles.testnet` and retains earlier rows as retired. A reset
+requires a new revision and preserves the previous block-one checkpoint.
+Vase and the public explorer require the configured checkpoint to match
+the canonical row. Approval and two-host qualification come from the
+reviewed rollout evidence. The generator validates the record's
+consistency.
+
+### Running the checks
+
 ```sh
 python3 -m pip install -r tools/lotus-v2-reference/requirements.txt
 export PYTHONPATH=tools/lotus-v2-reference
@@ -98,8 +124,9 @@ running the isolated regtest smoke. A devnet stays draft and signing stays
 disabled until its daemon implementation, owner-approved identity, and
 equivalent live-volume qualification are available.
 
-Run the [identity vectors](network-profiles/v1-vectors.json) and check an
-existing node using its loopback ports and cookie file.
+Run the [identity vectors](network-profiles/v1-vectors.json) and check the
+pinned regtest node using its loopback ports and cookie file. Use the
+hosted qualification runbook for the two-node public testnet checks.
 
 ```sh
 docs/lotus-v2/tools/check_network_identity.py --vectors

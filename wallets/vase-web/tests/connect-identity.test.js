@@ -17,35 +17,38 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
   const provisional = 'lotus-v2-testnet-placeholder-5e8fa08f';
   assert.equal(selectVaseTestnetProfile(provisional, false).owner_approved, false);
   assert.throws(() => selectVaseTestnetProfile(provisional, true), /qualified public testnet/);
-  assert.throws(() => selectVaseTestnetProfile(id, true), /qualified public testnet/);
   assert.throws(() => selectVaseTestnetProfile(undefined, true), /qualified public testnet/);
 
   // Model the shape of a future approved row in memory. No build or gateway
   // consumes this fixture as a trusted registry.
   const profile = {
-    ...testnetRegistry.profiles[id], owner_approved: true, release_eligible: true,
-    source_commit: 'c'.repeat(40), source_tree: 'e'.repeat(40),
+    ...testnetRegistry.profiles[id], status: 'implemented-testnet', owner_approved: true, release_eligible: true,
+    source_commit: 'c'.repeat(40), source_tree: 'e'.repeat(40), daemon_sha256: 'a'.repeat(64),
+    block_1_rpc_hex: 'bc'.repeat(32),
   };
+  const checkpoint = profile.block_1_rpc_hex;
   const registry = { schema: profiles.schema, active_profiles: { testnet: id }, profiles: { [id]: profile } };
-  assert.deepEqual(qualifiedHostedVaseProfile(registry, id), profile);
+  assert.deepEqual(qualifiedHostedVaseProfile(registry, id, checkpoint), profile);
+  assert.throws(() => qualifiedHostedVaseProfile(registry, id, 'ab'.repeat(32)), /checkpoint differs/);
   for (const change of [
     { owner_approved: false }, { release_eligible: false }, { extension_signing_enabled: true },
     { rpc_genesis_byte_order: 'reverse-native' }, { genesis_chronik_hex: 'a'.repeat(64) },
     { signing_chain_id_hex: '0'.repeat(64) }, { chronik_index_profile_id: 'wrong' },
-    { source_tree: null }, { native_address_hrp: 'rxpi' }, { native_transaction_version: 1 },
+    { source_tree: null }, { daemon_sha256: null }, { block_1_rpc_hex: null },
+    { native_address_hrp: 'rxpi' }, { native_transaction_version: 1 },
     { caip2: 'wrong' },
   ]) {
     assert.throws(() => qualifiedHostedVaseProfile({
       ...registry, profiles: { [id]: { ...profile, ...change } },
-    }, id), /qualified public testnet/);
+    }, id, checkpoint), /qualified public testnet/);
   }
   assert.throws(() => qualifiedHostedVaseProfile({ ...registry, active_profiles: {} }, id), /qualified public testnet/);
   assert.throws(() => qualifiedHostedVaseProfile({ ...registry, schema: testnetRegistry.schema }, id), /qualified public testnet/);
-  for (const field of ['caip2', 'genesis_chronik_hex', 'signing_chain_id_hex', 'chronik_index_profile_id']) {
+  for (const field of ['caip2', 'genesis_chronik_hex', 'signing_chain_id_hex', 'chronik_index_profile_id', 'block_1_rpc_hex']) {
     const retired = { status: 'retired-testnet', [field]: profile[field] };
     assert.throws(() => qualifiedHostedVaseProfile({
       ...registry, profiles: { ...registry.profiles, retired },
-    }, id), /identity collides/);
+    }, id, checkpoint), /identity collides/);
   }
 });
 test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {
