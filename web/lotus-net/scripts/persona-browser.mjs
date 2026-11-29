@@ -718,6 +718,12 @@ const personas = [
       await player.getByRole('button', { name: 'Close timeline controls' }).click();
 
       for (const [id, content] of [
+        ['satoshi-napster', /Napster/],
+        ['satoshi-investment-pitch', /delete a bullet point/],
+        ['satoshi-on-anonymity', /linked to a person/],
+        ['satoshi-on-mining-energy', /digging for gold/],
+        ['satoshi-grey-metal', /scarce as gold/],
+        ['the-handoff', /give its developers more credit/],
         ['steam-drops-bitcoin', /fees close to \$20/],
         ['hearn-leaves-bitcoin', /sold his coins/],
         ['satoshis-vision-tokyo', /Antony Zegers/],
