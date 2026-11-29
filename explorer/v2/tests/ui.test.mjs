@@ -16,7 +16,7 @@ const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain
 test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire and stale states',async()=>{
  const win=new Window({url:'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});win.document.write(await readFile('index.html','utf8'));
  for(const k of ['window','document','location','sessionStorage'])globalThis[k]=k==='window'?win:win[k];
- let fail=0,stale=0;let holdPayment=false;let visibleBlocks=[block];const calls=[];
+ let fail=0,stale=0;let holdPayment=false,holdInputs=false,pageOutputs=false;let visibleBlocks=[block];const calls=[];
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/v2/explorer/v1','');calls.push({path,url:String(url),options});
@@ -47,6 +47,9 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
    return new Promise((_,reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true}));
   }
   if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...tx,note:'<img src=x onerror=alert(1)>'}));
+  if(path.endsWith('/inputs') && holdInputs) {
+   return new Promise((_,reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true}));
+  }
   if(path.endsWith('/inputs'))return Response.json(env(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
   if(path.endsWith('/witnesses'))return Response.json(env(page([{witness_index:'0',script:{offset:'0',length:'1'},siblings:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]},arguments:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]}}])));
   if(path.endsWith('/wire'))return Response.json(env({txid:h,txhash:x,total_bytes:'2',offset:'0',bytes_hex:'00ff',next_offset:null}));
@@ -55,7 +58,14 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path.endsWith('/events'))return Response.json(env(page([{token_id:token,location:fullLocation,spent_units:'0',output_units:'1',explicit_burn_units:'0',minted_units:'1',implicit_burn_units:'0',has_mint_input:true}])));
   if(path.startsWith('/branches/'))return Response.json(env({...page([{record:output,matching_positions:['0']}]),posting_reads:'1',work:'1'}));
   if(path==='/outputs/'+h+'/0')return Response.json(env(output));
-  if(path.endsWith('/outputs'))return Response.json(env(page([output])));
+  if (path.endsWith('/outputs')) {
+   const data = page([output]);
+   if (pageOutputs && !u.searchParams.has('cursor')) {
+    data.next_cursor = 'more-outputs';
+    data.exhausted = false;
+   }
+   return Response.json(env(data));
+  }
   throw new Error('Unexpected route '+path);
  };
  await import('../dist/app.js?dom-test');
@@ -123,6 +133,20 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.match(content.textContent, /1 block shown · 3 transactions including block rewards/);
  assert.equal(content.querySelector('a[href="#/blocks/'+h+'"]'), null);
  assert.ok(content.querySelector('a[href="#/blocks/'+x+'"]'));
+ const lastCompletedBlocks = content.textContent;
+ holdPayment = false;
+ holdInputs = true;
+ pageOutputs = true;
+ await go('/transactions/by-id/' + h);
+ content.querySelector('[data-next-page]').click();
+ await wait();
+ assert.equal(content.querySelectorAll('.flow-card').length, 2);
+ fail = 1;
+ await go('/blocks');
+ for (let i = 0; i < 150 && !win.document.querySelector('#notice').textContent.startsWith('Showing the previous result'); i++) {
+  await new Promise(r => setTimeout(r, 10));
+ }
+ assert.equal(content.textContent, lastCompletedBlocks);
  for(const input of win.document.querySelectorAll('input,select,textarea'))assert.ok(input.getAttribute('aria-label')||win.document.querySelector('label[for="'+input.id+'"]')||input.closest('label'));
  assert.ok(win.document.querySelector('[role="status"][aria-live="polite"]'));assert.ok(win.document.querySelector('.skip'));
  win.happyDOM.abort();

@@ -6,9 +6,15 @@ const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 let client:Client,controller=new AbortController(),view:PinnedView,current='/blocks',body:ObjectValue|undefined;
 const results=$('#results'),notice=$('#notice'),anchor=$('#anchor');
 let lastObservation: {records: ChildNode[]; anchor: ChildNode[]} | undefined;
+let completedNavigation: AbortController | undefined;
 
 function saveObservation() {
  lastObservation = {records: Array.from(results.childNodes), anchor: Array.from(anchor.childNodes)};
+}
+
+function restoreObservation() {
+ results.replaceChildren(...(lastObservation?.records ?? []));
+ anchor.replaceChildren(...(lastObservation?.anchor ?? []));
 }
 
 function clearObservation() {
@@ -50,13 +56,14 @@ async function extra(fn: () => Promise<unknown>) {
  try {
   await fn();
   own.signal.throwIfAborted();
-  saveObservation();
+  if (completedNavigation === own) saveObservation();
  } catch (e) {
   if (own.signal.aborted) return;
   if (e instanceof ApiError && e.status === 409) {
    clearObservation();
    await navigate(current, body, 1);
   } else {
+   if (e instanceof ApiError && e.status === 503) restoreObservation();
    error(e);
   }
  }
@@ -81,7 +88,8 @@ async function section(title: string, route: string, payload?: ObjectValue,
    const url = new URL(route, 'http://local');
    if (url.searchParams.get('cursor') === cursor || payload?.cursor === cursor) throw new Error('Nonadvancing cursor');
    const nextPage = button('Load next page', () => {
-    nextPage.disabled = true;
+    if (nextPage.getAttribute('aria-disabled') === 'true') return;
+    nextPage.setAttribute('aria-disabled', 'true');
     void extra(async () => {
      if (payload) {
       await section(title, route, {...payload, cursor}, presentation, true);
@@ -90,7 +98,7 @@ async function section(title: string, route: string, payload?: ObjectValue,
       await section(title, url.pathname + url.search, undefined, presentation, true);
      }
      nextPage.remove();
-    });
+    }).finally(() => nextPage.removeAttribute('aria-disabled'));
    });
    nextPage.dataset.nextPage = '';
    page.append(nextPage);
@@ -173,7 +181,10 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(route.startsWith('/outputs/')){results.append(node('h2','Historical output'));await section('Output',route,undefined,data=>[outputCard(data,render(data))]);}
   else{results.append(node('h2','Native assets'));await section('Records',route);}
   own.signal.throwIfAborted();
-  if (route !== '/mining-cost') saveObservation();
+  if (route !== '/mining-cost') {
+   completedNavigation = own;
+   saveObservation();
+  }
   notice.textContent = '';
  } catch (e) {
   if (own.signal.aborted) return;
@@ -182,10 +193,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    await navigate(route, payload, retry + 1);
    return;
   }
-  if (e instanceof ApiError && e.status === 503) {
-   results.replaceChildren(...(lastObservation?.records ?? []));
-   anchor.replaceChildren(...(lastObservation?.anchor ?? []));
-  }
+  if (e instanceof ApiError && e.status === 503) restoreObservation();
   error(e);
  }
 }
