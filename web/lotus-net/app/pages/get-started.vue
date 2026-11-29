@@ -23,14 +23,16 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
     <p>Lotus payments go from one wallet to another. XPI is the unit shown beside the amount.
       See what Vase sent, the fee it paid, and how the recipient could check it.</p>
     <p><NuxtLink class="button" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
-    <p>Network-connected Vase Web is in private testing.</p>
+    <p v-if="config.hostedReview">Vase shows the testnet status and links to the explorer.</p>
+    <p v-else>Network-connected Vase Web is in private testing.</p>
     <PrivateTestnetLinks />
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
     <p>Think of a payment you already make together. Say a neighbor fixes your bike.
       Would they take Lotus for the repair? Ask what they could spend it on next.</p>
     <p><NuxtLink to="/gameplan/">See how a local group could start</NuxtLink>.</p>
     <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">How to get XPI</h2>
-    <p>Vase Web uses test XPI in the private preview. If you’re taking part in
+    <p v-if="config.hostedReview && localReview"><NuxtLink to="/review/account/">Try browser mining</NuxtLink> with a testnet receiving address.</p>
+    <p v-else>Vase Web uses test XPI in the private preview. If you’re taking part in
       a test, ask the group running it for test funds.</p>
     <p>We haven’t verified a way to buy XPI for the network Vase Web is testing
       and withdraw it to your wallet. Existing balances from the original
@@ -42,8 +44,8 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <li>Check your own wallet for the payment. Confirmation means it was included in a block.</li>
     </ol>
     <p v-if="localReview && config.reviewGcpWallet"><a :href="config.reviewGcpWallet">Open Vase Web on the GCP regtest preview</a></p>
-    <p v-else-if="localReview"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
-    <p v-if="localReview && config.memberPilot">
+    <p v-else-if="localReview && config.reviewWallet"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
+    <p v-if="localReview && config.localMemberPilot">
       <NuxtLink to="/review/trade/">Try trading with a private group</NuxtLink>.
       Agree on what to trade, then try a direct payment with test XPI.
     </p>

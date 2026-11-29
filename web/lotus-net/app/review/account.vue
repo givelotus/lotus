@@ -7,6 +7,7 @@ import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invi
 
 useHead({ title: 'Your Lotus account' })
 const route = useRoute()
+const { hostedReview, localMemberPilot } = useRuntimeConfig().public
 const emailHashes = new Set(['#email-preferences', '#newsletter-heading', '#meetup-email'])
 const emailDestination = computed(() => emailHashes.has(route.hash) ? route.hash : '')
 const sponsorshipHash = '#support-title'
@@ -108,11 +109,11 @@ function showMember(value) {
 
 onNuxtReady(async () => {
   const entry = new URL(location.href)
-  const tradeInvitation = tradeInvitationFromHash(entry.hash)
+  const tradeInvitation = localMemberPilot ? tradeInvitationFromHash(entry.hash) : ''
   tradeCode.value = tradeInvitation
   try {
     if (tradeInvitation) sessionStorage.setItem(pendingTradeInvitationKey, tradeInvitation)
-    else if (entry.searchParams.has('verified')) tradeCode.value = sessionStorage.getItem(pendingTradeInvitationKey) ?? ''
+    else if (localMemberPilot && entry.searchParams.has('verified')) tradeCode.value = sessionStorage.getItem(pendingTradeInvitationKey) ?? ''
     else sessionStorage.removeItem(pendingTradeInvitationKey)
   } catch { /* Keep the link usable when storage is unavailable. */ }
   const returnKind = entry.searchParams.get('sponsorship')
@@ -362,7 +363,8 @@ async function changeSponsorRecognition(event) {
 <template>
   <main id="content" class="article">
     <h1>Your Lotus account</h1>
-    <p>Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
+    <p v-if="hostedReview">Use this account to organize meetups, manage Lotus Updates, and try testnet mining.</p>
+    <p v-else>Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Checking your session…</p>
@@ -381,10 +383,10 @@ async function changeSponsorRecognition(event) {
       <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
         <NuxtLink to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
-        <NuxtLink to="/review/trade/">Offer or find something in a trade group</NuxtLink>
+        <NuxtLink v-if="localMemberPilot" to="/review/trade/">Offer or find something in a trade group</NuxtLink>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
         <NuxtLink to="/review/meetups/">Host or join a shared meetup</NuxtLink>
-        <NuxtLink to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
+        <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
       <section class="member-form" aria-labelledby="support-title">

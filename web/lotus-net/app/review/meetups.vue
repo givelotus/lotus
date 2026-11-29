@@ -1,6 +1,7 @@
 <script setup>
 useHead({ title: 'Meet up with Lotusia' })
 
+const { localMemberPilot } = useRuntimeConfig().public
 const origin = '/api/member/meetups'
 const route = useRoute()
 const selectedMeetup = computed(() => /^#meetup-[0-9a-f-]{36}$/.test(route.hash) ? route.hash.slice(8) : '')
@@ -357,7 +358,7 @@ async function cancel(event) {
       <h2 id="find-a-meetup" tabindex="-1">Find a meetup</h2>
       <p>See the city and time. Ask the host for a spot. You’ll see the meeting place once they approve.</p>
       <p v-if="discoveryFailed">Meetup listings could not be loaded.</p>
-      <p v-else-if="!discovery.length">No upcoming meetups are listed in this private pilot.</p>
+      <p v-else-if="!discovery.length">No upcoming meetups are listed.</p>
       <p v-if="discoveryReady && !discoveryFailed && listingTarget && !listedTargetAvailable">That meetup is no longer listed. You can look for another one here.</p>
       <template v-if="discovery.length">
         <label for="meetup-location-filter">Filter by city or Online
@@ -462,7 +463,7 @@ async function cancel(event) {
           <button v-else-if="event.going && event.status === 'scheduled'" type="button" :disabled="busy"
             @click="change({ action: 'leave', id: event.id }, 'RSVP withdrawn.')">Withdraw RSVP</button>
         </article>
-        <p v-if="hasUpcomingMeetup">
+        <p v-if="localMemberPilot && hasUpcomingMeetup">
           <NuxtLink to="/review/trade/">Open the trade board</NuxtLink> to offer something or ask for what you need.
           Joining a trade group takes a separate invitation code.
         </p>

@@ -61,7 +61,7 @@ useHead({
     <p>Joining Lotusia would be free. Members who choose to sponsor could help fund Vase, the explorer,
       and tools for testing Lotus together. Every member would have the same say in the community.
       Sponsors could choose to show their support on their card. The card would identify a Lotusia member.</p>
-    <p v-if="localReview && config.memberPilot"><NuxtLink class="button" to="/review/account/#support-title">See sponsorship in the private pilot</NuxtLink></p>
+    <p v-if="localReview && config.memberPilot"><NuxtLink class="button" to="/review/account/#support-title">{{ config.hostedReview ? 'See what development sponsorship funds' : 'See sponsorship in the private pilot' }}</NuxtLink></p>
     <p v-if="localReview && config.integratedReview"><NuxtLink to="/review/membership/">Preview a Lotusia membership card</NuxtLink></p>
     <p><NuxtLink to="/community/">Start with a Lotus meetup</NuxtLink></p>
   </main>

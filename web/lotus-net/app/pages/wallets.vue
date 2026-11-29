@@ -12,10 +12,10 @@ useHead({ title: "Wallets" });
       one and make a backup before you receive money.
     </p>
     <h2 id="vase">Vase Web</h2>
-    <p>Vase Web is the browser wallet for Lotus. The network-connected version is in private testing.</p>
+    <p>Vase Web is the browser wallet for Lotus. {{ config.hostedReview ? "The testnet version shows the network status." : "The network-connected version is in private testing." }}</p>
     <p><NuxtLink to="/learn/payment/">Follow a payment made with Vase</NuxtLink>.</p>
     <p v-if="localReview && config.reviewGcpWallet"><a :href="config.reviewGcpWallet">Open Vase Web on the GCP regtest preview</a></p>
-    <p v-else-if="localReview"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
+    <p v-else-if="localReview && config.reviewWallet"><a :href="config.reviewWallet">Open Vase Web on private regtest</a></p>
     <PrivateTestnetLinks />
     <h2 id="vase-native">Vase Native</h2>
     <p>The native Lotus phone app is built with Dart and Flutter for iOS and Android.

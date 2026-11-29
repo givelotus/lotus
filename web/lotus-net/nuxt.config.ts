@@ -1,9 +1,16 @@
 const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
-const integratedReview = !publicBuild && process.env.LOTUS_INTEGRATED_REVIEW === "1"
+const integratedReview = !publicBuild && process.env.LOTUS_HOSTED_REVIEW !== "1" && process.env.LOTUS_INTEGRATED_REVIEW === "1"
+const hostedReview = process.env.LOTUS_HOSTED_REVIEW === "1"
+if (publicBuild && hostedReview) {
+  throw new Error('Choose either the public marketing build or the hosted reviewer build.')
+}
+const hostedWallet = 'https://wallet.lotus.net/live.html'
+const hostedExplorer = 'https://explorer.lotus.net/'
 const peerTestnetReview = integratedReview && process.env.LOTUS_PEER_TESTNET_REVIEW === "1"
-const memberPilot = integratedReview && process.env.LOTUS_MEMBER_PILOT === "1"
+const memberPilot = hostedReview || (integratedReview && process.env.LOTUS_MEMBER_PILOT === "1")
+const localMemberPilot = memberPilot && !hostedReview
 const tradeWalletPort = Number(process.env.LOTUS_TRADE_VASE_PORT ?? '')
-if (memberPilot && process.env.LOTUS_TRADE_VASE_PORT !== undefined
+if (localMemberPilot && process.env.LOTUS_TRADE_VASE_PORT !== undefined
     && (!Number.isInteger(tradeWalletPort) || tradeWalletPort < 1024 || tradeWalletPort > 65535)) {
   throw new Error('Set LOTUS_TRADE_VASE_PORT to a local port between 1024 and 65535.')
 }
@@ -14,12 +21,12 @@ function reviewPort(variable: string, fallback: number) {
   }
   return configured
 }
-const port = memberPilot ? reviewPort('LOTUS_MEMBER_WEB_PORT', 4183)
+const port = localMemberPilot ? reviewPort('LOTUS_MEMBER_WEB_PORT', 4183)
   : integratedReview ? reviewPort('LOTUS_REVIEW_SITE_PORT', 4179) : 4178
 const peerWalletPort = peerTestnetReview ? reviewPort('LOTUS_PEER_WALLET_PORT', 5091) : null
 const peerExplorerPort = peerTestnetReview ? reviewPort('LOTUS_PEER_EXPLORER_PORT', 5092) : null
-const reviewWalletPort = publicBuild ? null : reviewPort('LOTUS_REVIEW_WALLET_PORT', integratedReview ? 4191 : 4181)
-const reviewExplorerPort = publicBuild ? null : reviewPort('LOTUS_REVIEW_EXPLORER_PORT', integratedReview ? 4192 : 4182)
+const reviewWalletPort = publicBuild || hostedReview ? null : reviewPort('LOTUS_REVIEW_WALLET_PORT', integratedReview ? 4191 : 4181)
+const reviewExplorerPort = publicBuild || hostedReview ? null : reviewPort('LOTUS_REVIEW_EXPLORER_PORT', integratedReview ? 4192 : 4182)
 const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PORT ?? 4184)}`
 
 export default defineNuxtConfig({
@@ -30,12 +37,20 @@ export default defineNuxtConfig({
         pages.push({
           name: "review-account",
           path: "/review/account/",
+          ...(hostedReview && { alias: ["/review/"] }),
           file: new URL("./app/review/account.vue", import.meta.url).pathname,
         }, {
           name: "review-reset-password",
           path: "/review/reset-password/",
           file: new URL("./app/review/reset-password.vue", import.meta.url).pathname,
         }, {
+          name: "review-meetups",
+          path: "/review/meetups/",
+          file: new URL("./app/review/meetups.vue", import.meta.url).pathname,
+        })
+      }
+      if (localMemberPilot) {
+        pages.push({
           name: "review-trade",
           path: "/review/trade/",
           file: new URL("./app/review/trade.vue", import.meta.url).pathname,
@@ -43,10 +58,6 @@ export default defineNuxtConfig({
           name: "review-circulation",
           path: "/review/circulation/",
           file: new URL("./app/review/circulation.vue", import.meta.url).pathname,
-        }, {
-          name: "review-meetups",
-          path: "/review/meetups/",
-          file: new URL("./app/review/meetups.vue", import.meta.url).pathname,
         })
       }
       if (integratedReview) {
@@ -64,11 +75,11 @@ export default defineNuxtConfig({
   },
   // scripts/specs.mjs writes the versioned reference directly into public/.
   nitro: {
-    devProxy: memberPilot ? {
+    devProxy: localMemberPilot ? {
       "/api/auth": { target: memberBackend + "/api/auth" },
       "/api/member": { target: memberBackend + "/api/member" },
     } : {},
-    prerender: { ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//] },
+    prerender: { routes: hostedReview ? ["/review/", "/review/reset-password/"] : [], ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//] },
     publicAssets: [{
       dir: "./hosting/vase-migration",
       baseURL: "/vase",
@@ -82,23 +93,25 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      reviewOrigin: publicBuild ? "" : `http://127.0.0.1:${port}`,
-      reviewPeerWallet: peerWalletPort ? `http://127.0.0.1:${peerWalletPort}/live.html` : "",
-      reviewPeerExplorer: peerExplorerPort ? `http://127.0.0.1:${peerExplorerPort}/` : "",
-      reviewGcpWallet: integratedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
-      reviewGcpExplorer: integratedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
+      reviewOrigin: hostedReview ? "https://lotus.net" : publicBuild ? "" : `http://127.0.0.1:${port}`,
+      reviewPeerWallet: hostedReview ? hostedWallet : peerWalletPort ? `http://127.0.0.1:${peerWalletPort}/live.html` : "",
+      reviewPeerExplorer: hostedReview ? hostedExplorer : peerExplorerPort ? `http://127.0.0.1:${peerExplorerPort}/` : "",
+      reviewGcpWallet: integratedReview && !hostedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
+      reviewGcpExplorer: integratedReview && !hostedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
       reviewExplorer: reviewExplorerPort ? `http://127.0.0.1:${reviewExplorerPort}/` : "",
       // The recorded receipt belongs to the original lab, which a custom explorer may not index.
       reviewRecordedExplorer: reviewExplorerPort && process.env.LOTUS_REVIEW_EXPLORER_PORT === undefined
         ? `http://127.0.0.1:${reviewExplorerPort}/` : "",
       reviewWallet: reviewWalletPort ? `http://127.0.0.1:${reviewWalletPort}/live.html` : "",
-      reviewTradeWallet: memberPilot && tradeWalletPort ? `http://127.0.0.1:${tradeWalletPort}/live.html` : "",
-      memberPoolWallet: memberPilot && process.env.LOTUS_MEMBER_VASE_PORT
+      reviewTradeWallet: localMemberPilot && tradeWalletPort ? `http://127.0.0.1:${tradeWalletPort}/live.html` : "",
+      memberPoolWallet: hostedReview ? hostedWallet : localMemberPilot && process.env.LOTUS_MEMBER_VASE_PORT
         ? `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_VASE_PORT)}/live.html` : "",
-      memberPoolExplorer: memberPilot && process.env.LOTUS_MEMBER_POOL_EXPLORER_PORT
+      memberPoolExplorer: hostedReview ? hostedExplorer.slice(0, -1) : localMemberPilot && process.env.LOTUS_MEMBER_POOL_EXPLORER_PORT
         ? `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_POOL_EXPLORER_PORT)}` : "",
       integratedReview,
       memberPilot,
+      localMemberPilot,
+      hostedReview,
     },
   },
   // The static pages have no async data to extract into separate route payloads.
@@ -111,7 +124,7 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: "en" },
       titleTemplate: "%s · Lotus",
       meta:
-        process.env.LOTUS_PUBLIC_BUILD === "1"
+        (publicBuild || hostedReview)
           ? []
           : [{ name: "robots", content: "noindex,nofollow" }],
       link: [

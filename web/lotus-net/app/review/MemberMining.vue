@@ -4,7 +4,7 @@ import { BrowserPoolMiner } from '../../../../wallets/node-pwa/src/lib/browser-p
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const endpoint = '/api/member/mining'
-const { memberPoolWallet, memberPoolExplorer, reviewWallet } = useRuntimeConfig().public
+const { memberPoolWallet, memberPoolExplorer, reviewWallet, hostedReview } = useRuntimeConfig().public
 const link = ref(null)
 const address = ref('')
 const loading = ref(true)
@@ -302,9 +302,9 @@ async function save(value) {
 <template>
   <section class="member-mining" aria-labelledby="member-mining-heading">
     <h2 id="member-mining-heading">Mining payout address</h2>
-    <p v-if="link?.poolAvailable">Link a Vase receiving address to try browser mining on a private test chain. Test rewards have no cash value.</p>
+    <p v-if="link?.poolAvailable">Link a Vase receiving address to try browser mining on {{ hostedReview ? 'Lotus testnet' : 'a private test chain' }}. Test rewards have no cash value.</p>
     <p v-else>Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
-    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">Open private Vase Web (new tab)</a></p>
+    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Loading mining profile…</p>
