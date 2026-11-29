@@ -13,6 +13,16 @@ process. `GET /readyz` returns 204 when PostgreSQL responds and 503 when it
 is unavailable. Neither route is cached. Keep deployment values and
 credentials in the private infrastructure repository or secret store.
 
+## Container
+
+Build with this directory as the context. The image runs as a non-root
+UID and listens on port 8080. Inject `DATABASE_URL` at runtime. Use
+`/healthz` for liveness and `/readyz` for readiness.
+
+```sh
+docker buildx build --platform linux/amd64 --load -t citizens-go:local .
+```
+
 ## Replacement order
 
 1. Port email verification, sign-in, session revocation, and password
