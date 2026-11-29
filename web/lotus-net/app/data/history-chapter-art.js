@@ -10,7 +10,7 @@ export const chapterArtwork = {
     ['Deuteronomy', 'Release debts'], ['Matthew', 'Forgive us our debts'], ['Luke', 'Forgive us our sins'],
   ]),
   'venetian-bank-money': {
-    kind: 'plate', image: 'venice-banco-del-giro',
+    kind: 'plate', image: 'venice-banco-del-giro', height: 523,
     description: 'An open account ledger and a dish of silver coins on a desk overlooking the Venetian lagoon.',
     caption: 'Illustration of ledger money and silver coin in 17th-century Venice.',
   },
@@ -152,4 +152,75 @@ export const chapterArtwork = {
   'the-bu-compromise': fork('Bitcoin Unlimited’s proposed single release let operators choose rules from different camps.', 'One client, different switches', [
     ['Bitcoin ABC', 'Choose ABC rules'], ['Bitcoin SV', 'Choose SV rules'],
   ]),
+  'the-antitrust-suit': flow('United American sued after the Bitcoin Cash split and asked the court to stop checkpoint implementation.', [
+    ['Chain splits', 'Competing rule sets'], ['United American sues', 'Alleges coordination'], ['In federal court', 'Challenges checkpoints'],
+  ]),
+  'chancellor-leaves-abc': flow('Shammah Chancellor worked on builds and releases before stepping down as a Bitcoin ABC maintainer.', [
+    ['First Bitcoin Cash year', 'Builds and releases'], ['Maintainer steps down', 'Chancellor leaves ABC'],
+  ]),
+  'future-of-bitcoin-meeting': ledger('The published development call included contributors from Bitcoin ABC, Bitcoin Unlimited, BitPay and an independent developer.', 'Bitcoin Cash development call', [
+    ['Bitcoin ABC', 'Cox, Séchet, Zegers'], ['Unlimited and BitPay', 'Suisani, Garcia'], ['Independent', 'Lundeberg'],
+  ]),
+  'tether-new-york-investigation': flow('The New York attorney general said Bitfinex lost access to about $850 million held at a processor and drew on Tether’s reserves.', [
+    ['Payment processor', 'About $850M inaccessible'], ['Bitfinex', 'Drew on Tether reserves'], ['New York', 'Announced a court order'],
+  ]),
+  'may-2019-schnorr': ledger('The May upgrade added Schnorr to payment and data signature checks. A separate attack disrupted payments.', 'May 2019 upgrade', [
+    ['Payment signatures', 'Schnorr checks'], ['Data signatures', 'Schnorr checks'], ['During rollout', 'Attack stalls payments'],
+  ]),
+  'november-2019-schnorr': fork('The November upgrade let both multisignature script instructions recognize Schnorr signatures.', 'Several keys may approve one spend', [
+    ['OP_CHECKMULTISIG', 'Checks the signatures'], ['OP_CHECKMULTISIGVERIFY', 'Requires the check to pass'],
+  ]),
+  'may-2020-funding-vote': ledger('New script rules shipped while the separate mining vote on funding fell short.', 'May 2020 · two different outcomes', [
+    ['Scripting changes', 'Activated'], ['Development funding', 'Vote fell short'],
+  ]),
+  'tether-and-the-2017-rally': flow('The study reports a timing pattern in Tether flows and Bitcoin prices. Tether disputed the interpretation.', [
+    ['Bitcoin price falls', 'Earlier in the sample'], ['Tether flows observed', 'Linked to one participant'], ['Bitcoin price rises', 'Following the observed flows'],
+  ]),
+  'tesla-bitcoin': fork('Tesla disclosed a $1.5 billion bitcoin purchase and separately tried and suspended accepting it for vehicles.', 'Tesla’s two decisions', [
+    ['Company holdings', 'Buys $1.5 billion'], ['Car checkout', 'Tries, then suspends BTC'],
+  ]),
+  'tether-settlement': ledger('The $18.5 million New York settlement required reporting on reserves and an end to covered activity with residents.', 'New York settlement', [
+    ['Settlement payment', '$18.5 million'], ['Reporting', 'Disclose reserves'], ['New York activity', 'End covered transactions'],
+  ]),
+  'tulip-trading': flow('Tulip Trading claimed it lost access and asked a court to require developers to take steps to move coins.', [
+    ['Wallet keys lost', 'According to Tulip Trading'], ['Company seeks relief', 'Asks court to intervene'], ['Developers sued', 'Asked to help make coins spendable'],
+  ]),
+  'beeple-auction': fork('The public can view the 5,000-image artwork. Its buyer received the NFT in the $69.3 million sale.', 'One work at Christie’s', [
+    ['Digital collage', 'Anyone can view it'], ['Ethereum token', 'Buyer receives it'],
+  ]),
+  ecash: flow('Bitcoin Cash ABC changed its name to eCash while the chain and existing holdings continued.', [
+    ['Bitcoin Cash ABC', 'BCHA'], ['Same ledger', 'Balances carry over'], ['eCash', 'XEC'],
+  ]),
+  'el-salvador-bitcoin-law': ledger('When the 2021 Bitcoin Law took effect, El Salvador recognized Bitcoin beside the U.S. dollar and generally required acceptance, with a technology exception.', 'El Salvador · 2021', [
+    ['Dollar', 'Existing currency'], ['Bitcoin', 'Legal tender at launch'], ['Tech unavailable', 'Acceptance exception'],
+  ]),
+  kleiman: ledger('The jury rejected the alleged partnership and separately awarded $100 million to W&K Info Defense Research.', 'Separate claims before the jury', [
+    ['Alleged partnership', 'Rejected'], ['Separate property claim', '$100 million to W&K'],
+  ]),
+  'bitfinex-arrests': flow('The Bitfinex theft occurred in 2016 and federal agents made arrests six years later.', [
+    ['2016', 'Bitcoin stolen from Bitfinex'], ['2022', 'Two people arrested'], ['Later', 'Both plead guilty to roles in laundering'],
+  ]),
+  'keene-bitcoin-case': ledger('DiMezzo was sentenced to 18 months. Nobody pleaded guilty to wire fraud and Freeman received eight years.', 'Three outcomes in the Keene case', [
+    ['Aria DiMezzo', '18 months'], ['Nobody', 'Guilty plea for wire fraud'], ['Ian Freeman', 'Eight years'],
+  ]),
+  'goklu-localbitcoins': flow('Goklu traded roughly $133,000 with an undercover DEA agent. A jury convicted him and he received 16 months.', [
+    ['LocalBitcoins', 'Cash offers'], ['Undercover trades', 'About $133,000'], ['Federal sentence', '16 months'],
+  ]),
+  'bitcoin-kiosks-new-york': ledger('Prosecutors said Taylor’s kiosks turned more than $5.6 million of cash into bitcoin. The machines were in at least 46 locations.', 'Bitcoin kiosks in New York City', [
+    ['Locations', 'At least 46'], ['Cash into bitcoin', 'Over $5.6 million alleged'], ['Trial verdict', 'Guilty on seven counts'],
+  ]),
+  'the-london-case': ledger('The High Court rejected Wright’s claims to have written the whitepaper, created Bitcoin or operated as Satoshi.', 'High Court findings', [
+    ['Wrote the whitepaper?', 'No'], ['Created Bitcoin?', 'No'], ['Operated as Satoshi?', 'No'],
+  ]),
+  'roger-ver-tax-agreement': flow('A deferred prosecution agreement followed the tax charges. Ver agreed to pay taxes, interest and penalties.', [
+    ['2024', 'Arrest on U.S. tax charges'], ['Agreement', 'Deferred prosecution'], ['Terms', 'Back taxes, interest and penalties'],
+  ]),
+  'samourai-sentencing': compare('Samourai Wallet’s Keonne Rodriguez received five years, and William Lonergan Hill received four.', [
+    ['Keonne Rodriguez', '5 years', 100], ['William Lonergan Hill', '4 years', 80],
+  ]),
+  'money-that-serves-people': {
+    kind: 'plate', image: 'money-through-a-neighborhood', height: 522,
+    description: 'A shopper hands a coin across a neighborhood fruit stall, with another small workshop and shop visible on the street.',
+    caption: 'Illustration of a neighborhood exchange. A coin received today can pay someone else tomorrow.',
+  },
 }
