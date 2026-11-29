@@ -1,4 +1,5 @@
 <script setup>
+import LotusiaCard from './LotusiaCard.vue'
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
 import MemberMining from './MemberMining.vue'
@@ -375,11 +376,7 @@ async function changeSponsorRecognition(event) {
       <p v-if="meetupCode === 'discover'" ref="meetupReturn"><NuxtLink class="button" to="/review/meetups/#find-a-meetup" @click="clearMeetup">Return to meetup listings</NuxtLink></p>
       <p v-else-if="meetupListing" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#' + meetupListing }" @click="clearMeetup">Return to the meetup you chose</NuxtLink></p>
       <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
-      <section aria-labelledby="member-card-title" class="member-card">
-        <h2 id="member-card-title">Lotusia member</h2>
-        <p>Community membership · We decide what counts.</p>
-        <p v-if="sponsorship?.title">{{ sponsorship.title }}</p>
-      </section>
+      <LotusiaCard :recognition="sponsorship?.title || ''" />
       <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
         <NuxtLink to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
@@ -458,7 +455,7 @@ async function changeSponsorRecognition(event) {
         <p>If you verify your email in another tab, sign in there and reopen the original invitation.</p>
       </template>
       <template v-if="mode === 'signup'">
-        <p>Join Lotusia for free to find or host meetups and try trading with test Lotus in invited groups. You can join without a wallet.</p>
+        <p>Join Lotusia for free to find or host meetups. You can join without a wallet.</p>
         <NuxtLink v-if="!meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
       </template>
       <label>Email address
@@ -489,14 +486,6 @@ async function changeSponsorRecognition(event) {
   padding: .3rem;
 }
 :is(h1, h2, p, label, button) { overflow-wrap: anywhere; }
-.member-card {
-  max-inline-size: 30rem;
-  border: 1px solid #775471;
-  border-radius: .7rem;
-  padding: 1rem;
-  background: #f4e9f1;
-}
-.member-card > :is(h2, p) { margin-block: 0; }
 .email-preferences > h2 { font-size: clamp(1.3rem, 1.05rem + 1vw, 1.75rem); line-height: 1.15; }
 .member-form {
   display: grid;

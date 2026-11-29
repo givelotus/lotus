@@ -54,7 +54,10 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.getByText(email, { exact: true }).waitFor()
-    await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
+    const card = page.getByRole('region', { name: 'Lotusia member' })
+    await card.getByText('We decide what counts.', { exact: true }).waitFor()
+    assert.doesNotMatch(await card.innerText(), /Specimen|Sponsor|Patron|@example\.test/)
+    assert.equal(await card.evaluate(element => element.scrollWidth <= element.clientWidth), true)
     const findMeetup = page.getByRole('link', { name: 'Find a meetup', exact: true })
     assert.ok(await findMeetup.evaluate(link => link === document.activeElement))
     assert.ok(await findMeetup.evaluate(link => {

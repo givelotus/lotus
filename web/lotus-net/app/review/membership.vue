@@ -1,6 +1,9 @@
 <script setup>
+import LotusiaCard from './LotusiaCard.vue'
+
 useHead({ title: 'Lotusia membership preview' })
 
+const { localMemberPilot } = useRuntimeConfig().public
 const title = ref('')
 </script>
 
@@ -9,22 +12,10 @@ const title = ref('')
     <NuxtLink to="/gameplan/#membership">Back to the Gameplan</NuxtLink>
     <h1>Lotusia membership</h1>
     <p>Private design preview.</p>
+    <p v-if="localMemberPilot"><NuxtLink to="/review/account/">Open your member account</NuxtLink>
+      to see the card you get after verifying your email.</p>
 
-    <section class="card" aria-labelledby="card-title">
-      <div class="card-top">
-        <span>Lotusia</span>
-        <span class="specimen">Specimen</span>
-      </div>
-      <div class="card-body">
-        <div class="seal"><img src="/assets/lotus-icon.png" alt="" width="52" height="52" /></div>
-        <div>
-          <h2 id="card-title">Lotusia Citizen</h2>
-          <p>Community membership card · Sample</p>
-          <p v-if="title">Recognition · {{ title }}</p>
-        </div>
-      </div>
-      <p class="motto">We decide what counts.</p>
-    </section>
+    <LotusiaCard specimen :recognition="title" />
 
     <label class="title">Recognition
       <select v-model="title">
@@ -69,60 +60,6 @@ select {
   min-height: 44px;
   padding: .45rem;
 }
-.card {
-  max-width: 30rem;
-  padding: clamp(1rem, 4vw, 1.6rem);
-  border: 1px solid #5d4262;
-  border-radius: .8rem;
-  background: radial-gradient(ellipse at right bottom, #552849 0, transparent 67%), #291730;
-  color: #fff2da;
-  box-shadow: inset 0 0 0 .35rem #291730, inset 0 0 0 .4rem #846383;
-}
-.card-top, .card-body, .pass-body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .65rem 1rem;
-  align-items: center;
-}
-.card-top {
-  justify-content: space-between;
-  padding-bottom: .6rem;
-  border-bottom: 1px solid #9c7698;
-}
-.card-top > span:first-child {
-  font-size: 1.1rem;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-}
-.specimen {
-  color: #e7bedb;
-  font-size: .8rem;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-}
-.card-body { margin: 1.1rem 0; }
-.seal {
-  display: grid;
-  place-items: center;
-  width: 4rem;
-  height: 4rem;
-  border: 1px solid #ac83a5;
-  border-radius: 50%;
-  background: #f6e9f1;
-}
-.card h2 {
-  color: #fff8e8;
-  font-size: clamp(1.55rem, 5vw, 2rem);
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-.card p { margin: .3rem 0 0; }
-.motto {
-  border-top: 1px solid #9c7698;
-  padding-top: .6rem;
-  color: #e7bedb;
-}
 .event-pass {
   max-width: 30rem;
   border: 1px solid var(--line);
@@ -135,6 +72,9 @@ select {
   cursor: pointer;
 }
 .pass-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
   align-items: flex-start;
   padding: .55rem 0 1rem;
 }
