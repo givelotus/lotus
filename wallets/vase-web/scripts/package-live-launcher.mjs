@@ -43,8 +43,34 @@ if (browser === 'chromium') {
   await writeFile(join(path, 'worker.js'), '// The launcher requests no background capabilities.\n');
 }
 await writeFile(join(path, 'index.html'), `<!doctype html><html lang="en">
-<meta charset="utf-8"><title>Vase</title>
-<style>body{width:220px;padding:1rem;font:16px system-ui}a{color:#6b0080}</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vase</title>
+<style>
+  body {
+    box-sizing: border-box;
+    inline-size: min(18rem, 100vw);
+    margin: 0;
+    padding: 1rem;
+    font: 1rem/1.4 system-ui;
+  }
+  h1 { margin: 0; font-size: 1.5rem; }
+  p { margin: .5rem 0 1rem; }
+  a {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 44px;
+    padding: .5em .75em;
+    border-radius: .5rem;
+    background: #6b0080;
+    color: white;
+    font-weight: 600;
+    text-align: center;
+  }
+  a:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
+</style>
 <h1>Vase</h1><p>${testnetReview ? 'Private testnet · Read-only status' : 'Lotus V2 review network'}</p>
 <a href="http://127.0.0.1:${port}${target.replaceAll('&', '&amp;')}" target="_blank" rel="noopener noreferrer">${testnetReview ? 'Open Vase testnet status' : 'Open Vase network wallet'}</a>
 </html>\n`);

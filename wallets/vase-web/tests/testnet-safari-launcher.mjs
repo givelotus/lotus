@@ -32,6 +32,12 @@ try {
   await popup.getByText('Private testnet · Read-only status', { exact: true }).waitFor();
   const launch = popup.getByRole('link', { name: 'Open Vase testnet status' });
   assert.equal(await launch.getAttribute('href'), expected.href);
+  await launch.focus();
+  assert.ok(await launch.evaluate(link => link === document.activeElement));
+  await popup.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const target = await launch.boundingBox();
+  assert.ok(target && target.height >= 44 && target.width >= 44, 'The launcher needs a 44 px tap target.');
+  assert.ok(await popup.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The popup must fit when text is enlarged.');
   const profileResponse = context.waitForEvent('response', response => (
     response.url() === new URL('/node-profile', origin).href && response.ok()
   ));
