@@ -6,26 +6,26 @@ import { observeIssueDistribution } from './distribution-observation.mjs'
 import { openRegtestPayoutNode, readSignedHex } from './distribution-preview.mjs'
 import {
   pendingFirstFunds, pendingFirstFundsRequest, prepareFirstFunds, preparedFirstFunds,
-  preparedFirstFundsQueue, recordFirstFunds,
+  preparedFirstFundsQueue, reconcileFirstFunds, recordFirstFunds,
 } from './first-funds.mjs'
 
 function publicPayment({ id, txid, amountAtoms }) {
   return { requestId: id, txid, amountAtoms }
 }
 
-async function submitPrepared(db, profile, id, txid, inspect, node) {
+async function checkPrepared(db, profile, id, txid, inspect, node, maySubmit) {
   const prepared = preparedFirstFunds(db, profile, id)
   if (!prepared || prepared.txid !== txid) throw new Error('Use the exact prepared transaction ID for this request.')
   const signed = inspect(prepared.signedHex, prepared.address, BigInt(prepared.amountAtoms))
   if (signed.txid !== txid || signed.sha256 !== prepared.sha256) {
     throw new Error('Saved signed bytes differ from the prepared payment.')
   }
-  const observation = await observeIssueDistribution(prepared, node)
+  const { observation, previouslyConfirmed } = await reconcileFirstFunds(db, profile, prepared,
+    () => observeIssueDistribution(prepared, node))
   if (observation.state === 'wire-mismatch') throw new Error('The node has different bytes for this transaction ID.')
-  if (observation.state === 'confirmed') {
-    recordFirstFunds(db, profile, prepared, { ...prepared, ...observation })
+  if (!maySubmit || previouslyConfirmed || observation.state !== 'unseen') {
+    return { ...publicPayment(prepared), ...observation }
   }
-  if (observation.state !== 'unseen') return { ...publicPayment(prepared), ...observation }
 
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -58,15 +58,17 @@ async function main() {
   const preparing = action === '--prepare'
   const recording = action === '--record-confirmed'
   const status = action === '--prepared-status' && validId && args.length === 2
-  const submitting = action === '--submit' && validId && /^[0-9a-f]{64}$/.test(value ?? '') && args.length === 3
+  const checking = ['--submit', '--reconcile'].includes(action)
+    && validId && /^[0-9a-f]{64}$/.test(value ?? '') && args.length === 3
   const signedInput = (preparing ? args.length === 5 : recording && args.length === 4) && validId
     && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= (1n << 63n) - 1n && signedFile
-  if (!listing && !status && !submitting && !signedInput) throw new Error([
+  if (!listing && !status && !checking && !signedInput) throw new Error([
     'Usage: first-funds-queue.mjs',
     '       first-funds-queue.mjs --prepare <request-id> <amount-atoms> <signed-hex-file> <change-address>',
     '       first-funds-queue.mjs --record-confirmed <request-id> <amount-atoms> <signed-hex-file>',
     '       first-funds-queue.mjs --prepared-status <request-id>',
     '       first-funds-queue.mjs --submit <request-id> <prepared-txid>',
+    '       first-funds-queue.mjs --reconcile <request-id> <prepared-txid>',
   ].join('\n'))
   const path = resolve(LOTUS_MEMBER_STATE, 'members.sqlite')
   if (!statSync(path).isFile()) throw new Error('Use the existing private member database.')
@@ -82,7 +84,7 @@ async function main() {
     }
     const { inspectFirstFundsPayment, inspectIssuePayout } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
     const node = await openRegtestPayoutNode(profile.checkpoint)
-    if (submitting) return await submitPrepared(db, profile, id, value, inspectFirstFundsPayment, node)
+    if (checking) return await checkPrepared(db, profile, id, value, inspectFirstFundsPayment, node, action === '--submit')
     const request = pendingFirstFundsRequest(db, profile, id)
     if (!request) throw new Error('That request is not pending on this network.')
     const signedHex = await readSignedHex(signedFile)

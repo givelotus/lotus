@@ -37,6 +37,10 @@ export function openFirstFunds(db, distributionAddress) {
       PRIMARY KEY (user_id, profile_id, checkpoint),
       UNIQUE (profile_id, checkpoint, txid)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS member_first_funds_chain_state (
+      request_id TEXT PRIMARY KEY REFERENCES member_first_funds_receipt(request_id) ON DELETE CASCADE,
+      state TEXT NOT NULL CHECK (state IN ('pending', 'unseen'))
+    ) STRICT;
   `)
   const find = db.prepare(`
     SELECT request_id AS id, requested_at AS requestedAt FROM member_first_funds
@@ -54,8 +58,11 @@ export function openFirstFunds(db, distributionAddress) {
     WHERE user_id = ? AND profile_id = ? AND checkpoint = ? AND request_id = ?
   `)
   const receipt = db.prepare(`
-    SELECT request_id AS id, txid, amount_atoms AS amountAtoms, height, block_id AS blockId
-    FROM member_first_funds_receipt WHERE user_id = ? AND profile_id = ? AND checkpoint = ?
+    SELECT p.request_id AS id, p.txid, p.amount_atoms AS amountAtoms, p.height, p.block_id AS blockId,
+      COALESCE(s.state, 'confirmed') AS status
+    FROM member_first_funds_receipt p
+    LEFT JOIN member_first_funds_chain_state s ON s.request_id = p.request_id
+    WHERE p.user_id = ? AND p.profile_id = ? AND p.checkpoint = ?
   `)
   const preparedForMember = db.prepare(`
     SELECT request_id AS id FROM member_first_funds_prepared
@@ -64,7 +71,8 @@ export function openFirstFunds(db, distributionAddress) {
 
   function get(user, state) {
     const confirmed = receipt.get(user.id, state.profile.id, state.profile.checkpoint)
-    if (confirmed) return { ...confirmed, status: 'confirmed' }
+    if (confirmed?.status === 'confirmed') return { ...confirmed }
+    if (confirmed) return { id: confirmed.id, status: confirmed.status, txid: confirmed.txid }
     const prepared = preparedForMember.get(user.id, state.profile.id, state.profile.checkpoint)
     if (prepared) return { ...prepared, status: 'prepared' }
     return state.address
@@ -93,8 +101,8 @@ export function openFirstFunds(db, distributionAddress) {
       }
       const key = [user.id, state.profile.id, state.profile.checkpoint]
       const existing = get(user, state)
-      if (existing?.status === 'confirmed') {
-        throw new DistributionAddressError(409, 'This request has a confirmed payment.')
+      if (existing?.txid) {
+        throw new DistributionAddressError(409, 'This request already has a recorded payment.')
       }
       checkAddressChange(user, state)
       if (input.requestId === null) {
@@ -157,7 +165,8 @@ export function preparedFirstFundsQueue(db, profile) {
     SELECT p.request_id AS id, p.txid, p.amount_atoms AS amountAtoms, p.sha256
     FROM member_first_funds_prepared p
     LEFT JOIN member_first_funds_receipt r ON r.request_id = p.request_id
-    WHERE p.profile_id = ? AND p.checkpoint = ? AND r.request_id IS NULL
+    LEFT JOIN member_first_funds_chain_state s ON s.request_id = p.request_id
+    WHERE p.profile_id = ? AND p.checkpoint = ? AND (r.request_id IS NULL OR s.request_id IS NOT NULL)
     ORDER BY p.request_id
   `).all(profile.id, profile.checkpoint)
 }
@@ -186,37 +195,73 @@ export function prepareFirstFunds(db, profile, request, payment) {
   }
 }
 
-export function recordFirstFunds(db, profile, request, payment) {
+function recordedPayment(db, profile, id) {
+  return db.prepare(`
+    SELECT txid, amount_atoms AS amountAtoms FROM member_first_funds_receipt
+    WHERE profile_id = ? AND checkpoint = ? AND request_id = ?
+  `).get(profile.id, profile.checkpoint, id)
+}
+
+function writeReceipt(db, profile, request, payment) {
   const { id, address } = request
   const { txid, amountAtoms, height, blockId } = payment
+  const existing = recordedPayment(db, profile, id)
+  const prepared = preparedFirstFunds(db, profile, id)
+  if (existing && (existing.txid !== txid || existing.amountAtoms !== amountAtoms)) {
+    throw new Error('That request already has a different payment.')
+  }
+  if (prepared && (prepared.txid !== txid || prepared.sha256 !== payment.sha256 || prepared.amountAtoms !== amountAtoms)) {
+    throw new Error('The confirmed payment differs from the prepared payment.')
+  }
+  if (existing) {
+    if (prepared) {
+      db.prepare('UPDATE member_first_funds_receipt SET height = ?, block_id = ? WHERE request_id = ?')
+        .run(height, blockId, id)
+      db.prepare('DELETE FROM member_first_funds_chain_state WHERE request_id = ?').run(id)
+    }
+    return
+  }
+  const current = pendingFirstFundsRequest(db, profile, id)
+  if (!prepared && (!current || current.address !== address)) {
+    throw new Error('The request or its receiving address changed.')
+  }
+  db.prepare(`
+    INSERT INTO member_first_funds_receipt
+      (user_id, profile_id, checkpoint, request_id, txid, amount_atoms, height, block_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run((prepared ?? current).userId, profile.id, profile.checkpoint, id, txid, amountAtoms, height, blockId)
+}
+
+export function recordFirstFunds(db, profile, request, payment) {
   db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
   try {
-    const existing = db.prepare(`
-      SELECT txid, amount_atoms AS amountAtoms
-      FROM member_first_funds_receipt
-      WHERE profile_id = ? AND checkpoint = ? AND request_id = ?
-    `).get(profile.id, profile.checkpoint, id)
-    if (existing) {
-      if (existing.txid !== txid || existing.amountAtoms !== amountAtoms) {
-        throw new Error('That request already has a different payment.')
-      }
-    } else {
-      const prepared = preparedFirstFunds(db, profile, id)
-      const current = pendingFirstFundsRequest(db, profile, id)
-      if (prepared) {
-        if (prepared.txid !== txid || prepared.sha256 !== payment.sha256 || prepared.amountAtoms !== amountAtoms) {
-          throw new Error('The confirmed payment differs from the prepared payment.')
-        }
-      } else if (!current || current.address !== address) {
-        throw new Error('The request or its receiving address changed.')
-      }
+    if (preparedFirstFunds(db, profile, request.id)) {
+      throw new Error('Use --reconcile to check a prepared payment.')
+    }
+    writeReceipt(db, profile, request, payment)
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export async function reconcileFirstFunds(db, profile, prepared, observe) {
+  db.exec('PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
+  try {
+    // Serialize the checked node snapshot and its receipt update with other operators.
+    const observation = await observe()
+    const previouslyConfirmed = !!recordedPayment(db, profile, prepared.id)
+    if (observation.state === 'confirmed') {
+      writeReceipt(db, profile, prepared, { ...prepared, ...observation })
+    } else if (['pending', 'unseen'].includes(observation.state) && previouslyConfirmed) {
       db.prepare(`
-        INSERT INTO member_first_funds_receipt
-          (user_id, profile_id, checkpoint, request_id, txid, amount_atoms, height, block_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run((prepared ?? current).userId, profile.id, profile.checkpoint, id, txid, amountAtoms, height, blockId)
+        INSERT INTO member_first_funds_chain_state (request_id, state) VALUES (?, ?)
+        ON CONFLICT (request_id) DO UPDATE SET state = excluded.state
+      `).run(prepared.id, observation.state)
     }
     db.exec('COMMIT')
+    return { observation, previouslyConfirmed }
   } catch (error) {
     db.exec('ROLLBACK')
     throw error

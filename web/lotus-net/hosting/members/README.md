@@ -119,8 +119,18 @@ command can only retry the stored bytes and reports the transaction it sees.
 If a request's current account or address changes before submission, the
 command refuses to send. Keep the hold until the operator reconciles it.
 
-To record a previously broadcast payment, such as the earlier manual Vase
-rehearsal, pass the raw signed hex from the daemon once it is mined.
+To check a prepared payment without broadcasting, run
+`node hosting/members/first-funds-queue.mjs --reconcile "$request_id" "$prepared_txid"`.
+If the node removes the recorded block, reconciliation hides the old
+confirmation in the member account and brings the payment back into the
+operator's prepared list. It preserves the transaction ID and signed
+bytes. Later observation of those same bytes in a different canonical
+block updates the receipt. Neither reconciliation nor a later submit
+command will broadcast a previously confirmed payment. An unavailable
+index leaves the last successful observation in place.
+
+For a payment sent outside the preparation flow, such as the earlier manual
+Vase rehearsal, pass the raw signed hex from the daemon once it is mined.
 
 ```sh
 node hosting/members/first-funds-queue.mjs --record-confirmed \
@@ -131,9 +141,9 @@ Recording verifies the output and requires both independent RPC and Chronik
 observations on the isolated node. It rechecks the request in SQLite before
 recording the receipt. The member sees the recorded block and transaction ID.
 Use Vase to check the current spendable balance. The command records an
-existing transfer. The hosted funding workflow still needs operator custody
-and status reconciliation on the approved peer testnet, including how it
-handles chain reorganizations.
+existing transfer. Automatic monitoring, operator custody, and the same
+reorganization checks on the approved peer testnet are still hosted rollout
+work.
 
 ## Password recovery in the private pilot
 
