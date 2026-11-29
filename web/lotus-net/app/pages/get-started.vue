@@ -20,10 +20,10 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 <template>
   <main id="content" class="article">
     <h1>Send and receive Lotus</h1>
-    <p>Lotus payments go from one wallet to another. XPI is the unit shown beside the amount.
-      See what Vase sent, the fee it paid, and how the recipient could check it.</p>
+    <p>Ever wonder what the other person actually gets when you pay? Follow a payment from a Lotus test network.
+      You can see what arrived, what the sender paid in fees, and how both people could check it.</p>
     <p><NuxtLink class="button" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
-    <p v-if="config.hostedReview">Vase shows the testnet status and links to the explorer.</p>
+    <p v-if="config.hostedReview">The Vase preview shows the testnet status and opens blocks in the explorer. It’s read-only.</p>
     <p v-else>Network-connected Vase Web is in private testing.</p>
     <PrivateTestnetLinks />
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
@@ -31,13 +31,17 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       Would they take Lotus for the repair? Ask what they could spend it on next.</p>
     <p><NuxtLink to="/gameplan/">See how a local group could start</NuxtLink>.</p>
     <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">How to get XPI</h2>
-    <p v-if="config.hostedReview && localReview"><NuxtLink to="/review/account/">Try browser mining</NuxtLink> with a testnet receiving address.</p>
+    <p v-if="config.hostedReview">Already have a receiving address on this testnet?
+      <template v-if="localReview"><NuxtLink to="/review/account/">Try browser mining</NuxtLink> from your member account.</template>
+      <template v-else>You can use it to try browser mining on lotus.net.</template>
+      Test rewards have no cash value.</p>
     <p v-else>Vase Web uses test XPI in the private preview. If you’re taking part in
       a test, ask the group running it for test funds.</p>
     <p>We haven’t verified a way to buy XPI for the network Vase Web is testing
       and withdraw it to your wallet. Existing balances from the original
       Lotus network can’t be sent to this preview, even though both use the name XPI.</p>
     <h3>Receive a test payment</h3>
+    <p>First, both people need a wallet that can send and receive on the same test network. XPI is the unit shown beside the amount.</p>
     <ol>
       <li>Open <strong>Receive</strong> in the test wallet. Check that the sender is using the same test network.</li>
       <li>Share the receiving address or its QR code. Your recovery words stay with you.</li>
@@ -58,7 +62,7 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
     <p><NuxtLink to="/updates/">Read Lotus Updates</NuxtLink> for testing news.</p>
     <h2>Send a test payment</h2>
     <p>
-      Ask the other person for a receiving address from the same test network. Scan or paste it into
+      In a wallet that supports sending on that test network, ask the other person for their receiving address. Scan or paste it into
       <strong>Send</strong>. Check the address, the amount they will receive and
       the network fee before you approve. Once the network confirms a payment,
       there’s no service desk that can reverse it.
