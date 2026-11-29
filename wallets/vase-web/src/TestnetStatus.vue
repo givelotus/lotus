@@ -120,7 +120,8 @@ onBeforeUnmount(() => {
 <template>
   <main class="testnet-status" aria-labelledby="testnet-title">
     <h1 id="testnet-title">Vase testnet status</h1>
-    <p>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
+    <p v-if="hosted">Check the network and open the matching block in the explorer. This preview is read-only.</p>
+    <p v-else>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
     <p role="status">{{ busy
       ? connected ? 'Checking again. The explorer link opens the last verified block.' : 'Checking the node and explorer index…'
       : connected ? (hosted ? 'Connected to the Lotus V2 testnet.' : 'Connected to the private Lotus V2 testnet.') : '' }}</p>
