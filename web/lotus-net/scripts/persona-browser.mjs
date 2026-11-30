@@ -1127,6 +1127,7 @@ const personas = [
       await page.waitForLoadState('networkidle');
       const menu = page.getByRole('button', { name: 'Menu', exact: true });
       const navigation = page.getByRole('navigation', { name: 'Main', includeHidden: true });
+      await menu.and(page.locator(':enabled')).waitFor();
       assert.equal(await menu.getAttribute('aria-expanded'), 'false');
       await menu.focus();
       await page.keyboard.press('Enter');
