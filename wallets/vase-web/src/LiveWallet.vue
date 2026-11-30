@@ -16,6 +16,8 @@ import { explorerOrigin, hostedPayments, networkLabel, networkName, openVaseWall
 const props = defineProps({ seed: { type: Uint8Array, required: true } });
 const emit = defineEmits(['busy-change', 'leave-settings']);
 const title = ref(null);
+const recentTitle = ref(null);
+const paymentList = ref(null);
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
@@ -60,13 +62,13 @@ const statusText = {
   checking: 'Checking payment…',
 };
 
-async function show(next) {
+async function show(next, focus = () => title.value?.focus()) {
   if (screen.value === 'settings') emit('leave-settings');
   error.value = '';
   copyStatus.value = '';
   screen.value = next;
   await nextTick();
-  title.value?.focus();
+  focus();
 }
 
 async function update(action) {
@@ -170,12 +172,24 @@ async function readReceipt(txid) {
   if (record) receipt.value = { ...receipt.value, record, payment: record.direction === 'sent' ? receiptDetails(record) : undefined };
 }
 
-async function openReceipt(txid) {
+async function openReceipt(txid, origin) {
   if (busy.value) return;
   const record = history.value?.find((item) => item.txid === txid);
-  receipt.value = { txid, status: 'checking', record, payment: record?.direction === 'sent' ? receiptDetails(record) : undefined };
+  receipt.value = { txid, origin, status: 'checking', record, payment: record?.direction === 'sent' ? receiptDetails(record) : undefined };
   await show('receipt');
   await update(() => readReceipt(txid));
+}
+
+function returnFromReceipt() {
+  const { txid, origin } = receipt.value;
+  if (!origin) return show('history');
+  const recent = origin === 'recent';
+  return show(recent ? 'home' : 'history', () => {
+    if (!paymentList.value?.focusPayment(txid)) {
+      const heading = recent ? recentTitle.value : title.value;
+      heading?.focus();
+    }
+  });
 }
 
 async function send() {
@@ -283,12 +297,12 @@ onBeforeUnmount(() => {
       </div>
       <section class="recent-payments" aria-labelledby="recent-payments">
         <header>
-          <h2 id="recent-payments">Recent payments</h2>
+          <h2 id="recent-payments" ref="recentTitle" tabindex="-1">Recent payments</h2>
           <button type="button" class="text-button" :disabled="busy && !history" @click="show('history')">Payments</button>
         </header>
         <p v-if="historyStatus" role="status">{{ historyStatus }}</p>
-        <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
-          :unresolved-payment="unresolved" @open="openReceipt" />
+        <ActivityList ref="paymentList" v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
+          :unresolved-payment="unresolved" @open="openReceipt($event, 'recent')" />
       </section>
       <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
     </section>
@@ -346,8 +360,8 @@ onBeforeUnmount(() => {
           </template>
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
-        <ActivityList v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
-          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" @open="openReceipt" />
+        <ActivityList ref="paymentList" v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
+          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" @open="openReceipt($event, 'history')" />
       </template>
 
       <slot v-else-if="screen === 'settings'" name="settings" />
@@ -371,7 +385,9 @@ onBeforeUnmount(() => {
         </div>
         <div class="actions">
           <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
-          <button type="button" class="secondary" :disabled="busy" @click="show('history')">Back to payments</button>
+          <button type="button" class="secondary" :disabled="busy" @click="returnFromReceipt">
+            {{ receipt.origin === 'recent' ? 'Back to recent payments' : 'Back to payments' }}
+          </button>
         </div>
       </template>
     </section>

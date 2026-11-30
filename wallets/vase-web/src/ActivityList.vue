@@ -1,16 +1,27 @@
 <script setup>
+import { ref } from 'vue';
 import CompactAddress from './CompactAddress.vue';
 import { formatXpi } from './profile.js';
 defineProps({ records: { type: Array, required: true }, disabled: Boolean, unresolvedPayment: String });
 defineEmits(['open']);
 const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice' };
+const list = ref(null);
+
+function focusPayment(txid) {
+  const button = list.value?.querySelector(`button[data-txid="${CSS.escape(txid)}"]:enabled`);
+  if (!button) return false;
+  button.focus();
+  return document.activeElement === button;
+}
+
+defineExpose({ focusPayment });
 </script>
 
 <template>
   <p v-if="!records.length">No payments yet.</p>
-  <ul v-else class="payment-history">
+  <ul v-else ref="list" class="payment-history">
     <li v-for="record in records" :key="record.txid">
-      <button type="button" class="secondary" :disabled="disabled" @click="$emit('open', record.txid)">
+      <button type="button" class="secondary" :data-txid="record.txid" :disabled="disabled" @click="$emit('open', record.txid)">
         <strong>{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
           {{ formatXpi(record.value) }}</strong>
         <span>{{ record.txid === unresolvedPayment ? 'Submission unverified' : statuses[record.state] }}</span>
