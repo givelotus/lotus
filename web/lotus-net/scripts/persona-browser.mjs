@@ -1220,7 +1220,14 @@ const personas = [
     name: 'Node operator looking for an actual release', width: 1280,
     async visit(page) {
       await follow(page, 'Find a release', '/downloads/');
-      await answer(page, 'Can I install this edition yet?', page.getByRole('main'), [/verified.*installer is still pending/i]);
+      await answer(page, 'Can I join the Lotus testnet?', page.getByRole('main'), [
+        /Linux x86-64 prerelease/i, /joined the public seed over WebSocket and synced block 1/i,
+        /Vase Web payments are still in private testing/i, /use fresh test keys/i,
+      ]);
+      const archive = page.getByRole('link', { name: 'Download Linux x86-64 (.tar.gz)' });
+      const checksum = page.getByRole('link', { name: 'Download SHA-256 checksums' });
+      assert.match(await archive.getAttribute('href'), /^https:\/\/github\.com\/givelotus\/lotusd\/releases\/download\/lotus-v2-0\.34\.1-testnet\.1\/lotus-v2-0\.34\.1-testnet\.1-linux-amd64\.tar\.gz$/);
+      assert.ok((await checksum.getAttribute('href')).endsWith('/lotus-v2-0.34.1-testnet.1/SHA256SUMS'));
       await follow(page, 'Find versioned legacy releases and checksums', '/legacy/#releases');
       await answer(page, 'Can I identify a legacy release and its checksums?', page.getByRole('main'), [/v11\.6\.1/, /SHA-256|SHA256/i]);
     },
