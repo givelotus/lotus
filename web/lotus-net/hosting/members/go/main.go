@@ -16,20 +16,55 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx); err != nil {
+	var err error
+	switch {
+	case len(os.Args) == 1:
+		err = run(ctx)
+	case len(os.Args) == 2 && os.Args[1] == "migrate":
+		err = runMigrations(ctx)
+	default:
+		err = errors.New("usage: citizens [migrate]")
+	}
+	if err != nil {
 		log.Print(err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context) error {
+func databaseConfigFromEnvironment() (*pgxpool.Config, error) {
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		return errors.New("DATABASE_URL is required")
+		return nil, errors.New("DATABASE_URL is required")
 	}
-	databaseConfig, err := pgxpool.ParseConfig(databaseURL)
+	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		return errors.New("invalid PostgreSQL connection configuration")
+		return nil, errors.New("invalid PostgreSQL connection configuration")
+	}
+	return config, nil
+}
+
+func runMigrations(ctx context.Context) error {
+	config, err := databaseConfigFromEnvironment()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return errors.New("could not initialize the PostgreSQL migration pool")
+	}
+	defer pool.Close()
+	if err := migrateSignup(ctx, pool); err != nil {
+		return errors.New("Citizens schema migration failed")
+	}
+	return nil
+}
+
+func run(ctx context.Context) error {
+	databaseConfig, err := databaseConfigFromEnvironment()
+	if err != nil {
+		return err
 	}
 
 	listen := os.Getenv("LOTUS_CITIZENS_LISTEN")
