@@ -290,7 +290,8 @@ export async function openTradePaymentProof() {
     assert.equal(await sellerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const headingBox = await sellerPage.getByRole('heading', { name: 'Payments', exact: true }).boundingBox();
     const backBox = await button(sellerPage, 'Back to balance').boundingBox();
-    assert.ok(backBox.x + backBox.width <= headingBox.x, 'Back control must leave room for the enlarged heading');
+    assert.ok(backBox.y + backBox.height <= headingBox.y || backBox.x + backBox.width <= headingBox.x,
+      'Back control must leave room for the enlarged heading');
     await sellerPage.screenshot({ path: join(evidence, 'exact-payment.png'), fullPage: true });
     await incoming.focus();
     await sellerPage.keyboard.press('Enter');

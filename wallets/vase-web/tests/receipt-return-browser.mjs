@@ -64,6 +64,9 @@ async function routeFixture(route) {
       }));
       return respond(route, { items, next_cursor: null, exhausted: true });
     }
+    if (method === 'GET' && path === '/icon-192.png') {
+      return route.fulfill({ contentType: 'image/png', body: await readFile(resolve(bundle, 'icon-192.png')) });
+    }
     const file = path === '/' ? '/live.html' : path;
     if (method === 'GET' && /^\/(?:assets\/)?[\w.-]+$/.test(file) && mime[extname(file)]) {
       return route.fulfill({ contentType: mime[extname(file)], body: await readFile(resolve(bundle, file.slice(1))) });
