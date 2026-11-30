@@ -187,3 +187,26 @@ func TestResendAccountMailTimeoutCanRepeatIdenticalRequest(t *testing.T) {
 		t.Fatal("a retry must retain its key and a separately issued verification link must use a new one")
 	}
 }
+
+func TestResendAccountMailRequiresExactEnrollmentLink(t *testing.T) {
+	mailer := fixtureResendAccountMail(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("malformed enrollment link reached the provider")
+	}))
+	token := tokenEncoding.EncodeToString(make([]byte, 32))
+	for _, suffix := range []string{
+		"/citizens/#enroll=wrong-size",
+		"/citizens/?extra=1#enroll=" + token,
+		"/citizens/?#enroll=" + token,
+		"/citizens/#other=1&enroll=" + token,
+		"/citizens/#enroll=" + token + "&extra=1",
+		"/citizens/#%65nroll=" + token,
+		"/citizens/#enroll=" + token + "=",
+		"/citizens#enroll=" + token,
+	} {
+		entry := outboxEntry{To: "tester@example.test", Kind: enrollmentMailKind, URL: resendTestOrigin + suffix}
+		var providerError *resendMailError
+		if err := mailer.Send(t.Context(), entry); err == nil || errors.As(err, &providerError) {
+			t.Fatal("malformed enrollment link was not rejected locally")
+		}
+	}
+}
