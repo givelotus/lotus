@@ -332,7 +332,7 @@ async function save(value) {
     <template v-if="link?.poolAvailable">
       <p>You can mine for your first test XPI on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test XPI has no cash value.</p>
       <p v-if="!gpu" role="status">Mining needs WebGPU. You can still open Receive in Vase and ask someone to send you test XPI on the same network.</p>
-      <p v-else-if="!link.address">Open Receive in Vase and link the address here. Then review the pool terms and choose when to start mining.</p>
+      <p v-else-if="!link.address">You can make a receiving address in Vase with an empty wallet. Link that address here, review the pool terms, and choose when to start mining.</p>
     </template>
     <p v-else-if="!loading && link">Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
     <p v-if="!linkedWallet && (memberPoolWallet || (!link?.poolAvailable && reviewWallet))"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
@@ -373,7 +373,7 @@ async function save(value) {
       </template>
       <section v-if="link.address && link.poolAvailable" aria-labelledby="member-pool-heading" class="mining-controls">
         <h3 id="member-pool-heading">Browser mining</h3>
-        <p>Mining uses your graphics processor and can drain your battery. It runs only while this tab is visible and stops after one test block. Work already sent to the node can still settle after you stop.</p>
+        <p>Mining uses your graphics processor and can drain your battery. Mining stops if you leave this tab or if this tab finds a block. The pool can still pay for accepted work after you stop.</p>
         <div class="actions">
           <button ref="reviewControl" type="button" class="secondary-action" :disabled="busy || poolBusy || reserving || running"
             @click="reviewPool">Review pool terms</button>
@@ -388,7 +388,7 @@ async function save(value) {
           <button ref="retryControl" type="button" class="secondary-action" @click="retryRelease">Retry releasing session</button>
         </template>
         <p v-if="reviewed">Pool fee {{ reviewed.terms.feeBps / 100 }}%. Rewards are split using the pool’s most recent
-          {{ reviewed.terms.window }} shares. If the test node restarts, the share count resets and unpaid work can be lost.</p>
+          {{ reviewed.terms.window }} shares. Accepted work earns a share of a block reward only if the work is still in that window when the pool finds a block. If the test node restarts, the share count resets and unpaid work can be lost.</p>
         <p v-if="poolError" role="alert">{{ poolError }}</p>
         <dl v-if="accepted !== null">
           <div><dt>Shares accepted for this worker</dt><dd>{{ accepted }}</dd></div>
@@ -404,7 +404,7 @@ async function save(value) {
             </dd>
           </div>
         </dl>
-        <p v-if="payout">A mining reward can be confirmed before it is ready to spend in Vase. <template v-if="!peerTestnet">Check Payments in Vase for other payouts.</template></p>
+        <p v-if="payout">A confirmed mining reward needs more blocks before you can spend it. <template v-if="linkedWallet?.miningPayouts || (!linkedWallet && link.historyAvailable)">Refresh payouts below to check how many blocks remain.</template><template v-else-if="!peerTestnet">Check Payments in Vase for other payouts.</template></p>
       </section>
       <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" :testnet="peerTestnet && !hostedReview" :fetch-page="requestMining" />
     </template>

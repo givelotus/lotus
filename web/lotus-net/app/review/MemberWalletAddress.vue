@@ -156,7 +156,7 @@ onBeforeUnmount(() => lifetime.abort())
   <section class="wallet-link" aria-labelledby="vase-address">
     <h2 id="vase-address" tabindex="-1">Vase receiving address</h2>
     <p>Save where you want to receive test XPI. In Vase, open Receive and copy the address from your testnet wallet.</p>
-    <p v-if="saved?.miningWorker && !saved.address">Save your address to start setting up browser mining. Mining needs WebGPU. You can also ask someone to send you test XPI on the same network.</p>
+    <p v-if="saved?.miningWorker && !saved.address">An empty Vase wallet can receive mining rewards. Save its address here, then use a browser with WebGPU to mine. You can also ask someone to send you test XPI on the same network.</p>
     <p v-if="reviewPeerWallet && saved"><a :href="reviewPeerWallet" target="_blank" rel="noopener noreferrer">Open Vase on testnet (new tab)</a></p>
     <p role="alert">{{ error }}</p>
     <p role="status">{{ message }}</p>

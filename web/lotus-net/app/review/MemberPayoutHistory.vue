@@ -19,7 +19,7 @@ function formatXpi(atoms, units) {
 
 function maturityLabel(blocks) {
   if (blocks == null) return 'Spend timing unknown'
-  if (blocks === 0) return 'Block wait complete'
+  if (blocks === 0) return 'Block wait complete. Check your available balance in Vase.'
   return 'Wait ' + blocks + ' more ' + (blocks === 1 ? 'block' : 'blocks') + ' before spending'
 }
 

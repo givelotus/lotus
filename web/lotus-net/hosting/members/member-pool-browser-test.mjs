@@ -62,7 +62,7 @@ for (const engine of [chromium, webkit]) {
     await page.getByText(/mine for your first test XPI/).waitFor()
     const hasWebGPU = await page.evaluate(() => Boolean(navigator.gpu))
     if (hasWebGPU) {
-      await page.getByText(/Open Receive in Vase and link the address here/).waitFor()
+      await page.getByText(/make a receiving address in Vase with an empty wallet.*choose when to start mining/).waitFor()
     } else {
       await page.getByRole('status').filter({ hasText: /ask someone to send you test XPI on the same network/ }).waitFor()
     }
