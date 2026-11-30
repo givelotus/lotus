@@ -22,6 +22,13 @@ for (const engine of [chromium, webkit]) {
           await page.keyboard.press('Enter');
           await page.waitForURL('**/#content');
           const main = page.locator('main#content');
+          await page.waitForFunction(
+            () => document.activeElement === document.getElementById("content"),
+            null,
+            { timeout: 2000 },
+          ).catch(error => {
+            if (error.name !== "TimeoutError") throw error;
+          });
           const actual = await main.evaluate(el => document.activeElement === el);
           console.log(engine.name(), javaScriptEnabled, route, actual ? 'FOCUSED' : 'FOCUS NOT MOVED');
           seen++;
