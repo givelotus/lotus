@@ -14,6 +14,7 @@ button:hover { background: #4e005c; }
 #anchor details { margin: 0; padding: .7rem 1rem; }
 section, details { border-color: var(--line); box-shadow: none; }
 section > h3 { margin-top: 0; }
+#results > h2:focus { scroll-margin-block-start: 8px; }
 .flow-card { padding: 1rem; border: 1px solid var(--line); border-radius: .65rem; margin: .75rem 0; }
 .flow-card h4 { margin: 0; font-size: 1rem; }
 .flow-card details, section > details { margin: .6rem 0 0; padding: .55rem .8rem; background: #faf6fb; }
@@ -34,6 +35,7 @@ section > h3 { margin-top: 0; }
 }
 @media (max-width: 380px) {
   h1 { font-size: 2.2rem; }
+  #results > h2 { font-size: clamp(1.45rem, 8.5vw, 1.7rem); }
   .block-list li { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
   #branch-form { padding: 16px; }
 }

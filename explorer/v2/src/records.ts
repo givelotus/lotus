@@ -33,11 +33,22 @@ function wireIdentity(label: string, value: Json | undefined, route: string) {
 function nativeAmount(atoms: Json | undefined): string {
   const exact = BigInt(String(atoms));
   const fraction = (exact % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-  return (exact / 1_000_000n).toString() + (fraction ? '.' + fraction : '') + ' XPI';
+  return (exact / 1_000_000n).toString() + (fraction ? '.' + fraction : '');
 }
 
 function amount(record: ObjectValue) {
-  return record.has_token ? String(record.value) + ' asset units' : nativeAmount(record.value);
+  const value = record.has_token ? String(record.value) : nativeAmount(record.value);
+  const [integer = '', fraction] = value.split('.');
+  // Insert break opportunities without adding separators to the selected text.
+  const parts = integer.split(/\B(?=(?:\d{3})+$)/);
+  if (fraction !== undefined) parts.push('.' + fraction);
+  const display = node('span');
+  for (const [index, part] of parts.entries()) {
+    if (index > 0) display.append(node('wbr'));
+    display.append(part);
+  }
+  display.append(record.has_token ? ' asset units' : ' XPI');
+  return display;
 }
 
 function details(title: string, content: HTMLElement) {
