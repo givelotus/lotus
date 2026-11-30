@@ -1,15 +1,27 @@
 <script setup>
 useHead({ title: "Downloads" });
+const repository = 'https://github.com/givelotus/lotusd/releases';
+const testnetVersion = 'lotus-v2-0.34.1-testnet.1';
+const testnetRelease = repository + '/tag/' + testnetVersion;
+const testnetAssets = repository + '/download/' + testnetVersion;
+const testnetArchive = testnetAssets + '/' + testnetVersion + '-linux-amd64.tar.gz';
 </script>
 
 <template>
   <main id="content" class="article">
     <h1>Downloads</h1>
+    <h2>Lotus node · Temporary testnet</h2>
+    <p>Run the Linux x86-64 prerelease <code>0.34.1-testnet.1</code> to try peering. On November 30, 2026,
+      a fresh node joined the public seed over WebSocket and synced block 1. Vase Web payments are still in private testing.</p>
+    <p>Start with <code>-testnet</code> and a separate data directory. The built-in peer is
+      <code>wss://testnet.lotus.net:11605/p2p/ws</code>.
+      Use fresh test keys. This test chain can be reset.</p>
+    <ul>
+      <li><a :href="testnetArchive">Download Linux x86-64 (.tar.gz)</a></li>
+      <li><a :href="testnetAssets + '/SHA256SUMS'">Download SHA-256 checksums</a></li>
+      <li><a :href="testnetRelease">Release notes and setup details</a></li>
+    </ul>
     <h2>Lotus development files</h2>
-    <p>
-      The specifications and examples are available to read and test. A verified
-      node or wallet installer is still pending.
-    </p>
     <ul>
       <li>
         <a
