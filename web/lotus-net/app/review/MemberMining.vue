@@ -328,8 +328,12 @@ async function save(value) {
 <template>
   <section class="member-mining" aria-labelledby="member-mining-heading">
     <h2 id="member-mining-heading" tabindex="-1">Mining and payouts</h2>
-    <p v-if="link?.poolAvailable">Link a receiving address to try browser mining on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test rewards have no cash value.</p>
-    <p v-else>Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
+    <template v-if="link?.poolAvailable">
+      <p>Try browser mining to earn your first test XPI on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test XPI has no cash value.</p>
+      <p v-if="!gpu" role="status">This browser does not have WebGPU available. Use a browser with WebGPU to mine, or ask someone who has test XPI to send you some in Vase.</p>
+      <p v-else-if="!link.address">Open Receive in Vase and link the address here. Then review the pool terms and choose when to start mining.</p>
+    </template>
+    <p v-else-if="!loading && link">Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
     <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -367,7 +371,6 @@ async function save(value) {
       <section v-if="link.address && link.poolAvailable" aria-labelledby="member-pool-heading" class="mining-controls">
         <h3 id="member-pool-heading">Browser mining</h3>
         <p>Mining uses your graphics processor and can drain your battery. It runs only while this tab is visible and stops after one test block. Work already sent to the node can still settle after you stop.</p>
-        <p v-if="!gpu">This browser does not have WebGPU available.</p>
         <div class="actions">
           <button ref="reviewControl" type="button" class="secondary-action" :disabled="busy || poolBusy || reserving || running"
             @click="reviewPool">Review pool terms</button>

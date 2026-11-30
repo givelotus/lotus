@@ -59,6 +59,16 @@ for (const engine of [chromium, webkit]) {
     await details.press('Enter')
     await page.getByText('Signing ChainID', { exact: true }).waitFor({ state: 'hidden' })
 
+    await page.getByText(/earn your first test XPI/).waitFor()
+    const hasWebGPU = await page.evaluate(() => Boolean(navigator.gpu))
+    if (hasWebGPU) {
+      await page.getByText(/Open Receive in Vase and link the address here/).waitFor()
+    } else {
+      await page.getByRole('status').filter({ hasText: /ask someone who has test XPI to send you some in Vase/ }).waitFor()
+    }
+    assert.equal(await page.getByRole('button', { name: 'Start mining', exact: true }).count(), 0)
+    assert.deepEqual(calls, [], 'Reading how to get test XPI does not start mining')
+
     const walletLink = page.getByRole('link', { name: 'Open private Vase Web (new tab)' })
     const [vase] = await Promise.all([page.waitForEvent('popup'), walletLink.press('Enter')])
     vase.on('pageerror', (error) => errors.push(error.message))
@@ -283,7 +293,7 @@ for (const engine of [chromium, webkit]) {
       console.log(JSON.stringify({ engine: 'Chrome', checkpoint, blocks, ...payout }))
     } else if (!await page.evaluate(() => Boolean(navigator.gpu))) {
       assert.equal(await start.isDisabled(), true)
-      await page.getByText('This browser does not have WebGPU available.').waitFor()
+      await page.getByRole('status').filter({ hasText: 'This browser does not have WebGPU available.' }).waitFor()
       assert.deepEqual(calls, [])
     } else {
       assert.equal(await start.isEnabled(), true)
