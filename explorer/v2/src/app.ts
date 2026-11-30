@@ -32,6 +32,13 @@ function focusHeading(heading: HTMLElement | null) {
 }
 
 function button(label:string,fn:()=>void){const b=node('button',label) as HTMLButtonElement;b.type='button';b.onclick=fn;return b;}
+const checkAgain = button('Check again', () => {
+ if (checkAgain.getAttribute('aria-disabled') === 'true') return;
+ void navigate(current, undefined, 0, true);
+});
+checkAgain.hidden = true;
+notice.after(checkAgain);
+
 function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  if(value===null)return node('span','Unknown / not applicable');
  if(Array.isArray(value)){const list=node('ol');if(!value.length)list.append(node('li','No records on this page.'));for(const v of value){const li=node('li');li.append(render(v));list.append(li);}return list;}
@@ -42,15 +49,20 @@ function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
 }
 function observation(e:Envelope){const details=node('details');details.append(node('summary','Indexed through block '+e.coverage.through_height),render(e.snapshot));anchor.replaceChildren(details);}
 function error(e:unknown){
+ if (!checkAgain.hidden) controller.abort();
  if(e instanceof ApiError){
   if(e.status===503){controller.abort();notice.textContent=results.firstElementChild ? 'Showing the previous result. New results are temporarily unavailable.' : 'The explorer is temporarily unavailable.';results.classList.add('stale');for(const button of results.querySelectorAll('button'))button.disabled=true;}
   else if(e.status===409){controller.abort();notice.textContent='Snapshot changed. Paging cleared; reload for a fresh observation.';clearObservation();}
-  else if(e.status===404)notice.textContent=current.startsWith('/transactions/')
-   ? 'No confirmed transaction found. Check the network in your wallet or try again after confirmation.'
-   : 'No matching record was found in the indexed blocks.';
+  else if(e.status===404)notice.textContent='No matching record was found in the indexed blocks.';
   else notice.textContent=e.code+': '+e.message;
  }else notice.textContent='Invalid or unavailable response: '+String(e);
  if (!(e instanceof ApiError && e.status === 404)) notice.append(button('Retry', () => void navigate(current, body)));
+ if (document.activeElement === checkAgain) {
+  const retry = notice.querySelector('button');
+  if (retry) retry.focus();
+  else focusHeading(results.querySelector('h2'));
+ }
+ checkAgain.hidden = true;
 }
 async function extra(fn: () => Promise<unknown>) {
  const own = controller;
@@ -143,10 +155,15 @@ async function showMinerMessage(transactions: Envelope, pinned: PinnedView) {
  card.append(node('h3', 'Miner message'), body, node('p', 'Public block data. The author is unverified.'));
  results.append(card);
 }
-async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>{
- controller.abort();controller=new AbortController();const own=controller;view=new PinnedView(client,own.signal);current=route;body=payload;notice.textContent='Loading canonical observation…';results.classList.remove('stale');
+async function navigate(route:string,payload?:ObjectValue,retry=0,rechecking=false):Promise<void>{
+ controller.abort();controller=new AbortController();const own=controller;view=new PinnedView(client,own.signal);current=route;body=payload;
+ checkAgain.hidden = !rechecking;
+ notice.textContent = rechecking ? 'Checking for confirmation…' : 'Loading canonical observation…';
+ if (rechecking) checkAgain.setAttribute('aria-disabled', 'true');
+ results.classList.remove('stale');
  results.replaceChildren();
  anchor.replaceChildren();
+ let readingTransactionOverview = false;
  try{
   if (route === '/mining-cost') { results.append(...miningCostCalculator()); anchor.replaceChildren(); }
   else if (route === '/history') { results.append(...historyView(!$('#open-history').hidden, own.signal)); }
@@ -154,7 +171,9 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(route.startsWith('/branches')){results.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await section('Matching outputs',route,payload);}
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
    results.append(node('h2','Transaction'));
+   readingTransactionOverview = /^\/transactions\/by-(id|hash)\/[0-9a-f]{64}$/.test(route);
    const env=await section('Overview',route,undefined,data=>transactionSummary(data,render(data))),id=hash(env.data.txid);
+   readingTransactionOverview = false;
    const txRoute='/transactions/by-id/'+id;
    await section('Amounts in this transaction', txRoute + '/outputs', undefined, data => (data.items as Json[]).map(item => {
     const output = object(item);
@@ -187,12 +206,20 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    completedNavigation = own;
    saveObservation();
   }
+  if (document.activeElement === checkAgain) focusHeading(results.querySelector('h2'));
+  checkAgain.hidden = true;
   notice.textContent = '';
  } catch (e) {
   if (own.signal.aborted) return;
+  if (readingTransactionOverview && e instanceof ApiError && e.status === 404) {
+   notice.textContent = 'No confirmed transaction found. This Explorer only checks payments recorded in blocks. The payment may still be waiting for confirmation, or it may be on a different network.';
+   checkAgain.removeAttribute('aria-disabled');
+   checkAgain.hidden = false;
+   return;
+  }
   if (e instanceof ApiError && e.status === 409 && retry < 1) {
    clearObservation();
-   await navigate(route, payload, retry + 1);
+   await navigate(route, payload, retry + 1, rechecking);
    return;
   }
   if (e instanceof ApiError && e.status === 503) restoreObservation();
@@ -278,9 +305,9 @@ $('#branches').addEventListener('submit',e=>{e.preventDefault();try{
  }catch(e){error(e);}});
 async function navigateHash(route: string) {
  await navigate(route);
- if ((location.hash.slice(1) || '/blocks') === route && !notice.textContent) {
-  focusHeading(results.querySelector('h2'));
- }
+ if ((location.hash.slice(1) || '/blocks') !== route) return;
+ if (!checkAgain.hidden) checkAgain.focus();
+ else if (!notice.textContent) focusHeading(results.querySelector('h2'));
 }
 window.addEventListener('hashchange', async () => {
  const route = location.hash.slice(1) || '/blocks';
@@ -290,6 +317,8 @@ window.addEventListener('hashchange', async () => {
   return;
  }
  if (route !== '/history' && !/^\/(blocks|transactions|assets|outputs|status|mining-cost)(\/|\?|$)/.test(route)) {
+  controller.abort();
+  checkAgain.hidden = true;
   notice.textContent = 'Unknown route';
   return;
  }

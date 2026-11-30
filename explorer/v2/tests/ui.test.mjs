@@ -16,7 +16,7 @@ const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain
 test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire and stale states',async()=>{
  const win=new Window({url:'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});win.document.write(await readFile('index.html','utf8'));
  for(const k of ['window','document','location','sessionStorage'])globalThis[k]=k==='window'?win:win[k];
- let fail=0,stale=0;let holdPayment=false,holdInputs=false,pageOutputs=false;let visibleBlocks=[block];const calls=[];
+ let fail=0,stale=0;let holdPayment=false,holdInputs=false,pageOutputs=false,missingPayment=false;let visibleBlocks=[block];const calls=[];
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/v2/explorer/v1','');calls.push({path,url:String(url),options});
@@ -42,6 +42,10 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
    assert.equal(u.searchParams.get('offset'),'59');
    assert.equal(u.searchParams.get('length'),messageLength);
    return Response.json(env({txid:coinbaseId,txhash:x,total_bytes:'150',offset:'59',bytes_hex:messageHex,next_offset:String(59+Number(messageLength))}));
+  }
+  if (path === '/transactions/by-id/' + h && missingPayment) {
+   const {snapshot, coverage} = env({});
+   return Response.json({api_version:'1', error:{code:'not_in_covered_chain', meaning:'No confirmed record'}, snapshot, coverage}, {status:404});
   }
   if(path==='/transactions/by-id/'+h && holdPayment) {
    return new Promise((_,reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true}));
@@ -99,10 +103,21 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.equal(query.getAttribute('aria-invalid'), 'true');
  assert.match(win.document.querySelector('#query-error').textContent, /Copy it again from your wallet/);
  query.value = h;
+ missingPayment = true;
  submit();
  await wait();
  assert.equal(win.location.hash, '#/transactions/by-id/' + h);
  assert.equal(query.hasAttribute('aria-invalid'), false);
+ assert.match(win.document.querySelector('#notice').textContent, /No confirmed transaction found.*waiting for confirmation/);
+ const checkAgain = win.document.activeElement;
+ assert.equal(checkAgain.textContent, 'Check again');
+ const originalLookup = calls.at(-1);
+ const recheckStart = calls.length;
+ missingPayment = false;
+ checkAgain.click();
+ await wait();
+ assert.equal(calls[recheckStart].url, originalLookup.url);
+ assert.equal(calls[recheckStart].options.method, 'GET');
  assert.equal(win.document.activeElement, win.document.querySelector('#results h2'));
  const payment = win.document.querySelector('#results').textContent;
  assert.match(payment, /Included in block 0 · 1 confirmation/);
