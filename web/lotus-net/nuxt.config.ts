@@ -95,7 +95,7 @@ export default defineNuxtConfig({
     public: {
       reviewOrigin: hostedReview ? "https://lotus.net" : publicBuild ? "" : `http://127.0.0.1:${port}`,
       reviewPeerWallet: hostedReview ? hostedWallet : peerWalletPort ? `http://127.0.0.1:${peerWalletPort}/live.html` : "",
-      publicExplorer: publicBuild && process.env.LOTUS_PUBLIC_EXPLORER === "1" ? hostedExplorer : "",
+      publicExplorer: (publicBuild || hostedReview) && process.env.LOTUS_PUBLIC_EXPLORER === "1" ? hostedExplorer : "",
       reviewPeerExplorer: hostedReview ? hostedExplorer : peerExplorerPort ? `http://127.0.0.1:${peerExplorerPort}/` : "",
       reviewGcpWallet: integratedReview && !hostedReview ? process.env.LOTUS_GCP_REVIEW_WALLET ?? "" : "",
       reviewGcpExplorer: integratedReview && !hostedReview ? process.env.LOTUS_GCP_REVIEW_EXPLORER ?? "" : "",
