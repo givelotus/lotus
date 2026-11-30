@@ -1,0 +1,132 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
+	dsn := os.Getenv("LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("Set LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL to a disposable PostgreSQL database")
+	}
+	const (
+		origin   = "https://lotus.example.test"
+		upstream = "account-upstream.example.test"
+		email    = "hosted-runtime@example.test"
+		password = "disposable-password"
+	)
+	edgeSecret := tokenEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	t.Setenv("LOTUS_CITIZENS_HOSTED_AUTH", "1")
+	t.Setenv("LOTUS_CITIZENS_PRIVATE_SIGNUP", "0")
+	t.Setenv("LOTUS_CITIZENS_ORIGIN", origin)
+	t.Setenv("LOTUS_CITIZENS_UPSTREAM_HOST", upstream)
+	t.Setenv("LOTUS_CITIZENS_EDGE_SECRET", edgeSecret)
+	t.Setenv("LOTUS_CITIZENS_MAIL_QUEUE_KEY", tokenEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32)))
+	t.Setenv("LOTUS_CITIZENS_RESEND_API_KEY", "re_fake_unit_test")
+	t.Setenv("LOTUS_CITIZENS_RESEND_SENDER", "account@lotus.example.test")
+	hosted, err := hostedCitizensFromEnvironment()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOTUS_CITIZENS_PRIVATE_SIGNUP", "1")
+	if _, err := hostedCitizensFromEnvironment(); err == nil {
+		t.Fatal("hosted auth accepted legacy signup mode")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := migrateSignup(ctx, pool); err != nil {
+		t.Fatal("prepare hosted runtime fixture:", err)
+	}
+	mux := http.NewServeMux()
+	hosted.register(mux, pool)
+
+	request := func(method, path, body string, trusted bool, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, "https://"+upstream+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		if trusted {
+			r.Header.Set(hostedEdgeHeader, edgeSecret)
+			r.Header.Set(hostedVisitorHeader, "192.0.2.6")
+		}
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, r)
+		return res
+	}
+
+	assertStatus := func(res *httptest.ResponseRecorder, code int) {
+		t.Helper()
+		if res.Code != code {
+			t.Fatalf("status %d, expected %d", res.Code, code)
+		}
+	}
+	readMail := func(kind, key string) string {
+		t.Helper()
+		var token string
+		result, err := hosted.queue.ProcessNext(ctx, pool, func(_ context.Context, entry outboxEntry) error {
+			if entry.To != email || entry.Kind != kind {
+				t.Fatal("unexpected fake mail")
+			}
+			link, err := url.Parse(entry.URL)
+			if err != nil {
+				t.Fatal("invalid fake mail URL")
+			}
+			fragment, err := url.ParseQuery(link.Fragment)
+			if err != nil {
+				t.Fatal("invalid fake mail fragment")
+			}
+			token = fragment.Get(key)
+			return nil
+		})
+		if err != nil || result.Outcome != accountMailAccepted || token == "" {
+			t.Fatal("expected one accepted fake mail")
+		}
+		return token
+	}
+
+	identity := `{"email":"` + email + `"}`
+	assertStatus(request("POST", startEnrollmentPath, identity, false, nil), http.StatusForbidden)
+	assertStatus(request("GET", "/api/auth/verify-email?token=ignored", "", true, nil), http.StatusNotFound)
+	assertStatus(request("POST", "/api/auth/sign-up/email", identity, true, nil), http.StatusNotFound)
+	assertStatus(request("POST", startEnrollmentPath, identity, true, nil), http.StatusOK)
+	token := readMail(enrollmentMailKind, "enroll")
+	enrollment, err := json.Marshal(map[string]string{"token": token, "password": password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(request("POST", completeEnrollmentPath, string(enrollment), true, nil), http.StatusOK)
+
+	signIn := request("POST", "/api/auth/sign-in/email", `{"email":"`+email+`","password":"`+password+`"}`, true, nil)
+	assertStatus(signIn, http.StatusOK)
+	cookies := signIn.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != hostedSessionCookie || !cookies[0].Secure ||
+		!cookies[0].HttpOnly || cookies[0].Domain != "" || cookies[0].Path != "/" {
+		t.Fatal("hosted session cookie did not enforce the scoped attributes")
+	}
+	cookie := cookies[0]
+	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusOK)
+	assertStatus(request("POST", requestResetPath, identity, true, nil), http.StatusOK)
+	reset := readMail("password-reset", "reset")
+	assertStatus(request("POST", resetPasswordPath, `{"token":"`+reset+`","newPassword":"next-disposable-password"}`, true, nil), http.StatusOK)
+	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusUnauthorized)
+}
