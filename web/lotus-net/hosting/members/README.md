@@ -381,3 +381,29 @@ exits with an error. Run `--reconcile` for that transaction before deciding whet
 run the explicit submit command again. This command is for loopback regtest
 with peer networking disabled throughout the operation. Keep that setting
 fixed while submitting.
+
+### Private mining worker
+
+`node mining-worker.mjs` runs the pool adapter separately from account storage.
+It listens only on loopback. An authenticated account service can delegate work
+through `POST /internal/mining/v1` using the service bearer secret. Delegate
+only a currently verified account, its current canonical Vase address, its
+wallet-link scope, and the pinned profile and block-one checkpoint. Use the
+same scope for review, start, work, shares, and stop. The worker keeps one
+process's reservations and forwards only the pool actions. A stop can cancel
+the matching reservation after jobs are issued; a share already submitted to
+the daemon can still settle. For unlink or login revocation, the account
+service can send `{ "action": "revoke" }` under the retiring account scope
+with `address: null`. This cancels only the matching scope, including a
+reservation still starting. The account service must order dispatch and
+revocation with its PostgreSQL link and session changes.
+
+The worker uses the existing `LOTUS_MEMBER_POOL_*` pins, loopback daemon cookie,
+and Chronik configuration. Set the worker's loopback port, registry path,
+registry SHA-256 and private bearer through `LOTUS_MINING_WORKER_PORT`,
+`LOTUS_MINING_WORKER_REGISTRY`, `LOTUS_MINING_WORKER_REGISTRY_SHA256` and
+`LOTUS_MINING_WORKER_SECRET`. The command uses the qualified testnet gate.
+A local test can create the adapter with a disposable regtest profile.
+Keep the worker address and credential in private infrastructure. A deployed
+cross-host caller requires a private TLS path. The worker does not own PPLNS
+accounting, which stays with the pool daemon.

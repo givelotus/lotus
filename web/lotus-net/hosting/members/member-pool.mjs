@@ -295,12 +295,14 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
       const { terms } = await readTerms()
       return { terms, checkpoint, address: link.address }
     },
-    revoke(userId, accountScope) {
+    revoke(userId, accountScope, sessionId) {
       for (const reservations of [sessions, starting]) {
-        if (accountScope === undefined || reservations.get(userId)?.accountScope === accountScope) reservations.delete(userId)
+        const target = reservations.get(userId)
+        if (target && (accountScope === undefined || target.accountScope === accountScope)
+            && (sessionId === undefined || target.id === sessionId)) reservations.delete(userId)
       }
     },
-    async change(userId, input, accountScope) {
+    async change(userId, input, accountScope, onReserve) {
       if (input?.action === 'start') {
         const link = reviewLink(userId)
         for (const reservations of [sessions, starting]) {
@@ -324,6 +326,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
         const session = { id: randomUUID(), expires: Date.now() + sessionDuration, accountScope, ...link }
         starting.set(userId, session)
         try {
+          onReserve?.(session.id)
           const request = sessionRpc(userId, session)
           const config = await checkNode(link.profile, request)
           if (peerTestnet) await checkPeerTestnetIndex(request)

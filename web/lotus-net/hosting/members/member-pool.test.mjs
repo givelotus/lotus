@@ -10,6 +10,7 @@ import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/reg
 import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { openMemberPool } from './member-pool.mjs'
+import { createMiningWorker } from './mining-worker.mjs'
 import { selectMiningProfile } from './mining-profile.mjs'
 import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
@@ -280,6 +281,7 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
 
   const replacement = await pool.change('member', { action: 'start', ...review })
   await change('stop')
+  pool.revoke('member', undefined, session.sessionId)
   raw = await pool.change('member', { action: 'getminingjob', sessionId: replacement.sessionId })
   assert.equal(raw.worker_id, session.workerId)
   links.delete('member')
@@ -363,4 +365,110 @@ test('peer testnet admits the pinned mining node and rejects an index on another
   } finally {
     await pool.change('member', { action: 'stop', sessionId: session.sessionId })
   }
+})
+
+test('private Citizens worker admits a real job and only the linked account can submit or stop it', { skip: !binary }, async t => {
+  const operator = encode(profile.addressHrp, new Uint8Array(32).fill(9))
+  const node = await startNode(binary, {
+    extraArgs: ['-networkactive=0', '-gbtwithoutpeers=1', '-poolfeepercent=1.25', '-pooladdress=' + operator],
+  })
+  t.after(() => node.stop())
+  await node.rpc('createwallet', ['worker'])
+  const address = await node.rpc('getnewaddress', ['', 'native'], 'worker')
+  const checkpoint = (await node.rpc('generatetoaddress', [1, operator]))[0]
+  const secret = Buffer.alloc(32, 4).toString('base64url')
+  const worker = createMiningWorker({
+    secret, hosted: false,
+    env: {
+      LOTUS_MEMBER_POOL_RPC_PORT: String(node.rpcPort),
+      LOTUS_MEMBER_POOL_COOKIE: node.cookieFile,
+      LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
+    },
+  }).listen(0, '127.0.0.1')
+  await once(worker, 'listening')
+  t.after(() => worker.close())
+  const origin = 'http://127.0.0.1:' + worker.address().port
+  const binding = {
+    account: '10300000-c000-4a00-b000-000000000000',
+    scope: Buffer.alloc(32, 8).toString('base64url'),
+    address, profile: profile.id, checkpoint,
+  }
+  async function send(input, { identity = binding, authorization = 'Bearer ' + secret, path = '/internal/mining/v1',
+    originHeader } = {}) {
+    const headers = { authorization, 'content-type': 'application/json' }
+    if (originHeader) headers.origin = originHeader
+    const response = await fetch(origin + path, { method: 'POST', headers, body: JSON.stringify({ ...identity, input }) })
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    return { status: response.status, body: await response.json() }
+  }
+  const reviewAction = { action: 'review' }
+  assert.equal((await send(reviewAction, { authorization: '' })).status, 401)
+  assert.equal((await send(reviewAction, { originHeader: 'https://lotus.net' })).status, 400)
+  assert.equal((await send(reviewAction, { path: '/internal/mining/v1?query=true' })).status, 404)
+  assert.equal((await send({ action: 'generatetoaddress' })).status, 400)
+  assert.equal((await send(reviewAction, { identity: { ...binding, checkpoint: 'f'.repeat(64) } })).status, 400)
+  const wrongNetwork = encodeTyped('txpi', new Uint8Array(32).fill(4), 1)
+  assert.equal((await send(reviewAction, { identity: { ...binding, address: wrongNetwork } })).status, 400)
+  const secondAccount = { ...binding, account: '20300000-c000-4a00-b000-000000000000',
+    address: encodeTyped(profile.addressHrp, new Uint8Array(32).fill(6), 1) }
+  const [review, otherReview] = await Promise.all([send(reviewAction), send(reviewAction, { identity: secondAccount })])
+  assert.equal(review.status, 200)
+  assert.equal(review.body.address, address)
+  assert.equal(otherReview.status, 200)
+  assert.equal(otherReview.body.address, secondAccount.address)
+  assert.equal(review.body.terms.feeBps, 125)
+  assert.equal((await node.rpc('getpoolinfo')).blocks_found, 0)
+  const start = { action: 'start', ...review.body }
+  const redirected = encodeTyped(profile.addressHrp, new Uint8Array(32).fill(2), 1)
+  assert.equal((await send({ ...start, address: redirected })).status, 409)
+
+  const [first, different] = await Promise.all([send(start),
+    send({ action: 'start', ...otherReview.body }, { identity: secondAccount })])
+  assert.equal(first.status, 200)
+  assert.equal(different.status, 200)
+  const job = { action: 'getminingjob', sessionId: first.body.sessionId }
+  const differentJob = { action: 'getminingjob', sessionId: different.body.sessionId }
+  const [workForFirst, workForDifferent] = await Promise.all([send(job), send(differentJob, { identity: secondAccount })])
+  assert.equal(workForFirst.status, 200)
+  assert.equal(workForFirst.body.worker_id, first.body.workerId)
+  assert.equal(workForDifferent.status, 200)
+  assert.equal(workForDifferent.body.worker_id, different.body.workerId)
+  assert.notEqual(workForDifferent.body.worker_id, first.body.workerId)
+  assert.equal((await send({ action: 'stop', sessionId: different.body.sessionId }, { identity: secondAccount })).status, 200)
+  const otherScope = { ...binding, scope: Buffer.alloc(32, 7).toString('base64url') }
+  assert.equal((await send(job, { identity: otherScope })).status, 409)
+  assert.equal((await send(job, { identity: { ...binding, account: '20300000-c000-4a00-b000-000000000000' } })).status, 409)
+  assert.equal((await send({ action: 'stop', sessionId: first.body.sessionId }, { identity: otherScope })).status, 200)
+  assert.equal((await send(job)).status, 200, 'other login cannot cancel this job')
+  assert.equal((await send({ action: 'stop', sessionId: first.body.sessionId })).status, 200)
+  assert.equal((await send(job)).status, 409)
+
+  const revoke = { action: 'revoke' }
+  const pending = await send(start)
+  const pendingJob = { action: 'getminingjob', sessionId: pending.body.sessionId }
+  assert.equal((await send(revoke, { identity: { ...otherScope, address: null } })).status, 200)
+  assert.equal((await send(pendingJob)).status, 200, 'Revoking another scope leaves this job active')
+  assert.equal((await send(revoke, { identity: { ...binding, address: null } })).status, 200)
+  assert.equal((await send(pendingJob)).status, 409, 'Revocation does not require a current address')
+
+  const second = await send(start)
+  assert.equal(second.status, 200)
+  const liveJob = await send({ action: 'getminingjob', sessionId: second.body.sessionId })
+  assert.equal(liveJob.status, 200)
+  assert.equal(liveJob.body.coinbase_tx_hex, undefined)
+  const work = decodePoolJob(liveJob.body, second.body.descriptor, second.body.workerId, second.body.terms)
+  const request = { action: 'submitminingshare', sessionId: second.body.sessionId,
+    jobId: liveJob.body.job_id, nonce: blockNonce(work) }
+  assert.equal((await send(request, { identity: { ...binding, address: redirected } })).status, 409)
+  const submitted = await send(request)
+  assert.equal(submitted.status, 200)
+  assert.equal(submitted.body.accepted, true)
+  assert.equal(submitted.body.payoutStatus, 'confirmed')
+  assert.equal(submitted.body.payout.height, 2)
+  const block = await node.rpc('getblock', [submitted.body.block_hash, 2])
+  assert.equal(submitted.body.payout.rpcTxid, block.tx[0].txid)
+  const [output] = submitted.body.payout.outputIndexes
+  assert.equal(block.tx[0].vout[output].scriptPubKey.hex.slice(18), (await node.rpc('validateaddress', [address])).scriptPubKey.slice(18))
+  t.diagnostic(JSON.stringify({ checkpoint, txid: submitted.body.payout.txid,
+    atoms: submitted.body.payout.atoms, height: submitted.body.payout.height, output }))
 })
