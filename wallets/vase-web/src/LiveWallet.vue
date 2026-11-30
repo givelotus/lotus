@@ -457,7 +457,7 @@ onBeforeUnmount(() => {
 
 .wallet-rail {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: .5rem;
   padding-block-end: var(--gutter);
@@ -629,6 +629,10 @@ onBeforeUnmount(() => {
   background: #160d21;
   border: 1px solid #826996;
   border-radius: .5rem;
+}
+#live-txid {
+  field-sizing: content;
+  min-block-size: calc(2lh + 1rem + 2px);
 }
 .live-wallet :deep(.payment-history) { margin: .75rem 0 0; }
 .live-wallet :deep(.payment-history li:last-child) { margin-bottom: 0; }
