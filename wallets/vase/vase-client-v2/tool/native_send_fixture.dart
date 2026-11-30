@@ -13,6 +13,8 @@ import 'package:lotus_dart/chronik_v2.dart' as proto;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase_client_v2/watch.dart';
 
+import 'native_attempt_journal.dart';
+
 const _title = 'Private regtest payment fixture';
 const fixtureRecipient =
     'rxpi1pd8d203gdcvl32dlhr78pzfkt2285mtcpjpxfk83hcjwtgalzrhcqphrjrqs6';
@@ -50,7 +52,22 @@ void main() {
     }
     final funding = NativeTxId.parse(HEX.encode(txidFromRpcHex(rpcId)));
     final client = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
-    runApp(NativeSendFixture(config: config, funding: funding, client: client));
+    final journal = NativeAttemptJournal.iosSandbox(
+      home: Platform.environment['HOME'],
+      fixedHome: Platform.environment['CFFIXED_USER_HOME'],
+      explicitHome: Platform.environment['VASE_V2_FIXTURE_SANDBOX_HOME'],
+      profile: profileId,
+      checkpointRpc: config.checkpoint,
+      fundingTxidWire: funding.hex,
+    );
+    runApp(
+      NativeSendFixture(
+        config: config,
+        funding: funding,
+        client: client,
+        journal: journal,
+      ),
+    );
   } on PreviewFailure catch (error) {
     runApp(
       MaterialApp(
@@ -69,28 +86,71 @@ class NativeSendFixture extends StatefulWidget {
     required this.config,
     required this.funding,
     required this.client,
+    required this.journal,
     this.maxFeeAtoms = 287,
   });
 
   final WatchConfig config;
   final NativeTxId funding;
   final http.Client client;
+  final NativeAttemptStore journal;
   final int maxFeeAtoms;
 
   @override
   State<NativeSendFixture> createState() => _NativeSendFixtureState();
 }
 
+typedef _Review = ({
+  ChainAnchor anchor,
+  V2PaymentPlan plan,
+  FixtureFeePolicy fees,
+});
+
 class _NativeSendFixtureState extends State<NativeSendFixture> {
   final _recipient = TextEditingController(text: fixtureRecipient);
   final _amount = TextEditingController(text: '1.234567');
   late final _reader = WatchReader(widget.config, widget.client);
 
-  ({ChainAnchor anchor, V2PaymentPlan plan, FixtureFeePolicy fees})? _review;
+  _Review? _review;
   NativeTxId? _attempt;
   bool _busy = false;
+  bool _loadingAttempt = true;
+  bool _blockedAttempt = false;
   String? _notice;
   String _receipt = 'Submission status unknown';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAttempt());
+  }
+
+  Future<void> _loadAttempt() async {
+    try {
+      final saved = await widget.journal.load();
+      if (!mounted) return;
+      setState(() {
+        _attempt = saved == null ? null : NativeTxId.parse(saved);
+        _loadingAttempt = false;
+      });
+    } on AttemptJournalBlocked catch (error) {
+      if (mounted) _blockAttempt(error.reason);
+    } on Object {
+      if (mounted) _blockAttempt();
+    }
+  }
+
+  void _blockAttempt([String? reason]) {
+    setState(() {
+      _blockedAttempt = true;
+      _loadingAttempt = false;
+      _review = null;
+      _notice = reason;
+    });
+  }
+
+  bool get _canEditAttempt =>
+      !_loadingAttempt && !_blockedAttempt && !_busy && _attempt == null;
 
   @override
   void dispose() {
@@ -107,7 +167,7 @@ class _NativeSendFixtureState extends State<NativeSendFixture> {
       );
 
   Future<void> _prepare() async {
-    if (_busy || _review != null || _attempt != null) return;
+    if (!_canEditAttempt || _review != null) return;
     setState(() {
       _busy = true;
       _notice = null;
@@ -155,7 +215,7 @@ class _NativeSendFixtureState extends State<NativeSendFixture> {
   }
 
   void _edit({required bool reset}) {
-    if (_busy || _attempt != null) return;
+    if (!_canEditAttempt) return;
     if (reset) {
       _recipient.text = fixtureRecipient;
       _amount.text = '1.234567';
@@ -166,38 +226,54 @@ class _NativeSendFixtureState extends State<NativeSendFixture> {
     });
   }
 
+  Future<void> _verifyReview(_Review review) async {
+    final current = await _readCoin();
+    final reviewedCoin = review.plan.inputs.single;
+    const same = ListEquality<int>();
+    if (current.anchor != review.anchor ||
+        current.coin.network != reviewedCoin.network ||
+        current.coin.outpointKey != reviewedCoin.outpointKey ||
+        current.coin.height != reviewedCoin.height ||
+        current.coin.isCoinbase != reviewedCoin.isCoinbase ||
+        !same.equals(
+          current.coin.xOnlyPublicKey,
+          reviewedCoin.xOnlyPublicKey,
+        ) ||
+        !same.equals(current.coin.outputWire, reviewedCoin.outputWire)) {
+      throw const PreviewFailure('Payment changed.', FailureKind.changed);
+    }
+
+    final fees = await _reader.readFixtureFeePolicy(current.anchor);
+    if (fees != review.fees) {
+      throw const PreviewFailure('Fee policy changed.', FailureKind.changed);
+    }
+  }
+
   Future<void> _confirm() async {
     final review = _review;
-    if (_busy || _attempt != null || review == null) return;
+    if (!_canEditAttempt || review == null) return;
     setState(() {
       _busy = true;
       _notice = null;
     });
     try {
-      final current = await _readCoin();
+      await _verifyReview(review);
       if (!mounted) return;
-      final reviewedCoin = review.plan.inputs.single;
-      const same = ListEquality<int>();
-      if (current.anchor != review.anchor ||
-          current.coin.network != reviewedCoin.network ||
-          current.coin.outpointKey != reviewedCoin.outpointKey ||
-          current.coin.height != reviewedCoin.height ||
-          current.coin.isCoinbase != reviewedCoin.isCoinbase ||
-          !same.equals(
-            current.coin.xOnlyPublicKey,
-            reviewedCoin.xOnlyPublicKey,
-          ) ||
-          !same.equals(current.coin.outputWire, reviewedCoin.outputWire)) {
-        throw const PreviewFailure('Payment changed.', FailureKind.changed);
-      }
-
-      final fees = await _reader.readFixtureFeePolicy(current.anchor);
-      if (!mounted) return;
-      if (fees != review.fees) {
-        throw const PreviewFailure('Fee policy changed.', FailureKind.changed);
-      }
-
       final id = NativeTxId.parse(HEX.encode(review.plan.txid));
+      // No external write is possible until the exact attempt is committed.
+      try {
+        await widget.journal.reserve(id.hex);
+      } on Object {
+        if (mounted) _blockAttempt();
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _attempt = id);
+
+      // Disk publication can outlast the reviewed chain or fee policy.
+      // Any failure now retains the known ID and can only lead to lookup.
+      await _verifyReview(review);
+      if (!mounted) return;
       final secret = Uint8List(32)..last = 1;
       final auxiliary = Uint8List(32);
       V2KeyPair? key;
@@ -220,8 +296,6 @@ class _NativeSendFixtureState extends State<NativeSendFixture> {
         auxiliary.fillRange(0, auxiliary.length, 0);
       }
 
-      // Retain the reviewed identity before the only submission attempt.
-      setState(() => _attempt = id);
       await _submitOnce(signed, id);
       if (mounted) setState(() => _receipt = 'Payment submitted');
     } on Object {
@@ -284,7 +358,7 @@ class _NativeSendFixtureState extends State<NativeSendFixture> {
 
   Future<void> _lookup() async {
     final id = _attempt;
-    if (_busy || id == null) return;
+    if (_loadingAttempt || _blockedAttempt || _busy || id == null) return;
     setState(() => _busy = true);
     try {
       final anchor = await _reader.verify();
@@ -319,7 +393,11 @@ class _NativeSendFixtureState extends State<NativeSendFixture> {
               const Text('Isolated regtest · Disposable test funds'),
               if (_notice case final notice?)
                 Semantics(liveRegion: true, child: Text(notice)),
-              if (attempt != null) ...[
+              if (_loadingAttempt)
+                const Text('Checking saved payment attempt')
+              else if (_blockedAttempt)
+                const Text('Saved payment attempt is blocked')
+              else if (attempt != null) ...[
                 Semantics(
                   header: true,
                   liveRegion: true,

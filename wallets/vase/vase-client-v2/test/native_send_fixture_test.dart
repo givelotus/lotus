@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:lotus_dart/chronik_v2.dart' as proto;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase_client_v2/watch.dart';
 
+import '../tool/native_attempt_journal.dart';
 import '../tool/native_send_fixture.dart';
 
 const _fundingWire =
@@ -26,9 +28,31 @@ const _recipientRoot =
     'be6e751ee18c3e94d5e0b555f763348a519af96bdfabc6eeb98cadf86408dde3';
 const _fundingAtoms = 4999999755;
 
+class _MemoryJournal implements NativeAttemptStore {
+  String? saved;
+  bool failLoad = false;
+  bool failReserve = false;
+  Completer<void>? waitingCommit;
+
+  @override
+  Future<String?> load() async {
+    if (failLoad) throw const AttemptJournalBlocked();
+    return saved;
+  }
+
+  @override
+  Future<void> reserve(String txidWire) async {
+    if (failReserve || saved != null) throw const AttemptJournalBlocked();
+    await waitingCommit?.future;
+    saved = txidWire;
+  }
+}
+
 class _Chronik {
   int height = 100;
   int posts = 0;
+  int requests = 0;
+  int lookups = 0;
   int mempoolMin = 1000;
   bool policyLoaded = true;
   String? feeTipOverride;
@@ -60,22 +84,27 @@ class _Chronik {
     HEX.decode(_senderRoot),
   );
 
-  NativeSendFixture app({int maxFee = 287, String? checkpoint}) =>
-      NativeSendFixture(
-        config: WatchConfig(
-          network: 'regtest',
-          endpoint: 'http://127.0.0.1:46151',
-          checkpoint: checkpoint ?? txidToRpcHex(HEX.decode(_blockOne)),
-        ),
-        funding: NativeTxId.parse(_fundingWire),
-        client: MockClient(_request),
-        maxFeeAtoms: maxFee,
-      );
+  NativeSendFixture app({
+    int maxFee = 287,
+    String? checkpoint,
+    NativeAttemptStore? journal,
+  }) => NativeSendFixture(
+    config: WatchConfig(
+      network: 'regtest',
+      endpoint: 'http://127.0.0.1:46151',
+      checkpoint: checkpoint ?? txidToRpcHex(HEX.decode(_blockOne)),
+    ),
+    funding: NativeTxId.parse(_fundingWire),
+    client: MockClient(_request),
+    journal: journal ?? _MemoryJournal(),
+    maxFeeAtoms: maxFee,
+  );
 
   http.Response _json(Map<String, Object?> data) =>
       http.Response(jsonEncode(data), 200);
 
   Future<http.Response> _request(http.Request request) async {
+    requests++;
     expectSync(request.url.origin, 'http://127.0.0.1:46151');
     expectSync(request.followRedirects, isFalse);
     final path = request.url.path;
@@ -227,6 +256,7 @@ class _Chronik {
     final paymentId = payment;
     if (paymentId != null &&
         path == '/tx/${txidToRpcHex(HEX.decode(paymentId))}') {
+      lookups++;
       expectSync(request.method, 'GET');
       if (hideReceipt) return http.Response('', 404);
       return http.Response.bytes(
@@ -248,6 +278,11 @@ class _Chronik {
   }
 }
 
+Future<void> _open(WidgetTester tester, NativeSendFixture app) async {
+  await tester.pumpWidget(app);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
@@ -258,7 +293,7 @@ void main() {
     'stale review needs fresh confirmation and only one approved POST',
     (tester) async {
       final mock = _Chronik();
-      await tester.pumpWidget(mock.app());
+      await _open(tester, mock.app());
       await _tap(tester, 'Build review');
       expect(find.text('Review payment'), findsOneWidget);
       expect(find.text(fixtureRecipient), findsOneWidget);
@@ -300,7 +335,7 @@ void main() {
     tester,
   ) async {
     final mock = _Chronik();
-    await tester.pumpWidget(mock.app());
+    await _open(tester, mock.app());
     await _tap(tester, 'Build review');
     expect(find.text('Review payment'), findsOneWidget);
     mock.mempoolMin = 2000;
@@ -343,12 +378,21 @@ void main() {
     tester,
   ) async {
     final mock = _Chronik()..loseResponse = true;
-    await tester.pumpWidget(mock.app());
+    final journal = _MemoryJournal();
+    await _open(tester, mock.app(journal: journal));
     await _tap(tester, 'Build review');
     await _tap(tester, 'Confirm payment');
     expect(find.text('Submission status unknown'), findsOneWidget);
     expect(find.text('Confirm payment'), findsNothing);
     expect(mock.posts, 1);
+    expect(journal.saved, mock.payment);
+    await tester.pumpWidget(const SizedBox());
+    final beforeRelaunch = mock.requests;
+    await _open(tester, mock.app(journal: journal));
+    expect(find.text('Submission status unknown'), findsOneWidget);
+    expect(find.text('Build review'), findsNothing);
+    expect(find.text('Confirm payment'), findsNothing);
+    expect(mock.requests, beforeRelaunch);
     mock.hideReceipt = true;
     await _tap(tester, 'Check receipt');
     expect(find.text('Submission status unknown'), findsOneWidget);
@@ -362,7 +406,7 @@ void main() {
     tester,
   ) async {
     final wrong = _Chronik();
-    await tester.pumpWidget(wrong.app(checkpoint: '11' * 32));
+    await _open(tester, wrong.app(checkpoint: '11' * 32));
     await _tap(tester, 'Build review');
     expect(
       find.text('Block-one checkpoint mismatch. Verify the private source.'),
@@ -372,7 +416,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     final capped = _Chronik();
-    await tester.pumpWidget(capped.app(maxFee: 286));
+    await _open(tester, capped.app(maxFee: 286));
     await tester.enterText(
       find.widgetWithText(TextField, 'Recipient address'),
       V2Address.root(V2Network.testnet, HEX.decode(_recipientRoot)).encode(),
@@ -392,11 +436,100 @@ void main() {
     expect(capped.posts, 0);
   });
 
+  testWidgets(
+    'waits for committed reservation before the only external write',
+    (tester) async {
+      final mock = _Chronik();
+      final commit = Completer<void>();
+      final journal = _MemoryJournal()..waitingCommit = commit;
+      await _open(tester, mock.app(journal: journal));
+      await _tap(tester, 'Build review');
+      await tester.tap(find.text('Confirm payment'));
+      await tester.pump();
+      expect(journal.saved, isNull);
+      expect(mock.posts, 0);
+      commit.complete();
+      await tester.pumpAndSettle();
+      expect(journal.saved, mock.payment);
+      expect(mock.posts, 1);
+      expect(find.text('Payment submitted'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'fee drift during reservation permits only lookup of the saved ID',
+    (tester) async {
+      final mock = _Chronik();
+      final commit = Completer<void>();
+      final journal = _MemoryJournal()..waitingCommit = commit;
+      await _open(tester, mock.app(journal: journal));
+      await _tap(tester, 'Build review');
+      await tester.tap(find.text('Confirm payment'));
+      await tester.pump();
+      expect(journal.saved, isNull);
+      expect(mock.posts, 0);
+      mock.mempoolMin = 2000;
+      commit.complete();
+      await tester.pumpAndSettle();
+      expect(journal.saved, isNotNull);
+      expect(mock.posts, 0);
+      expect(find.text('Submission status unknown'), findsOneWidget);
+      expect(find.text('Check receipt'), findsOneWidget);
+      expect(find.text('Build review'), findsNothing);
+      expect(find.text('Confirm payment'), findsNothing);
+    },
+  );
+
+  testWidgets('saved ID lookup rechecks the live admitted identity', (
+    tester,
+  ) async {
+    final known = 'ab' * 32;
+    final mock = _Chronik()
+      ..payment = known
+      ..wrongDomain = true;
+    final journal = _MemoryJournal()..saved = known;
+    await _open(tester, mock.app(journal: journal));
+    expect(mock.requests, 0);
+    await _tap(tester, 'Check receipt');
+    expect(find.text('Submission status unknown'), findsOneWidget);
+    expect(mock.lookups, 0);
+    expect(mock.posts, 0);
+    mock.wrongDomain = false;
+    await _tap(tester, 'Check receipt');
+    expect(find.text('Payment submitted'), findsOneWidget);
+    expect(mock.lookups, 1);
+    expect(mock.posts, 0);
+  });
+
+  testWidgets('unreadable startup and failed reservation block all sends', (
+    tester,
+  ) async {
+    final mock = _Chronik();
+    final journal = _MemoryJournal()..failLoad = true;
+    await _open(tester, mock.app(journal: journal));
+    expect(find.text('Saved payment attempt is blocked'), findsOneWidget);
+    expect(find.text('Build review'), findsNothing);
+    expect(find.text('Check receipt'), findsNothing);
+    expect(mock.requests, 0);
+
+    await tester.pumpWidget(const SizedBox());
+    journal
+      ..failLoad = false
+      ..failReserve = true;
+    await _open(tester, mock.app(journal: journal));
+    await _tap(tester, 'Build review');
+    await _tap(tester, 'Confirm payment');
+    expect(find.text('Saved payment attempt is blocked'), findsOneWidget);
+    expect(find.text('Build review'), findsNothing);
+    expect(find.text('Check receipt'), findsNothing);
+    expect(mock.posts, 0);
+  });
+
   testWidgets('rejects duplicate and conflicting confirmed funding facts', (
     tester,
   ) async {
     final mock = _Chronik()..duplicateFunding = true;
-    await tester.pumpWidget(mock.app());
+    await _open(tester, mock.app());
     await _tap(tester, 'Build review');
     expect(
       find.text(
