@@ -36,6 +36,7 @@ const newsletterPreferenceSchemaProbe = `
 `
 
 var (
+	errNewsletterOptInBlocked  = errors.New("newsletter opt-in blocked during save")
 	errNewsletterScopeChanged  = errors.New("newsletter session or preference changed")
 	errInvalidNewsletterChoice = errors.New("choose whether to receive Lotus Updates")
 )
@@ -161,6 +162,7 @@ func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 			return nil
 		}
 
+		var nextRevision int64
 		err = tx.QueryRow(ctx, `
 			INSERT INTO citizens.newsletter_preferences AS preference
 				(account_id, consent_email, email_verified_at, subscribed, consent_version, changed_at, revision)
@@ -173,14 +175,32 @@ func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 				changed_at = excluded.changed_at,
 				revision = preference.revision + 1
 			RETURNING revision
-		`, accountID, email, state.verifiedAt, subscribed, newsletterConsentVersion).Scan(&state.revision)
+		`, accountID, email, state.verifiedAt, subscribed, newsletterConsentVersion).Scan(&nextRevision)
 		if err != nil {
 			return err
 		}
+		if subscribed {
+			// The write trigger now holds the email's projection lock. A callback
+			// can have acquired it first while the email had no account to lock.
+			err := tx.QueryRow(ctx, `
+				SELECT COALESCE(citizens.newsletter_blocked_reason($1::text::uuid, $2), '')
+			`, accountID, email).Scan(&state.blockedReason)
+			if err != nil {
+				return err
+			}
+			if state.blockedReason != "" {
+				fields = state.fields(accountID, email, sessionDigest)
+				return errNewsletterOptInBlocked
+			}
+		}
+		state.revision = nextRevision
 		state.subscribed = subscribed
 		fields = state.fields(accountID, email, sessionDigest)
 		return nil
 	})
+	if errors.Is(err, errNewsletterOptInBlocked) {
+		return fields, nil
+	}
 	if err != nil {
 		return newsletterPreferenceFields{}, err
 	}

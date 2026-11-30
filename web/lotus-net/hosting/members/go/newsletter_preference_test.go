@@ -271,4 +271,90 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkProjection(6, 1)
+
+	// Force the callback past its missing-account lookup before enrolling the
+	// address again. Then queue the callback ahead of the opt-in on the same row.
+	lock, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback(ctx)
+	if _, err := lock.Exec(ctx, "SELECT 1 FROM citizens.newsletter_projection WHERE email = $1 FOR UPDATE", email); err != nil {
+		t.Fatal(err)
+	}
+	namedPool := func(name string) *pgxpool.Pool {
+		t.Helper()
+		named := config.Copy()
+		named.ConnConfig.RuntimeParams["application_name"] = name
+		p, err := pgxpool.NewWithConfig(ctx, named)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.Close)
+		return p
+	}
+	waitForLock := func(name string) {
+		t.Helper()
+		for {
+			var waiting bool
+			err := pool.QueryRow(ctx, `
+				SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+				WHERE application_name = $1 AND cardinality(pg_blocking_pids(pid)) > 0)
+			`, name).Scan(&waiting)
+			if err != nil {
+				t.Fatalf("waiting for %s: %v", name, err)
+			}
+			if waiting {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	callback := namedPool("newsletter-test-callback")
+	callbackDone := make(chan error, 1)
+	go func() {
+		_, err := callback.Exec(ctx, `
+			SELECT citizens.apply_resend_newsletter_block('reenrollment', $1, NULL, 'suppressed', now())
+		`, email)
+		callbackDone <- err
+	}()
+	waitForLock("newsletter-test-callback")
+	err = pool.QueryRow(ctx, `
+		INSERT INTO citizens.accounts (id, email, name, password_hash, created_at, email_verified_at)
+		VALUES (gen_random_uuid(), $1, 'Re-enrolled', 'unused', now(), now())
+		RETURNING id::text
+	`, email).Scan(&accountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordSession()
+	reenrolled := read()
+	optIn := namedPool("newsletter-test-opt-in")
+	type optInResult struct {
+		fields newsletterPreferenceFields
+		err    error
+	}
+	optInDone := make(chan optInResult, 1)
+	go func() {
+		fields, err := saveNewsletterPreference(ctx, optIn, accountID, email, session, reenrolled.UpdatesSession, true)
+		optInDone <- optInResult{fields, err}
+	}()
+	waitForLock("newsletter-test-opt-in")
+	if err := lock.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-callbackDone; err != nil {
+		t.Fatal(err)
+	}
+	if result := <-optInDone; result.err != nil || result.fields.Subscribed ||
+		result.fields.NewsletterDelivery != "suppressed" || result.fields.UpdatesSession != reenrolled.UpdatesSession {
+		t.Fatalf("provider block lost during opt-in: %#v", result)
+	}
+	var preferences int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM citizens.newsletter_preferences WHERE account_id = $1::text::uuid
+	`, accountID).Scan(&preferences); err != nil || preferences != 0 {
+		t.Fatalf("refused opt-in persisted a preference: %d, err=%v", preferences, err)
+	}
+	checkProjection(7, 1)
 }
