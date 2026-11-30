@@ -55,7 +55,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if err := migrateSignup(ctx, pool); err != nil {
 		t.Fatal("prepare hosted runtime fixture:", err)
 	}
-	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 10"); err != nil {
+	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 11"); err != nil {
 		t.Fatal(err)
 	}
 	probe := httptest.NewRecorder()
@@ -63,8 +63,8 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if probe.Code != http.StatusServiceUnavailable {
 		t.Fatal("ready without the full migration sequence:", probe.Code)
 	}
-	if _, err := pool.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (10)"); err != nil {
-		t.Fatal("restore newsletter webhook ledger fixture:", err)
+	if _, err := pool.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (11)"); err != nil {
+		t.Fatal("restore newsletter worker ledger fixture:", err)
 	}
 	probe = httptest.NewRecorder()
 	readiness(pool, true).ServeHTTP(probe, httptest.NewRequest("GET", "/readyz", nil))
@@ -187,11 +187,39 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if current := readPreference(); current != on {
 		t.Fatal("unrelated provider contact changed consent")
 	}
-	if _, err := pool.Exec(ctx, `
-		UPDATE citizens.newsletter_projection SET resend_contact_id = $1::text::uuid WHERE email = $2
-	`, testResendContactID, email); err != nil {
-		t.Fatal(err)
+	const emptySegment = `{"object":"list","data":[],"has_more":false}`
+	const fullSegment = `{"object":"list","data":[{"id":"` + segmentTestLotus + `"}],"has_more":false}`
+	contact := `{"object":"contact","id":"` + testResendContactID + `","email":"` + email + `","unsubscribed":false}`
+	clear := segmentFixtureStep{"GET", "/suppressions/" + email + "?", 404, ""}
+	found := segmentFixtureStep{"GET", "/contacts/" + email + "?", 200, contact}
+	list := "/contacts/" + testResendContactID + "/segments"
+	absent := segmentFixtureStep{"GET", list + "?limit=100", 200, emptySegment}
+	present := segmentFixtureStep{"GET", list + "?limit=100", 200, fullSegment}
+	projectionState := func(expectedID string, expectedApplied int) {
+		t.Helper()
+		var id string
+		var applied int
+		err := pool.QueryRow(ctx, `
+			SELECT COALESCE(resend_contact_id::text, ''), applied_revision
+			FROM citizens.newsletter_projection WHERE email = $1
+		`, email).Scan(&id, &applied)
+		if err != nil || id != expectedID || applied != expectedApplied {
+			t.Fatalf("unexpected binding or acknowledgement: id=%q revision=%d err=%v", id, applied, err)
+		}
 	}
+	runProjection := func(steps ...segmentFixtureStep) {
+		t.Helper()
+		handled, err := reconcileNewsletter(ctx, pool, fixtureSegmentScript(t, steps))
+		if err != nil || !handled {
+			t.Fatalf("project expected work: handled=%v err=%v", handled, err)
+		}
+	}
+	projectionState("", 0)
+	runProjection(clear, found)
+	projectionState(testResendContactID, 0)
+	runProjection(clear, found, absent, segmentFixtureStep{"POST", list + "/" + segmentTestLotus + "?", 200, "{}"},
+		present, clear, found)
+	projectionState(testResendContactID, 1)
 	receive(event, "msg_unsubscribe")
 	blocked := readPreference()
 	if blocked.Subscribed || blocked.NewsletterDelivery != "unsubscribed" || blocked.UpdatesSession == on.UpdatesSession {
@@ -211,6 +239,9 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	`, email).Scan(&revision, &receipts); err != nil || revision != 2 || receipts != 1 {
 		t.Fatalf("expected one durable revocation, revision=%d receipts=%d err=%v", revision, receipts, err)
 	}
+
+	runProjection(found, present, segmentFixtureStep{"DELETE", list + "/" + segmentTestLotus + "?", 200, "{}"}, absent)
+	projectionState(testResendContactID, 2)
 
 	assertStatus(request("POST", requestResetPath, identity, true, nil), http.StatusOK)
 	reset := readMail("password-reset", "reset")

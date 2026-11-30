@@ -22,8 +22,10 @@ func main() {
 		err = run(ctx)
 	case len(os.Args) == 2 && os.Args[1] == "migrate":
 		err = runMigrations(ctx)
+	case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
+		err = runNewsletterWorker(ctx)
 	default:
-		err = errors.New("usage: citizens [migrate]")
+		err = errors.New("usage: citizens [migrate|reconcile-newsletter]")
 	}
 	if err != nil {
 		log.Print(err)

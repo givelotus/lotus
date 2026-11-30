@@ -35,7 +35,7 @@ const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";
 var citizensMigrations = []string{
 	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
 	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
-	newsletterProjectionMigration, newsletterResendEventsMigration,
+	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration,
 }
 
 func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {

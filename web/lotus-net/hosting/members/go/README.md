@@ -75,8 +75,7 @@ import of earlier preferences.
 The pending row is a request to reconcile. The delivery worker must check
 the address's current verified consent before using the Resend adapter
 and may acknowledge only its observed revision. An older acknowledgement
-leaves a newer revision pending. This release candidate records pending
-work without processing it. The runtime role requires read access to the
+leaves a newer revision pending. The runtime role requires read access to the
 projection health-check columns `revision`, `applied_revision` and
 `requested_at`. The trigger functions own the enqueue. A separate worker
 must hold acknowledgement authority.
@@ -95,8 +94,23 @@ The staging API role needs EXECUTE on `citizens.newsletter_blocked_reason(uuid,t
 and `citizens.apply_resend_newsletter_block(text,text,uuid,text,timestamptz)`.
 It does not need direct writes to the queue or receipt table. Staging
 must separately allow the exact POST at the Pages edge and verify the
-signature on the forwarded raw body. The worker still needs to record
-the admitted provider contact before using the segment adapter.
+signature on the forwarded raw body.
+
+Migration 011 enables `citizens reconcile-newsletter` as a separate
+bounded worker command. It processes up to 16 attempts per invocation.
+Give it a dedicated database role with schema USAGE and EXECUTE on
+`citizens.newsletter_work(text)` and
+`citizens.record_newsletter_work(text,bigint,boolean,uuid,uuid,boolean,integer)`.
+It does not need table grants. Configure its own `DATABASE_URL`,
+`LOTUS_CITIZENS_RESEND_NEWSLETTER_KEY` and
+`LOTUS_CITIZENS_RESEND_NEWSLETTER_SEGMENT`. Schedule one worker against
+the dedicated test segment. Concurrent invocations serialize their attempts
+with a PostgreSQL advisory lock. Contact discovery commits the immutable ID
+before a fresh provider read can lead to a segment mutation. The worker
+acknowledges its exact revision after confirmed readback. An import ID
+and retry time survive process exit. A suppressed or replaced contact, or an
+accepted import that never becomes visible, stays pending for investigation.
+Campaign delivery is a separate workflow.
 
 ## Container
 
