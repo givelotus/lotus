@@ -1,5 +1,6 @@
 <script setup>
 import MemberPayoutHistory from './MemberPayoutHistory.vue'
+import MemberMining from './MemberMining.vue'
 
 const props = defineProps({ email: { type: String, required: true } })
 const emit = defineEmits(['session-changed'])
@@ -12,6 +13,7 @@ const busy = ref(false)
 const message = ref('')
 const error = ref('')
 const lifetime = new AbortController()
+const miningReceipt = ref(null)
 const shortened = computed(() => {
   const value = saved.value?.address
   return value ? value.slice(0, 12) + '…' + value.slice(-8) : ''
@@ -35,6 +37,7 @@ function useAddressState(next) {
     resetAccount()
     return false
   }
+  if (next.scope !== saved.value?.scope) miningReceipt.value = null
   saved.value = next
   return true
 }
@@ -133,7 +136,9 @@ onBeforeUnmount(() => lifetime.abort())
           <button v-if="saved.address" type="button" :aria-disabled="busy" @click="save(null)">Remove receiving address</button>
         </div>
       </form>
-      <MemberPayoutHistory v-if="saved.address && saved.miningPayouts" :key="saved.scope" :fetch-page="fetchPayouts" />
+      <MemberMining v-if="saved.address && saved.miningWorker" :key="'miner-' + saved.scope" :linked-wallet="saved"
+        @session-changed="resetAccount" @payout="miningReceipt = $event" />
+      <MemberPayoutHistory v-if="saved.address && saved.miningPayouts" :key="saved.scope" :receipt="miningReceipt" :fetch-page="fetchPayouts" />
     </template>
     <button v-else-if="error" type="button" :aria-disabled="busy" @click="load">Try again</button>
     <p v-else>Loading receiving address…</p>
