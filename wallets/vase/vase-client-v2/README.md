@@ -78,6 +78,45 @@ declaration and the launch flag disables its publication. The preview requires
 no camera or local-network permission, shared app group, keychain entitlement,
 associated domain, or transport exception.
 
+### Android emulator
+
+The separate Android debug app is **Vase V2 Preview**
+(`net.lotus.preview.vaseclientv2`). Vase V1 uses `org.cashweb.cashew`.
+Run these commands from `wallets/vase/vase-client-v2` to build and launch
+the watch-only preview.
+Use Flutter 3.47.4 / Dart 3.13.3, Java 17 or 21, and an Android SDK
+supported by that Flutter toolchain. Select a disposable emulator's serial
+as `VASE_PREVIEW_ANDROID_SERIAL`, and set `VASE_PREVIEW_CHRONIK_PORT` to
+the host's native Chronik loopback port. Use the independently enrolled
+checkpoint above.
+
+```sh
+flutter pub get
+flutter build apk --debug --no-pub \
+  --dart-define=VASE_V2_NETWORK=regtest \
+  --dart-define="VASE_V2_CHRONIK_URL=http://127.0.0.1:$VASE_PREVIEW_CHRONIK_PORT" \
+  --dart-define="VASE_V2_BLOCK_ONE_RPC=$VASE_PREVIEW_CHECKPOINT"
+adb -s "$VASE_PREVIEW_ANDROID_SERIAL" reverse --no-rebind \
+  "tcp:$VASE_PREVIEW_CHRONIK_PORT" "tcp:$VASE_PREVIEW_CHRONIK_PORT"
+adb -s "$VASE_PREVIEW_ANDROID_SERIAL" install build/app/outputs/flutter-apk/app-debug.apk
+adb -s "$VASE_PREVIEW_ANDROID_SERIAL" shell am start \
+  -n net.lotus.preview.vaseclientv2/.MainActivity
+```
+
+For the provisional collaborator testnet watch-only fixture, replace
+`--dart-define=VASE_V2_NETWORK=regtest` with both testnet defines from
+the profile instructions above. Use that instance’s independently enrolled
+block-one checkpoint and keep the literal loopback URL and reverse mapping.
+
+Enter the disposable watch address and known transaction ID in the app.
+The per-device reverse mapping routes only Chronik through the existing
+loopback-only reader. The Android debug manifest grants internet access
+and permits cleartext only to `127.0.0.1` in its network configuration.
+Keep RPC off the mapping. Clean up the corresponding entry with
+`adb -s "$VASE_PREVIEW_ANDROID_SERIAL" reverse --remove "tcp:$VASE_PREVIEW_CHRONIK_PORT"`.
+The app needs no camera, contacts, linked account, or shared app data.
+Release signing and Android distribution are separate gates.
+
 ### Browser
 
 For a private browser check, use the same defines with
