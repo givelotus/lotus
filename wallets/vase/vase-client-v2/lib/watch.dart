@@ -127,6 +127,12 @@ typedef WatchBalance = ({
   int stateCount,
 });
 typedef WatchTransaction = ({NativeTxId id, int? height, int outputs});
+typedef FixtureFeePolicy = ({
+  int rpcAdmission,
+  int p2pRelay,
+  int minRelay,
+  int mempoolMin,
+});
 
 class _ReadBudget {
   static const limit = Duration(seconds: 12);
@@ -471,6 +477,140 @@ class WatchReader {
       atoms: atoms,
       outputCount: outputCount,
       stateCount: stateCount,
+    );
+  }
+
+  /// Reads the one block-one coinbase output commissioned for the native
+  /// send fixture. The confirmed branch row and protobuf transaction must
+  /// describe the same unspent output at a single admitted anchor.
+  Future<({ChainAnchor anchor, V2PaymentCoin coin})> readFixtureCoin({
+    required NativeTxId funding,
+    required List<int> xOnlyPublicKey,
+  }) async {
+    final budget = _ReadBudget();
+    final anchor = await _verify(budget);
+    _require(
+      anchor.height >= v2CoinbaseMaturity,
+      'The private fixture coinbase has not matured.',
+    );
+    final branch = branchLeaf(keyHashProgram(nativeKeyHash(xOnlyPublicKey)));
+    final root = HEX.encode(branch);
+    final page = await _json(
+      budget,
+      'v2/branches/utxos',
+      body: {
+        'any_branch': [root],
+        'page_size': 2,
+      },
+    );
+    _require(
+      page['version'] == 2 &&
+          page['confirmed_only'] == true &&
+          page['generation'] == anchor.generation &&
+          _matchesSnapshot(page['snapshot'], anchor),
+      'Chronik changed during the funding read.',
+      FailureKind.changed,
+    );
+    final items = page['outputs'] as List;
+    _require(
+      items.length == 1 && page['cursor'] == null,
+      'The private fixture requires exactly one unspent funding output.',
+    );
+    final record = (items.single as Map)['record'] as Map;
+    final creation = record['creation'] as Map;
+    final value = record['value'];
+    final blockOne = txidToRpcHex(HEX.decode(config.checkpoint));
+    const same = DeepCollectionEquality();
+    _require(
+      record['txid'] == funding.hex &&
+          record['out_idx'] == 0 &&
+          record.containsKey('spend') &&
+          record['spend'] == null &&
+          record['flags'] == 0 &&
+          record['token_id'] == _nativeAsset &&
+          record['state_root'] == null &&
+          same.equals(record['branches'], [root]) &&
+          same.equals(record['paths'], [
+            [0],
+          ]) &&
+          creation['txid'] == funding.hex &&
+          creation['height'] == '1' &&
+          creation['tx_index'] == 0 &&
+          creation['block_id'] == blockOne &&
+          value is String &&
+          _decimal.hasMatch(value),
+      'Chronik returned different funding output facts.',
+    );
+    final response = await _request(
+      budget,
+      'tx/${txidToRpcHex(funding._wire)}',
+    );
+    _require(
+      response.statusCode == 200,
+      'Could not verify the funding transaction.',
+    );
+    final tx = proto.Tx.fromBuffer(response.bodyBytes);
+    _require(
+      HEX.encode(tx.txid) == funding.hex &&
+          tx.version == v2TxVersion &&
+          tx.isCoinbase &&
+          tx.hasBlock() &&
+          tx.block.height == 1 &&
+          HEX.encode(tx.block.hash) == blockOne &&
+          tx.outputs.isNotEmpty,
+      'Chronik returned a different funding transaction.',
+    );
+    final output = tx.outputs.first;
+    final amount = BigInt.parse(value as String);
+    final canonical = V2Output.payment(amount, branch);
+    _require(
+      output.hasSats() &&
+          BigInt.parse(output.sats.toString()) == amount &&
+          !output.hasSpentBy() &&
+          !output.hasToken() &&
+          same.equals(output.outputScript, canonical.encode()),
+      'The confirmed and protobuf funding outputs disagree.',
+    );
+    await _verifyUnchanged(budget, anchor);
+    return (
+      anchor: anchor,
+      coin: V2PaymentCoin(
+        network: V2Network.regtest,
+        txid: funding._wire,
+        outIndex: 0,
+        output: V2Output.decode(Uint8List.fromList(output.outputScript)),
+        xOnlyPublicKey: xOnlyPublicKey,
+        height: 1,
+        isCoinbase: true,
+      ),
+    );
+  }
+
+  /// Observes the trusted local rehearsal relay's live fee policy.
+  Future<FixtureFeePolicy> readFixtureFeePolicy(ChainAnchor anchor) async {
+    final observed = await _json(_ReadBudget(), '__fixture/fee-policy');
+    final rpc = observed['rpc_admission_feerate_sats_per_kb'];
+    final p2p = observed['p2p_relay_feerate_sats_per_kb'];
+    final relay = observed['min_relay_atoms_per_kb'];
+    final rolling = observed['mempool_min_atoms_per_kb'];
+    _require(
+      observed['loaded'] == true &&
+          rpc is int &&
+          p2p is int &&
+          relay is int &&
+          rolling is int,
+      'The private fixture could not verify loaded fee policy.',
+    );
+    _require(
+      observed['tip_rpc'] == txidToRpcHex(HEX.decode(anchor.tip)),
+      'The fee policy does not match the verified tip.',
+      FailureKind.changed,
+    );
+    return (
+      rpcAdmission: rpc as int,
+      p2pRelay: p2p as int,
+      minRelay: relay as int,
+      mempoolMin: rolling as int,
     );
   }
 
