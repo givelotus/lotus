@@ -5,7 +5,34 @@ const config = useRuntimeConfig().public
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const { amountAtoms, feeAtoms, blockHeight, txid } = receipt.wallet
 const amount = atoms => (atoms / receipt.atomsPerXpi).toFixed(6)
-useHead({ title: "Home" });
+const homepage = 'https://lotus.net/'
+const title = 'Lotus · Money is what we make it.'
+const description = 'Lotus is a digital currency you can keep in your own wallet and use to pay someone directly.'
+const shareImage = homepage + 'assets/lotus-share-card.png'
+const shareImageAlt = 'Lotus flower mark beside the words “Money is what we make it.”'
+
+useHead({
+  title: 'Home',
+  link: [{ rel: 'canonical', href: homepage }],
+})
+useSeoMeta({
+  description,
+  ogTitle: title,
+  ogDescription: description,
+  ogSiteName: 'Lotus',
+  ogType: 'website',
+  ogUrl: homepage,
+  ogImage: shareImage,
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageType: 'image/png',
+  ogImageAlt: shareImageAlt,
+  twitterCard: 'summary_large_image',
+  twitterTitle: title,
+  twitterDescription: description,
+  twitterImage: shareImage,
+  twitterImageAlt: shareImageAlt,
+})
 </script>
 
 <template>
