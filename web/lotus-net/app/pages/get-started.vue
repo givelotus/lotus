@@ -19,7 +19,7 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Send and receive Lotus</h1>
     <p>When you pay a neighbor, what lands in their wallet? Follow a payment we recorded in Vase
       to see what arrived and what the sender paid.</p>

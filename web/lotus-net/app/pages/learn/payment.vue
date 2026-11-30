@@ -7,7 +7,7 @@ const { txid, blockHeight } = receipt.wallet
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Follow a Vase payment</h1>
     <p>A tester used Vase Web in Chromium to send 1.234567 test XPI. The wallet signed the payment
       with the Nakamoto SDK. The network fee was 0.000287 test XPI, bringing the total to 1.234854.</p>

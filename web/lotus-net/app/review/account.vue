@@ -413,7 +413,7 @@ async function changeSponsorRecognition(event) {
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Your Lotus account</h1>
     <p v-if="hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else>Private pilot. Use a test email and a password you haven’t used anywhere else.</p>

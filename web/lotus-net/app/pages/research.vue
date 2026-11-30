@@ -6,7 +6,7 @@ useHead({
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Research</h1>
     <p>What does it cost to keep money secure? What happens when thousands of payments reach different computers
       in a different order? These questions shaped Lotus. Explore them through the original papers and experiments.</p>

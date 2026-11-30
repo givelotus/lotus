@@ -13,7 +13,7 @@ const chapters = [
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Developers</h1>
     <p>Building a wallet, an explorer or a payment app? Start with the same indexer, libraries and test cases the Lotus project uses. If a library is missing a feature, follow its source link below to contribute the change where other builders can use it.</p>
     <p><a class="button" href="/developers/docs/">Browse the full protocol documentation</a></p>

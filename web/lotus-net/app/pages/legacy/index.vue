@@ -3,7 +3,7 @@ useHead({ title: "Lotus Legacy" });
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Lotus Legacy</h1>
     <p>Software and technical references for the original Lotus network.</p>
     <p>Exbitron previously listed XPI and announced its shutdown. We haven’t

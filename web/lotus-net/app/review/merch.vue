@@ -167,7 +167,7 @@ const items = [
 </script>
 
 <template>
-  <main id="content" class="merch">
+  <main id="content" tabindex="-1" class="merch">
     <NuxtLink class="back" to="/community/">← Back to Lotus Community</NuxtLink>
 
     <div class="intro">

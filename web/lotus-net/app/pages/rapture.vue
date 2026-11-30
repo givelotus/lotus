@@ -6,7 +6,7 @@ useHead({
 </script>
 
 <template>
-  <main id="content" class="article rapture">
+  <main id="content" tabindex="-1" class="article rapture">
     <h1>Rapture</h1>
     <p class="rapture-lead">Send a message. Send something with it.</p>
     <p>Rapture brings encrypted conversations and a wallet together. If you’re paying someone for

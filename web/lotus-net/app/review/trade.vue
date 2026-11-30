@@ -338,7 +338,7 @@ function remove(item) {
 </script>
 
 <template>
-  <main id="content" class="article trade">
+  <main id="content" tabindex="-1" class="article trade">
     <p><NuxtLink to="/review/account/">Member account</NuxtLink></p>
     <h1>Trade with people you know</h1>
     <p>Offer something you can make or do, or ask for something you need. Only members of your invited group can see its listings.</p>

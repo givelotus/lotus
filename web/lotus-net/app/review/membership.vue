@@ -8,7 +8,7 @@ const title = ref('')
 </script>
 
 <template>
-  <main id="content" class="article membership">
+  <main id="content" tabindex="-1" class="article membership">
     <NuxtLink to="/gameplan/#membership">Back to the Gameplan</NuxtLink>
     <h1>Lotusia membership</h1>
     <p>Private design preview.</p>

@@ -23,7 +23,7 @@ const linuxCheck = [
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Downloads</h1>
     <h2>Lotus node · Temporary testnet</h2>
     <p>Run the Linux x86-64 prerelease <code>0.34.1-testnet.1</code> to try peering. On November 30, 2026,

@@ -320,7 +320,7 @@ async function cancel(event) {
 </script>
 
 <template>
-  <main id="content" class="article meetups">
+  <main id="content" tabindex="-1" class="article meetups">
     <p><NuxtLink to="/review/account/">Member account</NuxtLink></p>
     <h1>Meet up with Lotusia</h1>
     <p>Find a small get-together, host one, or open an invitation. You can browse before you sign in.</p>

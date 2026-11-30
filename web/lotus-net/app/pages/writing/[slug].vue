@@ -22,7 +22,7 @@ useHead({
 </script>
 
 <template>
-  <main id="content" class="article essay">
+  <main id="content" tabindex="-1" class="article essay">
     <NuxtLink to="/writing/">All writing</NuxtLink>
     <article>
       <h1>{{ essay.title }}</h1>

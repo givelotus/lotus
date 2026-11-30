@@ -7,7 +7,7 @@ const specs = "/developers/specs/00505898"
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Why Lotus?</h1>
     <p class="status">In development · private network uses test funds</p>
     <p><NuxtLink to="/history/">Follow the story from Bitcoin to Lotus</NuxtLink>.</p>

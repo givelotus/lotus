@@ -4,7 +4,7 @@ const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 </script>
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <p><NuxtLink to="/developers/">Developers</NuxtLink></p>
     <h1>Lotus explorer</h1>
     <p>An explorer lets you look up a block or follow a payment using its transaction ID. The Lotus explorer reads these records from Chronik, the indexer inside the node.</p>

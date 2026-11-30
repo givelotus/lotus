@@ -216,7 +216,7 @@ onBeforeUnmount(() => stopTracking?.())
 </script>
 
 <template>
-  <main id="content" class="history">
+  <main id="content" tabindex="-1" class="history">
     <header id="history-opening" class="history-opening" aria-labelledby="history-title">
       <div class="opening-copy">
         <h1 id="history-title">From Bitcoin<br />to <em>Lotus.</em></h1>
