@@ -17,6 +17,8 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  const win=new Window({url:'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});win.document.write(await readFile('index.html','utf8'));
  for(const k of ['window','document','location','sessionStorage'])globalThis[k]=k==='window'?win:win[k];
  let fail=0,stale=0;let holdPayment=false,holdInputs=false,pageOutputs=false,missingPayment=false;let visibleBlocks=[block];const calls=[];
+ let paymentSnapshot = 'test-snapshot';
+ const paymentEnv = data => ({...env(data), snapshot_token: paymentSnapshot});
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/v2/explorer/v1','');calls.push({path,url:String(url),options});
@@ -50,11 +52,11 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/transactions/by-id/'+h && holdPayment) {
    return new Promise((_,reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true}));
   }
-  if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...tx,note:'<img src=x onerror=alert(1)>'}));
+  if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(paymentEnv({...tx,note:'<img src=x onerror=alert(1)>'}));
   if(path.endsWith('/inputs') && holdInputs) {
    return new Promise((_,reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true}));
   }
-  if(path.endsWith('/inputs'))return Response.json(env(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
+  if(path.endsWith('/inputs'))return Response.json(paymentEnv(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
   if(path.endsWith('/witnesses'))return Response.json(env(page([{witness_index:'0',script:{offset:'0',length:'1'},siblings:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]},arguments:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]}}])));
   if(path.endsWith('/wire'))return Response.json(env({txid:h,txhash:x,total_bytes:'2',offset:'0',bytes_hex:'00ff',next_offset:null}));
   if(path==='/assets')return Response.json(env(page([asset])));
@@ -68,7 +70,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
     data.next_cursor = 'more-outputs';
     data.exhausted = false;
    }
-   return Response.json(env(data));
+   return Response.json(paymentEnv(data));
   }
   throw new Error('Unexpected route '+path);
  };
@@ -123,6 +125,51 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.match(payment, /Included in block 0 · 1 confirmation/);
  assert.match(payment, /Network fee unavailable/);
  assert.ok(payment.indexOf('Amounts in this transaction') < payment.indexOf('Mints a native asset'));
+ assert.equal(checkAgain.hidden, false);
+ missingPayment = true;
+ const detachStart = calls.length;
+ checkAgain.focus();
+ checkAgain.click();
+ checkAgain.click();
+ await wait();
+ assert.equal(calls.length, detachStart + 1);
+ assert.equal(calls[detachStart].url, originalLookup.url);
+ assert.equal(win.document.activeElement, checkAgain);
+ const notice = win.document.querySelector('#notice');
+ const receipt = win.document.querySelector('#results');
+ assert.match(notice.textContent, /No confirmed transaction found/);
+ assert.doesNotMatch(receipt.textContent, /Included in block/);
+ fail = 1;
+ checkAgain.click();
+ for(let i=0;i<200&&!notice.querySelector('button');i++)await new Promise(r=>setTimeout(r,10));
+ assert.match(notice.textContent, /explorer is temporarily unavailable/);
+ assert.doesNotMatch(receipt.textContent, /Included in block/);
+ const retryPayment = notice.querySelector('button');
+ assert.equal(win.document.activeElement, retryPayment);
+ fail = 0;
+ missingPayment = false;
+ paymentSnapshot = 'restored-payment-snapshot';
+ const restoreStart = calls.length;
+ retryPayment.click();
+ await wait();
+ assert.equal(calls[restoreStart].url, originalLookup.url);
+ assert.equal(calls.slice(restoreStart).filter(call => new URL(call.url).searchParams.get('snapshot_token') === paymentSnapshot).length, 2);
+ assert.match(receipt.textContent, /Included in block 0 · 1 confirmation/);
+ assert.equal(win.document.activeElement, receipt.querySelector('h2'));
+ assert.equal(checkAgain.hidden, false);
+ paymentSnapshot = 'test-snapshot';
+ const hashRoute = '/transactions/by-hash/' + x;
+ await go(hashRoute + '?snapshot_token=old-snapshot');
+ assert.match(receipt.textContent, /Included in block 0 · 1 confirmation/);
+ assert.equal(win.document.activeElement, receipt.querySelector('h2'));
+ const hashRecheckStart = calls.length;
+ checkAgain.click();
+ await wait();
+ const hashLookups = calls.filter(call => call.path === hashRoute);
+ assert.equal(calls[hashRecheckStart].path, hashRoute);
+ assert.equal(hashLookups.length, 2);
+ for(const call of hashLookups) assert.equal(new URL(call.url).search, '');
+ await go('/transactions/by-id/' + h);
  query.focus();
  submit();
  await wait();
@@ -130,7 +177,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
  content.querySelectorAll('button')[0].click();await wait();assert.match(content.textContent,/Public witnesses/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);
- for(const c of calls.filter(c=>/\/(inputs|outputs|witnesses|wire)$/.test(c.path)))assert.match(c.url,/snapshot_token=test-snapshot/);
+ for(const c of calls.filter(c=>/\/(inputs|outputs|witnesses|wire)$/.test(c.path)))assert.match(c.url,/snapshot_token=(test-snapshot|restored-payment-snapshot)$/);
  const outputLink=content.querySelector('a[href="#/outputs/'+h+'/0"]');assert.equal(outputLink?.textContent,'Output 0');
  await go(outputLink.hash);assert.match(content.textContent,/Historical output/);assert.equal(content.querySelector('a[href="#/outputs/'+h+'/0"]'),null);
  await go('/assets/'+token);assert.match(content.textContent,/mint cap and supply unknown/);assert.match(content.textContent,/Output history including burns/);

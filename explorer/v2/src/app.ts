@@ -9,13 +9,19 @@ const results=$('#results'),notice=$('#notice'),anchor=$('#anchor');
 let lastObservation: {records: ChildNode[]; anchor: ChildNode[]} | undefined;
 let completedNavigation: AbortController | undefined;
 
+function paymentOverviewPath(route: string) {
+ return /^(\/transactions\/by-(?:id|hash)\/[0-9a-f]{64})(?:\?|$)/.exec(route)?.[1];
+}
+
 function saveObservation() {
+ if (paymentOverviewPath(current)) return;
  lastObservation = {records: Array.from(results.childNodes), anchor: Array.from(anchor.childNodes)};
 }
 
 function restoreObservation() {
- results.replaceChildren(...(lastObservation?.records ?? []));
- anchor.replaceChildren(...(lastObservation?.anchor ?? []));
+ const previous = paymentOverviewPath(current) ? undefined : lastObservation;
+ results.replaceChildren(...(previous?.records ?? []));
+ anchor.replaceChildren(...(previous?.anchor ?? []));
 }
 
 function clearObservation() {
@@ -56,7 +62,10 @@ function error(e:unknown){
   else if(e.status===404)notice.textContent='No matching record was found in the indexed blocks.';
   else notice.textContent=e.code+': '+e.message;
  }else notice.textContent='Invalid or unavailable response: '+String(e);
- if (!(e instanceof ApiError && e.status === 404)) notice.append(button('Retry', () => void navigate(current, body)));
+ if (!(e instanceof ApiError && e.status === 404)) notice.append(button('Retry', () => {
+  if (paymentOverviewPath(current)) void navigateHash(current);
+  else void navigate(current, body);
+ }));
  if (document.activeElement === checkAgain) {
   const retry = notice.querySelector('button');
   if (retry) retry.focus();
@@ -157,8 +166,9 @@ async function showMinerMessage(transactions: Envelope, pinned: PinnedView) {
 }
 async function navigate(route:string,payload?:ObjectValue,retry=0,rechecking=false):Promise<void>{
  controller.abort();controller=new AbortController();const own=controller;view=new PinnedView(client,own.signal);current=route;body=payload;
+ const paymentOverview = paymentOverviewPath(route);
  checkAgain.hidden = !rechecking;
- notice.textContent = rechecking ? 'Checking for confirmation…' : 'Loading canonical observation…';
+ notice.textContent = rechecking ? 'Checking current confirmation status…' : 'Loading canonical observation…';
  if (rechecking) checkAgain.setAttribute('aria-disabled', 'true');
  results.classList.remove('stale');
  results.replaceChildren();
@@ -171,8 +181,8 @@ async function navigate(route:string,payload?:ObjectValue,retry=0,rechecking=fal
   else if(route.startsWith('/branches')){results.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await section('Matching outputs',route,payload);}
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
    results.append(node('h2','Transaction'));
-   readingTransactionOverview = /^\/transactions\/by-(id|hash)\/[0-9a-f]{64}$/.test(route);
-   const env=await section('Overview',route,undefined,data=>transactionSummary(data,render(data))),id=hash(env.data.txid);
+   readingTransactionOverview = paymentOverview !== undefined;
+   const env=await section('Overview',paymentOverview ?? route,undefined,data=>transactionSummary(data,render(data))),id=hash(env.data.txid);
    readingTransactionOverview = false;
    const txRoute='/transactions/by-id/'+id;
    await section('Amounts in this transaction', txRoute + '/outputs', undefined, data => (data.items as Json[]).map(item => {
@@ -207,7 +217,8 @@ async function navigate(route:string,payload?:ObjectValue,retry=0,rechecking=fal
    saveObservation();
   }
   if (document.activeElement === checkAgain) focusHeading(results.querySelector('h2'));
-  checkAgain.hidden = true;
+ checkAgain.removeAttribute('aria-disabled');
+ checkAgain.hidden = !paymentOverview;
   notice.textContent = '';
  } catch (e) {
   if (own.signal.aborted) return;
@@ -306,8 +317,8 @@ $('#branches').addEventListener('submit',e=>{e.preventDefault();try{
 async function navigateHash(route: string) {
  await navigate(route);
  if ((location.hash.slice(1) || '/blocks') !== route) return;
- if (!checkAgain.hidden) checkAgain.focus();
- else if (!notice.textContent) focusHeading(results.querySelector('h2'));
+ if (!notice.textContent) focusHeading(results.querySelector('h2'));
+ else if (!checkAgain.hidden) checkAgain.focus();
 }
 window.addEventListener('hashchange', async () => {
  const route = location.hash.slice(1) || '/blocks';
