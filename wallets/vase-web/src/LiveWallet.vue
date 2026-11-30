@@ -30,6 +30,13 @@ const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
 const balance = ref();
+const balanceDisplay = computed(() => {
+  if (balance.value === undefined) return;
+  const [amount, unit] = formatXpi(balance.value).split(' ');
+  const [whole, fraction] = amount.split('.');
+  // Offer breaks at thousands boundaries without adding separators to the formatted amount.
+  return { amountParts: [...whole.split(/\B(?=(?:\d{3})+$)/), `.${fraction}`], unit };
+});
 const receiveAddress = ref('');
 const recipient = ref('');
 const amount = ref('');
@@ -322,7 +329,9 @@ onBeforeUnmount(() => {
       <div class="overview-card">
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
-          <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
+          <p v-if="balanceDisplay" id="live-balance" class="balance">
+            <template v-for="(part, index) in balanceDisplay.amountParts" :key="index"><wbr v-if="index">{{ part }}</template><span class="balance-unit">{{ ' ' + balanceDisplay.unit }}</span>
+          </p>
           <p v-else role="status">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         </div>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -526,6 +535,7 @@ onBeforeUnmount(() => {
   border-color: #76568c;
   box-shadow: 0 .6rem 1.45rem #0b050f50, inset 0 1px #ffffff17;
 }
+.balance-bar { container-type: inline-size; }
 .balance-bar h1 {
   color: #f2defe;
   font-size: .95rem;
@@ -533,11 +543,12 @@ onBeforeUnmount(() => {
 }
 .balance-bar .balance {
   margin: .2rem 0 0;
-  font-size: clamp(1.8rem, 4.2vw, 3rem);
+  font-size: clamp(1.8rem, 11cqi, 3rem);
   line-height: 1.16;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.balance-unit { font-size: .65em; }
 .balance-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
