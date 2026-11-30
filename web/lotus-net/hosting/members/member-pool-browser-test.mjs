@@ -45,7 +45,7 @@ for (const engine of [chromium, webkit]) {
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).press('Enter')
 
-    const miningShortcut = page.getByRole('link', { name: 'View mining and payouts', exact: true })
+    const miningShortcut = page.getByRole('link', { name: 'Mine test XPI', exact: true })
     await miningShortcut.press('Enter')
     const miningHeading = page.getByRole('heading', { name: 'Mining and payouts', exact: true })
     assert.equal(await miningHeading.evaluate(heading => document.activeElement === heading), true)
@@ -59,7 +59,7 @@ for (const engine of [chromium, webkit]) {
     await details.press('Enter')
     await page.getByText('Signing ChainID', { exact: true }).waitFor({ state: 'hidden' })
 
-    await page.getByText(/earn your first test XPI/).waitFor()
+    await page.getByText(/mine for your first test XPI/).waitFor()
     const hasWebGPU = await page.evaluate(() => Boolean(navigator.gpu))
     if (hasWebGPU) {
       await page.getByText(/Open Receive in Vase and link the address here/).waitFor()
@@ -293,7 +293,7 @@ for (const engine of [chromium, webkit]) {
       console.log(JSON.stringify({ engine: 'Chrome', checkpoint, blocks, ...payout }))
     } else if (!await page.evaluate(() => Boolean(navigator.gpu))) {
       assert.equal(await start.isDisabled(), true)
-      await page.getByRole('status').filter({ hasText: 'This browser does not have WebGPU available.' }).waitFor()
+      await page.getByRole('status').filter({ hasText: 'Mining needs WebGPU.' }).waitFor()
       assert.deepEqual(calls, [])
     } else {
       assert.equal(await start.isEnabled(), true)

@@ -513,13 +513,13 @@ async function changeSponsorRecognition(event) {
       <LotusiaCard :recognition="sponsorship?.title || ''" />
       <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
+        <NuxtLink v-if="member.miningSession" :to="{ path: '/review/account/', hash: miningHash }"
+          @click="focusAccountLink($event, miningHash)">Mine test XPI</NuxtLink>
         <NuxtLink v-if="firstFundsPilot && testFundsAction" :to="{ path: '/review/account/', hash: firstFundsHash }"
           @click="focusAccountLink($event, firstFundsHash)">{{ testFundsAction }}</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/trade/">Offer or find something in a trade group</NuxtLink>
         <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
-        <NuxtLink v-if="member.miningSession" :to="{ path: '/review/account/', hash: miningHash }"
-          @click="focusAccountLink($event, miningHash)">View mining and payouts</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
         <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>

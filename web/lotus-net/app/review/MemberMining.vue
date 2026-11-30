@@ -330,9 +330,9 @@ async function save(value) {
   <section class="member-mining" aria-labelledby="member-mining-heading">
     <h2 id="member-mining-heading" tabindex="-1">Mining and payouts</h2>
     <template v-if="link?.poolAvailable">
-      <p>Try browser mining to earn your first test XPI on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test XPI has no cash value.</p>
-      <p v-if="!gpu" role="status">This browser does not have WebGPU available. Use a browser with WebGPU to mine, or ask someone who has test XPI to send you some in Vase.</p>
-      <p v-else-if="!link.address">Open Receive in Vase and link the address here. Then review the pool terms and choose when to start mining.</p>
+      <p>You can mine for your first test XPI on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test XPI has no cash value.</p>
+      <p v-if="!gpu" role="status">Mining needs WebGPU. You can still open Receive in Vase and ask someone to send you test XPI on the same network.</p>
+      <p v-else-if="!link.address">Open Receive in Vase and link the address here. Then review the pool terms and choose when to start mining. Vase shows when a mining reward is ready to spend.</p>
     </template>
     <p v-else-if="!loading && link">Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
     <p v-if="!linkedWallet && (memberPoolWallet || (!link?.poolAvailable && reviewWallet))"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
