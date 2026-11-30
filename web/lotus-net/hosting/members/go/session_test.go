@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -128,9 +129,18 @@ func TestSessionsPostgreSQL(t *testing.T) {
 	member := func(handler http.Handler, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 		return request(handler, "GET", memberPath, "", "", cookies...)
 	}
-	if res := member(otherMux, cookie); res.Code != 200 ||
-		res.Body.String() != "{\"email\":\""+email+"\",\"subscribed\":false,\"sponsorship\":null}\n" {
-		t.Fatalf("second instance member read status %d or wrong account shape", res.Code)
+	account := member(otherMux, cookie)
+	var memberState struct {
+		Email string
+		newsletterPreferenceFields
+	}
+	if account.Code != http.StatusOK || json.Unmarshal(account.Body.Bytes(), &memberState) != nil ||
+		memberState.Email != email || memberState.Subscribed || memberState.NewsletterDelivery != "off" ||
+		memberState.UpdatesSession == "" {
+		t.Fatalf("second instance member read status %d or wrong account shape", account.Code)
+	}
+	if res := request(otherMux, "PUT", memberPath, "", `{"subscribed":true}`, cookie); res.Code != http.StatusForbidden {
+		t.Fatal("accepted preference write without browser origin:", res.Code)
 	}
 	if res := member(otherMux, cookie, other); res.Code != 401 {
 		t.Fatal("accepted repeated cookies:", res.Code)
