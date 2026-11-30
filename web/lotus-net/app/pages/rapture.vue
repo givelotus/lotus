@@ -43,7 +43,7 @@ useHead({
       <li><NuxtLink to="/research/#applications">Read the CashWeb research</NuxtLink></li>
       <li><NuxtLink to="/developers/">Browse the Lotus specifications and developer tools</NuxtLink></li>
     </ul>
-    <p>For a simple Lotus payment, <NuxtLink to="/get-started/">try sending and receiving in Vase</NuxtLink>.</p>
+    <p><NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink> to see what arrived in the other person’s wallet.</p>
   </main>
 </template>
 
