@@ -63,6 +63,14 @@ useHead({
       we change how we see and treat each other. A handful of people sharing what they have,
       keeping their word, and making room for someone new can change what life is like around
       them. Lotusia is the community we hope to build by practicing that together. Anyone can help.</p>
+    <p>Think of the early internet chat rooms where the same names showed up every night.
+      People traded advice, worked on things together, and sometimes became friends in person.
+      <NuxtLink to="/rapture/">Rapture</NuxtLink> gives Lotus a first job in conversations like
+      those. When someone asks for a little postage to accept a message, sending spam in bulk gets
+      more expensive. The person who receives the postage can spend it again.</p>
+    <p>People who already pass Lotus around online have a reason to try it for things they do
+      in person. A few who live near each other might meet up, trade a skill, or pay for a repair.
+      That’s one way Lotusia could begin.</p>
     <h3>Anointed money</h3>
     <p>Money should serve life. The image behind “anointed money” is a king anointed with oil.
       The act has spiritual meaning, and the king also becomes someone people recognize and turn to.

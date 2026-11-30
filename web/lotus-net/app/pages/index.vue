@@ -73,8 +73,8 @@ useHead({ title: "Home" });
         </div>
         <div>
           <h3>Rapture · Talk where you pay</h3>
-          <p>A wallet with messaging gives you somewhere to agree on what you’re paying for and keep talking
-            afterward. You can open it at Signet.</p>
+          <p>A wallet with messaging gives digital money a job online. Rapture’s design lets people
+            attach spendable postage to a message, so sending spam costs something. You can open it at Signet.</p>
           <NuxtLink to="/rapture/">Explore Rapture</NuxtLink>
         </div>
       </div>

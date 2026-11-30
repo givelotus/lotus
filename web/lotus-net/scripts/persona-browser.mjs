@@ -1189,6 +1189,7 @@ const personas = [
       await answer(page, 'What can I actually try now?', page.getByRole('main'), [
         /Lotus payment path is in private testing/, /direct-message stamp goes to the person receiving the message/,
         /public network.*transaction record/, /Hal Finney proposed|Hal Finney built/, /payment belongs to a specific message/,
+        /digital postage you can spend again/, /reusable proof of work, or RPoW/,
       ]);
       const app = page.getByRole('link', { name: 'Open the app at Signet' });
       assert.equal(await app.getAttribute('href'), 'https://signet.mx/');

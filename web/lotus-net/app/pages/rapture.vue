@@ -9,8 +9,10 @@ useHead({
   <main id="content" class="article rapture">
     <h1>Rapture</h1>
     <p class="rapture-lead">Send a message. Send something with it.</p>
-    <p>Rapture brings encrypted conversations and a wallet together. If you’re paying someone for
-      work, you can ask a question, agree on the job, and have a place to talk again after you pay.</p>
+    <p>Rapture brings encrypted conversations and a wallet together. It gives Lotus a first job
+      online: digital postage you can spend again. A sender can attach a little value to a message,
+      and the person who receives it can pass it on. When recipients require postage, sending the same
+      unwanted pitch to ten thousand people means paying ten thousand times.</p>
     <p><a class="button" href="https://signet.mx/">Open the app at Signet</a></p>
     <p>Rapture’s Lotus payment path is in private testing.</p>
 
@@ -32,6 +34,9 @@ useHead({
       passing them back and forth as digital postage. Bitcoin made work-backed value reusable
       without relying on Finney’s server. In 2020, Stamp tried using Bitcoin Cash as postage for
       encrypted messages. Rapture carries that idea forward.</p>
+    <p>The proof of work happens when miners produce blocks. The value can then change hands again
+      and again. That’s what reusable proof of work, or RPoW, means here. The same Lotus someone
+      receives with a message could later pay for work or something they need in person.</p>
     <p>CashWeb’s design lets a receiver check that a payment belongs to a specific message. The
       proof can refer to the message without putting the text on the public ledger.</p>
     <p>For postage to work in a busy inbox, the wallet has to handle a tiny payment as easily as
