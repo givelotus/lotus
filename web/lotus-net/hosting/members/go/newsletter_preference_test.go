@@ -64,15 +64,20 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 		return pool
 	}
 	pool := connect()
-	if err := migrateSignup(ctx, pool); err != nil {
+	sessionFixtureMigration, err := os.ReadFile("migrations/002_sessions.sql")
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, newsletterPreferenceMigration); err != nil {
-			return err
+		for _, statement := range []string{
+			"CREATE SCHEMA citizens", signupMigration, string(sessionFixtureMigration),
+			newsletterPreferenceMigration, newsletterPreferenceSchemaProbe,
+		} {
+			if _, err := tx.Exec(ctx, statement); err != nil {
+				return err
+			}
 		}
-		_, err := tx.Exec(ctx, newsletterPreferenceSchemaProbe)
-		return err
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +126,37 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	`, accountID); err != nil {
 		t.Fatal(err)
 	}
+
+	recordSession := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO citizens.sessions (token_digest, account_id, created_at, expires_at)
+			VALUES ($1, $2::text::uuid, statement_timestamp() - interval '2 minutes', statement_timestamp() + interval '5 minutes')
+		`, session[:], accountID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recordSession()
+	validScope := read().UpdatesSession
+	if _, err := pool.Exec(ctx, `
+		UPDATE citizens.sessions SET expires_at = statement_timestamp() - interval '1 minute'
+		WHERE token_digest = $1
+	`, session[:]); err != nil {
+		t.Fatal(err)
+	}
+	reject(session, validScope, true)
+	if _, err := pool.Exec(ctx, `
+		UPDATE citizens.sessions SET expires_at = statement_timestamp() + interval '5 minutes'
+		WHERE token_digest = $1
+	`, session[:]); err != nil {
+		t.Fatal(err)
+	}
+	revokedScope := read().UpdatesSession
+	if _, err := pool.Exec(ctx, "DELETE FROM citizens.sessions WHERE token_digest = $1", session[:]); err != nil {
+		t.Fatal(err)
+	}
+	reject(session, revokedScope, true)
+	recordSession()
 
 	initial := read()
 	if initial.Subscribed || initial.NewsletterDelivery != "off" || initial.UpdatesSession == "" {
