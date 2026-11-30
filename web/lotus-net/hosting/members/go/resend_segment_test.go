@@ -118,6 +118,8 @@ func TestResendSegmentProjection(t *testing.T) {
 			[]segmentFixtureStep{clear, found}},
 		{"discover opt-out without writing before binding", "", false, false, resendSegmentUnbound, false, false,
 			[]segmentFixtureStep{found}},
+		{"superseded discovery cannot propose a contact binding", "", true, true, resendSegmentSuperseded, false, false,
+			[]segmentFixtureStep{clear, found}},
 		{"admit then read back", segmentTestContact, true, false, resendSegmentSubscribed, false, false,
 			[]segmentFixtureStep{clear, found, absent, add, present, clear, found}},
 		{"remove then read back", segmentTestContact, false, false, resendSegmentOff, false, false,
@@ -162,6 +164,9 @@ func TestResendSegmentProjection(t *testing.T) {
 			if tc.state != "" {
 				if err != nil {
 					t.Fatal(err)
+				}
+				if tc.stale && tc.knownID == "" && result.ContactID != "" {
+					t.Fatal("stale discovery proposed a contact ID to persist")
 				}
 				if tc.state == resendSegmentUnbound && result.ContactID != segmentTestContact {
 					t.Fatal("discovery did not return the contact ID to persist")

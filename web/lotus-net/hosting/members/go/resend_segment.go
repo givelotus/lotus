@@ -109,6 +109,9 @@ func (s *resendSegmentTransport) Project(ctx context.Context, email, knownID str
 		return projection, nil
 	}
 	if knownID == "" {
+		if !isCurrent() {
+			return resendSegmentProjection{State: resendSegmentSuperseded}, nil
+		}
 		projection.State = resendSegmentUnbound
 		return projection, nil
 	}
