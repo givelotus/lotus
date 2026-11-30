@@ -835,9 +835,9 @@ const personas = [
       await follow(page, 'History', '/history/');
       const story = page.locator('.history-story');
       const chapters = story.locator('.history-chapter');
-      assert.equal(await chapters.locator(':scope > .chapter-panel > :is(.history-illustration, .chapter-scenery, .history-genesis)').count(), historyChapters.length + 1);
+      assert.equal(await chapters.locator(':scope > .chapter-panel > :is(.history-illustration, .chapter-scenery, .history-genesis, .chapter-art)').count(), historyChapters.length + 1);
       assert.deepEqual(await chapters.evaluateAll(sections => sections.filter(section =>
-        !section.querySelector(':scope > .chapter-panel > :is(.history-illustration, .chapter-scenery, .history-genesis)')
+        !section.querySelector(':scope > .chapter-panel > :is(.history-illustration, .chapter-scenery, .history-genesis, .chapter-art)')
       ).map(section => section.id)), [], 'Every chapter has an illustration or a genesis diagram');
       const fork = page.locator('#bitcoin-overflow .scene-overflow-fork');
       const moveFork = (position) => fork.evaluate((element, offset) => {
