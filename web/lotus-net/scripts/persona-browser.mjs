@@ -114,13 +114,14 @@ const personas = [
         ...(!hostedReview ? [/private wallet test/i] : []),
         /request test XPI/i, /save its receiving address/i, /test XPI has no cash value/i,
       ] : [
-        /test XPI in the private preview/i, /ask the group running it for test funds/i,
+        /in private testing/i, /someone with test XPI can send you some/i,
+        /test XPI has no cash value.*we’re also testing.*mining in a browser/i,
+        /can show up in Vase before it’s ready to spend/i,
       ]);
       if (firstFundsPilot) assert.equal(await requestFunds.getAttribute('href'), '/review/account/#distribution-heading');
       else assert.equal(await requestFunds.count(), 0);
-      await answer(page, 'Can I buy XPI for this wallet or use an existing balance?', page.locator('#get-xpi + p + p'), [
-        /haven’t verified a way to buy XPI.*and withdraw it to your wallet/i,
-        /balances from the original Lotus network can’t be sent to this preview/i,
+      await answer(page, 'Can I use an existing Lotus balance in this test wallet?', page.locator('#get-xpi + p + p'), [
+        /use test XPI for these payments/i, /XPI you already hold.*original Lotus network stays on that network/i,
       ]);
       await answer(page, 'What can I safely share?', page.getByRole('list').filter({ hasText: 'Share the receiving address' }), [
         /open Receive.*same test network/i, /share the receiving address or its QR code/i,

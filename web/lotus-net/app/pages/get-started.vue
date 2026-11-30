@@ -21,11 +21,11 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 <template>
   <main id="content" class="article">
     <h1>Send and receive Lotus</h1>
-    <p>When you pay a neighbor, what actually lands in their wallet? Follow a payment from a Lotus test network
-      to see what arrived, what it cost to send, and how both people could check it.</p>
+    <p>When you pay a neighbor, what lands in their wallet? Follow a payment we recorded in Vase
+      to see what arrived and what the sender paid.</p>
     <p v-if="canTryPayment"><NuxtLink class="button" to="#get-xpi">Get test XPI</NuxtLink></p>
     <p><NuxtLink :class="{ button: !canTryPayment }" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
-    <p v-if="!config.hostedReview && !canTryPayment">Network-connected Vase Web is in private testing.</p>
+    <p v-if="!config.hostedReview && !canTryPayment">Sending and receiving in Vase Web is in private testing.</p>
     <PrivateTestnetLinks />
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
     <p>Think of a payment you already make together. Say a neighbor fixes your bike.
@@ -36,11 +36,10 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <template v-if="!config.hostedReview">Taking part in the private wallet test? </template>
       <NuxtLink to="/review/account/#distribution-heading">Request test XPI</NuxtLink>.
       Verify your email, then open Vase from your account, save its receiving address, and send the request. When the funds arrive, try paying a friend. Test XPI has no cash value.</p>
-    <p v-else>Vase Web uses test XPI in the private preview. If you’re taking part in
-      a test, ask the group running it for test funds.</p>
-    <p>We haven’t verified a way to buy XPI for the network Vase Web is testing
-      and withdraw it to your wallet. Existing balances from the original
-      Lotus network can’t be sent to this preview, even though both use the name XPI.</p>
+    <p v-else>In private testing, someone with test XPI can send you some to try a payment. Test XPI has no cash value.
+      We’re also testing a way to earn it for your Vase wallet by mining in a browser.
+      A mining reward can show up in Vase before it’s ready to spend.</p>
+    <p>Use test XPI for these payments. Any XPI you already hold on the original Lotus network stays on that network.</p>
     <h3>Receive a test payment</h3>
     <p>First, both people need a wallet that can send and receive on the same test network. XPI is the unit shown beside the amount.</p>
     <ol>
