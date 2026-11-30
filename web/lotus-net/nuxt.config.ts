@@ -113,6 +113,7 @@ export default defineNuxtConfig({
       memberPilot,
       localMemberPilot,
       firstFundsPilot: memberPilot && process.env.LOTUS_MEMBER_FIRST_FUNDS === "1",
+      mailboxEnrollment: memberPilot && process.env.LOTUS_CITIZENS_MAILBOX_ENROLLMENT === "1",
       hostedReview,
     },
   },
