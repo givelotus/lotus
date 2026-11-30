@@ -9,139 +9,274 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/cjs/index.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     },
     "./btc": {
-      "types": "./dist/btc.d.ts",
-      "import": "./dist/btc.js",
-      "require": "./dist/cjs/btc.js"
+      "import": {
+        "types": "./dist/btc.d.ts",
+        "default": "./dist/btc.js"
+      },
+      "require": {
+        "types": "./dist/cjs/btc.d.ts",
+        "default": "./dist/cjs/btc.js"
+      }
     },
     "./bch": {
-      "types": "./dist/bch.d.ts",
-      "import": "./dist/bch.js",
-      "require": "./dist/cjs/bch.js"
+      "import": {
+        "types": "./dist/bch.d.ts",
+        "default": "./dist/bch.js"
+      },
+      "require": {
+        "types": "./dist/cjs/bch.d.ts",
+        "default": "./dist/cjs/bch.js"
+      }
     },
     "./xec": {
-      "types": "./dist/xec.d.ts",
-      "import": "./dist/xec.js",
-      "require": "./dist/cjs/xec.js"
+      "import": {
+        "types": "./dist/xec.d.ts",
+        "default": "./dist/xec.js"
+      },
+      "require": {
+        "types": "./dist/cjs/xec.d.ts",
+        "default": "./dist/cjs/xec.js"
+      }
     },
     "./xpi": {
-      "types": "./dist/xpi.d.ts",
-      "import": "./dist/xpi.js",
-      "require": "./dist/cjs/xpi.js"
+      "import": {
+        "types": "./dist/xpi.d.ts",
+        "default": "./dist/xpi.js"
+      },
+      "require": {
+        "types": "./dist/cjs/xpi.d.ts",
+        "default": "./dist/cjs/xpi.js"
+      }
     },
     "./integer": {
-      "types": "./dist/integer.d.ts",
-      "import": "./dist/integer.js",
-      "require": "./dist/cjs/integer.js"
+      "import": {
+        "types": "./dist/integer.d.ts",
+        "default": "./dist/integer.js"
+      },
+      "require": {
+        "types": "./dist/cjs/integer.d.ts",
+        "default": "./dist/cjs/integer.js"
+      }
     },
     "./script": {
-      "types": "./dist/script.d.ts",
-      "import": "./dist/script.js",
-      "require": "./dist/cjs/script.js"
+      "import": {
+        "types": "./dist/script.d.ts",
+        "default": "./dist/script.js"
+      },
+      "require": {
+        "types": "./dist/cjs/script.d.ts",
+        "default": "./dist/cjs/script.js"
+      }
     },
     "./script-num": {
-      "types": "./dist/script-num.d.ts",
-      "import": "./dist/script-num.js",
-      "require": "./dist/cjs/script-num.js"
+      "import": {
+        "types": "./dist/script-num.d.ts",
+        "default": "./dist/script-num.js"
+      },
+      "require": {
+        "types": "./dist/cjs/script-num.d.ts",
+        "default": "./dist/cjs/script-num.js"
+      }
     },
     "./base58": {
-      "types": "./dist/base58.d.ts",
-      "import": "./dist/base58.js",
-      "require": "./dist/cjs/base58.js"
+      "import": {
+        "types": "./dist/base58.d.ts",
+        "default": "./dist/base58.js"
+      },
+      "require": {
+        "types": "./dist/cjs/base58.d.ts",
+        "default": "./dist/cjs/base58.js"
+      }
     },
     "./base58check": {
-      "types": "./dist/base58check.d.ts",
-      "import": "./dist/base58check.js",
-      "require": "./dist/cjs/base58check.js"
+      "import": {
+        "types": "./dist/base58check.d.ts",
+        "default": "./dist/base58check.js"
+      },
+      "require": {
+        "types": "./dist/cjs/base58check.d.ts",
+        "default": "./dist/cjs/base58check.js"
+      }
     },
     "./varint": {
-      "types": "./dist/varint.d.ts",
-      "import": "./dist/varint.js",
-      "require": "./dist/cjs/varint.js"
+      "import": {
+        "types": "./dist/varint.d.ts",
+        "default": "./dist/varint.js"
+      },
+      "require": {
+        "types": "./dist/cjs/varint.d.ts",
+        "default": "./dist/cjs/varint.js"
+      }
     },
     "./reader": {
-      "types": "./dist/reader.d.ts",
-      "import": "./dist/reader.js",
-      "require": "./dist/cjs/reader.js"
+      "import": {
+        "types": "./dist/reader.d.ts",
+        "default": "./dist/reader.js"
+      },
+      "require": {
+        "types": "./dist/cjs/reader.d.ts",
+        "default": "./dist/cjs/reader.js"
+      }
     },
     "./convert-bits": {
-      "types": "./dist/convert-bits.d.ts",
-      "import": "./dist/convert-bits.js",
-      "require": "./dist/cjs/convert-bits.js"
+      "import": {
+        "types": "./dist/convert-bits.d.ts",
+        "default": "./dist/convert-bits.js"
+      },
+      "require": {
+        "types": "./dist/cjs/convert-bits.d.ts",
+        "default": "./dist/cjs/convert-bits.js"
+      }
     },
     "./base32": {
-      "types": "./dist/base32.d.ts",
-      "import": "./dist/base32.js",
-      "require": "./dist/cjs/base32.js"
+      "import": {
+        "types": "./dist/base32.d.ts",
+        "default": "./dist/base32.js"
+      },
+      "require": {
+        "types": "./dist/cjs/base32.d.ts",
+        "default": "./dist/cjs/base32.js"
+      }
     },
     "./encoding-error": {
-      "types": "./dist/encoding-error.d.ts",
-      "import": "./dist/encoding-error.js",
-      "require": "./dist/cjs/encoding-error.js"
+      "import": {
+        "types": "./dist/encoding-error.d.ts",
+        "default": "./dist/encoding-error.js"
+      },
+      "require": {
+        "types": "./dist/cjs/encoding-error.d.ts",
+        "default": "./dist/cjs/encoding-error.js"
+      }
     },
     "./constructors": {
-      "types": "./dist/constructors.d.ts",
-      "import": "./dist/constructors.js",
-      "require": "./dist/cjs/constructors.js"
+      "import": {
+        "types": "./dist/constructors.d.ts",
+        "default": "./dist/constructors.js"
+      },
+      "require": {
+        "types": "./dist/cjs/constructors.d.ts",
+        "default": "./dist/cjs/constructors.js"
+      }
     },
     "./bech32": {
-      "types": "./dist/bech32.d.ts",
-      "import": "./dist/bech32.js",
-      "require": "./dist/cjs/bech32.js"
+      "import": {
+        "types": "./dist/bech32.d.ts",
+        "default": "./dist/bech32.js"
+      },
+      "require": {
+        "types": "./dist/cjs/bech32.d.ts",
+        "default": "./dist/cjs/bech32.js"
+      }
     },
     "./cashaddr": {
-      "types": "./dist/cashaddr.d.ts",
-      "import": "./dist/cashaddr.js",
-      "require": "./dist/cjs/cashaddr.js"
+      "import": {
+        "types": "./dist/cashaddr.d.ts",
+        "default": "./dist/cashaddr.js"
+      },
+      "require": {
+        "types": "./dist/cjs/cashaddr.d.ts",
+        "default": "./dist/cjs/cashaddr.js"
+      }
     },
     "./address": {
-      "types": "./dist/address.d.ts",
-      "import": "./dist/address.js",
-      "require": "./dist/cjs/address.js"
+      "import": {
+        "types": "./dist/address.d.ts",
+        "default": "./dist/address.js"
+      },
+      "require": {
+        "types": "./dist/cjs/address.d.ts",
+        "default": "./dist/cjs/address.js"
+      }
     },
     "./backend": {
-      "types": "./dist/backend.d.ts",
-      "import": "./dist/backend.js",
-      "require": "./dist/cjs/backend.js"
+      "import": {
+        "types": "./dist/backend.d.ts",
+        "default": "./dist/backend.js"
+      },
+      "require": {
+        "types": "./dist/cjs/backend.d.ts",
+        "default": "./dist/cjs/backend.js"
+      }
     },
     "./keys": {
-      "types": "./dist/keys.d.ts",
-      "import": "./dist/keys.js",
-      "require": "./dist/cjs/keys.js"
+      "import": {
+        "types": "./dist/keys.d.ts",
+        "default": "./dist/keys.js"
+      },
+      "require": {
+        "types": "./dist/cjs/keys.d.ts",
+        "default": "./dist/cjs/keys.js"
+      }
     },
     "./hd": {
-      "types": "./dist/hd.d.ts",
-      "import": "./dist/hd.js",
-      "require": "./dist/cjs/hd.js"
+      "import": {
+        "types": "./dist/hd.d.ts",
+        "default": "./dist/hd.js"
+      },
+      "require": {
+        "types": "./dist/cjs/hd.d.ts",
+        "default": "./dist/cjs/hd.js"
+      }
     },
     "./sign": {
-      "types": "./dist/sign.d.ts",
-      "import": "./dist/sign.js",
-      "require": "./dist/cjs/sign.js"
+      "import": {
+        "types": "./dist/sign.d.ts",
+        "default": "./dist/sign.js"
+      },
+      "require": {
+        "types": "./dist/cjs/sign.d.ts",
+        "default": "./dist/cjs/sign.js"
+      }
     },
     "./transaction": {
-      "types": "./dist/transaction.d.ts",
-      "import": "./dist/transaction.js",
-      "require": "./dist/cjs/transaction.js"
+      "import": {
+        "types": "./dist/transaction.d.ts",
+        "default": "./dist/transaction.js"
+      },
+      "require": {
+        "types": "./dist/cjs/transaction.d.ts",
+        "default": "./dist/cjs/transaction.js"
+      }
     },
     "./block": {
-      "types": "./dist/block.d.ts",
-      "import": "./dist/block.js",
-      "require": "./dist/cjs/block.js"
+      "import": {
+        "types": "./dist/block.d.ts",
+        "default": "./dist/block.js"
+      },
+      "require": {
+        "types": "./dist/cjs/block.d.ts",
+        "default": "./dist/cjs/block.js"
+      }
     },
     "./curve": {
-      "types": "./dist/curve.d.ts",
-      "import": "./dist/curve.js",
-      "require": "./dist/cjs/curve.js"
+      "import": {
+        "types": "./dist/curve.d.ts",
+        "default": "./dist/curve.js"
+      },
+      "require": {
+        "types": "./dist/cjs/curve.d.ts",
+        "default": "./dist/cjs/curve.js"
+      }
     },
     "./lotus-v2": {
-      "types": "./dist/lotus-v2.d.ts",
-      "import": "./dist/lotus-v2.js",
-      "require": "./dist/cjs/lotus-v2.js"
+      "import": {
+        "types": "./dist/lotus-v2.d.ts",
+        "default": "./dist/lotus-v2.js"
+      },
+      "require": {
+        "types": "./dist/cjs/lotus-v2.d.ts",
+        "default": "./dist/cjs/lotus-v2.js"
+      }
     }
   },
   "dependencies": {

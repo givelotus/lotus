@@ -85,3 +85,16 @@ The import preserves the Nakamoto package's commits through Rapture revision
 `cca381de0e3f9900f7a0afe641783b4e42ecc7b2`. [The commit map](import-commit-map.txt)
 maps the original Rapture commits to their filtered Lotus equivalents.
 
+
+## Release
+
+1. Run the SDK workflow on the reviewed `main` revision and download its
+   `nakamoto-sdk` artifact. Use the version declared in `package.json`.
+2. Tag that revision `nakamoto-v<version>`. Publish the artifact from that
+   run as `frank-nakamoto-<version>.tgz` on the matching GitHub release. Set
+   the release's latest flag to false so daemon release discovery keeps its
+   existing meaning. Record the source revision and the tarball checksum.
+3. Consumers pin
+   `https://github.com/givelotus/lotus/releases/download/nakamoto-v<version>/frank-nakamoto-<version>.tgz`
+   in their dependency manifests and record the resolved tarball integrity in
+   their lockfiles. Use a new version for any artifact change.

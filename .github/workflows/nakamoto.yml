@@ -32,6 +32,7 @@ jobs:
         run: |
           npm run build
           archive="$PWD/$(npm pack --quiet)"
+          compiler="$PWD/node_modules/.bin/tsc"
           consumer="$(mktemp -d)"
           cd "$consumer"
           npm install --no-audit --no-fund "$archive"
@@ -49,6 +50,16 @@ jobs:
             assert.deepEqual(Object.keys(esm).sort(), Object.keys(cjs).sort(), specifier)
           }
           NODE
+          for fixture in smoke.mts smoke.cts; do
+            cat > "$fixture" <<'TS'
+          import { LOTUS_V2_REGTEST } from '@frank/nakamoto/lotus-v2'
+          import { isSec1PublicKey } from '@frank/nakamoto/keys'
+          const chainId: string = LOTUS_V2_REGTEST.chainId
+          const valid: boolean = isSec1PublicKey(new Uint8Array(33))
+          console.log(chainId, valid)
+          TS
+          done
+          "$compiler" --strict --module node16 --target es2022 --noEmit smoke.mts smoke.cts
       - uses: actions/upload-artifact@v4
         with:
           name: nakamoto-sdk

@@ -1,3 +1,4 @@
+import { isSec1PublicKey } from '../src/keys.js'
 import { createRequire } from 'module'
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -46,6 +47,17 @@ function must<T>(
   if (!result.ok) throw new Error(result.error.code)
   return result.value
 }
+
+test('accepts only valid canonical compressed or uncompressed SEC1 points', () => {
+  const x = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+  const y = '483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8'
+  expect(isSec1PublicKey(Buffer.from('02' + x, 'hex'))).toBe(true)
+  expect(isSec1PublicKey(Buffer.from('04' + x + y, 'hex'))).toBe(true)
+  expect(isSec1PublicKey(Buffer.from('06' + x + y, 'hex'))).toBe(false)
+  expect(isSec1PublicKey(Buffer.from('02' + '00'.repeat(32), 'hex'))).toBe(
+    false,
+  )
+})
 
 describe('keys and WIF', () => {
   test('the source wipes secret buffers and does not name a curve package', () => {

@@ -20,6 +20,7 @@ import {
   compressPoint,
   isValidScalar,
   multiplyGenerator,
+  pointFromPublicKey,
   uncompressPoint,
   xOnlyPoint,
 } from './secp256k1.js'
@@ -174,6 +175,11 @@ function brandUncompressed(bytes: Uint8Array): UncompressedPublicKey {
 }
 
 /** Compressed, uncompressed, and x-only forms. The x-only form is not tweaked. */
+/** Validate a compressed or uncompressed SEC1 public key, rejecting hybrid forms. */
+export function isSec1PublicKey(bytes: Uint8Array): boolean {
+  return pointFromPublicKey(bytes) !== null
+}
+
 export function publicFromPrivate(
   key: PrivateKey,
 ): KeyResult<DerivedPublicKey> {
