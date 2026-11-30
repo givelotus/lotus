@@ -346,7 +346,7 @@ onBeforeUnmount(() => {
         <h2 id="recent-payments" ref="recentTitle" tabindex="-1">Recent payments</h2>
         <p v-if="historyStatus" role="status">{{ historyStatus }}</p>
         <ActivityList ref="paymentList" v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
-          :unresolved-payment="unresolved" @open="openReceipt($event, 'recent')" />
+          :unresolved-payment="unresolved" show-payment-reference @open="openReceipt($event, 'recent')" />
       </section>
       <Scanner v-if="showCamera && wallet && !busy && !unresolved" class="wallet-scanner"
         :check-recipient="checkRecipient" @recipient="compose" />
@@ -404,7 +404,8 @@ onBeforeUnmount(() => {
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
         <ActivityList ref="paymentList" v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
-          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" @open="openReceipt($event, 'history')" />
+          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" show-payment-reference
+          @open="openReceipt($event, 'history')" />
       </template>
 
       <div v-else-if="screen === 'settings'" class="wallet-settings"><slot name="settings" /></div>
