@@ -6,7 +6,7 @@ useHead({ htmlAttrs: { lang: locale } })
 
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
-const canJoin = computed(() => localReview.value && config.memberPilot)
+const canJoin = computed(() => config.hostedReview || (localReview.value && config.memberPilot))
 const menuOpen = ref(false)
 const menuButton = ref(null)
 const route = useRoute()

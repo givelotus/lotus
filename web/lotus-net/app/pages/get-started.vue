@@ -23,8 +23,8 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
     <h1>Send and receive Lotus</h1>
     <p>When you pay a neighbor, what lands in their wallet? Follow a payment we recorded in Vase
       to see what arrived and what the sender paid.</p>
-    <p v-if="canTryPayment"><NuxtLink class="button" to="#get-xpi">Get test XPI</NuxtLink></p>
-    <p><NuxtLink :class="{ button: !canTryPayment }" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
+    <p v-if="canTryPayment || config.hostedReview"><NuxtLink class="button" to="#get-xpi">Get test XPI</NuxtLink></p>
+    <p><NuxtLink :class="{ button: !canTryPayment && !config.hostedReview }" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
     <p v-if="!config.hostedReview && !canTryPayment">Sending and receiving in Vase Web is in private testing.</p>
     <PrivateTestnetLinks />
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
@@ -36,6 +36,8 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <template v-if="!config.hostedReview">Taking part in the private wallet test? </template>
       <NuxtLink to="/review/account/#distribution-heading">Request test XPI</NuxtLink>.
       Verify your email, then open Vase from your account, save its receiving address, and send the request. When the funds arrive, try paying a friend. Test XPI has no cash value.</p>
+    <p v-else-if="config.hostedReview"><NuxtLink to="/citizens/#vase-address">Join Citizens to make a test payment request</NuxtLink>.
+      Link your Vase receiving address and ask someone with test XPI to send you some. Test XPI has no cash value.</p>
     <p v-else>In private testing, someone with test XPI can send you some to try a payment. Test XPI has no cash value.
       We’re also testing a way to earn it for your Vase wallet by mining in a browser.
       A mining reward can show up in Vase before it’s ready to spend.</p>

@@ -56,12 +56,20 @@ for (const engine of [chromium, webkit]) {
       return received.json()
     }
     assert.deepEqual(await requestReset(unknown), await requestReset(email))
-    const resetLink = await waitForLink(email, 'password-reset')
+    const previousLink = await waitForLink(email, 'password-reset')
     await requestReset(email)
-    const previousLink = await waitForLink(email, 'password-reset', resetLink)
+    const resetLink = await waitForLink(email, 'password-reset', previousLink)
     assert.equal(await findLink(unknown, 'password-reset'), undefined)
     assert.equal(new URL(resetLink).search, '')
     assert.match(new URL(resetLink).hash, /^#reset=/)
+
+    const previousToken = new URLSearchParams(new URL(previousLink).hash.slice(1)).get('reset')
+    const staleReset = await context.request.post(origin + '/api/auth/reset-password', {
+      headers: { origin }, data: { token: previousToken, newPassword: oldPassword },
+    })
+    assert.equal(staleReset.status(), 400)
+    assert.equal((await staleReset.json()).code, 'INVALID_TOKEN')
+    assert.equal((await activeSession.request.get(origin + '/api/member')).status(), 200)
 
     await page.goto(resetLink)
     const change = page.getByRole('button', { name: 'Save new password' })
@@ -77,14 +85,9 @@ for (const engine of [chromium, webkit]) {
     await change.click()
     await page.getByRole('status').filter({ hasText: 'Password updated.' }).waitFor()
     assert.equal((await activeSession.request.get(origin + '/api/member')).status(), 401)
-    const previousToken = new URLSearchParams(new URL(previousLink).hash.slice(1)).get('reset')
-    const staleReset = await context.request.post(origin + '/api/auth/reset-password', {
-      headers: { origin }, data: { token: previousToken, newPassword: oldPassword },
-    })
-    assert.equal(staleReset.status(), 400)
-    assert.equal((await staleReset.json()).code, 'INVALID_TOKEN')
 
     await page.goto(resetLink)
+    await page.waitForURL(url => url.pathname === new URL(resetLink).pathname && !url.hash)
     await page.getByLabel('New password', { exact: true }).fill(oldPassword)
     await page.getByLabel('Confirm new password').fill(oldPassword)
     await change.click()
@@ -98,7 +101,24 @@ for (const engine of [chromium, webkit]) {
     await page.getByLabel('Password', { exact: true }).fill(newPassword)
     await signIn.click()
     await page.getByRole('heading', { name: 'Lotusia member' }).waitFor()
-    console.log(engine.name() + ': private recovery, keyboard focus, generic response, session and reset-link revocation, and 200% text passed')
+    const newsletter = page.getByRole('form', { name: 'Lotus Updates' })
+    const preference = newsletter.getByRole('checkbox', { name: 'Send me Lotus Updates' })
+    const save = newsletter.getByRole('button', { name: 'Save email preference' })
+    await newsletter.getByRole('status').filter({ hasText: 'Email updates are off.' }).waitFor()
+    assert.equal(await preference.isChecked(), false)
+    await preference.check()
+    await save.click()
+    await newsletter.getByRole('status').filter({ hasText: 'Mailing list confirmation is unavailable.' }).waitFor()
+    await page.reload()
+    await newsletter.getByRole('status').filter({ hasText: 'Mailing list confirmation is unavailable.' }).waitFor()
+    assert.equal(await preference.isChecked(), true)
+    await preference.uncheck()
+    await save.click()
+    await newsletter.getByRole('status').filter({ hasText: 'Email updates are off.' }).waitFor()
+    await page.reload()
+    await newsletter.getByRole('status').filter({ hasText: 'Email updates are off.' }).waitFor()
+    assert.equal(await preference.isChecked(), false)
+    console.log(engine.name() + ': private recovery, keyboard focus, generic response, session and reset-link revocation, 200% text, and local newsletter opt-in/out passed')
   } finally {
     await browser.close()
   }

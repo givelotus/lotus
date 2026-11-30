@@ -12,19 +12,17 @@ const confirmation = ref('')
 const busy = ref(false)
 const done = ref(false)
 const error = ref('')
-const route = useRoute()
-const router = useRouter()
 
-async function openResetLink() {
+function openResetLink() {
   if (busy.value || (ready.value && !location.hash)) return
   const hash = location.hash
   token = new URLSearchParams(hash.slice(1)).get('reset') ?? ''
-  validLink.value = /^[a-zA-Z0-9]{24}$/.test(token)
+  validLink.value = /^(?:[a-zA-Z0-9]{24}|[a-zA-Z0-9_-]{43})$/.test(token)
   done.value = false
   error.value = ''
   password.value = ''
   confirmation.value = ''
-  if (hash) await router.replace({ path: route.path })
+  if (hash) history.replaceState(history.state, '', location.pathname)
   ready.value = true
 }
 
