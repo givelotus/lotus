@@ -6,10 +6,10 @@ import 'package:lotus_dart/v2.dart';
 /// Compile with dart2js and run with Node to check that the V2 primitives
 /// give the VM's bytes under JavaScript numbers:
 ///
-///   dart compile js tool/check_v2_web.dart -o <dir>/v2.js && node <dir>/v2.js
+/// `dart compile js tool/check_v2_web.dart -o <dir>/v2.js && node <dir>/v2.js`
 ///
-/// Values are from test/fixtures/v2 (the daemon's PaymentFixture and its
-/// address vectors). No network, storage or broadcast is used.
+/// Values use the daemon's PaymentFixture, address vectors and a local
+/// payment-plan case with public test keys.
 void main() {
   Uint8List hex(String s) => Uint8List.fromList(HEX.decode(s));
   void check(bool ok, String what) {
@@ -81,5 +81,55 @@ void main() {
     Uint8List(32),
   );
   check(V2Output.decode(max.encode()).value == max.value, 'u64 value');
+  final maxMoney = BigInt.one << 62;
+  final sender = V2KeyPair.fromSecret(Uint8List(32)..last = 1);
+  final recipient = V2KeyPair.fromSecret(Uint8List(32)..last = 2);
+  final plan = prepareV2Payment(
+    network: V2Network.regtest,
+    coins: [
+      V2PaymentCoin(
+        network: V2Network.regtest,
+        txid: Uint8List(32)..last = 1,
+        outIndex: 0,
+        output: V2Output.payment(maxMoney, sender.branchRoot),
+        xOnlyPublicKey: sender.xOnlyPublicKey,
+        height: 1,
+        isCoinbase: false,
+      ),
+    ],
+    recipients: [
+      V2Recipient(
+        recipient.address(V2Network.regtest),
+        maxMoney - BigInt.from(1000),
+      ),
+    ],
+    changeBranchRoot: sender.branchRoot,
+    tipHeight: 100,
+    policy: const V2FeePolicy(feePerKb: 1000, dustLimit: 546),
+    maxFee: BigInt.from(287),
+  );
+  final signed = signV2PaymentPlan(
+    plan: plan,
+    network: V2Network.regtest,
+    keys: [sender],
+    auxRand: () => Uint8List(32),
+  );
+  check(
+    plan.change == BigInt.from(713) &&
+        signed.wire.length == 287 &&
+        V2Transaction.decode(signed.wire).outputs.first.value ==
+            maxMoney - BigInt.from(1000),
+    'exact native MoneyRange payment plan',
+  );
+  const largeSigcheck = 0x4000000000000000;
+  const largePolicy = V2FeePolicy(
+    feePerKb: 1000,
+    bytesPerSigCheck: largeSigcheck,
+  );
+  check(
+    largePolicy.requiredFee(468, 2) ==
+        BigInt.from(largeSigcheck) * BigInt.from(2),
+    'large virtual size',
+  );
   print('Lotus V2 web check passed');
 }
