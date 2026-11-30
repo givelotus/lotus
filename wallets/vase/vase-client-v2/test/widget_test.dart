@@ -388,19 +388,20 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Confirmed matching outputs'), findsNothing);
-      expect(
-        tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Find transaction'),
-            )
-            .onPressed,
-        isNull,
-      );
+      await tester.enterText(find.byType(TextField).last, _knownWire);
+      await tester.ensureVisible(find.text('Refresh and check'));
+      final checkedBefore = fixture.statusRequests;
+      await tester.tap(find.text('Refresh and check'));
+      await tester.pumpAndSettle();
+      expect(fixture.statusRequests, checkedBefore + 1);
+      expect(fixture.balanceRequests, 0);
+      expect(fixture.lookupRequests, 0);
+      expect(find.text('Confirmed matching outputs'), findsNothing);
     },
   );
 
   testWidgets(
-    'shows exact balance and lookup, then removes both when the tip advances',
+    'refreshes and checks the same transaction after the tip advances',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(900, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -428,12 +429,39 @@ void main() {
       expect(find.text('9007199254.740995 XPI'), findsNothing);
       expect(find.text('Confirmed at block 1'), findsNothing);
       expect(find.text('Unverified'), findsOneWidget);
-      await tester.tap(find.text('Refresh outputs'));
+      expect(fixture.lookupRequests, 1);
+      final receive = find.byType(TextField).first;
+      final transaction = find.byType(TextField).last;
+      final draft = V2Address.root(V2Network.regtest, HEX.decode('ac' * 32));
+      await tester.enterText(receive, draft.encode());
+      expect(
+        tester.widget<TextField>(transaction).controller!.text,
+        _knownWire,
+      );
+      final checkedBefore = fixture.statusRequests;
+      final balanceBefore = fixture.balanceRequests;
+      fixture.statusBarrier = Completer<void>();
+      await tester.tap(find.text('Refresh and check'));
+      await tester.tap(find.text('Refresh and check'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(fixture.statusRequests, checkedBefore + 1);
+      expect(fixture.lookupRequests, 1);
+      fixture.statusBarrier!.complete();
       await tester.pumpAndSettle();
+      expect(fixture.balanceRequests, balanceBefore + 2);
+      expect(fixture.lookupRequests, 2);
+      expect(find.widgetWithText(SelectableText, _address), findsOneWidget);
+      expect(find.widgetWithText(SelectableText, draft.encode()), findsNothing);
       expect(
         find.text('2 matching unspent output(s) at block 3'),
         findsOneWidget,
       );
+      expect(find.text('Confirmed at block 1'), findsOneWidget);
+
+      await tester.tap(find.text('Refresh outputs'));
+      await tester.pumpAndSettle();
+      expect(fixture.lookupRequests, 2);
+      expect(find.text('Confirmed at block 1'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -466,6 +494,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('9007199254.740995 XPI'), findsOneWidget);
       expect(find.text('2 state-bearing output(s) excluded'), findsOneWidget);
+      final transaction = find.byType(TextField).last;
+      await tester.enterText(transaction, _knownWire);
+      await tester.tap(find.text('Find transaction'));
+      await tester.pumpAndSettle();
+      expect(find.text('Confirmed at block 1'), findsOneWidget);
 
       final next = V2Address.root(
         V2Network.regtest,
@@ -478,6 +511,9 @@ void main() {
       expect(find.widgetWithText(SelectableText, next), findsOneWidget);
       expect(find.text('9007199254.740995 XPI'), findsNothing);
       expect(find.text('Confirmed matching outputs · stale'), findsNothing);
+      expect(find.text('Confirmed at block 1'), findsNothing);
+      expect(tester.widget<TextField>(transaction).controller!.text, isEmpty);
+      expect(fixture.lookupRequests, 1);
     },
   );
 
@@ -517,14 +553,8 @@ void main() {
           find.text('Last verified transaction status · stale'),
           findsOneWidget,
         );
-        expect(
-          tester
-              .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Find transaction'),
-              )
-              .onPressed,
-          isNull,
-        );
+        expect(find.text('Refresh and check'), findsOneWidget);
+        expect(fixture.lookupRequests, 2);
       }
 
       fixture.outage = false;
@@ -535,6 +565,51 @@ void main() {
       expect(
         find.text('Block-one checkpoint mismatch. Verify the private source.'),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'corrects a malformed ID without a read and fails closed on a changed balance page',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 1100));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final fixture = _ChronikFixture()..outage = true;
+      await tester.pumpWidget(VasePreview(reader: fixture.reader()));
+      await tester.pumpAndSettle();
+
+      final transaction = find.byType(TextField).last;
+      await tester.enterText(transaction, 'wrong ID');
+      final checkedBefore = fixture.statusRequests;
+      await tester.tap(find.text('Refresh and check'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a 64-character hexadecimal transaction ID.'),
+        findsOneWidget,
+      );
+      expect(fixture.statusRequests, checkedBefore);
+      expect(fixture.balanceRequests, 0);
+      expect(fixture.lookupRequests, 0);
+
+      fixture.outage = false;
+      fixture.wrongPage = true;
+      await tester.enterText(transaction, _knownWire);
+      await tester.tap(find.text('Refresh and check'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Chronik changed during the balance read. Refresh to verify again.',
+        ),
+        findsOneWidget,
+      );
+      // The existing balance reader retries a changed snapshot once.
+      expect(fixture.balanceRequests, 4);
+      expect(fixture.lookupRequests, 0);
+      expect(find.text('Confirmed matching outputs'), findsNothing);
+      expect(find.text('Confirmed at block 1'), findsNothing);
+      expect(
+        tester.widget<TextField>(transaction).controller!.text,
+        _knownWire,
       );
     },
   );

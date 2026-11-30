@@ -149,7 +149,7 @@ class _WatchScreenState extends State<_WatchScreen>
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({NativeTxId? transactionId}) async {
     final address = _address;
     if (_busy || address == null) return;
     _recheck?.cancel();
@@ -167,7 +167,11 @@ class _WatchScreenState extends State<_WatchScreen>
         _stale = false;
         _status = null;
       });
-      _scheduleRecheck(balance.anchor);
+      if (transactionId == null) {
+        _scheduleRecheck(balance.anchor);
+      } else {
+        await _lookupAtAnchor(transactionId, balance.anchor);
+      }
     } catch (error) {
       if (mounted) _verificationFailed(error);
     } finally {
@@ -215,8 +219,7 @@ class _WatchScreenState extends State<_WatchScreen>
   }
 
   Future<void> _lookup() async {
-    final anchor = _balance?.anchor;
-    if (anchor == null || _busy || _stale) return;
+    if (_address == null || _busy) return;
     final NativeTxId id;
     try {
       id = NativeTxId.parse(_txId.text);
@@ -227,12 +230,25 @@ class _WatchScreenState extends State<_WatchScreen>
       });
       return;
     }
+    final anchor = _balance?.anchor;
+    if (anchor == null || _stale) {
+      await _refresh(transactionId: id);
+      return;
+    }
     _recheck?.cancel();
     setState(() {
       _busy = true;
       _transaction = null;
       _lookupError = null;
     });
+    try {
+      await _lookupAtAnchor(id, anchor);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _lookupAtAnchor(NativeTxId id, ChainAnchor anchor) async {
     try {
       final transaction = await widget.reader!.lookup(id, anchor);
       if (!mounted) return;
@@ -253,8 +269,6 @@ class _WatchScreenState extends State<_WatchScreen>
       }
     } catch (error) {
       if (mounted) _verificationFailed(error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -264,6 +278,8 @@ class _WatchScreenState extends State<_WatchScreen>
     final address = _address?.encode();
     final balance = _balance;
     final transaction = _transaction;
+    final lookupEnabled = address != null && !_busy;
+    final lookupNeedsRefresh = balance == null || _stale;
     final theme = Theme.of(context);
     return Scaffold(
       body: SafeArea(
@@ -380,7 +396,7 @@ class _WatchScreenState extends State<_WatchScreen>
                       children: [
                         TextField(
                           controller: _txId,
-                          enabled: balance != null && !_busy && !_stale,
+                          enabled: lookupEnabled,
                           autocorrect: false,
                           enableSuggestions: false,
                           decoration: const InputDecoration(
@@ -396,10 +412,12 @@ class _WatchScreenState extends State<_WatchScreen>
                         Align(
                           alignment: Alignment.centerLeft,
                           child: FilledButton(
-                            onPressed: balance != null && !_busy && !_stale
-                                ? _lookup
-                                : null,
-                            child: const Text('Find transaction'),
+                            onPressed: lookupEnabled ? _lookup : null,
+                            child: Text(
+                              lookupNeedsRefresh
+                                  ? 'Refresh and check'
+                                  : 'Find transaction',
+                            ),
                           ),
                         ),
                         if (_lookupError != null) Text(_lookupError!),
