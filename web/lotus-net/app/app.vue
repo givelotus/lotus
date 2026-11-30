@@ -8,8 +8,11 @@ const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const canJoin = computed(() => localReview.value && config.memberPilot)
 const menuOpen = ref(false)
+const menuReady = ref(false)
 const menuButton = ref(null)
 const route = useRoute()
+
+onNuxtReady(() => { menuReady.value = true })
 
 watch(() => route.fullPath, () => { menuOpen.value = false })
 
@@ -45,6 +48,7 @@ const links = [
           class="menu-toggle"
           aria-controls="main-navigation"
           :aria-expanded="menuOpen"
+          :disabled="!menuReady"
           @click="menuOpen = !menuOpen"
         >{{ t('navigation.menu') }}</button>
         <nav id="main-navigation" :class="{ 'menu-open': menuOpen }" :aria-label="t('navigation.main')">
