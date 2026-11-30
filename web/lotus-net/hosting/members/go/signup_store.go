@@ -28,11 +28,13 @@ const signupSchemaProbe = `
 `
 
 const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
-	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe
+	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe +
+	";\n" + newsletterProjectionSchemaProbe
 
 var citizensMigrations = []string{
 	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
 	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
+	newsletterProjectionMigration,
 }
 
 func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {

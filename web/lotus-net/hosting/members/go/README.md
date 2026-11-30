@@ -62,6 +62,23 @@ test is `node browser-signup-test.mjs`, with Chromium by default and WebKit
 available via `LOTUS_SITE_BROWSER=webkit`. Run it against a loopback Nuxt
 preview forwarding `/api/auth/` and `/api/member` to Go.
 
+## Newsletter consent
+
+Citizens stores Lotus Updates consent separately from account mail. Creating
+or verifying an account leaves newsletter consent off. Migration 009 records
+a pending reconciliation revision in the same transaction as an explicit
+preference change. Removing the approved address or deleting its account
+also queues reconciliation. Each normalized email has one row, which
+survives account deletion. Installing the migration does not queue a bulk
+import of earlier preferences.
+
+The pending row is a request to reconcile. The delivery worker must check
+the address's current verified consent before using the Resend adapter
+and may acknowledge only its observed revision. An older acknowledgement
+leaves a newer revision pending. This release candidate records pending
+work without processing it. Provider unsubscribe callbacks and staging
+qualification are separate rollout steps.
+
 ## Container
 
 Build with this directory as the context. The image runs as a non-root

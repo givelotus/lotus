@@ -21,6 +21,13 @@ import (
 //go:embed migrations/004_newsletter_preference.sql
 var newsletterPreferenceMigration string
 
+//go:embed migrations/009_newsletter_projection.sql
+var newsletterProjectionMigration string
+
+const newsletterProjectionSchemaProbe = `
+	SELECT email, revision, applied_revision, requested_at FROM citizens.newsletter_projection LIMIT 0
+`
+
 const newsletterPreferenceSchemaVersion = 4
 const newsletterConsentVersion = "lotus-updates/1"
 const newsletterPreferenceSchemaProbe = `

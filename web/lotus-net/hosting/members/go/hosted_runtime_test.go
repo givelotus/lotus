@@ -54,7 +54,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if err := migrateSignup(ctx, pool); err != nil {
 		t.Fatal("prepare hosted runtime fixture:", err)
 	}
-	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 8"); err != nil {
+	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 9"); err != nil {
 		t.Fatal(err)
 	}
 	probe := httptest.NewRecorder()
@@ -62,8 +62,8 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if probe.Code != http.StatusServiceUnavailable {
 		t.Fatal("ready without the full migration sequence:", probe.Code)
 	}
-	if err := migrateSignup(ctx, pool); err != nil {
-		t.Fatal("apply missing enrollment migration:", err)
+	if _, err := pool.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (9)"); err != nil {
+		t.Fatal("restore newsletter projection ledger fixture:", err)
 	}
 	probe = httptest.NewRecorder()
 	readiness(pool, true).ServeHTTP(probe, httptest.NewRequest("GET", "/readyz", nil))

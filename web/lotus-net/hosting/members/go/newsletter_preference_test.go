@@ -71,7 +71,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for _, statement := range []string{
 			"CREATE SCHEMA citizens", signupMigration, string(sessionFixtureMigration),
-			newsletterPreferenceMigration, newsletterPreferenceSchemaProbe,
+			newsletterPreferenceMigration, newsletterProjectionMigration, newsletterPreferenceSchemaProbe,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				return err
@@ -158,6 +158,26 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	reject(session, revokedScope, true)
 	recordSession()
 
+	checkProjection := func(wantRevision, wantApplied int64) {
+		t.Helper()
+		var revision, applied int64
+		if err := pool.QueryRow(ctx, `
+			SELECT revision, applied_revision FROM citizens.newsletter_projection WHERE email = $1
+		`, email).Scan(&revision, &applied); err != nil {
+			t.Fatal(err)
+		}
+		if revision != wantRevision || applied != wantApplied {
+			t.Fatalf("projection (%d, %d), want (%d, %d)", revision, applied, wantRevision, wantApplied)
+		}
+	}
+	checkEmptyProjection := func() {
+		t.Helper()
+		var pending int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM citizens.newsletter_projection").Scan(&pending); err != nil || pending != 0 {
+			t.Fatalf("unexpected projection rows: %d, err=%v", pending, err)
+		}
+	}
+
 	initial := read()
 	if initial.Subscribed || initial.NewsletterDelivery != "off" || initial.UpdatesSession == "" {
 		t.Fatalf("unexpected initial preference: %#v", initial)
@@ -172,6 +192,22 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 		t.Fatalf("default off created a row, count=%d err=%v", rows, err)
 	}
 	reject(otherSession, initial.UpdatesSession, true)
+	checkEmptyProjection()
+
+	// A fault in the projection write must roll back the consent change.
+	if _, err := pool.Exec(ctx, "ALTER TABLE citizens.newsletter_projection ADD CONSTRAINT simulate_projection_failure CHECK (false)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveNewsletterPreference(ctx, pool, accountID, email, session, initial.UpdatesSession, true); err == nil {
+		t.Fatal("consent saved when projection write failed")
+	}
+	if current := read(); current != initial {
+		t.Fatal("failed projection changed consent")
+	}
+	checkEmptyProjection()
+	if _, err := pool.Exec(ctx, "ALTER TABLE citizens.newsletter_projection DROP CONSTRAINT simulate_projection_failure"); err != nil {
+		t.Fatal(err)
+	}
 
 	results := make(chan error, 2)
 	for range 2 {
@@ -186,6 +222,10 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 		t.Fatalf("expected one writer and one stale scope, got %v and %v", first, second)
 	}
 	enabled := read()
+	checkProjection(1, 0)
+	if _, err := pool.Exec(ctx, "UPDATE citizens.newsletter_projection SET applied_revision = 1 WHERE email = $1", email); err != nil {
+		t.Fatal(err)
+	}
 	if !enabled.Subscribed || enabled.NewsletterDelivery != "unconfirmed" || enabled.UpdatesSession == initial.UpdatesSession {
 		t.Fatalf("unexpected saved preference: %#v", enabled)
 	}
@@ -195,7 +235,9 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	if persisted := read(); persisted != enabled {
 		t.Fatalf("preference changed after reconnect: %#v", persisted)
 	}
+	checkProjection(1, 1)
 	disabled := save(enabled.UpdatesSession, false)
+	checkProjection(2, 1)
 	if disabled.Subscribed || disabled.NewsletterDelivery != "off" || disabled.UpdatesSession == enabled.UpdatesSession {
 		t.Fatalf("unexpected opted-out preference: %#v", disabled)
 	}
@@ -211,6 +253,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	reject(session, enabledAgain.UpdatesSession, true)
+	checkProjection(4, 1)
 	if _, err := pool.Exec(ctx, `
 		UPDATE citizens.accounts SET email = $2, email_verified_at = statement_timestamp() + interval '1 second'
 		WHERE id = $1::text::uuid
@@ -223,4 +266,9 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	}
 	reject(session, enabledAgain.UpdatesSession, true)
 	save(reverified.UpdatesSession, true)
+	checkProjection(5, 1)
+	if _, err := pool.Exec(ctx, "DELETE FROM citizens.accounts WHERE id = $1::text::uuid", accountID); err != nil {
+		t.Fatal(err)
+	}
+	checkProjection(6, 1)
 }
