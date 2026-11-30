@@ -265,9 +265,11 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
 
   async function confirmPayout(result, policy, request) {
     if (!hashPattern.test(result.block_hash)) throw new MemberPoolError(503, 'The mining node did not identify the accepted block.')
-    const block = await request('getblock', [result.block_hash, 2])
+    // The v2 pool protocol sends display-order hashes even on native-order testnet RPC.
+    const blockHash = selected.rpcHashOrder === 'native' ? reverseHash(result.block_hash) : result.block_hash
+    const block = await request('getblock', [blockHash, 2])
     const coinbase = block.tx?.[0]
-    if (block.hash !== result.block_hash || block.confirmations < 1 || coinbase?.version !== 7
+    if (block.hash !== blockHash || block.confirmations < 1 || coinbase?.version !== 7
         || typeof coinbase.vin?.[0]?.coinbase !== 'string' || !hashPattern.test(coinbase.txid)) {
       throw new MemberPoolError(503, 'The accepted block could not be verified.')
     }
@@ -400,13 +402,10 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
             const { terms } = await readTerms(request)
             if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
             current(userId, session)
-            const raw = await request('getminingjob', [session.workerId, false])
-            if (verifiedTip && toWireHash(raw?.prev_block_hash) !== verifiedTip) {
+            const job = await request('getminingjob', [session.workerId, false])
+            if (verifiedTip && (!hashPattern.test(job?.prev_block_hash) || reverseHash(job.prev_block_hash) !== verifiedTip)) {
               throw new MemberPoolError(409, 'The mining tip changed. Request a job on the verified tip.')
             }
-            // The browser pool-job format compares the parent in display order.
-            const job = selected.rpcHashOrder === 'native' && hashPattern.test(raw?.prev_block_hash)
-              ? { ...raw, prev_block_hash: reverseHash(raw.prev_block_hash) } : raw
             decodePoolJob(job, session.descriptor, session.workerId, terms)
             current(userId, session)
             session.job = job

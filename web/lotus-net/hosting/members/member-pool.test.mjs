@@ -65,8 +65,10 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   header.writeUInt32LE(0x207fffff, 32)
   header.writeBigUInt64LE(1n << 40n, 42)
   const target = '7fffff' + '00'.repeat(29)
+  const poolCheckpoint = 'b2'.repeat(31) + 'a1'
+  const poolBlock = '34'.repeat(31) + '12'
   let indexedTip = checkpoint
-  let jobParent = checkpoint
+  let jobParent = poolCheckpoint
   let submissions = 0
   const directory = await mkdtemp(join(tmpdir(), 'lotus-hosted-pool-test-'))
   const cookie = join(directory, 'cookie')
@@ -87,8 +89,8 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
       getminingjob: () => ({ ...terms, protocol: 'v2', header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
         coinbase_outputs: [], prev_block_hash: jobParent }),
-      submitminingshare: () => { submissions++; return { accepted: true, block_found: true, block_hash: block } },
-      getblock: () => ({ hash: block, height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
+      submitminingshare: () => { submissions++; return { accepted: true, block_found: true, block_hash: poolBlock } },
+      getblock: () => ({ hash: params[0], height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
         vin: [{ coinbase: '00' }], vout: [{ n: 0, scriptPubKey: { hex: '000100000000000000' + policy } }] }] }),
     }[method]()
     response.end(JSON.stringify({ id, result }))
@@ -147,11 +149,13 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   const getJob = () => pool.change('member', { action: 'getminingjob', sessionId: session.sessionId }, 'new-account-scope')
   const submit = job => pool.change('member', { action: 'submitminingshare', sessionId: session.sessionId,
     jobId: job.job_id, nonce: (1n << 40n).toString() }, 'new-account-scope')
-  jobParent = block
+  jobParent = poolBlock
   header.write(block, 'hex')
   await assert.rejects(getJob(), /job on the verified tip/)
   jobParent = checkpoint
   header.write(checkpoint, 'hex')
+  await assert.rejects(getJob(), /job on the verified tip/)
+  jobParent = poolCheckpoint
   const job = await getJob()
   assert.equal(job.prev_block_hash, 'b2'.repeat(31) + 'a1')
   indexedTip = block
@@ -161,6 +165,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   indexedTip = checkpoint
   const result = await submit(await getJob())
   assert.equal(submissions, 1)
+  assert.equal(result.payout.blockHash, block)
   assert.equal(result.payout.txid, receipt)
   assert.equal(result.payout.rpcTxid, receipt)
   assert.equal(result.payout.atoms, '1')
