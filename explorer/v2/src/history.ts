@@ -177,6 +177,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
   status.setAttribute('role', 'status');
   const data = node('div');
   let active: AbortController | undefined;
+  let lastVerified: { start: string; end: string; series: ReturnType<typeof readSeries> } | undefined;
 
   async function load() {
     active?.abort();
@@ -188,10 +189,12 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     const lastDay = to.value;
     const last = dayTime(lastDay);
     const end = Number.isFinite(last) ? utcDay(last + dayMillis) : '';
+    if (lastVerified && (lastVerified.start !== start || lastVerified.end !== end)) lastVerified = undefined;
     if (!validDailyRange(start, end)) {
       status.textContent = 'Choose a valid range of 1 to 31 UTC days.';
       return;
     }
+    const range = start === lastDay ? start : start + ' through ' + lastDay;
     status.textContent = 'Loading chain history…';
     const request = new URL(historyPath, location.origin);
     request.search = new URLSearchParams({from: start, to: end}).toString();
@@ -200,19 +203,30 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
       const body: unknown = await response.json();
       signal.throwIfAborted();
       if (!response.ok) {
-        if (object(object(body).error).code === 'stats_identity_mismatch') {
+        const envelope = object(body);
+        const error = object(envelope.error);
+        if (error.code === 'stats_identity_mismatch') {
+          lastVerified = undefined;
           status.textContent = 'Chain history is unavailable because the data source does not match this Explorer’s network.';
+          return;
+        }
+        if (lastVerified && response.status === 503 && envelope.api_version === '1' &&
+            error.code === 'index_unavailable' && typeof error.meaning === 'string' &&
+            error.meaning.length > 0 && envelope.snapshot === null && envelope.coverage === null) {
+          data.replaceChildren(renderSeries(lastVerified.series));
+          status.textContent = 'UTC dates ' + range + '. Stale. Refresh is temporarily unavailable. Showing the last verified counts.';
           return;
         }
         throw new Error('Statistics unavailable');
       }
       const series = readSeries(body, start, end);
       data.replaceChildren(renderSeries(series));
-      const range = start === lastDay ? start : start + ' through ' + lastDay;
+      lastVerified = { start, end, series };
       status.textContent = 'UTC dates ' + range + '. ' + freshnessLabel(series.freshness) +
         (series.buckets.length ? '' : ' No blocks were recorded for these UTC days within the indexed range.');
     } catch {
       if (!navigation.aborted && active === requestController) {
+        lastVerified = undefined;
         status.textContent = 'Chain history is temporarily unavailable. Try again.';
       }
     }

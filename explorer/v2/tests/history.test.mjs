@@ -215,20 +215,86 @@ test('history navigation renders exact source and counts and distinguishes provi
   await resubmit({...response, freshness: 'rebuilding', fresh: false}, () => text().includes('Stale.'));
   assert.match(text(), new RegExp(asOf.block_id));
   assert.ok(query('table'));
+  const transient = async () => resubmit({}, () => /unavailable/i.test(status()), 503);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await transient();
+    assert.match(status(), /2026-11-28 through 2026-11-29/);
+    assert.match(status(), /stale/i);
+    assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '23');
+    assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+      [asOf.block_id, asOf.block_id]);
+    assert.match(query('#results details').textContent, /Last verified at2026-11-29 01:03:04 UTC/);
+  }
+  const recovered = {...response, as_of: sourceTip, last_observed_source_tip: sourceTip, revision: '8',
+    coverage: {...response.coverage, through_height: sourceTip.height},
+    buckets: [{...buckets[0], transactions: '24'}]};
+  await resubmit(recovered, () => status().includes('Current at last verification.'));
+  assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '24');
+  assert.match(query('#results details').textContent, /Revision8/);
+  assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+    [sourceTip.block_id, sourceTip.block_id]);
+  assert.doesNotMatch(status(), /stale/i);
+
+  await resubmit({...recovered, buckets: [{...buckets[0], transactions: 'invalid'}]},
+    () => /unavailable/i.test(status()));
+  assert.equal(query('table'), null);
+  await transient();
+  assert.equal(query('table'), null);
+  await resubmit(recovered, () => query('table') !== null);
+
+  const originalFetch = globalThis.fetch;
+  const malformedEnvelope = t.mock.method(globalThis, 'fetch', (url, options) => {
+    if (new URL(url).pathname !== daily) return originalFetch(url, options);
+    assert.equal(options.cache, 'no-store');
+    return Promise.resolve(new Response(JSON.stringify({
+      api_version: '1', error: {code: 'index_unavailable', meaning: 'Try again'},
+      snapshot: null,
+    }), {status: 503}));
+  });
+  submit();
+  await waitFor(() => /unavailable/i.test(status()), 'malformed outage response handled');
+  assert.equal(query('table'), null);
+  malformedEnvelope.mock.restore();
+  await transient();
+  assert.equal(query('table'), null);
+  await resubmit(recovered, () => query('table') !== null);
+
+  query('#history-to').value = '2026-11-28';
+  await transient();
+  assert.equal(query('table'), null);
+  query('#history-to').value = '2026-11-29';
+  await transient();
+  assert.equal(query('table'), null);
+
+  let releaseOlder;
+  setReply((_req, res) => { releaseOlder = () => res.end(JSON.stringify(response)); });
+  submit();
+  await waitFor(() => releaseOlder, 'older history response reached controlled delay');
+  await resubmit(recovered, () => query('table') !== null);
+  releaseOlder();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '24');
+  assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+    [sourceTip.block_id, sourceTip.block_id]);
+
   await resubmit({...response, buckets: []}, () => text().includes('No blocks were recorded'));
   assert.equal(query('table'), null);
+  await resubmit(recovered, () => query('table') !== null);
   await resubmit({...response, profile: 'different-chain'}, () => text().includes('does not match'));
   assert.equal(query('table'), null);
   await resubmit({}, () => text().includes('temporarily unavailable'), 503);
   assert.equal(query('table'), null);
   assert.doesNotMatch(text(), /No blocks were recorded/);
 
+  await resubmit(recovered, () => query('table') !== null);
   const beforeInvalid = calls.length;
   query('#history-to').value = '2026-12-29';
   submit();
   assert.match(text(), /Choose a valid range/);
   assert.equal(calls.length, beforeInvalid);
   query('#history-to').value = '2026-11-29';
+  await transient();
+  assert.equal(query('table'), null);
 
   let release;
   setReply((req, res) => { release = () => res.end(JSON.stringify(response)); });
