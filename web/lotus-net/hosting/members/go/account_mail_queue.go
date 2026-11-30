@@ -19,6 +19,9 @@ import (
 //go:embed migrations/005_account_mail_queue.sql
 var accountMailQueueMigration string
 
+//go:embed migrations/008_account_mail_enrollment.sql
+var accountMailEnrollmentMigration string
+
 const accountMailQueueSchemaProbe = `
 	SELECT kind, token_digest, payload, expires_at, next_attempt_at, attempts, claim_nonce
 	FROM citizens.account_mail_queue LIMIT 0
@@ -35,6 +38,13 @@ const pendingAccountMailIssue = `
 	FROM citizens.password_resets AS r
 	JOIN citizens.accounts AS a ON a.id = r.account_id
 	WHERE $1 = 'password-reset' AND r.token_digest = $2 AND a.email_verified_at IS NOT NULL
+	UNION ALL
+	SELECT e.email, e.expires_at
+	FROM citizens.mailbox_enrollments AS e
+	WHERE $1 = 'enrollment' AND e.token_digest = $2
+		AND NOT EXISTS (
+			SELECT 1 FROM citizens.accounts AS a WHERE a.email = e.email AND a.email_verified_at IS NOT NULL
+		)
 `
 
 const accountMailMaxAttempts = 6
@@ -65,6 +75,14 @@ func accountMailIssuance(entry outboxEntry) ([32]byte, error) {
 	if err != nil || link.Scheme != "https" || link.Host == "" || link.User != nil || !bareMailAddress(entry.To) {
 		return empty, invalid
 	}
+	if entry.Kind == enrollmentMailKind {
+		raw, valid := enrollmentAccountMailToken(link)
+		if !valid {
+			return empty, invalid
+		}
+		return sha256.Sum256(raw), nil
+	}
+
 	var values string
 	var field string
 	switch {

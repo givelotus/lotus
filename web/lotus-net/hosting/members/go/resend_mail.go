@@ -67,6 +67,21 @@ func bareMailAddress(value string) bool {
 	return err == nil && address.Name == "" && address.Address == value
 }
 
+func enrollmentAccountMailToken(link *url.URL) ([]byte, bool) {
+	if link.EscapedPath() != "/citizens/" || link.RawQuery != "" || link.ForceQuery {
+		return nil, false
+	}
+	token, ok := strings.CutPrefix(link.Fragment, "enroll=")
+	if !ok {
+		return nil, false
+	}
+	raw, err := tokenEncoding.DecodeString(token)
+	if err != nil || len(raw) != 32 || link.EscapedFragment() != "enroll="+tokenEncoding.EncodeToString(raw) {
+		return nil, false
+	}
+	return raw, true
+}
+
 // Send submits one account link. Retry with the same entry before the link
 // expires to reuse its idempotency key. A newly issued link is a separate send.
 func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
@@ -75,7 +90,9 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 	case "verification":
 		subject, action, path = "Verify your Lotus account", "Verify your email", verifyPath
 	case "password-reset":
-		subject, action, path = "Reset your Lotus password", "Reset your password", "/review/reset-password/"
+		subject, action, path = "Reset your Lotus password", "Reset your password", resetPagePath
+	case enrollmentMailKind:
+		subject, action, path = "Finish setting up your Lotus account", "Finish creating your account", "/citizens/"
 	default:
 		return errors.New("invalid Citizens account email kind")
 	}
@@ -85,6 +102,11 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 		link.User != nil || link.EscapedPath() != path || strings.ContainsAny(entry.URL, "\r\n") ||
 		!bareMailAddress(entry.To) {
 		return errors.New("invalid Citizens account email")
+	}
+	if entry.Kind == enrollmentMailKind {
+		if _, valid := enrollmentAccountMailToken(link); !valid {
+			return errors.New("invalid Citizens enrollment email")
+		}
 	}
 
 	message := struct {
