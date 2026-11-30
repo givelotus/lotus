@@ -479,8 +479,8 @@ onBeforeUnmount(() => {
 }
 .wallet-nav {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: .2rem;
   padding: .2rem;
   background: #1a1024;
@@ -488,6 +488,7 @@ onBeforeUnmount(() => {
   border-radius: .75rem;
 }
 .wallet-nav .nav-button {
+  flex: 1 1 auto;
   min-width: 0;
   padding: .42rem .3rem;
   color: var(--muted);
@@ -700,6 +701,7 @@ onBeforeUnmount(() => {
   }
   .network-label { padding-inline: .65rem; text-align: left; }
   .wallet-nav {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
     margin-top: 1.15rem;
     padding: 0;
