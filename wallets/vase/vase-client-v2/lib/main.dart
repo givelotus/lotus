@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:lotus_dart/v2.dart' show atomsToXpi, V2Address;
+import 'package:lotus_dart/v2.dart' show atomsToXpi, V2Address, V2Network;
 
 import 'watch.dart';
 
@@ -394,8 +394,12 @@ class _WatchScreenState extends State<_WatchScreen>
                                   );
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Regtest address copied'),
+                                      SnackBar(
+                                        content: Text(
+                                          profile?.network == V2Network.testnet
+                                              ? 'Testnet address copied'
+                                              : 'Regtest address copied',
+                                        ),
                                       ),
                                     );
                                   }

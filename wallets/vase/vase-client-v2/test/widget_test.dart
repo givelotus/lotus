@@ -333,9 +333,7 @@ void main() {
       )),
       throwsA(isA<PreviewFailure>()),
     );
-    expect(fixture.statusRequests, 0);
-    expect(fixture.balanceRequests, 0);
-    expect(fixture.lookupRequests, 0);
+    expect(fixture.requests, 0);
   });
 
   test(
@@ -365,8 +363,19 @@ void main() {
   );
 
   testWidgets(
-    'labels the provisional watch screen and rejects rxpi input locally',
+    'labels and copies the verified txpi address after rejecting rxpi input',
     (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final writes = <String>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          writes.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
       final fixture = collaboratorFixture();
       await tester.pumpWidget(
         VasePreview(
@@ -387,7 +396,21 @@ void main() {
         find.text('Enter a valid Lotus V2 testnet receive address.'),
         findsOneWidget,
       );
-      expect(fixture.statusRequests, 0);
+      expect(fixture.requests, 0);
+      expect(writes, isEmpty);
+
+      final encoded = collaboratorAddress.encode();
+      await tester.enterText(find.byType(TextField).first, encoded);
+      await tester.tap(find.text('Watch address'));
+      await tester.pumpAndSettle();
+      final copyAddress = find.text('Copy address');
+      await tester.ensureVisible(copyAddress);
+      await tester.tap(copyAddress);
+      await tester.pumpAndSettle();
+      expect(find.text('Testnet address copied'), findsOneWidget);
+      expect(find.text('Regtest address copied'), findsNothing);
+      expect(writes, [encoded]);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
