@@ -1,7 +1,7 @@
 import { glob, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-if (process.env.LOTUS_PUBLIC_BUILD === '1') {
+if (process.env.LOTUS_PUBLIC_BUILD === '1' || process.env.LOTUS_HOSTED_REVIEW === '1') {
   const output = new URL('../.output/public/', import.meta.url);
   const origin = 'https://lotus.net';
   const publicSections = new Set([
