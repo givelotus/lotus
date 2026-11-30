@@ -368,7 +368,7 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 		t.Fatalf("catchup reports the wrong source target: %+v", staged)
 	}
 	poll()
-	read("5", long[len(long)-1].hash, "current", newDays[:2])
+	beforeDeep := read("5", long[len(long)-1].hash, "current", newDays[:2])
 	assertBucketsMatchBlocks(ctx, t, pool)
 
 	deep := append([]block(nil), long[:2]...)
@@ -380,7 +380,15 @@ SELECT EXISTS(SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 816
 	read("5", long[len(long)-1].hash, "rebuilding", newDays[:2])
 	poll() // Prepare the inactive slot.
 	poll() // Stage a bounded prefix from genesis.
-	read("5", long[len(long)-1].hash, "rebuilding", newDays[:2])
+	rebuilding := read("5", long[len(long)-1].hash, "rebuilding", newDays[:2])
+	deepTip := deep[len(deep)-1]
+	if rebuilding.SourceTip != (anchor{deepTip.hash, strconv.FormatInt(deepTip.height, 10)}) {
+		t.Fatalf("partial rebuild reports the wrong source tip: %+v", rebuilding)
+	}
+	if rebuilding.AsOf != beforeDeep.AsOf || rebuilding.ObservedAt != beforeDeep.ObservedAt ||
+		rebuilding.ValidatedAt != beforeDeep.ValidatedAt {
+		t.Fatalf("partial rebuild changed the published anchor or timestamps: %+v", rebuilding)
+	}
 	assertInactiveRows(ctx, t, pool, blockBudget)
 	pool.Close()
 	pool = postgres.open(t, fixtureAdmin)

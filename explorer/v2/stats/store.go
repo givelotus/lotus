@@ -223,8 +223,9 @@ func (s store) publish(ctx context.Context, old state, p plan) error {
 			if current.rebuildPhase == "building" {
 				_, err = tx.Exec(ctx, `
 UPDATE lotus_stats.state
-SET attempt = attempt + 1, staged_height = $1, staged_hash = $2, freshness = 'rebuilding'
-WHERE singleton`, height, hash)
+SET attempt = attempt + 1, staged_height = $1, staged_hash = $2,
+    source_height = $3, source_hash = $4, freshness = 'rebuilding'
+WHERE singleton`, height, hash, p.source.height, p.source.snapshot.Tip)
 				return err
 			}
 			freshness = "catching_up"
