@@ -113,6 +113,28 @@ func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 			return err
 		}
 
+		// Recovery locks the account first and then revokes its sessions.
+		// Take the matching session lock in that order to serialize with
+		// recovery and sign-out. Check expiry after acquiring it.
+		var active bool
+		err = tx.QueryRow(ctx, `
+			WITH locked_session AS MATERIALIZED (
+				SELECT expires_at FROM citizens.sessions
+				WHERE token_digest = $1 AND account_id = $2::text::uuid
+				FOR SHARE
+			)
+			SELECT expires_at > clock_timestamp() FROM locked_session
+		`, sessionDigest[:], accountID).Scan(&active)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNewsletterScopeChanged
+		}
+		if err != nil {
+			return err
+		}
+		if !active {
+			return errNewsletterScopeChanged
+		}
+
 		state, err := queryNewsletterPreference(ctx, tx, accountID, email)
 		if err != nil {
 			return err
