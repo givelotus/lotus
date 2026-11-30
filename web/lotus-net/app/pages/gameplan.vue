@@ -1,6 +1,7 @@
 <script setup>
 const config = useRuntimeConfig().public
 const localReview = useLocalReview()
+const canJoin = computed(() => localReview.value && config.memberPilot)
 
 useHead({
   title: 'The Lotus Gameplan',
@@ -12,7 +13,7 @@ useHead({
   <main id="content" class="article gameplan">
     <h1>The Lotus Gameplan</h1>
     <p class="opening">A fairer economy starts with what we’re willing to do for each other.</p>
-    <p><NuxtLink class="button" to="/community/">See how to join Lotusia</NuxtLink></p>
+    <p><NuxtLink class="button" :to="canJoin ? '/citizens/' : '/community/'">{{ canJoin ? 'Join Lotusia' : 'Meet the Lotus community' }}</NuxtLink></p>
     <p>People with the most to gain from changing the rules often have the least say in them.
       But two people can choose what to accept in payment. Enough people making that choice
       together can give the shops they visit and the people they work with a reason to join in.</p>

@@ -39,19 +39,12 @@ useSeoMeta({
   <main id="content" class="home">
     <section class="hero">
       <div class="hero-text">
-        <h1>What if we chose what counts as <em>money?</em></h1>
-        <p>You and a neighbor can choose what to take in payment. Lotus is a digital currency you can keep in your own wallet and use to pay someone directly, if they agree to take it.</p>
+        <h1>Money is what <em>we make it.</em></h1>
+        <p>Lotus is digital money you can send directly from your own wallet.</p>
         <div class="actions">
           <NuxtLink v-if="canTryPayment" class="button" to="/get-started/#get-xpi">Try a test payment</NuxtLink>
-          <NuxtLink :class="{ button: !canTryPayment }" to="/learn/payment/">See a recorded Lotus payment</NuxtLink>
-          <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink>
-        </div>
-        <div class="founder">
-          <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
-          <div>
-            <blockquote>“Why should paying a neighbor require both of us to open an account with the same company?”</blockquote>
-            <p class="founder-credit">Shammah Chancellor <span>Founder of Lotus</span></p>
-          </div>
+          <NuxtLink :class="{ button: !canTryPayment }" to="/learn/payment/">See a test payment</NuxtLink>
+          <NuxtLink to="/get-started/#get-xpi">Can I get paid in Lotus today?</NuxtLink>
         </div>
       </div>
       <figure class="print" aria-labelledby="receipt-title">
@@ -72,20 +65,26 @@ useSeoMeta({
               <dd>{{ amount(amountAtoms + feeAtoms) }} test XPI</dd>
             </div>
           </dl>
-          <NuxtLink to="/learn/payment/">Follow this payment</NuxtLink>
           <p v-if="localReview && config.reviewRecordedExplorer"><a :href="config.reviewRecordedExplorer + '#/transactions/by-id/' + txid">Open this transaction in the private explorer</a></p>
         </div>
       </figure>
+      <div class="founder">
+        <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
+        <div>
+          <blockquote>“Why should paying a neighbor require both of us to open an account with the same company?”</blockquote>
+          <p class="founder-credit">Shammah Chancellor <span>Founder of Lotus</span></p>
+        </div>
+      </div>
     </section>
     <section class="next invitation" aria-labelledby="invitation-title">
-      <h2 id="invitation-title">Money is what we make it.</h2>
+      <h2 id="invitation-title">Start with someone you know.</h2>
       <div>
-        <p>Start with someone you already pay. A friend who fixes your bike. A cousin who works
-          in another city. A neighbor who helps you move. Ask them what would make a different
-          way to pay worth trying together. What would they do with the money next?</p>
+        <p>Every person who accepts Lotus gives everyone else one more person they can pay.
+          Start with a friend who fixes your bike. If they took Lotus for the repair, who could they pay with it next?</p>
         <p><NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink></p>
         <NuxtLink to="/get-started/#try-with-someone">Talk it over with someone you know</NuxtLink>
-        <p><NuxtLink to="/community/">Meet the Lotus community</NuxtLink></p>
+        <p><NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink> ·
+          <NuxtLink to="/community/">Meet the Lotus community</NuxtLink></p>
       </div>
     </section>
     <section class="next product-paths" aria-labelledby="wallet-paths">
@@ -167,7 +166,6 @@ useSeoMeta({
       <div class="resources">
         <NuxtLink to="/why-lotus/">Explore smart contracts and parallel validation</NuxtLink
         ><NuxtLink to="/learn/">Learn how Lotus works</NuxtLink
-        ><NuxtLink to="/get-started/#get-xpi">How to get XPI</NuxtLink
         ><NuxtLink to="/downloads/">Find a release</NuxtLink>
       </div>
     </section>

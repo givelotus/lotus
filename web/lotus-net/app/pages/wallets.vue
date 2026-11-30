@@ -7,7 +7,7 @@ useHead({ title: "Wallets" });
 
 <template>
   <main id="content" class="article">
-    <h1>Choose a wallet.</h1>
+    <h1>Lotus wallets</h1>
     <p>
       A wallet keeps the keys that let you spend your Lotus. Start with an empty
       one and make a backup before you receive money.

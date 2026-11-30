@@ -11,9 +11,9 @@
         "path": "/gameplan/"
       },
       {
-        "text": "The meetup planner can save a plan in your browser and export a calendar invite. There’s also a sticker sheet anyone can print.",
-        "label": "Plan a meetup",
-        "path": "/community/"
+        "text": "There’s a Lotus sticker sheet anyone can print and share.",
+        "label": "Get the sticker sheet",
+        "path": "/community/stickers/"
       },
       {
         "text": "Vase Web has sent payments on private regtest. A public wallet release, group signup and meetup emails are still in development.",

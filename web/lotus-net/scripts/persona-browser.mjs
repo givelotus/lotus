@@ -9,7 +9,12 @@ const hostedReview = process.env.LOTUS_PERSONA_HOSTED_REVIEW === '1';
 const browser = await (process.env.LOTUS_SITE_BROWSER === 'webkit' ? webkit : chromium).launch();
 
 async function follow(page, name, path) {
-  await page.getByRole('link', { name, exact: true }).first().click();
+  const link = page.getByRole('link', { name, exact: true }).first();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  if (!await link.count() && await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') {
+    await menu.click();
+  }
+  await link.click();
   await page.waitForURL(url => url.pathname + url.hash === path);
 }
 
@@ -50,10 +55,10 @@ const personas = [
       const testPayment = page.getByRole('link', { name: 'Try a test payment', exact: true });
       if (firstFundsPilot) await testPayment.waitFor();
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
-        /digital currency/i, /pay someone directly/i, /keep in your own wallet/i, /see a recorded Lotus payment/i,
+        /digital money/i, /send directly/i, /your own wallet/i, /see a test payment/i,
       ]);
       assert.equal(await testPayment.count(), firstFundsPilot ? 1 : 0);
-      const primaryLabel = firstFundsPilot ? 'Try a test payment' : 'See a recorded Lotus payment';
+      const primaryLabel = firstFundsPilot ? 'Try a test payment' : 'See a test payment';
       const primary = await page.getByRole('link', { name: primaryLabel, exact: true }).boundingBox();
       assert.ok(primary && primary.y + primary.height <= 568, 'Payment link should fit on the first phone screen');
       await enlargeText(page);
@@ -82,7 +87,7 @@ const personas = [
         assert.equal(await request.getAttribute('href'), '/review/account/#distribution-heading');
         await page.goBack();
       }
-      await page.getByRole('link', { name: 'See a recorded Lotus payment', exact: true }).press('Enter');
+      await page.getByRole('link', { name: 'See a test payment', exact: true }).press('Enter');
       await page.waitForURL('**/learn/payment/');
       await answer(page, 'What was sent and where was it confirmed?', page.getByRole('main'), [
         /1\.234567 test XPI/, /0\.000287 test XPI/, /private regtest/,
@@ -98,7 +103,7 @@ const personas = [
       assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), 'Skip to content');
       await page.keyboard.press('Enter');
       await page.waitForURL(url => url.hash === '#content');
-      await page.getByRole('link', { name: 'How to get XPI', exact: true }).focus();
+      await page.getByRole('link', { name: 'Can I get paid in Lotus today?', exact: true }).focus();
       await page.keyboard.press('Enter');
       await page.waitForURL(url => url.pathname + url.hash === '/get-started/#get-xpi');
       await page.waitForFunction(() => document.activeElement?.id === 'get-xpi');
@@ -154,7 +159,7 @@ const personas = [
   {
     name: 'Skeptical reader following the receipt', width: 390,
     async visit(page) {
-      await follow(page, 'Follow this payment', '/learn/payment/');
+      await follow(page, 'See a test payment', '/learn/payment/');
       await answer(page, 'What actually happened, and where?', page.getByRole('main'), [
         /1\.234567 test XPI/, /0\.000287 test XPI/, /block 206/, /private regtest/, /finality as unknown/,
       ]);
@@ -169,7 +174,8 @@ const personas = [
     timezoneId: 'America/Argentina/Buenos_Aires',
     async visit(page) {
       await follow(page, 'Read the Gameplan', '/gameplan/');
-      const join = page.getByRole('link', { name: 'See how to join Lotusia' });
+      const canJoin = hostedReview || process.env.LOTUS_PERSONA_MEMBER_PILOT === '1';
+      const join = page.getByRole('link', { name: canJoin ? 'Join Lotusia' : 'Meet the Lotus community', exact: true });
       const joinBounds = await join.boundingBox();
       assert.ok(joinBounds && joinBounds.y + joinBounds.height <= 568, 'Membership action fits on the first Gameplan screen');
       const gameplanZoom = await page.addStyleTag({ content: 'html { font-size: 150%; }' });
@@ -179,13 +185,18 @@ const personas = [
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Gameplan fits at enlarged text size');
       await gameplanZoom.evaluate(style => style.remove());
-      await follow(page, 'See how to join Lotusia', '/community/');
-      await page.getByRole('heading', { name: 'Join Lotusia' }).waitFor();
+      await join.click();
+      if (canJoin) {
+        await page.waitForURL('**/citizens/');
+        await page.goto(new URL('/community/', site).href);
+      } else {
+        await page.waitForURL('**/community/');
+      }
+      await page.getByRole('heading', { name: /^(Join Lotusia|The Lotus community)$/ }).waitFor();
       await enlargeText(page);
       await page.evaluate(() => document.fonts.ready);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Community fits the short phone at double text size');
-      await page.goBack();
-      await page.waitForURL(url => url.pathname === '/gameplan/');
+      await page.goto(new URL('/gameplan/', site).href);
       await follow(page, 'Read Money, Allegiance, and the Kingdom of Heaven', '/writing/money-allegiance-and-the-kingdom/');
       assert.equal(await page.locator('time').getAttribute('datetime'), '2026-02-01');
       assert.equal(await page.locator('main a[href*="substack.com"]').count(), 0);
@@ -1088,9 +1099,21 @@ const personas = [
   {
     name: 'Phone visitor looking for people to meet', width: 320, height: 568,
     async visit(page) {
-      await follow(page, 'Community', '/community/');
+      await page.waitForLoadState('networkidle');
+      const menu = page.getByRole('button', { name: 'Menu', exact: true });
+      const navigation = page.getByRole('navigation', { name: 'Main', includeHidden: true });
+      assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+      await menu.focus();
+      await page.keyboard.press('Enter');
+      await navigation.waitFor({ state: 'visible' });
+      await navigation.getByRole('link', { name: /^(Community|Join)$/ }).focus();
+      await page.keyboard.press('Escape');
+      await navigation.waitFor({ state: 'hidden' });
+      assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+      assert.ok(await menu.evaluate(button => document.activeElement === button));
+      await follow(page, 'Meet the Lotus community', '/community/');
       const main = page.getByRole('main');
-      await main.getByRole('heading', { name: 'Join Lotusia' }).waitFor();
+      await main.getByRole('heading', { name: /^(Join Lotusia|The Lotus community)$/ }).waitFor();
       assert.equal(await main.locator('form').count(), 0);
       const join = main.getByRole('link', { name: 'Create a Citizens account' });
       const signIn = main.getByRole('link', { name: 'Sign in', exact: true });
@@ -1100,6 +1123,7 @@ const personas = [
       } else {
         assert.equal(await join.count(), 0);
         assert.equal(await signIn.count(), 0);
+        assert.equal(await main.getByRole('link', { name: 'Follow updates by RSS' }).getAttribute('href'), '/updates/feed.xml');
         const updates = main.getByRole('link', { name: 'Read Lotus Updates' });
         const bounds = await updates.boundingBox();
         assert.ok(bounds && bounds.y + bounds.height <= 568, 'Updates fits on the first short phone screen');

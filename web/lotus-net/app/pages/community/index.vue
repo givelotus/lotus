@@ -8,7 +8,7 @@ useHead({ title: 'Community' })
 
 <template>
   <main id="content" class="article community">
-    <h1>Join Lotusia</h1>
+    <h1>{{ canJoin ? 'Join Lotusia' : 'The Lotus community' }}</h1>
     <p class="community-lead">Help shape a kind of money you’d want to use with people you know.</p>
     <div v-if="canJoin" class="actions">
       <NuxtLink class="button" to="/citizens/">Create a Citizens account</NuxtLink>
@@ -16,7 +16,10 @@ useHead({ title: 'Community' })
     </div>
     <template v-else>
       <p>Citizens accounts aren’t open yet.</p>
-      <p><NuxtLink class="button" to="/updates/">Read Lotus Updates</NuxtLink></p>
+      <div class="actions">
+        <NuxtLink class="button" to="/updates/">Read Lotus Updates</NuxtLink>
+        <a href="/updates/feed.xml">Follow updates by RSS</a>
+      </div>
     </template>
 
     <p>Citizens is where you can follow the project and choose which updates you receive.

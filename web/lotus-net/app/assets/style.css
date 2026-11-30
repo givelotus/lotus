@@ -60,6 +60,9 @@ nav {
   align-items: center;
   gap: clamp(1rem, 2.5vw, 2.4rem);
 }
+.menu-toggle {
+  display: none;
+}
 nav a {
   color: var(--ink);
   text-decoration: none;
@@ -105,7 +108,7 @@ p {
   display: grid;
   grid-template-columns: 1.16fr 1fr;
   align-items: center;
-  gap: clamp(2rem, 6vw, 6rem);
+  gap: 1.5rem clamp(2rem, 6vw, 6rem);
   padding: clamp(2.4rem, 5.5vw, 5.4rem) 0;
 }
 .hero-text > p,
@@ -363,6 +366,26 @@ footer .brand img {
     gap: 0.7rem;
     padding: 0.8rem 0;
   }
+  #site-masthead .bar {
+    min-height: 0;
+    padding-block: 0.45rem;
+  }
+  #site-masthead .menu-toggle {
+    display: inline-block;
+    margin-inline-start: auto;
+    padding: 0.2em 0.55em;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+  }
+  #site-masthead .brand img {
+    width: min(7rem, 32vw);
+  }
+  #site-masthead nav:not(.menu-open) {
+    display: none;
+  }
   .bar nav {
     width: 100%;
     justify-content: space-between;
@@ -414,7 +437,9 @@ footer .brand img {
 
 
 .hero .founder {
-  margin-block: 1.4rem 0;
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
 }
 .home .product-paths {
   margin-bottom: clamp(1.75rem, 4vw, 3rem);
@@ -430,9 +455,10 @@ footer .brand img {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .hero h1 { font-size: clamp(2.3rem, 8vw, 3.1rem); }
+  .hero h1 { font-size: clamp(2rem, 8vw, 3.1rem); }
   .hero-text > p { font-size: 1.03rem; }
   .hero .actions { gap: .65rem 1.2rem; margin-top: 1rem; }
+  .hero .button { padding-inline: 0.8em; }
   .home .product-paths { padding-block: 2.1rem 1rem; }
 }
 
