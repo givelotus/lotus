@@ -16,8 +16,10 @@ const sponsorshipHash = '#support-title'
 const sponsorshipDestination = computed(() => route.hash === sponsorshipHash)
 const firstFundsHash = '#distribution-heading'
 const miningHash = '#member-mining-heading'
+const walletAddressHash = '#vase-address'
 const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
 const accountDestination = computed(() => firstFundsDestination.value ? firstFundsHash
+  : route.hash === walletAddressHash ? walletAddressHash
   : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
 
 const mode = ref('signup')

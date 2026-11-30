@@ -74,7 +74,11 @@ async function save(value) {
       address.value = ''
       busy.value = false
       await load()
-      if (saved.value) error.value = 'The saved address changed. Check the current address before trying again.'
+      if (saved.value) {
+        error.value = 'The saved address changed. Check the current address before trying again.'
+        await nextTick()
+        input.value?.focus()
+      }
       return
     }
     error.value = failure.statusCode === 400
@@ -96,7 +100,13 @@ onBeforeUnmount(() => lifetime.abort())
     <p role="alert">{{ error }}</p>
     <p role="status">{{ message }}</p>
     <template v-if="saved">
-      <p v-if="saved.address">Saved address <code>{{ shortened }}</code></p>
+      <div v-if="saved.address">
+        <p>Saved address <code>{{ shortened }}</code></p>
+        <details>
+          <summary>Show full receiving address</summary>
+          <code>{{ saved.address }}</code>
+        </details>
+      </div>
       <p v-else>No receiving address saved.</p>
       <form @submit.prevent="save(address)">
         <label for="vase-address-input">{{ saved.address ? 'New testnet receiving address' : 'Testnet receiving address' }}</label>
