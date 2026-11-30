@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:lotus_dart/lotus.dart';
 import 'package:vase/chronik-client/client.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/home/home_page.dart';
+import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/numpad/key_widget.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
@@ -247,6 +249,183 @@ void main() {
     expect(copied, '$address?amount=1000001');
     expect(find.byType(QrImageView), findsOneWidget);
     expect(find.text('Copied payment request to Clipboard'), findsOneWidget);
+  });
+
+  ({List<String> writes, List<Completer<void>> replies}) holdRequestCopy(
+    WidgetTester tester,
+  ) {
+    final writes = <String>[];
+    final replies = <Completer<void>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          writes.add((call.arguments as Map)['text'] as String);
+          final reply = Completer<void>();
+          replies.add(reply);
+          await reply.future;
+        }
+        return null;
+      },
+    );
+    return (writes: writes, replies: replies);
+  }
+
+  const requestCopySuccess = 'Copied payment request to Clipboard';
+  const requestCopyFailure = 'Could not copy the payment request. Try again.';
+  final requestCopy = find.widgetWithIcon(TextButton, Icons.copy);
+
+  testWidgets('request copy waits, preserves the tapped URI and writes once', (
+    tester,
+  ) async {
+    final pending = holdRequestCopy(tester);
+    await tester.pumpWidget(
+      app(RequestPage(initialAmount: BigInt.from(1000001))),
+    );
+    final address = wallet.fixture.keys.keys!.first.address!.toXAddress();
+
+    await tester.tap(requestCopy);
+    await tester.tap(requestCopy);
+    await tester.pumpAndSettle();
+    expect(find.text(requestCopySuccess), findsNothing);
+    expect(pending.writes, ['$address?amount=1000001']);
+    expect(tester.widget<TextButton>(requestCopy).onPressed, isNull);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.text('1.000001 XPI'), findsNothing);
+    expect(tester.widget<TextButton>(requestCopy).onPressed, isNull);
+    expect(pending.writes, ['$address?amount=1000001']);
+
+    pending.replies.single.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(requestCopySuccess), findsOneWidget);
+    expect(tester.widget<TextButton>(requestCopy).onPressed, isNotNull);
+
+    await tester.tap(requestCopy);
+    await tester.pumpAndSettle();
+    expect(find.text(requestCopySuccess), findsNothing);
+    expect(pending.writes, ['$address?amount=1000001', '$address?amount=0']);
+    pending.replies.last.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('request copy rejection can be retried without false success', (
+    tester,
+  ) async {
+    final pending = holdRequestCopy(tester);
+    await tester.pumpWidget(app(const RequestPage()));
+    final address = wallet.fixture.keys.keys!.first.address!.toXAddress();
+
+    await tester.tap(requestCopy);
+    expect(pending.writes, ['$address?amount=0']);
+    pending.replies.single.completeError(PlatformException(code: 'fixture'));
+    await tester.pumpAndSettle();
+    expect(find.text(requestCopyFailure), findsOneWidget);
+    expect(find.text(requestCopySuccess), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(requestCopy);
+    await tester.pumpAndSettle();
+    expect(find.text(requestCopyFailure), findsNothing);
+    expect(find.text(requestCopySuccess), findsNothing);
+    expect(pending.writes, List.filled(2, '$address?amount=0'));
+
+    pending.replies.last.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(requestCopySuccess), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (reject, returnBeforeReply) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('kept Request ignores an abandoned copy, '
+        'reject=$reject, return before reply=$returnBeforeReply', (
+      tester,
+    ) async {
+      final pending = holdRequestCopy(tester);
+      final router = GoRouter(
+        initialLocation: '/request',
+        routes: walletPageRoutes(
+          scannerBuilder: (_) => const ColoredBox(
+            key: ValueKey('fixture scanner'),
+            color: Colors.black,
+          ),
+          contactsBuilder: (_) => const SizedBox.shrink(),
+        ),
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<WalletModel>.value(value: wallet),
+            ChangeNotifierProvider<SendModel>.value(value: send),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final requestElement = tester.element(find.byType(RequestPage));
+      await tester.tap(requestCopy);
+      await tester.pumpAndSettle();
+      expect(pending.writes, hasLength(1));
+
+      await tester.tap(find.byIcon(Icons.navigate_before));
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.path, '/');
+      expect(find.byKey(const ValueKey('fixture scanner')), findsOneWidget);
+      expect(requestElement.mounted, isTrue);
+
+      Future<void> returnToRequest() async {
+        await tester.tap(find.byTooltip('Receive'));
+        await tester.pumpAndSettle();
+        expect(router.routeInformationProvider.value.uri.path, '/request');
+        expect(tester.element(find.byType(RequestPage)), same(requestElement));
+      }
+
+      if (returnBeforeReply) {
+        await returnToRequest();
+        expect(tester.widget<TextButton>(requestCopy).onPressed, isNull);
+      }
+      final reply = pending.replies.single;
+      if (reject) {
+        reply.completeError(PlatformException(code: 'fixture'));
+      } else {
+        reply.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text(requestCopySuccess), findsNothing);
+      expect(find.text(requestCopyFailure), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      if (!returnBeforeReply) await returnToRequest();
+      expect(find.text(requestCopySuccess), findsNothing);
+      expect(find.text(requestCopyFailure), findsNothing);
+      await tester.tap(requestCopy);
+      expect(pending.writes, hasLength(2));
+      pending.replies.last.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(requestCopySuccess), findsOneWidget);
+    });
+  }
+
+  testWidgets('dismissed request handles a late clipboard rejection', (
+    tester,
+  ) async {
+    final pending = holdRequestCopy(tester);
+    await tester.pumpWidget(app(const RequestPage()));
+    await tester.tap(requestCopy);
+    expect(pending.writes, hasLength(1));
+
+    await tester.pumpWidget(app(const Scaffold(body: Text('Another route'))));
+    pending.replies.single.completeError(PlatformException(code: 'fixture'));
+    await tester.pumpAndSettle();
+    expect(find.text(requestCopySuccess), findsNothing);
+    expect(find.text(requestCopyFailure), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   for (final size in [const Size(320, 568), const Size(402, 874)]) {

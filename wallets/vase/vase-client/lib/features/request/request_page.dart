@@ -35,6 +35,20 @@ class RequestPage extends HookWidget {
     final requestAmount = useState(initialAmount ?? BigInt.zero);
     final amount = satsToLotus(requestAmount.value);
     final hideAmount = useState(requestAmount.value == BigInt.zero);
+    final copying = useState(false);
+    final copyMessengerKey = useMemoized(GlobalKey<ScaffoldMessengerState>.new);
+    final copyAbandoned = useRef(false);
+    final location = GoRouter.maybeOf(context)?.routeInformationProvider;
+    useEffect(() {
+      if (location == null) return null;
+      void watchLocation() {
+        if (location.value.uri.path != '/request') copyAbandoned.value = true;
+      }
+
+      // The wallet pager keeps Request mounted when it switches to Home.
+      location.addListener(watchLocation);
+      return () => location.removeListener(watchLocation);
+    }, [location]);
     final amountController = useTextEditingController(text: '$amount XPI');
     amountController.text = '$amount XPI';
 
@@ -44,7 +58,36 @@ class RequestPage extends HookWidget {
     final address = keyInfo?.address?.toXAddress() ?? '';
     final addressController = useTextEditingController(text: address);
     addressController.text = address;
-    return Scaffold(
+
+    Future<void> copyRequest() async {
+      if (copying.value) return;
+      final data = ClipboardData(
+        text: _createAddressUri(address, hideAmount.value ? '0' : amount),
+      );
+      final route = ModalRoute.of(context);
+      final messenger = copyMessengerKey.currentState;
+      copying.value = true;
+      copyAbandoned.value =
+          location != null && location.value.uri.path != '/request';
+      messenger?.removeCurrentSnackBar();
+
+      String message;
+      try {
+        await Clipboard.setData(data);
+        message = 'Copied payment request to Clipboard';
+      } catch (_) {
+        message = 'Could not copy the payment request. Try again.';
+      }
+
+      if (!context.mounted) return;
+      copying.value = false;
+      if (copyAbandoned.value || route?.isCurrent == false) return;
+      messenger?.showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+      );
+    }
+
+    final page = Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -148,24 +191,7 @@ class RequestPage extends HookWidget {
                             padding: const EdgeInsets.all(12),
                             elevation: 0,
                           ),
-                          onPressed: () {
-                            Clipboard.setData(
-                              ClipboardData(
-                                text: _createAddressUri(
-                                  address,
-                                  hideAmount.value ? '0' : amount,
-                                ),
-                              ),
-                            );
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Copied payment request to Clipboard',
-                                ),
-                                duration: Duration(seconds: 3),
-                              ),
-                            );
-                          },
+                          onPressed: copying.value ? null : copyRequest,
                           child: const Icon(
                             Icons.copy,
                             color: Colors.white,
@@ -179,5 +205,6 @@ class RequestPage extends HookWidget {
               ),
             ),
     );
+    return ScaffoldMessenger(key: copyMessengerKey, child: page);
   }
 }
