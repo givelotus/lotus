@@ -8,7 +8,7 @@ import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invi
 
 useHead({ title: 'Your Lotus account' })
 const route = useRoute()
-const { hostedReview, localMemberPilot, firstFundsPilot } = useRuntimeConfig().public
+const { hostedReview, localMemberPilot, firstFundsPilot, mailboxEnrollment } = useRuntimeConfig().public
 const emailHashes = new Set(['#email-preferences', '#newsletter-heading', '#meetup-email'])
 const emailDestination = computed(() => emailHashes.has(route.hash) ? route.hash : '')
 const sponsorshipHash = '#support-title'
@@ -20,9 +20,12 @@ const accountDestination = computed(() => firstFundsDestination.value ? firstFun
   : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
 
 const mode = ref('signup')
-const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'verify')
+const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'verify'
+  || (mailboxEnrollment && mode.value === 'signup'))
 const email = ref('')
 const password = ref('')
+const confirmation = ref('')
+let enrollmentToken = ''
 const member = ref(null)
 const canUseMeetups = computed(() => !hostedReview || Boolean(member.value?.meetupSession))
 const meetupSummary = ref(null)
@@ -145,7 +148,39 @@ async function accountSessionChanged() {
   if (document.activeElement === document.body) authHeading.value?.focus()
 }
 
+function readEnrollmentLink() {
+  if (!mailboxEnrollment || !location.hash.startsWith('#enroll=')) return false
+  const match = /^#enroll=([A-Za-z0-9_-]{43})$/.exec(location.hash)
+  history.replaceState(history.state, '', location.pathname + location.search)
+  if (busy.value) return true
+  if (member.value) {
+    message.value = 'Sign out before opening a link to create another account.'
+    return true
+  }
+  if (!match) {
+    setMode('signup')
+    error.value = 'This account link is invalid or has expired. Request a new link.'
+    return true
+  }
+  setMode('enroll')
+  enrollmentToken = match[1]
+  return true
+}
+
+async function handleEnrollmentHash() {
+  if (readEnrollmentLink() && !loading.value) {
+    await nextTick()
+    if (document.activeElement === document.body) authHeading.value?.focus()
+  }
+}
+
+onBeforeUnmount(() => {
+  if (mailboxEnrollment) window.removeEventListener('hashchange', handleEnrollmentHash)
+})
+
 onNuxtReady(async () => {
+  const fromEnrollmentLink = readEnrollmentLink()
+  if (mailboxEnrollment) window.addEventListener('hashchange', handleEnrollmentHash)
   const entry = new URL(location.href)
   const tradeInvitation = localMemberPilot ? tradeInvitationFromHash(entry.hash) : ''
   tradeCode.value = tradeInvitation
@@ -155,12 +190,12 @@ onNuxtReady(async () => {
     else sessionStorage.removeItem(pendingTradeInvitationKey)
   } catch { /* Keep the link usable when storage is unavailable. */ }
   const returnKind = entry.searchParams.get('sponsorship')
-  if (stripeReturns.includes(returnKind)) {
+  if (!fromEnrollmentLink && stripeReturns.includes(returnKind)) {
     stripeReturn = returnKind
     entry.searchParams.delete('sponsorship')
     history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
     setMode('signin')
-  } else if (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title' || emailHashes.has(entry.hash)) {
+  } else if (!fromEnrollmentLink && (entry.searchParams.has('signin') || entry.hash === '#meetup-inbox-title' || emailHashes.has(entry.hash))) {
     setMode('signin')
   }
   const code = new URLSearchParams(location.hash.slice(1)).get('meetup')
@@ -178,7 +213,17 @@ onNuxtReady(async () => {
   } finally {
     loading.value = false
   }
-  if (new URL(location.href).searchParams.has('verified')) {
+  if (fromEnrollmentLink) {
+    if (member.value) {
+      setMode('signup')
+      message.value = 'Sign out before opening a link to create another account.'
+    } else {
+      await nextTick()
+      if (document.activeElement === document.body) authHeading.value?.focus()
+    }
+    return
+  }
+  if (!mailboxEnrollment && new URL(location.href).searchParams.has('verified')) {
     if (new URL(location.href).searchParams.has('error')) {
       setMode('verify')
       error.value = 'That verification link could not be used. Enter your email to request a new one.'
@@ -224,7 +269,9 @@ function clearTradeInvitation() {
 
 function setMode(next) {
   mode.value = next
+  enrollmentToken = ''
   password.value = ''
+  confirmation.value = ''
   message.value = ''
   error.value = ''
 }
@@ -248,6 +295,25 @@ async function submit(event) {
         body: { email: email.value.trim() },
       })
       message.value = 'If this email belongs to a verified account, check for a reset link.'
+    } else if (mode.value === 'enroll') {
+      if (password.value !== confirmation.value) {
+        error.value = 'The passwords must match.'
+        return
+      }
+      await $fetch('/api/auth/complete-enrollment', {
+        method: 'POST',
+        retry: 0,
+        body: { token: enrollmentToken, password: password.value },
+      })
+      await switchMode('signin')
+      message.value = 'Account created. Sign in with the password you just chose.'
+    } else if (mailboxEnrollment && (mode.value === 'signup' || mode.value === 'verify')) {
+      await $fetch('/api/auth/start-enrollment', {
+        method: 'POST',
+        retry: 0,
+        body: { email: email.value.trim() },
+      })
+      message.value = 'If you can create an account with this address, check your inbox for a link.'
     } else if (mode.value === 'verify') {
       await $fetch('/api/auth/send-verification-email', {
         method: 'POST',
@@ -280,7 +346,13 @@ async function submit(event) {
     }
   } catch (failure) {
     if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
-    else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
+    else if (mode.value === 'enroll' && failure.data?.code === 'INVALID_ENROLLMENT_TOKEN') {
+      await switchMode('signup')
+      error.value = 'This account link is invalid or has expired. Request a new link.'
+    } else if (mode.value === 'enroll') error.value = 'Your password could not be saved. Try again shortly.'
+    else if (mailboxEnrollment && (mode.value === 'signup' || mode.value === 'verify')) {
+      error.value = 'An account link could not be requested. Check your email address and try again.'
+    } else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
     else if (mode.value === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
     else if (mode.value === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
     else error.value = mode.value === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
@@ -520,7 +592,7 @@ async function changeSponsorRecognition(event) {
     <form v-else class="member-form" @submit.prevent="submit">
       <h2 ref="authHeading" tabindex="-1">{{ ({
         recover: 'Reset your password', verify: 'Get a new verification link',
-        signup: 'Create an account', signin: 'Sign in',
+        signup: 'Create an account', signin: 'Sign in', enroll: 'Choose your password',
       })[mode] }}</h2>
       <p v-if="emailDestination">Sign in to change your email preferences.</p>
       <p v-if="firstFundsDestination">Verify your email and sign in to request test XPI for Vase.</p>
@@ -534,22 +606,28 @@ async function changeSponsorRecognition(event) {
         <p v-else>Join Lotusia for free to find or host meetups. You can join without a wallet.</p>
         <NuxtLink v-if="!hostedReview && !meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
       </template>
-      <label>Email address
+      <label v-if="mode !== 'enroll'">Email address
         <input v-model="email" type="email" name="email" autocomplete="username" required :disabled="busy">
       </label>
-      <label v-if="!emailOnly">Password
-        <input v-model="password" type="password" name="password" :autocomplete="mode === 'signup' ? 'new-password' : 'current-password'"
-          :minlength="mode === 'signup' ? 12 : undefined" maxlength="128" required :disabled="busy">
+      <label v-if="!emailOnly">{{ mode === 'enroll' ? 'New password' : 'Password' }}
+        <input v-model="password" type="password" name="password" :autocomplete="mode === 'signin' ? 'current-password' : 'new-password'"
+          :minlength="mode === 'signin' ? undefined : 12" maxlength="128" required :disabled="busy">
       </label>
-      <p v-if="mode === 'signup'">Use at least 12 characters.</p>
+      <label v-if="mode === 'enroll'">Confirm new password
+        <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128"
+          required :disabled="busy">
+      </label>
+      <p v-if="mode === 'enroll' || (!mailboxEnrollment && mode === 'signup')">Use at least 12 characters.</p>
       <button type="submit" :disabled="busy">{{ ({
         recover: 'Request a reset link', verify: 'Send verification link',
-        signup: 'Create account', signin: 'Sign in',
+        signup: mailboxEnrollment ? 'Email me a link' : 'Create account', signin: 'Sign in', enroll: 'Create account',
       })[mode] }}</button>
       <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">Forgot your password?</button>
-      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('verify')">Request a new verification link</button>
+      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode(mailboxEnrollment ? 'signup' : 'verify')">
+        {{ mailboxEnrollment ? 'Request a new account link' : 'Request a new verification link' }}
+      </button>
       <button class="secondary-action" type="button" :disabled="busy" @click="switchMode(mode === 'signin' ? 'signup' : 'signin')">
-        {{ emailOnly ? 'Back to sign in' : mode === 'signup' ? 'I already have an account' : 'Create an account instead' }}
+        {{ mode === 'signup' ? 'I already have an account' : (emailOnly || mode === 'enroll') ? 'Back to sign in' : 'Create an account instead' }}
       </button>
     </form>
     <p><NuxtLink to="/community/">Visit the Lotus community</NuxtLink></p>
