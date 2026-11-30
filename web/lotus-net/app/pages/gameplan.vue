@@ -12,8 +12,7 @@ useHead({
   <main id="content" class="article gameplan">
     <h1>The Lotus Gameplan</h1>
     <p class="opening">A fairer economy starts with what we’re willing to do for each other.</p>
-    <p><NuxtLink class="button" to="/community/#plan-meetup">Plan a meetup in this browser</NuxtLink></p>
-    <p>Anyone can come without buying Lotus or giving money. Save the plan, then download a calendar file to share.</p>
+    <p><NuxtLink class="button" to="/community/">See how to join Lotusia</NuxtLink></p>
     <p>People with the most to gain from changing the rules often have the least say in them.
       But two people can choose what to accept in payment. Enough people making that choice
       together can give the shops they visit and the people they work with a reason to join in.</p>
@@ -72,7 +71,6 @@ useHead({
       Sponsors could choose to show their support on their card. The card would identify a Lotusia member.</p>
     <p v-if="localReview && config.memberPilot"><NuxtLink class="button" to="/review/account/#support-title">{{ config.hostedReview ? 'See what development sponsorship funds' : 'See sponsorship in the private pilot' }}</NuxtLink></p>
     <p v-if="localReview && config.integratedReview"><NuxtLink to="/review/membership/">Preview a Lotusia membership card</NuxtLink></p>
-    <p><NuxtLink to="/community/">Start with a Lotus meetup</NuxtLink></p>
   </main>
 </template>
 

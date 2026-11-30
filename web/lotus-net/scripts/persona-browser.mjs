@@ -126,7 +126,7 @@ const personas = [
         /need cash for parts.*cash payment for the parts before you start/i,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Getting XPI fits at enlarged text size');
-      const meetup = page.getByRole('link', { name: 'Plan a Lotus meetup', exact: true });
+      const community = page.getByRole('link', { name: 'Visit the Lotus community', exact: true });
       const updates = page.getByRole('link', { name: 'Read Lotus Updates', exact: true });
       const nextLink = process.env.LOTUS_SITE_BROWSER === 'webkit' ? 'Alt+Tab' : 'Tab';
       const wallet = page.getByRole('link', { name: /^Open Vase Web on (?:the GCP regtest preview|private regtest)$/ });
@@ -135,12 +135,12 @@ const personas = [
         await wallet.waitFor();
         await trade.waitFor();
       }
-      for (const link of [requestFunds, wallet, trade, meetup]) {
+      for (const link of [requestFunds, wallet, trade, community]) {
         if (!await link.count()) continue;
         await page.keyboard.press(nextLink);
         assert.ok(await link.evaluate(el => document.activeElement === el), 'First-funds actions follow reading order');
       }
-      assert.equal(await meetup.getAttribute('href'), '/community/#plan-meetup');
+      assert.equal(await community.getAttribute('href'), '/community/');
       await page.keyboard.press(nextLink);
       await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Read Lotus Updates');
       assert.equal(await updates.getAttribute('href'), '/updates/');
@@ -169,9 +169,9 @@ const personas = [
     timezoneId: 'America/Argentina/Buenos_Aires',
     async visit(page) {
       await follow(page, 'Read the Gameplan', '/gameplan/');
-      const meetup = page.getByRole('link', { name: 'Plan a meetup in this browser' });
-      const meetupBounds = await meetup.boundingBox();
-      assert.ok(meetupBounds && meetupBounds.y + meetupBounds.height <= 568, 'Meetup action fits on the first Gameplan screen');
+      const join = page.getByRole('link', { name: 'See how to join Lotusia' });
+      const joinBounds = await join.boundingBox();
+      assert.ok(joinBounds && joinBounds.y + joinBounds.height <= 568, 'Membership action fits on the first Gameplan screen');
       const gameplanZoom = await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await answer(page, 'How do we start and what counts as progress?', page.getByRole('main'), [
         /find three people and one job/i, /without buying in/i, /buying power can rise or fall/i,
@@ -179,15 +179,11 @@ const personas = [
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Gameplan fits at enlarged text size');
       await gameplanZoom.evaluate(style => style.remove());
-      await follow(page, 'Plan a meetup in this browser', '/community/#plan-meetup');
-      const planner = page.getByRole('heading', { name: 'Plan your meetup' });
-      await planner.waitFor();
-      await page.waitForFunction(() => document.activeElement?.id === 'plan-meetup');
-      await page.keyboard.press('Tab');
-      assert.equal(await page.getByRole('textbox', { name: 'Meetup name' }).evaluate((el) => el === document.activeElement), true);
+      await follow(page, 'See how to join Lotusia', '/community/');
+      await page.getByRole('heading', { name: 'Join Lotusia' }).waitFor();
       await enlargeText(page);
       await page.evaluate(() => document.fonts.ready);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Community planner fits the short phone at double text size');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Community fits the short phone at double text size');
       await page.goBack();
       await page.waitForURL(url => url.pathname === '/gameplan/');
       await follow(page, 'Read Money, Allegiance, and the Kingdom of Heaven', '/writing/money-allegiance-and-the-kingdom/');
@@ -1093,75 +1089,34 @@ const personas = [
     name: 'Phone visitor looking for people to meet', width: 320, height: 568,
     async visit(page) {
       await follow(page, 'Community', '/community/');
-      const planner = page.getByRole('link', { name: 'Plan a meetup in this browser' });
-      const bounds = await planner.boundingBox();
-      assert.ok(bounds && bounds.y + bounds.height <= 568, 'Meetup planner link fits on the first short phone screen');
-      await planner.focus();
-      await page.keyboard.press('Enter');
-      await page.waitForURL(url => url.hash === '#plan-meetup');
+      const main = page.getByRole('main');
+      await main.getByRole('heading', { name: 'Join Lotusia' }).waitFor();
+      assert.equal(await main.locator('form').count(), 0);
+      const join = main.getByRole('link', { name: 'Create a Citizens account' });
+      const signIn = main.getByRole('link', { name: 'Sign in', exact: true });
+      if (hostedReview || process.env.LOTUS_PERSONA_MEMBER_PILOT === '1') {
+        assert.equal(await join.getAttribute('href'), '/citizens/');
+        assert.equal(await signIn.getAttribute('href'), '/citizens/?signin=1');
+      } else {
+        assert.equal(await join.count(), 0);
+        assert.equal(await signIn.count(), 0);
+        const updates = main.getByRole('link', { name: 'Read Lotus Updates' });
+        const bounds = await updates.boundingBox();
+        assert.ok(bounds && bounds.y + bounds.height <= 568, 'Updates fits on the first short phone screen');
+        await updates.press('Enter');
+        await page.waitForURL('**/updates/');
+        await page.goBack();
+      }
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
-      await answer(page, 'What can I do with other people today?', page.getByRole('main'), [
-        /meet at a library, a café, or online/i, /walk through a recorded payment together/i,
-        /group signup and automatic meetup emails are still in development/i, /stay in this browser/i,
-      ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Community page fits at enlarged text size');
-      await follow(page, 'Walk through a recorded payment together', '/learn/payment/');
+      await follow(page, 'Follow a recorded payment', '/learn/payment/');
       await page.getByRole('heading', { name: 'Follow a Vase payment' }).waitFor();
     },
   },
   {
-    name: 'Local host organizing a meetup from a phone', width: 320,
+    name: 'Visitor looking for something to share', width: 320,
     async visit(page) {
-      await follow(page, 'Start a Lotus meetup', '/community/');
-      await answer(page, 'Can I run a first meetup and where do the details stay?', page.getByRole('main'), [
-        /someone to host, someone to take notes/, /stay in this browser/, /public issue tracker/,
-      ]);
-      await page.getByLabel('Meetup name').fill('Lotus at the library');
-      await page.getByLabel(/Date and time/).fill('2030-06-15T15:00');
-      await page.getByLabel('Place or call link').fill('City library, room 2');
-      await page.getByLabel(/What you’ll do/).fill('Bring a question; café ☕');
-      await page.getByRole('button', { name: 'Save meetup' }).click();
-      await page.getByRole('status').getByText('Meetup saved in this browser.').waitFor();
-      await page.reload();
-      await page.getByRole('heading', { name: 'Lotus at the library' }).waitFor();
-      const edit = page.getByRole('button', { name: 'Edit', exact: true });
-      const remove = page.getByRole('button', { name: 'Remove', exact: true });
-      const editBounds = await edit.boundingBox();
-      const removeBounds = await remove.boundingBox();
-      for (const size of [editBounds, removeBounds]) {
-        assert.ok(size && size.height >= 44 && size.width >= 44, 'Meetup controls have a 44px touch target');
-      }
-      assert.ok(Math.abs(editBounds.y - removeBounds.y) < 1, 'Edit and Remove share a row on a narrow screen');
-      await edit.click();
-      assert.equal(await page.evaluate(() => document.activeElement?.id), 'plan-meetup');
-      await page.getByLabel('Place or call link').fill('City library, room 3');
-      await page.getByRole('button', { name: 'Save changes' }).click();
-      const calendar = await page.getByRole('link', { name: 'Download calendar file' }).getAttribute('href');
-      const body = decodeURIComponent(calendar.split(',')[1]);
-      assert.match(body, /BEGIN:VEVENT/);
-      assert.match(body, /DTSTART:20300615T\d{6}Z/);
-      assert.ok(body.includes('LOCATION:City library\\, room 3'));
-      assert.ok(body.includes('DESCRIPTION:Bring a question\\; café ☕'));
-      const [download] = await Promise.all([
-        page.waitForEvent('download'),
-        page.getByRole('link', { name: 'Download calendar file' }).click(),
-      ]);
-      assert.equal(download.suggestedFilename(), 'lotus-meetup.ics');
-
-      // A separate browser profile must not expose another host's local plans.
-      const guest = await browser.newPage({ viewport: { width: 320, height: 568 } });
-      try {
-        await guest.goto(new URL('/community/', page.url()).href);
-        await guest.getByRole('button', { name: 'Save meetup' }).waitFor();
-        assert.equal(await guest.getByRole('heading', { name: 'Lotus at the library' }).count(), 0);
-        assert.equal(await guest.getByText('City library, room 3', { exact: true }).count(), 0);
-      } finally {
-        await guest.close();
-      }
-      page.once('dialog', dialog => dialog.accept());
-      await page.getByRole('button', { name: 'Remove' }).click();
-      await page.reload();
-      assert.equal(await page.getByRole('heading', { name: 'Your saved meetups' }).count(), 0);
+      await follow(page, 'Meet the Lotus community', '/community/');
       await follow(page, 'Print a sheet of Lotus stickers', '/community/stickers/');
       for (const [name, filename] of [['US Letter PDF', 'lotus-stickers-letter.pdf'], ['A4 PDF', 'lotus-stickers-a4.pdf']]) {
         const link = page.getByRole('link', { name, exact: true });

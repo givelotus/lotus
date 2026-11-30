@@ -446,7 +446,6 @@ async function changeSponsorRecognition(event) {
           @click="focusAccountLink($event, miningHash)">View mining and payouts</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
-        <NuxtLink to="/community/#plan-meetup">Plan a meetup and share a calendar invite</NuxtLink>
       </section>
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">

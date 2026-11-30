@@ -85,7 +85,7 @@ useSeoMeta({
           way to pay worth trying together. What would they do with the money next?</p>
         <p><NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink></p>
         <NuxtLink to="/get-started/#try-with-someone">Talk it over with someone you know</NuxtLink>
-        <p><NuxtLink to="/community/">Start a Lotus meetup</NuxtLink></p>
+        <p><NuxtLink to="/community/">Meet the Lotus community</NuxtLink></p>
       </div>
     </section>
     <section class="next product-paths" aria-labelledby="wallet-paths">

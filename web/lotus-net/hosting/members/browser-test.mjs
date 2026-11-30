@@ -82,7 +82,7 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
     await page.getByRole('heading', { name: 'Find a meetup', exact: true }).waitFor()
     await page.goBack()
     assert.equal(await page.getByRole('link', { name: 'Follow a recorded Vase payment' }).getAttribute('href'), '/learn/payment/')
-    assert.equal(await page.getByRole('link', { name: 'Plan a meetup and share a calendar invite' }).getAttribute('href'), '/community/#plan-meetup')
+    assert.equal(await page.getByRole('link', { name: 'Host or join a shared meetup' }).getAttribute('href'), '/review/meetups/')
     await page.getByRole('heading', { name: 'Help fund Lotus development' }).waitFor()
     const address = encodeTyped('rxpi', new Uint8Array(32).fill(44), 1)
     await page.getByRole('textbox', { name: 'Vase receiving address' }).fill(address)
