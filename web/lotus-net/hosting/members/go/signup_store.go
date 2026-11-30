@@ -27,7 +27,8 @@ const signupSchemaProbe = `
 	SELECT token_digest, account_id, created_at, expires_at FROM citizens.sessions LIMIT 0
 `
 
-const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe
+const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
+	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe
 
 func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -44,7 +45,10 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 		if err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT version FROM citizens.schema_migrations ORDER BY version)`).Scan(&versions); err != nil {
 			return err
 		}
-		migrations := []string{signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration}
+		migrations := []string{
+			signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
+			accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
+		}
 		if len(versions) > len(migrations) {
 			return errors.New("unsupported Citizens schema version")
 		}

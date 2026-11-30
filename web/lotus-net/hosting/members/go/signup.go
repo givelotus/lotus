@@ -44,6 +44,7 @@ type signup struct {
 	origin *url.URL
 	listen string
 	outbox *os.Root
+	edge   *hostedEdge
 	hashes chan struct{}
 }
 
@@ -112,7 +113,11 @@ func (s *signup) protect(method string, next http.HandlerFunc) http.HandlerFunc 
 		origins := r.Header.Values("Origin")
 		originMatches := len(origins) == 1 && origins[0] == s.origin.String()
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if (r.Host != s.origin.Host && r.Host != s.listen) ||
+		hostAllowed := r.Host == s.origin.Host || r.Host == s.listen
+		if s.edge != nil {
+			_, hostAllowed = s.edge.authorize(r)
+		}
+		if !hostAllowed ||
 			(len(origins) != 0 && !originMatches) ||
 			(method != "GET" && (!originMatches || contentType != "application/json")) {
 			authError(w, http.StatusForbidden, "Use the member site to make this change.")

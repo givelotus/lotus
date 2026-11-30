@@ -71,6 +71,10 @@ func run(ctx context.Context) error {
 	if listen == "" {
 		listen = "127.0.0.1:8080"
 	}
+	hosted, err := hostedCitizensFromEnvironment()
+	if err != nil {
+		return err
+	}
 	var privateSignup *signup
 	switch os.Getenv("LOTUS_CITIZENS_PRIVATE_SIGNUP") {
 	case "", "0":
@@ -104,11 +108,30 @@ func run(ctx context.Context) error {
 			return writeOutbox(privateSignup.outbox, entry)
 		})
 	}
+	if hosted != nil {
+		probe, cancel := context.WithTimeout(ctx, 10*time.Second)
+		_, err = pool.Exec(probe, citizensSchemaProbe)
+		cancel()
+		if err != nil {
+			return errors.New("Citizens hosted auth requires the prepared schema")
+		}
+		hosted.register(routes, pool)
+		worker, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			hosted.deliver(worker, pool)
+		}()
+		defer func() {
+			stop()
+			<-done
+		}()
+	}
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	})
-	routes.HandleFunc("GET /readyz", readiness(pool, privateSignup != nil))
+	routes.HandleFunc("GET /readyz", readiness(pool, privateSignup != nil || hosted != nil))
 	server := &http.Server{
 		Addr: listen, Handler: routes,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

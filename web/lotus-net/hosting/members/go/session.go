@@ -101,7 +101,7 @@ func (s *signup) signIn(w http.ResponseWriter, r *http.Request) {
 	var randomToken [32]byte
 	rand.Read(randomToken[:])
 	digest := sha256.Sum256(randomToken[:])
-	previous, hasPrevious := sessionDigest(r)
+	previous, hasPrevious := s.sessionDigest(r)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var currentHash string
 		var eligible bool
@@ -151,7 +151,7 @@ func (s *signup) signOut(w http.ResponseWriter, r *http.Request) {
 	if !readSignupJSON(w, r, &body) {
 		return
 	}
-	if digest, ok := sessionDigest(r); ok {
+	if digest, ok := s.sessionDigest(r); ok {
 		if _, err := s.pool.Exec(r.Context(),
 			`DELETE FROM citizens.sessions WHERE token_digest = $1`, digest[:]); err != nil {
 			sessionUnavailable(w)
@@ -163,7 +163,7 @@ func (s *signup) signOut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *signup) memberPreference(w http.ResponseWriter, r *http.Request) {
-	digest, ok := sessionDigest(r)
+	digest, ok := s.sessionDigest(r)
 	if !ok {
 		memberUnauthorized(w)
 		return
@@ -218,8 +218,8 @@ func (s *signup) memberPreference(w http.ResponseWriter, r *http.Request) {
 	}{Email: email, newsletterPreferenceFields: preference})
 }
 
-func sessionDigest(r *http.Request) ([32]byte, bool) {
-	cookies := r.CookiesNamed(sessionCookie)
+func (s *signup) sessionDigest(r *http.Request) ([32]byte, bool) {
+	cookies := r.CookiesNamed(s.sessionCookieName())
 	if len(cookies) == 1 && len(cookies[0].Value) == tokenEncoding.EncodedLen(32) {
 		raw, err := tokenEncoding.DecodeString(cookies[0].Value)
 		if err == nil && len(raw) == 32 {
@@ -229,9 +229,16 @@ func sessionDigest(r *http.Request) ([32]byte, bool) {
 	return [32]byte{}, false
 }
 
+func (s *signup) sessionCookieName() string {
+	if s.edge != nil {
+		return hostedSessionCookie
+	}
+	return sessionCookie
+}
+
 func (s *signup) setSessionCookie(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: value, Path: "/", HttpOnly: true,
+		Name: s.sessionCookieName(), Value: value, Path: "/", HttpOnly: true,
 		Secure: s.origin.Scheme == "https", SameSite: http.SameSiteLaxMode, MaxAge: maxAge,
 	})
 }

@@ -38,6 +38,10 @@ func (s *signup) registerRecovery(mux *http.ServeMux, deliver func(context.Conte
 }
 
 func (s *signup) registerRecoveryWithCooldown(mux *http.ServeMux, deliver func(context.Context, outboxEntry) error, cooldown time.Duration) {
+	s.registerRecoveryRoutes(mux, deliver, nil, cooldown)
+}
+
+func (s *signup) registerRecoveryRoutes(mux *http.ServeMux, deliver func(context.Context, outboxEntry) error, enqueue enrollmentEnqueue, cooldown time.Duration) {
 	mux.HandleFunc("POST "+requestResetPath, s.protect("POST", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Email string `json:"email"`
@@ -50,16 +54,16 @@ func (s *signup) registerRecoveryWithCooldown(mux *http.ServeMux, deliver func(c
 			authError(w, http.StatusBadRequest, "Enter a valid email address.")
 			return
 		}
-		token, err := s.issuePasswordReset(r.Context(), email, cooldown)
+		token, err := s.issuePasswordReset(r.Context(), email, cooldown, enqueue)
 		if err != nil {
-			signupUnavailable(w)
-			return
+			if enqueue == nil {
+				signupUnavailable(w)
+				return
+			}
+			log.Print("Citizens password reset could not be queued")
 		}
-		if token != "" {
-			link := *s.origin
-			link.Path = resetPagePath
-			link.Fragment = url.Values{"reset": {token}}.Encode()
-			if err := deliver(r.Context(), outboxEntry{To: email, URL: link.String(), Kind: "password-reset"}); err != nil {
+		if token != "" && deliver != nil {
+			if err := deliver(r.Context(), s.passwordResetMail(email, token)); err != nil {
 				log.Print("Citizens password reset delivery failed")
 			}
 		}
@@ -68,7 +72,14 @@ func (s *signup) registerRecoveryWithCooldown(mux *http.ServeMux, deliver func(c
 	mux.HandleFunc("POST "+resetPasswordPath, s.protect("POST", s.resetPassword))
 }
 
-func (s *signup) issuePasswordReset(ctx context.Context, email string, cooldown time.Duration) (string, error) {
+func (s *signup) passwordResetMail(email, token string) outboxEntry {
+	link := *s.origin
+	link.Path = resetPagePath
+	link.Fragment = url.Values{"reset": {token}}.Encode()
+	return outboxEntry{To: email, URL: link.String(), Kind: "password-reset"}
+}
+
+func (s *signup) issuePasswordReset(ctx context.Context, email string, cooldown time.Duration, enqueue enrollmentEnqueue) (string, error) {
 	var token string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var accountID pgtype.UUID
@@ -104,8 +115,20 @@ func (s *signup) issuePasswordReset(ctx context.Context, email string, cooldown 
 			ON CONFLICT (account_id) DO UPDATE
 			SET token_digest = EXCLUDED.token_digest, expires_at = EXCLUDED.expires_at
 		`, accountID, digest[:])
+		if err != nil {
+			return err
+		}
 		token = tokenEncoding.EncodeToString(raw[:])
-		return err
+		if enqueue != nil {
+			queued, err := enqueue(ctx, tx, s.passwordResetMail(email, token))
+			if err != nil {
+				return err
+			}
+			if !queued {
+				return errors.New("Citizens password reset mail was not queued")
+			}
+		}
+		return nil
 	})
 	return token, err
 }

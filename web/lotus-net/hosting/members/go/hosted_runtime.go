@@ -1,0 +1,84 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type hostedCitizens struct {
+	edge  *hostedEdge
+	mail  *resendAccountMail
+	queue *accountMailQueue
+}
+
+func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
+	switch os.Getenv("LOTUS_CITIZENS_HOSTED_AUTH") {
+	case "", "0":
+		return nil, nil
+	case "1":
+	default:
+		return nil, errors.New("LOTUS_CITIZENS_HOSTED_AUTH must be 0 or 1")
+	}
+	if os.Getenv("LOTUS_CITIZENS_PRIVATE_SIGNUP") != "" && os.Getenv("LOTUS_CITIZENS_PRIVATE_SIGNUP") != "0" {
+		return nil, errors.New("Citizens can use only one account mode")
+	}
+	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
+	edge, err := newHostedEdge(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"))
+	if err != nil {
+		return nil, err
+	}
+	rawKey, err := tokenEncoding.DecodeString(os.Getenv("LOTUS_CITIZENS_MAIL_QUEUE_KEY"))
+	if err != nil {
+		return nil, errors.New("Citizens requires a 32-byte base64url mail queue key")
+	}
+	queue, err := newAccountMailQueue(rawKey)
+	if err != nil {
+		return nil, err
+	}
+	mail, err := newResendAccountMail(os.Getenv("LOTUS_CITIZENS_RESEND_API_KEY"), os.Getenv("LOTUS_CITIZENS_RESEND_SENDER"), origin)
+	if err != nil {
+		return nil, err
+	}
+	return &hostedCitizens{edge: edge, queue: queue, mail: mail}, nil
+}
+
+func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
+	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2)}
+	service.registerSessions(mux)
+	service.registerHostedEnrollment(mux, c.queue.Enqueue)
+	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)
+}
+
+func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {
+	for ctx.Err() == nil {
+		work, err := c.queue.ProcessNext(ctx, pool, c.mail.Send)
+		if ctx.Err() != nil {
+			return
+		}
+		switch {
+		case err != nil:
+			log.Print("Citizens account mail worker operation failed")
+		case work.Outcome == accountMailRejected || work.Outcome == accountMailExhausted:
+			log.Printf("Citizens account mail outcome=%s", work.Outcome)
+		}
+		if work.ExpiredPruned != 0 || work.ExhaustedPruned != 0 {
+			log.Printf("Citizens account mail expired=%d exhausted=%d", work.ExpiredPruned, work.ExhaustedPruned)
+		}
+		if err == nil && work.Outcome != accountMailIdle {
+			continue
+		}
+		timer := time.NewTimer(time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
