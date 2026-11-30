@@ -43,7 +43,7 @@ const linuxCheck = [
     <pre class="testnet-command" tabindex="0" aria-label="Check the connected peer and block count"><code>{{ linuxCheck }}</code></pre>
     <p>Look for <code>wss://testnet.lotus.net:11605/p2p/ws</code> in the peer list.
       After sync, the block count should be at least 1. Press Ctrl+C in the first
-      terminal to stop. This test chain can be reset.</p>
+      terminal to stop. Use fresh test keys. This test chain can be reset.</p>
     <h2>Lotus development files</h2>
     <ul>
       <li>
