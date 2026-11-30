@@ -24,6 +24,9 @@ var newsletterPreferenceMigration string
 //go:embed migrations/009_newsletter_projection.sql
 var newsletterProjectionMigration string
 
+//go:embed migrations/013_newsletter_delivery_status.sql
+var newsletterDeliveryStatusMigration string
+
 const newsletterProjectionSchemaProbe = `
 	SELECT revision, applied_revision, requested_at FROM citizens.newsletter_projection LIMIT 0
 `
@@ -48,16 +51,18 @@ type newsletterPreferenceFields struct {
 }
 
 type newsletterPreferenceState struct {
-	verifiedAt    time.Time
-	revision      int64
-	subscribed    bool
-	blockedReason string
+	verifiedAt       time.Time
+	revision         int64
+	subscribed       bool
+	blockedReason    string
+	projectionStatus string
 }
 
 const selectNewsletterPreference = `
 	SELECT a.email_verified_at, COALESCE(p.revision, 0),
 	       COALESCE(p.subscribed AND p.consent_email = a.email AND p.email_verified_at = a.email_verified_at, false),
-	       COALESCE(citizens.newsletter_blocked_reason(a.id, a.email), '')
+	       COALESCE(citizens.newsletter_blocked_reason(a.id, a.email), ''),
+	       COALESCE(citizens.newsletter_delivery_status(a.id, a.email), '')
 	FROM citizens.accounts a
 	LEFT JOIN citizens.newsletter_preferences p ON p.account_id = a.id
 	WHERE a.id = $1::text::uuid AND a.email = $2 AND a.email_verified_at IS NOT NULL
@@ -70,7 +75,7 @@ type newsletterPreferenceQueryer interface {
 func queryNewsletterPreference(ctx context.Context, database newsletterPreferenceQueryer, accountID, email string) (newsletterPreferenceState, error) {
 	var preference newsletterPreferenceState
 	err := database.QueryRow(ctx, selectNewsletterPreference, accountID, email).
-		Scan(&preference.verifiedAt, &preference.revision, &preference.subscribed, &preference.blockedReason)
+		Scan(&preference.verifiedAt, &preference.revision, &preference.subscribed, &preference.blockedReason, &preference.projectionStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errNewsletterScopeChanged
 	}
@@ -90,6 +95,12 @@ func (state newsletterPreferenceState) fields(accountID, email string, sessionDi
 		delivery = "unsubscribed"
 	case state.blockedReason != "":
 		delivery = "suppressed"
+	case state.projectionStatus == "pending":
+		delivery = "pending"
+	case state.projectionStatus == "confirmed" && state.subscribed:
+		delivery = "subscribed"
+	case state.projectionStatus == "confirmed":
+		delivery = "unsubscribed"
 	case state.subscribed:
 		delivery = "unconfirmed"
 	}
@@ -129,8 +140,7 @@ func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 			return nil
 		}
 
-		var nextRevision int64
-		err = tx.QueryRow(ctx, `
+		_, err = tx.Exec(ctx, `
 			INSERT INTO citizens.newsletter_preferences AS preference
 				(account_id, consent_email, email_verified_at, subscribed, consent_version, changed_at, revision)
 			VALUES ($1::text::uuid, $2, $3, $4, $5, statement_timestamp(), 1)
@@ -141,28 +151,22 @@ func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 				consent_version = excluded.consent_version,
 				changed_at = excluded.changed_at,
 				revision = preference.revision + 1
-			RETURNING revision
-		`, accountID, email, state.verifiedAt, subscribed, newsletterConsentVersion).Scan(&nextRevision)
+		`, accountID, email, state.verifiedAt, subscribed, newsletterConsentVersion)
 		if err != nil {
 			return err
 		}
-		if subscribed {
-			// The write trigger now holds the email's projection lock. A callback
-			// can have acquired it first while the email had no account to lock.
-			err := tx.QueryRow(ctx, `
-				SELECT COALESCE(citizens.newsletter_blocked_reason($1::text::uuid, $2), '')
-			`, accountID, email).Scan(&state.blockedReason)
-			if err != nil {
-				return err
-			}
-			if state.blockedReason != "" {
-				fields = state.fields(accountID, email, sessionDigest)
-				return errNewsletterOptInBlocked
-			}
+		// The write trigger holds the projection lock. A callback can have
+		// acquired it first while the address had no account to lock.
+		saved, err := queryNewsletterPreference(ctx, tx, accountID, email)
+		if err != nil {
+			return err
 		}
-		state.revision = nextRevision
-		state.subscribed = subscribed
-		fields = state.fields(accountID, email, sessionDigest)
+		if subscribed && saved.blockedReason != "" {
+			state.blockedReason = saved.blockedReason
+			fields = state.fields(accountID, email, sessionDigest)
+			return errNewsletterOptInBlocked
+		}
+		fields = saved.fields(accountID, email, sessionDigest)
 		return nil
 	})
 	if errors.Is(err, errNewsletterOptInBlocked) {

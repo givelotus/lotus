@@ -71,7 +71,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for _, statement := range []string{
 			"CREATE SCHEMA citizens", signupMigration, string(sessionFixtureMigration),
-			newsletterPreferenceMigration, newsletterProjectionMigration, newsletterResendEventsMigration, newsletterPreferenceSchemaProbe,
+			newsletterPreferenceMigration, newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, newsletterDeliveryStatusMigration, newsletterPreferenceSchemaProbe,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				return err
@@ -223,23 +223,36 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	}
 	enabled := read()
 	checkProjection(1, 0)
-	if _, err := pool.Exec(ctx, "UPDATE citizens.newsletter_projection SET applied_revision = 1 WHERE email = $1", email); err != nil {
-		t.Fatal(err)
+	if !enabled.Subscribed || enabled.NewsletterDelivery != "pending" || enabled.UpdatesSession == initial.UpdatesSession {
+		t.Fatalf("unexpected pending preference: %#v", enabled)
 	}
-	if !enabled.Subscribed || enabled.NewsletterDelivery != "unconfirmed" || enabled.UpdatesSession == initial.UpdatesSession {
-		t.Fatalf("unexpected saved preference: %#v", enabled)
+	expectTrue := func(query string, args ...any) {
+		t.Helper()
+		var ok bool
+		if err := pool.QueryRow(ctx, query, args...).Scan(&ok); err != nil || !ok {
+			t.Fatalf("reconciliation fixture failed, ok=%v err=%v", ok, err)
+		}
 	}
+	expectTrue("SELECT citizens.record_newsletter_work($1, 1, true, gen_random_uuid(), NULL, false, 0, false)", email)
+	expectTrue("SELECT citizens.arm_newsletter_admission($1, 1)", email)
+	expectTrue("SELECT citizens.record_newsletter_work($1, 1, true, NULL, NULL, true, 0, true)", email)
 	pool.Close()
 	pool = connect()
 	defer pool.Close()
-	if persisted := read(); persisted != enabled {
-		t.Fatalf("preference changed after reconnect: %#v", persisted)
+	confirmed := read()
+	if !confirmed.Subscribed || confirmed.NewsletterDelivery != "subscribed" || confirmed.UpdatesSession != enabled.UpdatesSession {
+		t.Fatalf("provider confirmation changed consent or failed to appear: %#v", confirmed)
 	}
 	checkProjection(1, 1)
-	disabled := save(enabled.UpdatesSession, false)
+	disabled := save(confirmed.UpdatesSession, false)
 	checkProjection(2, 1)
-	if disabled.Subscribed || disabled.NewsletterDelivery != "off" || disabled.UpdatesSession == enabled.UpdatesSession {
-		t.Fatalf("unexpected opted-out preference: %#v", disabled)
+	if disabled.Subscribed || disabled.NewsletterDelivery != "pending" || disabled.UpdatesSession == enabled.UpdatesSession {
+		t.Fatalf("unexpected pending opt-out: %#v", disabled)
+	}
+	expectTrue("SELECT citizens.record_newsletter_work($1, 2, false, NULL, NULL, true, 0, false)", email)
+	if reconciled := read(); reconciled.Subscribed || reconciled.NewsletterDelivery != "unsubscribed" ||
+		reconciled.UpdatesSession != disabled.UpdatesSession {
+		t.Fatalf("provider opt-out confirmation changed consent or failed to appear: %#v", reconciled)
 	}
 	reject(session, enabled.UpdatesSession, true)
 
@@ -253,7 +266,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	reject(session, enabledAgain.UpdatesSession, true)
-	checkProjection(4, 1)
+	checkProjection(4, 2)
 	if _, err := pool.Exec(ctx, `
 		UPDATE citizens.accounts SET email = $2, email_verified_at = statement_timestamp() + interval '1 second'
 		WHERE id = $1::text::uuid
@@ -266,11 +279,11 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	}
 	reject(session, enabledAgain.UpdatesSession, true)
 	save(reverified.UpdatesSession, true)
-	checkProjection(5, 1)
+	checkProjection(5, 2)
 	if _, err := pool.Exec(ctx, "DELETE FROM citizens.accounts WHERE id = $1::text::uuid", accountID); err != nil {
 		t.Fatal(err)
 	}
-	checkProjection(6, 1)
+	checkProjection(6, 2)
 
 	// Force the callback past its missing-account lookup before enrolling the
 	// address again. Then queue the callback ahead of the opt-in on the same row.
@@ -356,5 +369,5 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	`, accountID).Scan(&preferences); err != nil || preferences != 0 {
 		t.Fatalf("refused opt-in persisted a preference: %d, err=%v", preferences, err)
 	}
-	checkProjection(7, 1)
+	checkProjection(7, 2)
 }
