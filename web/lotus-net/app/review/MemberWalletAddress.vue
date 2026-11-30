@@ -1,4 +1,6 @@
 <script setup>
+import MemberPayoutHistory from './MemberPayoutHistory.vue'
+
 const props = defineProps({ email: { type: String, required: true } })
 const emit = defineEmits(['session-changed'])
 const endpoint = '/api/member/wallet-address'
@@ -47,6 +49,20 @@ async function load() {
     if (!lifetime.signal.aborted && !sessionChanged(failure)) error.value = 'Could not load the receiving address. Try again.'
   } finally {
     busy.value = false
+  }
+}
+
+async function fetchPayouts(path, options) {
+  const scope = saved.value?.scope
+  try {
+    const page = await $fetch(path, options)
+    if (page.scope !== scope || saved.value?.scope !== scope) {
+      throw { data: { error: 'The saved Vase address changed. Refresh your account.' } }
+    }
+    return page
+  } catch (failure) {
+    if (!options.signal?.aborted) sessionChanged(failure)
+    throw failure
   }
 }
 
@@ -117,6 +133,7 @@ onBeforeUnmount(() => lifetime.abort())
           <button v-if="saved.address" type="button" :aria-disabled="busy" @click="save(null)">Remove receiving address</button>
         </div>
       </form>
+      <MemberPayoutHistory v-if="saved.address && saved.miningPayouts" :key="saved.scope" :fetch-page="fetchPayouts" />
     </template>
     <button v-else-if="error" type="button" :aria-disabled="busy" @click="load">Try again</button>
     <p v-else>Loading receiving address…</p>

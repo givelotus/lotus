@@ -23,10 +23,11 @@ const walletLinkSchemaProbe = `
 const walletLinkPath = "/api/member/wallet-address"
 
 type walletLinkFields struct {
-	Email   string            `json:"email"`
-	Profile walletLinkProfile `json:"profile"`
-	Address *string           `json:"address"`
-	Scope   string            `json:"scope"`
+	Email         string            `json:"email"`
+	Profile       walletLinkProfile `json:"profile"`
+	Address       *string           `json:"address"`
+	Scope         string            `json:"scope"`
+	MiningPayouts bool              `json:"miningPayouts,omitempty"`
 }
 
 var errWalletLinkChanged = errors.New("Citizens wallet link changed")
@@ -38,15 +39,15 @@ func walletLinkScope(profile walletLinkProfile, account, generation string, revi
 	return tokenEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (s *signup) registerWalletLink(mux *http.ServeMux, profile walletLinkProfile) {
+func (s *signup) registerWalletLink(mux *http.ServeMux, profile walletLinkProfile, miningPayouts bool) {
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		mux.HandleFunc(method+" "+walletLinkPath, s.protect(method, func(w http.ResponseWriter, r *http.Request) {
-			s.walletLink(w, r, profile)
+			s.walletLink(w, r, profile, miningPayouts)
 		}))
 	}
 }
 
-func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile walletLinkProfile) {
+func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile walletLinkProfile, miningPayouts bool) {
 	digest, ok := s.sessionDigest(r)
 	if !ok {
 		memberUnauthorized(w)
@@ -95,7 +96,7 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 		}
 	}
 
-	fields := walletLinkFields{Email: email, Profile: profile}
+	fields := walletLinkFields{Email: email, Profile: profile, MiningPayouts: miningPayouts}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockVerifiedMemberSession(ctx, tx, account, email, digest); err != nil {
 			return err

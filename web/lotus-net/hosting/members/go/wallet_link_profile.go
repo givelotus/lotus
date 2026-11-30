@@ -11,31 +11,36 @@ import (
 )
 
 type walletLinkProfile struct {
-	ID         string `json:"id"`
-	Checkpoint string `json:"checkpoint"`
-	AddressHRP string `json:"addressHrp"`
-	Network    string `json:"network"`
+	ID                        string `json:"id"`
+	Checkpoint                string `json:"checkpoint"`
+	AddressHRP                string `json:"addressHrp"`
+	Network                   string `json:"network"`
+	genesis, chainID, indexID string
+	coinbaseMaturity          uint64
 }
 
 type walletRegistryEntry struct {
-	Status         string `json:"status"`
-	OwnerApproved  bool   `json:"owner_approved"`
-	ReleaseEnabled bool   `json:"release_eligible"`
-	ExtSigning     *bool  `json:"extension_signing_enabled"`
-	Network        string `json:"rpc_network"`
-	AddressHRP     string `json:"native_address_hrp"`
-	Version        int    `json:"native_transaction_version"`
-	HashOrder      string `json:"rpc_genesis_byte_order"`
-	Genesis        string `json:"genesis_rpc_hex"`
-	ChronikGenesis string `json:"genesis_chronik_hex"`
-	ChainID        string `json:"signing_chain_id_hex"`
-	IndexID        string `json:"chronik_index_profile_id"`
-	Checkpoint     string `json:"block_1_rpc_hex"`
-	DaemonSHA      string `json:"daemon_sha256"`
-	Commit         string `json:"source_commit"`
-	Tree           string `json:"source_tree"`
-	CAIP2          string `json:"caip2"`
+	Status           string `json:"status"`
+	OwnerApproved    bool   `json:"owner_approved"`
+	ReleaseEnabled   bool   `json:"release_eligible"`
+	ExtSigning       *bool  `json:"extension_signing_enabled"`
+	Network          string `json:"rpc_network"`
+	AddressHRP       string `json:"native_address_hrp"`
+	Version          int    `json:"native_transaction_version"`
+	HashOrder        string `json:"rpc_genesis_byte_order"`
+	Genesis          string `json:"genesis_rpc_hex"`
+	ChronikGenesis   string `json:"genesis_chronik_hex"`
+	ChainID          string `json:"signing_chain_id_hex"`
+	IndexID          string `json:"chronik_index_profile_id"`
+	Checkpoint       string `json:"block_1_rpc_hex"`
+	DaemonSHA        string `json:"daemon_sha256"`
+	Commit           string `json:"source_commit"`
+	Tree             string `json:"source_tree"`
+	CAIP2            string `json:"caip2"`
+	CoinbaseMaturity uint64 `json:"coinbase_maturity_blocks"`
 }
+
+const walletAddressAlphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
 var walletLinkHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var walletLinkRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
@@ -76,7 +81,9 @@ func qualifiedWalletLinkProfile(data []byte, digest, checkpoint string) (*wallet
 			return nil, failure
 		}
 	}
-	return &walletLinkProfile{ID: id, Checkpoint: checkpoint, AddressHRP: entry.AddressHRP, Network: entry.Network}, nil
+	return &walletLinkProfile{ID: id, Checkpoint: checkpoint, AddressHRP: entry.AddressHRP, Network: entry.Network,
+		genesis: entry.ChronikGenesis, chainID: entry.ChainID, indexID: entry.IndexID,
+		coinbaseMaturity: entry.CoinbaseMaturity}, nil
 }
 
 func walletLinkFromEnvironment() (*walletLinkProfile, error) {
@@ -110,11 +117,11 @@ func canonicalWalletLinkAddress(input string, profile walletLinkProfile) (string
 	if len(body) != 61 || body[0] != 'p' {
 		return "", false
 	}
-	const alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
 	generators := [...]uint64{0x98f2bc8e61, 0x79b76d99e2, 0xf33e5fb3c4, 0xae2eabe2a8, 0x1e4f43e470}
 	var checksum uint64 = 1
 	for i := range len(body) {
-		symbol := strings.IndexByte(alphabet, body[i])
+		symbol := strings.IndexByte(walletAddressAlphabet, body[i])
 		if symbol < 0 || (i == 52 && symbol&15 != 0) {
 			return "", false
 		}

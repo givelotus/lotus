@@ -18,6 +18,7 @@ type hostedCitizens struct {
 	queue         *accountMailQueue
 	resendWebhook *svix.Webhook
 	walletProfile *walletLinkProfile
+	payoutIndex   *miningPayoutIndex
 }
 
 func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
@@ -59,14 +60,21 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+	payoutIndex, err := newMiningPayoutIndex(os.Getenv("LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN"), walletProfile)
+	if err != nil {
+		return nil, err
+	}
+	return &hostedCitizens{payoutIndex: payoutIndex, walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
 	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil}
 	service.registerSessions(mux)
 	if c.walletProfile != nil {
-		service.registerWalletLink(mux, *c.walletProfile)
+		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil)
+		if c.payoutIndex != nil {
+			c.payoutIndex.register(mux, service)
+		}
 	}
 	service.registerHostedEnrollment(mux, c.queue.Enqueue)
 	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)
