@@ -151,7 +151,8 @@ const personas = [
         await wallet.waitFor();
         await trade.waitFor();
       }
-      for (const link of [requestFunds, wallet, trade, community]) {
+      const peerRequest = page.getByRole('link', { name: 'Join Citizens to make a test payment request', exact: true });
+      for (const link of [requestFunds, peerRequest, wallet, trade, community]) {
         if (!await link.count()) continue;
         await page.keyboard.press(nextLink);
         assert.ok(await link.evaluate(el => document.activeElement === el), 'First-funds actions follow reading order');
@@ -1172,7 +1173,8 @@ const personas = [
     async visit(page) {
       const paths = page.getByRole('region', { name: 'A wallet to pay. A place to talk.' });
       await answer(page, 'What are Vase and Rapture for?', paths, [
-        /Vase.*private testing/, /Rapture.*wallet with messaging/, /open it at Signet/,
+        hostedReview ? /Vase.*Use test XPI to try it with a friend/ : /Vase.*private testing/,
+        /Rapture.*wallet with messaging/, /open it at Signet/,
       ]);
       await follow(page, 'Explore Rapture', '/rapture/');
       await answer(page, 'What can I actually try now?', page.getByRole('main'), [
