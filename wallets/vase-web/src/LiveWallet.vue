@@ -423,6 +423,7 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 .live-wallet .toolbar h1 { text-align: center; overflow-wrap: anywhere; }
+.live-wallet .panel .error { overflow-wrap: anywhere; }
 .send-form { display: grid; gap: .5rem; }
 .send-form > label { margin: .35rem 0 0; }
 .send-form > textarea { resize: none; }
