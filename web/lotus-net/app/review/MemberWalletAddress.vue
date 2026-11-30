@@ -14,6 +14,20 @@ const message = ref('')
 const error = ref('')
 const lifetime = new AbortController()
 const miningReceipt = ref(null)
+const requestNotice = ref('')
+const showRequestText = ref(false)
+const requestField = ref(null)
+const copyingRequest = ref(false)
+const paymentRequest = computed(() => {
+  if (!saved.value?.address) return ''
+  const { address, profile } = saved.value
+  return [
+    'Could you send me test XPI in Vase?',
+    'Lotus testnet: ' + profile.id,
+    'Block-one checkpoint: ' + profile.checkpoint,
+    'Receiving address: ' + address,
+  ].join('\n')
+})
 const shortened = computed(() => {
   const value = saved.value?.address
   return value ? value.slice(0, 12) + '…' + value.slice(-8) : ''
@@ -107,6 +121,30 @@ async function save(value) {
   }
 }
 
+async function copyPaymentRequest() {
+  if (copyingRequest.value || busy.value || !paymentRequest.value) return
+  const text = paymentRequest.value
+  copyingRequest.value = true
+  requestNotice.value = ''
+  try {
+    await navigator.clipboard.writeText(text)
+    if (paymentRequest.value === text) requestNotice.value = 'Test payment request copied.'
+  } catch {
+    if (paymentRequest.value !== text) return
+    showRequestText.value = true
+    requestNotice.value = 'Select and copy this test payment request.'
+    await nextTick()
+    requestField.value?.focus()
+    requestField.value?.select()
+  } finally {
+    copyingRequest.value = false
+  }
+}
+
+watch(paymentRequest, () => {
+  requestNotice.value = ''
+  showRequestText.value = false
+})
 watch(saved, value => {
   emit('mining-capability', value?.miningWorker ? { addressSaved: Boolean(value.address) } : null)
 })
@@ -129,6 +167,11 @@ onBeforeUnmount(() => lifetime.abort())
           <summary>Show full receiving address</summary>
           <code>{{ saved.address }}</code>
         </details>
+        <p>Ask someone who already has test XPI to send some to this address on the same testnet.</p>
+        <button type="button" :aria-disabled="copyingRequest || busy" @click="copyPaymentRequest">Copy test payment request</button>
+        <textarea v-if="showRequestText" ref="requestField" :value="paymentRequest"
+          aria-label="Test payment request" rows="5" readonly></textarea>
+        <p role="status">{{ requestNotice }}</p>
       </div>
       <p v-else>No receiving address saved.</p>
       <form @submit.prevent="save(address)">
@@ -174,5 +217,12 @@ input, button {
   gap: .5rem;
 }
 button { max-inline-size: 100%; }
+textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: .6rem;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
 button[aria-disabled="true"] { opacity: .65; }
 </style>

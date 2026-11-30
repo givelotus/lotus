@@ -504,7 +504,6 @@ async function changeSponsorRecognition(event) {
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
       <p><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
-      <p v-if="member.canLinkWallet"><a href="#vase-address" @click="focusAccountLink($event, '#vase-address')">Manage your Vase receiving address</a></p>
       <p v-if="meetupSummary">
         <NuxtLink class="meetup-shortcut" to="/review/account/#meetup-inbox-title"
           @click="focusAccountLink($event, '#meetup-inbox-title')">{{ meetupInboxLabel }}</NuxtLink>
@@ -521,6 +520,8 @@ async function changeSponsorRecognition(event) {
         <h2 id="first-step-title">Pick a first step</h2>
         <NuxtLink v-if="miningTarget" :to="miningTarget"
           @click="focusAccountLink($event, miningTarget)">Mine test XPI</NuxtLink>
+        <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash"
+          @click="focusAccountLink($event, walletAddressHash)">Receive test XPI from someone</NuxtLink>
         <NuxtLink v-if="firstFundsPilot && testFundsAction" :to="{ path: '/review/account/', hash: firstFundsHash }"
           @click="focusAccountLink($event, firstFundsHash)">{{ testFundsAction }}</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
