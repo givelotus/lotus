@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus V2 daemon JSON-RPC reference — Lotus V2 Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+<div class="nav-group-title">5. API References</div>
+<a class="nav-link active" href="daemon-rpc.html">Daemon JSON-RPC</a>
+<a class="nav-link" href="chronik-api.html">Chronik HTTP &amp; WebSocket</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/daemon-rpc.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="lotus-v2-daemon-json-rpc-reference">Lotus V2 daemon JSON-RPC reference</h1>
+<p>Inventory for daemon source <code>81854d7c802842f165da86273480f8d73f8021cd</code> and tree <code>eba045e638193568d440d5645696b4254cf35d59</code>. It lists 155 core registrations and 61 registrations from the optional compiled-in wallet. The pinned Linux AMD64 candidate was built with <code>BUILD_WALLET=OFF</code>. Core also includes runtime-dependent methods. For example, mining pool operations need pool configuration, and generation or diagnostics may be gated by chain, flags, or the method's policy.</p>
+<p>Lotus daemon JSON-RPC uses the authenticated node RPC interface. The CLI command <code>lotus-cli help &lt;method&gt;</code> gives exact argument names and types, defaults, return fields and errors described by that daemon. The linked <code>RPCHelpMan</code> definitions carry the same source metadata. Result type sets below include both top-level and nested types. <code>ANY</code> means the method does not declare a more specific result type. A dash means the source extractor found no explicit type, so consult the linked help definition. Source links refer to the exact candidate pin and require access to that object.</p>
+<p><code>getchainconfig</code> reports the full genesis and separate signing ChainID in this build. The optional <code>chain.caip2</code> addition in private commit <code>684e8dcf98b4e6dcc4b112e4cc99e0d0a79b7cbe</code> is pending Linux build and qualification. See the <a href="chronik-api.html">Chronik API reference</a> for the separate indexer interface.</p>
+<p>This inventory is generated from the pinned source instead of querying a running daemon. The <code>hidden</code> group includes internal, test and compatibility commands omitted from general <code>help</code>. Registration establishes a name and category. It does not attest that the operation is enabled, recommended, or exercised on the release profile.</p>
+<h2 id="avalanche-25">avalanche (25)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L123"><code>addavalanchenode</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L212"><code>buildavalancheproof</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L550"><code>decodeavalanchedelegation</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>ARR</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L346"><code>decodeavalancheproof</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code>, <code>STR</code>, <code>ARR</code>, <code>STR_AMOUNT</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L476"><code>delegateavalancheproof</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1897"><code>finalizetransaction</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L633"><code>getavalancheinfo</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>STR_HEX</code>, <code>STR_AMOUNT</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L35"><code>getavalanchekey</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L844"><code>getavalanchepeerinfo</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L940"><code>getavalancheproofs</code></a></td>
+<td><code>OBJ</code>, <code>ARR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L2020"><code>getfinaltransactions</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code>, <code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1760"><code>getflakyproofs</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>STR_AMOUNT</code>, <code>STR</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1298"><code>getrawavalancheproof</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1243"><code>getremoteproofs</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>BOOL</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1002"><code>getstakingreward</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>STR</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1369"><code>invalidateavalancheproof</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1421"><code>isfinalblock</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1464"><code>isfinaltransaction</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1562"><code>reconsideravalancheproof</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1968"><code>removetransaction</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1617"><code>sendavalancheproof</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1714"><code>setflakyproof</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1163"><code>setstakingreward</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1689"><code>verifyavalanchedelegation</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1666"><code>verifyavalancheproof</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="blockchain-31">blockchain (31)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L2908"><code>dumptxoutset</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L266"><code>getbestblockhash</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L791"><code>getblock</code></a></td>
+<td><code>STR_HEX</code>, <code>OBJ</code>, <code>NUM</code>, <code>ARR</code>, <code>NUM_TIME</code>, <code>ELISION</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1524"><code>getblockchaininfo</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>NUM</code>, <code>NUM_TIME</code>, <code>BOOL</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L248"><code>getblockcount</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L2765"><code>getblockfilter</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L494"><code>getblockfrompeer</code></a></td>
+<td><code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L551"><code>getblockhash</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L592"><code>getblockheader</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>NUM_TIME</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L2192"><code>getblockstats</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L3379"><code>getchainstates</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>ARR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1637"><code>getchaintips</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L2042"><code>getchaintxstats</code></a></td>
+<td><code>OBJ</code>, <code>NUM_TIME</code>, <code>NUM</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L474"><code>getdifficulty</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L2043"><code>getfeerateinfo</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L660"><code>getmempoolancestors</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code>, <code>OBJ_DYN</code>, <code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L731"><code>getmempooldescendants</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code>, <code>OBJ_DYN</code>, <code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L805"><code>getmempoolentry</code></a></td>
+<td><code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L895"><code>getmempoolinfo</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>NUM</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L594"><code>getrawmempool</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code>, <code>OBJ_DYN</code>, <code>OBJ</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1310"><code>gettxout</code></a></td>
+<td><code>NONE</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>STR_AMOUNT</code>, <code>ARR</code>, <code>STR</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/txoutproof.cpp#L23"><code>gettxoutproof</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1063"><code>gettxoutsetinfo</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L951"><code>importmempool</code></a></td>
+<td><code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L3258"><code>loadtxoutset</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1762"><code>preciousblock</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L975"><code>pruneblockchain</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L1038"><code>savemempool</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L2538"><code>scantxoutset</code></a></td>
+<td><code>BOOL</code>, <code>NONE</code>, <code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code>, <code>ARR</code>, <code>STR</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1484"><code>verifychain</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/txoutproof.cpp#L153"><code>verifytxoutproof</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="control-6">control (6)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L572"><code>getmemoryinfo</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/server.cpp#L297"><code>getrpcinfo</code></a></td>
+<td><code>OBJ</code>, <code>ARR</code>, <code>STR</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/server.cpp#L224"><code>help</code></a></td>
+<td><code>STR</code>, <code>ANY</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L663"><code>logging</code></a></td>
+<td><code>OBJ_DYN</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/server.cpp#L253"><code>stop</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/server.cpp#L282"><code>uptime</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="generating-3">generating (3)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L468"><code>generateblock</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L417"><code>generatetoaddress</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L349"><code>generatetodescriptor</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="hidden-24">hidden (24)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L667"><code>addconnection</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L1456"><code>addpeeraddress</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L781"><code>echo</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L784"><code>echojson</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L403"><code>generate</code></a></td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1834"><code>getavailabilityscore</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L3782"><code>getfastsyncinfo</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>NUM</code>, <code>STR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L1114"><code>getorphantxs</code></a></td>
+<td><code>ARR</code>, <code>STR_HEX</code>, <code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1863"><code>getstakecontendervote</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/avalanche.cpp#L1110"><code>hasstakingreward</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1834"><code>invalidateblock</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L508"><code>mockscheduler</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1862"><code>parkblock</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L3586"><code>peelfastsyncblock</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1943"><code>reconsiderblock</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L1522"><code>sendmsgtopeer</code></a></td>
+<td><code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L3453"><code>setfastsyncpivot</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L464"><code>setmocktime</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L3706"><code>syncutxoshardswarm</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>STR_HEX</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L455"><code>syncwithvalidationinterfacequeue</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L1973"><code>unparkblock</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L345"><code>waitforblock</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L402"><code>waitforblockheight</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/blockchain.cpp#L294"><code>waitfornewblock</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="mining-15">mining (15)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L966"><code>getblocktemplate</code></a></td>
+<td><code>NONE</code>, <code>STR</code>, <code>OBJ</code>, <code>NUM</code>, <code>STR_HEX</code>, <code>ARR</code>, <code>ELISION</code>, <code>STR_AMOUNT</code>, <code>NUM_TIME</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L643"><code>getchainconfig</code></a></td>
+<td><code>ANY</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L754"><code>getmininginfo</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2654"><code>getminingjob</code></a></td>
+<td><code>ANY</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L126"><code>getnetworkhashps</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2758"><code>getpoolinfo</code></a></td>
+<td><code>ANY</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2776"><code>getpoolworker</code></a></td>
+<td><code>ANY</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2402"><code>getrawunsolvedblock</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L842"><code>prioritisetransaction</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2124"><code>submitblock</code></a></td>
+<td><code>NONE</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2357"><code>submitheader</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2343"><code>submitminedheader</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2707"><code>submitminingshare</code></a></td>
+<td><code>ANY</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2351"><code>submitsealedblock</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2347"><code>submitsealedheader</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="network-15">network (15)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L608"><code>addnode</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L1312"><code>clearbanned</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L744"><code>disconnectnode</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L799"><code>getaddednodeinfo</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L44"><code>getconnectioncount</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/abc.cpp#L11"><code>getexcessiveblock</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L886"><code>getnettotals</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>NUM_TIME</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L999"><code>getnetworkinfo</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code>, <code>STR</code>, <code>STR_HEX</code>, <code>ARR</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L1358"><code>getnodeaddresses</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>NUM_TIME</code>, <code>NUM</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L173"><code>getpeerinfo</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>NUM</code>, <code>STR</code>, <code>STR_HEX</code>, <code>BOOL</code>, <code>NUM_TIME</code>, <code>OBJ_DYN</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L62"><code>getwebtransportinfo</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>ARR</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L1264"><code>listbanned</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR</code>, <code>NUM_TIME</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L148"><code>ping</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L1157"><code>setban</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/net.cpp#L1336"><code>setnetworkactive</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="optional-wallet-build-hidden-1">Optional wallet build / hidden (1)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4974"><code>createwallettransaction</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="optional-wallet-build-rawtransactions-1">Optional wallet build / rawtransactions (1)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L3430"><code>fundrawtransaction</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>STR_AMOUNT</code>, <code>NUM</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="optional-wallet-build-wallet-59">Optional wallet build / wallet (59)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L1986"><code>abandontransaction</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L261"><code>abortrescan</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L873"><code>addmultisigaddress</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L2432"><code>backupwallet</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2822"><code>createwallet</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L1139"><code>dumpcoins</code></a></td>
+<td><code>OBJ_DYN</code>, <code>ARR</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L906"><code>dumpprivkey</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L959"><code>dumpwallet</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/encrypt.cpp#L242"><code>encryptwallet</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4160"><code>getaddressesbylabel</code></a></td>
+<td><code>OBJ_DYN</code>, <code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L3929"><code>getaddressinfo</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>STR_HEX</code>, <code>BOOL</code>, <code>NUM</code>, <code>ARR</code>, <code>ELISION</code>, <code>NUM_TIME</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L642"><code>getbalance</code></a></td>
+<td><code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2382"><code>getbalances</code></a></td>
+<td><code>OBJ</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L99"><code>getnewaddress</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L164"><code>getrawchangeaddress</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L546"><code>getreceivedbyaddress</code></a></td>
+<td><code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L596"><code>getreceivedbylabel</code></a></td>
+<td><code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L1810"><code>gettransaction</code></a></td>
+<td><code>OBJ</code>, <code>STR_AMOUNT</code>, <code>ARR</code>, <code>BOOL</code>, <code>STR</code>, <code>NUM</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L714"><code>getunconfirmedbalance</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2477"><code>getwalletinfo</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>NUM</code>, <code>STR_AMOUNT</code>, <code>NUM_TIME</code>, <code>STR_HEX</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L294"><code>importaddress</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L2214"><code>importdescriptors</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>ELISION</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L1745"><code>importmulti</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>ELISION</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L135"><code>importprivkey</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L429"><code>importprunedfunds</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L587"><code>importpubkey</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L698"><code>importwallet</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2041"><code>keypoolrefill</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L425"><code>listaddressgroupings</code></a></td>
+<td><code>ARR</code>, <code>ARR_FIXED</code>, <code>STR</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4229"><code>listlabels</code></a></td>
+<td><code>ARR</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2261"><code>listlockunspent</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L1142"><code>listreceivedbyaddress</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>STR_AMOUNT</code>, <code>NUM</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L1219"><code>listreceivedbylabel</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>BOOL</code>, <code>STR_AMOUNT</code>, <code>NUM</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L1576"><code>listsinceblock</code></a></td>
+<td><code>OBJ</code>, <code>ARR</code>, <code>BOOL</code>, <code>STR</code>, <code>STR_AMOUNT</code>, <code>NUM</code>, <code>ELISION</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L1418"><code>listtransactions</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>STR_AMOUNT</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2998"><code>listunspent</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>STR</code>, <code>STR_AMOUNT</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2615"><code>listwalletdir</code></a></td>
+<td><code>OBJ</code>, <code>ARR</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2655"><code>listwallets</code></a></td>
+<td><code>ARR</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2684"><code>loadwallet</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2095"><code>lockunspent</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L537"><code>removeprunedfunds</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L3705"><code>rescanblockchain</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/backup.cpp#L2471"><code>restorewallet</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4291"><code>send</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>STR_HEX</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L742"><code>sendmany</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L324"><code>sendtoaddress</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4536"><code>sethdseed</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L210"><code>setlabel</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2328"><code>settxfee</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2738"><code>setwalletflag</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/signmessage.cpp#L13"><code>signmessage</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L3574"><code>signrawtransactionwithwallet</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>BOOL</code>, <code>ARR</code>, <code>NUM</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L2934"><code>unloadwallet</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4935"><code>upgradewallet</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4737"><code>walletcreatefundedpsbt</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>STR_AMOUNT</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/encrypt.cpp#L196"><code>walletlock</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/encrypt.cpp#L12"><code>walletpassphrase</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpc/encrypt.cpp#L133"><code>walletpassphrasechange</code></a></td>
+<td><code>NONE</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/wallet/rpcwallet.cpp#L4636"><code>walletprocesspsbt</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>BOOL</code>, <code>NUM</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="rawtransactions-23">rawtransactions (23)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1665"><code>analyzepsbt</code></a></td>
+<td><code>OBJ</code>, <code>ARR</code>, <code>BOOL</code>, <code>STR_HEX</code>, <code>STR</code>, <code>NUM</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1191"><code>combinepsbt</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L604"><code>combinerawtransaction</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1425"><code>converttopsbt</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1322"><code>createpsbt</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L412"><code>createrawtransaction</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L845"><code>decodepsbt</code></a></td>
+<td><code>OBJ</code>, <code>ELISION</code>, <code>OBJ_DYN</code>, <code>STR_HEX</code>, <code>ARR</code>, <code>NUM</code>, <code>STR</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L512"><code>decoderawtransaction</code></a></td>
+<td><code>OBJ</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L547"><code>decodescript</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>NUM</code>, <code>ARR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1249"><code>finalizepsbt</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>STR_HEX</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L144"><code>getrawtransaction</code></a></td>
+<td><code>STR</code>, <code>OBJ</code>, <code>BOOL</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>NUM_TIME</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1809"><code>gettransactionstatus</code></a></td>
+<td><code>OBJ</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/v2vm.cpp#L233"><code>getv2vmprofile</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>ARR</code>, <code>STR</code>, <code>OBJ_DYN</code>, <code>NUM</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1555"><code>joinpsbts</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L99"><code>sendrawtransaction</code></a></td>
+<td><code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L710"><code>signrawtransactionwithkey</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>BOOL</code>, <code>ARR</code>, <code>NUM</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/v2vm.cpp#L506"><code>simulatev2transaction</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>BOOL</code>, <code>ARR</code>, <code>NUM</code>, <code>STR</code>, <code>ELISION</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L1196"><code>submitpackage</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>OBJ_DYN</code>, <code>NUM</code>, <code>STR_AMOUNT</code>, <code>ARR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L1748"><code>submitrawtxbatch</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>ARR</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L212"><code>testmempoolaccept</code></a></td>
+<td><code>ARR</code>, <code>OBJ</code>, <code>STR_HEX</code>, <code>STR</code>, <code>BOOL</code>, <code>NUM</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mempool.cpp#L1491"><code>testrawtxbatch</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>ARR</code>, <code>STR_HEX</code>, <code>NUM</code>, <code>STR_AMOUNT</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/v2vm.cpp#L386"><code>testv2transaction</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>BOOL</code>, <code>STR</code>, <code>ARR</code>, <code>NUM</code>, <code>ELISION</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/rawtransaction.cpp#L1496"><code>utxoupdatepsbt</code></a></td>
+<td><code>STR</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="util-13">util (13)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Method and help definition</th>
+<th>Documented result types</th>
+</tr></thead><tbody>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L112"><code>createmultisig</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>STR_HEX</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L254"><code>deriveaddresses</code></a></td>
+<td><code>ARR</code>, <code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2491"><code>estimatefee</code></a></td>
+<td><code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/mining.cpp#L2507"><code>estimatesmartfee</code></a></td>
+<td><code>OBJ</code>, <code>STR_AMOUNT</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L788"><code>getcurrencyinfo</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L202"><code>getdescriptorinfo</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L829"><code>getindexinfo</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L916"><code>getinfo</code></a></td>
+<td><code>OBJ</code>, <code>STR_HEX</code>, <code>STR</code>, <code>BOOL</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L884"><code>gettime</code></a></td>
+<td><code>OBJ</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/walletpwa/rpc.cpp#L18"><code>getwalletpwaurl</code></a></td>
+<td><code>OBJ</code>, <code>STR</code>, <code>NUM_TIME</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L419"><code>signmessagewithprivkey</code></a></td>
+<td><code>STR</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L47"><code>validateaddress</code></a></td>
+<td><code>OBJ</code>, <code>BOOL</code>, <code>STR</code>, <code>STR_HEX</code>, <code>NUM</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/rpc/misc.cpp#L359"><code>verifymessage</code></a></td>
+<td><code>BOOL</code></td>
+</tr>
+</tbody></table></div>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

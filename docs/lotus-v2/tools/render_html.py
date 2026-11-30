@@ -127,6 +127,13 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("decisions/history.md", "Decision History"),
         ],
     ),
+    (
+        "5. API References",
+        [
+            ("daemon-rpc.md", "Daemon JSON-RPC"),
+            ("chronik-api.md", "Chronik HTTP & WebSocket"),
+        ],
+    ),
 ]
 
 

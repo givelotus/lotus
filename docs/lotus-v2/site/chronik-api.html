@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus V2 Chronik API reference — Lotus V2 Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+<div class="nav-group-title">5. API References</div>
+<a class="nav-link" href="daemon-rpc.html">Daemon JSON-RPC</a>
+<a class="nav-link active" href="chronik-api.html">Chronik HTTP &amp; WebSocket</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/chronik-api.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="lotus-v2-chronik-api-reference">Lotus V2 Chronik API reference</h1>
+<p>Chronik provides an indexer API over HTTP and WebSocket. This reference tracks the native C++ Chronik with MDBX in the Linux AMD64 daemon source <code>81854d7c802842f165da86273480f8d73f8021cd</code>. The exact source links require access to this object. The <a href="daemon-rpc.html">daemon JSON-RPC reference</a> covers authenticated node and wallet operations.</p>
+<h2 id="protocol-buffers-http-api">Protocol Buffers HTTP API</h2>
+<p>The <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/chronik-proto/proto/chronik.proto">pinned chronik.proto</a> defines the request, response, error and WebSocket message schemas. The HTTP media type is <code>application/x-protobuf</code>. When decoding IDs, use the representation for the field and endpoint in question. A protobuf <code>bytes</code> field, an ID in a URL and an Explorer JSON ID each have their own encoding contract.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Area</th>
+<th>Native routes</th>
+</tr></thead><tbody>
+<tr>
+<td>Chain and server info</td>
+<td>GET <code>/blockchain-info</code>, <code>/chronik-info</code></td>
+</tr>
+<tr>
+<td>Blocks</td>
+<td>GET <code>/block/:hash_or_height</code>, <code>/block-header/:hash_or_height</code>, <code>/block-txs/:hash_or_height</code>, <code>/blocks/:start/:end</code>, <code>/block-headers/:start/:end</code></td>
+</tr>
+<tr>
+<td>Transactions</td>
+<td>GET <code>/tx/:txid</code>, <code>/raw-tx/:txid</code>, <code>/unconfirmed-txs</code>; POST <code>/validate-tx</code>, <code>/broadcast-tx</code>, <code>/broadcast-txs</code></td>
+</tr>
+<tr>
+<td>Script groups</td>
+<td>GET <code>/script/:type/:payload/{confirmed-txs,history,unconfirmed-txs,utxos}</code></td>
+</tr>
+<tr>
+<td>Legacy token groups</td>
+<td>GET <code>/token/:txid</code>, <code>/token-id/:token_id/{confirmed-txs,history,unconfirmed-txs,utxos}</code>. Lotus V2 disables the legacy SLP/ALP index. Use the V2 asset routes for native assets.</td>
+</tr>
+<tr>
+<td>LOKAD groups</td>
+<td>GET <code>/lokad-id/:lokad_id/{confirmed-txs,history,unconfirmed-txs}</code></td>
+</tr>
+<tr>
+<td>Plugin groups</td>
+<td>GET <code>/plugin/:plugin_name/groups</code>, <code>/plugin/:plugin_name/:group_hex/{utxos,confirmed-txs,history,unconfirmed-txs}</code>. These routes use plugin index data when enabled. The pinned build has <code>BUILD_CHRONIK_PLUGINS=OFF</code>.</td>
+</tr>
+<tr>
+<td>Test controls</td>
+<td>GET <code>/pause</code>, <code>/resume</code> with <code>-chronikallowpause=1</code> on a test chain</td>
+</tr>
+</tbody></table></div>
+<p>The <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/core/indexer/routes.cpp">indexer bootstrap routes</a>, <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/core/query/handlers.cpp">native query handlers</a> and <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/core/service/service.cpp">native service</a> define route parameters, query options and gating.</p>
+<h2 id="websocket-subscriptions">WebSocket subscriptions</h2>
+<p>Upgrade at <code>/ws</code> on the standalone Chronik listener or <code>/chronik/ws</code> when mounted on the shared listener. WebSocket clients use binary protobuf <code>WsSub</code> messages for subscriptions and receive <code>WsMsg</code> notifications. See <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/chronik-proto/proto/chronik.proto#L544">subscription messages</a>, the <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/core/service/service.cpp#L127">native service</a> and the <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/src/init.cpp#L941">shared Chronik HTTP mount</a>.</p>
+<h2 id="lotus-v2-json-and-private-explorer-contract">Lotus V2 JSON and private Explorer contract</h2>
+<p>The native V2 index adds JSON endpoints. <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/ext/lotus_v2/http/v2_routes.cpp#L458">V2 route registration</a> defines GET <code>/v2/status</code>, GET <code>/v2/utxos/:txid/:out_idx</code>, POST <code>/v2/branches/utxos</code>, and POST <code>/v2/branches/outputs</code>.</p>
+<p>The private Explorer integration uses a versioned JSON contract under <code>/v2/explorer/v1</code>. The paths below are relative to that prefix.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Area</th>
+<th>Explorer JSON routes</th>
+</tr></thead><tbody>
+<tr>
+<td>Index status</td>
+<td>GET <code>/status</code></td>
+</tr>
+<tr>
+<td>Blocks</td>
+<td>GET <code>/blocks</code>, <code>/blocks/by-height/:height</code>, <code>/blocks/:block_id</code>, <code>/blocks/:block_id/transactions</code></td>
+</tr>
+<tr>
+<td>Transactions</td>
+<td>GET <code>/transactions/by-id/:txid</code>, <code>/transactions/by-hash/:txhash</code>, <code>/transactions/by-id/:txid/{inputs,outputs,witnesses,wire}</code></td>
+</tr>
+<tr>
+<td>Outputs and branches</td>
+<td>GET <code>/outputs/:txid/:out_idx</code>; POST <code>/branches/outputs</code>, <code>/branches/utxos</code></td>
+</tr>
+<tr>
+<td>Assets</td>
+<td>GET <code>/assets</code>, <code>/assets/:token_id</code>, <code>/assets/:token_id/events</code>, <code>/assets/:token_id/outputs</code></td>
+</tr>
+</tbody></table></div>
+<p>Treat snapshot tokens and cursors as opaque. On a stale-snapshot response, start a new read from current status. Clients should keep the contract's transaction ID and transaction hash fields distinct. The <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/ext/lotus_v2/http/explorer_routes.cpp">Explorer JSON handler and route registry</a> define the schemas and pagination. The <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/ext/lotus_v2/http/test/v2_explorer_http_tests.cpp">native Explorer HTTP tests</a> cover snapshot and cursor behavior. The private origin and any independently exposed Explorer API have their own deployment policy.</p>
+<h2 id="electrum">Electrum</h2>
+<p>The native candidate does not expose Electrum. It rejects the Electrum-specific arguments at startup (including <code>-chronikelectrumbind</code>). The source tree retains the historical Rust Electrum server and documentation for that implementation. <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/chronik/native/hosts/abc/abc_entry.cpp#L130">Native startup check</a> · <a href="https://github.com/givelotus/lotusd/blob/81854d7c802842f165da86273480f8d73f8021cd/doc/chronik-electrum.md">Rust Electrum documentation</a>.</p>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

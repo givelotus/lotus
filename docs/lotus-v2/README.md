@@ -188,6 +188,8 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 
 | Document | Scope & Key Contents |
 | :--- | :--- |
+| **[Daemon JSON-RPC](daemon-rpc.md)** | Grouped command inventory, result type summaries, and help definitions at the pinned Linux candidate. |
+| **[Chronik API](chronik-api.md)** | Native HTTP and WebSocket routes, protobuf schemas, and the versioned Explorer JSON contract. |
 | **[Script & Wallet ABI (`script-abi.md`)](script-abi.md)** | Stack framing, canonical 16-byte booleans, `int128`..`int8192` operand rules, and compiler calling conventions. |
 | **[Native Addresses (`addresses.md`)](addresses.md)** | Typed `xpi1...` address format for explicit MAST roots and parameterized standard templates. |
 | **[Message Signing (`message-signing.md`)](message-signing.md)** | Off-chain application message signatures and compact branch-membership proofs. |
