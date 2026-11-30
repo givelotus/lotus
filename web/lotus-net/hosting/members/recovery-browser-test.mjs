@@ -115,6 +115,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal((await activeSession.request.get(origin + '/api/member')).status(), 401)
 
     await page.goto(resetLink)
+    await page.waitForURL(url => url.pathname === new URL(resetLink).pathname && !url.hash)
     await page.getByLabel('New password', { exact: true }).fill(oldPassword)
     await page.getByLabel('Confirm new password').fill(oldPassword)
     await change.click()
