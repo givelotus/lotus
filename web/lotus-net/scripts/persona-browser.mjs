@@ -540,10 +540,19 @@ const personas = [
       const forward = await cue();
       const movingArrow = page.locator('#bitcoin-pizza .chapter-marker');
       const arrow = () => movingArrow.evaluate(el => getComputedStyle(el, '::before').backgroundPosition);
-      const initial = await arrow();
       await page.mouse.wheel(0, -357);
       await page.waitForFunction(before => Number(document.querySelector('#bitcoin-pizza .scene-art').style.getPropertyValue('--prop-progress')) < before - .30, forward);
-      assert.notEqual(await arrow(), initial, 'Connector responds to the same scroll as the prop');
+      await movingArrow.evaluate(el => scrollBy({ top: el.getBoundingClientRect().top - innerHeight * .40, behavior: 'instant' }));
+      const waitForConnector = () => page.waitForFunction(() => {
+        const marker = document.querySelector('#bitcoin-pizza .chapter-marker');
+        return marker.style.getPropertyValue('--rail-cursor') === scrollY % 16 + 'px';
+      });
+      await waitForConnector();
+      const initial = await arrow();
+      // Use a visible connector and a scroll offset that cannot span a whole dash cycle.
+      await page.evaluate(() => scrollBy({ top: 7, behavior: 'instant' }));
+      await waitForConnector();
+      assert.notEqual(await arrow(), initial, 'The visible connector moves with the page');
       const transfer = page.locator('#first-bitcoin-payment .transfer-path');
       for (const [viewportTop, min, max] of [[.83, .25, .42], [.31, .70, .75]]) {
         await transfer.evaluate((el, target) => {
@@ -567,7 +576,9 @@ const personas = [
       await city.locator('img').evaluate(el => el.decode());
       assert.match(await city.innerText(), /Victoria Harbour.*skyline illustration/);
       await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) > .85);
-      await page.mouse.wheel(0, -760);
+      await city.evaluate(el => scrollBy({
+        top: el.parentElement.getBoundingClientRect().top - innerHeight * .91, behavior: 'instant',
+      }));
       await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#hong-kong-roundtable .chapter-scenery')).opacity) < .6);
       assert.ok(Math.abs(await flowPosition() - beforeDecode) <= 1, 'Hong Kong headline stays in document flow during motion and image loading');
       await player.getByRole('button', { name: 'Close timeline controls' }).click();
