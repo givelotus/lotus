@@ -503,7 +503,6 @@ async function changeSponsorRecognition(event) {
     <p v-if="loading" role="status">Checking your session…</p>
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
-      <p><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
       <p v-if="meetupSummary">
         <NuxtLink class="meetup-shortcut" to="/review/account/#meetup-inbox-title"
           @click="focusAccountLink($event, '#meetup-inbox-title')">{{ meetupInboxLabel }}</NuxtLink>
@@ -515,7 +514,6 @@ async function changeSponsorRecognition(event) {
         <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
       </template>
       <p v-else-if="meetupCode" role="status">Shared meetups are temporarily unavailable. Keep your meetup link to try again later.</p>
-      <LotusiaCard :recognition="sponsorship?.title || ''" />
       <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
         <NuxtLink v-if="miningTarget" :to="miningTarget"
@@ -530,6 +528,8 @@ async function changeSponsorRecognition(event) {
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
       </section>
+      <p><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
+      <LotusiaCard :recognition="sponsorship?.title || ''" />
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
@@ -570,6 +570,8 @@ async function changeSponsorRecognition(event) {
           </form>
           <button v-else-if="sponsorship.canSubscribe" type="button" :disabled="busy" @click="sponsor('checkout')">Try monthly sponsorship</button>
         </template>
+        <p v-else-if="hostedReview">Sponsorship checkout is planned.
+          <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink> to see what your support would help build.</p>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
       </section>
       <MemberMeetupInbox v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
