@@ -1,5 +1,8 @@
 import canonicalRegistry from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
 import reviewRegistry from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
+import collaboratorRegistry from '../../../docs/lotus-v2/network-profiles/collaborator-testnet/profiles-testnet-2-v1.json' with { type: 'json' };
+
+const privateProfiles = { ...reviewRegistry.profiles, ...collaboratorRegistry.profiles };
 
 export const testnetStatusPath = '/testnet-status.html';
 
@@ -9,7 +12,7 @@ export function testnetStatusEntry(profile, checkpoint) {
 }
 
 export function selectTestnetReviewProfile(id) {
-  const profile = Object.hasOwn(reviewRegistry.profiles, id) ? reviewRegistry.profiles[id] : undefined;
+  const profile = Object.hasOwn(privateProfiles, id) ? privateProfiles[id] : undefined;
   if (profile?.status !== 'provisional-daemon' || profile.rpc_network !== 'test'
       || profile.rpc_genesis_byte_order !== 'reverse-native' || profile.native_address_hrp !== 'txpi'
       || profile.owner_approved !== false || profile.release_eligible !== false || profile.extension_signing_enabled !== false
@@ -46,7 +49,7 @@ export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
   return Object.freeze({ ...profile });
 }
 
-// The build and gateway use the committed registry. Environment settings select
+// The build and gateway use committed registries. Environment settings select
 // a row and instance checkpoint, but cannot supply a replacement profile.
 export function selectVaseTestnetProfile(id, hosted, checkpoint) {
   return hosted ? qualifiedHostedVaseProfile(canonicalRegistry, id, checkpoint) : selectTestnetReviewProfile(id);

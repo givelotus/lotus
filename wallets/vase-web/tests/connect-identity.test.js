@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
 import testnetRegistry from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
+import collaboratorRegistry from '../../../docs/lotus-v2/network-profiles/collaborator-testnet/profiles-testnet-2-v1.json' with { type: 'json' };
 import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
 import { hostedPaymentBuildMarker, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
@@ -199,6 +200,36 @@ test('private testnet review requires its exact network and a connected peer', (
   assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-regtest-5e8fa08f'));
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-public-testnet-1'));
+});
+
+test('Vase accepts the staged collaborator profile for private status only', () => {
+  const id = 'lotus-v2-testnet-placeholder-a6d79759-stake-trial';
+  const profile = selectVaseTestnetProfile(id, false);
+  assert.deepEqual(profile, collaboratorRegistry.profiles[id]);
+  const observation = fixtureIdentity();
+  Object.assign(observation, {
+    networkActive: true, peerCount: 1, addressHrp: profile.native_address_hrp, rpcGenesis: profile.genesis_rpc_hex,
+  });
+  Object.assign(observation.chain, {
+    genesis: profile.genesis_rpc_hex, chainid: profile.signing_chain_id_hex, network: 'test',
+    identifier: 'lotus-v2-test:' + profile.genesis_rpc_hex,
+  });
+  observation.rpcBefore.chain = observation.rpcAfter.chain = 'test';
+  Object.assign(observation.explorer.binding, {
+    chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
+    profile_id: profile.chronik_index_profile_id,
+  });
+  const checkpoint = observation.checkpoint.hash;
+  addNativeCheckpoints(observation, profile.genesis_chronik_hex,
+    Buffer.from(checkpoint, 'hex').reverse().toString('hex'));
+
+  assert.equal(profileIdentityFailure(observation, profile, true), undefined);
+  assert.throws(() => selectVaseTestnetProfile(id, true, checkpoint), /qualified public testnet/);
+  assert.throws(() => hostedPaymentBuildMarker({ VITE_VASE_HOSTED_PAYMENTS: '1', VITE_VASE_HOSTED_TESTNET: '1',
+    VITE_VASE_TESTNET_REVIEW_PROFILE: id, VITE_VASE_TESTNET_REVIEW_CHECKPOINT: checkpoint,
+  }), /qualified public testnet/);
+  observation.expectedCheckpoint = 'fa'.repeat(32);
+  assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
 });
 
 test('native-order peer RPC checks the native Chronik snapshot alone', () => {
