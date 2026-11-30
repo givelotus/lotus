@@ -10,6 +10,8 @@ const specs = "/developers/specs/00505898"
   <main id="content" class="article">
     <h1>Why Lotus?</h1>
     <p class="status">In development · private network uses test funds</p>
+    <p>Lotus is an attempt to build a more equitable economy from the bottom up through freely chosen money,
+      decentralized technology and voluntary human cooperation.</p>
     <p><NuxtLink to="/history/">Follow the story from Bitcoin to Lotus</NuxtLink>.</p>
     <section aria-labelledby="how-lotus-grows">
       <h2 id="how-lotus-grows">Money works when people agree to take it</h2>
@@ -32,8 +34,9 @@ const specs = "/developers/specs/00505898"
         </ol>
       </figure>
 
-      <p>We want to start by giving Lotus to people with little money to spare. A gift gives someone a
-        first balance. People who take it in payment give them a reason to use it.</p>
+      <p>We want people with little money to spare to be among the first to receive Lotus and help decide
+        what it becomes. A gift gives someone a way in without asking them to spend money they need for
+        other things. Someone willing to take Lotus in payment gives them a way to use it.</p>
       <p>Imagine a generation of people choosing to pay each other in Lotus. If enough of them ask
         to be paid in it and spend it with businesses that take it, employers and shops have a reason
         to join them. You can invite someone in, and they can invite someone else. That is how we want Lotus to go around the world.</p>

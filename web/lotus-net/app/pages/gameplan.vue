@@ -63,6 +63,9 @@ useHead({
       we change how we see and treat each other. A handful of people sharing what they have,
       keeping their word, and making room for someone new can change what life is like around
       them. Lotusia is the community we hope to build by practicing that together. Anyone can help.</p>
+    <h3>Anointed money</h3>
+    <p>Money should serve life. In Lotusia, that means paying people fairly, keeping our word,
+      and giving others a way in. The choice starts with how we treat the next person we pay.</p>
     <p><NuxtLink to="/writing/money-allegiance-and-the-kingdom/">Read Money, Allegiance, and the Kingdom of Heaven</NuxtLink></p>
 
     <h2 id="membership">Membership and sponsorship</h2>

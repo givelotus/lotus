@@ -53,9 +53,10 @@ useHead({ title: "Home" });
     <section class="next invitation" aria-labelledby="invitation-title">
       <h2 id="invitation-title">Money is what we make it.</h2>
       <div>
-        <p>Start with someone you already pay. A friend who fixes your bike. A cousin who works
-          in another city. A neighbor who helps you move. Ask them what would make a different
-          way to pay worth trying together. What would they do with the money next?</p>
+        <p>We want people with little money to spare to be among the first to receive Lotus.
+          Picture paying a neighbor to fix your bike. She spends what she earns at a local shop.
+          Each person who joins gives the others someone new to pay or earn from. As more people
+          ask to pay and be paid in Lotus, the businesses they already depend on have a reason to take it.</p>
         <p><NuxtLink to="/why-lotus/#how-lotus-grows">See how Lotus could catch on</NuxtLink></p>
         <NuxtLink to="/get-started/#try-with-someone">Talk it over with someone you know</NuxtLink>
         <p><NuxtLink to="/community/">Start a Lotus meetup</NuxtLink></p>

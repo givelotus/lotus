@@ -175,7 +175,8 @@ const personas = [
       const gameplanZoom = await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       await answer(page, 'How do we start and what counts as progress?', page.getByRole('main'), [
         /find three people and one job/i, /without buying in/i, /buying power can rise or fall/i,
-        /kingdom of heaven/i, /same say in the community/i, /sponsorships are in development/i,
+        /kingdom of heaven/i, /anointed money.*money should serve life/i,
+        /same say in the community/i, /sponsorships are in development/i,
       ]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Gameplan fits at enlarged text size');
       await gameplanZoom.evaluate(style => style.remove());
@@ -1060,7 +1061,7 @@ const personas = [
       await follow(page, 'See how Lotus could catch on', '/why-lotus/#how-lotus-grows');
       const section = page.getByRole('region', { name: 'Money works when people agree to take it' });
       await answer(page, 'How can people make Lotus useful by choosing it together?', section, [
-        /giving Lotus to people with little money to spare/,
+        /people with little money to spare to be among the first to receive Lotus and help decide what it becomes/,
         /someone new to pay or be paid by/, /employers and shops have a reason to join them/,
         /can still rise or fall as supply and demand change/,
       ]);
