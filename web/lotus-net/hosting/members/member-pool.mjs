@@ -228,16 +228,17 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
   }
 
   function reviewLink(userId) {
-    const { profile, address } = getAddress(userId)
+    const { profile, address, epoch } = getAddress(userId)
     if (!address || decodeTyped(address, profile.addressHrp).type !== 1) {
       throw new MemberPoolError(409, 'Link a native Vase key-hash receiving address before mining.')
     }
-    return { profile, address }
+    return { profile, address, epoch }
   }
 
   function current(userId, session) {
+    const link = getAddress(userId)
     if ((sessions.get(userId) !== session && starting.get(userId) !== session) || session.expires <= Date.now()
-        || session.address !== getAddress(userId).address) {
+        || session.address !== link.address || session.epoch !== link.epoch) {
       throw new MemberPoolError(409, 'This mining session ended. Review pool terms and start again.')
     }
   }
@@ -300,6 +301,11 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
         const target = reservations.get(userId)
         if (target && (accountScope === undefined || target.accountScope === accountScope)
             && (sessionId === undefined || target.id === sessionId)) reservations.delete(userId)
+      }
+    },
+    revokeWallet(userId, epoch) {
+      for (const reservations of [sessions, starting]) {
+        if (reservations.get(userId)?.epoch === epoch) reservations.delete(userId)
       }
     },
     async change(userId, input, accountScope, onReserve) {

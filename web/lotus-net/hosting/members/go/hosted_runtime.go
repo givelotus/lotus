@@ -76,7 +76,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil}
 	service.registerSessions(mux)
 	if c.walletProfile != nil {
-		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker != nil)
+		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
 		if c.payoutIndex != nil {
 			c.payoutIndex.register(mux, service)
 		}

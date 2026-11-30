@@ -388,15 +388,21 @@ fixed while submitting.
 It listens only on loopback. An authenticated account service can delegate work
 through `POST /internal/mining/v1` using the service bearer secret. Delegate
 only a currently verified account, its current canonical Vase address, its
-wallet-link scope, and the pinned profile and block-one checkpoint. Use the
+wallet-link scope and epoch, and the pinned profile and block-one checkpoint. Use the
 same scope for review, start, work, shares, and stop. The worker keeps one
 process's reservations and forwards only the pool actions. A stop can cancel
 the matching reservation after jobs are issued; a share already submitted to
 the daemon can still settle. For unlink or login revocation, the account
 service can send `{ "action": "revoke" }` under the retiring account scope
 with `address: null`. This cancels only the matching scope, including a
-reservation still starting. The account service must order dispatch and
-revocation with its PostgreSQL link and session changes.
+reservation still starting. After a wallet change commits, the Go service
+sends `{ "action": "revoke-wallet" }` with the retiring epoch and
+`address: null`. This releases work for that address revision across
+logins, including pending reservations. A delayed cleanup cannot release a
+new revision, even if the user saves the same address again. The committed
+revision fences old requests even when the worker is unavailable and its
+reservation has to expire. Keep the Go caller and worker interface revisions
+together when enabling mining.
 
 The worker uses the existing `LOTUS_MEMBER_POOL_*` pins, loopback daemon cookie,
 and Chronik configuration. Set the worker's loopback port, registry path,

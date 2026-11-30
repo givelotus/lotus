@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -126,15 +129,38 @@ type miningWorkerResponse struct {
 	body   json.RawMessage
 }
 
+// A wallet epoch identifies an address revision across every login for the
+// account. Browser scopes also bind a digest for one particular login.
+func (worker *miningActionWorker) walletEpoch(link miningPayoutLink) string {
+	hash := sha256.New()
+	fmt.Fprintf(hash, "lotus-mining-wallet-epoch/v1\x00%s\x00%s\x00%s\x00%s\x00%d",
+		link.account, worker.profile.ID, worker.profile.Checkpoint, link.generation, link.revision)
+	return tokenEncoding.EncodeToString(hash.Sum(nil))
+}
+
+func (worker *miningActionWorker) revokeWallet(ctx context.Context, link miningPayoutLink, scope string) {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 500*time.Millisecond)
+	defer cancel()
+	reply, err := worker.call(cleanup, link, scope, map[string]json.RawMessage{"action": json.RawMessage(`"revoke-wallet"`)})
+	if err != nil || reply.status != http.StatusOK {
+		log.Print("could not release the previous Citizens mining wallet reservation")
+	}
+}
+
 func (worker *miningActionWorker) call(ctx context.Context, link miningPayoutLink, scope string, input map[string]json.RawMessage) (miningWorkerResponse, error) {
+	var address *string
+	if link.address != "" {
+		address = &link.address
+	}
 	body, err := json.Marshal(struct {
 		Account    string                     `json:"account"`
 		Scope      string                     `json:"scope"`
 		Profile    string                     `json:"profile"`
 		Checkpoint string                     `json:"checkpoint"`
-		Address    string                     `json:"address"`
+		Address    *string                    `json:"address"`
+		Epoch      string                     `json:"epoch"`
 		Input      map[string]json.RawMessage `json:"input"`
-	}{link.account, scope, worker.profile.ID, worker.profile.Checkpoint, link.address, input})
+	}{link.account, scope, worker.profile.ID, worker.profile.Checkpoint, address, worker.walletEpoch(link), input})
 	if err != nil {
 		return miningWorkerResponse{}, err
 	}

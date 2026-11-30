@@ -83,8 +83,43 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type retiredWalletRequest struct {
+		Account string  `json:"account"`
+		Scope   string  `json:"scope"`
+		Epoch   string  `json:"epoch"`
+		Address *string `json:"address"`
+		Input   struct {
+			Action string `json:"action"`
+		} `json:"input"`
+		CommittedAddress string `json:"-"`
+	}
+	retiredWallets := make(chan retiredWalletRequest, 2)
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request retiredWalletRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error("invalid wallet cleanup request:", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		err := pool.QueryRow(r.Context(), `
+			SELECT COALESCE(address, '') FROM citizens.wallet_links
+			WHERE account_id = $1::text::uuid AND profile_id = $2 AND checkpoint = $3
+		`, request.Account, hosted.walletProfile.ID, hosted.walletProfile.Checkpoint).Scan(&request.CommittedAddress)
+		if err != nil {
+			t.Error("wallet cleanup began before the new revision committed:", err)
+		}
+		retiredWallets <- request
+		if request.CommittedAddress != "" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"worker temporarily unavailable"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"revoked":true}`))
+	}))
+	defer worker.Close()
+	hosted.miningWorker = &miningActionWorker{profile: *hosted.walletProfile, client: worker.Client(), url: worker.URL}
 	mux := http.NewServeMux()
-	hosted.register(mux, pool, nil)
+	hosted.register(mux, pool, pool)
 
 	request := func(method, path, body string, trusted bool, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
@@ -191,11 +226,36 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		t.Fatal("canonical receiving address was not saved")
 	}
 	assertStatus(request("PUT", walletLinkPath, linkBody, true, cookie), http.StatusConflict)
+	readRetirement := func() retiredWalletRequest {
+		t.Helper()
+		select {
+		case retired := <-retiredWallets:
+			return retired
+		default:
+			t.Fatal("wallet retirement was not sent")
+			return retiredWalletRequest{}
+		}
+	}
 	unlinked := walletReply("PUT", `{"address":null,"scope":"`+savedLink.Scope+`"}`)
 	if unlinked.Address != nil || unlinked.Scope == savedLink.Scope {
 		t.Fatal("unlink did not retire the prior address and scope")
 	}
-	walletReply("PUT", `{"address":"`+typedTestnetAddress+`","scope":"`+unlinked.Scope+`"}`)
+	unlinkNotice := readRetirement()
+	if unlinkNotice.Input.Action != "revoke-wallet" || unlinkNotice.Scope != savedLink.Scope ||
+		unlinkNotice.Epoch == "" || unlinkNotice.Address != nil || unlinkNotice.CommittedAddress != "" {
+		t.Fatal("unlink did not release the exact previous wallet epoch after commit")
+	}
+	relinked := walletReply("PUT", `{"address":"`+typedTestnetAddress+`","scope":"`+unlinked.Scope+`"}`)
+	walletReply("PUT", `{"address":"`+typedTestnetAddress+`","scope":"`+relinked.Scope+`"}`)
+	if len(retiredWallets) != 0 {
+		t.Fatal("an unchanged or newly linked address tried to retire a wallet epoch")
+	}
+	changed := walletReply("PUT", `{"address":"`+minedTestAddress+`","scope":"`+relinked.Scope+`"}`)
+	changeNotice := readRetirement()
+	if changed.Address == nil || *changed.Address != minedTestAddress || changeNotice.CommittedAddress != minedTestAddress ||
+		changeNotice.Input.Action != "revoke-wallet" || changeNotice.Scope != relinked.Scope || changeNotice.Epoch == unlinkNotice.Epoch {
+		t.Fatal("wallet replacement did not commit or retire the exact earlier epoch")
+	}
 
 	readPreference := func() newsletterPreferenceFields {
 		t.Helper()

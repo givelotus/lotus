@@ -16,6 +16,7 @@ const sessionAction = ['activate', 'stop', 'getpoolinfo', 'getpoolworker', 'getm
 const actionFields = new Map([
   ['review', ['action']],
   ['revoke', ['action']],
+  ['revoke-wallet', ['action']],
   ['start', ['action', 'address', 'checkpoint', 'terms']],
   ...sessionAction.map(action => [action, ['action', 'sessionId']]),
   ['submitminingshare', ['action', 'sessionId', 'jobId', 'nonce']],
@@ -69,7 +70,7 @@ export function createMiningWorker({ env, secret, hosted = true, profiles }) {
     env, hosted, profiles,
     getAddress(account) {
       const link = requestLink.getStore()
-      return { profile, address: link?.account === account ? link.address : null }
+      return link?.account === account ? { profile, address: link.address, epoch: link.epoch } : { profile, address: null }
     },
   })
   if (!pool) throw new Error('Configure the mining worker pool before starting.')
@@ -89,20 +90,25 @@ export function createMiningWorker({ env, secret, hosted = true, profiles }) {
 
     try {
       const link = await requestBody(request)
-      if (!keysMatch(link, ['account', 'scope', 'profile', 'checkpoint', 'address', 'input'])
+      if (!keysMatch(link, ['account', 'scope', 'profile', 'checkpoint', 'address', 'epoch', 'input'])
           || typeof link.account !== 'string' || !uuid.test(link.account)
           || typeof link.scope !== 'string' || !token.test(link.scope)
+          || typeof link.epoch !== 'string' || !token.test(link.epoch)
           || link.profile !== profile.id || link.checkpoint !== env.LOTUS_MEMBER_POOL_CHECKPOINT
           || !validAction(link.input)) {
         return send(reply, 400, { error: 'A valid linked Vase address and mining action are required.' })
       }
       if (reply.destroyed) return
-      const { account, scope, address, input } = link
+      const { account, scope, address, epoch, input } = link
       if (input.action === 'revoke' && address === null) {
         pool.revoke(account, scope)
         return send(reply, 200, { revoked: true })
       }
-      if (input.action === 'revoke' || typeof address !== 'string' || address !== address.toLowerCase()
+      if (input.action === 'revoke-wallet' && address === null) {
+        pool.revokeWallet(account, epoch)
+        return send(reply, 200, { revoked: true })
+      }
+      if (input.action === 'revoke' || input.action === 'revoke-wallet' || typeof address !== 'string' || address !== address.toLowerCase()
           || decodeTyped(address, profile.addressHrp).type !== 1) {
         return send(reply, 400, { error: 'A valid linked Vase address is required.' })
       }

@@ -40,7 +40,7 @@ func walletLinkScope(profile walletLinkProfile, account, generation string, revi
 	return tokenEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (s *signup) registerWalletLink(mux *http.ServeMux, profile walletLinkProfile, miningPayouts, miningWorker bool) {
+func (s *signup) registerWalletLink(mux *http.ServeMux, profile walletLinkProfile, miningPayouts bool, miningWorker *miningActionWorker) {
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		mux.HandleFunc(method+" "+walletLinkPath, s.protect(method, func(w http.ResponseWriter, r *http.Request) {
 			s.walletLink(w, r, profile, miningPayouts, miningWorker)
@@ -48,7 +48,7 @@ func (s *signup) registerWalletLink(mux *http.ServeMux, profile walletLinkProfil
 	}
 }
 
-func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile walletLinkProfile, miningPayouts, miningWorker bool) {
+func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile walletLinkProfile, miningPayouts bool, miningWorker *miningActionWorker) {
 	digest, ok := s.sessionDigest(r)
 	if !ok {
 		memberUnauthorized(w)
@@ -97,7 +97,9 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 		}
 	}
 
-	fields := walletLinkFields{Email: email, Profile: profile, MiningPayouts: miningPayouts, MiningWorker: miningWorker}
+	fields := walletLinkFields{Email: email, Profile: profile, MiningPayouts: miningPayouts, MiningWorker: miningWorker != nil}
+	var retired miningPayoutLink
+	var retiredScope string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockVerifiedMemberSession(ctx, tx, account, email, digest); err != nil {
 			return err
@@ -128,6 +130,10 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 			`, account, profile.ID, profile.Checkpoint, requested, revision+1); err != nil {
 				return err
 			}
+			if miningWorker != nil && current.Valid {
+				retired = miningPayoutLink{account: account, generation: generation, revision: revision}
+				retiredScope = fields.Scope
+			}
 			current = pgtype.Text{String: requested, Valid: requested != ""}
 			fields.Scope = walletLinkScope(profile, account, generation, revision+1, digest)
 		}
@@ -144,6 +150,11 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 	case err != nil:
 		sessionUnavailable(w)
 	default:
+		if retiredScope != "" {
+			// The committed revision already fences the old scope. Cleanup
+			// can only release a reservation for that prior revision.
+			miningWorker.revokeWallet(ctx, retired, retiredScope)
+		}
 		authJSON(w, http.StatusOK, fields)
 	}
 }

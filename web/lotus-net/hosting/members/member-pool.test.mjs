@@ -391,6 +391,7 @@ test('private Citizens worker admits a real job and only the linked account can 
   const binding = {
     account: '10300000-c000-4a00-b000-000000000000',
     scope: Buffer.alloc(32, 8).toString('base64url'),
+    epoch: Buffer.alloc(32, 9).toString('base64url'),
     address, profile: profile.id, checkpoint,
   }
   async function send(input, { identity = binding, authorization = 'Bearer ' + secret, path = '/internal/mining/v1',
@@ -450,6 +451,22 @@ test('private Citizens worker admits a real job and only the linked account can 
   assert.equal((await send(pendingJob)).status, 200, 'Revoking another scope leaves this job active')
   assert.equal((await send(revoke, { identity: { ...binding, address: null } })).status, 200)
   assert.equal((await send(pendingJob)).status, 409, 'Revocation does not require a current address')
+
+  const priorStart = await send(start, { identity: otherScope })
+  assert.equal(priorStart.status, 200)
+  const priorJob = { action: 'getminingjob', sessionId: priorStart.body.sessionId }
+  const retire = { action: 'revoke-wallet' }
+  assert.equal((await send(retire, { identity: { ...binding, address: null } })).status, 200)
+  assert.equal((await send(priorJob, { identity: otherScope })).status, 409, 'A wallet update retires work from another login')
+
+  const replacement = { ...binding, epoch: Buffer.alloc(32, 10).toString('base64url') }
+  const replacementStart = await send(start, { identity: replacement })
+  assert.equal(replacementStart.status, 200)
+  const replacementJob = { action: 'getminingjob', sessionId: replacementStart.body.sessionId }
+  assert.equal((await send(retire, { identity: { ...binding, address: null } })).status, 200)
+  assert.equal((await send(replacementJob, { identity: replacement })).status, 200, 'Delayed retirement does not release the new revision')
+  assert.equal((await send(replacementJob)).status, 409, 'The old revision cannot obtain the replacement job')
+  assert.equal((await send({ action: 'stop', sessionId: replacementStart.body.sessionId }, { identity: replacement })).status, 200)
 
   const second = await send(start)
   assert.equal(second.status, 200)
