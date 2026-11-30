@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:lotus_dart/lotus.dart';
 import 'package:vase/chronik-client/client.dart';
+import 'package:vase/config/theme.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/numpad/key_widget.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -152,6 +153,61 @@ void main() {
       expect(draft.amount, BigInt.from(3000000));
     },
   );
+
+  testWidgets('Request labels and amount action remain readable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider<WalletModel>.value(
+        value: wallet,
+        child: MaterialApp(
+          theme: AppTheme.lotusTheme,
+          home: RequestPage(initialAmount: BigInt.from(1000001)),
+        ),
+      ),
+    );
+
+    final background = Theme.of(
+      tester.element(find.byType(RequestPage)),
+    ).scaffoldBackgroundColor;
+
+    void expectReadable(Color foreground, Color surface, String label) {
+      final a = foreground.computeLuminance();
+      final b = surface.computeLuminance();
+      final ratio = a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
+      expect(ratio, greaterThanOrEqualTo(4.5), reason: label);
+    }
+
+    final fields = tester.widgetList<TextField>(find.byType(TextField));
+    for (final label in ['Address', 'Amount']) {
+      final field = fields.singleWhere(
+        (field) => field.decoration?.labelText == label,
+      );
+      expectReadable(field.decoration!.labelStyle!.color!, background, label);
+    }
+
+    final action = find.widgetWithText(TextButton, 'Set request amount');
+    final button = tester.widget<TextButton>(action);
+    final defaults = button.defaultStyleOf(tester.element(action));
+    for (final state in [
+      <WidgetState>{},
+      {WidgetState.focused},
+      {WidgetState.pressed},
+    ]) {
+      final foreground =
+          button.style?.foregroundColor?.resolve(state) ??
+          defaults.foregroundColor!.resolve(state)!;
+      final overlay =
+          button.style?.overlayColor?.resolve(state) ??
+          defaults.overlayColor?.resolve(state) ??
+          Colors.transparent;
+      expectReadable(
+        foreground,
+        Color.alphaBlend(overlay, background),
+        'Set request amount: $state',
+      );
+    }
+  });
 
   testWidgets('named copy action writes exact payment requests', (
     tester,

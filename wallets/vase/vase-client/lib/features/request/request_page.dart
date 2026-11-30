@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
-import 'package:vase/config/colors.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/utils/currency.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
@@ -13,6 +12,8 @@ import 'package:vase/features/wallet/wallet_model.dart';
 class RequestPage extends HookWidget {
   const RequestPage({Key? key, this.initialAmount, this.onBack})
     : super(key: key);
+
+  static const _requestForeground = Color(0xFFFFD6EE);
 
   final BigInt? initialAmount;
   String _createAddressUri(String address, String amount) {
@@ -74,6 +75,9 @@ class RequestPage extends HookWidget {
                     ),
                     const SizedBox(height: 16),
                     TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: _requestForeground,
+                      ),
                       onPressed: () async {
                         final result = await showAmountCalculator(
                           context,
@@ -98,7 +102,7 @@ class RequestPage extends HookWidget {
                             decoration: InputDecoration(
                               labelText: 'Amount',
                               labelStyle: const TextStyle(
-                                color: AppColors.lotusPink,
+                                color: _requestForeground,
                               ),
                               border: InputBorder.none,
                               suffixIcon: IconButton(
@@ -126,7 +130,7 @@ class RequestPage extends HookWidget {
                             readOnly: true,
                             decoration: const InputDecoration(
                               labelText: 'Address',
-                              labelStyle: TextStyle(color: AppColors.lotusPink),
+                              labelStyle: TextStyle(color: _requestForeground),
                               border: InputBorder.none,
                             ),
                             controller: addressController,
