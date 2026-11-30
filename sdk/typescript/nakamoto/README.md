@@ -72,7 +72,8 @@ From this directory, run `npm ci` and `npm test -- --runInBand`. The SDK CI
 workflow also checks types, formatting, browser safety, dependencies and
 bundles. Run `npm run build && npm pack` to produce the installable tarball.
 The package keeps the name `@frank/nakamoto` so consumers can retain their
-existing import paths. Releases use a versioned GitHub release asset. The
+existing import paths. Releases publish a GitHub release asset and a
+commit-pinned package manager URL for the same tarball. The
 tarball provides ESM and CommonJS entry points plus TypeScript declarations.
 
 Rapture owns its protocol registry and checks agreement with the SDK as part
@@ -94,7 +95,11 @@ maps the original Rapture commits to their filtered Lotus equivalents.
    run as `frank-nakamoto-<version>.tgz` on the matching GitHub release. Set
    the release's latest flag to false so daemon release discovery keeps its
    existing meaning. Record the source revision and the tarball checksum.
-3. Consumers pin
-   `https://github.com/givelotus/lotus/releases/download/nakamoto-v<version>/frank-nakamoto-<version>.tgz`
-   in their dependency manifests and record the resolved tarball integrity in
-   their lockfiles. Use a new version for any artifact change.
+3. Put the identical tarball and `SHA256SUMS` in a standalone distribution
+   commit containing no source files. Record the source revision and CI run
+   in its commit message. Push the tag `nakamoto-dist-v<version>` to keep
+   that commit reachable. Publish its direct URL in the release notes:
+   `https://raw.githubusercontent.com/givelotus/lotus/<distribution-commit>/frank-nakamoto-<version>.tgz`.
+4. Verify that the direct download and the release asset have the same
+   SHA-256. Consumers pin the direct URL and record the resolved tarball
+   checksum in their lockfiles. Use a new version for any artifact change.
