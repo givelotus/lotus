@@ -55,7 +55,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if err := migrateSignup(ctx, pool); err != nil {
 		t.Fatal("prepare hosted runtime fixture:", err)
 	}
-	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 11"); err != nil {
+	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 12"); err != nil {
 		t.Fatal(err)
 	}
 	probe := httptest.NewRecorder()
@@ -63,13 +63,25 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if probe.Code != http.StatusServiceUnavailable {
 		t.Fatal("ready without the full migration sequence:", probe.Code)
 	}
-	if _, err := pool.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (11)"); err != nil {
-		t.Fatal("restore newsletter worker ledger fixture:", err)
+	if _, err := pool.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (12)"); err != nil {
+		t.Fatal("restore wallet link ledger fixture:", err)
 	}
 	probe = httptest.NewRecorder()
 	readiness(pool, true).ServeHTTP(probe, httptest.NewRequest("GET", "/readyz", nil))
 	if probe.Code != http.StatusNoContent {
 		t.Fatal("full migration sequence was not ready:", probe.Code)
+	}
+	unconfigured := http.NewServeMux()
+	hosted.register(unconfigured, pool)
+	unconfiguredReply := httptest.NewRecorder()
+	unconfigured.ServeHTTP(unconfiguredReply, httptest.NewRequest("GET", walletLinkPath, nil))
+	if unconfiguredReply.Code != http.StatusNotFound {
+		t.Fatal("wallet link exposed without a configured profile")
+	}
+	registry, digest := encodeWalletRegistry(t, testWalletRegistry())
+	hosted.walletProfile, err = qualifiedWalletLinkProfile(registry, digest, strings.Repeat("d", 64))
+	if err != nil {
+		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	hosted.register(mux, pool)
@@ -142,6 +154,39 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	}
 	cookie := cookies[0]
 	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusOK)
+
+	assertStatus(request("GET", walletLinkPath, "", true, nil), http.StatusUnauthorized)
+	walletReply := func(method, body string) walletLinkFields {
+		t.Helper()
+		reply := request(method, walletLinkPath, body, true, cookie)
+		assertStatus(reply, http.StatusOK)
+		if reply.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("wallet address response can be cached")
+		}
+		var fields walletLinkFields
+		if err := json.Unmarshal(reply.Body.Bytes(), &fields); err != nil || fields.Scope == "" {
+			t.Fatalf("invalid wallet link response, err=%v", err)
+		}
+		return fields
+	}
+	emptyLink := walletReply("GET", "")
+	if emptyLink.Address != nil {
+		t.Fatal("new account inherited a wallet address")
+	}
+	invalidLink := `{"address":"rxpi-invalid","scope":"` + emptyLink.Scope + `"}`
+	assertStatus(request("PUT", walletLinkPath, invalidLink, true, cookie), http.StatusBadRequest)
+	assertStatus(request("PUT", walletLinkPath, `{"address":null,"scope":"`+emptyLink.Scope+`","extra":true}`, true, cookie), http.StatusBadRequest)
+	linkBody := `{"address":"` + strings.ToUpper(typedTestnetAddress) + `","scope":"` + emptyLink.Scope + `"}`
+	savedLink := walletReply("PUT", linkBody)
+	if savedLink.Address == nil || *savedLink.Address != typedTestnetAddress || savedLink.Scope == emptyLink.Scope {
+		t.Fatal("canonical receiving address was not saved")
+	}
+	assertStatus(request("PUT", walletLinkPath, linkBody, true, cookie), http.StatusConflict)
+	unlinked := walletReply("PUT", `{"address":null,"scope":"`+savedLink.Scope+`"}`)
+	if unlinked.Address != nil || unlinked.Scope == savedLink.Scope {
+		t.Fatal("unlink did not retire the prior address and scope")
+	}
+	walletReply("PUT", `{"address":"`+typedTestnetAddress+`","scope":"`+unlinked.Scope+`"}`)
 
 	readPreference := func() newsletterPreferenceFields {
 		t.Helper()
@@ -247,6 +292,13 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	reset := readMail("password-reset", "reset")
 	assertStatus(request("POST", resetPasswordPath, `{"token":"`+reset+`","newPassword":"next-disposable-password"}`, true, nil), http.StatusOK)
 	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusUnauthorized)
+	if _, err := pool.Exec(ctx, "UPDATE citizens.accounts SET email_verified_at = NULL WHERE email = $1", email); err != nil {
+		t.Fatal(err)
+	}
+	var retained int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM citizens.wallet_links").Scan(&retained); err != nil || retained != 0 {
+		t.Fatalf("verification change retained wallet links: %d, %v", retained, err)
+	}
 
 	setChoice := func(address string, subscribed bool) {
 		t.Helper()

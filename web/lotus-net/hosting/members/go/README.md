@@ -117,6 +117,31 @@ request has an unknown outcome, subsequent opt-outs keep checking and removing
 membership until the provider outcome can be resolved.
 Campaign delivery is a separate workflow.
 
+## Receiving address
+
+Migration 012 adds the optional authenticated `GET` and `PUT`
+`/api/member/wallet-address` route. Enable it only with the active
+owner-approved registry selected for the wallet and Explorer. Set
+`LOTUS_CITIZENS_WALLET_REGISTRY` to the mounted registry path,
+`LOTUS_CITIZENS_WALLET_REGISTRY_SHA256` to its lowercase checksum, and
+`LOTUS_CITIZENS_WALLET_CHECKPOINT` to the exact block-one RPC hash.
+Without all three settings the hosted API cannot enable the route.
+
+A GET returns the pinned profile, current public receiving address or
+null, and an opaque session scope. PUT accepts only `address` and
+`scope`. Use a native testnet key-hash address to save, or JSON null to
+unlink. A stale scope returns 409 and requires a fresh GET. The scope is
+specific to the session, verified email, receiving-address revision and
+checkpoint. Changing email verification retires any previous links.
+
+The staging API role needs SELECT, INSERT and UPDATE on
+`citizens.wallet_links`. The retire trigger covers deletion for
+verification changes. Before exposing the route, add the exact paths and
+methods to the private Pages edge configuration and rerun the signed-in
+browser journey. A linked address is a payout destination supplied by the
+member. A subsequent payout or mining service still has to verify the live
+node and wallet profile, checkpoint and account eligibility before use.
+
 ## Container
 
 Build with this directory as the context. The image runs as a non-root

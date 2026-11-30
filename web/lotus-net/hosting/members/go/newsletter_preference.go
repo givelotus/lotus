@@ -112,44 +112,11 @@ func readNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID, email string, sessionDigest [sha256.Size]byte, suppliedScope string, subscribed bool) (newsletterPreferenceFields, error) {
 	var fields newsletterPreferenceFields
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		// Lock the account even when its default-off preference has no row yet.
-		// Read the preference in a second statement after acquiring this lock so
-		// a competing writer's committed revision is visible.
-		var locked int
-		err := tx.QueryRow(ctx, `
-			SELECT 1 FROM citizens.accounts
-			WHERE id = $1::text::uuid AND email = $2 AND email_verified_at IS NOT NULL
-			FOR UPDATE
-		`, accountID, email).Scan(&locked)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errNewsletterScopeChanged
-		}
-		if err != nil {
+		if _, err := lockVerifiedMemberSession(ctx, tx, accountID, email, sessionDigest); err != nil {
 			return err
 		}
-
-		// Recovery locks the account first and then revokes its sessions.
-		// Take the matching session lock in that order to serialize with
-		// recovery and sign-out. Check expiry after acquiring it.
-		var active bool
-		err = tx.QueryRow(ctx, `
-			WITH locked_session AS MATERIALIZED (
-				SELECT expires_at FROM citizens.sessions
-				WHERE token_digest = $1 AND account_id = $2::text::uuid
-				FOR SHARE
-			)
-			SELECT expires_at > clock_timestamp() FROM locked_session
-		`, sessionDigest[:], accountID).Scan(&active)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errNewsletterScopeChanged
-		}
-		if err != nil {
-			return err
-		}
-		if !active {
-			return errNewsletterScopeChanged
-		}
-
+		// Read after taking the account lock so a competing writer's committed
+		// revision is visible.
 		state, err := queryNewsletterPreference(ctx, tx, accountID, email)
 		if err != nil {
 			return err

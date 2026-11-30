@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -253,4 +254,33 @@ func memberUnauthorized(w http.ResponseWriter) {
 
 func sessionUnavailable(w http.ResponseWriter) {
 	authError(w, http.StatusServiceUnavailable, "The member service is unavailable.")
+}
+
+func lockVerifiedMemberSession(ctx context.Context, tx pgx.Tx, accountID, email string, digest [32]byte) (time.Time, error) {
+	var verifiedAt time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT email_verified_at FROM citizens.accounts
+		WHERE id = $1::text::uuid AND email = $2 AND email_verified_at IS NOT NULL
+		FOR UPDATE
+	`, accountID, email).Scan(&verifiedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, errNewsletterScopeChanged
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	// Use the same lock order as recovery. Check expiry after taking the lock.
+	var active bool
+	err = tx.QueryRow(ctx, `
+		WITH locked AS MATERIALIZED (
+			SELECT expires_at FROM citizens.sessions
+			WHERE token_digest = $1 AND account_id = $2::text::uuid
+			FOR SHARE
+		)
+		SELECT expires_at > clock_timestamp() FROM locked
+	`, digest[:], accountID).Scan(&active)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !active) {
+		err = errNewsletterScopeChanged
+	}
+	return verifiedAt, err
 }

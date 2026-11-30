@@ -17,6 +17,7 @@ type hostedCitizens struct {
 	mail          *resendAccountMail
 	queue         *accountMailQueue
 	resendWebhook *svix.Webhook
+	walletProfile *walletLinkProfile
 }
 
 func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
@@ -48,18 +49,26 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 		return nil, err
 	}
 	var resendWebhook *svix.Webhook
+	walletProfile * walletLinkProfile
 	if secret := os.Getenv("LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET"); secret != "" {
 		resendWebhook, err = newResendNewsletterVerifier(secret)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return &hostedCitizens{edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+	walletProfile, err := walletLinkFromEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	return &hostedCitizens{walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
 	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2)}
 	service.registerSessions(mux)
+	if c.walletProfile != nil {
+		service.registerWalletLink(mux, *c.walletProfile)
+	}
 	service.registerHostedEnrollment(mux, c.queue.Enqueue)
 	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)
 	if c.resendWebhook != nil {
