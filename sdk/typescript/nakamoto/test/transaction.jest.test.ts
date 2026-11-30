@@ -379,10 +379,7 @@ describe('sighash', () => {
 
   test('the old package fork-id rows match BCH, XEC, and XPI without Ruth replay', () => {
     const rows = JSON.parse(
-      readFileSync(
-        join(__dirname, '../../bitcore-lib-xpi/test/data/sighash.json'),
-        'utf8',
-      ),
+      readFileSync(join(__dirname, 'fixtures/bitcore/sighash.json'), 'utf8'),
     ) as unknown[]
     const header = rows.findIndex(
       row =>

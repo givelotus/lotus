@@ -1,14 +1,9 @@
 // Hot-path benchmark. Issue 255.
 //
-// Command, after yarn install, from the repo root:
-//   yarn workspace @frank/nakamoto bench
-// From packages/nakamoto:
-//   yarn bench
+// Run npm run bench from the SDK directory after npm ci.
+// The full benchmark stays off the CI path.
 //
-// .github/workflows/nakamoto.yml does not run this file. `yarn test` does
-// not run it either. The full timing stays off the push path.
-//
-// The baseline is the Phase 0 table in docs/nakamoto-audit.md, recorded on
+// The baseline is the Phase 0 table in the Nakamoto audit, recorded on
 // Node v26.8.2, arm64, darwin. This process prints a measurement of the
 // installed backend. It does not replace that table and it does not change
 // the default backend (cryptoBackend).

@@ -1,12 +1,18 @@
 import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { crypto as oldCrypto } from 'bitcore-lib-xpi'
+import { createRequire } from 'module'
 import { PACKAGE_NAME } from '../src'
 
 const FIXTURE = 'nakamoto-scaffold-v1'
 const FIXTURE_SHA256 =
   'c4cd3722ce06dad69e6bbc384c0e96d2c531e96174b7a87182431a99ac96c63a'
+
+const oldCrypto = (
+  createRequire(__filename)('bitcore-lib-xpi') as {
+    crypto: { Hash: { sha256(input: Buffer): Buffer } }
+  }
+).crypto
 
 describe('@frank/nakamoto scaffold', () => {
   test('public entry does not name or import the old library', () => {

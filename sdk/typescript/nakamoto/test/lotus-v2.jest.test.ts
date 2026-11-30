@@ -136,22 +136,6 @@ describe('Lotus v2 descriptor', () => {
     })
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
-
-  test('conforms to the shared protocol registry row', () => {
-    const registry = JSON.parse(
-      readFileSync(
-        join(__dirname, '../../../docs/protocol/chains/v1.json'),
-        'utf8',
-      ),
-    ) as { chains: Array<Record<string, unknown>> }
-    const row = registry.chains.find(c => c.id === LOTUS_V2_REGTEST.protocolId)
-    expect(row).toMatchObject({
-      family: LOTUS_V2_REGTEST.proxyFamily,
-      network: LOTUS_V2_REGTEST.network,
-      allowed_proxy_capabilities: LOTUS_V2_REGTEST.allowedProxyCapabilities,
-      identity_probes: LOTUS_V2_REGTEST.identityProbes,
-    })
-  })
 })
 
 describe('Lotus v2 addresses', () => {

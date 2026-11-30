@@ -1,8 +1,7 @@
 # @frank/nakamoto
 
 Typed chain library for BTC, BCH, XEC, XPI, DOGE, LTC, and Lotus v2 (regtest).
-Consensus bytes follow those chains. The public API does not follow bitcore-lib. The package is
-private and unpublished. Browser-safe: the public modules do not use Node
+Consensus bytes follow those chains. The public API does not follow bitcore-lib. Lotus owns this SDK. Browser-safe: the public modules do not use Node
 built-ins.
 
 ## Ownership
@@ -69,5 +68,20 @@ bitcore-derived parts is `ATTRIBUTION.md`.
 
 ## Tests
 
-From this directory: `yarn test`.
+From this directory, run `npm ci` and `npm test -- --runInBand`. The SDK CI
+workflow also checks types, formatting, browser safety, dependencies and
+bundles. Run `npm run build && npm pack` to produce the installable tarball.
+The package keeps the name `@frank/nakamoto` so consumers can retain their
+existing import paths. Releases use a versioned GitHub release asset. The
+tarball provides ESM and CommonJS entry points plus TypeScript declarations.
+
+Rapture owns its protocol registry and checks agreement with the SDK as part
+of its consumer integration. The legacy parity tests use a pinned public
+Lotus bitcore source and the original fixture bytes recorded in [ATTRIBUTION.md](ATTRIBUTION.md).
+
+## Source history
+
+The import preserves the Nakamoto package's commits through Rapture revision
+`cca381de0e3f9900f7a0afe641783b4e42ecc7b2`. [The commit map](import-commit-map.txt)
+maps the original Rapture commits to their filtered Lotus equivalents.
 

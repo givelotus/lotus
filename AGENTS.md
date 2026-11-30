@@ -61,6 +61,7 @@ lotus/
 │   ├── patches/         # Frozen exports and review candidates; see patches/README.md
 │   └── docs/            # patch-strategy.md, impcpd-methodology.md, v1-8c67fe1e85-validation.md
 ├── sdk/
+│   ├── typescript/nakamoto/ # Browser-safe multichain TypeScript SDK
 │   ├── dart/            # Dart SDK (extracted from wallets/vase)
 │   └── rust/            # Standalone Rust bitcoinsuite / chronik-client crates (see Issue #8)
 ├── wallets/
@@ -70,7 +71,7 @@ lotus/
 └── .github/workflows/   # CI/CD: release-daemon.yml builds & publishes lotusd + Chronik binaries on v* tags
 ```
 
-*(Note: The TypeScript SDK `@frank/nakamoto`, `cashweb`, and the modern multi-coin web/desktop wallet live in `~/repos/frank`. Legacy `sdk/typescript/`, `wallets/stamp/`, `indexer/`, and `cashweb/` were removed from this repo.)*
+Lotus owns the Nakamoto TypeScript SDK. CashWeb and the web/desktop wallet live in [Rapture](https://github.com/givelotus/rapture) and consume the SDK.
 
 ---
 

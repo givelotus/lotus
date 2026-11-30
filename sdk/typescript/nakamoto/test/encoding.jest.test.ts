@@ -192,7 +192,7 @@ describe('base58check', () => {
   })
 
   test('Bitcoin Core base58 key vectors agree with bitcore', () => {
-    const dataDir = join(__dirname, '../../bitcore-lib-xpi/test/data/bitcoind')
+    const dataDir = join(__dirname, 'fixtures/bitcore')
     const valid = JSON.parse(
       readFileSync(join(dataDir, 'base58_keys_valid.json'), 'utf8'),
     ) as [string, string, { addrType: string }][]

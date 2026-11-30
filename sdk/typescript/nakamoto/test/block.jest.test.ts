@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha256.js'
-import { crypto as oldCrypto } from 'bitcore-lib-xpi'
+import { createRequire } from 'module'
 
 import {
   BCH_MAINNET,
@@ -110,6 +110,12 @@ function bitcoinGenesis(): BitcoinHeader {
     nonce: 2083236893,
   }
 }
+
+const oldCrypto = (
+  createRequire(__filename)('bitcore-lib-xpi') as {
+    crypto: { Hash: { sha256sha256(input: Buffer): Buffer } }
+  }
+).crypto
 
 describe('block headers and merkle roots', () => {
   test('Dogecoin AuxPoW headers are rejected until their variable proof is parsed', () => {

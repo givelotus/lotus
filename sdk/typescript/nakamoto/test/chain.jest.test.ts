@@ -1,6 +1,3 @@
-import { readFileSync } from 'fs'
-import { join } from 'path'
-
 import {
   BCH_MAINNET,
   BTC_MAINNET,
@@ -101,37 +98,6 @@ describe('chain descriptors', () => {
       sighash: { kind: 'btc-legacy-and-segwit' },
       header: { kind: 'bitcoin-80' },
     })
-  })
-
-  test('Nakamoto descriptors conform to the shared protocol registry', () => {
-    const registry = JSON.parse(
-      readFileSync(
-        join(__dirname, '../../../docs/protocol/chains/v1.json'),
-        'utf8',
-      ),
-    ) as {
-      schema_version: number
-      chains: Array<{
-        id: string
-        family: string
-        allowed_proxy_capabilities: string[]
-        identity_probes: Array<{
-          kind: string
-          capability: string
-          height?: number
-          expected?: string
-        }>
-      }>
-    }
-    expect(registry.schema_version).toBe(1)
-    const rows = new Map(registry.chains.map(row => [row.id, row]))
-    for (const descriptor of CHAINS) {
-      expect(rows.get(descriptor.protocolId)).toMatchObject({
-        family: descriptor.proxyFamily,
-        allowed_proxy_capabilities: descriptor.allowedProxyCapabilities,
-        identity_probes: descriptor.identityProbes,
-      })
-    }
   })
 
   test('BTC mainnet matches Bitcoin Core chainparams and the signed-message magic', () => {
