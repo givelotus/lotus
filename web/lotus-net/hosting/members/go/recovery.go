@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"time"
 	"unicode/utf16"
 
 	"github.com/jackc/pgx/v5"
@@ -18,16 +19,25 @@ import (
 //go:embed migrations/003_password_reset.sql
 var recoveryMigration string
 
+//go:embed migrations/006_password_reset_cooldown.sql
+var recoveryCooldownMigration string
+
 const recoverySchemaProbe = "SELECT account_id, token_digest, expires_at FROM citizens.password_resets LIMIT 0"
+const recoveryCooldownSchemaProbe = "SELECT password_reset_issued_at FROM citizens.accounts LIMIT 0"
 
 const (
-	requestResetPath  = "/api/auth/request-password-reset"
-	resetPasswordPath = "/api/auth/reset-password"
-	resetPagePath     = "/review/reset-password/"
-	resetResponse     = "If this email belongs to a verified account, check for a reset link."
+	requestResetPath    = "/api/auth/request-password-reset"
+	resetPasswordPath   = "/api/auth/reset-password"
+	resetPagePath       = "/review/reset-password/"
+	hostedResetCooldown = time.Minute
+	resetResponse       = "If this email belongs to a verified account, check for a reset link."
 )
 
 func (s *signup) registerRecovery(mux *http.ServeMux, deliver func(context.Context, outboxEntry) error) {
+	s.registerRecoveryWithCooldown(mux, deliver, 0)
+}
+
+func (s *signup) registerRecoveryWithCooldown(mux *http.ServeMux, deliver func(context.Context, outboxEntry) error, cooldown time.Duration) {
 	mux.HandleFunc("POST "+requestResetPath, s.protect("POST", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Email string `json:"email"`
@@ -40,7 +50,7 @@ func (s *signup) registerRecovery(mux *http.ServeMux, deliver func(context.Conte
 			authError(w, http.StatusBadRequest, "Enter a valid email address.")
 			return
 		}
-		token, err := s.issuePasswordReset(r.Context(), email)
+		token, err := s.issuePasswordReset(r.Context(), email, cooldown)
 		if err != nil {
 			signupUnavailable(w)
 			return
@@ -58,7 +68,7 @@ func (s *signup) registerRecovery(mux *http.ServeMux, deliver func(context.Conte
 	mux.HandleFunc("POST "+resetPasswordPath, s.protect("POST", s.resetPassword))
 }
 
-func (s *signup) issuePasswordReset(ctx context.Context, email string) (string, error) {
+func (s *signup) issuePasswordReset(ctx context.Context, email string, cooldown time.Duration) (string, error) {
 	var token string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var accountID pgtype.UUID
@@ -71,6 +81,19 @@ func (s *signup) issuePasswordReset(ctx context.Context, email string) (string, 
 		}
 		if err != nil {
 			return err
+		}
+		if cooldown > 0 {
+			// Keep the last issuance on the account so redemption cannot reset
+			// the cooldown. The account lock also serializes concurrent requests.
+			result, err := tx.Exec(ctx, `
+				UPDATE citizens.accounts
+				SET password_reset_issued_at = statement_timestamp()
+				WHERE id = $1 AND (password_reset_issued_at IS NULL OR
+					password_reset_issued_at <= statement_timestamp() - ($2::double precision * interval '1 second'))
+			`, accountID, cooldown.Seconds())
+			if err != nil || result.RowsAffected() == 0 {
+				return err
+			}
 		}
 		var raw [32]byte
 		rand.Read(raw[:])
