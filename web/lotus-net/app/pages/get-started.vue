@@ -25,7 +25,10 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       to see what arrived and what the sender paid.</p>
     <p v-if="canTryPayment || config.hostedReview"><NuxtLink class="button" to="#get-xpi">Get test XPI</NuxtLink></p>
     <p><NuxtLink :class="{ button: !canTryPayment && !config.hostedReview }" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink></p>
-    <p v-if="!config.hostedReview && !canTryPayment">Sending and receiving in Vase Web is in private testing.</p>
+    <template v-if="!config.hostedReview && !canTryPayment">
+      <p>Sending and receiving in Vase Web is in private testing.</p>
+      <p>Want to see the public test network for yourself? <NuxtLink to="/downloads/#linux-testnet">Run a testnet node on Linux</NuxtLink>.</p>
+    </template>
     <PrivateTestnetLinks />
     <h2 id="try-with-someone">Talk it over with someone you know</h2>
     <p>Think of a payment you already make together. Say a neighbor fixes your bike.
