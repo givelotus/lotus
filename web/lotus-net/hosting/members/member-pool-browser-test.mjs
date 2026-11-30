@@ -64,7 +64,7 @@ for (const engine of [chromium, webkit]) {
     if (hasWebGPU) {
       await page.getByText(/Open Receive in Vase and link the address here/).waitFor()
     } else {
-      await page.getByRole('status').filter({ hasText: /ask someone who has test XPI to send you some in Vase/ }).waitFor()
+      await page.getByRole('status').filter({ hasText: /ask someone to send you test XPI on the same network/ }).waitFor()
     }
     assert.equal(await page.getByRole('button', { name: 'Start mining', exact: true }).count(), 0)
     assert.deepEqual(calls, [], 'Reading how to get test XPI does not start mining')

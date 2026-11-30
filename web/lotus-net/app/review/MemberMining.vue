@@ -332,7 +332,7 @@ async function save(value) {
     <template v-if="link?.poolAvailable">
       <p>You can mine for your first test XPI on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test XPI has no cash value.</p>
       <p v-if="!gpu" role="status">Mining needs WebGPU. You can still open Receive in Vase and ask someone to send you test XPI on the same network.</p>
-      <p v-else-if="!link.address">Open Receive in Vase and link the address here. Then review the pool terms and choose when to start mining. Vase shows when a mining reward is ready to spend.</p>
+      <p v-else-if="!link.address">Open Receive in Vase and link the address here. Then review the pool terms and choose when to start mining.</p>
     </template>
     <p v-else-if="!loading && link">Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
     <p v-if="!linkedWallet && (memberPoolWallet || (!link?.poolAvailable && reviewWallet))"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
@@ -404,7 +404,7 @@ async function save(value) {
             </dd>
           </div>
         </dl>
-        <p v-if="payout">Mining rewards must mature before you can spend them. <template v-if="!peerTestnet">Check Payments in Vase for other payouts.</template></p>
+        <p v-if="payout">A mining reward can be confirmed before it is ready to spend in Vase. <template v-if="!peerTestnet">Check Payments in Vase for other payouts.</template></p>
       </section>
       <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" :testnet="peerTestnet && !hostedReview" :fetch-page="requestMining" />
     </template>

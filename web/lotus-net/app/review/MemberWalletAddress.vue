@@ -3,7 +3,7 @@ import MemberPayoutHistory from './MemberPayoutHistory.vue'
 import MemberMining from './MemberMining.vue'
 
 const props = defineProps({ email: { type: String, required: true } })
-const emit = defineEmits(['session-changed'])
+const emit = defineEmits(['session-changed', 'mining-capability'])
 const endpoint = '/api/member/wallet-address'
 const { reviewPeerWallet } = useRuntimeConfig().public
 const saved = shallowRef(null)
@@ -107,6 +107,9 @@ async function save(value) {
   }
 }
 
+watch(saved, value => {
+  emit('mining-capability', value?.miningWorker ? { addressSaved: Boolean(value.address) } : null)
+})
 onMounted(load)
 onBeforeUnmount(() => lifetime.abort())
 </script>
@@ -115,6 +118,7 @@ onBeforeUnmount(() => lifetime.abort())
   <section class="wallet-link" aria-labelledby="vase-address">
     <h2 id="vase-address" tabindex="-1">Vase receiving address</h2>
     <p>Save where you want to receive test XPI. In Vase, open Receive and copy the address from your testnet wallet.</p>
+    <p v-if="saved?.miningWorker && !saved.address">Save your address to start setting up browser mining. Mining needs WebGPU. You can also ask someone to send you test XPI on the same network.</p>
     <p v-if="reviewPeerWallet && saved"><a :href="reviewPeerWallet" target="_blank" rel="noopener noreferrer">Open Vase on testnet (new tab)</a></p>
     <p role="alert">{{ error }}</p>
     <p role="status">{{ message }}</p>

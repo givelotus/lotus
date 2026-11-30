@@ -30,6 +30,11 @@ const password = ref('')
 const confirmation = ref('')
 let enrollmentToken = ''
 const member = ref(null)
+const hostedMiningTarget = ref('')
+const miningTarget = computed(() => {
+  if (member.value?.miningSession) return miningHash
+  return member.value?.canLinkWallet ? hostedMiningTarget.value : ''
+})
 const canUseMeetups = computed(() => !hostedReview || Boolean(member.value?.meetupSession))
 const meetupSummary = ref(null)
 const testFundsState = ref(null)
@@ -125,6 +130,7 @@ function showMember(value) {
   if (member.value?.meetupSession !== value?.meetupSession) meetupSummary.value = null
   if (member.value?.distributionSession !== value?.distributionSession) testFundsState.value = null
   if (member.value?.email !== value?.email) {
+    hostedMiningTarget.value = ''
     stripeCheck.value = 'stored'
     sponsorChoice.value = ''
     customSponsorship.value = ''
@@ -513,8 +519,8 @@ async function changeSponsorRecognition(event) {
       <LotusiaCard :recognition="sponsorship?.title || ''" />
       <section ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
-        <NuxtLink v-if="member.miningSession" :to="{ path: '/review/account/', hash: miningHash }"
-          @click="focusAccountLink($event, miningHash)">Mine test XPI</NuxtLink>
+        <NuxtLink v-if="miningTarget" :to="miningTarget"
+          @click="focusAccountLink($event, miningTarget)">Mine test XPI</NuxtLink>
         <NuxtLink v-if="firstFundsPilot && testFundsAction" :to="{ path: '/review/account/', hash: firstFundsHash }"
           @click="focusAccountLink($event, firstFundsHash)">{{ testFundsAction }}</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
@@ -582,7 +588,9 @@ async function changeSponsorRecognition(event) {
         <MemberMeetupEmail v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
           @session-changed="accountSessionChanged" />
       </section>
-      <MemberWalletAddress v-if="member.canLinkWallet" :key="member.email" :email="member.email" @session-changed="accountSessionChanged" />
+      <MemberWalletAddress v-if="member.canLinkWallet" :key="member.email" :email="member.email"
+        @session-changed="accountSessionChanged"
+        @mining-capability="hostedMiningTarget = $event ? ($event.addressSaved ? miningHash : walletAddressHash) : ''" />
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
         :session="member.distributionSession" :show-unavailable="firstFundsDestination"
         @ready="focusFirstFunds" @session-changed="accountSessionChanged" @request-state="showTestFundsState" />
