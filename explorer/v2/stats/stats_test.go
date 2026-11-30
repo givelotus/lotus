@@ -165,6 +165,40 @@ func TestNativeSourceValidation(t *testing.T) {
 	}
 }
 
+func TestBlockOnePageIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		hash   string
+		parent string
+		want   error
+	}{
+		{"enrolled", digest(2), digest(1), nil},
+		{"foreign hash", digest(30), digest(1), errIdentity},
+		{"foreign parent", digest(2), digest(31), errIdentity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, fixture := testSource(t)
+			chain := testChain()
+			chain[1].hash = tc.hash
+			chain[1].parent = tc.parent
+			fixture.set(chain, "")
+			generation := strconv.Itoa(fixture.generation)
+			obs := observation{
+				snapshot: snapshot{source.id.Binding, chain[3].hash, "3", "fixture-epoch", generation},
+				height:   3,
+				token:    "fixture-token-" + generation,
+			}
+			blocks, token, err := source.page(t.Context(), obs, 1, 1)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("page error = %v, want %v", err, tc.want)
+			}
+			if tc.want == nil && (len(blocks) != 1 || blocks[0] != chain[1] || token != obs.token) {
+				t.Fatalf("unexpected block-one page: %+v, token %q", blocks, token)
+			}
+		})
+	}
+}
+
 func TestPostgresReconciliation(t *testing.T) {
 	postgres := newTestPostgres(t)
 	pool := postgres.open(t, fixtureAdmin)

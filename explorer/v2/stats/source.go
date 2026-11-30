@@ -172,13 +172,9 @@ func (s source) open(ctx context.Context) (observation, error) {
 	}
 	obs := observation{snapshot: snapshot{s.id.Binding, status.Indexed.Hash, status.Indexed.Height,
 		status.Epoch, status.Generation}, height: height}
-	checkpoint, token, err := s.page(ctx, obs, 1, 2)
+	_, token, err := s.page(ctx, obs, 1, 2)
 	if err != nil {
 		return observation{}, err
-	}
-	if checkpoint[0].hash != s.id.BlockOne || checkpoint[0].parent != s.id.Binding.Genesis ||
-		checkpoint[1].hash != s.id.Binding.Genesis {
-		return observation{}, errIdentity
 	}
 	obs.token = token
 	return obs, nil
@@ -223,8 +219,13 @@ func (s source) page(ctx context.Context, obs observation, top int64, size int) 
 		timestamp, validTime := unsigned(item.Time, 1<<48-1)
 		txs, validCount := unsigned(item.Txs, math.MaxUint32)
 		if !validHeight || height != top-int64(i) || !validTime || !validCount || item.Status != "confirmed" ||
-			!hashPattern.MatchString(item.Hash) || !hashPattern.MatchString(item.Parent) ||
-			(height == obs.height && item.Hash != obs.snapshot.Tip) ||
+			!hashPattern.MatchString(item.Hash) || !hashPattern.MatchString(item.Parent) {
+			return nil, "", errors.New("source block violates identity, order or ancestry")
+		}
+		if height == 1 && (item.Hash != s.id.BlockOne || item.Parent != s.id.Binding.Genesis) {
+			return nil, "", errIdentity
+		}
+		if (height == obs.height && item.Hash != obs.snapshot.Tip) ||
 			(height == 0 && (item.Hash != s.id.Binding.Genesis || item.Parent != zeroHash)) ||
 			(i > 0 && blocks[i-1].parent != item.Hash) {
 			return nil, "", errors.New("source block violates identity, order or ancestry")
