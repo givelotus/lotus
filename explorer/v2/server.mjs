@@ -8,6 +8,7 @@ const hosted = args.includes('--hosted-review');
 const publicTestnet = args.includes('--public-testnet');
 if (hosted && (deployed || publicTestnet)) throw new Error('Hosted review runs as a separate loopback mode.');
 const canonicalHost = hosted || publicTestnet;
+const canonicalHostname = 'explorer.lotus.net';
 const portIndex = args.indexOf('--port');
 const apiIndex = args.indexOf('--api');
 const statsIndex = args.indexOf('--stats-api');
@@ -29,8 +30,8 @@ if (api && !deployed && (api.protocol !== 'http:' || !loopback.includes(api.host
 const pinned = deployed || canonicalHost || args.includes('--pinned');
 let stats;
 if (statsIndex >= 0) {
-  if (deployed || canonicalHost || !pinned) {
-    throw new Error('Chain history requires a private loopback server with --pinned.');
+  if (deployed || publicTestnet || !pinned) {
+    throw new Error('Chain history requires a private loopback server with --pinned or --hosted-review.');
   }
   stats = new URL(args[statsIndex + 1]);
   if (stats.protocol !== 'http:' || !loopback.includes(stats.hostname) ||
@@ -154,8 +155,10 @@ async function proxyHistory(req, res, incoming) {
   const [host, duplicate] = req.headersDistinct.host ?? [];
   const port = req.socket.localPort;
   const authority = host?.toLowerCase();
-  if (duplicate !== undefined || !['127.0.0.1', 'localhost'].some(name =>
-      authority === name + ':' + port || (port === 80 && authority === name))) {
+  const allowedHost = hosted ? host === canonicalHostname
+    : ['127.0.0.1', 'localhost'].some(name =>
+      authority === name + ':' + port || (port === 80 && authority === name));
+  if (duplicate !== undefined || !allowedHost) {
     res.writeHead(421).end();
     return;
   }
@@ -231,9 +234,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(413).end();
       return;
     }
-    const expectedOrigin = canonicalHost ? 'https://explorer.lotus.net' : 'http://127.0.0.1';
+    const expectedOrigin = canonicalHost ? 'https://' + canonicalHostname : 'http://127.0.0.1';
     const incoming = new URL(req.url, expectedOrigin);
-    if (canonicalHost && (req.headers.host !== 'explorer.lotus.net' || incoming.origin !== expectedOrigin)) {
+    if (canonicalHost && (req.headers.host !== canonicalHostname || incoming.origin !== expectedOrigin)) {
       res.writeHead(421).end();
       return;
     }

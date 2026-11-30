@@ -154,8 +154,13 @@ The API end date is exclusive. The proxy verifies the returned profile, genesis,
 signing chain, index profile and native block-one hash against the Explorer pin.
 The history source can serve its last published revision while Chronik is
 unready. A missing revision, identity mismatch or API failure shows an
-unavailable state. Omit `--stats-api` to disable the preview. Hosted and deployed
-modes reject the option.
+unavailable state. Omit `--stats-api` to disable the preview.
+
+For a private canonical-host rehearsal, use `--hosted-review` in place of
+`--pinned`. Select an existing provisional testnet profile from the review
+registry and send `Host: explorer.lotus.net` to the loopback listener. The same
+`--stats-api` option accepts the isolated loopback service. Public testnet and
+deployed modes reject this option.
 
 ## Deploy on GKE
 

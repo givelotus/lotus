@@ -11,13 +11,23 @@ const registry = JSON.parse(await readFile('../../docs/lotus-v2/network-profiles
 const name = registry.active_profiles.regtest;
 const profile = registry.profiles[name];
 const checkpoint = '12' + 'ab'.repeat(31);
-const identity = {
-  profile: name,
-  genesis: profile.genesis_chronik_hex,
-  signing_chain_id: profile.signing_chain_id_hex,
-  index_profile_id: profile.chronik_index_profile_id,
-  block_one: Buffer.from(checkpoint, 'hex').reverse().toString('hex'),
-};
+const hostedRegistryPath = '../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json';
+const hostedName = 'lotus-v2-testnet-placeholder-5e8fa08f';
+const hostedProfile = JSON.parse(await readFile(hostedRegistryPath, 'utf8')).profiles[hostedName];
+const hostedHost = 'explorer.lotus.net';
+
+function statsIdentity(name, profile) {
+  const bytes = Buffer.from(checkpoint, 'hex');
+  return {
+    profile: name,
+    genesis: profile.genesis_chronik_hex,
+    signing_chain_id: profile.signing_chain_id_hex,
+    index_profile_id: profile.chronik_index_profile_id,
+    block_one: (profile.rpc_genesis_byte_order === 'reverse-native' ? bytes.reverse() : bytes).toString('hex'),
+  };
+}
+
+const identity = statsIdentity(name, profile);
 const from = '2026-11-28';
 const to = '2026-11-30';
 const daily = '/v1/stats/daily';
@@ -37,9 +47,10 @@ const response = {
 
 async function fixture(t, options = {pinned: true}) {
   const calls = [];
+  const expected = options.hosted ? {...response, ...statsIdentity(hostedName, hostedProfile)} : response;
   let reply = (req, res) => {
     const {searchParams} = new URL(req.url, 'http://localhost');
-    res.end(JSON.stringify({...response, from: searchParams.get('from'), to: searchParams.get('to'),
+    res.end(JSON.stringify({...expected, from: searchParams.get('from'), to: searchParams.get('to'),
       buckets: req.url === route ? buckets : []}));
   };
   const stats = http.createServer((req, res) => {
@@ -48,14 +59,18 @@ async function fixture(t, options = {pinned: true}) {
   });
   stats.listen(0, '127.0.0.1');
   await once(stats, 'listening');
-  const env = {...process.env, LOTUS_PROFILE: name, LOTUS_BLOCK_ONE_RPC: checkpoint};
-  delete env.LOTUS_PROFILE_REGISTRY;
+  const env = {...process.env, LOTUS_PROFILE: options.hosted ? hostedName : name,
+    LOTUS_BLOCK_ONE_RPC: checkpoint};
+  if (options.hosted) env.LOTUS_PROFILE_REGISTRY = hostedRegistryPath;
+  else delete env.LOTUS_PROFILE_REGISTRY;
   const child = spawn(process.execPath,
     ['server.mjs', '--port', '0', '--api', 'http://127.0.0.1:1',
-      ...(options.pinned ? ['--pinned'] : []),
+      ...(options.hosted ? ['--hosted-review'] : options.pinned ? ['--pinned'] : []),
       ...(options.disabled ? [] : ['--stats-api', 'http://127.0.0.1:' + stats.address().port])],
     {env, stdio: ['ignore', 'pipe', 'pipe']});
-  const stopped = once(child, 'exit');
+  const stopped = once(child, 'close');
+  let stderr = '';
+  child.stderr.on('data', chunk => stderr += chunk);
   t.after(async () => {
     child.kill();
     await stopped;
@@ -64,9 +79,20 @@ async function fixture(t, options = {pinned: true}) {
   });
   const output = await Promise.race([once(child.stdout, 'data'), stopped]);
   const origin = String(output[0]).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
-  assert.ok(origin, 'private Explorer starts');
-  return {origin, calls, setReply: handler => { reply = handler; }};
+  assert.ok(origin, 'private Explorer starts: ' + stderr);
+  return {origin, calls, expected, setReply: handler => { reply = handler; }};
 }
+
+async function hostedRead(origin, path, {
+  method = 'GET', headers = {Host: hostedHost},
+} = {}) {
+  const [res] = await once(http.request(origin, {path, method, headers}).end(), 'response');
+  res.setEncoding('utf8');
+  let body = '';
+  for await (const chunk of res) body += chunk;
+  return {status: res.statusCode, headers: res.headers, body};
+}
+
 
 test('daily proxy allows the fixed private route, rejects bad input and checks every identity field', async t => {
   const {origin, calls, setReply} = await fixture(t);
@@ -130,11 +156,63 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   assert.equal((await read(route)).status, 503);
 });
 
+test('private hosted review opts into the same-origin history and retains its request bounds', async t => {
+  const {origin, calls, expected, setReply} = await fixture(t, {hosted: true});
+  const root = await hostedRead(origin, '/');
+  assert.equal(root.status, 200);
+  assert.match(root.body, /TESTNET · LOTUS V2 · TEST FUNDS ONLY/);
+  assert.match(root.body, /id="open-history" href="#\/history"(?=>)/);
+
+  for (const headers of [
+    {Host: new URL(origin).host},
+    {Host: 'another.example'},
+    ['Host', hostedHost, 'Host', 'another.example'],
+  ]) {
+    assert.equal((await hostedRead(origin, route, {headers})).status, 421);
+  }
+  assert.equal((await hostedRead(origin, 'https://another.example' + route)).status, 421);
+  assert.equal((await hostedRead(origin, route, {method: 'POST'})).status, 405);
+  assert.equal((await hostedRead(origin, daily + '?from=2026-11-28&to=2026-12-30')).status, 400);
+  assert.equal(calls.length, 0);
+
+  const result = await hostedRead(origin, route);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers['cache-control'], 'no-store');
+  assert.deepEqual(JSON.parse(result.body), expected);
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].url, route);
+
+  for (const key of Object.keys(identity)) {
+    setReply((req, res) => res.end(JSON.stringify({...expected, [key]: 'mismatch'})));
+    const denied = await hostedRead(origin, route);
+    assert.equal(denied.status, 503, key);
+    const body = JSON.parse(denied.body);
+    assert.equal(body.error.code, 'stats_identity_mismatch');
+    assert.equal(body.snapshot, null);
+    assert.equal(body.coverage, null);
+    assert.doesNotMatch(denied.body, /"buckets"|:"mismatch"/);
+  }
+
+  const stale = {...expected, freshness: 'source_unavailable', fresh: false};
+  setReply((req, res) => res.end(JSON.stringify(stale)));
+  assert.equal((await hostedRead(origin, '/readyz')).status, 503);
+  const stored = await hostedRead(origin, route);
+  assert.equal(stored.status, 200);
+  assert.deepEqual(JSON.parse(stored.body), stale);
+});
+
 test('daily proxy stays dark without opt-in and rejects unpinned or public configuration', async t => {
   const {origin, calls} = await fixture(t, {pinned: true, disabled: true});
   assert.equal((await fetch(origin + route)).status, 404);
   assert.match(await (await fetch(origin)).text(), /id="open-history" href="#\/history" hidden/);
   assert.equal(calls.length, 0);
+  const hosted = await fixture(t, {hosted: true, disabled: true});
+  assert.equal((await hostedRead(hosted.origin, route)).status, 404);
+  assert.match((await hostedRead(hosted.origin, '/')).body, /id="open-history" href="#\/history" hidden/);
+  assert.equal(hosted.calls.length, 0);
+  const env = {...process.env, CHRONIK_ORIGIN: 'http://127.0.0.1:1',
+    LOTUS_PROFILE: name, LOTUS_BLOCK_ONE_RPC: checkpoint};
+  delete env.LOTUS_PROFILE_REGISTRY;
   for (const args of [
     ['--stats-api', 'http://127.0.0.1:1'],
     ['--public-testnet', '--stats-api', 'http://127.0.0.1:1'],
@@ -145,8 +223,7 @@ test('daily proxy stays dark without opt-in and rejects unpinned or public confi
     ['--pinned', '--stats-api', 'http://user@localhost:8091'],
   ]) {
     const child = spawn(process.execPath, ['server.mjs', '--port', '0', '--api', 'http://127.0.0.1:1', ...args],
-      {env: {...process.env, CHRONIK_ORIGIN: 'http://127.0.0.1:1',
-        LOTUS_PROFILE: name, LOTUS_BLOCK_ONE_RPC: checkpoint}, stdio: 'ignore'});
+      {env, stdio: 'ignore'});
     assert.notEqual((await once(child, 'exit'))[0], 0, args);
   }
 });
