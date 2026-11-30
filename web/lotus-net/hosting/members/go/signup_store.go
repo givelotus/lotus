@@ -27,6 +27,8 @@ const signupSchemaProbe = `
 	SELECT token_digest, account_id, created_at, expires_at FROM citizens.sessions LIMIT 0
 `
 
+const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe
+
 func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1082598740, 1)"); err != nil {
@@ -42,7 +44,8 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 		if err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT version FROM citizens.schema_migrations ORDER BY version)`).Scan(&versions); err != nil {
 			return err
 		}
-		if len(versions) > 2 {
+		migrations := []string{signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration}
+		if len(versions) > len(migrations) {
 			return errors.New("unsupported Citizens schema version")
 		}
 		for index, version := range versions {
@@ -50,7 +53,6 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 				return errors.New("unsupported Citizens schema version")
 			}
 		}
-		migrations := []string{signupMigration, sessionMigration}
 		for index := len(versions); index < len(migrations); index++ {
 			if _, err := tx.Exec(ctx, migrations[index]); err != nil {
 				return err
@@ -60,7 +62,7 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 		}
 		// An incomplete restore can preserve the version records without the tables.
-		_, err := tx.Exec(ctx, signupSchemaProbe)
+		_, err := tx.Exec(ctx, citizensSchemaProbe)
 		return err
 	})
 }

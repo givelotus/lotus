@@ -114,7 +114,7 @@ func (s *signup) protect(method string, next http.HandlerFunc) http.HandlerFunc 
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if (r.Host != s.origin.Host && r.Host != s.listen) ||
 			(len(origins) != 0 && !originMatches) ||
-			(method == "POST" && (!originMatches || contentType != "application/json")) {
+			(method != "GET" && (!originMatches || contentType != "application/json")) {
 			authError(w, http.StatusForbidden, "Use the member site to make this change.")
 			return
 		}

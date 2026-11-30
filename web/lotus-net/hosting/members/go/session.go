@@ -31,7 +31,8 @@ var errCredentialsChanged = errors.New("Citizens credentials changed")
 func (s *signup) registerSessions(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/sign-in/email", s.protect("POST", s.signIn))
 	mux.HandleFunc("POST /api/auth/sign-out", s.protect("POST", s.signOut))
-	mux.HandleFunc("GET /api/member", s.protect("GET", s.getMember))
+	mux.HandleFunc("GET /api/member", s.protect("GET", s.memberPreference))
+	mux.HandleFunc("PUT /api/member", s.protect("PUT", s.memberPreference))
 }
 
 func matchesPassword(password, encoded string) bool {
@@ -161,18 +162,19 @@ func (s *signup) signOut(w http.ResponseWriter, r *http.Request) {
 	authJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
 
-func (s *signup) getMember(w http.ResponseWriter, r *http.Request) {
+func (s *signup) memberPreference(w http.ResponseWriter, r *http.Request) {
 	digest, ok := sessionDigest(r)
 	if !ok {
 		memberUnauthorized(w)
 		return
 	}
-	var email string
-	err := s.pool.QueryRow(r.Context(), `
-		SELECT a.email FROM citizens.sessions AS s
-		JOIN citizens.accounts AS a ON a.id = s.account_id
-		WHERE s.token_digest = $1 AND s.expires_at > statement_timestamp()
-		AND a.email_verified_at IS NOT NULL`, digest[:]).Scan(&email)
+	var accountID, email string
+	ctx := r.Context()
+	err := s.pool.QueryRow(ctx, `
+        SELECT a.id::text, a.email FROM citizens.sessions AS s
+        JOIN citizens.accounts AS a ON a.id = s.account_id
+        WHERE s.token_digest = $1 AND s.expires_at > statement_timestamp()
+        AND a.email_verified_at IS NOT NULL`, digest[:]).Scan(&accountID, &email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		memberUnauthorized(w)
 		return
@@ -181,11 +183,39 @@ func (s *signup) getMember(w http.ResponseWriter, r *http.Request) {
 		sessionUnavailable(w)
 		return
 	}
+	var preference newsletterPreferenceFields
+	if r.Method == http.MethodPut {
+		headers := r.Header.Values("X-Lotus-Updates-Session")
+		if len(headers) != 1 {
+			authJSON(w, http.StatusUnauthorized, map[string]string{
+				"code": "session_changed", "error": "Reload to use the current account.",
+			})
+			return
+		}
+		subscribed, parseErr := parseNewsletterChoice(w, r)
+		if parseErr != nil {
+			authError(w, http.StatusBadRequest, "Choose whether to receive Lotus Updates.")
+			return
+		}
+		preference, err = saveNewsletterPreference(ctx, s.pool, accountID, email, digest, headers[0], subscribed)
+	} else {
+		preference, err = readNewsletterPreference(ctx, s.pool, accountID, email, digest)
+	}
+	if errors.Is(err, errNewsletterScopeChanged) {
+		authJSON(w, http.StatusUnauthorized, map[string]string{
+			"code": "session_changed", "error": "Reload to use the current account.",
+		})
+		return
+	}
+	if err != nil {
+		sessionUnavailable(w)
+		return
+	}
 	authJSON(w, http.StatusOK, struct {
 		Email       string `json:"email"`
-		Subscribed  bool   `json:"subscribed"`
 		Sponsorship any    `json:"sponsorship"`
-	}{Email: email})
+		newsletterPreferenceFields
+	}{Email: email, newsletterPreferenceFields: preference})
 }
 
 func sessionDigest(r *http.Request) ([32]byte, bool) {

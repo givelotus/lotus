@@ -65,6 +65,9 @@ func run(ctx context.Context) error {
 		}
 		privateSignup.register(routes)
 		privateSignup.registerSessions(routes)
+		privateSignup.registerRecovery(routes, func(_ context.Context, entry outboxEntry) error {
+			return writeOutbox(privateSignup.outbox, entry)
+		})
 	}
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -97,7 +100,7 @@ func readiness(pool *pgxpool.Pool, signupEnabled bool) http.HandlerFunc {
 	check := pool.Ping
 	if signupEnabled {
 		check = func(ctx context.Context) error {
-			_, err := pool.Exec(ctx, signupSchemaProbe)
+			_, err := pool.Exec(ctx, citizensSchemaProbe)
 			return err
 		}
 	}
