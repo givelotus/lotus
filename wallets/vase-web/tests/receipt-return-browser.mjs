@@ -156,6 +156,26 @@ try {
   await receiptStatus.getByText('Open the explorer and copy the link from the address bar.').waitFor();
   assert.deepEqual(await clipboardTexts(), [a.txid, a.txid, explorerHref, explorerHref]);
 
+  await press(copyId);
+  await back('Back to payments');
+  await press(button('Back to balance'), backward);
+  await press(button('Settings'));
+  await press(button('Lock wallet'));
+  await visit(field('Wallet password'));
+  await page.keyboard.type('Disposable receipt test password');
+  await press(button('Unlock wallet'));
+  await view(a);
+  await copyLink.evaluate(control => control.click());
+  assert.deepEqual(await clipboardTexts(), [a.txid, a.txid, explorerHref, explorerHref, a.txid],
+    'Locking and unlocking must not release the pending write');
+  await settleCopy(4, 'resolve');
+  await copyLink.and(page.locator('[aria-disabled="false"]')).waitFor();
+  assert.equal(await receiptStatus.textContent(), '', 'An old write must not report after unlocking');
+  await press(copyLink);
+  assert.equal((await clipboardTexts()).at(-1), explorerHref);
+  await settleCopy(5, 'resolve');
+  await receiptStatus.getByText('Explorer link copied.').waitFor();
+
   await back('Back to payments');
   await heading('Payments').waitFor();
   const historyReturn = { filterRetained: (await search.inputValue()) === a.txid, rowFocused: await focused(row(a)) };

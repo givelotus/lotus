@@ -1,3 +1,10 @@
+<script>
+import { shallowRef } from 'vue';
+
+// A wallet lock remounts this view without cancelling a browser clipboard write.
+const copyPending = shallowRef(false);
+</script>
+
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
@@ -36,7 +43,6 @@ const receiptIdField = ref(null);
 const receiptUrl = computed(() => receipt.value?.status === 'confirmed'
   ? explorerOrigin + '/#/transactions/by-id/' + receipt.value.txid : '');
 const copyStatus = ref('');
-const copyPending = ref(false);
 const unresolved = ref('');
 const busy = ref(false);
 const error = ref('');
