@@ -25,7 +25,7 @@ var newsletterPreferenceMigration string
 var newsletterProjectionMigration string
 
 const newsletterProjectionSchemaProbe = `
-	SELECT email, revision, applied_revision, requested_at FROM citizens.newsletter_projection LIMIT 0
+	SELECT revision, applied_revision, requested_at FROM citizens.newsletter_projection LIMIT 0
 `
 
 const newsletterPreferenceSchemaVersion = 4

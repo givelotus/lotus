@@ -76,8 +76,11 @@ The pending row is a request to reconcile. The delivery worker must check
 the address's current verified consent before using the Resend adapter
 and may acknowledge only its observed revision. An older acknowledgement
 leaves a newer revision pending. This release candidate records pending
-work without processing it. Provider unsubscribe callbacks and staging
-qualification are separate rollout steps.
+work without processing it. The runtime role requires read access to the
+projection health-check columns `revision`, `applied_revision` and
+`requested_at`. The trigger functions own the enqueue. A separate worker
+must hold acknowledgement authority. Provider unsubscribe callbacks and
+staging qualification are separate rollout steps.
 
 ## Container
 

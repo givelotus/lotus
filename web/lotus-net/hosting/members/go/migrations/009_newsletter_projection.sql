@@ -22,15 +22,20 @@ $request$;
 
 CREATE FUNCTION citizens.project_newsletter_preference_change() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog
 AS $preference$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         PERFORM citizens.request_newsletter_projection(OLD.consent_email);
+    ELSIF TG_OP = 'UPDATE' AND OLD.consent_email <> NEW.consent_email THEN
+        -- Concurrent rebinding can touch the same two addresses. Lock them
+        -- in the same order regardless of the direction of the change.
+        PERFORM citizens.request_newsletter_projection(
+            LEAST(OLD.consent_email COLLATE "C", NEW.consent_email COLLATE "C"));
+        PERFORM citizens.request_newsletter_projection(
+            GREATEST(OLD.consent_email COLLATE "C", NEW.consent_email COLLATE "C"));
     ELSE
-        IF TG_OP = 'UPDATE' AND OLD.consent_email <> NEW.consent_email THEN
-            PERFORM citizens.request_newsletter_projection(OLD.consent_email);
-        END IF;
         PERFORM citizens.request_newsletter_projection(NEW.consent_email);
     END IF;
     RETURN NULL;
@@ -43,6 +48,7 @@ FOR EACH ROW EXECUTE FUNCTION citizens.project_newsletter_preference_change();
 
 CREATE FUNCTION citizens.project_verified_newsletter_address_change() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog
 AS $address$
 BEGIN
@@ -60,3 +66,9 @@ AFTER UPDATE OF email, email_verified_at ON citizens.accounts
 FOR EACH ROW
 WHEN (OLD.email IS DISTINCT FROM NEW.email OR OLD.email_verified_at IS DISTINCT FROM NEW.email_verified_at)
 EXECUTE FUNCTION citizens.project_verified_newsletter_address_change();
+
+-- Only the table triggers request projection revisions. The runtime role
+-- must not call the helpers directly or update the worker's acknowledgement.
+REVOKE EXECUTE ON FUNCTION citizens.request_newsletter_projection(text),
+    citizens.project_newsletter_preference_change(),
+    citizens.project_verified_newsletter_address_change() FROM PUBLIC;
