@@ -89,6 +89,9 @@ class _WatchScreenState extends State<_WatchScreen>
   String? _receiveError;
   String? _status;
   String? _lookupError;
+  bool _copyingTransactionId = false;
+  int _transactionCopyRevision = 0;
+  String? _transactionCopyStatus;
 
   @override
   void initState() {
@@ -136,7 +139,7 @@ class _WatchScreenState extends State<_WatchScreen>
         if (next != _address) {
           _address = next;
           _balance = null;
-          _transaction = null;
+          _replaceTransaction(null);
           _stale = false;
           _status = null;
           _lookupError = null;
@@ -157,13 +160,14 @@ class _WatchScreenState extends State<_WatchScreen>
       _busy = true;
       _lookupError = null;
       _status = 'Verifying the private Chronik source…';
+      _resetTransactionCopy();
     });
     try {
       final balance = await widget.reader!.balance(address);
       if (!mounted) return;
       setState(() {
         _balance = balance;
-        _transaction = null;
+        _replaceTransaction(null);
         _stale = false;
         _status = null;
       });
@@ -197,7 +201,7 @@ class _WatchScreenState extends State<_WatchScreen>
       _stale = keepLastResult;
       if (!keepLastResult) {
         _balance = null;
-        _transaction = null;
+        _replaceTransaction(null);
       }
       _lookupError = null;
       _status = _message(error);
@@ -207,7 +211,10 @@ class _WatchScreenState extends State<_WatchScreen>
   Future<void> _revalidate(ChainAnchor anchor) async {
     if (_busy || _balance?.anchor != anchor) return;
     _recheck?.cancel();
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _resetTransactionCopy();
+    });
     try {
       await widget.reader!.verifyUnchanged(anchor);
       if (mounted) _scheduleRecheck(anchor);
@@ -225,7 +232,7 @@ class _WatchScreenState extends State<_WatchScreen>
       id = NativeTxId.parse(_txId.text);
     } on PreviewFailure catch (error) {
       setState(() {
-        _transaction = null;
+        _replaceTransaction(null);
         _lookupError = error.message;
       });
       return;
@@ -238,7 +245,7 @@ class _WatchScreenState extends State<_WatchScreen>
     _recheck?.cancel();
     setState(() {
       _busy = true;
-      _transaction = null;
+      _replaceTransaction(null);
       _lookupError = null;
     });
     try {
@@ -253,7 +260,7 @@ class _WatchScreenState extends State<_WatchScreen>
       final transaction = await widget.reader!.lookup(id, anchor);
       if (!mounted) return;
       setState(() {
-        _transaction = transaction;
+        _replaceTransaction(transaction);
         if (transaction == null) {
           _lookupError = 'Transaction was not found on this source.';
         }
@@ -270,6 +277,43 @@ class _WatchScreenState extends State<_WatchScreen>
     } catch (error) {
       if (mounted) _verificationFailed(error);
     }
+  }
+
+  void _resetTransactionCopy() {
+    _transactionCopyRevision++;
+    _transactionCopyStatus = null;
+  }
+
+  void _replaceTransaction(WatchTransaction? transaction) {
+    _transaction = transaction;
+    _resetTransactionCopy();
+  }
+
+  Future<void> _copyTransactionId(WatchTransaction transaction) async {
+    if (_busy ||
+        _stale ||
+        _transaction != transaction ||
+        _copyingTransactionId) {
+      return;
+    }
+    final revision = _transactionCopyRevision;
+    setState(() {
+      _copyingTransactionId = true;
+      _transactionCopyStatus = null;
+    });
+    var message = 'Transaction ID copied';
+    try {
+      await Clipboard.setData(ClipboardData(text: transaction.id.hex));
+    } catch (_) {
+      message = 'Could not copy the transaction ID';
+    }
+    if (!mounted) return;
+    setState(() {
+      _copyingTransactionId = false;
+      if (_transactionCopyRevision == revision) {
+        _transactionCopyStatus = message;
+      }
+    });
   }
 
   @override
@@ -403,7 +447,7 @@ class _WatchScreenState extends State<_WatchScreen>
                             labelText: 'Transaction ID',
                           ),
                           onChanged: (_) => setState(() {
-                            _transaction = null;
+                            _replaceTransaction(null);
                             _lookupError = null;
                           }),
                           onSubmitted: (_) => _lookup(),
@@ -431,7 +475,29 @@ class _WatchScreenState extends State<_WatchScreen>
                                 ? 'Unconfirmed'
                                 : 'Confirmed at block ${transaction.height}',
                           ),
-                          SelectableText(transaction.id.hex),
+                          Semantics(
+                            container: true,
+                            excludeSemantics: true,
+                            label:
+                                'Result transaction ID: ${transaction.id.hex}',
+                            child: SelectableText(transaction.id.hex),
+                          ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed:
+                                  _busy || _stale || _copyingTransactionId
+                                  ? null
+                                  : () => _copyTransactionId(transaction),
+                              icon: const Icon(Icons.copy_outlined, size: 18),
+                              label: const Text('Copy transaction ID'),
+                            ),
+                          ),
+                          if (_transactionCopyStatus != null)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(_transactionCopyStatus!),
+                            ),
                           Text('${transaction.outputs} output(s)'),
                         ],
                       ],

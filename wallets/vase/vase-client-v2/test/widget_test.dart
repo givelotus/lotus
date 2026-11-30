@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
@@ -613,6 +614,135 @@ void main() {
       );
     },
   );
+
+  testWidgets('exposes and copies the verified result transaction ID', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final writes = <String>[];
+    var clipboardUnavailable = true;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method != 'Clipboard.setData') return null;
+      writes.add((call.arguments as Map)['text'] as String);
+      if (clipboardUnavailable) throw PlatformException(code: 'unavailable');
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final fixture = _ChronikFixture();
+    await tester.pumpWidget(VasePreview(reader: fixture.reader()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, _knownWire);
+    await tester.tap(find.text('Find transaction'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel('Result transaction ID: $_knownWire'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(SelectableText, _knownWire), findsOneWidget);
+    final copy = find.text('Copy transaction ID');
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(find.text('Could not copy the transaction ID'), findsOneWidget);
+
+    clipboardUnavailable = false;
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(find.text('Transaction ID copied'), findsOneWidget);
+    expect(find.text('Could not copy the transaction ID'), findsNothing);
+    expect(writes, [_knownWire, _knownWire]);
+    expect(fixture.lookupRequests, 1);
+
+    await tester.enterText(find.byType(TextField).last, 'malformed');
+    await tester.pumpAndSettle();
+    expect(copy, findsNothing);
+    expect(find.text('Transaction ID copied'), findsNothing);
+    expect(writes, hasLength(2));
+  });
+
+  testWidgets('discards clipboard feedback after a receipt changes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final completed = Completer<void>();
+    final writes = <String>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method != 'Clipboard.setData') return null;
+      writes.add((call.arguments as Map)['text'] as String);
+      await completed.future;
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final fixture = _ChronikFixture();
+    await tester.pumpWidget(VasePreview(reader: fixture.reader()));
+    await tester.pumpAndSettle();
+    final search = find.byType(TextField).last;
+    await tester.enterText(search, _knownWire);
+    await tester.tap(find.text('Find transaction'));
+    await tester.pumpAndSettle();
+    final copy = find.ancestor(
+      of: find.text('Copy transaction ID'),
+      matching: find.byWidgetPredicate((widget) => widget is TextButton),
+    );
+    await tester.tap(copy);
+    await tester.pump();
+    expect(writes, [_knownWire]);
+
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    expect(copy, findsNothing);
+    await tester.enterText(search, _knownWire);
+    await tester.tap(find.text('Find transaction'));
+    await tester.pumpAndSettle();
+    expect(fixture.lookupRequests, 2);
+    expect(tester.widget<TextButton>(copy).onPressed, isNull);
+    await tester.tap(copy);
+    await tester.pump();
+    expect(writes, [_knownWire]);
+    completed.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Transaction ID copied'), findsNothing);
+    expect(tester.widget<TextButton>(copy).onPressed, isNotNull);
+
+    fixture.statusBarrier = Completer<void>();
+    await tester.tap(find.text('Refresh outputs'));
+    await tester.pump();
+    expect(tester.widget<TextButton>(copy).onPressed, isNull);
+    fixture.outage = true;
+    fixture.statusBarrier!.complete();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Last verified transaction status · stale'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Result transaction ID: $_knownWire'),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextButton>(copy).onPressed, isNull);
+    expect(writes, [_knownWire]);
+
+    fixture.outage = false;
+    fixture.blockOne = 'aa' * 32;
+    await tester.tap(find.text('Refresh outputs'));
+    await tester.pumpAndSettle();
+    expect(copy, findsNothing);
+    expect(
+      find.bySemanticsLabel('Result transaction ID: $_knownWire'),
+      findsNothing,
+    );
+    expect(writes, [_knownWire]);
+  });
 
   testWidgets('ignores a duplicate refresh callback before the next frame', (
     tester,
