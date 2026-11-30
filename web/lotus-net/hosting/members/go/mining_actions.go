@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const miningActionsPath = "/api/member/mining/pool"
@@ -64,21 +65,21 @@ var miningActionFields = map[string][]string{
 	"submitminingshare": {"action", "sessionId", "jobId", "nonce"},
 }
 
-func validMiningAction(input map[string]json.RawMessage) bool {
+func miningAction(input map[string]json.RawMessage) string {
 	var action string
 	if json.Unmarshal(input["action"], &action) != nil {
-		return false
+		return ""
 	}
 	fields, known := miningActionFields[action]
 	if !known || len(input) != len(fields) {
-		return false
+		return ""
 	}
 	for _, field := range fields {
 		if input[field] == nil {
-			return false
+			return ""
 		}
 	}
-	return true
+	return action
 }
 
 // Account writes acquire their exclusive account lock before the session
@@ -164,7 +165,7 @@ func (worker *miningActionWorker) call(ctx context.Context, link miningPayoutLin
 var errMiningScope = errors.New("Citizens mining scope changed")
 var errMiningAddress = errors.New("Citizens mining has no linked address")
 
-func (worker *miningActionWorker) register(mux *http.ServeMux, service *signup) {
+func (worker *miningActionWorker) register(mux *http.ServeMux, service *signup, control *pgxpool.Pool) {
 	mux.HandleFunc("POST "+miningActionsPath, service.protect(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
 		digest, ok := service.sessionDigest(r)
 		scopes := r.Header.Values(miningScopeHeader)
@@ -176,13 +177,13 @@ func (worker *miningActionWorker) register(mux *http.ServeMux, service *signup) 
 		if !readSignupJSON(w, r, &input) {
 			return
 		}
-		if r.URL.ForceQuery || r.URL.RawQuery != "" || !validMiningAction(input) {
+		action := miningAction(input)
+		if r.URL.ForceQuery || r.URL.RawQuery != "" || action == "" {
 			authError(w, http.StatusBadRequest, "Enter a valid mining action.")
 			return
 		}
 		var response miningWorkerResponse
-		err := pgx.BeginFunc(r.Context(), service.pool, func(tx pgx.Tx) error {
-			link, err := worker.lockMiningLink(r.Context(), tx, digest)
+		dispatch := func(link miningPayoutLink, err error) error {
 			if err != nil {
 				return err
 			}
@@ -195,7 +196,18 @@ func (worker *miningActionWorker) register(mux *http.ServeMux, service *signup) 
 			}
 			response, err = worker.call(r.Context(), link, scope, input)
 			return err
-		})
+		}
+		var err error
+		if action == "stop" {
+			// A snapshot is sufficient for Stop. Even after a concurrent
+			// wallet change the old scope and reservation ID can cancel
+			// only that reservation. Release the DB connection before I/O.
+			err = dispatch(currentMiningLink(r.Context(), control, worker.profile, digest))
+		} else {
+			err = pgx.BeginFunc(r.Context(), service.pool, func(tx pgx.Tx) error {
+				return dispatch(worker.lockMiningLink(r.Context(), tx, digest))
+			})
+		}
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			memberUnauthorized(w)

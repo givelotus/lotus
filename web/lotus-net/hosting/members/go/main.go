@@ -63,6 +63,19 @@ func runMigrations(ctx context.Context) error {
 	return nil
 }
 
+// Keep control traffic within the existing connection budget.
+func miningPoolConfig(config *pgxpool.Config) (*pgxpool.Config, error) {
+	if config.MaxConns < 2 {
+		return nil, errors.New("Citizens mining requires at least two PostgreSQL connections")
+	}
+	control := config.Copy()
+	control.MaxConns, control.MinConns, control.MinIdleConns = 1, 0, 0
+	config.MaxConns--
+	config.MinConns = min(config.MinConns, config.MaxConns)
+	config.MinIdleConns = min(config.MinIdleConns, config.MaxConns)
+	return control, nil
+}
+
 func run(ctx context.Context) error {
 	databaseConfig, err := databaseConfigFromEnvironment()
 	if err != nil {
@@ -76,6 +89,18 @@ func run(ctx context.Context) error {
 	hosted, err := hostedCitizensFromEnvironment()
 	if err != nil {
 		return err
+	}
+	var miningControl *pgxpool.Pool
+	if hosted != nil && hosted.miningWorker != nil {
+		control, err := miningPoolConfig(databaseConfig)
+		if err != nil {
+			return err
+		}
+		miningControl, err = pgxpool.NewWithConfig(ctx, control)
+		if err != nil {
+			return errors.New("could not initialize the PostgreSQL mining control pool")
+		}
+		defer miningControl.Close()
 	}
 	var privateSignup *signup
 	switch os.Getenv("LOTUS_CITIZENS_PRIVATE_SIGNUP") {
@@ -117,7 +142,7 @@ func run(ctx context.Context) error {
 		if err != nil {
 			return errors.New("Citizens hosted auth requires the prepared schema")
 		}
-		hosted.register(routes, pool)
+		hosted.register(routes, pool, miningControl)
 		worker, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() {

@@ -72,7 +72,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		t.Fatal("full migration sequence was not ready:", probe.Code)
 	}
 	unconfigured := http.NewServeMux()
-	hosted.register(unconfigured, pool)
+	hosted.register(unconfigured, pool, nil)
 	unconfiguredReply := httptest.NewRecorder()
 	unconfigured.ServeHTTP(unconfiguredReply, httptest.NewRequest("GET", walletLinkPath, nil))
 	if unconfiguredReply.Code != http.StatusNotFound {
@@ -84,7 +84,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	hosted.register(mux, pool)
+	hosted.register(mux, pool, nil)
 
 	request := func(method, path, body string, trusted bool, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()

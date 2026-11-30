@@ -169,3 +169,10 @@ docker buildx build --platform linux/amd64 --load -t citizens-go:local .
    Preserve the SQLite pilot and its backups during qualification. If
    pilot accounts need to move, test the import or re-verification flow
    before any cutover.
+
+When authorized browser mining is enabled, Citizens reserves one connection
+from the configured PostgreSQL pool limit for mining Stop requests. Set a
+pool limit of at least two. Stop checks the verified session and current
+wallet scope with a short read on that reservation, then releases the
+connection before asking the worker to cancel the exact mining session.
+General mining work and account traffic continue to share the rest.

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zeebo/blake3"
 )
 
@@ -254,15 +255,15 @@ type miningPayoutLink struct {
 	revision                     int64
 }
 
-func (index *miningPayoutIndex) linkedWallet(ctx context.Context, service *signup, digest [32]byte) (miningPayoutLink, error) {
+func currentMiningLink(ctx context.Context, pool *pgxpool.Pool, profile walletLinkProfile, digest [32]byte) (miningPayoutLink, error) {
 	var link miningPayoutLink
-	err := service.pool.QueryRow(ctx, `
+	err := pool.QueryRow(ctx, `
 		SELECT a.id::text, a.wallet_link_generation::text, COALESCE(l.address, ''), COALESCE(l.revision, 0)
 		FROM citizens.sessions s
 		JOIN citizens.accounts a ON a.id = s.account_id
 		LEFT JOIN citizens.wallet_links l ON l.account_id = a.id AND l.profile_id = $2 AND l.checkpoint = $3
 		WHERE s.token_digest = $1 AND s.expires_at > statement_timestamp() AND a.email_verified_at IS NOT NULL
-	`, digest[:], index.profile.ID, index.profile.Checkpoint).Scan(&link.account, &link.generation, &link.address, &link.revision)
+	`, digest[:], profile.ID, profile.Checkpoint).Scan(&link.account, &link.generation, &link.address, &link.revision)
 	return link, err
 }
 
@@ -279,7 +280,7 @@ func (index *miningPayoutIndex) register(mux *http.ServeMux, service *signup) {
 			authError(w, http.StatusBadRequest, "The mining payout page is invalid.")
 			return
 		}
-		link, err := index.linkedWallet(r.Context(), service, digest)
+		link, err := currentMiningLink(r.Context(), service.pool, index.profile, digest)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			memberUnauthorized(w)
@@ -302,7 +303,7 @@ func (index *miningPayoutIndex) register(mux *http.ServeMux, service *signup) {
 			authError(w, http.StatusServiceUnavailable, "Mining payouts are temporarily unavailable.")
 			return
 		}
-		current, err := index.linkedWallet(r.Context(), service, digest)
+		current, err := currentMiningLink(r.Context(), service.pool, index.profile, digest)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			memberUnauthorized(w)

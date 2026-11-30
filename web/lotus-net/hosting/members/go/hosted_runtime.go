@@ -72,7 +72,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	return &hostedCitizens{miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
-func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
+func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) {
 	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil}
 	service.registerSessions(mux)
 	if c.walletProfile != nil {
@@ -82,7 +82,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
 		}
 	}
 	if c.miningWorker != nil {
-		c.miningWorker.register(mux, service)
+		c.miningWorker.register(mux, service, miningControl)
 	}
 	service.registerHostedEnrollment(mux, c.queue.Enqueue)
 	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)
