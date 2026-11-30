@@ -79,8 +79,24 @@ leaves a newer revision pending. This release candidate records pending
 work without processing it. The runtime role requires read access to the
 projection health-check columns `revision`, `applied_revision` and
 `requested_at`. The trigger functions own the enqueue. A separate worker
-must hold acknowledgement authority. Provider unsubscribe callbacks and
-staging qualification are separate rollout steps.
+must hold acknowledgement authority.
+
+Migration 010 holds a negative Resend decision for a previously tracked
+address. Configure `LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET` to register
+`POST /api/member/webhooks/resend` in hosted mode. The handler verifies
+the raw body and Svix timestamp before reading the event. Contact
+unsubscribe and deletion events must match the stored Resend contact ID.
+A team delivery suppression is keyed by the tracked recipient address.
+A negative decision disables the current preference and leaves a new
+projection revision pending. Positive events and repeated deliveries
+do not restore consent.
+
+The staging API role needs EXECUTE on `citizens.newsletter_blocked_reason(uuid,text)`
+and `citizens.apply_resend_newsletter_block(text,text,uuid,text,timestamptz)`.
+It does not need direct writes to the queue or receipt table. Staging
+must separately allow the exact POST at the Pages edge and verify the
+signature on the forwarded raw body. The worker still needs to record
+the admitted provider contact before using the segment adapter.
 
 ## Container
 

@@ -9,12 +9,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	svix "github.com/svix/svix-webhooks/go"
 )
 
 type hostedCitizens struct {
-	edge  *hostedEdge
-	mail  *resendAccountMail
-	queue *accountMailQueue
+	edge          *hostedEdge
+	mail          *resendAccountMail
+	queue         *accountMailQueue
+	resendWebhook *svix.Webhook
 }
 
 func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
@@ -45,7 +47,14 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{edge: edge, queue: queue, mail: mail}, nil
+	var resendWebhook *svix.Webhook
+	if secret := os.Getenv("LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET"); secret != "" {
+		resendWebhook, err = newResendNewsletterVerifier(secret)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &hostedCitizens{edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
@@ -53,6 +62,15 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
 	service.registerSessions(mux)
 	service.registerHostedEnrollment(mux, c.queue.Enqueue)
 	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)
+	if c.resendWebhook != nil {
+		mux.HandleFunc(resendNewsletterWebhookPath, serveResendNewsletterWebhook(c.resendWebhook,
+			func(ctx context.Context, message string, block resendNewsletterBlock) error {
+				_, err := pool.Exec(ctx, `SELECT citizens.apply_resend_newsletter_block(
+					$1, $2, NULLIF($3::text, '')::uuid, $4, $5)`,
+					message, block.address, block.contact, block.reason, block.happenedAt)
+				return err
+			}))
+	}
 }
 
 func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {

@@ -47,14 +47,16 @@ type newsletterPreferenceFields struct {
 }
 
 type newsletterPreferenceState struct {
-	verifiedAt time.Time
-	revision   int64
-	subscribed bool
+	verifiedAt    time.Time
+	revision      int64
+	subscribed    bool
+	blockedReason string
 }
 
 const selectNewsletterPreference = `
 	SELECT a.email_verified_at, COALESCE(p.revision, 0),
-	       COALESCE(p.subscribed AND p.consent_email = a.email AND p.email_verified_at = a.email_verified_at, false)
+	       COALESCE(p.subscribed AND p.consent_email = a.email AND p.email_verified_at = a.email_verified_at, false),
+	       COALESCE(citizens.newsletter_blocked_reason(a.id, a.email), '')
 	FROM citizens.accounts a
 	LEFT JOIN citizens.newsletter_preferences p ON p.account_id = a.id
 	WHERE a.id = $1::text::uuid AND a.email = $2 AND a.email_verified_at IS NOT NULL
@@ -67,7 +69,7 @@ type newsletterPreferenceQueryer interface {
 func queryNewsletterPreference(ctx context.Context, database newsletterPreferenceQueryer, accountID, email string) (newsletterPreferenceState, error) {
 	var preference newsletterPreferenceState
 	err := database.QueryRow(ctx, selectNewsletterPreference, accountID, email).
-		Scan(&preference.verifiedAt, &preference.revision, &preference.subscribed)
+		Scan(&preference.verifiedAt, &preference.revision, &preference.subscribed, &preference.blockedReason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errNewsletterScopeChanged
 	}
@@ -82,11 +84,16 @@ func (state newsletterPreferenceState) fields(accountID, email string, sessionDi
 		accountID, email, state.verifiedAt.UnixMicro(), state.revision)
 
 	delivery := "off"
-	if state.subscribed {
+	switch {
+	case state.blockedReason == "unsubscribed":
+		delivery = "unsubscribed"
+	case state.blockedReason != "":
+		delivery = "suppressed"
+	case state.subscribed:
 		delivery = "unconfirmed"
 	}
 	return newsletterPreferenceFields{
-		Subscribed: state.subscribed, NewsletterDelivery: delivery,
+		Subscribed: state.subscribed && state.blockedReason == "", NewsletterDelivery: delivery,
 		UpdatesSession: base64.RawURLEncoding.EncodeToString(key.Sum(nil)),
 	}
 }
@@ -150,7 +157,7 @@ func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 		if !hmac.Equal([]byte(suppliedScope), []byte(fields.UpdatesSession)) {
 			return errNewsletterScopeChanged
 		}
-		if state.subscribed == subscribed {
+		if (subscribed && state.blockedReason != "") || state.subscribed == subscribed {
 			return nil
 		}
 

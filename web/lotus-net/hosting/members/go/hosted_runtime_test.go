@@ -34,6 +34,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	t.Setenv("LOTUS_CITIZENS_EDGE_SECRET", edgeSecret)
 	t.Setenv("LOTUS_CITIZENS_MAIL_QUEUE_KEY", tokenEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32)))
 	t.Setenv("LOTUS_CITIZENS_RESEND_API_KEY", "re_fake_unit_test")
+	t.Setenv("LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET", testResendWebhookSecret)
 	t.Setenv("LOTUS_CITIZENS_RESEND_SENDER", "account@lotus.example.test")
 	hosted, err := hostedCitizensFromEnvironment()
 	if err != nil {
@@ -54,7 +55,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if err := migrateSignup(ctx, pool); err != nil {
 		t.Fatal("prepare hosted runtime fixture:", err)
 	}
-	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 9"); err != nil {
+	if _, err := pool.Exec(ctx, "DELETE FROM citizens.schema_migrations WHERE version = 10"); err != nil {
 		t.Fatal(err)
 	}
 	probe := httptest.NewRecorder()
@@ -62,8 +63,8 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if probe.Code != http.StatusServiceUnavailable {
 		t.Fatal("ready without the full migration sequence:", probe.Code)
 	}
-	if _, err := pool.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (9)"); err != nil {
-		t.Fatal("restore newsletter projection ledger fixture:", err)
+	if _, err := pool.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES (10)"); err != nil {
+		t.Fatal("restore newsletter webhook ledger fixture:", err)
 	}
 	probe = httptest.NewRecorder()
 	readiness(pool, true).ServeHTTP(probe, httptest.NewRequest("GET", "/readyz", nil))
@@ -141,6 +142,76 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	}
 	cookie := cookies[0]
 	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusOK)
+
+	readPreference := func() newsletterPreferenceFields {
+		t.Helper()
+		reply := request("GET", "/api/member", "", true, cookie)
+		assertStatus(reply, http.StatusOK)
+		var result newsletterPreferenceFields
+		if err := json.Unmarshal(reply.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	optIn := func(scope string, expectedStatus int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPut, "https://"+upstream+"/api/member", strings.NewReader(`{"subscribed":true}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", origin)
+		req.Header.Set(hostedEdgeHeader, edgeSecret)
+		req.Header.Set(hostedVisitorHeader, "192.0.2.6")
+		req.Header.Set("X-Lotus-Updates-Session", scope)
+		req.AddCookie(cookie)
+		reply := httptest.NewRecorder()
+		mux.ServeHTTP(reply, req)
+		assertStatus(reply, expectedStatus)
+	}
+	defaultOff := readPreference()
+	if defaultOff.Subscribed {
+		t.Fatal("enrollment subscribed the member")
+	}
+	optIn(defaultOff.UpdatesSession, http.StatusOK)
+	on := readPreference()
+	if !on.Subscribed {
+		t.Fatal("explicit newsletter consent was not saved")
+	}
+
+	receive := func(body, message string) {
+		t.Helper()
+		reply := httptest.NewRecorder()
+		mux.ServeHTTP(reply, signedResendEvent(t, body, message, time.Now()))
+		assertStatus(reply, http.StatusOK)
+	}
+	event := resendTestContactEvent(email, "contact.updated", "true")
+	receive(event, "msg_unknown")
+	if current := readPreference(); current != on {
+		t.Fatal("unrelated provider contact changed consent")
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE citizens.newsletter_projection SET resend_contact_id = $1::text::uuid WHERE email = $2
+	`, testResendContactID, email); err != nil {
+		t.Fatal(err)
+	}
+	receive(event, "msg_unsubscribe")
+	blocked := readPreference()
+	if blocked.Subscribed || blocked.NewsletterDelivery != "unsubscribed" || blocked.UpdatesSession == on.UpdatesSession {
+		t.Fatal("unsubscribe did not revoke the old consent")
+	}
+	receive(event, "msg_unsubscribe")
+	receive(event, "msg_repeat_new_delivery")
+	optIn(on.UpdatesSession, http.StatusUnauthorized)
+	optIn(blocked.UpdatesSession, http.StatusOK)
+	if current := readPreference(); current != blocked {
+		t.Fatal("replay or an explicit retry overrode the provider block")
+	}
+	var revision, receipts int
+	if err := pool.QueryRow(ctx, `
+		SELECT p.revision, (SELECT count(*) FROM citizens.newsletter_resend_receipts)
+		FROM citizens.newsletter_projection p WHERE p.email = $1
+	`, email).Scan(&revision, &receipts); err != nil || revision != 2 || receipts != 1 {
+		t.Fatalf("expected one durable revocation, revision=%d receipts=%d err=%v", revision, receipts, err)
+	}
+
 	assertStatus(request("POST", requestResetPath, identity, true, nil), http.StatusOK)
 	reset := readMail("password-reset", "reset")
 	assertStatus(request("POST", resetPasswordPath, `{"token":"`+reset+`","newPassword":"next-disposable-password"}`, true, nil), http.StatusOK)

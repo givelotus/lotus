@@ -29,12 +29,13 @@ const signupSchemaProbe = `
 
 const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
 	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe +
-	";\n" + newsletterProjectionSchemaProbe
+	";\n" + newsletterProjectionSchemaProbe + ";\n" +
+	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text)"
 
 var citizensMigrations = []string{
 	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
 	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
-	newsletterProjectionMigration,
+	newsletterProjectionMigration, newsletterResendEventsMigration,
 }
 
 func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {

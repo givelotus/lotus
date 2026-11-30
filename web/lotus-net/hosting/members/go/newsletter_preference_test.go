@@ -71,7 +71,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for _, statement := range []string{
 			"CREATE SCHEMA citizens", signupMigration, string(sessionFixtureMigration),
-			newsletterPreferenceMigration, newsletterProjectionMigration, newsletterPreferenceSchemaProbe,
+			newsletterPreferenceMigration, newsletterProjectionMigration, newsletterResendEventsMigration, newsletterPreferenceSchemaProbe,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				return err
