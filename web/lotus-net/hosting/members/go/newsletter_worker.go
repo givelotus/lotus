@@ -17,13 +17,13 @@ var newsletterWorkerMigration string
 type newsletterWork struct {
 	email, contact, imported string
 	revision                 int64
-	desired                  bool
+	desired, unsettled       bool
 }
 
 func loadNewsletterWork(ctx context.Context, tx pgx.Tx, email any) (newsletterWork, error) {
 	var work newsletterWork
 	err := tx.QueryRow(ctx, "SELECT * FROM citizens.newsletter_work($1)", email).
-		Scan(&work.email, &work.revision, &work.contact, &work.imported, &work.desired)
+		Scan(&work.email, &work.revision, &work.contact, &work.imported, &work.desired, &work.unsettled)
 	return work, err
 }
 
@@ -31,6 +31,9 @@ func runNewsletterWorker(ctx context.Context) error {
 	config, err := databaseConfigFromEnvironment()
 	if err != nil {
 		return err
+	}
+	if config.MaxConns < 2 {
+		return errors.New("newsletter reconciliation requires two PostgreSQL connections")
 	}
 	provider, err := newResendSegmentTransport(os.Getenv("LOTUS_CITIZENS_RESEND_NEWSLETTER_KEY"),
 		os.Getenv("LOTUS_CITIZENS_RESEND_NEWSLETTER_SEGMENT"))
@@ -76,10 +79,17 @@ func reconcileNewsletter(ctx context.Context, pool *pgxpool.Pool, provider *rese
 		handled = true
 		current := func() bool {
 			latest, err := loadNewsletterWork(ctx, tx, work.email)
-			return err == nil && latest == work
+			return err == nil && latest.revision == work.revision && latest.desired == work.desired
 		}
 
-		projection, providerErr := provider.Project(ctx, work.email, work.contact, work.desired, current)
+		var armed bool
+		beforeAdd := func() bool {
+			// Use a separate committed query so a timeout, crash or superseding
+			// choice cannot erase the possibility of a delayed provider add.
+			err := pool.QueryRow(ctx, "SELECT citizens.arm_newsletter_admission($1, $2)", work.email, work.revision).Scan(&armed)
+			return err == nil && armed
+		}
+		projection, providerErr := provider.Project(ctx, work.email, work.contact, work.desired, current, beforeAdd)
 		var contact, imported string
 		var finished bool
 		retrySeconds := 60
@@ -88,6 +98,9 @@ func reconcileNewsletter(ctx context.Context, pool *pgxpool.Pool, provider *rese
 			// Every retry starts with provider readback, including ambiguous writes.
 		case projection.State == resendSegmentSuperseded:
 			return nil
+		case projection.State == resendSegmentSuppressed:
+			_, err := tx.Exec(ctx, "SELECT citizens.block_newsletter_work($1, $2)", work.email, work.revision)
+			return err
 		case projection.State == resendSegmentUnbound && work.desired:
 			contact, retrySeconds = projection.ContactID, 0
 		case projection.State == resendSegmentMissing && work.imported == "":
@@ -97,6 +110,10 @@ func reconcileNewsletter(ctx context.Context, pool *pgxpool.Pool, provider *rese
 			retrySeconds = 300
 		case projection.State == resendSegmentMissing:
 			retrySeconds = 300
+		case !work.desired && work.unsettled:
+			// Absence is provisional after an older add with unknown completion.
+			// Keep cleaning up this address even after a successful readback.
+			retrySeconds = 300
 		case projection.State == resendSegmentSubscribed, projection.State == resendSegmentOff,
 			projection.State == resendSegmentUnbound && !work.desired:
 			finished, retrySeconds = true, 0
@@ -104,8 +121,9 @@ func reconcileNewsletter(ctx context.Context, pool *pgxpool.Pool, provider *rese
 		var saved bool
 		err = tx.QueryRow(ctx, `
 			SELECT citizens.record_newsletter_work($1, $2, $3, NULLIF($4, '')::uuid,
-				NULLIF($5, '')::uuid, $6, $7)
-		`, work.email, work.revision, work.desired, contact, imported, finished, retrySeconds).Scan(&saved)
+				NULLIF($5, '')::uuid, $6, $7, $8)
+		`, work.email, work.revision, work.desired, contact, imported, finished, retrySeconds,
+			finished && work.desired && armed && !work.unsettled).Scan(&saved)
 		if err != nil {
 			return err
 		}

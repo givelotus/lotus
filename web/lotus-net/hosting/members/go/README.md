@@ -99,8 +99,9 @@ signature on the forwarded raw body.
 Migration 011 enables `citizens reconcile-newsletter` as a separate
 bounded worker command. It processes up to 16 attempts per invocation.
 Give it a dedicated database role with schema USAGE and EXECUTE on
-`citizens.newsletter_work(text)` and
-`citizens.record_newsletter_work(text,bigint,boolean,uuid,uuid,boolean,integer)`.
+`citizens.newsletter_work(text)`, `citizens.block_newsletter_work(text,bigint)`,
+`citizens.arm_newsletter_admission(text,bigint)`, and
+`citizens.record_newsletter_work(text,bigint,boolean,uuid,uuid,boolean,integer,boolean)`.
 It does not need table grants. Configure its own `DATABASE_URL`,
 `LOTUS_CITIZENS_RESEND_NEWSLETTER_KEY` and
 `LOTUS_CITIZENS_RESEND_NEWSLETTER_SEGMENT`. Schedule one worker against
@@ -108,8 +109,12 @@ the dedicated test segment. Concurrent invocations serialize their attempts
 with a PostgreSQL advisory lock. Contact discovery commits the immutable ID
 before a fresh provider read can lead to a segment mutation. The worker
 acknowledges its exact revision after confirmed readback. An import ID
-and retry time survive process exit. A suppressed or replaced contact, or an
-accepted import that never becomes visible, stays pending for investigation.
+and retry time survive process exit. A provider suppression or unsubscribe
+blocks admission even if it was first seen by a poll. A replaced contact or
+an accepted import that never becomes visible stays pending for investigation.
+The worker commits an admission fence before making an add request. If that
+request has an unknown outcome, subsequent opt-outs keep checking and removing
+membership until the provider outcome can be resolved.
 Campaign delivery is a separate workflow.
 
 ## Container

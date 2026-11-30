@@ -247,4 +247,64 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	reset := readMail("password-reset", "reset")
 	assertStatus(request("POST", resetPasswordPath, `{"token":"`+reset+`","newPassword":"next-disposable-password"}`, true, nil), http.StatusOK)
 	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusUnauthorized)
+
+	setChoice := func(address string, subscribed bool) {
+		t.Helper()
+		_, err := pool.Exec(ctx, `
+			INSERT INTO citizens.accounts (id,email,name,password_hash,created_at,email_verified_at)
+			VALUES (gen_random_uuid(),$1,'Newsletter fixture','unused',now(),now())
+			ON CONFLICT (email) DO NOTHING
+		`, address)
+		if err == nil {
+			_, err = pool.Exec(ctx, `
+				INSERT INTO citizens.newsletter_preferences
+				    (account_id,consent_email,email_verified_at,subscribed,consent_version,changed_at,revision)
+				SELECT id,email,email_verified_at,$2,'lotus-updates/1',now(),1
+				FROM citizens.accounts WHERE email = $1
+				ON CONFLICT (account_id) DO UPDATE SET subscribed = excluded.subscribed
+			`, address, subscribed)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const suppressedEmail = "before-binding@example.test"
+	setChoice(suppressedEmail, true)
+	runProjection(segmentFixtureStep{"GET", "/suppressions/" + suppressedEmail + "?", 200,
+		`{"object":"suppression","email":"` + suppressedEmail + `"}`})
+	var reason string
+	err = pool.QueryRow(ctx, `SELECT blocked_reason FROM citizens.newsletter_projection WHERE email = $1`, suppressedEmail).Scan(&reason)
+	if err != nil || reason != "suppressed" {
+		t.Fatalf("polled suppression was not saved: %q, %v", reason, err)
+	}
+	suppressedFound := segmentFixtureStep{"GET", "/contacts/" + suppressedEmail + "?", 200, strings.ReplaceAll(contact, email, suppressedEmail)}
+	runProjection(suppressedFound)
+
+	const lateEmail = "late-provider-add@example.test"
+	setChoice(lateEmail, true)
+	lateClear := segmentFixtureStep{"GET", "/suppressions/" + lateEmail + "?", 404, ""}
+	lateFound := segmentFixtureStep{"GET", "/contacts/" + lateEmail + "?", 200,
+		strings.ReplaceAll(strings.ReplaceAll(contact, email, lateEmail), testResendContactID, segmentTestOther)}
+	lateList := "/contacts/" + segmentTestOther + "/segments"
+	lateAbsent := segmentFixtureStep{"GET", lateList + "?limit=100", 200, emptySegment}
+	latePresent := segmentFixtureStep{"GET", lateList + "?limit=100", 200, fullSegment}
+	runProjection(lateClear, lateFound)
+	runProjection(lateClear, lateFound, lateAbsent, segmentFixtureStep{"POST", lateList + "/" + segmentTestLotus + "?", 500, ""})
+	setChoice(lateEmail, false)
+	runProjection(lateFound, lateAbsent)
+	var unsettled bool
+	var applied int
+	err = pool.QueryRow(ctx, `
+		SELECT resend_add_unsettled, applied_revision
+		FROM citizens.newsletter_projection WHERE email = $1
+	`, lateEmail).Scan(&unsettled, &applied)
+	if err != nil || !unsettled || applied != 0 {
+		t.Fatalf("off acknowledged an unresolved addition: %v, %d, %v", unsettled, applied, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE citizens.newsletter_projection SET retry_at = now() WHERE email = $1", lateEmail); err != nil {
+		t.Fatal(err)
+	}
+	runProjection(lateFound, latePresent, segmentFixtureStep{"DELETE", lateList + "/" + segmentTestLotus + "?", 200, "{}"}, lateAbsent)
+
 }

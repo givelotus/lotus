@@ -89,7 +89,7 @@ type resendSegmentContact struct {
 // immediately before mutation. The worker must persist a discovered contact ID
 // before calling again with that ID and rechecking provider state. Missing new
 // contacts require separate seeding.
-func (s *resendSegmentTransport) Project(ctx context.Context, email, knownID string, desired bool, isCurrent func() bool) (resendSegmentProjection, error) {
+func (s *resendSegmentTransport) Project(ctx context.Context, email, knownID string, desired bool, isCurrent, beforeAdd func() bool) (resendSegmentProjection, error) {
 	if email == "" || normalizeEmail(email) != email || isCurrent == nil ||
 		(knownID != "" && !resendSegmentIDPattern.MatchString(knownID)) {
 		return resendSegmentProjection{}, errResendSegmentInput
@@ -135,6 +135,9 @@ func (s *resendSegmentTransport) Project(ctx context.Context, email, knownID str
 	path := "/contacts/" + contact.ID + "/segments/" + s.segmentID
 	method := http.MethodDelete
 	if desired {
+		if beforeAdd == nil || !beforeAdd() {
+			return projection, &resendSegmentError{retry: true}
+		}
 		method = http.MethodPost
 	}
 	if _, err := s.request(ctx, method, path, "", nil, nil, false); err != nil {

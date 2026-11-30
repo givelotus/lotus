@@ -157,7 +157,7 @@ func TestResendSegmentProjection(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			transport := fixtureSegmentScript(t, tc.steps)
-			result, err := transport.Project(t.Context(), segmentTestEmail, tc.knownID, tc.desired, func() bool { return !tc.stale })
+			result, err := transport.Project(t.Context(), segmentTestEmail, tc.knownID, tc.desired, func() bool { return !tc.stale }, func() bool { return true })
 			if result.State != tc.state {
 				t.Fatalf("got state %q, want %q (err: %v)", result.State, tc.state, err)
 			}
@@ -238,7 +238,7 @@ func TestResendSegmentRedirectDoesNotForwardCredential(t *testing.T) {
 	transport := fixtureResendSegment(t, func(w http.ResponseWriter, req *http.Request) {
 		http.Redirect(w, req, forbidden.URL, http.StatusTemporaryRedirect)
 	})
-	_, err := transport.Project(t.Context(), segmentTestEmail, "", true, func() bool { return true })
+	_, err := transport.Project(t.Context(), segmentTestEmail, "", true, func() bool { return true }, nil)
 	var providerError *resendSegmentError
 	if !errors.As(err, &providerError) || providerError.status != http.StatusTemporaryRedirect {
 		t.Fatalf("unexpected redirect outcome %v", err)
