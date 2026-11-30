@@ -76,6 +76,14 @@ async function routeFixture(route) {
 const browser = await browserType.launch();
 try {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  await context.addInitScript(() => {
+    window.receiptClipboard = [];
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: text => new Promise((resolve, reject) => {
+        window.receiptClipboard.push({ text, resolve, reject });
+      }),
+    } });
+  });
   await context.route('**/*', routeFixture);
   const page = await context.newPage();
   const button = name => page.getByRole('button', { name, exact: true });
@@ -112,6 +120,42 @@ try {
   }
   await press(button('Create wallet'));
   await view(a);
+  const copyId = button('Copy transaction ID');
+  const copyLink = button('Copy explorer link');
+  const receiptStatus = page.locator('.wallet .inline-status');
+  const clipboardTexts = () => page.evaluate(() => window.receiptClipboard.map(({ text }) => text));
+  const settleCopy = (index, method) => page.evaluate(({ index, method }) => {
+    window.receiptClipboard[index][method]();
+  }, { index, method });
+
+  await press(copyId);
+  await copyId.evaluate(control => control.click());
+  await copyLink.evaluate(control => control.click());
+  assert.deepEqual(await clipboardTexts(), [a.txid], 'Only one receipt copy may start before the first settles');
+  assert.ok(await focused(copyId));
+  await settleCopy(0, 'reject');
+  await receiptStatus.getByText('Transaction ID selected. Copy it to share.').waitFor();
+  const receiptId = field('Transaction ID');
+  assert.ok(await focused(receiptId));
+  assert.deepEqual(await receiptId.evaluate(el => [el.selectionStart, el.selectionEnd]), [0, 64]);
+  await press(copyId);
+  await settleCopy(1, 'resolve');
+  await receiptStatus.getByText('Transaction ID copied.').waitFor();
+
+  const explorerHref = await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href');
+  await press(copyLink);
+  await back('Back to payments');
+  await view(a);
+  await copyId.evaluate(control => control.click());
+  assert.deepEqual(await clipboardTexts(), [a.txid, a.txid, explorerHref], 'Leaving a receipt must not release the pending write');
+  await settleCopy(2, 'resolve');
+  await copyId.and(page.locator('[aria-disabled="false"]')).waitFor();
+  assert.equal(await receiptStatus.textContent(), '', 'An old write must not report after reopening its receipt');
+  await press(copyLink);
+  await settleCopy(3, 'reject');
+  await receiptStatus.getByText('Open the explorer and copy the link from the address bar.').waitFor();
+  assert.deepEqual(await clipboardTexts(), [a.txid, a.txid, explorerHref, explorerHref]);
+
   await back('Back to payments');
   await heading('Payments').waitFor();
   const historyReturn = { filterRetained: (await search.inputValue()) === a.txid, rowFocused: await focused(row(a)) };

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
@@ -36,11 +36,18 @@ const receiptIdField = ref(null);
 const receiptUrl = computed(() => receipt.value?.status === 'confirmed'
   ? explorerOrigin + '/#/transactions/by-id/' + receipt.value.txid : '');
 const copyStatus = ref('');
+const copyPending = ref(false);
 const unresolved = ref('');
 const busy = ref(false);
 const error = ref('');
 let wallet;
 let mounted = true;
+let receiptCopyRevision = 0;
+
+watch([() => receipt.value?.txid, receiptUrl], () => {
+  receiptCopyRevision++;
+  copyStatus.value = '';
+}, { flush: 'sync' });
 
 const screenTitle = computed(() => ({
   receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Chronik receipt',
@@ -65,6 +72,7 @@ const statusText = {
 async function show(next, focus = () => title.value?.focus()) {
   if (screen.value === 'settings') emit('leave-settings');
   error.value = '';
+  receiptCopyRevision++;
   copyStatus.value = '';
   screen.value = next;
   await nextTick();
@@ -228,14 +236,27 @@ async function send() {
   });
 }
 
-async function copyTransactionId(event) {
+async function copyReceiptText(text, success, onFailure) {
+  if (!mounted || screen.value !== 'receipt' || copyPending.value) return;
+  const revision = receiptCopyRevision;
+  const isCurrent = () => mounted && receiptCopyRevision === revision;
+  copyPending.value = true;
+  copyStatus.value = '';
+  try {
+    await navigator.clipboard.writeText(text);
+    if (isCurrent()) copyStatus.value = success;
+  } catch {
+    if (isCurrent()) onFailure();
+  } finally {
+    copyPending.value = false;
+  }
+}
+
+function copyTransactionId(event) {
   const control = event.currentTarget;
   const field = receiptIdField.value;
-  if (!field) return;
-  try {
-    await navigator.clipboard.writeText(field.value);
-    if (field.isConnected) copyStatus.value = 'Transaction ID copied.';
-  } catch {
+  if (!field || field.value !== receipt.value?.txid) return;
+  return copyReceiptText(field.value, 'Transaction ID copied.', () => {
     if (!field.isConnected) return;
     if (document.activeElement === control || document.activeElement === document.body) {
       field.focus();
@@ -244,18 +265,15 @@ async function copyTransactionId(event) {
     } else {
       copyStatus.value = 'Select and copy the transaction ID to share.';
     }
-  }
+  });
 }
 
-async function copyExplorerLink() {
+function copyExplorerLink() {
   const url = receiptUrl.value;
   if (!url) return;
-  try {
-    await navigator.clipboard.writeText(url);
-    if (screen.value === 'receipt' && receiptUrl.value === url) copyStatus.value = 'Explorer link copied.';
-  } catch {
-    if (screen.value === 'receipt' && receiptUrl.value === url) copyStatus.value = 'Open the explorer and copy the link from the address bar.';
-  }
+  return copyReceiptText(url, 'Explorer link copied.', () => {
+    copyStatus.value = 'Open the explorer and copy the link from the address bar.';
+  });
 }
 
 async function refreshReceipt() {
@@ -370,7 +388,7 @@ onBeforeUnmount(() => {
         <p role="status">{{ statusText[receipt.status] }}</p>
         <label for="live-txid">Transaction ID</label>
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
-        <button type="button" class="text-button" @click="copyTransactionId">Copy transaction ID</button>
+        <button type="button" class="text-button" :aria-disabled="copyPending" @click="copyTransactionId">Copy transaction ID</button>
         <p role="status" class="inline-status">{{ copyStatus }}</p>
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" />
         <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
@@ -381,7 +399,7 @@ onBeforeUnmount(() => {
         <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
         <div v-if="receiptUrl" class="receipt-links">
           <a class="explorer-link" :href="receiptUrl" target="_blank" rel="noopener noreferrer">{{ hostedPayments ? 'Open in explorer' : 'Open in private explorer' }}</a>
-          <button type="button" class="text-button" @click="copyExplorerLink">Copy explorer link</button>
+          <button type="button" class="text-button" :aria-disabled="copyPending" @click="copyExplorerLink">Copy explorer link</button>
         </div>
         <div class="actions">
           <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
