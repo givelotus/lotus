@@ -33,7 +33,18 @@ for (const engine of [chromium, webkit]) {
       return route.fulfill({ status: 404, json: {} })
     })
     const page = await context.newPage()
-    await page.goto(account)
+    if (process.env.LOTUS_HOSTED_REVIEW === '1') {
+      await page.goto(origin + '/community/')
+      await page.getByRole('link', { name: 'Open your member account' }).waitFor()
+      assert.equal(await page.getByText(/Lotus accounts aren’t open yet/).count(), 0)
+      await page.goto(origin + '/')
+      const join = page.getByRole('navigation').getByRole('link', { name: 'Join', exact: true })
+      assert.equal(await join.getAttribute('href'), '/citizens/')
+      await join.press('Enter')
+      await page.waitForURL(account)
+    } else {
+      await page.goto(account)
+    }
     await page.getByRole('heading', { name: 'Create an account' }).waitFor()
     if (!enabled) {
       await page.getByLabel('Password', { exact: true }).waitFor()
@@ -45,7 +56,7 @@ for (const engine of [chromium, webkit]) {
     }
     assert.equal(await page.getByLabel('Password', { exact: true }).count(), 0)
     await page.getByLabel('Email address').fill(email)
-    await page.getByRole('button', { name: 'Email me a link' }).click()
+    await page.getByRole('button', { name: 'Email me a link' }).press('Enter')
     await page.getByRole('status').filter({ hasText: generic }).waitFor()
     assert.deepEqual(attempts, [{ pathname: start, method: 'POST', body: { email } }])
 
@@ -60,11 +71,11 @@ for (const engine of [chromium, webkit]) {
     assert.ok(await freshTab.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await freshTab.getByLabel('New password', { exact: true }).fill(password)
     await freshTab.getByLabel('Confirm new password', { exact: true }).fill(randomUUID())
-    await freshTab.getByRole('button', { name: 'Create account', exact: true }).click()
+    await freshTab.getByRole('button', { name: 'Create account', exact: true }).press('Enter')
     await freshTab.getByRole('alert').filter({ hasText: 'The passwords must match.' }).waitFor()
     assert.equal(attempts.length, 1)
     await freshTab.getByLabel('Confirm new password', { exact: true }).fill(password)
-    await freshTab.getByRole('button', { name: 'Create account', exact: true }).click()
+    await freshTab.getByRole('button', { name: 'Create account', exact: true }).press('Enter')
     await freshTab.getByRole('status').filter({ hasText: 'Account created.' }).waitFor()
     assert.deepEqual(attempts[1], { pathname: complete, method: 'POST', body: { token, password } })
     await freshTab.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
@@ -77,7 +88,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(new URL(freshTab.url()).hash, '')
     await freshTab.getByLabel('New password', { exact: true }).fill(password)
     await freshTab.getByLabel('Confirm new password', { exact: true }).fill(password)
-    await freshTab.getByRole('button', { name: 'Create account', exact: true }).click()
+    await freshTab.getByRole('button', { name: 'Create account', exact: true }).press('Enter')
     await freshTab.getByRole('alert').filter({ hasText: 'Request a new link.' }).waitFor()
     await freshTab.getByRole('button', { name: 'Email me a link' }).waitFor()
     await freshTab.reload()

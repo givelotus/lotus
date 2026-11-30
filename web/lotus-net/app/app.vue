@@ -32,7 +32,7 @@ const links = [
             <a v-else-if="localReview && !config.reviewPeerExplorer && link.to === '/developers/explorer/'" :href="config.reviewGcpExplorer || config.reviewExplorer">{{ t('navigation.explorer') }}</a>
             <NuxtLink v-else-if="localReview || link.to !== '/developers/explorer/'" :to="link.to">{{ t(link.message) }}</NuxtLink>
           </template>
-          <NuxtLink :to="localReview && config.memberPilot ? '/citizens/' : '/community/'">{{ t('navigation.join') }}</NuxtLink>
+          <NuxtLink :to="(config.hostedReview || (localReview && config.memberPilot)) ? '/citizens/' : '/community/'">{{ t('navigation.join') }}</NuxtLink>
         </nav>
       </div>
     </header>
