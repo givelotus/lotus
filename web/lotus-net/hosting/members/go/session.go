@@ -256,18 +256,18 @@ func sessionUnavailable(w http.ResponseWriter) {
 	authError(w, http.StatusServiceUnavailable, "The member service is unavailable.")
 }
 
-func lockVerifiedMemberSession(ctx context.Context, tx pgx.Tx, accountID, email string, digest [32]byte) (time.Time, error) {
-	var verifiedAt time.Time
+func lockVerifiedMemberSession(ctx context.Context, tx pgx.Tx, accountID, email string, digest [32]byte) error {
+	var locked int
 	err := tx.QueryRow(ctx, `
-		SELECT email_verified_at FROM citizens.accounts
+		SELECT 1 FROM citizens.accounts
 		WHERE id = $1::text::uuid AND email = $2 AND email_verified_at IS NOT NULL
 		FOR UPDATE
-	`, accountID, email).Scan(&verifiedAt)
+	`, accountID, email).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return time.Time{}, errNewsletterScopeChanged
+		return errNewsletterScopeChanged
 	}
 	if err != nil {
-		return time.Time{}, err
+		return err
 	}
 	// Use the same lock order as recovery. Check expiry after taking the lock.
 	var active bool
@@ -282,5 +282,5 @@ func lockVerifiedMemberSession(ctx context.Context, tx pgx.Tx, accountID, email 
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !active) {
 		err = errNewsletterScopeChanged
 	}
-	return verifiedAt, err
+	return err
 }

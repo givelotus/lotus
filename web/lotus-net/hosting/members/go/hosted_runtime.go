@@ -49,7 +49,6 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 		return nil, err
 	}
 	var resendWebhook *svix.Webhook
-	walletProfile * walletLinkProfile
 	if secret := os.Getenv("LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET"); secret != "" {
 		resendWebhook, err = newResendNewsletterVerifier(secret)
 		if err != nil {

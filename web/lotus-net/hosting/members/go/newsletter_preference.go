@@ -112,7 +112,7 @@ func readNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID
 func saveNewsletterPreference(ctx context.Context, pool *pgxpool.Pool, accountID, email string, sessionDigest [sha256.Size]byte, suppliedScope string, subscribed bool) (newsletterPreferenceFields, error) {
 	var fields newsletterPreferenceFields
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := lockVerifiedMemberSession(ctx, tx, accountID, email, sessionDigest); err != nil {
+		if err := lockVerifiedMemberSession(ctx, tx, accountID, email, sessionDigest); err != nil {
 			return err
 		}
 		// Read after taking the account lock so a competing writer's committed

@@ -1,3 +1,6 @@
+ALTER TABLE citizens.accounts
+    ADD COLUMN wallet_link_generation uuid NOT NULL DEFAULT gen_random_uuid();
+
 CREATE TABLE citizens.wallet_links (
     account_id uuid NOT NULL REFERENCES citizens.accounts(id) ON DELETE CASCADE,
     profile_id text NOT NULL,
@@ -12,12 +15,13 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
 AS $retire$
 BEGIN
     DELETE FROM citizens.wallet_links WHERE account_id = OLD.id;
-    RETURN NULL;
+    NEW.wallet_link_generation := gen_random_uuid();
+    RETURN NEW;
 END
 $retire$;
 
 CREATE TRIGGER retire_wallet_links
-AFTER UPDATE OF email, email_verified_at ON citizens.accounts
+BEFORE UPDATE OF email, email_verified_at ON citizens.accounts
 FOR EACH ROW
 WHEN (OLD.email IS DISTINCT FROM NEW.email OR OLD.email_verified_at IS DISTINCT FROM NEW.email_verified_at)
 EXECUTE FUNCTION citizens.retire_wallet_links();

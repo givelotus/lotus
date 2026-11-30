@@ -135,7 +135,8 @@ specific to the session, verified email, receiving-address revision and
 checkpoint. Changing email verification retires any previous links.
 
 The staging API role needs SELECT, INSERT and UPDATE on
-`citizens.wallet_links`. The retire trigger covers deletion for
+`citizens.wallet_links` and SELECT on `accounts.wallet_link_generation`.
+The retire trigger covers deletion for
 verification changes. Before exposing the route, add the exact paths and
 methods to the private Pages edge configuration and rerun the signed-in
 browser journey. A linked address is a payout destination supplied by the

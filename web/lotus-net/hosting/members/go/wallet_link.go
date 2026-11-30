@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,7 +16,10 @@ import (
 //go:embed migrations/012_wallet_link.sql
 var walletLinkMigration string
 
-const walletLinkSchemaProbe = "SELECT account_id, profile_id, checkpoint, address, revision FROM citizens.wallet_links LIMIT 0"
+const walletLinkSchemaProbe = `
+	SELECT wallet_link_generation FROM citizens.accounts LIMIT 0;
+	SELECT account_id, profile_id, checkpoint, address, revision FROM citizens.wallet_links LIMIT 0
+`
 const walletLinkPath = "/api/member/wallet-address"
 
 type walletLinkFields struct {
@@ -28,10 +30,10 @@ type walletLinkFields struct {
 
 var errWalletLinkChanged = errors.New("Citizens wallet link changed")
 
-func walletLinkScope(profile walletLinkProfile, account string, verifiedAt time.Time, revision int64, digest [32]byte) string {
+func walletLinkScope(profile walletLinkProfile, account, generation string, revision int64, digest [32]byte) string {
 	mac := hmac.New(sha256.New, digest[:])
-	fmt.Fprintf(mac, "lotus-wallet-link/v1\x00%s\x00%s\x00%s\x00%d\x00%d",
-		account, profile.ID, profile.Checkpoint, verifiedAt.UnixMicro(), revision)
+	fmt.Fprintf(mac, "lotus-wallet-link/v1\x00%s\x00%s\x00%s\x00%s\x00%d",
+		account, profile.ID, profile.Checkpoint, generation, revision)
 	return tokenEncoding.EncodeToString(mac.Sum(nil))
 }
 
@@ -94,20 +96,23 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 
 	fields := walletLinkFields{Profile: profile}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		verifiedAt, err := lockVerifiedMemberSession(ctx, tx, account, email, digest)
-		if err != nil {
+		if err := lockVerifiedMemberSession(ctx, tx, account, email, digest); err != nil {
 			return err
 		}
 		var current pgtype.Text
 		var revision int64
-		err = tx.QueryRow(ctx, `
-			SELECT address, revision FROM citizens.wallet_links
-			WHERE account_id = $1::text::uuid AND profile_id = $2 AND checkpoint = $3
-		`, account, profile.ID, profile.Checkpoint).Scan(&current, &revision)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		var generation string
+		err := tx.QueryRow(ctx, `
+			SELECT a.wallet_link_generation::text, l.address, COALESCE(l.revision, 0)
+			FROM citizens.accounts a
+			LEFT JOIN citizens.wallet_links l
+			  ON l.account_id = a.id AND l.profile_id = $2 AND l.checkpoint = $3
+			WHERE a.id = $1::text::uuid
+		`, account, profile.ID, profile.Checkpoint).Scan(&generation, &current, &revision)
+		if err != nil {
 			return err
 		}
-		fields.Scope = walletLinkScope(profile, account, verifiedAt, revision, digest)
+		fields.Scope = walletLinkScope(profile, account, generation, revision, digest)
 		if update && !hmac.Equal([]byte(suppliedScope), []byte(fields.Scope)) {
 			return errWalletLinkChanged
 		}
@@ -121,7 +126,7 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 				return err
 			}
 			current = pgtype.Text{String: requested, Valid: requested != ""}
-			fields.Scope = walletLinkScope(profile, account, verifiedAt, revision+1, digest)
+			fields.Scope = walletLinkScope(profile, account, generation, revision+1, digest)
 		}
 		if current.Valid {
 			fields.Address = &current.String

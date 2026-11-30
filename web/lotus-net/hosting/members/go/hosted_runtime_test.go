@@ -176,6 +176,15 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	invalidLink := `{"address":"rxpi-invalid","scope":"` + emptyLink.Scope + `"}`
 	assertStatus(request("PUT", walletLinkPath, invalidLink, true, cookie), http.StatusBadRequest)
 	assertStatus(request("PUT", walletLinkPath, `{"address":null,"scope":"`+emptyLink.Scope+`","extra":true}`, true, cookie), http.StatusBadRequest)
+	// Even a round trip with unchanged verification timestamp retires the original scope.
+	alternate := "wallet-scope-test@example.test"
+	for _, values := range [][2]string{{alternate, email}, {email, alternate}} {
+		if _, err := pool.Exec(ctx, "UPDATE citizens.accounts SET email = $1 WHERE email = $2", values[0], values[1]); err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(request("PUT", walletLinkPath, `{"address":"`+typedTestnetAddress+`","scope":"`+emptyLink.Scope+`"}`, true, cookie), http.StatusConflict)
+	}
+	emptyLink = walletReply("GET", "")
 	linkBody := `{"address":"` + strings.ToUpper(typedTestnetAddress) + `","scope":"` + emptyLink.Scope + `"}`
 	savedLink := walletReply("PUT", linkBody)
 	if savedLink.Address == nil || *savedLink.Address != typedTestnetAddress || savedLink.Scope == emptyLink.Scope {
@@ -292,13 +301,6 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	reset := readMail("password-reset", "reset")
 	assertStatus(request("POST", resetPasswordPath, `{"token":"`+reset+`","newPassword":"next-disposable-password"}`, true, nil), http.StatusOK)
 	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusUnauthorized)
-	if _, err := pool.Exec(ctx, "UPDATE citizens.accounts SET email_verified_at = NULL WHERE email = $1", email); err != nil {
-		t.Fatal(err)
-	}
-	var retained int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM citizens.wallet_links").Scan(&retained); err != nil || retained != 0 {
-		t.Fatalf("verification change retained wallet links: %d, %v", retained, err)
-	}
 
 	setChoice := func(address string, subscribed bool) {
 		t.Helper()
@@ -359,4 +361,11 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	}
 	runProjection(lateFound, latePresent, segmentFixtureStep{"DELETE", lateList + "/" + segmentTestLotus + "?", 200, "{}"}, lateAbsent)
 
+	if _, err := pool.Exec(ctx, "UPDATE citizens.accounts SET email_verified_at = NULL WHERE email = $1", email); err != nil {
+		t.Fatal(err)
+	}
+	var retained int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM citizens.wallet_links").Scan(&retained); err != nil || retained != 0 {
+		t.Fatalf("verification change retained wallet links: %d, %v", retained, err)
+	}
 }
