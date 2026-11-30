@@ -33,7 +33,7 @@ const linuxCheck = [
       <li><a :href="testnetAssets + '/SHA256SUMS'">Download SHA-256 checksums</a></li>
       <li><a :href="testnetRelease">Release notes and setup details</a></li>
     </ul>
-    <h3>Join the testnet from Linux</h3>
+    <h3 id="linux-testnet" tabindex="-1">Join the testnet from Linux</h3>
     <p>These commands were checked on Ubuntu 24.04 x86-64. Put the archive and
       <code>SHA256SUMS</code> in the same folder and open a terminal there. The first two
       commands install the runtime libraries this release needs.</p>
@@ -43,7 +43,7 @@ const linuxCheck = [
     <pre class="testnet-command" tabindex="0" aria-label="Check the connected peer and block count"><code>{{ linuxCheck }}</code></pre>
     <p>Look for <code>wss://testnet.lotus.net:11605/p2p/ws</code> in the peer list.
       After sync, the block count should be at least 1. Press Ctrl+C in the first
-      terminal to stop. This test chain can be reset.</p>
+      terminal to stop. Use fresh test keys. This test chain can be reset.</p>
     <h2>Lotus development files</h2>
     <ul>
       <li>
