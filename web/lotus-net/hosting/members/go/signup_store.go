@@ -30,6 +30,30 @@ const signupSchemaProbe = `
 const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
 	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe
 
+var citizensMigrations = []string{
+	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
+	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
+}
+
+func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	// A migration can change a constraint without changing any probed column.
+	// Require the complete ordered history as well as the expected shapes.
+	var versions []int32
+	if err := pool.QueryRow(ctx, `SELECT ARRAY(SELECT version FROM citizens.schema_migrations ORDER BY version)`).Scan(&versions); err != nil {
+		return err
+	}
+	if len(versions) != len(citizensMigrations) {
+		return errors.New("Citizens schema migration sequence is incomplete")
+	}
+	for index, version := range versions {
+		if version != int32(index+1) {
+			return errors.New("Citizens schema migration sequence is invalid")
+		}
+	}
+	_, err := pool.Exec(ctx, citizensSchemaProbe)
+	return err
+}
+
 func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1082598740, 1)"); err != nil {
@@ -45,11 +69,7 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 		if err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT version FROM citizens.schema_migrations ORDER BY version)`).Scan(&versions); err != nil {
 			return err
 		}
-		migrations := []string{
-			signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
-			accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
-		}
-		if len(versions) > len(migrations) {
+		if len(versions) > len(citizensMigrations) {
 			return errors.New("unsupported Citizens schema version")
 		}
 		for index, version := range versions {
@@ -57,8 +77,8 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 				return errors.New("unsupported Citizens schema version")
 			}
 		}
-		for index := len(versions); index < len(migrations); index++ {
-			if _, err := tx.Exec(ctx, migrations[index]); err != nil {
+		for index := len(versions); index < len(citizensMigrations); index++ {
+			if _, err := tx.Exec(ctx, citizensMigrations[index]); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO citizens.schema_migrations VALUES ($1)", index+1); err != nil {

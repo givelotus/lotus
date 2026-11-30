@@ -110,7 +110,7 @@ func run(ctx context.Context) error {
 	}
 	if hosted != nil {
 		probe, cancel := context.WithTimeout(ctx, 10*time.Second)
-		_, err = pool.Exec(probe, citizensSchemaProbe)
+		err = preparedCitizensSchema(probe, pool)
 		cancel()
 		if err != nil {
 			return errors.New("Citizens hosted auth requires the prepared schema")
@@ -158,8 +158,7 @@ func readiness(pool *pgxpool.Pool, signupEnabled bool) http.HandlerFunc {
 	check := pool.Ping
 	if signupEnabled {
 		check = func(ctx context.Context) error {
-			_, err := pool.Exec(ctx, citizensSchemaProbe)
-			return err
+			return preparedCitizensSchema(ctx, pool)
 		}
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
