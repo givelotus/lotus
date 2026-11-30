@@ -123,21 +123,43 @@ type accountMailClaim struct {
 	attempt       int
 }
 
+type accountMailOutcome string
+
+const (
+	accountMailIdle           accountMailOutcome = "idle"
+	accountMailAccepted       accountMailOutcome = "provider_accepted"
+	accountMailRejected       accountMailOutcome = "permanent_failure"
+	accountMailRetryScheduled accountMailOutcome = "retry_scheduled"
+	accountMailExhausted      accountMailOutcome = "retry_exhausted"
+	accountMailExpired        accountMailOutcome = "expired"
+	accountMailSuperseded     accountMailOutcome = "superseded"
+	accountMailStale          accountMailOutcome = "stale_claim"
+)
+
+// accountMailWork is safe for worker metrics. Pruning counts only rows that
+// still carried encrypted credentials, not deduplication tombstones.
+type accountMailWork struct {
+	Outcome         accountMailOutcome
+	ExpiredPruned   int64
+	ExhaustedPruned int64
+}
+
 // ProcessNext claims at most one email. A committed lease counts as an attempt
 // even if the process dies before the provider call. Call on a short loop when
 // busy and back off when idle. Every worker must use the same private key and
 // sender settings. Drain before rotating them.
-func (q *accountMailQueue) ProcessNext(ctx context.Context, pool *pgxpool.Pool, send func(context.Context, outboxEntry) error) (bool, error) {
+func (q *accountMailQueue) ProcessNext(ctx context.Context, pool *pgxpool.Pool, send func(context.Context, outboxEntry) error) (accountMailWork, error) {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	if err := pruneAccountMail(ctx, pool); err != nil {
-		return false, err
+	result, err := pruneAccountMail(ctx, pool)
+	if err != nil {
+		return result, err
 	}
 
 	var row accountMailClaim
 	nonce := make([]byte, 16)
 	rand.Read(nonce)
-	err := pool.QueryRow(ctx, `
+	err = pool.QueryRow(ctx, `
 		WITH next AS (
 			SELECT kind, token_digest
 			FROM citizens.account_mail_queue
@@ -153,86 +175,116 @@ func (q *accountMailQueue) ProcessNext(ctx context.Context, pool *pgxpool.Pool, 
 		RETURNING q.kind, q.token_digest, q.claim_nonce, q.payload, q.attempts
 	`, accountMailMaxAttempts, nonce).Scan(&row.kind, &row.digest, &row.nonce, &row.payload, &row.attempt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		result.Outcome = accountMailIdle
+		return result, nil
 	}
 	if err != nil {
-		return false, errors.New("could not claim Citizens account email")
+		return result, errors.New("could not claim Citizens account email")
 	}
-	return true, q.processClaim(ctx, pool, row, send)
+	result.Outcome, err = q.processClaim(ctx, pool, row, send)
+	return result, err
 }
 
-func (q *accountMailQueue) processClaim(ctx context.Context, pool *pgxpool.Pool, row accountMailClaim, send func(context.Context, outboxEntry) error) error {
+func (q *accountMailQueue) processClaim(ctx context.Context, pool *pgxpool.Pool, row accountMailClaim, send func(context.Context, outboxEntry) error) (accountMailOutcome, error) {
 	plain, err := q.protect.Open(nil, nil, row.payload, accountMailAAD(row.kind, row.digest))
 	if err != nil {
 		// Leave the encrypted entry intact and let the bounded lease expire.
-		return errors.New("could not decrypt Citizens account email")
+		return "", errors.New("could not decrypt Citizens account email")
 	}
 	var entry outboxEntry
 	if json.Unmarshal(plain, &entry) != nil || entry.Kind != row.kind {
-		return errors.New("could not decode Citizens account email")
+		return "", errors.New("could not decode Citizens account email")
 	}
 
 	// A later reset request or completed verification can supersede this email.
-	var pending bool
+	var expired, pending bool
 	err = pool.QueryRow(ctx, `
-		SELECT EXISTS (
+		SELECT q.expires_at <= statement_timestamp() + interval '5 seconds', EXISTS (
 			SELECT 1 FROM (`+pendingAccountMailIssue+`) AS issue
-			JOIN citizens.account_mail_queue AS q ON q.kind = $1 AND q.token_digest = $2
-			WHERE issue.email = $3 AND q.claim_nonce = $4
-				AND issue.expires_at > statement_timestamp()
-				AND q.expires_at > statement_timestamp() + interval '5 seconds'
+			WHERE issue.email = $3 AND issue.expires_at > statement_timestamp()
 		)
-	`, row.kind, row.digest, entry.To, row.nonce).Scan(&pending)
+		FROM citizens.account_mail_queue AS q
+		WHERE q.kind = $1 AND q.token_digest = $2 AND q.claim_nonce = $4
+	`, row.kind, row.digest, entry.To, row.nonce).Scan(&expired, &pending)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return accountMailStale, nil
+	}
 	if err != nil {
-		return errors.New("could not confirm pending Citizens account email")
+		return "", errors.New("could not confirm pending Citizens account email")
+	}
+	if expired {
+		return settleAccountMail(ctx, pool, row, accountMailExpired, 0)
 	}
 	if !pending {
-		return settleAccountMail(ctx, pool, row, 0)
+		return settleAccountMail(ctx, pool, row, accountMailSuperseded, 0)
 	}
 
 	sendCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	deliveryErr := send(sendCtx, entry)
 	cancel()
-	var retryable interface{ Retryable() bool }
-	if row.attempt < accountMailMaxAttempts && (errors.Is(deliveryErr, context.DeadlineExceeded) ||
-		(errors.As(deliveryErr, &retryable) && retryable.Retryable())) {
-		return settleAccountMail(ctx, pool, row, 15*(1<<uint(row.attempt-1)))
+	outcome, delaySeconds := accountMailAccepted, 0
+	if deliveryErr != nil {
+		var retryable interface{ Retryable() bool }
+		switch {
+		case errors.Is(deliveryErr, context.DeadlineExceeded),
+			errors.Is(deliveryErr, context.Canceled),
+			errors.As(deliveryErr, &retryable) && retryable.Retryable():
+			if row.attempt == accountMailMaxAttempts {
+				outcome = accountMailExhausted
+			} else {
+				outcome, delaySeconds = accountMailRetryScheduled, 15*(1<<uint(row.attempt-1))
+			}
+		default:
+			outcome = accountMailRejected
+		}
 	}
-	return settleAccountMail(ctx, pool, row, 0)
+	return settleAccountMail(ctx, pool, row, outcome, delaySeconds)
 }
 
 // A stale worker cannot settle another worker's claim. Clearing the payload
 // retains a deduplication tombstone until the queue deadline.
-func settleAccountMail(ctx context.Context, pool *pgxpool.Pool, row accountMailClaim, delaySeconds int) error {
-	_, err := pool.Exec(ctx, `
+func settleAccountMail(ctx context.Context, pool *pgxpool.Pool, row accountMailClaim, outcome accountMailOutcome, delaySeconds int) (accountMailOutcome, error) {
+	var scheduled bool
+	err := pool.QueryRow(ctx, `
 		UPDATE citizens.account_mail_queue
 		SET claim_nonce = NULL,
 			payload = CASE WHEN $4 = 0 OR expires_at <= statement_timestamp() +
 				make_interval(secs => $4::int + 10) THEN NULL ELSE payload END,
 			next_attempt_at = statement_timestamp() + make_interval(secs => $4::int)
 		WHERE kind = $1 AND token_digest = $2 AND claim_nonce = $3
-	`, row.kind, row.digest, row.nonce, delaySeconds)
-	if err != nil {
-		return errors.New("could not settle Citizens account email")
+		RETURNING payload IS NOT NULL
+	`, row.kind, row.digest, row.nonce, delaySeconds).Scan(&scheduled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return accountMailStale, nil
 	}
-	return nil
+	if err != nil {
+		return "", errors.New("could not settle Citizens account email")
+	}
+	if outcome == accountMailRetryScheduled && !scheduled {
+		return accountMailExpired, nil
+	}
+	return outcome, nil
 }
 
-func pruneAccountMail(ctx context.Context, pool *pgxpool.Pool) error {
+func pruneAccountMail(ctx context.Context, pool *pgxpool.Pool) (accountMailWork, error) {
 	// Clear the bounded set of expired credentials even after worker death.
-	_, err := pool.Exec(ctx, `
+	var result accountMailWork
+	err := pool.QueryRow(ctx, `
 		WITH expired AS (
 			SELECT kind, token_digest FROM citizens.account_mail_queue
 			WHERE expires_at <= statement_timestamp()
 			ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
+		), deleted AS (
+			DELETE FROM citizens.account_mail_queue AS q USING expired
+			WHERE q.kind = expired.kind AND q.token_digest = expired.token_digest
+			RETURNING q.payload IS NOT NULL AS had_credential
 		)
-		DELETE FROM citizens.account_mail_queue AS q USING expired
-		WHERE q.kind = expired.kind AND q.token_digest = expired.token_digest
-	`)
+		SELECT count(*) FROM deleted WHERE had_credential
+	`).Scan(&result.ExpiredPruned)
 	if err != nil {
-		return errors.New("could not prune expired Citizens account email")
+		return result, errors.New("could not prune expired Citizens account email")
 	}
-	_, err = pool.Exec(ctx, `
+	exhausted, err := pool.Exec(ctx, `
 		WITH exhausted AS (
 			SELECT kind, token_digest FROM citizens.account_mail_queue
 			WHERE payload IS NOT NULL AND attempts = $1 AND next_attempt_at <= statement_timestamp()
@@ -242,7 +294,8 @@ func pruneAccountMail(ctx context.Context, pool *pgxpool.Pool) error {
 		FROM exhausted WHERE q.kind = exhausted.kind AND q.token_digest = exhausted.token_digest
 	`, accountMailMaxAttempts)
 	if err != nil {
-		return errors.New("could not prune exhausted Citizens account email")
+		return result, errors.New("could not prune exhausted Citizens account email")
 	}
-	return nil
+	result.ExhaustedPruned = exhausted.RowsAffected()
+	return result, nil
 }

@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -139,14 +138,14 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 		if _, err := queue.protect.Open(nil, nil, ciphertext, accountMailAAD("password-reset", digest[:])); err == nil {
 			t.Fatal("ciphertext should not authenticate for another message kind")
 		}
-		processed, err := queue.ProcessNext(t.Context(), pool, func(_ context.Context, got outboxEntry) error {
+		work, err := queue.ProcessNext(t.Context(), pool, func(_ context.Context, got outboxEntry) error {
 			if got != entry {
 				t.Error("process did not deliver the original immutable entry")
 			}
 			return nil
 		})
-		if !processed || err != nil {
-			t.Fatalf("process = %v, %v", processed, err)
+		if work.Outcome != accountMailAccepted || err != nil {
+			t.Fatalf("process = %v, %v", work, err)
 		}
 		if ciphertext, attempts := payload(t, digest); ciphertext != nil || attempts != 1 {
 			t.Fatal("success should retain only a deduplication tombstone")
@@ -200,9 +199,9 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 		}))
 		workerDone := make(chan error, 1)
 		go func() {
-			processed, err := queue.ProcessNext(t.Context(), pool, mailer.Send)
-			if err == nil && !processed {
-				err = errors.New("worker did not claim the row")
+			work, err := queue.ProcessNext(t.Context(), pool, mailer.Send)
+			if err == nil && work.Outcome != accountMailRetryScheduled {
+				err = fmt.Errorf("worker did not schedule a retry: %s", work.Outcome)
 			}
 			workerDone <- err
 		}()
@@ -214,12 +213,12 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("worker did not reach provider")
 		}
-		processed, err := otherWorker.ProcessNext(t.Context(), pool, func(context.Context, outboxEntry) error {
+		work, err := otherWorker.ProcessNext(t.Context(), pool, func(context.Context, outboxEntry) error {
 			t.Error("competing worker duplicated an active claim")
 			return nil
 		})
-		if processed || err != nil {
-			t.Fatalf("competing worker: %v, %v", processed, err)
+		if work.Outcome != accountMailIdle || err != nil {
+			t.Fatalf("competing worker: %v, %v", work, err)
 		}
 		close(release)
 		if err := <-workerDone; err != nil {
@@ -228,14 +227,14 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 		if ciphertext, attempts := payload(t, digest); ciphertext == nil || attempts != 1 {
 			t.Fatal("transient failure should retain encrypted payload with counted attempt")
 		}
-		processed, err = otherWorker.ProcessNext(t.Context(), pool, mailer.Send)
-		if processed || err != nil {
+		work, err = otherWorker.ProcessNext(t.Context(), pool, mailer.Send)
+		if work.Outcome != accountMailIdle || err != nil {
 			t.Fatal("retry backoff should prevent immediate reclaim")
 		}
 		readinessNow(t, digest)
-		processed, err = otherWorker.ProcessNext(t.Context(), pool, mailer.Send)
-		if !processed || err != nil {
-			t.Fatalf("second worker failed: %v, %v", processed, err)
+		work, err = otherWorker.ProcessNext(t.Context(), pool, mailer.Send)
+		if work.Outcome != accountMailAccepted || err != nil {
+			t.Fatalf("second worker failed: %v, %v", work, err)
 		}
 		if nextKey := <-claimed; firstKey == "" || firstKey != nextKey {
 			t.Fatal("repeated provider attempt changed its Resend key")
@@ -259,10 +258,10 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		processed, err := queue.ProcessNext(t.Context(), pool, func(ctx context.Context, _ outboxEntry) error {
+		work, err := queue.ProcessNext(t.Context(), pool, func(ctx context.Context, _ outboxEntry) error {
 			stale := accountMailClaim{kind: entry.Kind, digest: digest[:], nonce: staleNonce[:]}
-			if err := settleAccountMail(ctx, pool, stale, 0); err != nil {
-				t.Error(err)
+			if status, err := settleAccountMail(ctx, pool, stale, accountMailAccepted, 0); err != nil || status != accountMailStale {
+				t.Errorf("stale worker outcome: %s, %v", status, err)
 			}
 			if ciphertext, attempts := payload(t, digest); ciphertext == nil || attempts != 6 {
 				t.Error("stale worker settled a new live claim")
@@ -276,16 +275,16 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 			}
 			return &resendMailError{retryable: true}
 		})
-		if !processed || err != nil {
-			t.Fatalf("final claim: %v, %v", processed, err)
+		if work.Outcome != accountMailStale || err != nil {
+			t.Fatalf("final claim: %v, %v", work, err)
 		}
 		readinessNow(t, digest)
-		processed, err = otherWorker.ProcessNext(t.Context(), pool, func(context.Context, outboxEntry) error {
+		work, err = otherWorker.ProcessNext(t.Context(), pool, func(context.Context, outboxEntry) error {
 			t.Error("exhausted work was delivered again")
 			return nil
 		})
-		if processed || err != nil {
-			t.Fatalf("exhausted claim: %v, %v", processed, err)
+		if work.Outcome != accountMailIdle || work.ExhaustedPruned != 1 || err != nil {
+			t.Fatalf("exhausted claim: %v, %v", work, err)
 		}
 		if ciphertext, attempts := payload(t, digest); ciphertext != nil || attempts != 6 {
 			t.Fatal("expired final lease did not scrub the payload")
@@ -308,12 +307,12 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		processed, err := queue.ProcessNext(ctx, pool, func(context.Context, outboxEntry) error {
+		work, err := queue.ProcessNext(ctx, pool, func(context.Context, outboxEntry) error {
 			t.Error("inactive credential reached provider")
 			return nil
 		})
-		if !processed || err != nil {
-			t.Fatalf("consumed issue should settle: %v, %v", processed, err)
+		if work.Outcome != accountMailSuperseded || work.ExpiredPruned != 1 || err != nil {
+			t.Fatalf("consumed issue should settle: %v, %v", work, err)
 		}
 		if ciphertext, _ := payload(t, consumedDigest); ciphertext != nil {
 			t.Fatal("consumed issue retained its payload")
@@ -323,4 +322,40 @@ func TestAccountMailQueuePostgres(t *testing.T) {
 			t.Fatalf("expired record was not pruned: %v, %v", expiredExists, err)
 		}
 	})
+
+	for _, tc := range []struct {
+		name     string
+		provider int
+		advance  string
+		expect   accountMailOutcome
+	}{
+		{"provider rejection", http.StatusForbidden, "", accountMailRejected},
+		{"attempt limit", http.StatusBadGateway, "attempts = 5", accountMailExhausted},
+		{"retry would exceed expiry", http.StatusTooManyRequests, "expires_at = statement_timestamp() + interval '18 seconds'", accountMailExpired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			tx, entry, digest := newIssue(t, "verification", false)
+			inserted(t, tx, entry, true)
+			commit(t, tx)
+			if tc.advance != "" {
+				_, err := pool.Exec(ctx, "UPDATE citizens.account_mail_queue SET "+tc.advance+" WHERE token_digest = $1", digest[:])
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			mailer := fixtureResendAccountMail(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.provider)
+				fmt.Fprint(w, entry.URL)
+			}))
+			got, err := queue.ProcessNext(ctx, pool, mailer.Send)
+			if err != nil || got != (accountMailWork{Outcome: tc.expect}) {
+				t.Fatal("expected a redacted worker status without provider diagnostics")
+			}
+			if ciphertext, _ := payload(t, digest); ciphertext != nil {
+				t.Fatal("terminal outcome retained its credential payload")
+			}
+		})
+	}
 }
