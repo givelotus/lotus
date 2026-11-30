@@ -1,0 +1,190 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestParseNewsletterChoice(t *testing.T) {
+	cases := []struct {
+		name, contentType, body string
+		want, invalid           bool
+	}{
+		{"on", "application/json", `{"subscribed":true}`, true, false},
+		{"off", "application/json; charset=utf-8", `{"subscribed":false}`, false, false},
+		{"missing", "application/json", `{}`, false, true},
+		{"null", "application/json", `{"subscribed":null}`, false, true},
+		{"string", "application/json", `{"subscribed":"true"}`, false, true},
+		{"extra JSON", "application/json", `{"subscribed":true} {}`, false, true},
+		{"unexpected field", "application/json", `{"subscribed":true,"email":"other@example.test"}`, false, true},
+		{"oversized", "application/json", `{"subscribed":true}` + strings.Repeat(" ", 129), false, true},
+		{"form", "application/x-www-form-urlencoded", "subscribed=true", false, true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPut, "/api/member", strings.NewReader(test.body))
+			request.Header.Set("Content-Type", test.contentType)
+			got, err := parseNewsletterChoice(httptest.NewRecorder(), request)
+			if got != test.want || errors.Is(err, errInvalidNewsletterChoice) != test.invalid || (!test.invalid && err != nil) {
+				t.Fatalf("parsed (%v, %v), want (%v, invalid=%v)", got, err, test.want, test.invalid)
+			}
+		})
+	}
+}
+
+func TestNewsletterPreferencePostgreSQL(t *testing.T) {
+	databaseURL := os.Getenv("LOTUS_CITIZENS_NEWSLETTER_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("Set LOTUS_CITIZENS_NEWSLETTER_TEST_DATABASE_URL to a disposable Unix socket database")
+	}
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil || !filepath.IsAbs(config.ConnConfig.Host) || len(config.ConnConfig.Fallbacks) != 0 {
+		t.Fatal("expected a disposable PostgreSQL Unix socket database without fallbacks")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	connect := func() *pgxpool.Pool {
+		t.Helper()
+		pool, err := pgxpool.NewWithConfig(ctx, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pool
+	}
+	pool := connect()
+	if err := migrateSignup(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, newsletterPreferenceMigration); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, newsletterPreferenceSchemaProbe)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	accountID, email := "", strings.ToLower(rand.Text())+"@example.test"
+	err = pool.QueryRow(ctx, `
+		INSERT INTO citizens.accounts (id, email, name, password_hash, created_at)
+		VALUES (gen_random_uuid(), $1, 'Newsletter test', 'unused', statement_timestamp())
+		RETURNING id::text
+	`, email).Scan(&accountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	session := sha256.Sum256([]byte("verified test session"))
+	otherSession := sha256.Sum256([]byte("other test session"))
+	read := func() newsletterPreferenceFields {
+		t.Helper()
+		got, err := readNewsletterPreference(ctx, pool, accountID, email, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	save := func(scope string, subscribed bool) newsletterPreferenceFields {
+		t.Helper()
+		got, err := saveNewsletterPreference(ctx, pool, accountID, email, session, scope, subscribed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	reject := func(digest [32]byte, scope string, subscribed bool) {
+		t.Helper()
+		_, err := saveNewsletterPreference(ctx, pool, accountID, email, digest, scope, subscribed)
+		if !errors.Is(err, errNewsletterScopeChanged) {
+			t.Fatalf("stale or unauthorized preference write returned %v", err)
+		}
+	}
+
+	if _, err := readNewsletterPreference(ctx, pool, accountID, email, session); !errors.Is(err, errNewsletterScopeChanged) {
+		t.Fatalf("pending account read returned %v", err)
+	}
+	reject(session, "", true)
+	if _, err := pool.Exec(ctx, `
+		UPDATE citizens.accounts SET email_verified_at = statement_timestamp() WHERE id = $1::text::uuid
+	`, accountID); err != nil {
+		t.Fatal(err)
+	}
+
+	initial := read()
+	if initial.Subscribed || initial.NewsletterDelivery != "off" || initial.UpdatesSession == "" {
+		t.Fatalf("unexpected initial preference: %#v", initial)
+	}
+	if stillOff := save(initial.UpdatesSession, false); stillOff != initial {
+		t.Fatal("an unchanged choice advanced the revision")
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM citizens.newsletter_preferences WHERE account_id = $1::text::uuid
+	`, accountID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("default off created a row, count=%d err=%v", rows, err)
+	}
+	reject(otherSession, initial.UpdatesSession, true)
+
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := saveNewsletterPreference(ctx, pool, accountID, email, session, initial.UpdatesSession, true)
+			results <- err
+		}()
+	}
+	first, second := <-results, <-results
+	if !((first == nil && errors.Is(second, errNewsletterScopeChanged)) ||
+		(second == nil && errors.Is(first, errNewsletterScopeChanged))) {
+		t.Fatalf("expected one writer and one stale scope, got %v and %v", first, second)
+	}
+	enabled := read()
+	if !enabled.Subscribed || enabled.NewsletterDelivery != "unconfirmed" || enabled.UpdatesSession == initial.UpdatesSession {
+		t.Fatalf("unexpected saved preference: %#v", enabled)
+	}
+	pool.Close()
+	pool = connect()
+	defer pool.Close()
+	if persisted := read(); persisted != enabled {
+		t.Fatalf("preference changed after reconnect: %#v", persisted)
+	}
+	disabled := save(enabled.UpdatesSession, false)
+	if disabled.Subscribed || disabled.NewsletterDelivery != "off" || disabled.UpdatesSession == enabled.UpdatesSession {
+		t.Fatalf("unexpected opted-out preference: %#v", disabled)
+	}
+	reject(session, enabled.UpdatesSession, true)
+
+	enabledAgain := save(disabled.UpdatesSession, true)
+	if !enabledAgain.Subscribed {
+		t.Fatal("a fresh scope could not opt in again")
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE citizens.accounts SET email = $2, email_verified_at = NULL WHERE id = $1::text::uuid
+	`, accountID, "replacement-"+email); err != nil {
+		t.Fatal(err)
+	}
+	reject(session, enabledAgain.UpdatesSession, true)
+	if _, err := pool.Exec(ctx, `
+		UPDATE citizens.accounts SET email = $2, email_verified_at = statement_timestamp() + interval '1 second'
+		WHERE id = $1::text::uuid
+	`, accountID, email); err != nil {
+		t.Fatal(err)
+	}
+	reverified := read()
+	if reverified.Subscribed || reverified.NewsletterDelivery != "off" || reverified.UpdatesSession == enabledAgain.UpdatesSession {
+		t.Fatalf("new verification inherited the old address consent: %#v", reverified)
+	}
+	reject(session, enabledAgain.UpdatesSession, true)
+	save(reverified.UpdatesSession, true)
+}
