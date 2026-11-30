@@ -64,8 +64,12 @@ useHead({
       keeping their word, and making room for someone new can change what life is like around
       them. Lotusia is the community we hope to build by practicing that together. Anyone can help.</p>
     <h3>Anointed money</h3>
-    <p>Money should serve life. In Lotusia, that means paying people fairly, keeping our word,
-      and giving others a way in. The choice starts with how we treat the next person we pay.</p>
+    <p>Money should serve life. The image behind “anointed money” is a king anointed with oil.
+      The act has spiritual meaning, and the king also becomes someone people recognize and turn to.
+      We imagine a currency people come to recognize in a similar way. An idea about money becomes real
+      when people start paying one another with it.</p>
+    <p>We want the people who take that first risk to be among the first to receive Lotus.
+      The point of the gift is to let them put the idea to work and help decide what it becomes.</p>
     <p><NuxtLink to="/writing/money-allegiance-and-the-kingdom/">Read Money, Allegiance, and the Kingdom of Heaven</NuxtLink></p>
 
     <h2 id="membership">Membership and sponsorship</h2>

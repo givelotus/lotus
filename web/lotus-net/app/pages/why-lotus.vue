@@ -12,6 +12,10 @@ const specs = "/developers/specs/00505898"
     <p class="status">In development · private network uses test funds</p>
     <p>Lotus is an attempt to build a more equitable economy from the bottom up through freely chosen money,
       decentralized technology and voluntary human cooperation.</p>
+    <p>As a child, Lotus founder Shammah Chancellor remembers realizing he couldn't issue money of his own.
+      His dad read him <cite>The Creature from Jekyll Island</cite>, a book about the Federal Reserve.
+      Years later, hearing about Bitcoin brought the question back. Who gets to make money, and what if
+      people could choose a different kind together?</p>
     <p><NuxtLink to="/history/">Follow the story from Bitcoin to Lotus</NuxtLink>.</p>
     <section aria-labelledby="how-lotus-grows">
       <h2 id="how-lotus-grows">Money works when people agree to take it</h2>
