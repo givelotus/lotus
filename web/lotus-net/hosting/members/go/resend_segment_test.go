@@ -114,11 +114,15 @@ func TestResendSegmentProjection(t *testing.T) {
 		retry, ambiguous bool
 		steps            []segmentFixtureStep
 	}{
-		{"admit then read back", "", true, false, resendSegmentSubscribed, false, false,
+		{"discover opt-in without writing before binding", "", true, false, resendSegmentUnbound, false, false,
+			[]segmentFixtureStep{clear, found}},
+		{"discover opt-out without writing before binding", "", false, false, resendSegmentUnbound, false, false,
+			[]segmentFixtureStep{found}},
+		{"admit then read back", segmentTestContact, true, false, resendSegmentSubscribed, false, false,
 			[]segmentFixtureStep{clear, found, absent, add, present, clear, found}},
 		{"remove then read back", segmentTestContact, false, false, resendSegmentOff, false, false,
 			[]segmentFixtureStep{found, present, remove, absent}},
-		{"find membership on second page", "", true, false, resendSegmentSubscribed, false, false,
+		{"find membership on second page", segmentTestContact, true, false, resendSegmentSubscribed, false, false,
 			[]segmentFixtureStep{clear, found, {"GET", segmentList + "?limit=100", 200, otherPage},
 				{"GET", segmentList + "?after=" + segmentTestOther + "&limit=100", 200, memberPage}}},
 		{"provider suppression", segmentTestContact, true, false, resendSegmentSuppressed, false, false,
@@ -135,15 +139,15 @@ func TestResendSegmentProjection(t *testing.T) {
 			[]segmentFixtureStep{clear, missing}},
 		{"recreated contact not mutated", segmentTestContact, false, false, resendSegmentChanged, false, false,
 			[]segmentFixtureStep{{"GET", segmentContactLookup + "?", 200, otherContact}}},
-		{"newer choice suppresses write", "", true, true, resendSegmentSuperseded, false, false,
+		{"newer choice suppresses write", segmentTestContact, true, true, resendSegmentSuperseded, false, false,
 			[]segmentFixtureStep{clear, found, absent}},
-		{"addition not visible on readback", "", true, false, "", true, true,
+		{"addition not visible on readback", segmentTestContact, true, false, "", true, true,
 			[]segmentFixtureStep{clear, found, absent, add, absent}},
-		{"ambiguous mutation", "", true, false, "", true, true,
+		{"ambiguous mutation", segmentTestContact, true, false, "", true, true,
 			[]segmentFixtureStep{clear, found, absent, {"POST", segmentMutation + "?", 500, privateError}}},
 		{"rate limited before mutation", "", true, false, "", true, false,
 			[]segmentFixtureStep{{"GET", segmentSuppression + "?", 429, privateError}}},
-		{"malformed provider list", "", false, false, "", true, false,
+		{"malformed provider list", segmentTestContact, false, false, "", true, false,
 			[]segmentFixtureStep{found, {"GET", segmentList + "?limit=100", 200, `{"object":"list","data":[{}],"has_more":false}`}}},
 		{"auth failure cannot admit", "", true, false, "", false, false,
 			[]segmentFixtureStep{{"GET", segmentSuppression + "?", 401, privateError}}},
@@ -158,6 +162,9 @@ func TestResendSegmentProjection(t *testing.T) {
 			if tc.state != "" {
 				if err != nil {
 					t.Fatal(err)
+				}
+				if tc.state == resendSegmentUnbound && result.ContactID != segmentTestContact {
+					t.Fatal("discovery did not return the contact ID to persist")
 				}
 				if tc.knownID != "" && result.ContactID != tc.knownID {
 					t.Fatal("provider observation changed the pinned contact ID")

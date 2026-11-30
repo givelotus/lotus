@@ -36,6 +36,7 @@ const (
 	resendSegmentSubscribed resendSegmentState = "subscribed"
 	resendSegmentSuppressed resendSegmentState = "suppressed"
 	resendSegmentMissing    resendSegmentState = "missing"
+	resendSegmentUnbound    resendSegmentState = "contact_unbound"
 	resendSegmentChanged    resendSegmentState = "contact_changed"
 	resendSegmentSuperseded resendSegmentState = "superseded"
 )
@@ -85,7 +86,9 @@ type resendSegmentContact struct {
 
 // Project reconciles one already-authorized choice. The worker serializes
 // writes per recipient and supplies a guard that rechecks the current revision
-// immediately before mutation. Missing new contacts require separate seeding.
+// immediately before mutation. The worker must persist a discovered contact ID
+// before calling again with that ID and rechecking provider state. Missing new
+// contacts require separate seeding.
 func (s *resendSegmentTransport) Project(ctx context.Context, email, knownID string, desired bool, isCurrent func() bool) (resendSegmentProjection, error) {
 	if email == "" || normalizeEmail(email) != email || isCurrent == nil ||
 		(knownID != "" && !resendSegmentIDPattern.MatchString(knownID)) {
@@ -103,6 +106,10 @@ func (s *resendSegmentTransport) Project(ctx context.Context, email, knownID str
 		projection.ContactID = contact.ID
 	}
 	if state != "" {
+		return projection, nil
+	}
+	if knownID == "" {
+		projection.State = resendSegmentUnbound
 		return projection, nil
 	}
 	member, err := s.hasMembership(ctx, contact.ID)
