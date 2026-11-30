@@ -1,7 +1,7 @@
 <script setup>
 const config = useRuntimeConfig().public
 const localReview = useLocalReview()
-const canJoin = computed(() => localReview.value && config.memberPilot)
+const canJoin = computed(() => config.hostedReview || (localReview.value && config.memberPilot))
 
 useHead({
   title: 'The Lotus Gameplan',

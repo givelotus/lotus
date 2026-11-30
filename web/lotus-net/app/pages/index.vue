@@ -2,7 +2,7 @@
 import receipt from '../../public/receipts/vase-206.json'
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
-const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
+const canTryPayment = computed(() => config.hostedReview || (localReview.value && config.firstFundsPilot))
 const { amountAtoms, feeAtoms, blockHeight, txid } = receipt.wallet
 const amount = atoms => (atoms / receipt.atomsPerXpi).toFixed(6)
 const homepage = 'https://lotus.net/'

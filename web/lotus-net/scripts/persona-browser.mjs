@@ -53,12 +53,12 @@ const personas = [
     name: 'First-time payer on a phone', width: 320, height: 568,
     async visit(page) {
       const testPayment = page.getByRole('link', { name: 'Try a test payment', exact: true });
-      if (firstFundsPilot) await testPayment.waitFor();
+      if (firstFundsPilot || hostedReview) await testPayment.waitFor();
       await answer(page, 'Why would I use Lotus?', page.locator('.hero-text'), [
         /digital money/i, /send directly/i, /your own wallet/i, /see a test payment/i,
       ]);
-      assert.equal(await testPayment.count(), firstFundsPilot ? 1 : 0);
-      const primaryLabel = firstFundsPilot ? 'Try a test payment' : 'See a test payment';
+      assert.equal(await testPayment.count(), (firstFundsPilot || hostedReview) ? 1 : 0);
+      const primaryLabel = (firstFundsPilot || hostedReview) ? 'Try a test payment' : 'See a test payment';
       const primary = await page.getByRole('link', { name: primaryLabel, exact: true }).boundingBox();
       assert.ok(primary && primary.y + primary.height <= 568, 'Payment link should fit on the first phone screen');
       await enlargeText(page);
@@ -87,6 +87,13 @@ const personas = [
         assert.equal(await request.getAttribute('href'), '/review/account/#distribution-heading');
         await page.goBack();
       }
+      if (hostedReview && !firstFundsPilot) {
+        await testPayment.press('Enter');
+        await page.waitForURL('**/get-started/#get-xpi');
+        const request = page.getByRole('link', { name: 'Join Citizens to make a test payment request', exact: true });
+        assert.equal(await request.getAttribute('href'), '/citizens/#vase-address');
+        await page.goBack();
+      }
       await page.getByRole('link', { name: 'See a test payment', exact: true }).press('Enter');
       await page.waitForURL('**/learn/payment/');
       await answer(page, 'What was sent and where was it confirmed?', page.getByRole('main'), [
@@ -113,6 +120,9 @@ const personas = [
       await answer(page, 'Who can help me receive a test payment?', page.locator('#get-xpi + p'), firstFundsPilot ? [
         ...(!hostedReview ? [/private wallet test/i] : []),
         /request test XPI/i, /save its receiving address/i, /test XPI has no cash value/i,
+      ] : hostedReview ? [
+        /join citizens/i, /link your Vase receiving address/i,
+        /ask someone with test XPI to send you some/i, /test XPI has no cash value/i,
       ] : [
         /in private testing/i, /someone with test XPI can send you some/i,
         /test XPI has no cash value.*we’re also testing.*mining in a browser/i,
