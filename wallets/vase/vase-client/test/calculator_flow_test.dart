@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageByteFormat;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
@@ -246,6 +248,157 @@ void main() {
     expect(find.byType(QrImageView), findsOneWidget);
     expect(find.text('Copied payment request to Clipboard'), findsOneWidget);
   });
+
+  for (final size in [const Size(320, 568), const Size(402, 874)]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('Request controls and exact payload at $size, text ×$scale', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.view.padding = const FakeViewPadding(bottom: 34);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        await tester.runAsync(() async {
+          final fonts = FontLoader('Brandon')
+            ..addFont(rootBundle.load('assets/fonts/Brandon-Regular.otf'))
+            ..addFont(rootBundle.load('assets/fonts/Brandon-Medium.otf'))
+            ..addFont(rootBundle.load('assets/fonts/Brandon-Bold.otf'));
+          await fonts.load();
+        });
+        var returned = false;
+        await tester.pumpWidget(
+          ChangeNotifierProvider<WalletModel>.value(
+            value: wallet,
+            child: MaterialApp(
+              theme: AppTheme.lotusTheme,
+              home: RequestPage(onBack: () => returned = true),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final address = wallet.fixture.keys.keys!.first.address!.toXAddress();
+        final qr = find.byType(QrImageView);
+        final setAmount = find.widgetWithText(TextButton, 'Set request amount');
+        final copy = find.widgetWithIcon(TextButton, Icons.copy);
+        final back = find.byIcon(Icons.navigate_before);
+        final clear = find.byIcon(Icons.close);
+        final addressField = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField && widget.decoration?.labelText == 'Address',
+        );
+
+        Future<void> reveal(Finder finder, {bool atTop = false}) async {
+          final bodyTop = tester.getBottomLeft(find.byType(AppBar)).dy;
+          final bodyBottom = size.height - tester.view.padding.bottom;
+          bool visible() {
+            final rect = tester.getRect(finder);
+            return rect.top >= bodyTop &&
+                rect.bottom <= bodyBottom &&
+                rect.left >= 0 &&
+                rect.right <= size.width &&
+                finder.hitTestable().evaluate().length == 1;
+          }
+
+          for (var tryCount = 0; tryCount < 5 && !visible(); tryCount++) {
+            await tester.dragFrom(
+              Offset(8, size.height * .64),
+              Offset(0, atTop ? 180 : -180),
+            );
+            await tester.pumpAndSettle();
+          }
+          expect(visible(), isTrue, reason: 'Could not reach $finder');
+          expect(tester.takeException(), isNull);
+          expect(back.hitTestable(), findsOneWidget);
+        }
+
+        Future<void> checkPayload(int atoms) async {
+          await reveal(qr, atTop: true);
+          final expected = '$address?amount=$atoms';
+          final paint = find.descendant(
+            of: qr,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is CustomPaint && widget.painter is QrPainter,
+            ),
+          );
+          final actual =
+              tester.widget<CustomPaint>(paint).painter! as QrPainter;
+          final reference = QrPainter(
+            data: expected,
+            version: QrVersions.auto,
+            gapless: true,
+          );
+          await tester.runAsync(() async {
+            final a = (await actual.toImageData(
+              128,
+              format: ImageByteFormat.rawRgba,
+            ))!;
+            final b = (await reference.toImageData(
+              128,
+              format: ImageByteFormat.rawRgba,
+            ))!;
+            expect(
+              a.buffer.asUint8List(a.offsetInBytes, a.lengthInBytes),
+              b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes),
+              reason: 'QR payload for $atoms atoms',
+            );
+          });
+
+          await reveal(addressField);
+          final field = tester.widget<TextField>(addressField);
+          expect(field.readOnly, isTrue);
+          expect(field.controller!.text, address);
+          final editable = tester
+              .state<EditableTextState>(
+                find.descendant(
+                  of: addressField,
+                  matching: find.byType(EditableText),
+                ),
+              )
+              .renderEditable;
+          final lastLine = editable.getLocalRectForCaret(
+            TextPosition(offset: address.length),
+          );
+          expect(lastLine.bottom, lessThanOrEqualTo(editable.size.height + 1));
+          expect(find.semantics.byLabel('Copy payment request'), findsOne);
+          await reveal(copy);
+          await tester.tap(copy);
+          await tester.pumpAndSettle(const Duration(seconds: 4));
+          expect(copied, expected);
+        }
+
+        await checkPayload(0);
+        await reveal(setAmount, atTop: true);
+        await tester.tap(setAmount);
+        await tester.pumpAndSettle();
+        for (final label in ['1', '.', '0', '0', '0', '0', '0', '1']) {
+          final digit = find.widgetWithText(KeyWidget, label);
+          expect(digit.hitTestable(), findsOneWidget);
+          await key(tester, label);
+        }
+        final done = find.widgetWithText(ElevatedButton, 'Done');
+        expect(done.hitTestable(), findsOneWidget);
+        await tester.tap(done);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final amount = find.text('1.000001 XPI');
+        expect(amount, findsOneWidget);
+        await reveal(amount);
+        await checkPayload(1000001);
+        await reveal(clear, atTop: true);
+        await tester.tap(clear);
+        await tester.pumpAndSettle();
+        expect(amount, findsNothing);
+        await checkPayload(0);
+        await tester.tap(back);
+        expect(returned, isTrue);
+      });
+    }
+  }
 
   testWidgets('division by zero never transfers stale amount through Done', (
     tester,

@@ -56,13 +56,16 @@ class RequestPage extends HookWidget {
         title: const Text('Request'),
         centerTitle: true,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Center(
-          child: address.isNotEmpty
-              ? Column(
+      body: address.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
                   children: [
                     Container(
+                      constraints: const BoxConstraints(maxWidth: 300),
                       color: Colors.white,
                       child: QrImageView(
                         data: _createAddressUri(
@@ -70,7 +73,6 @@ class RequestPage extends HookWidget {
                           hideAmount.value ? '0' : amount,
                         ),
                         version: QrVersions.auto,
-                        size: 300,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -126,7 +128,7 @@ class RequestPage extends HookWidget {
                         Expanded(
                           child: TextField(
                             minLines: 1,
-                            maxLines: 2,
+                            maxLines: null,
                             readOnly: true,
                             decoration: const InputDecoration(
                               labelText: 'Address',
@@ -173,10 +175,9 @@ class RequestPage extends HookWidget {
                       ],
                     ),
                   ],
-                )
-              : const CircularProgressIndicator(),
-        ),
-      ),
+                ),
+              ),
+            ),
     );
   }
 }
