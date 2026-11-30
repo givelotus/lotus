@@ -1,0 +1,142 @@
+<script setup>
+const props = defineProps({ email: { type: String, required: true } })
+const emit = defineEmits(['session-changed'])
+const endpoint = '/api/member/wallet-address'
+const { reviewPeerWallet } = useRuntimeConfig().public
+const saved = shallowRef(null)
+const address = ref('')
+const input = ref(null)
+const busy = ref(false)
+const message = ref('')
+const error = ref('')
+const lifetime = new AbortController()
+const shortened = computed(() => {
+  const value = saved.value?.address
+  return value ? value.slice(0, 12) + '…' + value.slice(-8) : ''
+})
+
+function resetAccount() {
+  saved.value = null
+  address.value = ''
+  emit('session-changed')
+}
+
+function sessionChanged(failure) {
+  if (failure.statusCode !== 401) return false
+  resetAccount()
+  return true
+}
+
+function useAddressState(next) {
+  if (lifetime.signal.aborted) return false
+  if (next.email !== props.email) {
+    resetAccount()
+    return false
+  }
+  saved.value = next
+  return true
+}
+
+async function load() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    useAddressState(await $fetch(endpoint, { signal: lifetime.signal }))
+  } catch (failure) {
+    if (!lifetime.signal.aborted && !sessionChanged(failure)) error.value = 'Could not load the receiving address. Try again.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function save(value) {
+  if (!saved.value || busy.value || (value !== null && !value.trim())) return
+  const scope = saved.value.scope
+  busy.value = true
+  message.value = ''
+  error.value = ''
+  try {
+    const next = await $fetch(endpoint, {
+      method: 'PUT', body: { address: value, scope }, signal: lifetime.signal,
+    })
+    if (!useAddressState(next)) return
+    address.value = ''
+    message.value = saved.value.address ? 'Receiving address saved.' : 'Receiving address removed.'
+    if (value === null) {
+      await nextTick()
+      input.value?.focus()
+    }
+  } catch (failure) {
+    if (lifetime.signal.aborted || sessionChanged(failure)) return
+    if (failure.statusCode === 409) {
+      saved.value = null
+      address.value = ''
+      busy.value = false
+      await load()
+      if (saved.value) error.value = 'The saved address changed. Check the current address before trying again.'
+      return
+    }
+    error.value = failure.statusCode === 400
+      ? 'Paste the testnet receiving address shown in Vase.' : 'Could not save the receiving address. Try again.'
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(load)
+onBeforeUnmount(() => lifetime.abort())
+</script>
+
+<template>
+  <section class="wallet-link" aria-labelledby="vase-address">
+    <h2 id="vase-address" tabindex="-1">Vase receiving address</h2>
+    <p>Save where you want to receive test XPI. In Vase, open Receive and copy the address from your testnet wallet.</p>
+    <p v-if="reviewPeerWallet && saved"><a :href="reviewPeerWallet" target="_blank" rel="noopener noreferrer">Open Vase on testnet (new tab)</a></p>
+    <p role="alert">{{ error }}</p>
+    <p role="status">{{ message }}</p>
+    <template v-if="saved">
+      <p v-if="saved.address">Saved address <code>{{ shortened }}</code></p>
+      <p v-else>No receiving address saved.</p>
+      <form @submit.prevent="save(address)">
+        <label for="vase-address-input">{{ saved.address ? 'New testnet receiving address' : 'Testnet receiving address' }}</label>
+        <input id="vase-address-input" ref="input" v-model="address" spellcheck="false"
+          autocapitalize="none" autocomplete="off" required>
+        <div class="wallet-link-actions">
+          <button type="submit" :aria-disabled="busy">{{ saved.address ? 'Update receiving address' : 'Save receiving address' }}</button>
+          <button v-if="saved.address" type="button" :aria-disabled="busy" @click="save(null)">Remove receiving address</button>
+        </div>
+      </form>
+    </template>
+    <button v-else-if="error" type="button" :aria-disabled="busy" @click="load">Try again</button>
+    <p v-else>Loading receiving address…</p>
+  </section>
+</template>
+
+<style scoped>
+.wallet-link, form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .65rem;
+}
+.wallet-link {
+  max-inline-size: 30rem;
+  margin-block: 1.5rem;
+}
+:is(h2, p, label, button, code) { overflow-wrap: anywhere; }
+:is(h2, p) { margin: 0; }
+p:empty { position: absolute; }
+input, button {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  font: inherit;
+  padding: .6rem;
+}
+.wallet-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+button { max-inline-size: 100%; }
+button[aria-disabled="true"] { opacity: .65; }
+</style>

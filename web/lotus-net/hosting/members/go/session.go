@@ -213,10 +213,11 @@ func (s *signup) memberPreference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authJSON(w, http.StatusOK, struct {
-		Email       string `json:"email"`
-		Sponsorship any    `json:"sponsorship"`
+		Email         string `json:"email"`
+		Sponsorship   any    `json:"sponsorship"`
+		CanLinkWallet bool   `json:"canLinkWallet,omitempty"`
 		newsletterPreferenceFields
-	}{Email: email, newsletterPreferenceFields: preference})
+	}{Email: email, CanLinkWallet: s.canLinkWallet, newsletterPreferenceFields: preference})
 }
 
 func (s *signup) sessionDigest(r *http.Request) ([32]byte, bool) {

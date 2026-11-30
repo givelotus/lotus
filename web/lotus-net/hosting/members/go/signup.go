@@ -40,12 +40,13 @@ var (
 )
 
 type signup struct {
-	pool   *pgxpool.Pool
-	origin *url.URL
-	listen string
-	outbox *os.Root
-	edge   *hostedEdge
-	hashes chan struct{}
+	pool          *pgxpool.Pool
+	origin        *url.URL
+	listen        string
+	outbox        *os.Root
+	edge          *hostedEdge
+	hashes        chan struct{}
+	canLinkWallet bool
 }
 
 func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPath string) (*signup, error) {

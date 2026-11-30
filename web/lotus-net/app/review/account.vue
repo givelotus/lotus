@@ -4,6 +4,7 @@ import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
 import MemberMining from './MemberMining.vue'
 import MemberDistributionAddress from './MemberDistributionAddress.vue'
+import MemberWalletAddress from './MemberWalletAddress.vue'
 import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invitation.js'
 
 useHead({ title: 'Your Lotus account' })
@@ -495,6 +496,7 @@ async function changeSponsorRecognition(event) {
     <template v-else-if="member">
       <p>Signed in as <strong>{{ member.email }}</strong></p>
       <p><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
+      <p v-if="member.canLinkWallet"><a href="#vase-address" @click="focusAccountLink($event, '#vase-address')">Manage your Vase receiving address</a></p>
       <p v-if="meetupSummary">
         <NuxtLink class="meetup-shortcut" to="/review/account/#meetup-inbox-title"
           @click="focusAccountLink($event, '#meetup-inbox-title')">{{ meetupInboxLabel }}</NuxtLink>
@@ -578,6 +580,7 @@ async function changeSponsorRecognition(event) {
         <MemberMeetupEmail v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
           @session-changed="accountSessionChanged" />
       </section>
+      <MemberWalletAddress v-if="member.canLinkWallet" :key="member.email" :email="member.email" @session-changed="accountSessionChanged" />
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
         :session="member.distributionSession" :show-unavailable="firstFundsDestination"
         @ready="focusFirstFunds" @session-changed="accountSessionChanged" @request-state="showTestFundsState" />

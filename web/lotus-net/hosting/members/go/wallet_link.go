@@ -23,6 +23,7 @@ const walletLinkSchemaProbe = `
 const walletLinkPath = "/api/member/wallet-address"
 
 type walletLinkFields struct {
+	Email   string            `json:"email"`
 	Profile walletLinkProfile `json:"profile"`
 	Address *string           `json:"address"`
 	Scope   string            `json:"scope"`
@@ -94,7 +95,7 @@ func (s *signup) walletLink(w http.ResponseWriter, r *http.Request, profile wall
 		}
 	}
 
-	fields := walletLinkFields{Profile: profile}
+	fields := walletLinkFields{Email: email, Profile: profile}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockVerifiedMemberSession(ctx, tx, account, email, digest); err != nil {
 			return err

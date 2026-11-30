@@ -63,7 +63,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) {
-	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2)}
+	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil}
 	service.registerSessions(mux)
 	if c.walletProfile != nil {
 		service.registerWalletLink(mux, *c.walletProfile)
