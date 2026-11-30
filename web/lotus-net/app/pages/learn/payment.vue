@@ -18,6 +18,10 @@ const { txid, blockHeight } = receipt.wallet
     <p>Transaction ID (wire order)</p><code class="txid">{{ txid }}</code>
     <p><a href="/receipts/vase-206.json">View the recorded wallet and explorer data (JSON)</a></p>
     <p v-if="localReview && config.reviewRecordedExplorer"><a :href="config.reviewRecordedExplorer + '#/transactions/by-id/' + txid">Look up the payment in the private explorer</a></p>
+    <h2>Can I try a payment?</h2>
+    <p>Vase Web payments are in private testing.
+      <NuxtLink to="/get-started/#get-xpi">See how to get test XPI</NuxtLink>, or
+      <NuxtLink to="/updates/">read Lotus Updates</NuxtLink> for news about public testing.</p>
     <h2 id="check-the-receipt">What you can check</h2>
     <p>The JSON is a saved record from our test. Checking that the transaction was mined requires access
       to the private test chain that recorded it.</p>
