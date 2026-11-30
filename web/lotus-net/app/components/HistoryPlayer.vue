@@ -47,7 +47,8 @@ function tick(now) {
     pause()
     return
   }
-  const travel = Math.min(now - at, 90) * speed.value / 1000
+  // Allow slow frames to keep the chosen pace and bound jumps after a stall.
+  const travel = Math.min(now - at, 250) * speed.value / 1000
   at = now
   if (reduced.matches) {
     distance += travel

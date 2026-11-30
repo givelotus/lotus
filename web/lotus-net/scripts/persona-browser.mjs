@@ -200,6 +200,8 @@ const personas = [
       await join.click();
       if (canJoin) {
         await page.waitForURL('**/citizens/');
+        await page.getByRole('heading', { name: 'Create an account', exact: true }).waitFor();
+        await page.getByRole('textbox', { name: 'Email address', exact: true }).waitFor();
         await page.goto(new URL('/community/', site).href);
       } else {
         await page.waitForURL('**/community/');
