@@ -6,7 +6,7 @@ useHead({ title: "Wallets" });
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Lotus wallets</h1>
     <p>
       A wallet keeps the keys that let you spend your Lotus. Start with an empty

@@ -9,9 +9,10 @@ const config = useRuntimeConfig().public
 const canJoin = computed(() => config.hostedReview || (localReview.value && config.memberPilot))
 const menuOpen = ref(false)
 const menuReady = ref(false)
-onNuxtReady(() => { menuReady.value = true })
 const menuButton = ref(null)
 const route = useRoute()
+
+onNuxtReady(() => { menuReady.value = true })
 
 watch(() => route.fullPath, () => { menuOpen.value = false })
 

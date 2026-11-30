@@ -36,7 +36,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <main id="content" class="home">
+  <main id="content" tabindex="-1" class="home">
     <section class="hero">
       <div class="hero-text">
         <h1>Money is what <em>we make it.</em></h1>

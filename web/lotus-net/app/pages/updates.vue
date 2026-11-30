@@ -12,7 +12,7 @@ useHead({
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Lotus Updates</h1>
     <p>What’s new in Lotus and what you can try.</p>
     <p v-if="localReview && memberPilot"><NuxtLink to="/review/account/#newsletter-heading">Manage email updates</NuxtLink></p>

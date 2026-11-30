@@ -7,7 +7,7 @@ function printSheet() {
 </script>
 
 <template>
-  <main id="content" class="article sticker-page">
+  <main id="content" tabindex="-1" class="article sticker-page">
     <div class="instructions">
       <NuxtLink to="/community/">Back to Lotus meetups</NuxtLink>
       <h1>Printable Lotus stickers</h1>

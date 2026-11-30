@@ -13,7 +13,7 @@ useHead({
 </script>
 
 <template>
-  <main id="content" class="article writing">
+  <main id="content" tabindex="-1" class="article writing">
     <h1>Writing</h1>
     <p>Essays on money, who gets to choose it, and how those ideas became Lotus and Rapture.</p>
     <section v-for="section in sections" :key="section.topic" :aria-labelledby="section.topic">

@@ -6,7 +6,7 @@ useHead({
 </script>
 
 <template>
-  <main id="content" class="article rapture">
+  <main id="content" tabindex="-1" class="article rapture">
     <h1>Rapture</h1>
     <p class="rapture-lead">Send a message. Send something with it.</p>
     <p>Rapture brings encrypted conversations and a wallet together. If you’re paying someone for
@@ -43,7 +43,7 @@ useHead({
       <li><NuxtLink to="/research/#applications">Read the CashWeb research</NuxtLink></li>
       <li><NuxtLink to="/developers/">Browse the Lotus specifications and developer tools</NuxtLink></li>
     </ul>
-    <p>For a simple Lotus payment, <NuxtLink to="/get-started/">try sending and receiving in Vase</NuxtLink>.</p>
+    <p><NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink> to see what arrived in the other person’s wallet.</p>
   </main>
 </template>
 

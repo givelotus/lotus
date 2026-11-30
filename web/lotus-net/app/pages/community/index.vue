@@ -7,7 +7,7 @@ useHead({ title: 'Community' })
 </script>
 
 <template>
-  <main id="content" class="article community">
+  <main id="content" tabindex="-1" class="article community">
     <h1>{{ canJoin ? 'Join Lotusia' : 'The Lotus community' }}</h1>
     <p class="community-lead">Help shape a kind of money you’d want to use with people you know.</p>
     <div v-if="canJoin" class="actions">

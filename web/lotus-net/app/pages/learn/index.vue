@@ -3,7 +3,7 @@ useHead({ title: "Learn" });
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>What happens when you pay?</h1>
     <h2>From an exchange balance to a wallet</h2>
     <p>

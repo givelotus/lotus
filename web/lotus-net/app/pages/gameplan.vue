@@ -10,7 +10,7 @@ useHead({
 </script>
 
 <template>
-  <main id="content" class="article gameplan">
+  <main id="content" tabindex="-1" class="article gameplan">
     <h1>The Lotus Gameplan</h1>
     <p class="opening">A fairer economy starts with what we’re willing to do for each other.</p>
     <p><NuxtLink class="button" :to="canJoin ? '/citizens/' : '/community/'">{{ canJoin ? 'Join Lotusia' : 'Meet the Lotus community' }}</NuxtLink></p>

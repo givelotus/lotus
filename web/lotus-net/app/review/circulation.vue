@@ -10,7 +10,7 @@ function xpi(atoms) {
 </script>
 
 <template>
-  <main id="content" class="article circulation">
+  <main id="content" tabindex="-1" class="article circulation">
     <p><NuxtLink to="/review/trade/">Private trade pilot</NuxtLink></p>
     <h1>Follow a payment that gets spent again</h1>
     <p>One Vase wallet paid another. The second wallet then spent part of what it had just received.</p>

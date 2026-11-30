@@ -3,7 +3,7 @@ useHead({ title: "Legacy SDK quickstarts" });
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <p><NuxtLink to="/legacy/">Lotus Legacy</NuxtLink></p>
     <h1>Legacy SDK quickstarts</h1>
     <p>

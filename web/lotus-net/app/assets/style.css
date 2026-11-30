@@ -380,6 +380,9 @@ footer .brand img {
     color: var(--ink);
     font: inherit;
   }
+  #site-masthead .menu-toggle:disabled {
+    opacity: 0.55;
+  }
   #site-masthead .brand img {
     width: min(7rem, 32vw);
   }

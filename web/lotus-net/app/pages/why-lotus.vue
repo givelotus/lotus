@@ -7,7 +7,7 @@ const specs = "/developers/specs/00505898"
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Why Lotus?</h1>
     <p class="status">In development · private network uses test funds</p>
     <p><NuxtLink to="/history/">Follow the story from Bitcoin to Lotus</NuxtLink>.</p>
@@ -116,7 +116,7 @@ const specs = "/developers/specs/00505898"
       spending rules itself. If the wallet can’t verify a finality result, it should show the
       confirmation it can verify and leave finality unknown.</p>
 
-    <h2>Try the wallet or build with Lotus</h2>
+    <h2>Wallets and developer tools</h2>
     <p><NuxtLink to="/wallets/#vase">Vase Web</NuxtLink> is the official browser wallet. In private testing you
       can send test funds and follow the payment in the explorer. For websites that want to request
       payments, see <NuxtLink to="/developers/#wallet-connection">multi-chain wallet connection</NuxtLink>.</p>

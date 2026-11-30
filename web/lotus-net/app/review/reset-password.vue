@@ -65,7 +65,7 @@ async function resetPassword() {
 </script>
 
 <template>
-  <main id="content" class="article">
+  <main id="content" tabindex="-1" class="article">
     <h1>Reset your Lotus password</h1>
     <p v-if="!ready" role="status">Opening the reset form…</p>
     <p v-else-if="done" role="status">Password updated. Sign in with your new password.</p>

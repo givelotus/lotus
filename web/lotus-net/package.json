@@ -7,6 +7,7 @@
     "generate": "nuxt generate",
     "build": "nuxt build",
     "pregenerate": "npm run prepare:site",
+    "postgenerate": "node scripts/sitemap.mjs",
     "predev": "npm run prepare:site",
     "prebuild": "npm run prepare:site",
     "prepare:site": "node scripts/specs.mjs && node scripts/writing.mjs && node scripts/updates.mjs --feed",
