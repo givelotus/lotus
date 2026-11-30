@@ -24,6 +24,64 @@ const sourceTree = 'a304ef76fb0082c41de5e3339a88879aa14f823e';
 const indexProfile =
     '79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96';
 
+class WatchProfile {
+  const WatchProfile._({
+    required this.network,
+    required this.label,
+    required this.id,
+    required this.reference,
+    required this.rpcGenesis,
+    required this.chronikGenesis,
+    required this.domain,
+    required this.index,
+    required this.commit,
+    required this.tree,
+  });
+
+  final V2Network network;
+  final String label;
+  final String id;
+  final String reference;
+  final String rpcGenesis;
+  final String chronikGenesis;
+  final String domain;
+  final String index;
+  final String commit;
+  final String tree;
+}
+
+const regtestWatchProfile = WatchProfile._(
+  network: V2Network.regtest,
+  label: 'Isolated regtest',
+  id: profileId,
+  reference: caip2,
+  rpcGenesis: genesisRpc,
+  chronikGenesis: genesisChronik,
+  domain: signingDomain,
+  index: indexProfile,
+  commit: sourceCommit,
+  tree: sourceTree,
+);
+
+// Pinned to the provisional collaborator-testnet/profiles-testnet-2-v1.json
+// row. This describes a watch source and grants no signing authority.
+const _collaboratorProfileId =
+    'lotus-v2-testnet-placeholder-a6d79759-stake-trial';
+const collaboratorWatchProfile = WatchProfile._(
+  network: V2Network.testnet,
+  label: 'Provisional collaborator testnet',
+  id: _collaboratorProfileId,
+  reference: 'bip122:00000000847b57404820e16c3f539f35',
+  rpcGenesis:
+      '00000000847b57404820e16c3f539f35b56a75b8312d7d0f0bafa3f971563873',
+  chronikGenesis:
+      '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
+  domain: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+  index: '7cd89c95aec29cd3bbcf9beda31c959a5442e1f7a52c5457fd608a8ec0e592f4',
+  commit: '3249a74ce93f5e5635b96e83fe430ad173a7f6bc',
+  tree: '2e6f2f1d5d88a336f164ce6ed893676286b30edf',
+);
+
 final _hash = RegExp(r'^[0-9a-f]{64}$');
 final _decimal = RegExp(r'^(0|[1-9][0-9]{0,19})$');
 final _maxU64 = (BigInt.one << 64) - BigInt.one;
@@ -50,12 +108,15 @@ void _require(
 bool _isHash(Object? value) =>
     value is String && value.length == 64 && _hash.hasMatch(value);
 
-V2Address parseReceiveAddress(String input) {
+V2Address parseReceiveAddress(
+  String input, {
+  V2Network network = V2Network.regtest,
+}) {
   try {
-    return V2Address.decode(input.trim(), network: V2Network.regtest);
+    return V2Address.decode(input.trim(), network: network);
   } on V2AddressException {
-    throw const PreviewFailure(
-      'Enter a valid Lotus V2 regtest receive address.',
+    throw PreviewFailure(
+      'Enter a valid Lotus V2 ${network.name} receive address.',
     );
   }
 }
@@ -81,12 +142,16 @@ class WatchConfig {
     required String network,
     required String endpoint,
     required this.checkpoint,
+    String selectedProfile = '',
     String address = '',
   }) {
-    _require(
-      network == 'regtest',
-      'Explicitly select the isolated regtest network.',
-    );
+    profile = switch ((network, selectedProfile)) {
+      ('regtest', '' || profileId) => regtestWatchProfile,
+      ('testnet', _collaboratorProfileId) => collaboratorWatchProfile,
+      _ => throw const PreviewFailure(
+        'Select isolated regtest or the exact provisional collaborator testnet profile.',
+      ),
+    };
     _require(
       _isHash(checkpoint),
       'Configure the independently enrolled block-one hash.',
@@ -106,10 +171,13 @@ class WatchConfig {
       'Configure a private http://127.0.0.1:PORT Chronik source.',
     );
     this.endpoint = uri!.replace(path: '/');
-    this.address = address.isEmpty ? null : parseReceiveAddress(address);
+    this.address = address.isEmpty
+        ? null
+        : parseReceiveAddress(address, network: profile.network);
   }
 
   final String checkpoint;
+  late final WatchProfile profile;
   late final Uri endpoint;
   late final V2Address? address;
 }
@@ -249,10 +317,10 @@ class WatchReader {
     return HEX.encode(block.blockInfo.hash);
   }
 
-  static bool _matchesSnapshot(Object? snapshot, ChainAnchor anchor) =>
+  bool _matchesSnapshot(Object? snapshot, ChainAnchor anchor) =>
       snapshot is Map &&
-      snapshot['chain_id'] == signingDomain &&
-      snapshot['profile_id'] == indexProfile &&
+      snapshot['chain_id'] == config.profile.domain &&
+      snapshot['profile_id'] == config.profile.index &&
       snapshot['height'] == '${anchor.height}' &&
       snapshot['tip'] == anchor.tip;
 
@@ -264,10 +332,10 @@ class WatchReader {
     _require(
       status['api_version'] == '1' &&
           binding is Map &&
-          binding['chain_id'] == signingDomain &&
-          binding['genesis'] == genesisChronik &&
-          binding['profile_id'] == indexProfile,
-      'Chronik identity does not match the admitted regtest profile.',
+          binding['chain_id'] == config.profile.domain &&
+          binding['genesis'] == config.profile.chronikGenesis &&
+          binding['profile_id'] == config.profile.index,
+      'Chronik identity does not match the admitted ${config.profile.network.name} profile.',
     );
 
     _require(
@@ -314,9 +382,9 @@ class WatchReader {
     _require(
       native['version'] == 2 &&
           snapshot is Map &&
-          snapshot['chain_id'] == signingDomain &&
-          snapshot['profile_id'] == indexProfile,
-      'Native Chronik identity does not match the admitted regtest profile.',
+          snapshot['chain_id'] == config.profile.domain &&
+          snapshot['profile_id'] == config.profile.index,
+      'Native Chronik identity does not match the admitted ${config.profile.network.name} profile.',
     );
     _require(
       native['confirmed_only'] == true &&
@@ -340,7 +408,7 @@ class WatchReader {
       FailureKind.changed,
     );
     _require(
-      await _blockHash(budget, 0) == genesisChronik,
+      await _blockHash(budget, 0) == config.profile.chronikGenesis,
       'Chronik genesis does not match the profile.',
     );
     final blockOne = await _blockHash(budget, 1);
@@ -353,8 +421,8 @@ class WatchReader {
 
   Future<WatchBalance> balance(V2Address address) async {
     _require(
-      address.network == V2Network.regtest,
-      'Enter a valid Lotus V2 regtest receive address.',
+      address.network == config.profile.network,
+      'Enter a valid Lotus V2 ${config.profile.network.name} receive address.',
     );
     final budget = _ReadBudget();
     try {
@@ -480,6 +548,11 @@ class WatchReader {
     );
   }
 
+  void _requireRegtestFixture() => _require(
+    config.profile.network == V2Network.regtest,
+    'The payment rehearsal requires isolated regtest.',
+  );
+
   /// Reads the one block-one coinbase output commissioned for the native
   /// send fixture. The confirmed branch row and protobuf transaction must
   /// describe the same unspent output at a single admitted anchor.
@@ -487,6 +560,7 @@ class WatchReader {
     required NativeTxId funding,
     required List<int> xOnlyPublicKey,
   }) async {
+    _requireRegtestFixture();
     final budget = _ReadBudget();
     final anchor = await _verify(budget);
     _require(
@@ -588,6 +662,7 @@ class WatchReader {
 
   /// Observes the trusted local rehearsal relay's live fee policy.
   Future<FixtureFeePolicy> readFixtureFeePolicy(ChainAnchor anchor) async {
+    _requireRegtestFixture();
     final observed = await _json(_ReadBudget(), '__fixture/fee-policy');
     final rpc = observed['rpc_admission_feerate_sats_per_kb'];
     final p2p = observed['p2p_relay_feerate_sats_per_kb'];

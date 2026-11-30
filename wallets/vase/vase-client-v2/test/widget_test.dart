@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +42,7 @@ class _ChronikFixture {
   String generation = '6';
   String epoch = 'fixture-epoch';
   int height = 2;
+  int requests = 0;
   int balanceRequests = 0;
   int lookupRequests = 0;
   bool wrongPage = false;
@@ -71,6 +73,7 @@ class _ChronikFixture {
       http.Response(jsonEncode(data), 200);
 
   Future<http.Response> _handle(http.Request request) async {
+    requests++;
     expect(request.followRedirects, isFalse);
     final path = request.url.path;
     if (path == '/v2/explorer/v1/status') {
@@ -235,6 +238,159 @@ Map<String, Object?> _output(
 };
 
 void main() {
+  final collaboratorAddress = V2Address.root(
+    V2Network.testnet,
+    HEX.decode(_root),
+  );
+
+  WatchConfig collaboratorConfig({String? address, String? checkpoint}) =>
+      WatchConfig(
+        network: 'testnet',
+        selectedProfile: collaboratorWatchProfile.id,
+        endpoint: 'http://127.0.0.1:18672',
+        checkpoint: checkpoint ?? _rpcCheckpoint,
+        address: address ?? collaboratorAddress.encode(),
+      );
+
+  _ChronikFixture collaboratorFixture() => _ChronikFixture()
+    ..profile = collaboratorWatchProfile.index
+    ..domain = collaboratorWatchProfile.domain
+    ..genesis = collaboratorWatchProfile.chronikGenesis;
+
+  test('collaborator watch profile matches the versioned private registry', () {
+    final profiles =
+        jsonDecode(
+              File(
+                '../../../docs/lotus-v2/network-profiles/collaborator-testnet/'
+                'profiles-testnet-2-v1.json',
+              ).readAsStringSync(),
+            )['profiles']
+            as Map;
+    final profile = collaboratorConfig().profile;
+    final row = profiles[profile.id] as Map;
+    expect(row['status'], 'provisional-daemon');
+    expect(row['extension_signing_enabled'], false);
+    expect(row['release_eligible'], false);
+    expect(row['owner_approved'], false);
+    expect(row['native_transaction_version'], v2TxVersion);
+    expect(row['rpc_genesis_byte_order'], 'reverse-native');
+    expect(profile.network.hrp, row['native_address_hrp']);
+    expect(profile.rpcGenesis, row['genesis_rpc_hex']);
+    expect(profile.chronikGenesis, row['genesis_chronik_hex']);
+    expect(
+      txidToRpcHex(HEX.decode(profile.chronikGenesis)),
+      profile.rpcGenesis,
+    );
+    expect(profile.reference, row['caip2']);
+    expect(profile.domain, row['signing_chain_id_hex']);
+    expect(profile.index, row['chronik_index_profile_id']);
+    expect(profile.commit, row['source_commit']);
+    expect(profile.tree, row['source_tree']);
+    expect(() => profile.network.chainId, throwsUnsupportedError);
+  });
+
+  test('only the exact profile enables loopback testnet watching', () async {
+    for (final (network, id) in [
+      ('testnet', ''),
+      ('testnet', 'lotus-v2-public-testnet-1'),
+      ('testnet', profileId),
+      ('regtest', collaboratorWatchProfile.id),
+      ('mainnet', collaboratorWatchProfile.id),
+    ]) {
+      expect(
+        () => WatchConfig(
+          network: network,
+          selectedProfile: id,
+          endpoint: 'http://127.0.0.1:18672',
+          checkpoint: _rpcCheckpoint,
+        ),
+        throwsA(isA<PreviewFailure>()),
+      );
+    }
+    expect(
+      () => collaboratorConfig(address: _address),
+      throwsA(isA<PreviewFailure>()),
+    );
+    final fixture = collaboratorFixture();
+    final reader = fixture.reader(config: collaboratorConfig());
+    await expectLater(
+      reader.balance(_watchAddress),
+      throwsA(isA<PreviewFailure>()),
+    );
+    await expectLater(
+      reader.readFixtureCoin(
+        funding: NativeTxId.parse(_knownWire),
+        xOnlyPublicKey: [],
+      ),
+      throwsA(isA<PreviewFailure>()),
+    );
+    await expectLater(
+      reader.readFixtureFeePolicy((
+        height: 2,
+        tip: '33' * 32,
+        generation: '6',
+        epoch: 'fixture-epoch',
+      )),
+      throwsA(isA<PreviewFailure>()),
+    );
+    expect(fixture.statusRequests, 0);
+    expect(fixture.balanceRequests, 0);
+    expect(fixture.lookupRequests, 0);
+  });
+
+  test(
+    'binds the same provisional checkpoint and native ID for reads',
+    () async {
+      final wrong = collaboratorFixture();
+      await expectLater(
+        wrong
+            .reader(config: collaboratorConfig(checkpoint: _blockOne))
+            .balance(collaboratorAddress),
+        throwsA(isA<PreviewFailure>()),
+      );
+      expect(wrong.balanceRequests, 0);
+      expect(wrong.lookupRequests, 0);
+      final correct = collaboratorFixture();
+      final reader = correct.reader(config: collaboratorConfig());
+      final balance = await reader.balance(collaboratorAddress);
+      expect(balance.outputCount, 2);
+      final transaction = await reader.lookup(
+        NativeTxId.parse(_knownWire),
+        balance.anchor,
+      );
+      expect(transaction?.height, 1);
+      expect(transaction?.id.hex, _knownWire);
+      expect(correct.lookupRequests, 1);
+    },
+  );
+
+  testWidgets(
+    'labels the provisional watch screen and rejects rxpi input locally',
+    (tester) async {
+      final fixture = collaboratorFixture();
+      await tester.pumpWidget(
+        VasePreview(
+          reader: fixture.reader(config: collaboratorConfig(address: '')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Provisional collaborator testnet · Watch-only'),
+        findsOneWidget,
+      );
+      expect(find.text('V2 testnet receive address'), findsOneWidget);
+      expect(find.text(collaboratorWatchProfile.id), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, _address);
+      await tester.tap(find.text('Watch address'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a valid Lotus V2 testnet receive address.'),
+        findsOneWidget,
+      );
+      expect(fixture.statusRequests, 0);
+    },
+  );
+
   test(
     'requires explicit regtest, a pinned checkpoint, loopback and a V2 receive address',
     () {

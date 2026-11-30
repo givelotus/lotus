@@ -1,7 +1,7 @@
 # Vase V2 Preview
 
 This private Flutter app watches one public Lotus V2 receive address at a time on
-the admitted isolated regtest profile `lotus-v2-regtest-0464de78`. It shows
+an explicitly selected private profile. It shows
 the address, the total of exact matching confirmed outputs, and the result
 of a known version-7 transaction ID lookup. The package is `vase_client_v2` and the
 native bundle ID is `net.lotus.preview.vaseClientV2` on macOS and iOS.
@@ -37,6 +37,18 @@ flutter run -d macos \
   --dart-define="VASE_V2_BLOCK_ONE_RPC=$VASE_PREVIEW_CHECKPOINT" \
   --dart-define="VASE_V2_ADDRESS=$VASE_PREVIEW_ADDRESS"
 ```
+
+### Provisional collaborator testnet
+
+For the private `.2` watch-only fixture, use `--dart-define=VASE_V2_NETWORK=testnet`
+and `--dart-define=VASE_V2_PROFILE=lotus-v2-testnet-placeholder-a6d79759-stake-trial`
+in place of the regtest network define. Use the same loopback Chronik and
+checkpoint defines. Set the trusted checkpoint to the RPC-display block-one
+hash for the particular instance. The provisional profile describes the known
+chain identity independently of an individual provisioned chain. Testnet receive
+addresses have the `txpi` prefix. The app checks the exact row from the
+[private `.2` registry](../../../docs/lotus-v2/network-profiles/collaborator-testnet/profiles-testnet-2-v1.json).
+The separate payment rehearsal remains restricted to isolated regtest.
 
 ### iOS simulator
 

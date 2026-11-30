@@ -11,6 +11,7 @@ void main() {
   try {
     final config = WatchConfig(
       network: const String.fromEnvironment('VASE_V2_NETWORK'),
+      selectedProfile: const String.fromEnvironment('VASE_V2_PROFILE'),
       endpoint: const String.fromEnvironment('VASE_V2_CHRONIK_URL'),
       checkpoint: const String.fromEnvironment('VASE_V2_BLOCK_ONE_RPC'),
       address: const String.fromEnvironment('VASE_V2_ADDRESS'),
@@ -132,7 +133,10 @@ class _WatchScreenState extends State<_WatchScreen>
   void _watchAddress() {
     if (_busy) return;
     try {
-      final next = parseReceiveAddress(_receiveInput.text);
+      final next = parseReceiveAddress(
+        _receiveInput.text,
+        network: widget.reader!.config.profile.network,
+      );
       _receiveInput.text = next.encode();
       setState(() {
         _receiveError = null;
@@ -319,6 +323,7 @@ class _WatchScreenState extends State<_WatchScreen>
   @override
   Widget build(BuildContext context) {
     final config = widget.reader?.config;
+    final profile = config?.profile;
     final address = _address?.encode();
     final balance = _balance;
     final transaction = _transaction;
@@ -341,7 +346,7 @@ class _WatchScreenState extends State<_WatchScreen>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Isolated regtest · Watch-only',
+                    '${profile?.label ?? 'Source unconfigured'} · Watch-only',
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: theme.colorScheme.primary,
                     ),
@@ -356,8 +361,9 @@ class _WatchScreenState extends State<_WatchScreen>
                           enabled: !_busy,
                           autocorrect: false,
                           enableSuggestions: false,
-                          decoration: const InputDecoration(
-                            labelText: 'V2 regtest receive address',
+                          decoration: InputDecoration(
+                            labelText:
+                                'V2 ${config.profile.network.name} receive address',
                           ),
                           onChanged: (_) =>
                               setState(() => _receiveError = null),
@@ -515,19 +521,43 @@ class _WatchScreenState extends State<_WatchScreen>
                             ? 'Unverified'
                             : 'Verified against configured Chronik',
                       ),
-                      _Fact('Profile', profileId),
-                      _Fact('Chain reference', caip2),
-                      _Fact('Receive address prefix', addressHrp),
+                      _Fact('Profile', profile?.id ?? 'Unconfigured'),
+                      _Fact(
+                        'Chain reference',
+                        profile?.reference ?? 'Unconfigured',
+                      ),
+                      _Fact(
+                        'Receive address prefix',
+                        profile?.network.hrp ?? 'Unconfigured',
+                      ),
                       _Fact(
                         'Chronik source',
                         config?.endpoint.toString() ?? 'Unconfigured',
                       ),
-                      _Fact('Genesis (RPC hex)', genesisRpc),
-                      _Fact('Genesis (Chronik bytes)', genesisChronik),
-                      _Fact('Signing ChainID', signingDomain),
-                      _Fact('Chronik index profile', indexProfile),
-                      _Fact('Registered daemon commit', sourceCommit),
-                      _Fact('Registered daemon tree', sourceTree),
+                      _Fact(
+                        'Genesis (RPC hex)',
+                        profile?.rpcGenesis ?? 'Unconfigured',
+                      ),
+                      _Fact(
+                        'Genesis (Chronik bytes)',
+                        profile?.chronikGenesis ?? 'Unconfigured',
+                      ),
+                      _Fact(
+                        'Signing ChainID',
+                        profile?.domain ?? 'Unconfigured',
+                      ),
+                      _Fact(
+                        'Chronik index profile',
+                        profile?.index ?? 'Unconfigured',
+                      ),
+                      _Fact(
+                        'Registered daemon commit',
+                        profile?.commit ?? 'Unconfigured',
+                      ),
+                      _Fact(
+                        'Registered daemon tree',
+                        profile?.tree ?? 'Unconfigured',
+                      ),
                       _Fact(
                         'Configured block-one checkpoint (RPC hex)',
                         config?.checkpoint ?? 'Unconfigured',
