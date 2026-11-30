@@ -180,11 +180,10 @@ func normalizeEmail(raw string) string {
 
 func passwordHash(password string) string {
 	// At most two 19 MiB Argon2id computations can run at once.
-	const memoryKiB, passes, lanes, keyLength = 19456, 2, 1, 32
-	var salt [16]byte
+	var salt [passwordSaltSize]byte
 	rand.Read(salt[:])
-	key := argon2.IDKey([]byte(password), salt[:], passes, memoryKiB, lanes, keyLength)
-	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, memoryKiB, passes, lanes,
+	key := argon2.IDKey([]byte(password), salt[:], passwordPasses, passwordMemory, passwordLanes, passwordKeyBytes)
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, passwordMemory, passwordPasses, passwordLanes,
 		base64.RawStdEncoding.EncodeToString(salt[:]), base64.RawStdEncoding.EncodeToString(key))
 }
 

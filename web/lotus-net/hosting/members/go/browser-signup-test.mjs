@@ -43,7 +43,14 @@ try {
   const postAuth = (route, data) => context.request.post(origin + auth + route, { headers: { origin }, data })
   const waitForAuth = route => page.waitForResponse(res => new URL(res.url()).pathname === auth + route)
 
+  async function memberStatus(browserContext, expected) {
+    const response = await browserContext.request.get(origin + '/api/member')
+    assert.equal(response.status(), expected)
+    return response
+  }
+
   await page.goto(origin + '/citizens/')
+  await memberStatus(context, 401)
   await page.getByLabel('Email address').fill(email.toUpperCase())
   await page.getByLabel('Password', { exact: true }).fill(password)
   const signup = waitForAuth('sign-up/email')
@@ -60,6 +67,11 @@ try {
   const duplicate = await postAuth('sign-up/email', { name: 'Lotus member', email, password: randomUUID(), callbackURL })
   assert.equal(duplicate.status(), 200)
   assert.deepEqual(Object.keys(await duplicate.json()).sort(), Object.keys(newAccount).sort())
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('alert').filter({ hasText: 'Verify your email before signing in.' }).waitFor()
+  await memberStatus(context, 401)
+
   const initial = await links(email)
   assert.equal(initial.length, 1)
 
@@ -102,7 +114,29 @@ try {
   assert.deepEqual(await complete.json(), generic)
   assert.equal((await links(email)).length, 2)
 
-  console.log(engine.name() + ': Nuxt signup, resend, invalid-token return, verification, and replay passed')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByText(email, { exact: true }).waitFor()
+  assert.equal((await (await memberStatus(context, 200)).json()).email, email)
+  const cookie = (await context.cookies()).find(({ name }) => name === 'lotus.citizens_session')
+  assert.ok(cookie?.httpOnly)
+  await page.reload()
+  await page.getByText(email, { exact: true }).waitFor()
+
+  const previousCookie = await browser.newContext({ storageState: await context.storageState() })
+  await memberStatus(previousCookie, 200)
+  const otherSession = await browser.newContext()
+  assert.equal((await otherSession.request.post(origin + auth + 'sign-in/email', {
+    headers: { origin }, data: { email, password },
+  })).status(), 200)
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'You signed out.' }).waitFor()
+  await memberStatus(context, 401)
+  await memberStatus(previousCookie, 401)
+  await memberStatus(otherSession, 200)
+
+  console.log(engine.name() + ': Nuxt signup, verification, pending sign-in rejection, session restoration, and sign-out passed')
 } finally {
   await browser.close()
 }

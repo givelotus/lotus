@@ -64,6 +64,7 @@ func run(ctx context.Context) error {
 			return errors.New("Citizens signup schema could not be prepared")
 		}
 		privateSignup.register(routes)
+		privateSignup.registerSessions(routes)
 	}
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

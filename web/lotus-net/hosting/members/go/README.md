@@ -2,7 +2,7 @@
 
 This service is the start of the Citizens backend rewrite. It uses Go's HTTP
 server and PostgreSQL via pgx. The package includes liveness, database readiness,
-and an opt-in local signup and email verification prototype for new test accounts.
+and opt-in local signup, email verification, and sessions for new test accounts.
 
 ## Run locally
 
@@ -46,14 +46,21 @@ Open a link from its `{to,url,kind}` JSON entry in the private outbox. Files are
 mode 0600, and the database stores the link token's SHA-256 digest. If delivery
 fails after the database commit, a pending account can request another link.
 Use synthetic addresses and discard the outbox alongside the review database.
-Unset `LOTUS_CITIZENS_PRIVATE_SIGNUP` to disable the three routes.
+
+Verified accounts may sign in through `POST /api/auth/sign-in/email`.
+The host-only, HttpOnly cookie carries a random token whose SHA-256 digest
+is stored in PostgreSQL for up to seven days. `GET /api/member` identifies the
+account whose session is active. `POST /api/auth/sign-out` revokes that
+session in PostgreSQL and clears the browser cookie. Sessions are shared
+across app instances. The minimal member response carries no consent
+changes or sponsorship operations.
+Unset `LOTUS_CITIZENS_PRIVATE_SIGNUP` to disable signup, verification, and session routes.
 
 Set `LOTUS_CITIZENS_SIGNUP_TEST_DATABASE_URL` to a disposable Unix socket
 database and run `go test -race ./...` for the PostgreSQL checks. The browser
 test is `node browser-signup-test.mjs`, with Chromium by default and WebKit
 available via `LOTUS_SITE_BROWSER=webkit`. Run it against a loopback Nuxt
-preview with the three auth routes forwarded to Go. For a signup-only review,
-serve a fixture 401 for the anonymous `GET /api/member` probe.
+preview forwarding `/api/auth/` and `/api/member` to Go.
 
 ## Container
 
