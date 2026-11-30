@@ -84,12 +84,20 @@ for (const engine of [chromium, webkit]) {
       return received.json()
     }
     assert.deepEqual(await requestReset(unknown), await requestReset(email))
-    const resetLink = await waitForLink(email, 'password-reset')
+    const previousLink = await waitForLink(email, 'password-reset')
     await requestReset(email)
-    const previousLink = await waitForLink(email, 'password-reset', resetLink)
+    const resetLink = await waitForLink(email, 'password-reset', previousLink)
     assert.equal(await findLink(unknown, 'password-reset'), undefined)
     assert.equal(new URL(resetLink).search, '')
     assert.match(new URL(resetLink).hash, /^#reset=/)
+
+    const previousToken = new URLSearchParams(new URL(previousLink).hash.slice(1)).get('reset')
+    const staleReset = await context.request.post(origin + '/api/auth/reset-password', {
+      headers: { origin }, data: { token: previousToken, newPassword: oldPassword },
+    })
+    assert.equal(staleReset.status(), 400)
+    assert.equal((await staleReset.json()).code, 'INVALID_TOKEN')
+    assert.equal((await activeSession.request.get(origin + '/api/member')).status(), 200)
 
     await page.goto(resetLink)
     const change = page.getByRole('button', { name: 'Save new password' })
@@ -105,12 +113,6 @@ for (const engine of [chromium, webkit]) {
     await change.click()
     await page.getByRole('status').filter({ hasText: 'Password updated.' }).waitFor()
     assert.equal((await activeSession.request.get(origin + '/api/member')).status(), 401)
-    const previousToken = new URLSearchParams(new URL(previousLink).hash.slice(1)).get('reset')
-    const staleReset = await context.request.post(origin + '/api/auth/reset-password', {
-      headers: { origin }, data: { token: previousToken, newPassword: oldPassword },
-    })
-    assert.equal(staleReset.status(), 400)
-    assert.equal((await staleReset.json()).code, 'INVALID_TOKEN')
 
     await page.goto(resetLink)
     await page.getByLabel('New password', { exact: true }).fill(oldPassword)
