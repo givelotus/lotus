@@ -250,58 +250,9 @@ class TransactionModal extends HookWidget {
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (success.value) ...[
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: const ShapeDecoration(
-                              color: Colors.green,
-                              shape: CircleBorder(),
-                            ),
-                            child: const Icon(Icons.check, size: 56),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text('Transaction sent!'),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  maxLines: 2,
-                                  readOnly: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'TxId',
-                                    labelStyle: TextStyle(
-                                      color: AppColors.lotusPink,
-                                    ),
-                                    border: InputBorder.none,
-                                  ),
-                                  controller: txIdCtrl,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  shape: const CircleBorder(),
-                                  padding: const EdgeInsets.all(12),
-                                  elevation: 0,
-                                ),
-                                onPressed: () {
-                                  Clipboard.setData(
-                                    ClipboardData(text: txIdCtrl.text),
-                                  );
-                                  _showSnackBar(
-                                    context,
-                                    'Copied txId to clipboard',
-                                  );
-                                },
-                                child: const Icon(
-                                  Icons.copy,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ] else ...[
+                        if (success.value)
+                          Flexible(child: _TransactionReceipt(txIdCtrl))
+                        else ...[
                           if (error.value) ...[
                             const Text(
                               'Error sending transaction.\nPlease try again',
@@ -345,6 +296,73 @@ class TransactionModal extends HookWidget {
           const IgnorePointer(
             child: Scaffold(backgroundColor: Colors.transparent),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TransactionReceipt extends HookWidget {
+  const _TransactionReceipt(this.txIdCtrl);
+
+  final TextEditingController txIdCtrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final copying = useState(false);
+    final copyStatus = useState<String?>(null);
+
+    Future<void> copyTransactionId() async {
+      if (copying.value) return;
+      copying.value = true;
+      copyStatus.value = null;
+
+      String message;
+      try {
+        await Clipboard.setData(ClipboardData(text: txIdCtrl.text));
+        message = 'Transaction ID copied';
+      } catch (_) {
+        message = 'Could not copy the transaction ID';
+      }
+      if (!context.mounted) return;
+      copyStatus.value = message;
+      copying.value = false;
+    }
+
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: const ShapeDecoration(
+              color: Colors.green,
+              shape: CircleBorder(),
+            ),
+            child: const Icon(Icons.check, size: 56),
+          ),
+          const SizedBox(height: 16),
+          const Text('Transaction sent!'),
+          TextField(
+            maxLines: 2,
+            readOnly: true,
+            decoration: const InputDecoration(
+              labelText: 'TxId',
+              labelStyle: TextStyle(color: AppColors.lotusPink),
+              border: InputBorder.none,
+            ),
+            controller: txIdCtrl,
+          ),
+          ElevatedButton.icon(
+            onPressed: copying.value ? null : copyTransactionId,
+            icon: const Icon(Icons.copy),
+            label: const Text('Copy transaction ID'),
+          ),
+          if (copyStatus.value case final message?)
+            Semantics(
+              liveRegion: true,
+              child: Text(message, textAlign: TextAlign.center),
+            ),
         ],
       ),
     );
