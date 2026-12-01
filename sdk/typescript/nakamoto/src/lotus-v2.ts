@@ -2,7 +2,11 @@
 // Descriptors, typed addresses, spending templates, the P01 transaction
 // grammar and identities, P02 commitments, and BIP340 signature messages.
 
-export { LOTUS_V2_CHAINS, LOTUS_V2_REGTEST } from './chain/lotus-v2.js'
+export {
+  LOTUS_V2_CHAINS,
+  LOTUS_V2_REGTEST,
+  LOTUS_V2_TESTNET,
+} from './chain/lotus-v2.js'
 export type {
   AnyChainDescriptor,
   ChainFormat,

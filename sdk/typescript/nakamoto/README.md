@@ -1,6 +1,6 @@
 # @frank/nakamoto
 
-Typed chain library for BTC, BCH, XEC, XPI, DOGE, LTC, and Lotus v2 (regtest).
+Typed chain library for BTC, BCH, XEC, XPI, DOGE, LTC, and Lotus v2 (regtest and the commissioned temporary testnet).
 Consensus bytes follow those chains. The public API does not follow bitcore-lib. Lotus owns this SDK. Browser-safe: the public modules do not use Node
 built-ins.
 
@@ -24,9 +24,10 @@ transactions, BLAKE3-tagged identities committed to a ChainID, the P02 indexed
 Merkle tree, typed `xpi1`/`txpi1`/`rxpi1` addresses, and BIP340 x-only
 signatures with three signing modes. Their capability fields (`chainId`,
 `transactionVersion`, `hash`, `merkle`, `address`, `signature`) drive
-`src/lotus-v2/`; nothing switches on a chain name. Only `LOTUS_V2_REGTEST` is
-defined: Lotus v2 mainnet and testnet have no launch parameters yet, and the
-address codec reports their well-formed strings as `network-not-defined`. The
+`src/lotus-v2/`; nothing switches on a chain name. `LOTUS_V2_REGTEST` and
+`LOTUS_V2_TESTNET` define the supported native networks. The temporary testnet
+descriptor is scoped to the commissioned digest-order profile. The address
+codec reports well-formed mainnet addresses as `network-not-defined`. The
 spec is the Lotus repository's `docs/lotus-v2/` (P01, P02, `addresses.md`);
 the test vectors in `test/fixtures/lotus-v2/` come from lotusd and the Lotus
 reference tool. Legacy coins (P01 "Spending a legacy coin") are parsed and

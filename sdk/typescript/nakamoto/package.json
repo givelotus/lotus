@@ -1,6 +1,6 @@
 {
   "name": "@frank/nakamoto",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Browser-safe typed chain library for BTC, BCH, XEC, XPI, DOGE, LTC, and Lotus v2.",
   "license": "MIT",
   "type": "module",
