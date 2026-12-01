@@ -1,21 +1,41 @@
 {
-  "name": "@frank/codex32",
-  "version": "0.0.1",
-  "description": "Strict browser-safe GF(32) + long-BCH threshold recovery-share core and BIP-93 Codex32 compatibility codec.",
+  "name": "@lotus/recovery-shares",
+  "version": "0.1.0",
+  "description": "Browser-safe GF(32) threshold recovery shares, long BCH checksums, and BIP-93 Codex32 compatibility.",
   "license": "MIT",
-  "private": true,
   "type": "module",
   "sideEffects": false,
-  "main": "src/index.ts",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./gf32-recovery-shares": "./src/gf32-recovery-shares.ts",
-    "./bip93-codex32": "./src/bip93-codex32.ts"
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js"
+    },
+    "./gf32-recovery-shares": {
+      "types": "./dist/esm/gf32-recovery-shares.d.ts",
+      "import": "./dist/esm/gf32-recovery-shares.js",
+      "require": "./dist/cjs/gf32-recovery-shares.js"
+    },
+    "./bip93-codex32": {
+      "types": "./dist/esm/bip93-codex32.d.ts",
+      "import": "./dist/esm/bip93-codex32.js",
+      "require": "./dist/cjs/bip93-codex32.js"
+    }
   },
+  "files": [
+    "dist",
+    "README.md",
+    "HISTORY.md"
+  ],
   "scripts": {
     "test": "jest",
     "test:unit": "jest",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@noble/hashes": "1.8.0"
@@ -25,5 +45,10 @@
     "jest": "^29",
     "ts-jest": "^29",
     "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/givelotus/lotus.git",
+    "directory": "sdk/typescript/recovery-shares"
   }
 }

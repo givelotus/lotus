@@ -1,10 +1,10 @@
-# `@frank/codex32`
+# `@lotus/recovery-shares`
 
 A strict, browser-safe recovery-share core divided into two explicit layers:
 
 1. **`src/gf32-recovery-shares.ts`**: The core $\text{GF}(32)$ polynomial interpolation, 15-character long BCH checksum framing, master-payload validation (`createMasterPayload`, `validateMasterPayload`), and byte/symbol codecs (`bytesToGf32Symbols`, `gf32SymbolsToBytes`, `splitGf32Symbols` / `splitRecoveryShares`, `interpolateGf32Symbols` / `combineRecoveryShares`, `RecoveryShareMetadata`, `createLongBchChecksum`, `verifyLongBchChecksum`) powering Frank's production `frk1...` / `fr1...` threshold recovery shares (including 67-byte and 64-byte recovery payloads).
 2. **`src/bip93-codex32.ts`**: The optional BIP-93 `ms1...` compatibility codec (`encodeCodex32`, `decodeCodex32`, `validateCodex32Checksum`, `codex32SecretPayloadSymbols`, `interpolateCodex32Symbols`, `codex32SymbolsToBytes`, `splitCodex32`, `recoverCodex32Exact`, `recoverCodex32`).
-3. **`src/index.ts`**: Re-exports all symbols from both `gf32-recovery-shares.ts` and `bip93-codex32.ts` so all `@frank/codex32` callers continue to work without breakage.
+3. **`src/index.ts`**: Re-exports all symbols from both `gf32-recovery-shares.ts` and `bip93-codex32.ts` as the shared package interface for Lotus and Rapture.
 
 Persisted storage and descriptor tags (such as `recoveryFormat: 'codex32-master-v1'`) remain frozen for backwards compatibility.
 
@@ -39,3 +39,7 @@ for application-owned prefixes.
 The checksum detects transcription errors; it does not authenticate shares
 against an adversary. Applications need an authenticated transcript or another
 trusted mechanism for binding shares to the intended recovery set.
+
+## Packaging
+
+Run `npm ci`, `npm test -- --runInBand`, and `npm pack` from this directory. The release artifact includes ESM, CommonJS, and TypeScript declarations. The historical Frank payload helpers are retained as compatibility APIs; new applications can use the generic sharing and checksum APIs directly. Neither the package name nor the artifact path changes any stored backup bytes.
