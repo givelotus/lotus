@@ -1,0 +1,29 @@
+{
+  "name": "@frank/codex32",
+  "version": "0.0.1",
+  "description": "Strict browser-safe GF(32) + long-BCH threshold recovery-share core and BIP-93 Codex32 compatibility codec.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./gf32-recovery-shares": "./src/gf32-recovery-shares.ts",
+    "./bip93-codex32": "./src/bip93-codex32.ts"
+  },
+  "scripts": {
+    "test": "jest",
+    "test:unit": "jest",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.8.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^29",
+    "jest": "^29",
+    "ts-jest": "^29",
+    "typescript": "^5.9.3"
+  }
+}
