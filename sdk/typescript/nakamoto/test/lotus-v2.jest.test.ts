@@ -23,6 +23,7 @@ import { join } from 'node:path'
 
 import {
   LOTUS_V2_REGTEST,
+  LOTUS_V2_TESTNET,
   type LotusV2ChainDescriptor,
   type LotusV2Input,
   type LotusV2Output,
@@ -125,7 +126,7 @@ const xOnly = (n: number) => {
 }
 
 describe('Lotus v2 descriptor', () => {
-  test('regtest is the only descriptor, and it is not a Bitcoin-format chain', () => {
+  test('regtest and the commissioned testnet both use native Lotus v2', () => {
     expect(LOTUS_V2_REGTEST).toMatchObject({
       format: 'lotus-v2',
       protocolId: 'lotus-v2-regtest',
@@ -134,6 +135,27 @@ describe('Lotus v2 descriptor', () => {
       transactionVersion: 7,
       address: { hrp: 'rxpi', checksumConstant: 0x8172b45d63n },
     })
+    expect(LOTUS_V2_TESTNET).toMatchObject({
+      format: 'lotus-v2',
+      protocolId: 'lotus-v2-testnet',
+      network: 'testnet',
+      address: { hrp: 'txpi', checksumConstant: 0xadda0f1635n },
+      allowedProxyCapabilities: ['chronik'],
+    })
+    // Signing ChainID from the commissioned 81854d7c8028 package. Checkpoint
+    // independently decoded from the live Chronik block-one response.
+    expect(LOTUS_V2_TESTNET.chainId).toBe(
+      '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+    )
+    expect(LOTUS_V2_TESTNET.identityProbes).toEqual([
+      {
+        kind: 'block-hash',
+        capability: 'chronik',
+        height: 1,
+        expected:
+          '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8',
+      },
+    ])
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
 })
@@ -229,15 +251,17 @@ describe('Lotus v2 addresses', () => {
   test('a well-formed address of a network with no descriptor is network-not-defined', () => {
     const mainnet = vectors.valid.find(v => v.hrp === 'xpi')!.address
     const testnet = vectors.valid.find(v => v.hrp === 'txpi')!.address
-    for (const [address, network] of [
-      [mainnet, 'mainnet'],
-      [testnet, 'testnet'],
-    ] as const) {
-      expect(decodeLotusV2Address(LOTUS_V2_REGTEST, address)).toEqual({
-        ok: false,
-        error: { code: 'network-not-defined', network },
-      })
-    }
+    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, mainnet)).toEqual({
+      ok: false,
+      error: { code: 'network-not-defined', network: 'mainnet' },
+    })
+    expect(
+      decodeLotusV2Address(LOTUS_V2_REGTEST, testnet, [LOTUS_V2_TESTNET]),
+    ).toEqual({
+      ok: false,
+      error: { code: 'wrong-network', network: 'testnet' },
+    })
+    expect(decodeLotusV2Address(LOTUS_V2_TESTNET, testnet).ok).toBe(true)
     // A broken checksum is malformed whatever the prefix.
     expect(
       decodeLotusV2Address(LOTUS_V2_REGTEST, `txpi1${'q'.repeat(61)}`),

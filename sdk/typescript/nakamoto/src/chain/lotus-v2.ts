@@ -1,9 +1,7 @@
 import type { LotusV2ChainDescriptor } from './types.js'
 
-// Lotus v2 descriptors. Only regtest is defined: mainnet and testnet have no
-// launch genesis or frozen constants yet (lotusd refuses to start on them), so
-// nakamoto has no descriptor for either. The address codec still recognises
-// their prefixes, to report such a string as `network-not-defined`.
+// Native transaction descriptors for regtest and the commissioned temporary
+// testnet profile. The address codec recognizes the unassigned mainnet HRP.
 
 const SPEC =
   'Lotus repository docs/lotus-v2/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
@@ -54,6 +52,36 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
   ]),
 })
 
+// This profile is for the temporary chain only. A successor testnet must
+// provide its own chain identity before a wallet can use it.
+export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
+  ...LOTUS_V2_REGTEST,
+  protocolId: 'lotus-v2-testnet',
+  network: 'testnet' as const,
+  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+  identityProbes: Object.freeze([
+    Object.freeze({
+      kind: 'block-hash' as const,
+      capability: 'chronik' as const,
+      height: 1,
+      // The legacy Chronik block API reports hashes in conventional display order.
+      expected:
+        '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8',
+    }),
+  ]),
+  allowedProxyCapabilities: Object.freeze(['chronik' as const]),
+  address: Object.freeze({
+    ...LOTUS_V2_REGTEST.address,
+    hrp: 'txpi',
+    checksumConstant: 0xadda0f1635n,
+  }),
+  sources: Object.freeze([
+    SPEC,
+    'Commissioned profile lotus-v2-commissioned-testnet-digest-v1, lotusd 81854d7c8028',
+    'Block one verified through the public WebSocket peer on 2026-11-30',
+  ]),
+})
+
 export const LOTUS_V2_CHAINS: readonly LotusV2ChainDescriptor[] = Object.freeze(
-  [LOTUS_V2_REGTEST],
+  [LOTUS_V2_REGTEST, LOTUS_V2_TESTNET],
 )
