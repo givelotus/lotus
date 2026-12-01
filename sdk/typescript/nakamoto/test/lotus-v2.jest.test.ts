@@ -142,7 +142,20 @@ describe('Lotus v2 descriptor', () => {
       address: { hrp: 'txpi', checksumConstant: 0xadda0f1635n },
       allowedProxyCapabilities: ['chronik'],
     })
-    expect(LOTUS_V2_TESTNET.chainId).not.toBe(LOTUS_V2_REGTEST.chainId)
+    // Signing ChainID from the commissioned 81854d7c8028 package. Checkpoint
+    // independently decoded from the live Chronik block-one response.
+    expect(LOTUS_V2_TESTNET.chainId).toBe(
+      '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+    )
+    expect(LOTUS_V2_TESTNET.identityProbes).toEqual([
+      {
+        kind: 'block-hash',
+        capability: 'chronik',
+        height: 1,
+        expected:
+          '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8',
+      },
+    ])
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
 })

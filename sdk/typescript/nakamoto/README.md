@@ -27,7 +27,10 @@ signatures with three signing modes. Their capability fields (`chainId`,
 `src/lotus-v2/`; nothing switches on a chain name. `LOTUS_V2_REGTEST` and
 `LOTUS_V2_TESTNET` define the supported native networks. The temporary testnet
 descriptor is scoped to the commissioned digest-order profile. The address
-codec reports well-formed mainnet addresses as `network-not-defined`. The
+codec reports well-formed mainnet addresses as `network-not-defined`. Its
+optional `known` list defaults to the caller’s descriptor. Pass
+`LOTUS_V2_CHAINS` to distinguish a supported network from an undefined one
+when decoding an address for another network. The
 spec is the Lotus repository's `docs/lotus-v2/` (P01, P02, `addresses.md`);
 the test vectors in `test/fixtures/lotus-v2/` come from lotusd and the Lotus
 reference tool. Legacy coins (P01 "Spending a legacy coin") are parsed and
@@ -54,7 +57,7 @@ exports `BTC_*`, `BCH_*`, `XEC_*`, `XPI_*`, `DOGE_MAINNET`, `DOGE_TESTNET`,
 `LTC_MAINNET`, `LTC_TESTNET`, `CHAINS`, and `getChain`) or a dedicated chain
 entry (`./btc`, `./bch`, `./xec`, `./xpi`). Feature entries include `./keys`,
 `./hd`, `./sign`, `./transaction`, `./script`, `./address`, `./block`,
-`./curve`, and `./lotus-v2` (`LOTUS_V2_REGTEST` and the Lotus v2 objects).
+`./curve`, and `./lotus-v2` (`LOTUS_V2_REGTEST`, `LOTUS_V2_TESTNET` and the Lotus v2 objects).
 `src/index.ts` re-exports that surface. Built files live under `dist/`.
 
 ## Callers
