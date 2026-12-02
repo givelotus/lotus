@@ -14,6 +14,8 @@ Fiatjaf linked to a June 11 message describing a social network he’d already b
 
 Fiatjaf suggested using Lightning for payments. JC also forwarded a message in which fiatjaf wrote, “I wish I knew enough and had enough time to fork these servers and clients they made and strip out all the bch things from them.”
 
+I usually keep private conversations private. I’m sharing the 2020 screenshots because they’re the only record I have of what fiatjaf said about the paper in 2020.
+
 ![JC Crown’s July 27, 2020 Telegram message sharing the review and forwarding fiatjaf’s comments about forking the servers and clients.](/assets/writing/cashweb-nostr-01-july-27-telegram-context.jpeg)
 
 ![Close-up of fiatjaf’s review. He says he read CashWeb, describes a similar relay idea, and discusses how Lightning might be used.](/assets/writing/cashweb-nostr-02-fiatjaf-whitepaper-review.jpeg)
@@ -36,7 +38,11 @@ On August 19, JC sent me a group-chat screenshot in which fiatjaf wrote “matri
 
 Fiatjaf wrote his own relay. The first surviving Nostr commit dates to November 7, 2020. It came 103 days after the July review and 80 days after the August exchange. On November 9, the project README described public keys, signed posts, and apps that choose their relays. Fiatjaf renamed the project Nostr on November 15. I don’t know when private development began. [First surviving commit](https://github.com/nostr-protocol/nostr/commit/6158017db0b12686218113232fff175a45953e2f) · [November 9 README](https://github.com/nostr-protocol/nostr/blob/bdeb03aeaf2d44db954e0eb1356a3f585ee7c50d/README.md) · [Rename to Nostr](https://github.com/nostr-protocol/nostr/commit/83a55210098e69079cd3077a2f18c132c4fec7d9)
 
-## What it costs to send
+## What Nostr left out
+
+Fiatjaf’s comment that CashWeb could work without money points to where our designs diverged. Nostr’s base protocol specifies how to sign and relay posts. We built payments into CashWeb to make spam costly. StampChat’s wallet used fresh addresses for ordinary payments, which could make activity on the chain harder to trace. I think the review missed what putting payments at the center of the design let us do.
+
+### Making spam costly
 
 StampChat put a price beside the Send button. A sender attached a small payment, or stamp, to each message. Someone sending a million unwanted messages would have to pay a million times. [CashWeb paper, sections 2.2.2 and 3.3](https://web.archive.org/web/20210111213657/https://getstamp.io/whitepaper.pdf#page=4)
 
@@ -44,9 +50,11 @@ CashWeb built on Hal Finney’s Reusable Proofs of Work (RPOW). Finney turned pr
 
 Nostr apps check which public key signed a post. A relay can charge for access or ask the sender to spend computing time. A Lightning zap is a tip someone can send after reading a post. In StampChat, the payment went to the recipient when you sent the message. [Base protocol](https://github.com/nostr-protocol/nips/blob/master/01.md) · [Relay fees](https://github.com/nostr-protocol/nips/blob/master/11.md) · [Proof of work](https://github.com/nostr-protocol/nips/blob/master/13.md) · [Lightning zaps](https://github.com/nostr-protocol/nips/blob/master/57.md)
 
-## Privacy in everyday payments
+### Privacy that extends beyond the wallet
 
-Ambient privacy means the wallet protects some details of a payment automatically. StampChat used a fresh address each time you paid a contact. The payments still appeared on the blockchain. Fresh addresses remove one signal that firms such as Chainalysis and TRM Labs could otherwise use to group payments. [Taking Back Our Identities, 2020](https://lotus.net/writing/taking-back-our-identities/) · [CashWeb’s ambient privacy design](https://rapture.im/docs/protocol/ambient-privacy)
+On a blockchain, ambient privacy works a bit like herd immunity. When enough people use a more private way to pay, people using other wallets can benefit too.
+
+StampChat used a fresh address each time you paid a contact. The payments still appeared on the blockchain and looked like ordinary transfers. A fresh address that an analyst might label as change going back to the sender could actually belong to someone else. As more of these payments blend into ordinary traffic, firms such as Chainalysis and TRM Labs have less reason to trust that inference when they look at similar transactions across the chain. [Taking Back Our Identities, 2020](https://lotus.net/writing/taking-back-our-identities/) · [CashWeb’s ambient privacy design](https://rapture.im/docs/protocol/ambient-privacy)
 
 ## The acknowledgment I’m asking for
 
@@ -56,11 +64,11 @@ JC said he’d messaged fiatjaf. Several hours later, JC passed along what I und
 
 I’ve also tried reaching fiatjaf directly on Telegram at \@fiatjaf and haven’t received a reply.
 
-I usually keep private conversations private. I’m sharing the 2020 screenshots because they’re the only record I have of what fiatjaf said about the paper in 2020. The eCash project has since described CashWeb as a partial inspiration for Nostr. I still haven’t seen a citation in Nostr’s own documentation. [eCash’s account](https://e.cash/blog/chronik)
+The eCash project has since described CashWeb as a partial inspiration for Nostr. I still haven’t seen a citation in Nostr’s own documentation. [eCash’s account](https://e.cash/blog/chronik)
 
-I’d like the maintainers to add an acknowledgment like this to Nostr’s README or public history.
+I’d like the Nostr project to cite CashWeb where it describes the protocol’s origins and include the paper in its references.
 
-> In July 2020, before the first surviving Nostr commits, fiatjaf read and discussed CashWeb by Shammah Chancellor, Harry Barber, and David Schlesinger. The paper describes the protocol behind StampChat, including portable identity, messaging relays, and payments to deter spam. [CashWeb paper](https://web.archive.org/web/20210111213657/https://getstamp.io/whitepaper.pdf)
+Chancellor, Shammah, Harry Barber, and David Schlesinger. [*CashWeb*](https://web.archive.org/web/20210111213657/https://getstamp.io/whitepaper.pdf). Version 1.0.1. White paper, July 28, 2020.
 
 ## Why the citation matters
 
