@@ -153,3 +153,41 @@ Package: `@lotus/v2-payment-compiler` (`tools/lotus-v2-compiler/`).
 3. **Fee calculation & change:** Enforces C14b byte fees, C14a token-output burn (`2 * DUST_LIMIT`), and P05 `cu-share` (default) or `consensus` rules using `FeeParameters` (`SPEC_FEE_PARAMETERS` at calibration). Passing `intent.change = { output, index? }` sizes change automatically and drops sub-dust change into fees; `estimateTransactionCuAndFee` and `simulateFeeAndAdjustChange` expose the same model.
 4. **`finalizeTransactionCall(plan, signatures)`** attaches 64-byte BIP340 signatures (appending mode bytes for `01`/`02`) and emits final serialized transaction bytes, `txid`, and `txhash`.
 5. **Generated bindings:** `generateContractTypeScript` and `generateContractPython` emit typed `prepare<Method>(context, args)` and `finalize<Method>(plan, signatures)` helpers backed by `ContractSpendContext` / `ContractMintContext`.
+
+## 6. Version Pinning, Extended P03 Builtins, CLI & Standard Library
+
+### 6.1 Source-Level Version Pragmas
+Any `.lotus` module may pin its compiler edition and optimizer version at the top of the file (before imports and declarations):
+
+```lotus
+pragma edition "2026.1";
+pragma optimizer "v2";
+```
+
+When present, the pragma pins `artifact.compiler.edition` and `artifact.compiler.optimizerVersion` across single-file builds, multi-module package builds, and `SpendBundle` verification. Any conflicting `CompileOptions`, `lotus.toml` field, or eCash target (`E1203`) fails closed (`E0133`/`E0134`) so compiler upgrades never silently alter MAST `BranchRoot`s. Optimizer `v1` remains frozen as the default; `v2` adds constant folding for `DIV`, `MOD` (guarding `INT_MIN % -1` and `/ 0`), `ABS`, `SQRT`, `MIN`, `MAX`, `CAT` (emitting `0x4c` `PUSHDATA` for `> 75` or `0` bytes), `NUMEQUALVERIFY` fusion, and symbolic stack modeling over the extended P03 opcode table.
+
+### 6.2 Pratt Expression Grammar & Indexed Transaction I/O
+`src/parser.ts` uses a `nud`/`led` Pratt expression parser supporting postfix indexing and chained member/method access with exact UTF-8 source spans:
+- `tx.inputs[k]` (`InputIndex`) and `tx.outputs[k]` (`OutputIndex`) for `k: Int`, supporting `.value`, `.token_id`, `.flags`, `.state_root`, `.txid`, `.vout`, `.path_index`, `.is_spend`, `.coin.*`, `.branch(j)`, `.branch_count()`, `.path(j)`, `.path_count()`, `.requires_branch(root)`, `.exclusive_branch(root)`, and `.continues_branch(root)`.
+- Arithmetic operators `/` (`DIV`) and `%` (`MOD`), plus `abs`, `sqrt`, `log`, `min`, `max`, `mulpow2`, `within`.
+- Bytes, bitwise, crypto, and Merkle builtins: `cat`, `size`, `num2bin`, `bin2num`, `bit_not`, `bit_and`, `bit_or`, `bit_xor`, `bit_shl`, `leaf_hash_bytes`, `node_hash`, `merkle_root_sorted`, `merkle_root_indexed`, `checkdatasig`, `sighash`.
+- Transaction & invocation introspection: `tx.id`, `tx.chain_id`, `tx.mint_count`, `this.input_index`, `this.active_branch_index`, `this.coin.txid`, `this.coin.vout`, `this.coin.path_index`, `this.coin.flags`, `this.coin.state_root`, `state_hash(...)`, `state_verify(root)`, `enforce_output(tpl, claim)`, `tx_token_in(asset)`, `tx_token_out(asset)`, and `break;` inside `for` loops.
+
+### 6.3 Multi-Return Tuple Destructuring
+Two-value P03 opcodes bind directly via `let (a, b) = <builtin>(...);` in methods, nested blocks, and helpers:
+- `let (hi, lo) = mul128_wide(a, b);` (`MUL128_WIDE` `0xb2`)
+- `let (sum, carry) = add_carry(a, b, carry_in);` (`ADDCARRY` `0xb0`)
+- `let (diff, borrow) = sub_carry(a, b, borrow_in);` (`SUBCARRY` `0xb1`)
+- `let (left, right) = split(raw, offset);` (`SPLIT` `0x89`)
+- `let (smaller, larger) = less_swap(a, b);` (`LESSSWAP` `0x93`)
+- `let (total_in, total_out) = tx_token_balance(asset);` (`TXTOKENBALANCE` `0xec`)
+
+### 6.4 CLI Ergonomics & Lints
+`lotus-v2-contract-compile` supports `--explain <CODE>`, `--check` (compile + lint without writing output files), `--emit-ir` (Forth-IR disassembly with `optimizedFrom` provenance), and `--cost` (static bytes, ops, max stack, signatures, and `staticInvocationCu`). Advisory lints include `W0701` (covering both `for` loops and indexed `tx.outputs[k].value`) and `W0704` (branch-scoped unguarded dynamic `DIV`/`MOD` divisor warning).
+
+### 6.5 95/5 Canonical Standard Contract Library (`@lotus/v2-payment-compiler/std`)
+Pre-distributed, pragma-pinned templates live under `tools/lotus-v2-compiler/std/` and are exported via `@lotus/v2-payment-compiler/std` with wallet verification badges and plain-English signing action descriptions:
+- **Tokens:** `StandardTransferRules` (universal `BranchRoot` `985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc`), `FixedSupplyToken`, `SupplyController` + `CappedSupplyToken`, `VoucherMintToken`.
+- **NFTs:** `UniqueNFT`, `NFTCollectionAuthority` + `NFTCollectionMint`, `RoyaltyTransferRules`.
+- **Custody & Escrow:** `SingleOwnerWallet`, `Multisig2of3`, `VaultWithRecovery`, `HTLC`, `ArbiterEscrow`.
+- **DeFi:** `IndexedLimitOrder`, `AmmPoolV2` (full 256-bit `MUL128_WIDE` + `SQRT` constant-product invariant).

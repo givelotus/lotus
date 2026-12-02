@@ -192,9 +192,10 @@ export type WalletPolicyPlaceholder =
   | "$WALLET_PERSONA_POLICY";
 
 export type IntentAssetOutput = {
-  flags: 0 | 1 | 2 | 3; // 0=native spendable, 1=token spendable, 2=native burn, 3=token burn
+  flags: 0 | 1 | 2 | 3 | 4 | 5; // 0=native, 1=token, 2=native burn, 3=token burn, 4=native HAS_STATE, 5=token HAS_STATE
   value: bigint;        // u64 atoms (1 XPI = 10^6 atoms) or token units
-  tokenId?: string;     // 32-byte hex for flags 1 or 3
+  tokenId?: string;     // 32-byte hex for flags 1, 3, or 5
+  stateRoot?: string;   // nonzero 32-byte hex required iff flags is 4 or 5 (HAS_STATE); forbidden for flags 0..3
   branches: string[] | WalletPolicyPlaceholder;
   paths: number[][] | WalletPolicyPlaceholder;
   policyArtifact?: PolicyArtifactV1; // optional companion lotus-v2/policy-artifact/1
@@ -236,6 +237,9 @@ export type LotusV2TransactionIntentPayload = {
   utxoRoot?: Uint8Array;    // 32-byte header state commitment for COIN_PROOF verification
   lock?: bigint;            // u64 P01 lock encoding
   dustLimitAtoms: bigint;
+  /** Optional plain-English signing summary and canonical std template ID (e.g. "std/defi/amm-pool-v2"). */
+  actionSummary?: string;
+  templateId?: string;
   inputs: (IntentSpendInput | IntentMintInput | WalletFundingRequirement)[];
   outputs: (IntentAssetOutput | { kind: "$WALLET_CHANGE_OUTPUT" })[];
 };
