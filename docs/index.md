@@ -9,3 +9,5 @@ For the V1 mainnet daemon, see the [build and run guide](../daemon/README.md). T
 The files under `specs/` and the 2021 running/mining guides are historical protocol and operational references. Use current daemon instructions when running a node.
 
 [Architecture decisions](architecture-decisions.md) describes the current component layout.
+
+[Continue with Lotus and connected apps in Citizens](plans/citizens-oidc.md) is the proposed web sign-in and app dashboard for Citizens.
