@@ -568,6 +568,40 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <li><strong><code>finalizeTransactionCall(plan, signatures)</code></strong> attaches 64-byte BIP340 signatures (appending mode bytes for <code>01</code>/<code>02</code>) and emits final serialized transaction bytes, <code>txid</code>, and <code>txhash</code>.</li>
 <li><strong>Generated bindings:</strong> <code>generateContractTypeScript</code> and <code>generateContractPython</code> emit typed <code>prepare&lt;Method&gt;(context, args)</code> and <code>finalize&lt;Method&gt;(plan, signatures)</code> helpers backed by <code>ContractSpendContext</code> / <code>ContractMintContext</code>.</li>
 </ol>
+<h2 id="6-version-pinning-extended-p03-builtins-cli-amp-standard-library">6. Version Pinning, Extended P03 Builtins, CLI &amp; Standard Library</h2>
+<h3 id="6-1-source-level-version-pragmas">6.1 Source-Level Version Pragmas</h3>
+<p>Any <code>.lotus</code> module may pin its compiler edition and optimizer version at the top of the file (before imports and declarations):</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;</code></pre>
+<p>When present, the pragma pins <code>artifact.compiler.edition</code> and <code>artifact.compiler.optimizerVersion</code> across single-file builds, multi-module package builds, and <code>SpendBundle</code> verification. Any conflicting <code>CompileOptions</code>, <code>lotus.toml</code> field, or eCash target (<code>E1203</code>) fails closed (<code>E0133</code>/<code>E0134</code>) so compiler upgrades never silently alter MAST <code>BranchRoot</code>s. Optimizer <code>v1</code> remains frozen as the default; <code>v2</code> adds constant folding for <code>DIV</code>, <code>MOD</code> (guarding <code>INT_MIN % -1</code> and <code>/ 0</code>), <code>ABS</code>, <code>SQRT</code>, <code>MIN</code>, <code>MAX</code>, <code>CAT</code> (emitting <code>0x4c</code> <code>PUSHDATA</code> for <code>&gt; 75</code> or <code>0</code> bytes), <code>NUMEQUALVERIFY</code> fusion, and symbolic stack modeling over the extended P03 opcode table.</p>
+<h3 id="6-2-pratt-expression-grammar-amp-indexed-transaction-i-o">6.2 Pratt Expression Grammar &amp; Indexed Transaction I/O</h3>
+<p><code>src/parser.ts</code> uses a <code>nud</code>/<code>led</code> Pratt expression parser supporting postfix indexing and chained member/method access with exact UTF-8 source spans:</p>
+<ul>
+<li><code>tx.inputs[k]</code> (<code>InputIndex</code>) and <code>tx.outputs[k]</code> (<code>OutputIndex</code>) for <code>k: Int</code>, supporting <code>.value</code>, <code>.token_id</code>, <code>.flags</code>, <code>.state_root</code>, <code>.txid</code>, <code>.vout</code>, <code>.path_index</code>, <code>.is_spend</code>, <code>.coin.*</code>, <code>.branch(j)</code>, <code>.branch_count()</code>, <code>.path(j)</code>, <code>.path_count()</code>, <code>.requires_branch(root)</code>, <code>.exclusive_branch(root)</code>, and <code>.continues_branch(root)</code>.</li>
+<li>Arithmetic operators <code>/</code> (<code>DIV</code>) and <code>%</code> (<code>MOD</code>), plus <code>abs</code>, <code>sqrt</code>, <code>log</code>, <code>min</code>, <code>max</code>, <code>mulpow2</code>, <code>within</code>.</li>
+<li>Bytes, bitwise, crypto, and Merkle builtins: <code>cat</code>, <code>size</code>, <code>num2bin</code>, <code>bin2num</code>, <code>bit_not</code>, <code>bit_and</code>, <code>bit_or</code>, <code>bit_xor</code>, <code>bit_shl</code>, <code>leaf_hash_bytes</code>, <code>node_hash</code>, <code>merkle_root_sorted</code>, <code>merkle_root_indexed</code>, <code>checkdatasig</code>, <code>sighash</code>.</li>
+<li>Transaction &amp; invocation introspection: <code>tx.id</code>, <code>tx.chain_id</code>, <code>tx.mint_count</code>, <code>this.input_index</code>, <code>this.active_branch_index</code>, <code>this.coin.txid</code>, <code>this.coin.vout</code>, <code>this.coin.path_index</code>, <code>this.coin.flags</code>, <code>this.coin.state_root</code>, <code>state_hash(...)</code>, <code>state_verify(root)</code>, <code>enforce_output(tpl, claim)</code>, <code>tx_token_in(asset)</code>, <code>tx_token_out(asset)</code>, and <code>break;</code> inside <code>for</code> loops.</li>
+</ul>
+<h3 id="6-3-multi-return-tuple-destructuring">6.3 Multi-Return Tuple Destructuring</h3>
+<p>Two-value P03 opcodes bind directly via <code>let (a, b) = &lt;builtin&gt;(...);</code> in methods, nested blocks, and helpers:</p>
+<ul>
+<li><code>let (hi, lo) = mul128_wide(a, b);</code> (<code>MUL128_WIDE</code> <code>0xb2</code>)</li>
+<li><code>let (sum, carry) = add_carry(a, b, carry_in);</code> (<code>ADDCARRY</code> <code>0xb0</code>)</li>
+<li><code>let (diff, borrow) = sub_carry(a, b, borrow_in);</code> (<code>SUBCARRY</code> <code>0xb1</code>)</li>
+<li><code>let (left, right) = split(raw, offset);</code> (<code>SPLIT</code> <code>0x89</code>)</li>
+<li><code>let (smaller, larger) = less_swap(a, b);</code> (<code>LESSSWAP</code> <code>0x93</code>)</li>
+<li><code>let (total_in, total_out) = tx_token_balance(asset);</code> (<code>TXTOKENBALANCE</code> <code>0xec</code>)</li>
+</ul>
+<h3 id="6-4-cli-ergonomics-amp-lints">6.4 CLI Ergonomics &amp; Lints</h3>
+<p><code>lotus-v2-contract-compile</code> supports <code>--explain &lt;CODE&gt;</code>, <code>--check</code> (compile + lint without writing output files), <code>--emit-ir</code> (Forth-IR disassembly with <code>optimizedFrom</code> provenance), and <code>--cost</code> (static bytes, ops, max stack, signatures, and <code>staticInvocationCu</code>). Advisory lints include <code>W0701</code> (covering both <code>for</code> loops and indexed <code>tx.outputs[k].value</code>) and <code>W0704</code> (branch-scoped unguarded dynamic <code>DIV</code>/<code>MOD</code> divisor warning).</p>
+<h3 id="6-5-95-5-canonical-standard-contract-library-lotus-v2-payment-compiler-std">6.5 95/5 Canonical Standard Contract Library (<code>@lotus/v2-payment-compiler/std</code>)</h3>
+<p>Pre-distributed, pragma-pinned templates live under <code>tools/lotus-v2-compiler/std/</code> and are exported via <code>@lotus/v2-payment-compiler/std</code> with wallet verification badges and plain-English signing action descriptions:</p>
+<ul>
+<li><strong>Tokens:</strong> <code>StandardTransferRules</code> (universal <code>BranchRoot</code> <code>985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc</code>), <code>FixedSupplyToken</code>, <code>SupplyController</code> + <code>CappedSupplyToken</code>, <code>VoucherMintToken</code>.</li>
+<li><strong>NFTs:</strong> <code>UniqueNFT</code>, <code>NFTCollectionAuthority</code> + <code>NFTCollectionMint</code>, <code>RoyaltyTransferRules</code>.</li>
+<li><strong>Custody &amp; Escrow:</strong> <code>SingleOwnerWallet</code>, <code>Multisig2of3</code>, <code>VaultWithRecovery</code>, <code>HTLC</code>, <code>ArbiterEscrow</code>.</li>
+<li><strong>DeFi:</strong> <code>IndexedLimitOrder</code>, <code>AmmPoolV2</code> (full 256-bit <code>MUL128_WIDE</code> + <code>SQRT</code> constant-product invariant).</li>
+</ul>
     </article>
   </main>
   <script>
