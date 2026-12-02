@@ -67,36 +67,66 @@ function payoutMerge(method: Method, file: string): Diagnostic | undefined {
 
 /** W0704: division or modulo by a dynamic identifier without an obvious non-zero guard. */
 function unguardedDivisors(method: Method, file: string): Diagnostic[] {
-  const guarded = new Set<string>();
   const out: Diagnostic[] = [];
-  const checkGuard = (expr: Expr | undefined): void => {
-    walkExpr(expr, e => {
-      if (e.kind !== 'binary') return;
-      if ((e.value === '>' || e.value === '>=' || e.value === '!=') && e.left?.kind === 'name' && e.right?.kind === 'number') {
-        const n = BigInt(e.right.value!);
-        if ((e.value === '>' && n >= 0n) || (e.value === '>=' && n >= 1n) || (e.value === '!=' && n === 0n)) {
-          guarded.add(e.left.value!);
-        }
+  const extractGuards = (expr: Expr | undefined, target: Set<string>): void => {
+    if (!expr || expr.kind !== 'binary') return;
+    if (expr.value === '&&') {
+      extractGuards(expr.left, target);
+      extractGuards(expr.right, target);
+      return;
+    }
+    if ((expr.value === '>' || expr.value === '>=' || expr.value === '!=') && expr.left?.kind === 'name' && expr.right?.kind === 'number') {
+      const n = BigInt(expr.right.value!);
+      if ((expr.value === '>' && n >= 0n) || (expr.value === '>=' && n >= 1n) || (expr.value === '!=' && n === 0n)) {
+        target.add(expr.left.value!);
       }
-      if ((e.value === '<' || e.value === '<=' || e.value === '!=') && e.right?.kind === 'name' && e.left?.kind === 'number') {
-        const n = BigInt(e.left.value!);
-        if ((e.value === '<' && n >= 0n) || (e.value === '<=' && n >= 1n) || (e.value === '!=' && n === 0n)) {
-          guarded.add(e.right.value!);
-        }
+    }
+    if ((expr.value === '<' || expr.value === '<=' || expr.value === '!=') && expr.right?.kind === 'name' && expr.left?.kind === 'number') {
+      const n = BigInt(expr.left.value!);
+      if ((expr.value === '<' && n >= 0n) || (expr.value === '<=' && n >= 1n) || (expr.value === '!=' && n === 0n)) {
+        target.add(expr.right.value!);
       }
-    });
+    }
   };
-  walkStmts(method.body, s => {
-    if (s.kind === 'require') checkGuard(s.expr);
-    walkExpr(s.expr, e => {
-      if (e.kind === 'binary' && (e.value === '/' || e.value === '%') && e.right?.kind === 'name' && !guarded.has(e.right.value!)) {
-        out.push(diagnostic('W0704', `method ${method.name} uses '${e.value}' with dynamic divisor ${e.right.value} without a prior non-zero require`,
-          at(e.right.span, file), { severity: 'warning',
-            notes: ['division or modulo by zero aborts script execution at runtime'],
-            help: `guard it with require(${e.right.value} > 0); or require(${e.right.value} != 0); before dividing` }));
+  const checkExpr = (expr: Expr | undefined, guarded: ReadonlySet<string>): void => {
+    if (!expr) return;
+    if (expr.kind === 'binary' && expr.value === '&&') {
+      checkExpr(expr.left, guarded);
+      const next = new Set(guarded);
+      extractGuards(expr.left, next);
+      checkExpr(expr.right, next);
+      return;
+    }
+    if (expr.kind === 'binary' && (expr.value === '/' || expr.value === '%') && expr.right?.kind === 'name' && !guarded.has(expr.right.value!)) {
+      out.push(diagnostic('W0704', `method ${method.name} uses '${expr.value}' with dynamic divisor ${expr.right.value} without a prior non-zero require`,
+        at(expr.right.span, file), { severity: 'warning',
+          notes: ['division or modulo by zero aborts script execution at runtime'],
+          help: `guard it with require(${expr.right.value} > 0); or require(${expr.right.value} != 0); before dividing` }));
+    }
+    checkExpr(expr.left, guarded);
+    checkExpr(expr.right, guarded);
+    for (const arg of expr.args ?? []) checkExpr(arg, guarded);
+  };
+  const walkBlock = (body: Stmt[] | undefined, incoming: ReadonlySet<string>): void => {
+    const guarded = new Set(incoming);
+    for (const s of body ?? []) {
+      if (s.kind === 'require') {
+        checkExpr(s.expr, guarded);
+        extractGuards(s.expr, guarded);
+      } else if (s.kind === 'if') {
+        checkExpr(s.expr, guarded);
+        const thenGuarded = new Set(guarded);
+        extractGuards(s.expr, thenGuarded);
+        walkBlock(s.then, thenGuarded);
+        walkBlock(s.otherwise, guarded);
+      } else if (s.kind === 'for') {
+        walkBlock(s.then, guarded);
+      } else {
+        checkExpr(s.expr, guarded);
       }
-    });
-  });
+    }
+  };
+  walkBlock(method.body, new Set());
   return out;
 }
 

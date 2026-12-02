@@ -49,13 +49,35 @@ test('W0704 catches unguarded dynamic DIV/MOD divisors and clears when guarded',
   const safe = `
     contract SafeDiv {
       function spend(a: Int, b: Int) {
-        require(b > 0);
-        require(a / b >= 1);
+        require(b != 0 && a % b == 0);
+        if b > 0 { require(a / b >= 1); }
       }
     }
   `;
   const w2 = lintContract(safe, { contract: 'SafeDiv', bindings: {} });
-  assert.ok(!w2.some(d => d.code === 'W0704'), 'W0704 must clear when b > 0 is required first');
+  assert.ok(!w2.some(d => d.code === 'W0704'), 'W0704 must clear for && conjunct and if-guarded divisor');
+
+  // Guard inside `||` or inside an `if` branch must NOT suppress W0704 outside.
+  const leak = `
+    contract LeakDiv {
+      function spend(flag: Bool, a: Int, b: Int) {
+        if flag { require(b > 0); }
+        require(a / b >= 1);
+      }
+    }
+  `;
+  const w3 = lintContract(leak, { contract: 'LeakDiv', bindings: {} });
+  assert.ok(w3.some(d => d.code === 'W0704'), 'W0704 must still fire when guard only lived in a conditional branch');
+
+  const orBad = `
+    contract OrDiv {
+      function spend(a: Int, b: Int) {
+        require(b != 0 || a / b >= 1);
+      }
+    }
+  `;
+  const w4 = lintContract(orBad, { contract: 'OrDiv', bindings: {} });
+  assert.ok(w4.some(d => d.code === 'W0704'), 'W0704 must not treat || as a guard');
 });
 
 test('CLI --explain, --check, --emit-ir, and --cost work cleanly', () => {
