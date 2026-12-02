@@ -2,7 +2,7 @@
 
 **Status** — Proposal for an initial web sign-in pilot. [Implementation issue #37](https://github.com/givelotus/lotus/issues/37)
 
-Citizens members can use their Lotus account to sign in to Sheaslist and independently operated sites. Citizens gives members a place to open those apps and control what they share. A site gets a verified account identifier and any approved profile fields. Browser Connect remains the way an app asks a wallet to connect or approve a payment.
+Citizens members can use their Lotus account to sign in to FairClassifieds and independently operated sites. Citizens gives members a place to open those apps and control what they share. A site gets a verified account identifier and any approved profile fields. Browser Connect remains the way an app asks a wallet to connect or approve a payment.
 
 ## Member experience
 
@@ -48,7 +48,7 @@ The first integration needs an issuer URL, app credentials and a standard OIDC l
 
 ## Pilot and release criteria
 
-- Integrate Sheaslist first using the public contract. Add an independently hosted pilot with a standard client library. Verify new sign-in, returning sign-in, scope requests and refusal, existing-account linking, and the Citizens launcher and disconnect flow.
+- Pilot FairClassifieds first using the public contract. Confirm its launch and callback URLs with the FairClassifieds team during registration. Add an independently hosted pilot with a standard client library. Verify new sign-in, returning sign-in, scope requests and refusal, existing-account linking, and the Citizens launcher and disconnect flow.
 - Verify stable subjects on email change and reconnection, distinct subjects across independent clients, and continued verification during signing-key rotation. Verify rejected redirect mismatches, nonce and state mismatches, incorrect PKCE, reused or expired codes, and blocked UserInfo access after disconnect.
 - Run OpenID Foundation conformance tests for the supported pilot profile before expanding onboarding. Set provider ownership, support and recovery procedures, client registration and disablement, retention, monitoring, and rollback before offering self-service registration. [OpenID conformance testing](https://openid.net/certification/)
 
