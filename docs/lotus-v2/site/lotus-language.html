@@ -592,9 +592,25 @@ pragma optimizer &quot;v2&quot;;</code></pre>
 <li><code>let (smaller, larger) = less_swap(a, b);</code> (<code>LESSSWAP</code> <code>0x93</code>)</li>
 <li><code>let (total_in, total_out) = tx_token_balance(asset);</code> (<code>TXTOKENBALANCE</code> <code>0xec</code>)</li>
 </ul>
-<h3 id="6-4-cli-ergonomics-amp-lints">6.4 CLI Ergonomics &amp; Lints</h3>
+<h3 id="6-4-declarative-state-sugar-state-separate-state-inline">6.4 Declarative <code>state</code> Sugar (<code>state separate</code> / <code>state inline</code>)</h3>
+<p>Top-level <code>state</code> declarations define typed canonical <code>STATEHASH</code> schemas (1..64 fields; defaults to <code>separate</code>):</p>
+<pre><code class="language-lotus">state separate SupplyState {
+  issued: Amount,
+  locked: Bool,
+}
+state inline VaultState {
+  nonce: Int,
+  owner_tag: Bytes32,
+}</code></pre>
+<p>Every <code>state S</code> exposes three typechecked built-in methods (automatically encoding <code>Int</code>/<code>Amount</code>/<code>Bool</code> fields as 16-byte canonical signed integers via <code>NUM2BIN 16</code>):</p>
+<ul>
+<li><code>S.hash(v1, ..., vk)</code> → <code>Bytes32</code>: computes canonical <code>STATEHASH</code>.</li>
+<li><code>S.verify(v1, ..., vk)</code> → <code>Bool</code>: for <code>inline</code>, emits <code>STATEVERIFY</code> against <code>this.coin</code>'s <code>HAS_STATE</code> root; for <code>separate</code>, short-circuits <code>this.coin.branch_count() == 2 &amp;&amp; this.coin.branch(1) == S.hash(...)</code>.</li>
+<li><code>S.matches(io, v1, ..., vk)</code> → <code>Bool</code>: verifies an <code>OutputIndex</code> or <code>InputIndex</code> (including Pratt-indexed <code>tx.outputs[k]</code>) against <code>S.hash(...)</code> via <code>OUTPUTSTATEROOT</code>/<code>UTXOSTATEROOT</code> (<code>inline</code>) or short-circuit <code>branch_count() == 2 &amp;&amp; branch(1) == ...</code> (<code>separate</code>).</li>
+</ul>
+<h3 id="6-5-cli-ergonomics-amp-lints">6.5 CLI Ergonomics &amp; Lints</h3>
 <p><code>lotus-v2-contract-compile</code> supports <code>--explain &lt;CODE&gt;</code>, <code>--check</code> (compile + lint without writing output files), <code>--emit-ir</code> (Forth-IR disassembly with <code>optimizedFrom</code> provenance), and <code>--cost</code> (static bytes, ops, max stack, signatures, and <code>staticInvocationCu</code>). Advisory lints include <code>W0701</code> (covering both <code>for</code> loops and indexed <code>tx.outputs[k].value</code>) and <code>W0704</code> (branch-scoped unguarded dynamic <code>DIV</code>/<code>MOD</code> divisor warning).</p>
-<h3 id="6-5-95-5-canonical-standard-contract-library-lotus-v2-payment-compiler-std">6.5 95/5 Canonical Standard Contract Library (<code>@lotus/v2-payment-compiler/std</code>)</h3>
+<h3 id="6-6-95-5-canonical-standard-contract-library-lotus-v2-payment-compiler-std">6.6 95/5 Canonical Standard Contract Library (<code>@lotus/v2-payment-compiler/std</code>)</h3>
 <p>Pre-distributed, pragma-pinned templates live under <code>tools/lotus-v2-compiler/std/</code> and are exported via <code>@lotus/v2-payment-compiler/std</code> with wallet verification badges and plain-English signing action descriptions:</p>
 <ul>
 <li><strong>Tokens:</strong> <code>StandardTransferRules</code> (universal <code>BranchRoot</code> <code>985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc</code>), <code>FixedSupplyToken</code>, <code>SupplyController</code> + <code>CappedSupplyToken</code>, <code>VoucherMintToken</code>.</li>

@@ -43,6 +43,7 @@ import {
   type Method,
   type OptimizerVersion,
   type Param,
+  type StateDecl,
   type Program,
   type SchedulerEvent,
   type Stmt,
@@ -650,6 +651,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   // One scheduler job per module identity; each job links its module after its imports.
   const trace: SchedulerEvent[] = [];
   const scheduler = new PromiseScheduler<void>(event => trace.push(event), { maxJobs: limits.maxModules });
+  const states = new Map<string, StateDecl>();
   const helpers = new Map<string, Helper>(); const contracts = new Map<string, Contract>();
   const owners = new Map<string, { pkg: PackageInfo; moduleId: string; kind: Contract['kind'] }>();
   const templates = new Map<string, { contract: Contract; owner: ModuleNode }>();
@@ -769,6 +771,10 @@ export async function compilePackage(projectDir: string, options: PackageCompile
           ? { ...s, span: span(s.span), expr: expr(s.expr), then: s.then.map(helperStmt), otherwise: s.otherwise.map(helperStmt) }
           : { ...s, span: span(s.span), expr: expr(s.expr) };
     const param = (p: Param): Param => ({ ...p, span: span(p.span) });
+    for (const st of node.program.states?.values() ?? []) {
+      if (states.has(st.name)) throw new PackageError('duplicate-name', `state ${st.name} is already declared`, node.file, st.span);
+      states.set(st.name, { ...st, fields: st.fields.map(param), span: span(st.span) });
+    }
     for (const helper of node.program.helpers.values()) {
       const name = canonical(node, helper.name);
       helpers.set(name, { ...helper, name, params: helper.params.map(param), body: helper.body.map(helperStmt), span: span(helper.span) });
@@ -870,7 +876,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
     if (Object.keys(options.instances ?? {}).length > limits.maxImportBindings) throw new PackageError('limit', `instances exceed ${limits.maxImportBindings}`);
     const bound = bindInstances(contracts, templates, owners, resolveTemplate!, options, helpers);
     effectiveOptions = { ...effectiveOptions, bindings: bound.bindings };
-    const program: Program = { languageVersion: 1, helpers, contracts, imports: [] };
+    const program: Program = { languageVersion: 1, ...(states.size ? { states } : {}), helpers, contracts, imports: [] };
     // Resolve constructor references in topological order. Every explicitly requested binding is checked.
     const completed = instanceArtifacts;
     for (const name of bound.order) {
@@ -882,7 +888,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       completed.set(name, result.artifact);
     }
   }
-  const { artifact, roots } = await compileLinkedProgramAsync({ ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), helpers, contracts, imports: [] }, effectiveOptions, event => trace.push(event), sources);
+  const { artifact, roots } = await compileLinkedProgramAsync({ ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), ...(states.size ? { states } : {}), helpers, contracts, imports: [] }, effectiveOptions, event => trace.push(event), sources);
   const allRoots = new Map(roots.map(item => [item.name, item]));
   for (const [name, item] of instanceArtifacts) allRoots.set(name, { name, root: item.policy.root, methods: item.methods.map(m => ({ name: m.name, leaf: m.leaf })) });
   const links: LinkedContract[] = [...allRoots.values()].filter(item => item.name !== artifact.contract && owners.get(item.name)?.pkg.id !== root.id).map(item => {

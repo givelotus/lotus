@@ -53,6 +53,8 @@ export type HelperStmt =
 
 /** `private` (default, module only), `package` (same package) or `export` (other packages via exported modules). */
 export type Visibility = 'private' | 'package' | 'export';
+export type StateMode = 'separate' | 'inline';
+export type StateDecl = { name: string; mode: StateMode; fields: Param[]; span: Span; visibility: Visibility };
 export type Helper = { name: string; params: Param[]; result: ValueType; body: HelperStmt[]; span: Span; visibility: Visibility };
 export type Method = { invocation?: 'spend' | 'mint'; name: string; params: Param[]; body: Stmt[]; span: Span };
 export type Contract = { name: string; kind: 'contract' | 'token'; params: Param[]; methods: Method[]; span: Span; visibility: Visibility };
@@ -83,6 +85,7 @@ export type Program = {
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
   optimizerVersion?: OptimizerVersion;
+  states?: Map<string, StateDecl>;
   helpers: Map<string, Helper>;
   contracts: Map<string, Contract>;
   imports: ImportDecl[];
@@ -122,6 +125,7 @@ export type LinkedProgramSource = {
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
   optimizerVersion?: OptimizerVersion;
+  states?: StateDecl[];
   helpers: Helper[];
   contracts: Contract[];
 };
@@ -182,6 +186,7 @@ export function linkedProgramSource(program: Program): LinkedProgramSource {
     ...(program.languageVersion === 1 ? { languageVersion: 1 } : {}),
     ...(program.edition !== undefined ? { edition: program.edition } : {}),
     ...(program.optimizerVersion !== undefined ? { optimizerVersion: program.optimizerVersion } : {}),
+    ...(program.states && program.states.size > 0 ? { states: [...program.states.values()] } : {}),
     helpers: [...program.helpers.values()],
     contracts: [...program.contracts.values()],
   }));

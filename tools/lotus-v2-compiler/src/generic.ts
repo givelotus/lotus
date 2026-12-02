@@ -52,6 +52,8 @@ import {
   type MethodArtifact,
   type Param,
   type Program,
+  type StateDecl,
+  type StateMode,
   type Stmt,
   type Tree,
   type ValueType,
@@ -95,6 +97,8 @@ export {
   type MethodArtifact,
   type Param,
   type Program,
+  type StateDecl,
+  type StateMode,
   type Stmt,
   type ValueType,
   type Visibility,
@@ -728,6 +732,43 @@ class Compiler {
           }
           return 'Bytes32';
         }
+        if (name.includes('.')) {
+          const dotParts = name.split('.');
+          const stateDecl = dotParts.length === 2 ? this.program.states?.get(dotParts[0]!) : undefined;
+          if (stateDecl) {
+            const sm = dotParts[1]!;
+            if (sm !== 'hash' && sm !== 'verify' && sm !== 'matches') {
+              return this.problem('E0302', `unknown state method ${name}; expected hash, verify, or matches`, expr.span, frames);
+            }
+            if (sm === 'verify' && c.kind === 'token') return this.problem('E0411', `${name} requires a spend method`, expr.span, frames);
+            const offset = sm === 'matches' ? 1 : 0;
+            if (args.length !== stateDecl.fields.length + offset) {
+              return this.problem('E0502', `${name} expects ${stateDecl.fields.length + offset} argument(s), got ${args.length}`, expr.span, frames);
+            }
+            if (sm === 'matches') {
+              const ioType = infer(args[0]!, scope, active, frames);
+              if (ioType === 'Error') return 'Error';
+              if (ioType !== 'OutputIndex' && ioType !== 'InputIndex') {
+                return this.problem('E0405', `${name} first argument must be an input or output, got ${ioType}`, args[0]!.span, frames, {
+                  labels: [{ span: args[0]!.span, message: `expected InputIndex or OutputIndex, found ${ioType}`, primary: true }],
+                });
+              }
+            }
+            for (let fi = 0; fi < stateDecl.fields.length; fi++) {
+              const field = stateDecl.fields[fi]!;
+              const argExpr = args[fi + offset]!;
+              const actual = infer(argExpr, scope, active, frames);
+              if (actual === 'Error') return 'Error';
+              const ok = actual === field.type || (isNumeric(actual) && isNumeric(field.type)) || comparable(actual, field.type);
+              if (!ok) {
+                return this.problem('E0405', `${stateDecl.name}.${field.name} expects ${field.type}, got ${actual}`, argExpr.span, frames, {
+                  labels: [{ span: argExpr.span, message: `expected ${field.type} for field '${field.name}', found ${actual}`, primary: true }],
+                });
+              }
+            }
+            return sm === 'hash' ? 'Bytes32' : 'Bool';
+          }
+        }
         if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
           return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
         }
@@ -1273,6 +1314,124 @@ class Compiler {
           emitter.op('MERKLEROOT_INDEXED', expr.span, origin, -3);
           return 'Bytes32';
         }
+        if (name.includes('.')) {
+          const dotParts = name.split('.');
+          const stateDecl = dotParts.length === 2 ? this.program.states?.get(dotParts[0]!) : undefined;
+          if (stateDecl) {
+            const sm = dotParts[1]!;
+            if (sm !== 'hash' && sm !== 'verify' && sm !== 'matches') {
+              return this.problem('E0302', `unknown state method ${name}; expected hash, verify, or matches`, expr.span, frames);
+            }
+            if (sm === 'verify' && c.kind === 'token') return this.problem('E0411', `${name} requires a spend method`, expr.span, frames);
+            const offset = sm === 'matches' ? 1 : 0;
+            if (args.length !== stateDecl.fields.length + offset) {
+              return this.problem('E0502', `${name} expects ${stateDecl.fields.length + offset} argument(s), got ${args.length}`, expr.span, frames);
+            }
+            const emitStateHash = (): boolean => {
+              const startH = emitter.height;
+              for (let fi = 0; fi < stateDecl.fields.length; fi++) {
+                const field = stateDecl.fields[fi]!;
+                const argExpr = args[fi + offset]!;
+                const actual = expression(argExpr, scope, origin, frames);
+                if (actual === 'Error') {
+                  while (emitter.height > startH) emitter.op('DROP', expr.span, origin, -1);
+                  return false;
+                }
+                const ok = actual === field.type || (isNumeric(actual) && isNumeric(field.type)) || comparable(actual, field.type);
+                if (!ok) {
+                  this.problem('E0405', `${stateDecl.name}.${field.name} expects ${field.type}, got ${actual}`, argExpr.span, frames, {
+                    labels: [{ span: argExpr.span, message: `expected ${field.type} for field '${field.name}', found ${actual}`, primary: true }],
+                  });
+                  while (emitter.height > startH) emitter.op('DROP', expr.span, origin, -1);
+                  return false;
+                }
+                if (isNumeric(field.type) || field.type === 'Bool') {
+                  emitter.number(16n, argExpr.span, origin);
+                  emitter.op('NUM2BIN', argExpr.span, origin, -1);
+                }
+              }
+              emitter.number(BigInt(stateDecl.fields.length), expr.span, origin);
+              emitter.op('STATEHASH', expr.span, origin, -stateDecl.fields.length);
+              return true;
+            };
+            if (sm === 'hash') {
+              return emitStateHash() ? 'Bytes32' : 'Error';
+            }
+            if (sm === 'verify') {
+              if (stateDecl.mode === 'inline') {
+                if (!emitStateHash()) return 'Error';
+                emitter.op('STATEVERIFY', expr.span, origin, -1);
+                emitter.number(1n, expr.span, origin);
+                return 'Bool';
+              }
+              emitter.op('INPUTINDEX', expr.span, origin, 1);
+              emitter.op('UTXOBRANCHCOUNT', expr.span, origin);
+              emitter.number(2n, expr.span, origin);
+              emitter.op('NUMEQUAL', expr.span, origin, -1);
+              emitter.control('IF', expr.span, origin);
+              const before = emitter.height;
+              emitter.op('INPUTINDEX', expr.span, origin, 1);
+              emitter.number(1n, expr.span, origin);
+              emitter.op('UTXOBRANCH', expr.span, origin, -1);
+              if (!emitStateHash()) {
+                emitter.op('DROP', expr.span, origin, -1);
+                emitter.number(0n, expr.span, origin);
+                emitter.control('ELSE', expr.span, origin); emitter.height = before;
+                emitter.number(0n, expr.span, origin);
+                emitter.control('ENDIF', expr.span, origin);
+                emitter.op('DROP', expr.span, origin, -1);
+                return 'Error';
+              }
+              emitter.op('EQUAL', expr.span, origin, -1);
+              emitter.control('ELSE', expr.span, origin); emitter.height = before;
+              emitter.number(0n, expr.span, origin);
+              emitter.control('ENDIF', expr.span, origin);
+              return 'Bool';
+            }
+            const ioType = expression(args[0]!, scope, origin, frames);
+            if (ioType === 'Error') return 'Error';
+            if (ioType !== 'OutputIndex' && ioType !== 'InputIndex') {
+              emitter.op('DROP', expr.span, origin, -1);
+              return this.problem('E0405', `${name} first argument must be an input or output, got ${ioType}`, args[0]!.span, frames, {
+                labels: [{ span: args[0]!.span, message: `expected InputIndex or OutputIndex, found ${ioType}`, primary: true }],
+              });
+            }
+            const isOut = ioType === 'OutputIndex';
+            if (stateDecl.mode === 'inline') {
+              emitter.op(isOut ? 'OUTPUTSTATEROOT' : 'UTXOSTATEROOT', expr.span, origin);
+              if (!emitStateHash()) {
+                emitter.op('DROP', expr.span, origin, -1);
+                return 'Error';
+              }
+              emitter.op('EQUAL', expr.span, origin, -1);
+              return 'Bool';
+            }
+            emitter.op('DUP', expr.span, origin, 1);
+            emitter.op(isOut ? 'OUTPUTBRANCHCOUNT' : 'UTXOBRANCHCOUNT', expr.span, origin);
+            emitter.number(2n, expr.span, origin);
+            emitter.op('NUMEQUAL', expr.span, origin, -1);
+            emitter.control('IF', expr.span, origin);
+            const before = emitter.height;
+            emitter.number(1n, expr.span, origin);
+            emitter.op(isOut ? 'OUTPUTBRANCH' : 'UTXOBRANCH', expr.span, origin, -1);
+            if (!emitStateHash()) {
+              emitter.op('DROP', expr.span, origin, -1);
+              emitter.number(0n, expr.span, origin);
+              emitter.control('ELSE', expr.span, origin); emitter.height = before;
+              emitter.op('DROP', expr.span, origin, -1);
+              emitter.number(0n, expr.span, origin);
+              emitter.control('ENDIF', expr.span, origin);
+              emitter.op('DROP', expr.span, origin, -1);
+              return 'Error';
+            }
+            emitter.op('EQUAL', expr.span, origin, -1);
+            emitter.control('ELSE', expr.span, origin); emitter.height = before;
+            emitter.op('DROP', expr.span, origin, -1);
+            emitter.number(0n, expr.span, origin);
+            emitter.control('ENDIF', expr.span, origin);
+            return 'Bool';
+          }
+        }
         if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
           return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
         }
@@ -1632,6 +1791,7 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
         ...(s.program.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
         ...(s.program.edition !== undefined ? { edition: s.program.edition } : {}),
         ...(s.program.optimizerVersion !== undefined ? { optimizerVersion: s.program.optimizerVersion } : {}),
+        ...(s.program.states?.length ? { states: new Map(s.program.states.map(st => [st.name, st])) } : {}),
         helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [],
       };
       const bag = new DiagnosticBag(new SourceManager(), '<source>'); requireOptions(options, bag);
