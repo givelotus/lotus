@@ -44,7 +44,7 @@ Nostr clients check which key signed a post. A relay can charge for access or re
 
 ## Privacy in everyday payments
 
-StampChat’s wallet could pay a contact at a fresh address each time. The payments remained visible on the blockchain. This takes away an address-reuse signal that blockchain analytics firms such as Chainalysis and TRM Labs can use to group payments. We built that protection into the normal payment flow. That’s what I mean by ambient privacy. [Taking Back Our Identities, 2020](https://lotus.net/writing/taking-back-our-identities/) · [CashWeb’s ambient privacy design](https://rapture.im/docs/protocol/ambient-privacy)
+Ambient privacy means getting privacy protections as part of an ordinary payment. StampChat built this into its wallet by using a fresh address each time you paid a contact. The payments remained visible on the blockchain. Using a fresh address removes one signal that blockchain analytics firms such as Chainalysis and TRM Labs can use to group payments. [Taking Back Our Identities, 2020](https://lotus.net/writing/taking-back-our-identities/) · [CashWeb’s ambient privacy design](https://rapture.im/docs/protocol/ambient-privacy)
 
 ## The acknowledgment I’m asking for
 
