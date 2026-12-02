@@ -152,6 +152,7 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   W0701: 'payout checked against this coin alone can absorb another input of the same policy',
   W0702: 'method always succeeds',
   W0703: 'Signature argument never used',
+  W0704: 'division or modulo by a dynamic divisor without an obvious non-zero guard',
   E1202: 'invalid target entrypoint',
   E1203: 'source feature not implemented for target',
   E1204: 'invalid portable semantic program',

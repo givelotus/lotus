@@ -32,6 +32,16 @@ const COMPARISONS = new Set(['==', '!=', '<', '>', '<=', '>=']);
  * becomes fee. Count the inputs that carry `this.root` (and require one), or compare the
  * payout with their sum.
  */
+function isIndexedOutputValue(expr: Expr | undefined): boolean {
+  let found = false;
+  walkExpr(expr, e => {
+    if (e.kind === 'member' && e.value === 'value' && e.left?.kind === 'index' && e.left.left?.kind === 'name' && e.left.left.value === 'tx.outputs') {
+      found = true;
+    }
+  });
+  return found;
+}
+
 function payoutMerge(method: Method, file: string): Diagnostic | undefined {
   let payout: Expr | undefined, bound = false;
   walkStmts(method.body, (s, loops) => {
@@ -42,7 +52,7 @@ function payoutMerge(method: Method, file: string): Diagnostic | undefined {
       if (inputLoop && mentions(e, 'this.root')) bound = true;
       walkExpr(e, x => {
         if (payout || x.kind !== 'binary' || !COMPARISONS.has(x.value!)) return;
-        const value = (side: Expr | undefined) => outputLoops.some(v => mentions(side, `${v}.value`));
+        const value = (side: Expr | undefined) => outputLoops.some(v => mentions(side, `${v}.value`)) || isIndexedOutputValue(side);
         const coin = (side: Expr | undefined) => mentions(side, 'this.coin.value');
         if ((value(x.left) && coin(x.right)) || (value(x.right) && coin(x.left))) payout = x;
       });
@@ -53,6 +63,71 @@ function payoutMerge(method: Method, file: string): Diagnostic | undefined {
     at(payout.span, file), { severity: 'warning',
       notes: ['each input under this policy runs the method against its own coin, so two such coins can share one payout and the rest becomes fee'],
       help: 'count the spend inputs whose coin requires this.root and require exactly one, or compare the payout with their summed value' });
+}
+
+/** W0704: division or modulo by a dynamic identifier without an obvious non-zero guard. */
+function unguardedDivisors(method: Method, file: string): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  const extractGuards = (expr: Expr | undefined, target: Set<string>): void => {
+    if (!expr || expr.kind !== 'binary') return;
+    if (expr.value === '&&') {
+      extractGuards(expr.left, target);
+      extractGuards(expr.right, target);
+      return;
+    }
+    if ((expr.value === '>' || expr.value === '>=' || expr.value === '!=') && expr.left?.kind === 'name' && expr.right?.kind === 'number') {
+      const n = BigInt(expr.right.value!);
+      if ((expr.value === '>' && n >= 0n) || (expr.value === '>=' && n >= 1n) || (expr.value === '!=' && n === 0n)) {
+        target.add(expr.left.value!);
+      }
+    }
+    if ((expr.value === '<' || expr.value === '<=' || expr.value === '!=') && expr.right?.kind === 'name' && expr.left?.kind === 'number') {
+      const n = BigInt(expr.left.value!);
+      if ((expr.value === '<' && n >= 0n) || (expr.value === '<=' && n >= 1n) || (expr.value === '!=' && n === 0n)) {
+        target.add(expr.right.value!);
+      }
+    }
+  };
+  const checkExpr = (expr: Expr | undefined, guarded: ReadonlySet<string>): void => {
+    if (!expr) return;
+    if (expr.kind === 'binary' && expr.value === '&&') {
+      checkExpr(expr.left, guarded);
+      const next = new Set(guarded);
+      extractGuards(expr.left, next);
+      checkExpr(expr.right, next);
+      return;
+    }
+    if (expr.kind === 'binary' && (expr.value === '/' || expr.value === '%') && expr.right?.kind === 'name' && !guarded.has(expr.right.value!)) {
+      out.push(diagnostic('W0704', `method ${method.name} uses '${expr.value}' with dynamic divisor ${expr.right.value} without a prior non-zero require`,
+        at(expr.right.span, file), { severity: 'warning',
+          notes: ['division or modulo by zero aborts script execution at runtime'],
+          help: `guard it with require(${expr.right.value} > 0); or require(${expr.right.value} != 0); before dividing` }));
+    }
+    checkExpr(expr.left, guarded);
+    checkExpr(expr.right, guarded);
+    for (const arg of expr.args ?? []) checkExpr(arg, guarded);
+  };
+  const walkBlock = (body: Stmt[] | undefined, incoming: ReadonlySet<string>): void => {
+    const guarded = new Set(incoming);
+    for (const s of body ?? []) {
+      if (s.kind === 'require') {
+        checkExpr(s.expr, guarded);
+        extractGuards(s.expr, guarded);
+      } else if (s.kind === 'if') {
+        checkExpr(s.expr, guarded);
+        const thenGuarded = new Set(guarded);
+        extractGuards(s.expr, thenGuarded);
+        walkBlock(s.then, thenGuarded);
+        walkBlock(s.otherwise, guarded);
+      } else if (s.kind === 'for') {
+        walkBlock(s.then, guarded);
+      } else {
+        checkExpr(s.expr, guarded);
+      }
+    }
+  };
+  walkBlock(method.body, new Set());
+  return out;
 }
 
 // Prove simple conditions that are true for every well-formed argument. A
@@ -112,6 +187,7 @@ export function lintProgram(program: Program, name: string, file = '<source>', c
     const merge = payoutMerge(method, file); if (merge) out.push(merge);
     const open = alwaysSucceeds(method, contract.kind === 'token', compiled, file); if (open) out.push(open);
     out.push(...unusedSignatures(method, file));
+    out.push(...unguardedDivisors(method, file));
   }
   return out;
 }
