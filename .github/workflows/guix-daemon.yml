@@ -7,6 +7,19 @@ on:
         required: true
         type: choice
         options: [lotusd]
+      smoke_run_id:
+        description: Prior component workflow run containing the archive to smoke-test
+        type: string
+      smoke_source_sha:
+        description: Expected full source revision of the prior workflow run
+        type: string
+      smoke_replica:
+        description: Which independent artifact to smoke-test
+        type: choice
+        options: [a, b]
+      smoke_archive_sha256:
+        description: Independently verified checksum of the binary tarball
+        type: string
   workflow_call:
     inputs:
       component:
@@ -25,7 +38,7 @@ permissions:
   contents: read
 jobs:
   dependency-preflight:
-    if: ${{ inputs.publish_component_artifact != true }}
+    if: ${{ inputs.publish_component_artifact != true && !inputs.smoke_run_id }}
     name: GCC 14 depends and daemon configuration preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -74,7 +87,7 @@ jobs:
             -DBUILD_PROOF_MANAGER_CLI=OFF -DBUILD_IGUANA=OFF -DBUILD_TX=OFF -DBUILD_SEEDER=OFF
   build:
     needs: dependency-preflight
-    if: ${{ always() && (inputs.publish_component_artifact == true || needs.dependency-preflight.result == 'success') }}
+    if: ${{ always() && !inputs.smoke_run_id && (inputs.publish_component_artifact == true || needs.dependency-preflight.result == 'success') }}
     name: Independent Guix Linux build ${{ matrix.replica }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -335,3 +348,52 @@ jobs:
           name: lotusd-x86_64-linux-gnu
           path: ${{ runner.temp }}/guix-release-dist/
           if-no-files-found: error
+
+  smoke_existing_archive:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.smoke_run_id != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PRIOR_RUN: ${{ inputs.smoke_run_id }}
+      PRIOR_SHA: ${{ inputs.smoke_source_sha }}
+      REPLICA: ${{ inputs.smoke_replica }}
+      EXPECTED_ARCHIVE_SHA: ${{ inputs.smoke_archive_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the originating workflow and exact source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PRIOR_RUN" =~ ^[0-9]+$ ]]
+          [[ "$PRIOR_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REPLICA" =~ ^[ab]$ ]]
+          [[ "$EXPECTED_ARCHIVE_SHA" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$PRIOR_SHA" '
+              .head_repository.full_name == $repo and .head_sha == $sha and
+              .event == "workflow_dispatch" and .path == ".github/workflows/release-components.yml"
+            '
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.smoke_run_id }}
+          name: guix-linux-${{ inputs.smoke_replica }}
+          path: downloaded
+      - name: Check the archive against the component manifest and smoke-test it
+        run: |
+          output="downloaded/guix-$REPLICA/output"
+          manifest=daemon/releases/lotusd/manifest.json
+          tag=$(jq -er .tag "$manifest")
+          [[ "$tag" =~ ^lotusd-v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          grep -Fx "source_commit=$(jq -er .source_commit "$manifest")" "$output/inputs.txt"
+          grep -Fx "source_tree=$(jq -er .source_tree "$manifest")" "$output/inputs.txt"
+          grep -Fx 'chronik=ON' "$output/inputs.txt"
+          grep -Fx 'nng=ON' "$output/inputs.txt"
+          archive="$output/x86_64-linux-gnu/$tag-x86_64-linux-gnu.tar.gz"
+          printf '%s  %s\n' "$EXPECTED_ARCHIVE_SHA" "$archive" | sha256sum --check --strict
+          daemon/scripts/guix-smoke-archive.sh "$output" "$tag" ON
