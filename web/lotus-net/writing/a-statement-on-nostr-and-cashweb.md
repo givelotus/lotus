@@ -52,7 +52,11 @@ In February 2023, I asked JC to pass along my request for a citation. He told me
 
 I usually keep private conversations private. I’m sharing these screenshots because they’re the only direct record I have of fiatjaf’s response to the paper. More than six years after the July 2020 exchange, I still haven’t seen the Nostr project cite CashWeb.
 
-I used my own money to build CashWeb and StampChat. I put time into the project that I could have spent on paid work. After the lawsuit against me, I stepped away from Bitcoin Cash development. I’ve kept a lower profile since then, and raising outside funding has been hard. A citation that links to the paper would give people a way to find the work, see who built it, and discover Rapture. That matters when you’re trying to grow a community and raise funding.
+I stepped away from Bitcoin Cash development after United American Corp. named me in a federal antitrust lawsuit over the 2018 Bitcoin Cash fork. The court dismissed the amended complaint with prejudice in March 2021. Defending the case cost more than $500,000. Bitcoin ABC was released under the MIT license, which says the software is provided “as is” and “without warranty of any kind.” [Court’s dismissal order](https://business.cch.com/ald/UNITEDAMERICANvBITMAIN20210331.pdf#page=2) · [Bitcoin ABC’s MIT license](https://raw.githubusercontent.com/Bitcoin-ABC/bitcoin-abc/v0.18.4/COPYING)
+
+The Electronic Frontier Foundation declined to take the case, and I saw little interest from the wider open-source community, including in crypto. Anyone who publishes code under the MIT license has a stake in what happens when a developer gets sued. I thought the case had no merit. It still took years to get it dismissed. That’s a risk for developers who publish under their own names and may have to bear the cost of defending themselves.
+
+I’ve kept a lower profile since then, and raising outside funding has been hard. I used my own money to build CashWeb and StampChat and put in time I could have spent on paid work. A citation that links to the paper would give people a way to find the work, see who built it, and discover Rapture. That matters when you’re trying to grow a community and raise funding.
 
 I’d like the maintainers to add an acknowledgment like this to Nostr’s README or public history.
 
