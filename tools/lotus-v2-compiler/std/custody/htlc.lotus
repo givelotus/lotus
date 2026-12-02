@@ -1,0 +1,15 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Hash Time-Locked Contract (HTLC) for non-custodial cross-chain atomic swaps.
+contract HTLC<recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32, refund_height: Int> {
+  function claim(sig: Signature, preimage: Bytes(64)) {
+    require(sha256(preimage) == secret_hash);
+    require(checksig(sig, recipient));
+  }
+
+  function refund(sig: Signature) {
+    require(check_lock(1, refund_height));
+    require(checksig(sig, refund_key));
+  }
+}

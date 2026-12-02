@@ -1,0 +1,61 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Capped-Supply Fungible Token using HAS_STATE (STATEHASH / STATEVERIFY) for supply tracking
+// and an irreversible lock_mint transition. Zero serialization on normal P2P token transfers.
+contract SupplyController<issuer: PublicKey, max_supply: Amount> {
+  function mint(sig: Signature, prev_issued: Amount, delta: Amount) {
+    require(checksig(sig, issuer));
+    require(delta > 0);
+    require(prev_issued >= 0);
+    next_issued = prev_issued + delta;
+    require(next_issued <= max_supply);
+    require(state_verify(state_hash(num2bin(prev_issued, 16), num2bin(0, 16))));
+    seen_in = 0;
+    for inp in tx.inputs {
+      if inp.requires_branch(this.root) { seen_in += 1; }
+    }
+    require(seen_in == 1);
+    continued = 0;
+    for out in tx.outputs {
+      if out.requires_branch(this.root) && out.state_root == state_hash(num2bin(next_issued, 16), num2bin(0, 16)) && out.value == this.coin.value {
+        continued += 1;
+      }
+    }
+    require(continued == 1);
+  }
+
+  function lock_mint(sig: Signature, prev_issued: Amount) {
+    require(checksig(sig, issuer));
+    require(state_verify(state_hash(num2bin(prev_issued, 16), num2bin(0, 16))));
+    seen_in = 0;
+    for inp in tx.inputs {
+      if inp.requires_branch(this.root) { seen_in += 1; }
+    }
+    require(seen_in == 1);
+    continued = 0;
+    for out in tx.outputs {
+      if out.requires_branch(this.root) && out.state_root == state_hash(num2bin(prev_issued, 16), num2bin(1, 16)) && out.value == this.coin.value {
+        continued += 1;
+      }
+    }
+    require(continued == 1);
+  }
+}
+
+token CappedSupplyToken<controller: ContractRootHash, transfer_rules: ContractRootHash> {
+  function issue(amount: Amount) {
+    require(amount > 0);
+    auth = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(controller) { auth += 1; }
+    }
+    require(auth == 1);
+    for out in tx.outputs {
+      if out.token_id == this.root {
+        require(out.requires_branch(transfer_rules));
+        require(!out.exclusive_branch(transfer_rules));
+      }
+    }
+  }
+}

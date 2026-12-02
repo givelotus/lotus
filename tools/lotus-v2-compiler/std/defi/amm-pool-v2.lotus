@@ -1,0 +1,56 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Profile B Constant-Product AMM Controller using HAS_STATE (STATEHASH/STATEVERIFY),
+// MUL128_WIDE (no < 2^50 reserve cap), and SQRT for LP share minting. Zero admin keys.
+contract AmmPoolV2<fee_bps: Int, min_liquidity: Amount> {
+  function first_deposit(x: Amount, y: Amount) {
+    require(x > 0 && y > 0);
+    require(state_verify(state_hash(num2bin(0, 16), num2bin(0, 16), num2bin(0, 16))));
+    lp = sqrt(x * y) - min_liquidity;
+    require(lp > 0);
+    seen_in = 0;
+    for inp in tx.inputs {
+      if inp.requires_branch(this.root) { seen_in += 1; }
+    }
+    require(seen_in == 1);
+    continued = 0;
+    for out in tx.outputs {
+      if out.requires_branch(this.root) &&
+         out.state_root == state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp + min_liquidity, 16)) {
+        continued += 1;
+      }
+    }
+    require(continued == 1);
+  }
+
+  function swap_0_for_1(old_x: Amount, old_y: Amount, total_lp: Amount, dx: Amount, dy: Amount, min_out: Amount) {
+    require(dx > 0 && dy >= min_out && dy < old_y);
+    require(state_verify(state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16))));
+    next_x = old_x + dx;
+    next_y = old_y - dy;
+    let (lhs_hi, lhs_lo) = mul128_wide(next_x * 10000 - dx * fee_bps, next_y * 10000);
+    let (rhs_hi, rhs_lo) = mul128_wide(old_x * 10000, old_y * 10000);
+    // 256-bit unsigned comparison: (lhs_hi > rhs_hi) || (lhs_hi == rhs_hi && lhs_lo >= rhs_lo)
+    let (min_hi, max_hi) = less_swap(lhs_hi, rhs_hi);
+    let (min_lo, max_lo) = less_swap(lhs_lo, rhs_lo);
+    require(
+      (lhs_hi != rhs_hi && max_hi == lhs_hi) ||
+      (lhs_hi == rhs_hi && (lhs_lo == rhs_lo || max_lo == lhs_lo))
+    );
+    require(size(min_hi) == 16 && size(min_lo) == 16);
+    seen_in = 0;
+    for inp in tx.inputs {
+      if inp.requires_branch(this.root) { seen_in += 1; }
+    }
+    require(seen_in == 1);
+    continued = 0;
+    for out in tx.outputs {
+      if out.requires_branch(this.root) &&
+         out.state_root == state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16)) {
+        continued += 1;
+      }
+    }
+    require(continued == 1);
+  }
+}

@@ -1,0 +1,30 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
+// Requires either a minimum native XPI royalty output to the creator branch or a creator signature.
+contract RoyaltyTransferRules<creator: PublicKey, creator_wallet: ContractRootHash, min_royalty_xpi: Amount> {
+  function transfer_with_royalty() {
+    paid = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+      if out.flags == 0 && out.requires_branch(creator_wallet) && out.value >= min_royalty_xpi {
+        paid += 1;
+      }
+    }
+    require(paid >= 1);
+  }
+
+  function creator_exempt_transfer(creator_sig: Signature) {
+    require(checksig(creator_sig, creator));
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+    }
+  }
+}

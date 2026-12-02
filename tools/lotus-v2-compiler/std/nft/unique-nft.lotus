@@ -1,0 +1,30 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Unique 1-of-1 NFT: singleton value == 1 genesis mint bound to a unique creator seed outpoint
+// and an immutable metadata commitment hash (anchored alongside an IS_BURN metadata output).
+token UniqueNFT<
+  seed_txid: Bytes32,
+  seed_vout: Int,
+  metadata_hash: Bytes32,
+  transfer_rules: ContractRootHash
+> {
+  function mint(amount: Amount, commitment: Bytes32) {
+    require(amount >= 1 && amount <= 1);
+    require(commitment == metadata_hash);
+    seed_spent = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.txid == seed_txid && inp.vout == seed_vout {
+        seed_spent += 1;
+      }
+    }
+    require(seed_spent == 1);
+    for out in tx.outputs {
+      if out.token_id == this.root {
+        require(out.value >= 1 && out.value <= 1);
+        require(out.requires_branch(transfer_rules));
+        require(!out.exclusive_branch(transfer_rules));
+      }
+    }
+  }
+}

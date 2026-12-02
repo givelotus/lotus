@@ -1,0 +1,36 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// 0x-Style Partial-Fill Limit Order with Pratt-indexed injective payouts:
+// For order input at index i: outputs[2*i] = maker payout, outputs[2*i+1] = order remainder.
+// Enforces anti-dust atomic remainder rule: fill >= min_fill && (rem == 0 || rem >= min_fill).
+contract IndexedLimitOrder<
+  maker: PublicKey,
+  maker_payout: ContractRootHash,
+  quote_token: TokenId,
+  price_num: Int,
+  price_den: Int,
+  min_fill: Amount
+> {
+  function fill(fill_amount: Amount, payout_idx: Int, remainder_idx: Int) {
+    require(price_den > 0);
+    require(fill_amount >= min_fill);
+    require(fill_amount <= this.coin.value);
+    rem = this.coin.value - fill_amount;
+    require(rem <= 0 || rem >= min_fill);
+    require(payout_idx == 2 * this.input_index);
+    require(remainder_idx == 2 * this.input_index + 1);
+    require(tx.outputs[payout_idx].token_id == quote_token);
+    require(tx.outputs[payout_idx].requires_branch(maker_payout));
+    require(tx.outputs[payout_idx].value * price_den >= fill_amount * price_num);
+    if rem > 0 {
+      require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
+      require(tx.outputs[remainder_idx].value == rem);
+      require(tx.outputs[remainder_idx].requires_branch(this.root));
+    }
+  }
+
+  function cancel(maker_sig: Signature) {
+    require(checksig(maker_sig, maker));
+  }
+}

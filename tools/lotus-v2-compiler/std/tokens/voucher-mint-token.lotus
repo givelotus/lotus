@@ -1,0 +1,30 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Outpoint-Bound Signed Voucher Mint Token:
+// Issuer signs (token_id, bound_txid, bound_vout, amount) off-chain; user mints directly
+// without global state contention. Single-use is enforced by UTXO consensus on (bound_txid, bound_vout).
+token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
+  function mint_with_voucher(amount: Amount, voucher_sig: Signature, bound_txid: Bytes32, bound_vout: Int) {
+    require(amount > 0);
+    found = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.txid == bound_txid && inp.vout == bound_vout {
+        found += 1;
+      }
+    }
+    require(found == 1);
+    require(checkdatasig(
+      voucher_sig,
+      blake3(cat(cat(this.root, bound_txid), cat(num2bin(bound_vout, 16), num2bin(amount, 16)))),
+      issuer,
+      0
+    ));
+    for out in tx.outputs {
+      if out.token_id == this.root {
+        require(out.requires_branch(transfer_rules));
+        require(!out.exclusive_branch(transfer_rules));
+      }
+    }
+  }
+}

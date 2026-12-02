@@ -1,0 +1,20 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// 2-of-3 Arbiter Escrow with timeout refund to buyer.
+contract ArbiterEscrow<buyer: PublicKey, seller: PublicKey, arbiter: PublicKey, timeout_height: Int> {
+  function release(buyer_sig: Signature, seller_sig: Signature) {
+    require(checksig(buyer_sig, buyer));
+    require(checksig(seller_sig, seller));
+  }
+
+  function arbitrate(arbiter_sig: Signature, party_sig: Signature) {
+    require(checksig(arbiter_sig, arbiter));
+    require(checksig(party_sig, buyer) || checksig(party_sig, seller));
+  }
+
+  function timeout_refund(buyer_sig: Signature) {
+    require(check_lock(1, timeout_height));
+    require(checksig(buyer_sig, buyer));
+  }
+}
