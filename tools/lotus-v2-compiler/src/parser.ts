@@ -395,7 +395,7 @@ export class Parser {
       }
       if (start.text === 'state') {
         let mode: StateMode = 'separate';
-        if (this.peek().text === 'separate' || this.peek().text === 'inline') {
+        if ((this.peek().text === 'separate' || this.peek().text === 'inline') && this.tokens[this.i + 1]?.text !== '{') {
           mode = this.take().text as StateMode;
         }
         const name = this.ident();
