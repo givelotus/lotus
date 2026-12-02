@@ -361,6 +361,7 @@ jobs:
             > "$release_dir/build-info-x86_64-linux-gnu.json"
           sudo apt-get update
           sudo apt-get install -y rpm
-          daemon/scripts/guix-system-package-smoke.sh "$release_dir"
+          daemon/scripts/guix-system-package-smoke.sh "$release_dir" build
+          daemon/scripts/guix-system-package-smoke.sh "$release_dir" check
           (cd "$release_dir" && sha256sum --check --strict ./*.sha256)
           jq -e '.system_packages | length == 2' "$release_dir/build-info-x86_64-linux-gnu.json"
