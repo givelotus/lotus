@@ -18,6 +18,12 @@ Fiatjaf suggested using Lightning for payments. JC also forwarded a message in w
 
 *The July 27 exchange, followed by a close-up of the review JC sent.*
 
+Fiatjaf liked the design and thought CashWeb could work without money. Here is the passage where he explains why.
+
+> I think it could work well without any money involved, and they are just including money on their mix mostly as an afterthought to get funding from BCH millionaires, and it is still pretty much optional.
+
+In his follow-up, fiatjaf distinguished CashWeb from StampChat and recognized that StampChat required a payment as an anti-spam measure. He wondered whether that payment went to miners. The CashWeb paper calls for senders to pay recipients. We designed those payments into the protocol from the start to deter spam and abuse. [CashWeb paper, section 2.2.2](https://web.archive.org/web/20210111213657/https://getstamp.io/whitepaper.pdf#page=4)
+
 On August 19, JC sent me a group-chat screenshot in which fiatjaf wrote “matrix is crap” and “cashweb is better.” He called CashWeb “a simple and good idea” while discussing whether Mastodon clients could fetch posts directly from the servers of people they follow.
 
 ![The August 19, 2020 date in Telegram above the group chat screenshot JC sent.](/assets/writing/cashweb-nostr-04-august-19-telegram-context.jpeg)
@@ -32,6 +38,8 @@ Fiatjaf built a separate implementation. The first surviving commit contains a s
 
 StampChat put a price beside the Send button. A sender attached a small payment, or stamp, to a message. Two people in a conversation could pass value back and forth. Someone sending a million unsolicited messages would have to put up value a million times and would have little reason to expect it back. [CashWeb paper, sections 2.2.2 and 3.3](https://web.archive.org/web/20210111213657/https://getstamp.io/whitepaper.pdf#page=4)
 
+CashWeb built on Hal Finney’s Reusable Proofs of Work (RPOW). Finney turned proofs of work into tokens people could pass on. CashWeb used spendable coins from a proof-of-work chain in that role, starting with Bitcoin Cash. The recipient could reuse the payment to send a message of their own. [Finney’s RPOW notes](https://nakamotoinstitute.org/finney/rpow/index.html)
+
 Nostr clients check which key signed a post. A relay can charge for access or require proof of work, which makes a sender spend computing time. A Lightning zap is a tip a reader can send after a post appears. StampChat put the payment in the act of sending. [Base protocol](https://github.com/nostr-protocol/nips/blob/master/01.md) · [Relay fees](https://github.com/nostr-protocol/nips/blob/master/11.md) · [Proof of work](https://github.com/nostr-protocol/nips/blob/master/13.md) · [Lightning zaps](https://github.com/nostr-protocol/nips/blob/master/57.md)
 
 ## Privacy in everyday payments
@@ -40,9 +48,11 @@ StampChat’s wallet could pay a contact at a fresh address each time. The payme
 
 ## The acknowledgment I’m asking for
 
-I asked JC to contact fiatjaf about a citation in February 2023. JC confirmed that he had told fiatjaf about CashWeb and recalled fiatjaf already working on Nostr at the time. We remember the timing differently.
+In February 2023, I asked JC to pass along my request for a citation. He told me he had messaged fiatjaf and recalled that fiatjaf was already working on Nostr when he introduced him to CashWeb. We remember the timing differently.
 
-I used my own money to build CashWeb and StampChat. I put time into the project that I could have spent on paid work. After the lawsuit against me, I stepped away from Bitcoin Cash development. I’ve kept a lower profile since then, and raising outside funding has been hard. A citation would give people a way to find the work and see who built it.
+I usually keep private conversations private. I’m sharing these screenshots because they’re the only direct record I have of fiatjaf’s response to the paper. More than six years after the July 2020 exchange, I still haven’t seen the Nostr project cite CashWeb.
+
+I used my own money to build CashWeb and StampChat. I put time into the project that I could have spent on paid work. After the lawsuit against me, I stepped away from Bitcoin Cash development. I’ve kept a lower profile since then, and raising outside funding has been hard. A citation that links to the paper would give people a way to find the work, see who built it, and discover Rapture. That matters when you’re trying to grow a community and raise funding.
 
 I’d like the maintainers to add an acknowledgment like this to Nostr’s README or public history.
 
