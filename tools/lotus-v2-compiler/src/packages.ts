@@ -813,8 +813,42 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   if (options.optimize === true && root.manifest.optimizer === 'none') {
     throw new PackageError('manifest', 'compile option optimize: true conflicts with manifest optimizer "none"', root.manifestFile);
   }
-  const explicitEdition = options.edition ?? root.manifest.edition;
-  const explicitOptimizer = options.optimizerVersion ?? root.manifest.optimizer;
+  let pragmaEdition: CompilerEdition | undefined;
+  let pragmaOptimizer: OptimizerVersion | undefined;
+  for (const node of modules.values()) {
+    if (node.program.edition !== undefined) {
+      if (pragmaEdition !== undefined && pragmaEdition !== node.program.edition) {
+        throw new PackageError('manifest', `conflicting source pragma edition ${JSON.stringify(node.program.edition)} vs ${JSON.stringify(pragmaEdition)}`, node.file);
+      }
+      pragmaEdition = node.program.edition;
+    }
+    if (node.program.optimizerVersion !== undefined) {
+      if (pragmaOptimizer !== undefined && pragmaOptimizer !== node.program.optimizerVersion) {
+        throw new PackageError('manifest', `conflicting source pragma optimizer ${JSON.stringify(node.program.optimizerVersion)} vs ${JSON.stringify(pragmaOptimizer)}`, node.file);
+      }
+      pragmaOptimizer = node.program.optimizerVersion;
+    }
+  }
+  if (pragmaEdition !== undefined && root.manifest.edition !== undefined && pragmaEdition !== root.manifest.edition) {
+    throw new PackageError('manifest', `source pragma edition ${JSON.stringify(pragmaEdition)} conflicts with manifest edition ${JSON.stringify(root.manifest.edition)}`, root.manifestFile);
+  }
+  if (pragmaEdition !== undefined && options.edition !== undefined && pragmaEdition !== options.edition) {
+    throw new PackageError('manifest', `compile option edition ${JSON.stringify(options.edition)} conflicts with source pragma edition ${JSON.stringify(pragmaEdition)}`, root.manifestFile);
+  }
+  if (pragmaOptimizer !== undefined && root.manifest.optimizer !== undefined && pragmaOptimizer !== root.manifest.optimizer) {
+    throw new PackageError('manifest', `source pragma optimizer ${JSON.stringify(pragmaOptimizer)} conflicts with manifest optimizer ${JSON.stringify(root.manifest.optimizer)}`, root.manifestFile);
+  }
+  if (pragmaOptimizer !== undefined && options.optimizerVersion !== undefined && pragmaOptimizer !== options.optimizerVersion) {
+    throw new PackageError('manifest', `compile option optimizerVersion ${JSON.stringify(options.optimizerVersion)} conflicts with source pragma optimizer ${JSON.stringify(pragmaOptimizer)}`, root.manifestFile);
+  }
+  if (options.optimize === false && pragmaOptimizer !== undefined && pragmaOptimizer !== 'none') {
+    throw new PackageError('manifest', `compile option optimize: false conflicts with source pragma optimizer ${JSON.stringify(pragmaOptimizer)}`, root.manifestFile);
+  }
+  if (options.optimize === true && pragmaOptimizer === 'none') {
+    throw new PackageError('manifest', 'compile option optimize: true conflicts with source pragma optimizer "none"', root.manifestFile);
+  }
+  const explicitEdition = options.edition ?? root.manifest.edition ?? pragmaEdition;
+  const explicitOptimizer = options.optimizerVersion ?? root.manifest.optimizer ?? pragmaOptimizer;
   const effectiveOptimize = explicitOptimizer !== undefined ? explicitOptimizer !== 'none' : options.optimize;
   let effectiveOptions: CompileOptions = {
     ...(options as CompileOptions),
@@ -995,10 +1029,10 @@ export function createSpendBundle(
   sources: string | Record<string, string> | readonly { path: string; content: string }[],
   options: SpendBundleOptions = {},
 ): SpendBundle {
-  const edition = resolveCompilerEdition(options.edition ?? artifact.build?.compiler?.edition ?? DEFAULT_COMPILER_EDITION);
+  const edition = resolveCompilerEdition(options.edition ?? artifact.build?.compiler?.edition ?? artifact.compiler?.edition ?? DEFAULT_COMPILER_EDITION);
   const optimizerVersion = resolveOptimizerVersion({
     optimize: options.optimize ?? (artifact.build?.compiler?.profile === 'unoptimized' ? false : undefined),
-    optimizerVersion: options.optimizerVersion ?? artifact.build?.compiler?.optimizerVersion,
+    optimizerVersion: options.optimizerVersion ?? artifact.build?.compiler?.optimizerVersion ?? artifact.compiler?.optimizerVersion,
   });
   const languageVersion: LanguageVersion = options.languageVersion ?? artifact.languageVersion ?? 0;
   const reconstructedContractBindings: Record<string, BoundValue> = {};

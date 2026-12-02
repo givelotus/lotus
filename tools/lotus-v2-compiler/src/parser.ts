@@ -210,9 +210,11 @@ export class Parser {
   private expression(minBp = 0, depth = 0): Expr {
     if (depth > 64) this.fatal('E0105', 'expression depth exceeded', this.peek().span);
     let left = this.nud(depth);
+    let steps = 0;
     while (true) {
       const bp = this.ledBindingPower(this.peek().text);
       if (bp === 0 || bp < minBp) break;
+      if (++steps > 1024) this.fatal('E0105', 'expression depth exceeded', this.peek().span);
       left = this.led(left, bp, depth);
     }
     return left;

@@ -1,12 +1,12 @@
 /** Bounded symbolic stack rewrites over lowered P03 instructions. */
-import type { Span } from './compiler.js';
+import { bytes, concat, type Span } from './compiler.js';
 import { sha256 } from '@noble/hashes/sha256';
 import { blake3 } from '@noble/hashes/blake3';
-import { opcodeSpec } from './opcodes.js';
+import { opcodeByte, opcodeSpec } from './opcodes.js';
 
 export type SourceEntry = { source: Span; expandedFrom?: Span; optimizedFrom?: { op: string; source: Span; expandedFrom?: Span }[];
   byteStart: number; byteEnd: number; op: string };
-export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean };
+export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean; file?: string };
 
 /** Structured optimizer error carrying source-span provenance for Clang-style diagnostics. */
 export class OptimizerError extends Error {
@@ -56,12 +56,17 @@ function push(raw: Uint8Array, source: readonly Instruction[], numeric: boolean)
   else if (value === -1n) { wire = Uint8Array.of(0x4d); op = 'NEGATIVE_ONE'; }
   else if (value !== undefined && value >= 1n && value <= 16n) {
     wire = Uint8Array.of(0x4d + Number(value)); op = `N(${value})`;
-  } else {
+  } else if (raw.length > 0 && raw.length <= 75) {
     wire = Uint8Array.of(raw.length, ...raw); op = `PUSH_${raw.length}`;
+  } else {
+    wire = concat(Uint8Array.of(0x4c), bytes(raw)); op = 'PUSHDATA';
   }
   const last = source.at(-1)!;
-  return { wire, delta: 1, foldable: source.slice(0, -1).every(entry => entry.foldable),
-    map: { ...last.map, op, optimizedFrom: source.flatMap(origin) } };
+  return {
+    wire, delta: 1, foldable: source.slice(0, -1).every(entry => entry.foldable),
+    ...(last.file ? { file: last.file } : {}),
+    map: { ...last.map, op, optimizedFrom: source.flatMap(origin) },
+  };
 }
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
@@ -413,7 +418,7 @@ function foldBinaryV2(a: Instruction, b: Instruction, c: Instruction): Instructi
       if (right !== 0n && !(left === INT_MIN && right === -1n)) result = left / right;
       break;
     case 'MOD':
-      if (right !== 0n) result = left % right;
+      if (right !== 0n && !(left === INT_MIN && right === -1n)) result = left % right;
       break;
     case 'MIN':
       result = left <= right ? left : right;
@@ -443,11 +448,14 @@ const symbolicOpsV2 = new Set([
   'CHECKDATASIG', 'LEAFHASH', 'NODEHASH', 'SIGHASH',
   'TXMINTCOUNT', 'TXID', 'CHAINID',
   'OUTPOINTTXID', 'OUTPOINTINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
-  'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'ENFORCEOUTPUT', 'TXTOKENBALANCE',
+  'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE',
 ]);
 
 function symbolicRegionV2(entries: readonly Instruction[], state: State, budget: { left: number; next: number }): Instruction[] {
-  if (--budget.left < 0) throw new Error('symbolic optimizer budget exceeded');
+  if (--budget.left < 0) {
+    const first = entries[0];
+    throw new OptimizerError('E0708', 'symbolic optimizer budget exceeded', first?.map.source ? { ...first.map.source, ...(first.file ? { file: first.file } : {}) } : undefined, first ? origin(first) : []);
+  }
   const fresh = (kind: string): Cell => unknown(`${kind}:${budget.next++}`);
   const out: Instruction[] = [];
   for (let i = 0; i < entries.length; i++) {
@@ -600,13 +608,13 @@ function optimizeInstructionsV2(original: readonly Instruction[], argumentCount:
       else if (foldedBinary) { next.push(foldedBinary); i += 2; changed = true; }
       else if (foldedUnary) { next.push(foldedUnary); i++; changed = true; }
       else if (b && a.map.op === 'ZERO' && b.map.op === 'PICK') {
-        next.push(fuse(a, b, 'DUP', 0x7a)); i++; changed = true;
+        next.push(fuse(a, b, 'DUP', opcodeByte('DUP'))); i++; changed = true;
       } else if (b && a.map.op === 'CHECKSIG' && b.map.op === 'VERIFY') {
-        next.push(fuse(a, b, 'CHECKSIGVERIFY', 0xbc)); i++; changed = true;
+        next.push(fuse(a, b, 'CHECKSIGVERIFY', opcodeByte('CHECKSIGVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {
-        next.push(fuse(a, b, 'EQUALVERIFY', 0x92)); i++; changed = true;
+        next.push(fuse(a, b, 'EQUALVERIFY', opcodeByte('EQUALVERIFY'))); i++; changed = true;
       } else if (b && a.map.op === 'NUMEQUAL' && b.map.op === 'VERIFY') {
-        next.push(fuse(a, b, 'NUMEQUALVERIFY', 0xa7)); i++; changed = true;
+        next.push(fuse(a, b, 'NUMEQUALVERIFY', opcodeByte('NUMEQUALVERIFY'))); i++; changed = true;
       } else next.push(a);
     }
     entries = next;

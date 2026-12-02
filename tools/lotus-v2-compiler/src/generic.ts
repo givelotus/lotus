@@ -162,8 +162,15 @@ class Compiler {
     this.problem(code, message, span, frames, extra); this.diag.finish();
   }
   private hint(name: string, scope?: Env): DiagnosticExtra {
-    const best = suggest(name, [...(scope ? scope.keys() : []), ...this.program.helpers.keys(), ...this.program.contracts.keys(),
-      'checksig', 'sha256', 'hash256', 'blake3', 'leaf_hash', 'contract_root', 'merkle_root', 'num_bytes', 'check_lock', 'check_sequence']);
+    const best = suggest(name, [
+      ...(scope ? scope.keys() : []), ...this.program.helpers.keys(), ...this.program.contracts.keys(),
+      'checksig', 'checkdatasig', 'sighash', 'sha256', 'hash256', 'blake3',
+      'leaf_hash', 'leaf_hash_bytes', 'node_hash', 'contract_root', 'merkle_root',
+      'num_bytes', 'check_lock', 'check_sequence',
+      'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
+      'cat', 'size', 'num2bin', 'bin2num',
+      'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
+    ]);
     return best ? { help: `did you mean '${best}'?` } : {};
   }
   private contract(name: string, span?: Span): Contract { const c = this.program.contracts.get(name); if (!c) this.fatal(span ? 'E0303' : 'E0605', `unknown contract ${name}`, span ?? this.program.contracts.values().next().value?.span); return c; }
@@ -397,12 +404,13 @@ class Compiler {
             });
           }
           const field = expr.value!;
+          const onCoin = expr.left!.kind === 'member' && expr.left!.value === 'coin';
           if (field === 'coin') {
-            if (base !== 'InputIndex') return this.problem('E0412', 'coin field requires an input', expr.span, frames);
+            if (base !== 'InputIndex' || onCoin) return this.problem('E0412', 'coin field requires an input', expr.span, frames);
             return 'InputIndex';
           }
           if (field === 'is_spend') {
-            if (base !== 'InputIndex') return this.problem('E0412', 'is_spend requires an input', expr.span, frames);
+            if (base !== 'InputIndex' || onCoin) return this.problem('E0412', 'is_spend requires an input', expr.span, frames);
             return 'Bool';
           }
           if (field === 'txid' || field === 'vout') {

@@ -90,7 +90,7 @@ export class ForthEmitter {
     };
     this.ir.push(node);
     this.map.push(entryMap);
-    this.instructions.push({ wire, map: entryMap, delta, foldable });
+    this.instructions.push({ wire, map: entryMap, delta, foldable, ...(node.span.file ? { file: node.span.file } : {}) });
     this.length += wire.length;
     this.height += delta;
     if (this.height < 0) this.fail('E9001', 'compiler stack underflow', node.span, this.frames);

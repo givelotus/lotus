@@ -165,7 +165,8 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     unhex(o.tokenId, 32);
   } else if (o.tokenId !== undefined) throw Error("native output has token ID");
   if (hasState) {
-    if (!o.stateRoot) throw Error("state root required");
+    if (!o.stateRoot || o.stateRoot === "00".repeat(32))
+      throw Error("state root required");
     unhex(o.stateRoot, 32);
   } else if (o.stateRoot !== undefined) throw Error("stateless output has state root");
   if (

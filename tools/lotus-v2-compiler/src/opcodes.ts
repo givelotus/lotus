@@ -52,8 +52,8 @@ export const P03_OPCODES = {
   RETURN: op(0x66, 'control', 0, 0),
   ENUMERATE: op(0x69, 'control', 1, 1),
   ENDENUMERATE: op(0x6a, 'control', 0, 0),
-  BREAK: op(0x6b, 'control', 0, 0),
-  EMITLOG: op(0x6c, 'control', 2, 0),
+  BREAK: op(0x6b, 'control', 2, 0),
+  EMITLOG: op(0x6c, 'control', null, 0),
   COND_BREAK: op(0x6d, 'control', 1, 0),
 
   // Stack
@@ -162,7 +162,7 @@ export const P03_OPCODES = {
   UTXOOUTPUT: op(0xdc, 'input', 1, 1),
   UTXOREQUIRESBRANCH: op(0xdd, 'input', 2, 1),
   UTXOFLAGS: op(0xde, 'input', 1, 1),
-  INPUTWITNESSARG: op(0xdf, 'input', 2, 1),
+  INPUTWITNESSARG: op(0xdf, 'input', 3, 1),
 
   // Output introspection & enforcement
   OUTPUTFLAGS: op(0xe0, 'output', 1, 1),
@@ -176,7 +176,7 @@ export const P03_OPCODES = {
   OUTPUTREQUIRESBRANCH: op(0xe8, 'output', 2, 1),
   OUTPUTEXCLUSIVEBRANCH: op(0xe9, 'output', 2, 1),
   OUTPUTCONTINUESBRANCH: op(0xea, 'output', 2, 1),
-  ENFORCEOUTPUT: op(0xeb, 'output', 2, 0),
+  ENFORCEOUTPUT: op(0xeb, 'output', null, 0),
   TXTOKENBALANCE: op(0xec, 'output', 1, 2),
   STATEVERIFY: op(0xed, 'output', 1, 0),
   UTXOSTATEROOT: op(0xee, 'output', 1, 1),

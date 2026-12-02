@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileContract, verifyArtifactSource } from '../dist/generic.js';
 import { encodeAssetOutput } from '../dist/transaction-runtime.js';
+import { compileTargetContract } from '../dist/target-compiler.js';
 
-const PUBKEY = '02'.repeat(32); // valid lift_x? Let's use generator G x-coord
 const G_X = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const HASH32 = '11'.repeat(32);
 const TOKEN32 = '22'.repeat(32);
@@ -168,12 +168,59 @@ test('transaction-runtime encodes HAS_STATE outputs (flags 4 and 5) and rejects 
   assert.equal(Buffer.from(tokenStateful.slice(9, 41)).toString('hex'), TOKEN32);
   assert.equal(Buffer.from(tokenStateful.slice(41, 73)).toString('hex'), HASH32);
 
-  // Missing stateRoot on flags=4 must reject.
+  // Missing or all-zero stateRoot on flags=4 must reject.
   assert.throws(() => encodeAssetOutput({ flags: 4, value: 1000n, branches: [G_X], paths: [[0]] }), /state root required/);
+  assert.throws(() => encodeAssetOutput({ flags: 4, value: 1000n, stateRoot: '00'.repeat(32), branches: [G_X], paths: [[0]] }), /state root required/);
   // Unexpected stateRoot on flags=0 must reject.
   assert.throws(() => encodeAssetOutput({ flags: 0, value: 1000n, stateRoot: HASH32, branches: [G_X], paths: [[0]] }), /stateless output has state root/);
   // HAS_STATE | IS_BURN (flags=6) must reject.
   assert.throws(() => encodeAssetOutput({ flags: 6, value: 0n, stateRoot: HASH32, branches: [G_X], paths: [] }), /output flags or policy/);
+});
+
+test('v2 optimizer encodes >75-byte CAT folds as PUSHDATA (0x4c) and refuses to fold trapping DIV/MOD/SQRT', () => {
+  const catSrc = `
+    pragma edition "2026.1";
+    pragma optimizer "v2";
+    contract BigCat {
+      function check(expected: Bytes(8192)) {
+        require(expected == cat(cat(sha256(num_bytes(1)), sha256(num_bytes(2))), sha256(num_bytes(3))));
+      }
+    }
+  `;
+  const catArt = compileContract(catSrc, { contract: 'BigCat', bindings: {} });
+  const pushEntry = catArt.methods[0].sourceMap.find(m => m.op === 'PUSHDATA');
+  assert.ok(pushEntry, 'expected 96-byte CAT fold to emit PUSHDATA (0x4c)');
+  const wire = Buffer.from(catArt.methods[0].scriptHex, 'hex');
+  assert.equal(wire[pushEntry.byteStart], 0x4c);
+  assert.equal(wire[pushEntry.byteStart + 1], 96);
+
+  // INT_MIN % -1, x / 0, and sqrt(-1) must NOT be folded away by v2.
+  const trapSrc = `
+    pragma edition "2026.1";
+    pragma optimizer "v2";
+    contract TrapOps {
+      function check() {
+        require((-170141183460469231731687303715884105728) % (-1) == 0);
+        require(1 / 0 == 0);
+        require(sqrt(-1) == 0);
+      }
+    }
+  `;
+  const trapArt = compileContract(trapSrc, { contract: 'TrapOps', bindings: {} });
+  const trapOps = trapArt.methods[0].sourceMap.map(m => m.op);
+  assert.ok(trapOps.includes('MOD'), 'INT_MIN % -1 must not fold');
+  assert.ok(trapOps.includes('DIV'), '1 / 0 must not fold');
+  assert.ok(trapOps.includes('SQRT'), 'sqrt(-1) must not fold');
+});
+
+test('eCash target rejects source pragma optimizer != none', () => {
+  assert.throws(
+    () => compileTargetContract(
+      'pragma optimizer "v2"; contract E { function f(a: Bytes32, b: Bytes32) { require(a == b); } }',
+      { target: 'ecash', contract: 'E', bindings: {} },
+    ),
+    /E1203/,
+  );
 });
 
 test('Pratt parser supports indexed tx.inputs[k] and tx.outputs[k] member access and calls', () => {
@@ -220,7 +267,8 @@ test('Clang-style multi-label diagnostics point to exact offending subexpression
   assert.match(rendered, /type-err\.lotus:3:13/);
   assert.match(rendered, /left operand has type Int/);
   assert.match(rendered, /right operand has type Bytes32/);
-  assert.match(rendered, /\^/);
+  // Primary caret must point specifically at `h` (1 char), not the entire `x == h` span.
+  assert.match(rendered, /\|\s+\^ right operand has type Bytes32/);
 
   // Invalid index target points directly at the bad receiver with a caret.
   let idxErr;

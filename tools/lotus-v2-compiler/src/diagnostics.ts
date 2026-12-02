@@ -351,7 +351,12 @@ export function renderDiagnostic(d: Diagnostic, sources: SourceManager = new Sou
   const marks: Mark[] = [];
   if (d.primary?.span) {
     const own = d.labels.find(l => l.primary);
-    marks.push({ file: d.primary.file, span: d.primary.span, message: own?.message ?? '', primary: true });
+    marks.push({
+      file: own?.file ?? own?.span.file ?? d.primary.file,
+      span: own?.span ?? d.primary.span,
+      message: own?.message ?? '',
+      primary: true,
+    });
   }
   for (const l of d.labels) if (!l.primary) marks.push({ file: l.file ?? l.span.file ?? d.primary?.file ?? '<source>', span: l.span, message: l.message, primary: false });
   const files = [...new Set(marks.map(m => m.file))];
