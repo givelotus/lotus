@@ -232,25 +232,29 @@ jobs:
   compare:
     needs: build
     runs-on: ubuntu-24.04
+    env:
+      REPLICA_A: replicas/guix-linux-a/guix-a
+      REPLICA_B: replicas/guix-linux-b/guix-b
     steps:
+      - uses: actions/checkout@v4
+        if: inputs.publish_component_artifact == true
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: guix-linux-*
           path: replicas
       - name: Compare independent archives
         run: |
-          find replicas -name SHA256SUMS -print
-          first=$(find replicas/guix-linux-a -name SHA256SUMS)
-          second=$(find replicas/guix-linux-b -name SHA256SUMS)
-          test -n "$first" && test -n "$second"
-          (cd "$(dirname "$first")" && sha256sum -c SHA256SUMS)
-          (cd "$(dirname "$second")" && sha256sum -c SHA256SUMS)
-          diff -u "$first" "$second"
-          diff -ru replicas/guix-linux-a/release-dist replicas/guix-linux-b/release-dist
+          (cd "$REPLICA_A/output" && sha256sum --check --strict SHA256SUMS)
+          (cd "$REPLICA_B/output" && sha256sum --check --strict SHA256SUMS)
+          diff -u "$REPLICA_A/output/SHA256SUMS" "$REPLICA_B/output/SHA256SUMS"
+          diff -u "$REPLICA_A/output/inputs.txt" "$REPLICA_B/output/inputs.txt"
+          diff -ru "$REPLICA_A/release-dist" "$REPLICA_B/release-dist"
       - name: Record the independent archive comparison
         if: inputs.publish_component_artifact == true
         run: |
-          info=replicas/guix-linux-a/release-dist/build-info-x86_64-linux-gnu.json
+          info="$REPLICA_A/release-dist/build-info-x86_64-linux-gnu.json"
           python3 - "$info" <<'PY'
           import json, pathlib, sys
           path=pathlib.Path(sys.argv[1])
@@ -258,13 +262,13 @@ jobs:
           data['reproducibility']='passed; independent binary, debug and source archive hashes match'
           path.write_text(json.dumps(data,indent=2)+'\n')
           PY
-          (cd replicas/guix-linux-a/release-dist && sha256sum build-info-x86_64-linux-gnu.json > build-info-x86_64-linux-gnu.json.sha256)
+          (cd "$REPLICA_A/release-dist" && sha256sum build-info-x86_64-linux-gnu.json > build-info-x86_64-linux-gnu.json.sha256)
       - name: Stage the verified Guix release artifact
         if: inputs.publish_component_artifact == true
         run: |
           release_dist="$RUNNER_TEMP/guix-release-dist"
           mkdir -p "$release_dist"
-          cp -a replicas/guix-linux-a/release-dist/. "$release_dist/"
+          cp -a "$REPLICA_A/release-dist/." "$release_dist/"
       - name: Build Debian and RPM packages from the verified Guix binaries
         if: inputs.publish_component_artifact == true
         run: |
@@ -326,7 +330,8 @@ jobs:
             test ! -e /usr/bin/lotusd
           '
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_call'
+        if: inputs.publish_component_artifact == true
         with:
           name: lotusd-x86_64-linux-gnu
           path: ${{ runner.temp }}/guix-release-dist/
+          if-no-files-found: error
