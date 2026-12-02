@@ -32,6 +32,16 @@ const COMPARISONS = new Set(['==', '!=', '<', '>', '<=', '>=']);
  * becomes fee. Count the inputs that carry `this.root` (and require one), or compare the
  * payout with their sum.
  */
+function isIndexedOutputValue(expr: Expr | undefined): boolean {
+  let found = false;
+  walkExpr(expr, e => {
+    if (e.kind === 'member' && e.value === 'value' && e.left?.kind === 'index' && e.left.left?.kind === 'name' && e.left.left.value === 'tx.outputs') {
+      found = true;
+    }
+  });
+  return found;
+}
+
 function payoutMerge(method: Method, file: string): Diagnostic | undefined {
   let payout: Expr | undefined, bound = false;
   walkStmts(method.body, (s, loops) => {
@@ -42,7 +52,7 @@ function payoutMerge(method: Method, file: string): Diagnostic | undefined {
       if (inputLoop && mentions(e, 'this.root')) bound = true;
       walkExpr(e, x => {
         if (payout || x.kind !== 'binary' || !COMPARISONS.has(x.value!)) return;
-        const value = (side: Expr | undefined) => outputLoops.some(v => mentions(side, `${v}.value`));
+        const value = (side: Expr | undefined) => outputLoops.some(v => mentions(side, `${v}.value`)) || isIndexedOutputValue(side);
         const coin = (side: Expr | undefined) => mentions(side, 'this.coin.value');
         if ((value(x.left) && coin(x.right)) || (value(x.right) && coin(x.left))) payout = x;
       });
@@ -53,6 +63,41 @@ function payoutMerge(method: Method, file: string): Diagnostic | undefined {
     at(payout.span, file), { severity: 'warning',
       notes: ['each input under this policy runs the method against its own coin, so two such coins can share one payout and the rest becomes fee'],
       help: 'count the spend inputs whose coin requires this.root and require exactly one, or compare the payout with their summed value' });
+}
+
+/** W0704: division or modulo by a dynamic identifier without an obvious non-zero guard. */
+function unguardedDivisors(method: Method, file: string): Diagnostic[] {
+  const guarded = new Set<string>();
+  const out: Diagnostic[] = [];
+  const checkGuard = (expr: Expr | undefined): void => {
+    walkExpr(expr, e => {
+      if (e.kind !== 'binary') return;
+      if ((e.value === '>' || e.value === '>=' || e.value === '!=') && e.left?.kind === 'name' && e.right?.kind === 'number') {
+        const n = BigInt(e.right.value!);
+        if ((e.value === '>' && n >= 0n) || (e.value === '>=' && n >= 1n) || (e.value === '!=' && n === 0n)) {
+          guarded.add(e.left.value!);
+        }
+      }
+      if ((e.value === '<' || e.value === '<=' || e.value === '!=') && e.right?.kind === 'name' && e.left?.kind === 'number') {
+        const n = BigInt(e.left.value!);
+        if ((e.value === '<' && n >= 0n) || (e.value === '<=' && n >= 1n) || (e.value === '!=' && n === 0n)) {
+          guarded.add(e.right.value!);
+        }
+      }
+    });
+  };
+  walkStmts(method.body, s => {
+    if (s.kind === 'require') checkGuard(s.expr);
+    walkExpr(s.expr, e => {
+      if (e.kind === 'binary' && (e.value === '/' || e.value === '%') && e.right?.kind === 'name' && !guarded.has(e.right.value!)) {
+        out.push(diagnostic('W0704', `method ${method.name} uses '${e.value}' with dynamic divisor ${e.right.value} without a prior non-zero require`,
+          at(e.right.span, file), { severity: 'warning',
+            notes: ['division or modulo by zero aborts script execution at runtime'],
+            help: `guard it with require(${e.right.value} > 0); or require(${e.right.value} != 0); before dividing` }));
+      }
+    });
+  });
+  return out;
 }
 
 // Prove simple conditions that are true for every well-formed argument. A
@@ -112,6 +157,7 @@ export function lintProgram(program: Program, name: string, file = '<source>', c
     const merge = payoutMerge(method, file); if (merge) out.push(merge);
     const open = alwaysSucceeds(method, contract.kind === 'token', compiled, file); if (open) out.push(open);
     out.push(...unusedSignatures(method, file));
+    out.push(...unguardedDivisors(method, file));
   }
   return out;
 }
