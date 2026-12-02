@@ -22,6 +22,16 @@
     "topic": "start"
   },
   {
+    "slug": "a-statement-on-nostr-and-cashweb",
+    "title": "A statement on Nostr and CashWeb",
+    "author": "Shammah Chancellor",
+    "published": "2026-12-02",
+    "summary": "CashWeb’s place in Nostr’s early history and why attaching value to a message changes the economics of spam.",
+    "original": "https://schancel.github.io/2026-12-02-a-statement-on-nostr-and-cashweb.html",
+    "sourceLabel": "Also on #!blag",
+    "topic": "start"
+  },
+  {
     "slug": "the-quiet-engine-of-social-breakdown",
     "title": "The Quiet Engine of Social Breakdown (1 of 3)",
     "author": "Shammah Chancellor",
