@@ -77,6 +77,16 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "In Practice: Why Lotus avoids fragile design shortcuts from older blockchains and how developers build auctions, timers, and shared state safely.",
         "Under the Hood: Formal justification for excluding OP_BLOCKHEIGHT, OP_UTXOPROOFVERIFY, and read-only inputs to preserve C22a monotone mempool validity.",
     ),
+    "lotus-vm.md": (
+        "Why: Provide a single entry point to the Lotus V2 virtual machine—its execution model, value types, opcodes, introspection, and static cost bounds.",
+        "In Practice: Smart contracts run deterministically with bounded loops and native UTXO/state inspection, so wallets know maximum execution cost upfront with no out-of-gas reverts.",
+        "Under the Hood: Two-stack P03 machine with 16..1024B signed LE integers, depth<=2 ENUMERATE loops, O(1) branch/state introspection (ENFORCEOUTPUT, STATEVERIFY, TXTOKENBALANCE), and OP_SUCCESS_N/EXT2 soft-fork extensions.",
+    ),
+    "lotus-language.md": (
+        "Why: Specify the Lotus contract language, compiler lowering to Lotus VM bytecode, Artifact v2 provenance, and the TypeScript/Python transaction runtime API.",
+        "In Practice: Developers write typed contracts and tokens with version pragmas, locked packages, and generated wallet bindings that handle signing modes and parabolic fees automatically.",
+        "Under the Hood: Pratt parser -> Forth-like stack IR -> frozen v1/v2 bounded symbolic optimizer -> sorted-leaf MAST policy roots, CABI-07/08 offline packages, and deterministic artifact recompilation.",
+    ),
 }
 
 NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
@@ -104,6 +114,8 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
     (
         "3. Wallets, ABI & Contracts",
         [
+            ("lotus-vm.md", "Lotus VM Specification"),
+            ("lotus-language.md", "Lotus Language & Compiler"),
             ("script-abi.md", "Script & Wallet ABI"),
             ("addresses.md", "Native Addresses (xpi1...)"),
             ("message-signing.md", "Message Signing & Proofs"),

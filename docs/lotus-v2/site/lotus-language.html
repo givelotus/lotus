@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus language and compiler specification — Lotus V2 Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link active" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/lotus-language.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner">
+      <div class="exec-why"><strong>🎯 Why: Specify the Lotus contract language, compiler lowering to Lotus VM bytecode, Artifact v2 provenance, and the TypeScript/Python transaction runtime API.</strong></div>
+      <div class="lens-grid">
+        <div class="lens-card lens-consumer">
+          <p>In Practice: Developers write typed contracts and tokens with version pragmas, locked packages, and generated wallet bindings that handle signing modes and parabolic fees automatically.</p>
+        </div>
+        <div class="lens-card lens-engineer">
+          <p>Under the Hood: Pratt parser -&gt; Forth-like stack IR -&gt; frozen v1/v2 bounded symbolic optimizer -&gt; sorted-leaf MAST policy roots, CABI-07/08 offline packages, and deterministic artifact recompilation.</p>
+        </div>
+      </div>
+    </div>
+
+    <article>
+      <h1 id="lotus-language-and-compiler-specification">Lotus language and compiler specification</h1>
+<p>Status: active development draft, tracking <code>tools/lotus-v2-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. The language surface, optimizer passes, and runtime APIs are actively evolving ahead of V2 freeze.</p>
+<h2 id="overview">Overview</h2>
+<p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="lotus-vm.html">Lotus VM</a> bytecode and MAST policy trees. Compilation has no wallet, RPC, clock, or signing side effects: given identical source, pragmas/options, and constructor bindings, it produces byte-identical bytecode, method leaves, and contract roots.</p>
+<pre><code class="language-text">pragma edition &quot;2026&quot;;
+pragma optimizer &quot;v2&quot;;
+
+function digest(x: Bytes32): Bytes32 {
+    return sha256(x);
+}
+
+contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
+    function spend(sig: Signature) {
+        require(checksig(sig, owner));
+    }
+    function reveal(data: Bytes32) {
+        require(digest(data) == target);
+    }
+}</code></pre>
+<h2 id="module-structure-pragmas-and-visibility">Module structure, pragmas, and visibility</h2>
+<p>A <code>.lotus</code> module is parsed top-to-bottom in strict order:</p>
+<ol>
+<li><strong>Optional version pragmas</strong> (must precede imports and declarations):</li>
+<li><code>pragma edition &quot;&lt;edition&gt;&quot;;</code> pins the compiler language edition.</li>
+<li><code>pragma optimizer &quot;&lt;version&gt;&quot;;</code> pins the optimizer version (for example <code>&quot;v1&quot;</code> or <code>&quot;v2&quot;</code>). Because MAST roots commit to exact script bytes, pinning edition and optimizer version guarantees reproducible roots across compiler upgrades. Conflicting CLI/API options and source pragmas are rejected.</li>
+<li><strong>Optional <code>import</code> declarations</strong> (package builds only; single-file <code>compileContract</code> rejects <code>import</code>):</li>
+<li><code>import ALIAS::path::to::module::{name, other as local};</code></li>
+<li><code>import ALIAS::path::to::module as m;</code> (referenced as <code>m::name(...)</code>, <code>m::Contract</code>, or <code>m::Contract.method</code>)</li>
+<li><code>ALIAS</code> is a dependency alias from <code>lotus.toml</code>, the keyword <code>package</code> (same package), or a quoted module selector (<code>&quot;host/owner/repo@vX.Y.Z&quot;</code>).</li>
+<li><strong>Declarations</strong> with optional visibility (<code>private</code> by default, <code>package</code>, or <code>export</code>):</li>
+<li><strong>Pure helpers:</strong> <code>function name(p1: T1, ...): ReturnType { ... }</code></li>
+<li><strong>Contract trees:</strong> <code>contract Name&lt;c1: T1, ...&gt; { function method(...) { ... } ... }</code> — its MAST root is a spending branch root.</li>
+<li><strong>Token trees:</strong> <code>token Name&lt;c1: T1, ...&gt; { function mint(amount: Amount, ...) { ... } ... }</code> — its MAST root is the 32-byte <code>TokenId</code>. The first parameter of a token method must be <code>Amount</code>; it is pushed by the node (positive mint delta) and omitted from witness <code>method.args</code>.</li>
+</ol>
+<p>Source spans in Artifact v2 use <strong>UTF-8 byte offsets</strong>. Identifiers must be valid in both TypeScript and Python namespaces; reserved keywords and case-folded method collisions are rejected before binding generation.</p>
+<h2 id="type-system">Type system</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Type</th>
+<th>Wire / VM representation</th>
+<th>Notes</th>
+</tr></thead><tbody>
+<tr>
+<td><code>PublicKey</code></td>
+<td>32-byte x-only BIP340 point</td>
+<td>Validated at bind time; lowercase hex in JSON bindings.</td>
+</tr>
+<tr>
+<td><code>Signature</code></td>
+<td>64-byte (<code>FULL</code>) or 65-byte (partial mode) BIP340 signature</td>
+<td>Witness argument; runtime supports <code>FULL</code>, <code>OWN_INPUT_ALL_OUTPUTS</code>, <code>OWN_INPUT_ONE_OUTPUT</code>, and <code>ABSTAIN</code>.</td>
+</tr>
+<tr>
+<td><code>Bytes32</code></td>
+<td>Exact 32-byte string</td>
+<td>Compares directly with <code>ContractRootHash</code>, <code>MethodLeafHash</code>, and <code>TokenId</code> via <code>==</code> / <code>!=</code>.</td>
+</tr>
+<tr>
+<td><code>Bytes(N)</code></td>
+<td>Byte string up to <code>N</code> bytes (<code>1 &lt;= N &lt;= 8192</code>)</td>
+<td>Bounded byte slice.</td>
+</tr>
+<tr>
+<td><code>Int</code></td>
+<td>16-byte signed little-endian <code>int128</code> (<code>-2^127 .. 2^127 - 1</code>)</td>
+<td>Decimal string or <code>bigint</code> in constructor bindings.</td>
+</tr>
+<tr>
+<td><code>Amount</code></td>
+<td>Checked 128-bit signed integer (<code>MoneyRange</code> <code>0..2^62</code> on wire)</td>
+<td>Coin, output, and mint quantities in atoms.</td>
+</tr>
+<tr>
+<td><code>TokenId</code></td>
+<td>Exact 32-byte token root</td>
+<td>Distinct from plain <code>Bytes32</code> except in equality checks.</td>
+</tr>
+<tr>
+<td><code>Bool</code></td>
+<td>Canonical 16-byte <code>N(0)</code> or <code>N(1)</code></td>
+<td>JSON <code>true</code>/<code>false</code> in constructor bindings.</td>
+</tr>
+<tr>
+<td><code>MethodLeafHash</code></td>
+<td>32-byte P02 method leaf hash</td>
+<td>Produced by <code>leaf_hash(Contract.method)</code>.</td>
+</tr>
+<tr>
+<td><code>ContractRootHash</code></td>
+<td>32-byte P02 contract MAST root</td>
+<td>Produced by <code>contract_root(Contract)</code> and <code>this.root</code>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="statements-expressions-and-builtins">Statements, expressions, and builtins</h2>
+<h3 id="statements">Statements</h3>
+<ul>
+<li><code>require(expr);</code> — evaluates <code>expr: Bool</code> and aborts if false. Top-level <code>require(a &amp;&amp; b)</code> is split into sequential requirements so checks fuse cleanly with <code>VERIFY</code>.</li>
+<li><code>if (expr) { ... } [else { ... }]</code> — bounded conditional (<code>IF</code> / <code>ELSE</code> / <code>ENDIF</code>).</li>
+<li><code>for input in tx.inputs { ... }</code> and <code>for output in tx.outputs { ... }</code> — lowers to <code>TXINPUTCOUNT ENUMERATE</code> / <code>TXOUTPUTCOUNT ENUMERATE</code> with at most <strong>two nested loops</strong>.</li>
+<li>Local bindings and numeric updates: <code>let x: T = expr;</code> (in helpers), <code>x = expr;</code>, <code>x += expr;</code>, <code>x -= expr;</code>.</li>
+<li>Helper bodies allow <code>let</code>, <code>require</code>, <code>if</code>/<code>else</code>, and a final <code>return expr;</code> (no <code>for</code> loops inside helpers). Helpers inline at call sites (call-by-name for parameters; <code>let</code> evaluates once); the VM never sees a function call.</li>
+</ul>
+<h3 id="expressions-and-vm-builtins">Expressions and VM builtins</h3>
+<p>Expressions are parsed with a Pratt (<code>nud</code>/<code>led</code>) parser supporting precedence, grouping, unary <code>!</code>/<code>-</code>, short-circuit <code>&amp;&amp;</code>/<code>||</code>, and indexed member/method access such as <code>tx.inputs[k]</code> and <code>tx.outputs[k]</code>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Category</th>
+<th>Builtins and properties</th>
+</tr></thead><tbody>
+<tr>
+<td>Arithmetic</td>
+<td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>, <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>abs</code>, <code>min</code>, <code>max</code>, <code>sqrt</code>, <code>log</code>, <code>mulpow2</code>, <code>within</code></td>
+</tr>
+<tr>
+<td>Bytes</td>
+<td><code>cat</code>, <code>size</code>, <code>num2bin</code>, <code>bin2num</code></td>
+</tr>
+<tr>
+<td>Crypto and commitments</td>
+<td><code>checksig</code>, <code>checkdatasig</code>, <code>sighash</code>, <code>sha256</code>, <code>hash256</code>, <code>blake3</code>, <code>leaf_hash</code>, <code>node_hash</code>, <code>contract_root</code>, <code>merkle_root</code>, <code>state_hash</code></td>
+</tr>
+<tr>
+<td>Transaction and locks</td>
+<td><code>tx.inputs</code>, <code>tx.outputs</code>, <code>tx.inputs[k]</code>, <code>tx.outputs[k]</code>, <code>tx.id</code>, <code>tx.chain_id</code>, <code>tx.mint_count</code>, <code>tx.token_balance(asset_id)</code>, <code>check_lock(kind, bound)</code>, <code>check_sequence(kind, bound)</code></td>
+</tr>
+<tr>
+<td>Active invocation</td>
+<td><code>this.root</code>, <code>this.coin</code> (spend methods only; mint methods must guard <code>input.coin</code> reads with <code>input.is_spend</code>)</td>
+</tr>
+<tr>
+<td>Input / output &amp; state</td>
+<td><code>input.is_spend</code>, <code>input.flags</code>, <code>input.outpoint_txid</code>, <code>input.outpoint_index</code>, <code>input.coin.{value, token_id, flags, state_root, branch(k), requires_branch(root)}</code>, <code>output.{value, token_id, flags, state_root, branch(k), requires_branch(root), exclusive_branch(root), continues_branch(new_root)}</code>, <code>state_verify(expected_state)</code>, <code>enforce_output(...)</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="time-lock-compile-time-checks">Time lock compile-time checks</h3>
+<p><code>check_lock(kind, bound)</code> (kind <code>1</code> = block height, kind <code>2</code> = MTP seconds) and <code>check_sequence(kind, bound)</code> (kind <code>1</code> = blocks, kind <code>2</code> = 512-second units; spend-only) validate constant arguments at compile time: non-constant kind (<code>E0415</code>), invalid kind (<code>E0416</code>), unsatisfiable constant bound (<code>E0417</code>), or <code>check_sequence</code> in a token mint (<code>E0418</code>).</p>
+<h2 id="compilation-pipeline-and-optimization">Compilation pipeline and optimization</h2>
+<ol>
+<li><strong>Parse:</strong> Lexer + Pratt parser (<code>src/parser.ts</code>, <code>src/ast.ts</code>) enforcing source limits (64 KiB source, 16 methods per tree, expression/control nesting caps).</li>
+<li><strong>Dependency scheduling:</strong> <code>compileContractAsync</code> schedules method leaves and cross-contract <code>contract_root</code> / <code>leaf_hash</code> dependencies via memoized dependency jobs, rejecting self/mutual cycles with declaration spans.</li>
+<li><strong>Forth-like stack IR:</strong> AST lowering emits structured <code>ForthNode</code> instructions (<code>src/forth-ir.ts</code>: <code>op</code>, <code>number</code>, <code>push</code>, <code>control</code>) tracking stack height, source spans, and inline call frames.</li>
+<li><strong>Versioned symbolic optimizer:</strong> <code>ForthEmitter.finish()</code> runs the bounded fixed-point pass (<code>src/optimizer.ts</code>):</li>
+<li><strong>Peephole fusion:</strong> <code>CHECKSIG; VERIFY</code> → <code>CHECKSIGVERIFY</code>, <code>EQUAL; VERIFY</code> → <code>EQUALVERIFY</code>, <code>ZERO; PICK</code> → <code>DUP</code>, single-argument straight-line direct consumption (e.g., <code>require(checksig(sig, owner))</code> → <code>PUSH_32 owner; CHECKSIGVERIFY; ONE</code>, 35 bytes).</li>
+<li><strong>Constant folding:</strong> Checked <code>int128</code> arithmetic, canonical Booleans, equality, and hashing over adjacent known literals (constructor bindings and cross-contract hashes stay opaque so roots remain bound).</li>
+<li><strong>Symbolic stack &amp; branch facts:</strong> Tracks argument identities and proven <code>IF</code>/<code>VERIFY</code> facts across branches while resetting mutable state at loop boundaries.</li>
+<li><strong>Version freezing:</strong> Optimizer <code>&quot;v1&quot;</code> is frozen for backward-compatible MAST roots; <code>&quot;v2&quot;</code> extends constant folding and symbolic stack modeling to the full P03 opcode set. Pass <code>optimize: false</code> for unoptimized differential testing.</li>
+<li><strong>MAST construction &amp; serialization:</strong> Each method script is hashed with P02 <code>Leaf(script)</code>. Distinct method leaves are sorted as unsigned little-endian hashes and combined via largest-power-of-two splitting (<code>sorted-leaves-largest-power-split-v1</code>) into a single branch root (<code>policy.paths = [[0]]</code>).</li>
+</ol>
+<h2 id="packages-locks-and-shared-libraries-cabi-07-cabi-08">Packages, locks, and shared libraries (CABI-07 / CABI-08)</h2>
+<p>Multi-file projects use <code>lotus.toml</code> (strict TOML subset with <code>[package]</code>, <code>[dependencies]</code>, <code>[sources]</code>, <code>[replace]</code>) and a canonical JSON lockfile <code>lotus.lock</code> (<code>lotus-v2/package-lock/1</code> for path-only graphs, <code>lotus-v2/package-lock/2</code> when module paths or <code>[replace]</code> are used).</p>
+<ul>
+<li><strong>Offline-by-default compilation:</strong> Only <code>lotus-v2-package-fetch</code> touches the network (cloning pinned git tags/commits into <code>.lotus/deps</code> or <code>vendor/</code> with hooks disabled and <code>.git</code> stripped). <code>compilePackage</code> and <code>lotus-v2-package-lock</code> read only declared local files and fail with <code>lock-mismatch</code> if any byte drifts.</li>
+<li><strong>Shared library contracts (CABI-08):</strong> Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via <code>contract_root</code> / <code>leaf_hash</code> and records the dependency in <code>artifact.links</code>.</li>
+</ul>
+<h2 id="artifact-v2-schema-and-provenance">Artifact v2 schema and provenance</h2>
+<p>Compiled contracts emit JSON conforming to <code>lotus-v2/contract-artifact/2</code> (<code>tools/lotus-v2-compiler/artifact-v2.schema.json</code>):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Top-level field</th>
+<th>Purpose</th>
+</tr></thead><tbody>
+<tr>
+<td><code>schema</code>, <code>target</code></td>
+<td><code>&quot;lotus-v2/contract-artifact/2&quot;</code> and target id (<code>&quot;P01-P02-P03-candidate-2026-10-14&quot;</code>).</td>
+</tr>
+<tr>
+<td><code>contract</code>, <code>kind</code></td>
+<td>Selected tree name and <code>&quot;contract&quot;</code> or <code>&quot;token&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>constructor</code>, <code>bindings</code></td>
+<td>Ordered constructor parameter schema and bound values.</td>
+</tr>
+<tr>
+<td><code>methods[]</code></td>
+<td>Ordered <code>args</code>, <code>invocation</code>, optional <code>mintAmountParam</code>, <code>scriptHex</code>, <code>leaf</code>, <code>proof</code>, <code>root</code>, UTF-8 <code>sourceMap</code> (with <code>expandedFrom</code> / <code>optimizedFrom</code>), and <code>staticResources</code> (<code>scriptBytes</code>, <code>opcodes</code>, <code>maxStackItems</code>, <code>helperExpansions</code>, <code>dynamicSignatureChecks</code>).</td>
+</tr>
+<tr>
+<td><code>policy</code></td>
+<td><code>{ branches: [root], paths: [[0]], root, treeRecipe }</code>.</td>
+</tr>
+<tr>
+<td><code>compiler</code></td>
+<td><code>{ name, version, edition, optimizerVersion }</code>.</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field before planning a call.</td>
+</tr>
+<tr>
+<td><code>links</code>, <code>build</code></td>
+<td>Optional CABI-08 linked library contracts and CABI-07 <code>lotus-v2/build-graph/1</code> metadata.</td>
+</tr>
+</tbody></table></div>
+<h2 id="compiler-cli-and-javascript-typescript-api">Compiler CLI and JavaScript / TypeScript API</h2>
+<p>Package: <code>@lotus/v2-payment-compiler</code> (<code>tools/lotus-v2-compiler/</code>).</p>
+<h3 id="cli-commands">CLI commands</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Command</th>
+<th>Purpose</th>
+</tr></thead><tbody>
+<tr>
+<td><code>lotus-v2-contract-compile &lt;file.lotus&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
+<td>Compile a single-file contract and emit <code>artifact.json</code>, TypeScript/Python bindings, and optional <code>scheduler-trace.json</code>.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-contract-compile --package &lt;dir&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
+<td>Compile a locked package workspace.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-package-lock &lt;dir&gt; [--check]</code></td>
+<td>Regenerate or verify <code>lotus.lock</code> from local files only.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-package-fetch &lt;dir&gt; [--vendor]</code></td>
+<td>Fetch pinned git dependencies into <code>.lotus/deps</code> or <code>vendor/</code> and update <code>lotus.lock</code>.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-package-update &lt;dir&gt; &lt;alias&gt;@&lt;selector&gt;</code></td>
+<td>Resolve a semver range or branch to an exact tag/commit in <code>lotus.toml</code> and fetch.</td>
+</tr>
+</tbody></table></div>
+<h3 id="module-exports">Module exports</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Entrypoint</th>
+<th>Key exports</th>
+</tr></thead><tbody>
+<tr>
+<td><code>@lotus/v2-payment-compiler/generic</code></td>
+<td><code>compileContract</code>, <code>compileContractAsync</code>, <code>compileContractWithTrace</code>, <code>lintContract</code>, <code>generateContractTypeScript</code>, <code>generateContractPython</code></td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/packages</code></td>
+<td><code>compilePackage</code>, <code>generateLock</code>, <code>updateLock</code>, <code>resolveWorkspace</code>, <code>createSpendBundle</code>, <code>verifySpendBundleReproducibility</code></td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/transaction-runtime</code></td>
+<td><code>prepareTransactionCall</code>, <code>finalizeTransactionCall</code>, <code>estimateTransactionCuAndFee</code>, <code>simulateFeeAndAdjustChange</code>, <code>contractSpendIntent</code>, <code>contractMintIntent</code>, <code>planInvokes</code>, <code>encodeAssetOutput</code></td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/target-compiler</code></td>
+<td><code>compileTargetContract</code> (explicit target selection beyond default <code>&quot;lotus-v2&quot;</code>)</td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/call-runtime</code></td>
+<td>Single-input byte-level fixture primitive (no fee policy)</td>
+</tr>
+</tbody></table></div>
+<h3 id="advisory-lints-lintcontract">Advisory lints (<code>lintContract</code>)</h3>
+<ul>
+<li><strong><code>W0701</code>:</strong> Output value compared against <code>this.coin.value</code> without an input loop referencing <code>this.root</code> (multi-input payout-binding hazard).</li>
+<li><strong><code>W0702</code>:</strong> Method provably succeeds for any well-formed arguments (unrestricted spend/mint).</li>
+<li><strong><code>W0703</code>:</strong> Declared <code>Signature</code> argument is never read.</li>
+</ul>
+<h2 id="transaction-runtime-signing-modes-and-fees">Transaction runtime, signing modes, and fees</h2>
+<p><code>@lotus/v2-payment-compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
+<ol>
+<li><strong><code>prepareTransactionCall(intent)</code></strong> verifies artifact provenance (recompiling <code>source</code> in TypeScript), validates canonical framing, proof roots, asset accounting (<code>MoneyRange</code> <code>0..2^62</code>), stateful outputs (<code>flags</code> <code>4</code> native+state or <code>5</code> token+state with 32-byte <code>stateRoot</code>), and fee floors, returning a <code>TransactionPlan</code> with <code>signatureRequests</code> keyed by <code>inputIndex:witnessIndex:argumentName</code>.</li>
+<li><strong>Signing modes:</strong> Each <code>Signature</code> argument specifies <code>null</code>/<code>&quot;FULL&quot;</code> (mode <code>00</code>, 64B), <code>&quot;OWN_INPUT_ALL_OUTPUTS&quot;</code> (mode <code>01</code>, 65B, spend-only), <code>&quot;OWN_INPUT_ONE_OUTPUT&quot;</code> (mode <code>02</code>, 65B, spend-only), or <code>&quot;ABSTAIN&quot;</code> (64 zero bytes, no signature request, for <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> counting).</li>
+<li><strong>Fee calculation &amp; change:</strong> Enforces C14b byte fees, C14a token-output burn (<code>2 * DUST_LIMIT</code>), and P05 <code>cu-share</code> (default) or <code>consensus</code> rules using <code>FeeParameters</code> (<code>SPEC_FEE_PARAMETERS</code> at calibration). Passing <code>intent.change = { output, index? }</code> sizes change automatically and drops sub-dust change into fees; <code>estimateTransactionCuAndFee</code> and <code>simulateFeeAndAdjustChange</code> expose the same model.</li>
+<li><strong><code>finalizeTransactionCall(plan, signatures)</code></strong> attaches 64-byte BIP340 signatures (appending mode bytes for <code>01</code>/<code>02</code>) and emits final serialized transaction bytes, <code>txid</code>, and <code>txhash</code>.</li>
+<li><strong>Generated bindings:</strong> <code>generateContractTypeScript</code> and <code>generateContractPython</code> emit typed <code>prepare&lt;Method&gt;(context, args)</code> and <code>finalize&lt;Method&gt;(plan, signatures)</code> helpers backed by <code>ContractSpendContext</code> / <code>ContractMintContext</code>.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>
