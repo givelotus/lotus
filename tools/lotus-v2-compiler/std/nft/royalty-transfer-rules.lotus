@@ -1,0 +1,38 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
+// Requires exclusive_branch(creator_wallet) native XPI royalty scaled by the number of royalty-bearing
+// inputs in the transaction (preventing both ransom-lock and multi-input batching bypasses).
+contract RoyaltyTransferRules<creator: PublicKey, creator_wallet: ContractRootHash, min_royalty_xpi: Amount> {
+  function transfer_with_royalty() {
+    same_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.coin.token_id == this.coin.token_id && inp.requires_branch(this.root) {
+        same_in += 1;
+      }
+    }
+    require(same_in >= 1);
+    royalty_paid = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+      if out.flags == 0 && out.exclusive_branch(creator_wallet) {
+        royalty_paid += out.value;
+      }
+    }
+    require(royalty_paid >= same_in * min_royalty_xpi);
+  }
+
+  function creator_exempt_transfer(creator_sig: Signature) {
+    require(checksig(creator_sig, creator));
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+    }
+  }
+}

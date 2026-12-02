@@ -1,0 +1,9 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Single-Owner BIP-340 Schnorr Wallet.
+contract SingleOwnerWallet<owner: PublicKey> {
+  function spend(sig: Signature) {
+    require(checksig(sig, owner));
+  }
+}

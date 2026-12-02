@@ -1,0 +1,14 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Vault with Guardian Recovery: owner spends immediately; guardian recovers after absolute lock height.
+contract VaultWithRecovery<owner: PublicKey, guardian: PublicKey, recovery_height: Int> {
+  function spend(owner_sig: Signature) {
+    require(checksig(owner_sig, owner));
+  }
+
+  function recover(guardian_sig: Signature) {
+    require(check_lock(1, recovery_height));
+    require(checksig(guardian_sig, guardian));
+  }
+}

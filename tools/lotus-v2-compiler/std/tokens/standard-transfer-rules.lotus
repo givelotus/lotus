@@ -1,0 +1,15 @@
+pragma edition "2026.1";
+pragma optimizer "v1";
+
+// Lotus V2 Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
+// Universal BranchRoot: 985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc
+contract StandardTransferRules {
+  function transfer() {
+    for output in tx.outputs {
+      if output.token_id == this.coin.token_id {
+        require(output.requires_branch(this.root));
+        require(!output.exclusive_branch(this.root));
+      }
+    }
+  }
+}

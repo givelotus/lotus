@@ -1,0 +1,29 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Fixed-Supply Fungible Token: one-shot genesis mint bound to a unique creator seed outpoint.
+// Because (seed_txid, seed_vout) can only be spent once in UTXO consensus, future minting is
+// permanently impossible without needing a separate revocation transaction.
+token FixedSupplyToken<
+  seed_txid: Bytes32,
+  seed_vout: Int,
+  total_supply: Amount,
+  transfer_rules: ContractRootHash
+> {
+  function issue(amount: Amount) {
+    require(amount == total_supply);
+    seed_spent = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.txid == seed_txid && inp.vout == seed_vout {
+        seed_spent += 1;
+      }
+    }
+    require(seed_spent == 1);
+    for out in tx.outputs {
+      if out.token_id == this.root {
+        require(out.requires_branch(transfer_rules));
+        require(!out.exclusive_branch(transfer_rules));
+      }
+    }
+  }
+}

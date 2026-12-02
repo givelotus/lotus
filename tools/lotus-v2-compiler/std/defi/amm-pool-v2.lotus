@@ -1,0 +1,97 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// Constant-Product AMM Controller using separate-branch STATEHASH commitment (branch 1),
+// MUL128_WIDE (full 256-bit constant-product invariant — no < 2^50 reserve cap), and SQRT
+// for LP share minting. Binds reserve asset custody via reserve_branch and zero admin keys.
+contract AmmPoolV2<
+  token0: TokenId,
+  token1: TokenId,
+  reserve_branch: ContractRootHash,
+  fee_bps: Int,
+  min_liquidity: Amount
+> {
+  function first_deposit(x: Amount, y: Amount) {
+    require(fee_bps >= 0 && fee_bps < 10000);
+    require(x > 0 && y > 0);
+    require(this.coin.branch_count() == 2);
+    require(this.coin.branch(1) == state_hash(num2bin(0, 16), num2bin(0, 16), num2bin(0, 16)));
+    lp = sqrt(x * y) - min_liquidity;
+    require(lp > 0);
+    seen_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
+    }
+    require(seen_in == 1);
+    continued = 0;
+    r0_out = 0;
+    r1_out = 0;
+    for out in tx.outputs {
+      if out.flags == this.coin.flags &&
+         out.value == this.coin.value &&
+         out.continues_branch(this.root) &&
+         out.branch_count() == 2 &&
+         out.branch(1) == state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp + min_liquidity, 16)) {
+        continued += 1;
+      }
+      if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == x {
+        r0_out += 1;
+      }
+      if out.token_id == token1 && out.exclusive_branch(reserve_branch) && out.value == y {
+        r1_out += 1;
+      }
+    }
+    require(continued == 1 && r0_out == 1 && r1_out == 1);
+  }
+
+  function swap_0_for_1(old_x: Amount, old_y: Amount, total_lp: Amount, dx: Amount, dy: Amount, min_out: Amount) {
+    require(fee_bps >= 0 && fee_bps < 10000);
+    require(old_x > 0 && old_y > 0 && total_lp > 0);
+    require(dx > 0 && dy > 0 && dy >= min_out && dy < old_y);
+    require(this.coin.branch_count() == 2);
+    require(this.coin.branch(1) == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    next_x = old_x + dx;
+    next_y = old_y - dy;
+    let (lhs_hi, lhs_lo) = mul128_wide(next_x * 10000 - dx * fee_bps, next_y * 10000);
+    let (rhs_hi, rhs_lo) = mul128_wide(old_x * 10000, old_y * 10000);
+    let (min_hi, max_hi) = less_swap(lhs_hi, rhs_hi);
+    let (min_lo, max_lo) = less_swap(lhs_lo, rhs_lo);
+    require(
+      (lhs_hi != rhs_hi && max_hi == lhs_hi) ||
+      (lhs_hi == rhs_hi && (lhs_lo == rhs_lo || max_lo == lhs_lo))
+    );
+    require(size(min_hi) == 16 && size(min_lo) == 16);
+    seen_in = 0;
+    r0_in = 0;
+    r1_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
+      if inp.is_spend && inp.coin.token_id == token0 && inp.requires_branch(reserve_branch) && inp.coin.value == old_x {
+        r0_in += 1;
+      }
+      if inp.is_spend && inp.coin.token_id == token1 && inp.requires_branch(reserve_branch) && inp.coin.value == old_y {
+        r1_in += 1;
+      }
+    }
+    require(seen_in == 1 && r0_in == 1 && r1_in == 1);
+    continued = 0;
+    r0_out = 0;
+    r1_out = 0;
+    for out in tx.outputs {
+      if out.flags == this.coin.flags &&
+         out.value == this.coin.value &&
+         out.continues_branch(this.root) &&
+         out.branch_count() == 2 &&
+         out.branch(1) == state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16)) {
+        continued += 1;
+      }
+      if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == next_x {
+        r0_out += 1;
+      }
+      if out.token_id == token1 && out.exclusive_branch(reserve_branch) && out.value == next_y {
+        r1_out += 1;
+      }
+    }
+    require(continued == 1 && r0_out == 1 && r1_out == 1);
+  }
+}

@@ -1,0 +1,51 @@
+pragma edition "2026.1";
+pragma optimizer "v2";
+
+// NFT Collection: bounded collection authority tracking minted serials via separate-branch
+// STATEHASH commitment (branch 1), paired with a collection token mint enforcing value == 1.
+contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, max_items: Int> {
+  function mint_next(sig: Signature, prev_count: Int) {
+    require(checksig(sig, creator));
+    require(prev_count >= 0);
+    next_count = prev_count + 1;
+    require(next_count <= max_items);
+    require(this.coin.branch_count() == 2);
+    require(this.coin.branch(1) == state_hash(num2bin(prev_count, 16)));
+    let (tin, tout) = tx_token_balance(collection_token);
+    require(tout - tin >= 1 && tout - tin <= 1);
+    seen_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
+    }
+    require(seen_in == 1);
+    continued = 0;
+    for out in tx.outputs {
+      if out.flags == this.coin.flags &&
+         out.value == this.coin.value &&
+         out.continues_branch(this.root) &&
+         out.branch_count() == 2 &&
+         out.branch(1) == state_hash(num2bin(next_count, 16)) {
+        continued += 1;
+      }
+    }
+    require(continued == 1);
+  }
+}
+
+token NFTCollectionMint<authority: ContractRootHash, transfer_rules: ContractRootHash> {
+  function mint_item(amount: Amount) {
+    require(amount >= 1 && amount <= 1);
+    auth = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(authority) { auth += 1; }
+    }
+    require(auth == 1);
+    for out in tx.outputs {
+      if out.token_id == this.root {
+        require(out.value >= 1 && out.value <= 1);
+        require(out.requires_branch(transfer_rules));
+        require(!out.exclusive_branch(transfer_rules));
+      }
+    }
+  }
+}
