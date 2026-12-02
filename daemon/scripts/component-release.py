@@ -221,7 +221,10 @@ def prepare(root, upstream, component, version, revision, profile=None, features
                     'features': list(features), 'experimental_opt_in': experimental, 'feature_evidence': plan['features'],
                     'cmake_args': flags, 'binaries': config['binaries'], 'test_target': config['test_target'],
                     'toolchains': {'rust': config['rust'], 'python': config['python'],
-                                   'nng_source': {'linux':{'version':'1.9.0','commit':'29aff2bacc9e2cfa6dcc52155d2816582617f918'},'macos':'Homebrew; actual package version recorded in build-info'} if component=='lotusd' and 'nng-off' not in features else None,
+                                   'nng_source': dict.fromkeys(
+                                       ('linux', 'macos'),
+                                       {'version': '1.9.0', 'commit': '29aff2bacc9e2cfa6dcc52155d2816582617f918'},
+                                   ) if component == 'lotusd' and 'nng-off' not in features else None,
                                    'cmake': 'runner package; actual version recorded in artifact build-info',
                                    'compiler': 'runner package; actual version recorded in artifact build-info'},
                     'network_evidence': (json.loads((root/'daemon/release-network.json').read_text()) if component=='lotusd' and (root/'daemon/release-network.json').exists() else None),

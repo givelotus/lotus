@@ -69,6 +69,18 @@ def build(root, component, source, dist, target, jobs, chronik_export=None):
         raise ValueError('Cross compilation is not configured by this workflow')
     dist.mkdir(parents=True,exist_ok=True)
     flags=cmake_flags(manifest,component,shutil.which('python3'))
+    macos_nng = None
+    if platform.system() == 'Darwin':
+        nng_source = manifest['toolchains'].get('nng_source')
+        macos_nng = nng_source['macos'] if nng_source else None
+        prefix = os.environ.get('LOTUS_NNG_PREFIX')
+        if macos_nng and (not prefix or os.environ.get('LOTUS_NNG_COMMIT') != macos_nng['commit']):
+            raise ValueError('macOS lotusd requires the pinned NNG source from the release manifest')
+        if prefix:
+            config = Path(prefix).resolve() / 'lib/cmake/nng'
+            if not (config / 'nng-config.cmake').is_file():
+                raise ValueError('The pinned NNG CMake package is missing')
+            flags.append('-Dnng_DIR=' + str(config))
     host=manifest.get('chronik_host')
     if host:
         if chronik_export is None:
@@ -163,6 +175,8 @@ def build(root, component, source, dist, target, jobs, chronik_export=None):
     dependency_command = (['brew','list','--versions'] if platform.system()=='Darwin' else ['dpkg-query','--show'])
     dependencies = subprocess.run(dependency_command,capture_output=True,text=True,check=False)
     info['dependency_versions'] = dependencies.stdout.strip()
+    if macos_nng:
+        info['nng_source'] = macos_nng
     (package/'build-info.json').write_text(json.dumps(info,indent=2)+'\n')
     if host:
         shutil.copy2(host_evidence,package/host_evidence.name)
