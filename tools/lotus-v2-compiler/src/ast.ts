@@ -1,0 +1,281 @@
+/** Core AST, type, binding, Merkle-tree, and artifact definitions for Lotus V2 contracts. */
+import { bytes, concat, tagged, uint, unhex, type Span } from './compiler.js';
+import { schnorr } from '@noble/curves/secp256k1';
+import type { CompilerEdition, OptimizerVersion } from './optimizer.js';
+import type { TargetId } from './targets.js';
+
+export type ValueType =
+  | 'PublicKey'
+  | 'Signature'
+  | 'Bytes32'
+  | `Bytes(${number})`
+  | 'Int'
+  | 'Amount'
+  | 'TokenId'
+  | 'Bool'
+  | 'MethodLeafHash'
+  | 'ContractRootHash'
+  | 'InputIndex'
+  | 'OutputIndex';
+
+/** Omitted/0 preserves legacy source and artifact bytes; 1 selects explicit LC-1 entries. */
+export type LanguageVersion = 0 | 1;
+export type BoundValue = string | boolean | bigint;
+export type Token = { text: string; span: Span };
+export type Param = { name: string; type: ValueType; span: Span };
+export type Expr = {
+  kind: 'name' | 'number' | 'bool' | 'call' | 'binary' | 'unary' | 'index' | 'member' | 'member_call';
+  span: Span;
+  value?: string;
+  args?: Expr[];
+  left?: Expr;
+  right?: Expr;
+};
+export type Stmt = {
+  kind: 'require' | 'if' | 'for' | 'assign';
+  span: Span;
+  expr?: Expr;
+  then?: Stmt[];
+  otherwise?: Stmt[];
+  variable?: string;
+  collection?: 'tx.inputs' | 'tx.outputs';
+  assignOp?: '=' | '+=' | '-=';
+};
+
+/** Statement-bodied helper. `return` is only legal as the function body's last statement. */
+export type HelperStmt =
+  | { kind: 'let'; name: string; type: ValueType; expr: Expr; nameSpan: Span; span: Span }
+  | { kind: 'require'; expr: Expr; span: Span }
+  | { kind: 'if'; expr: Expr; then: HelperStmt[]; otherwise: HelperStmt[]; span: Span }
+  | { kind: 'return'; expr: Expr; span: Span };
+
+/** `private` (default, module only), `package` (same package) or `export` (other packages via exported modules). */
+export type Visibility = 'private' | 'package' | 'export';
+export type Helper = { name: string; params: Param[]; result: ValueType; body: HelperStmt[]; span: Span; visibility: Visibility };
+export type Method = { invocation?: 'spend' | 'mint'; name: string; params: Param[]; body: Stmt[]; span: Span };
+export type Contract = { name: string; kind: 'contract' | 'token'; params: Param[]; methods: Method[]; span: Span; visibility: Visibility };
+
+/** Compile-time link to a library contract. Not a VM call. Present only on package artifacts that commit to one. */
+export type LinkedContract = {
+  name: string;
+  kind: 'contract' | 'token';
+  package: string;
+  module: string;
+  packageDigest: string;
+  root: string;
+  methods: { name: string; leaf: string }[];
+};
+
+/** `import TARGET::path::{a, b as c};` or `import TARGET::path as alias;`. TARGET is a dependency alias, `package`, or a quoted module selector (`"host/owner/repo@vX.Y.Z"`). */
+export type ImportDecl = {
+  target: string;
+  targetSpan: Span;
+  path: string[];
+  pathSpan: Span;
+  span: Span;
+  items?: { name: string; local: string; span: Span }[];
+  moduleAlias?: { name: string; span: Span };
+};
+
+export type Program = {
+  languageVersion?: LanguageVersion;
+  edition?: CompilerEdition;
+  optimizerVersion?: OptimizerVersion;
+  helpers: Map<string, Helper>;
+  contracts: Map<string, Contract>;
+  imports: ImportDecl[];
+};
+
+export type Binding = { type: ValueType; value: string | boolean };
+
+export type MethodArtifact = {
+  name: string;
+  args: { name: string; type: ValueType }[];
+  invocation?: 'spend' | 'mint';
+  mintAmountParam?: string;
+  scriptHex: string;
+  leaf: string;
+  proof: string[];
+  root: string;
+  sourceMap: {
+    source: Span;
+    expandedFrom?: Span;
+    optimizedFrom?: { op: string; source: Span; expandedFrom?: Span }[];
+    byteStart: number;
+    byteEnd: number;
+    op: string;
+  }[];
+  staticResources: {
+    scriptBytes: number;
+    opcodes: number;
+    maxStackItems: number;
+    helperExpansions: number;
+    dynamicSignatureChecks: number;
+  };
+};
+
+export type ArtifactCompiler = { name: string; version: string; edition: CompilerEdition; optimizerVersion: OptimizerVersion };
+
+export type LinkedProgramSource = {
+  languageVersion?: LanguageVersion;
+  edition?: CompilerEdition;
+  optimizerVersion?: OptimizerVersion;
+  helpers: Helper[];
+  contracts: Contract[];
+};
+
+/**
+ * How to reproduce an artifact: the single source file, or for package builds the linked
+ * program (every helper and contract after import resolution, with source spans) together
+ * with the constructor values of every tree.
+ */
+export type ArtifactSource =
+  | { text: string; file: string; bindings: Record<string, Record<string, string | boolean>> }
+  | { program: LinkedProgramSource; bindings: Record<string, Record<string, string | boolean>> };
+
+export type ContractArtifact = {
+  languageVersion?: LanguageVersion;
+  schema: 'lotus-v2/contract-artifact/2';
+  target: 'P01-P02-P03-candidate-2026-10-14';
+  contract: string;
+  kind?: 'contract' | 'token';
+  constructor: { name: string; type: ValueType }[];
+  bindings: { name: string; type: ValueType; value: string | boolean }[];
+  methods: MethodArtifact[];
+  policy: { branches: [string]; paths: [[0]]; root: string; treeRecipe: 'sorted-leaves-largest-power-split-v1' };
+  /** Present only for package builds (CABI-07); see packages.ts. */
+  build?: import('./packages.js').BuildGraph;
+  /** Library contracts this artifact commits to (CABI-08). Omitted when empty so single-file artifacts stay unchanged. */
+  links?: LinkedContract[];
+  /** The compiler that produced the scripts; roots depend on its version, edition and optimizer. */
+  compiler: ArtifactCompiler;
+  /** Single-file builds: the exact source and options, so a reader can recompile and compare. */
+  source?: ArtifactSource;
+};
+
+export type CompileOptions = {
+  languageVersion?: LanguageVersion;
+  edition?: CompilerEdition;
+  optimizerVersion?: OptimizerVersion;
+  contract: string;
+  bindings: Record<string, Record<string, BoundValue>>;
+  optimize?: boolean;
+  target?: TargetId;
+};
+
+export const MAX_SOURCE = 65536;
+export const MAX_SCRIPT = 8192;
+export const MAX_OPS = 4096;
+export const MAX_EXPANSIONS = 256;
+export const MAX_METHODS = 16;
+export const MAX_INFERENCE_VISITS = 8192;
+export const MAX_DEPENDENCY_VISITS = 8192;
+export const INT_MIN = -(1n << 127n);
+export const INT_MAX = 1n << 127n;
+export const INT_RANGE = 'Int exceeds signed 128-bit range';
+
+/** @internal Package builds: the linked program in the artifact's `source.program` form. */
+export function linkedProgramSource(program: Program): LinkedProgramSource {
+  return JSON.parse(JSON.stringify({
+    ...(program.languageVersion === 1 ? { languageVersion: 1 } : {}),
+    ...(program.edition !== undefined ? { edition: program.edition } : {}),
+    ...(program.optimizerVersion !== undefined ? { optimizerVersion: program.optimizerVersion } : {}),
+    helpers: [...program.helpers.values()],
+    contracts: [...program.contracts.values()],
+  }));
+}
+
+/** @internal Constructor values in the artifact's string form. */
+export function sourceBindings(bindings: CompileOptions['bindings']): Record<string, Record<string, string | boolean>> {
+  return Object.fromEntries(Object.entries(bindings).map(([tree, values]) => [
+    tree,
+    Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'bigint' ? value.toString() : value])),
+  ]));
+}
+
+/** Top-level `&&` only. Nested `||` stays intact so it is not rewritten as `require`. */
+export function conjuncts(expr: Expr): Expr[] {
+  if (expr.kind === 'binary' && expr.value === '&&' && expr.left && expr.right) return [...conjuncts(expr.left), ...conjuncts(expr.right)];
+  return [expr];
+}
+
+export function helperReturn(body: HelperStmt[]): Extract<HelperStmt, { kind: 'return' }> | undefined {
+  const stmt = body.find(item => item.kind === 'return');
+  return stmt?.kind === 'return' ? stmt : undefined;
+}
+
+/**
+ * Equality operands: the same type, or a plain Bytes32 against a 32-byte hash type, so a
+ * branch read (Bytes32) compares with this.root or a token ID. Distinct hash kinds
+ * (ContractRootHash, MethodLeafHash, TokenId) stay incomparable with each other.
+ */
+export function comparable(a: ValueType, b: ValueType): boolean {
+  if (a === b) return true;
+  const hash = (t: ValueType) => t === 'ContractRootHash' || t === 'MethodLeafHash' || t === 'TokenId';
+  return (a === 'Bytes32' && hash(b)) || (b === 'Bytes32' && hash(a));
+}
+
+export function decodedInt(data: Uint8Array): bigint {
+  let n = 0n;
+  for (let i = data.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(data[i]!);
+  return data.length && data[data.length - 1]! & 0x80 ? n - (1n << BigInt(8 * data.length)) : n;
+}
+
+export function encodedInt(value: bigint): Uint8Array {
+  if (value < -(1n << 127n) || value >= (1n << 127n)) throw new Error('Int exceeds signed 128-bit range');
+  return uint(value < 0n ? (1n << 128n) + value : value, 16);
+}
+
+export function literal(value: BoundValue, type: ValueType): { bytes: Uint8Array; binding: Binding } {
+  if (type === 'Int' || type === 'Amount') {
+    const text = typeof value === 'bigint' ? value.toString() : value;
+    if (typeof text !== 'string' || !/^(0|-?[1-9][0-9]*)$/.test(text)) throw new Error('Int binding requires canonical decimal string or bigint');
+    const n = BigInt(text);
+    return { bytes: encodedInt(n), binding: { type, value: n.toString() } };
+  }
+  if (type === 'Bool') {
+    if (typeof value !== 'boolean') throw new Error('Bool binding requires boolean');
+    return { bytes: encodedInt(value ? 1n : 0n), binding: { type, value } };
+  }
+  if (typeof value !== 'string') throw new Error(`${type} binding requires lowercase hex`);
+  const x = unhex(value);
+  const exact32 = ['PublicKey', 'Bytes32', 'MethodLeafHash', 'ContractRootHash', 'TokenId'].includes(type);
+  const limit = exact32 ? 32 : type === 'Signature' ? 64 : type.startsWith('Bytes(') ? Number(type.slice(6, -1)) : 0;
+  if (!limit || (exact32 ? x.length !== 32 : type === 'Signature' ? x.length !== 64 : x.length > limit)) throw new Error(`${type} binding width`);
+  if (type === 'PublicKey') {
+    try { schnorr.utils.lift_x(BigInt(`0x${value}`)); } catch { throw new Error('PublicKey is not a BIP340 x-only curve point'); }
+  }
+  return { bytes: x, binding: { type, value } };
+}
+
+function compareLE(a: Uint8Array, b: Uint8Array): number {
+  for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  return 0;
+}
+
+function nodeHash(a: Uint8Array, b: Uint8Array): Uint8Array {
+  return tagged('branch', concat(Uint8Array.of(1), ...(compareLE(a, b) <= 0 ? [a, b] : [b, a])));
+}
+
+export function leafHash(script: Uint8Array): Uint8Array {
+  return tagged('branch', concat(Uint8Array.of(0), bytes(script)));
+}
+
+export type Tree = { root: Uint8Array; proofs: Map<string, Uint8Array[]> };
+
+export function tree(leaves: { name: string; hash: Uint8Array }[]): Tree {
+  if (!leaves.length) throw new Error('empty method tree');
+  const sorted = [...leaves].sort((a, b) => compareLE(a.hash, b.hash));
+  for (let i = 1; i < sorted.length; i++) if (compareLE(sorted[i - 1]!.hash, sorted[i]!.hash) === 0) throw new Error('duplicate method leaf');
+  function build(items: typeof sorted): Tree {
+    if (items.length === 1) return { root: items[0]!.hash, proofs: new Map([[items[0]!.name, []]]) };
+    let k = 1;
+    while (k * 2 < items.length) k *= 2;
+    const a = build(items.slice(0, k)), b = build(items.slice(k));
+    const proofs = new Map<string, Uint8Array[]>();
+    for (const [name, p] of a.proofs) proofs.set(name, [...p, b.root]);
+    for (const [name, p] of b.proofs) proofs.set(name, [...p, a.root]);
+    return { root: nodeHash(a.root, b.root), proofs };
+  }
+  return build(sorted);
+}

@@ -18,9 +18,10 @@ import {
 const PROFILE = "P01-P02-P03-candidate-2026-10-14",
   U128 = (1n << 128n) - 1n;
 export type AssetOutput = {
-  flags: 0 | 1 | 2 | 3;
+  flags: 0 | 1 | 2 | 3 | 4 | 5;
   value: bigint;
   tokenId?: string;
+  stateRoot?: string;
   branches: string[];
   paths: number[][];
 };
@@ -150,18 +151,23 @@ function comparePath(a: number[], b: number[]) {
 }
 export function encodeAssetOutput(o: AssetOutput): Uint8Array {
   if (
-    ![0, 1, 2, 3].includes(o.flags) ||
+    ![0, 1, 2, 3, 4, 5].includes(o.flags) ||
     !Array.isArray(o.branches) ||
     !Array.isArray(o.paths)
   )
     throw Error("output flags or policy");
   const token = !!(o.flags & 1),
-    burn = !!(o.flags & 2);
+    burn = !!(o.flags & 2),
+    hasState = !!(o.flags & 4);
   if (token) {
     if (!o.tokenId || o.tokenId === "00".repeat(32))
       throw Error("token ID required");
     unhex(o.tokenId, 32);
   } else if (o.tokenId !== undefined) throw Error("native output has token ID");
+  if (hasState) {
+    if (!o.stateRoot) throw Error("state root required");
+    unhex(o.stateRoot, 32);
+  } else if (o.stateRoot !== undefined) throw Error("stateless output has state root");
   if (
     o.branches.length < 1 ||
     o.branches.length > 16 ||
@@ -193,6 +199,7 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     Uint8Array.of(o.flags),
     uint(o.value, 8),
     ...(token ? [unhex(o.tokenId!, 32)] : []),
+    ...(hasState ? [unhex(o.stateRoot!, 32)] : []),
     cs(o.branches.length),
     ...o.branches.map((x) => unhex(x, 32)),
     cs(o.paths.length),

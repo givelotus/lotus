@@ -69,10 +69,11 @@ const VAULT_BINDINGS = {
 test("immutable compiler editions and versioned optimizer pass table", () => {
   assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ["2026.1"]);
   assert.equal(DEFAULT_COMPILER_EDITION, "2026.1");
-  assert.deepEqual(SUPPORTED_OPTIMIZER_VERSIONS, ["none", "v1"]);
+  assert.deepEqual(SUPPORTED_OPTIMIZER_VERSIONS, ["none", "v1", "v2"]);
   assert.equal(DEFAULT_OPTIMIZER_VERSION, "v1");
   assert.equal(typeof OPTIMIZER_PASSES_BY_VERSION.none, "function");
   assert.equal(typeof OPTIMIZER_PASSES_BY_VERSION.v1, "function");
+  assert.equal(typeof OPTIMIZER_PASSES_BY_VERSION.v2, "function");
 
   const defaultArtifact = compileContract(VAULT_SOURCE, {
     contract: "Vault",
