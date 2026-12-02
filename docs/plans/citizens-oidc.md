@@ -17,7 +17,7 @@ The **Apps** tab in Citizens shows one tile per connected app, with its name, do
 | Requested scope | Information the app can receive |
 | --- | --- |
 | `openid` | A stable, opaque pairwise `sub` for the app's registered sector. Independent apps get different IDs. |
-| `profile` | The member's display name and optional avatar, when available and approved. |
+| `profile` | `name` for the member's display name, plus `preferred_username` and `picture` when available and approved. |
 | `email` | The email address and `email_verified` after approval. Include an email only when Citizens has verified the current address. |
 
 The app uses the combination of issuer and subject (`iss`, `sub`) as its account key. An app linking an existing account requires the user to authenticate to that account as well. Shared email is insufficient proof of ownership. The issuer preserves pairwise subjects across email changes, reconnection, key rotation, and service migrations. Phase one assigns separate sectors to independent apps and records the sector with registration.
@@ -32,6 +32,21 @@ The profile contract excludes wallet addresses, balances, membership or subscrip
 4. The app's OIDC library validates the signed ID token against the issuer's published signing keys, including issuer, audience, signature, expiry, and nonce. If the app requests profile data, its backend uses the access token at UserInfo and verifies that the returned subject matches the ID token. The app then establishes its own session.
 
 Use a maintained OIDC provider implementation and standard client libraries. Start with confidential server-side web clients, Authorization Code with S256 PKCE, exact HTTPS callback registration, short-lived opaque UserInfo tokens, and no refresh tokens. A disconnected grant must fail subsequent UserInfo requests even if a token has time left. Keep provider signing keys managed, publish overlapping verification keys during rotation, and exclude secrets, tokens, authorization codes, and profile fields from routine logs. Token, authorization, and user-specific responses use `Cache-Control: no-store`. [OIDC Core](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth) · [OAuth security best current practice](https://www.rfc-editor.org/rfc/rfc9700.html#section-2)
+
+## FairClassifieds integration contract
+
+Use the Rust `openidconnect` crate with discovery. The production issuer is proposed as `https://id.lotus.net` and staging as `https://id.staging.lotus.net`. Each discovery document's `issuer` must exactly match its ID tokens' `iss`. Publish `authorization_endpoint`, `token_endpoint`, `userinfo_endpoint`, and `jwks_uri` as absolute HTTPS URLs. Publish `response_types_supported: ["code"]`, `grant_types_supported: ["authorization_code"]`, `code_challenge_methods_supported: ["S256"]`, `subject_types_supported: ["pairwise"]`, and `scopes_supported: ["openid", "email", "profile"]`. The initial contract selects `client_secret_basic` and RS256. Advertise both choices in discovery and put a `kid` in each ID token that identifies its public signing key in JWKS.
+
+Require state, nonce, and S256 PKCE on authorization requests. Echo the original state on success and `error=access_denied` when a member declines or cancels after callback validation. Include the original nonce verbatim in the signed ID token. Reject unknown callbacks locally. `/token` authenticates the confidential client and checks the exact callback and verifier bound to the authorization code. Redemption is atomic. Return `invalid_grant` for a reused code without issuing tokens. A pairwise `sub` remains opaque, stable, and permanently reserved to its original account.
+
+| Environment | Client registration label | Exact callbacks |
+| --- | --- | --- |
+| Staging | `fairclassifieds-staging` | `https://api.staging.fairclassifieds.com/v1/auth/oidc/lotus/callback`, `http://localhost:8080/v1/auth/oidc/lotus/callback` |
+| Production | `fairclassifieds-prod` | `https://api.fairclassifieds.com/v1/auth/oidc/lotus/callback` |
+
+Allow the exact loopback URL as an explicit staging-only development exception. Keep the production callback and credentials separate. Registration labels are distinct from the client IDs the provider returns.
+
+Before FairClassifieds enables `AUTH_LOTUS_OIDC_ENABLED=true` in an environment, provide its verified issuer URL, registered client ID, signing algorithm, and scope list. Transfer that environment's client secret through the approved secret store. Verify first login, repeat login with the same subject, consent denial with unchanged state, and code replay rejection through FairClassifieds' relying-party integration. Record the environment and result without copying secrets or tokens into the ticket. The [metadata check](tools/check_oidc_metadata.py) covers public discovery and JWKS before the interactive tests.
 
 ## Publishing and integration
 
