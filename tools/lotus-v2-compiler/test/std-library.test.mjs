@@ -19,11 +19,11 @@ const TOKEN32 = '22'.repeat(32);
 const SAMPLE_BINDINGS = {
   'std/tokens/standard-transfer-rules': {},
   'std/tokens/fixed-supply-token': { seed_txid: HASH32, seed_vout: 0n, total_supply: 21000000n, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
-  'std/tokens/supply-controller': { issuer: PK1, max_supply: 1000000n },
+  'std/tokens/supply-controller': { issuer: PK1, token_id: TOKEN32, max_supply: 1000000n },
   'std/tokens/capped-supply-token': { controller: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/tokens/voucher-mint-token': { issuer: PK1, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/nft/unique-nft': { seed_txid: HASH32, seed_vout: 0n, metadata_hash: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
-  'std/nft/collection-authority': { creator: PK1, max_items: 1000n },
+  'std/nft/collection-authority': { creator: PK1, collection_token: TOKEN32, max_items: 1000n },
   'std/nft/collection-mint': { authority: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/nft/royalty-transfer-rules': { creator: PK1, creator_wallet: HASH32, min_royalty_xpi: 1000n },
   'std/custody/single-owner-wallet': { owner: PK1 },
@@ -32,7 +32,7 @@ const SAMPLE_BINDINGS = {
   'std/custody/htlc': { recipient: PK1, refund_key: PK2, secret_hash: HASH32, refund_height: 50000n },
   'std/custody/arbiter-escrow': { buyer: PK1, seller: PK2, arbiter: PK3, timeout_height: 75000n },
   'std/defi/indexed-limit-order': { maker: PK1, maker_payout: HASH32, quote_token: TOKEN32, price_num: 3n, price_den: 2n, min_fill: 1000n },
-  'std/defi/amm-pool-v2': { fee_bps: 30n, min_liquidity: 1000n },
+  'std/defi/amm-pool-v2': { token0: TOKEN32, token1: HASH32, reserve_branch: HASH32, fee_bps: 30n, min_liquidity: 1000n },
 };
 
 test('StandardTransferRules matches universal PadmaSwap BranchRoot exactly', () => {

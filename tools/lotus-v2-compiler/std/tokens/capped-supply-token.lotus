@@ -1,24 +1,32 @@
 pragma edition "2026.1";
 pragma optimizer "v2";
 
-// Capped-Supply Fungible Token using HAS_STATE (STATEHASH / STATEVERIFY) for supply tracking
-// and an irreversible lock_mint transition. Zero serialization on normal P2P token transfers.
-contract SupplyController<issuer: PublicKey, max_supply: Amount> {
+// Capped-Supply Fungible Token using separate-branch STATEHASH commitment (branch 1)
+// for supply tracking + irreversible lock_mint. Binds token_id via TXTOKENBALANCE so
+// minted delta cannot exceed authorized delta and lock_mint cannot mint new supply.
+contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amount> {
   function mint(sig: Signature, prev_issued: Amount, delta: Amount) {
     require(checksig(sig, issuer));
     require(delta > 0);
     require(prev_issued >= 0);
     next_issued = prev_issued + delta;
     require(next_issued <= max_supply);
-    require(state_verify(state_hash(num2bin(prev_issued, 16), num2bin(0, 16))));
+    require(this.coin.branch_count() == 2);
+    require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+    let (tin, tout) = tx_token_balance(token_id);
+    require(tout - tin == delta);
     seen_in = 0;
     for inp in tx.inputs {
-      if inp.requires_branch(this.root) { seen_in += 1; }
+      if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
     }
     require(seen_in == 1);
     continued = 0;
     for out in tx.outputs {
-      if out.requires_branch(this.root) && out.state_root == state_hash(num2bin(next_issued, 16), num2bin(0, 16)) && out.value == this.coin.value {
+      if out.flags == this.coin.flags &&
+         out.value == this.coin.value &&
+         out.continues_branch(this.root) &&
+         out.branch_count() == 2 &&
+         out.branch(1) == state_hash(num2bin(next_issued, 16), num2bin(0, 16)) {
         continued += 1;
       }
     }
@@ -27,15 +35,22 @@ contract SupplyController<issuer: PublicKey, max_supply: Amount> {
 
   function lock_mint(sig: Signature, prev_issued: Amount) {
     require(checksig(sig, issuer));
-    require(state_verify(state_hash(num2bin(prev_issued, 16), num2bin(0, 16))));
+    require(this.coin.branch_count() == 2);
+    require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+    let (tin, tout) = tx_token_balance(token_id);
+    require(tout <= tin);
     seen_in = 0;
     for inp in tx.inputs {
-      if inp.requires_branch(this.root) { seen_in += 1; }
+      if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
     }
     require(seen_in == 1);
     continued = 0;
     for out in tx.outputs {
-      if out.requires_branch(this.root) && out.state_root == state_hash(num2bin(prev_issued, 16), num2bin(1, 16)) && out.value == this.coin.value {
+      if out.flags == this.coin.flags &&
+         out.value == this.coin.value &&
+         out.continues_branch(this.root) &&
+         out.branch_count() == 2 &&
+         out.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(1, 16)) {
         continued += 1;
       }
     }
