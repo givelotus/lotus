@@ -32,12 +32,13 @@ export type Expr = {
   right?: Expr;
 };
 export type Stmt = {
-  kind: 'require' | 'if' | 'for' | 'assign';
+  kind: 'require' | 'if' | 'for' | 'assign' | 'let_tuple' | 'break';
   span: Span;
   expr?: Expr;
   then?: Stmt[];
   otherwise?: Stmt[];
   variable?: string;
+  variables?: { name: string; span: Span }[];
   collection?: 'tx.inputs' | 'tx.outputs';
   assignOp?: '=' | '+=' | '-=';
 };
@@ -45,6 +46,7 @@ export type Stmt = {
 /** Statement-bodied helper. `return` is only legal as the function body's last statement. */
 export type HelperStmt =
   | { kind: 'let'; name: string; type: ValueType; expr: Expr; nameSpan: Span; span: Span }
+  | { kind: 'let_tuple'; variables: { name: string; span: Span }[]; expr: Expr; span: Span }
   | { kind: 'require'; expr: Expr; span: Span }
   | { kind: 'if'; expr: Expr; then: HelperStmt[]; otherwise: HelperStmt[]; span: Span }
   | { kind: 'return'; expr: Expr; span: Span };

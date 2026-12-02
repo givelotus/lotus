@@ -237,6 +237,21 @@ export class Parser {
         if (collection !== 'tx.inputs' && collection !== 'tx.outputs') this.fatal('E0109', `unsupported collection ${collection}`, start.span);
         const then = this.statements(depth + 1, loops + 1);
         out.push({ kind: 'for', variable: variable.text, collection, then, span: cover(start.span, this.tokens[this.i - 1]!.span) });
+      } else if (start.text === 'break') {
+        if (loops === 0) this.fatal('E0124', 'break is only allowed inside a for loop', start.span);
+        const end = this.take(';');
+        out.push({ kind: 'break', span: cover(start.span, end.span) });
+      } else if (start.text === 'let') {
+        this.take('(');
+        const a = this.ident(); bindName(a.text, a.span, this.bag);
+        this.take(',');
+        const b = this.ident(); bindName(b.text, b.span, this.bag);
+        if (a.text === b.text) this.fatal('E0201', `duplicate tuple binding ${b.text}`, b.span);
+        this.take(')');
+        this.take('=');
+        const expr = this.expression();
+        const end = this.take(';');
+        out.push({ kind: 'let_tuple', variables: [{ name: a.text, span: a.span }, { name: b.text, span: b.span }], expr, span: cover(start.span, end.span) });
       } else if (/^[A-Za-z_][A-Za-z_0-9]*$/.test(start.text)) {
         const op = this.take(); if (!['=', '+=', '-='].includes(op.text)) this.fatal('E0110', `unsupported assignment ${op.text}`, op.span);
         const expr = this.expression(); const end = this.take(';');
@@ -258,9 +273,22 @@ export class Parser {
       if (out.at(-1)?.kind === 'return') this.fatal('E0123', 'statement after return', this.peek().span);
       const start = this.peek();
       if (start.text === 'let') {
-        this.take(); const name = this.ident(); bindName(name.text, name.span, this.bag); this.take(':'); const type = this.type(); this.take('=');
-        const expr = this.expression(); const end = this.take(';');
-        out.push({ kind: 'let', name: name.text, type, expr, nameSpan: name.span, span: cover(start.span, end.span) });
+        this.take();
+        if (this.peek().text === '(') {
+          this.take('(');
+          const a = this.ident(); bindName(a.text, a.span, this.bag);
+          this.take(',');
+          const b = this.ident(); bindName(b.text, b.span, this.bag);
+          if (a.text === b.text) this.fatal('E0201', `duplicate tuple binding ${b.text}`, b.span);
+          this.take(')');
+          this.take('=');
+          const expr = this.expression(); const end = this.take(';');
+          out.push({ kind: 'let_tuple', variables: [{ name: a.text, span: a.span }, { name: b.text, span: b.span }], expr, span: cover(start.span, end.span) });
+        } else {
+          const name = this.ident(); bindName(name.text, name.span, this.bag); this.take(':'); const type = this.type(); this.take('=');
+          const expr = this.expression(); const end = this.take(';');
+          out.push({ kind: 'let', name: name.text, type, expr, nameSpan: name.span, span: cover(start.span, end.span) });
+        }
       } else if (start.text === 'require') {
         this.take(); this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';');
         out.push({ kind: 'require', expr, span: cover(start.span, end.span) });
