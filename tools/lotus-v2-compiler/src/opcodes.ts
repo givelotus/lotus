@@ -131,8 +131,8 @@ export const P03_OPCODES = {
   CHECKDATASIG: op(0xbd, 'cryptography', 4, 1),
   LEAFHASH: op(0xbe, 'cryptography', 1, 1),
   NODEHASH: op(0xbf, 'cryptography', 2, 1),
-  MERKLEROOT_SORTED: op(0xc0, 'cryptography', null, 1),
-  MERKLEROOT_INDEXED: op(0xc1, 'cryptography', null, 1),
+  MERKLEROOT_SORTED: op(0xc0, 'cryptography', 3, 1),
+  MERKLEROOT_INDEXED: op(0xc1, 'cryptography', 4, 1),
   SIGHASH: op(0xc2, 'cryptography', 1, 1),
   STATEHASH: op(0xc3, 'cryptography', null, 1),
 

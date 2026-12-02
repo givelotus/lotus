@@ -169,6 +169,9 @@ class Compiler {
       'num_bytes', 'check_lock', 'check_sequence',
       'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
       'cat', 'size', 'num2bin', 'bin2num',
+      'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl',
+      'merkle_root_sorted', 'merkle_root_indexed',
+      'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
     ]);
     return best ? { help: `did you mean '${best}'?` } : {};
@@ -305,6 +308,54 @@ class Compiler {
       }
       const helperStack: string[] = [];
       let inferenceVisits = 0;
+      const inferTupleCall = (expr: Expr, scope: Env, active: string[], frames: Frame[]): [ValueType, ValueType] | 'Error' => {
+        if (expr.kind !== 'call') {
+          this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance)', expr.span, frames);
+          return 'Error';
+        }
+        const name = expr.value!, args = expr.args ?? [];
+        if (name === 'mul128_wide') {
+          if (args.length !== 2) { this.problem('E0502', 'mul128_wide expects two numeric/byte operands', expr.span, frames); return 'Error'; }
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if ((!isNumeric(a) && !isBytesLike(a)) || (!isNumeric(b) && !isBytesLike(b))) {
+            this.problem('E0405', 'mul128_wide expects Int/Amount or bytes operands', expr.span, frames); return 'Error';
+          }
+          return ['Bytes(8192)', 'Bytes(8192)'];
+        }
+        if (name === 'add_carry' || name === 'sub_carry') {
+          if (args.length !== 3) { this.problem('E0502', `${name} expects a, b, and carry/borrow Int`, expr.span, frames); return 'Error'; }
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames), cIn = infer(args[2]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error' || cIn === 'Error') return 'Error';
+          if ((!isNumeric(a) && !isBytesLike(a)) || (!isNumeric(b) && !isBytesLike(b)) || cIn !== 'Int') {
+            this.problem('E0405', `${name} expects Int/Amount/bytes operands and Int carry`, expr.span, frames); return 'Error';
+          }
+          return ['Bytes(8192)', 'Int'];
+        }
+        if (name === 'split') {
+          if (args.length !== 2) { this.problem('E0502', 'split expects bytes value and Int offset', expr.span, frames); return 'Error'; }
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || b !== 'Int') { this.problem('E0405', 'split expects bytes and Int offset', expr.span, frames); return 'Error'; }
+          return ['Bytes(8192)', 'Bytes(8192)'];
+        }
+        if (name === 'less_swap') {
+          if (args.length !== 2) { this.problem('E0502', 'less_swap expects two byte values', expr.span, frames); return 'Error'; }
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || !isBytesLike(b)) { this.problem('E0405', 'less_swap expects byte values', expr.span, frames); return 'Error'; }
+          return [a === b ? a : 'Bytes(8192)', a === b ? b : 'Bytes(8192)'];
+        }
+        if (name === 'tx_token_balance') {
+          if (args.length !== 1) { this.problem('E0502', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return 'Error'; }
+          const a = infer(args[0]!, scope, active, frames);
+          if (a === 'Error') return 'Error';
+          if (a !== 'TokenId' && a !== 'Bytes32') { this.problem('E0405', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return 'Error'; }
+          return ['Amount', 'Amount'];
+        }
+        this.problem('E0125', `function ${name} does not return a 2-tuple`, expr.span, frames);
+        return 'Error';
+      };
       const inferBlock = (body: HelperStmt[], scope: Env, active: string[], frames: Frame[], returning: boolean): Checked => {
         const introduced: string[] = [];
         try {
@@ -316,6 +367,15 @@ class Compiler {
               if (t !== stmt.type) return this.problem('E0414', `let ${stmt.name} expects ${stmt.type}, got ${t}`, stmt.expr.span, frames);
               scope.set(stmt.name, { kind: 'local', type: stmt.type, index: -1 });
               introduced.push(stmt.name);
+            } else if (stmt.kind === 'let_tuple') {
+              const [va, vb] = stmt.variables;
+              if (scope.has(va!.name)) return this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span, frames);
+              if (scope.has(vb!.name)) return this.problem('E0208', `let ${vb!.name} shadows a binding`, vb!.span, frames);
+              const pair = inferTupleCall(stmt.expr, scope, active, frames);
+              if (pair === 'Error') return 'Error';
+              scope.set(va!.name, { kind: 'local', type: pair[0], index: -1 });
+              scope.set(vb!.name, { kind: 'local', type: pair[1], index: -1 });
+              introduced.push(va!.name, vb!.name);
             } else if (stmt.kind === 'require') {
               for (const part of conjuncts(stmt.expr)) {
                 const t = infer(part, scope, active, frames);
@@ -343,6 +403,8 @@ class Compiler {
         if (expr.kind === 'bool') return 'Bool';
         if (expr.kind === 'name') {
           if (expr.value === 'this.root') return c.kind === 'token' ? 'TokenId' : 'ContractRootHash';
+          if (expr.value === 'this.input_index') return 'Int';
+          if (expr.value === 'this.active_branch_index') return 'Int';
           if (expr.value === 'tx.id') return 'Bytes32';
           if (expr.value === 'tx.chain_id') return 'Bytes32';
           if (expr.value === 'tx.mint_count') return 'Int';
@@ -350,18 +412,19 @@ class Compiler {
           if (expr.value === 'this.coin.value') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Amount'; }
           if (expr.value === 'this.coin.txid') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Bytes32'; }
           if (expr.value === 'this.coin.vout') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Int'; }
+          if (expr.value === 'this.coin.path_index') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Int'; }
           if (expr.value === 'this.coin.flags') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Int'; }
           if (expr.value === 'this.coin.state_root') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Bytes32'; }
           const dot = expr.value!.split('.');
-          const recordFields = ['token_id', 'value', 'is_spend', 'txid', 'vout', 'flags', 'state_root'];
-          const coinFields = ['token_id', 'value', 'txid', 'vout', 'flags', 'state_root'];
+          const recordFields = ['token_id', 'value', 'is_spend', 'txid', 'vout', 'path_index', 'flags', 'state_root'];
+          const coinFields = ['token_id', 'value', 'txid', 'vout', 'path_index', 'flags', 'state_root'];
           if ((dot.length === 2 && recordFields.includes(dot[1]!)) || (dot.length === 3 && dot[1] === 'coin' && coinFields.includes(dot[2]!))) {
             const v = scope.get(dot[0]!);
             if (!v || v.kind !== 'local' || (v.type !== 'InputIndex' && v.type !== 'OutputIndex')) return this.problem('E0305', `unbound record ${dot[0]}`, expr.span, frames, this.hint(dot[0]!, scope));
             if (dot.length === 3 && v.type !== 'InputIndex') return this.problem('E0412', 'coin field requires input', expr.span, frames);
             const field = dot.at(-1)!;
             if (field === 'is_spend') { if (v.type !== 'InputIndex') return this.problem('E0412', 'is_spend requires input', expr.span, frames); return 'Bool'; }
-            if (field === 'txid' || field === 'vout') {
+            if (field === 'txid' || field === 'vout' || field === 'path_index') {
               if (v.type !== 'InputIndex') return this.problem('E0412', `${field} requires input`, expr.span, frames);
               return field === 'txid' ? 'Bytes32' : 'Int';
             }
@@ -413,7 +476,7 @@ class Compiler {
             if (base !== 'InputIndex' || onCoin) return this.problem('E0412', 'is_spend requires an input', expr.span, frames);
             return 'Bool';
           }
-          if (field === 'txid' || field === 'vout') {
+          if (field === 'txid' || field === 'vout' || field === 'path_index') {
             if (base !== 'InputIndex') return this.problem('E0412', `${field} requires an input`, expr.span, frames);
             return field === 'txid' ? 'Bytes32' : 'Int';
           }
@@ -626,6 +689,46 @@ class Compiler {
           if (t !== 'TokenId' && t !== 'Bytes32') return this.problem('E0405', `${name} expects TokenId or Bytes32`, expr.span, frames);
           return 'Amount';
         }
+        if (name === 'bit_not') {
+          if (args.length !== 1) return this.problem('E0502', 'bit_not expects one byte value', expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (!isBytesLike(t)) return this.problem('E0405', 'bit_not expects bytes', expr.span, frames);
+          return 'Bytes(8192)';
+        }
+        if (name === 'bit_and' || name === 'bit_or' || name === 'bit_xor') {
+          if (args.length !== 2) return this.problem('E0502', `${name} expects two byte values`, expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || !isBytesLike(b)) return this.problem('E0405', `${name} expects byte values`, expr.span, frames);
+          return 'Bytes(8192)';
+        }
+        if (name === 'bit_shl') {
+          if (args.length !== 2) return this.problem('E0502', 'bit_shl expects bytes value and Int shift', expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || b !== 'Int') return this.problem('E0405', 'bit_shl expects bytes and Int shift', expr.span, frames);
+          return 'Bytes(8192)';
+        }
+        if (name === 'merkle_root_sorted') {
+          if (args.length !== 3) return this.problem('E0502', 'merkle_root_sorted expects leaf, proof, selector', expr.span, frames);
+          const leaf = infer(args[0]!, scope, active, frames), proof = infer(args[1]!, scope, active, frames), sel = infer(args[2]!, scope, active, frames);
+          if (leaf === 'Error' || proof === 'Error' || sel === 'Error') return 'Error';
+          if (!comparable(leaf, 'Bytes32') || !isBytesLike(proof) || sel !== 'Int') {
+            return this.problem('E0405', 'merkle_root_sorted expects Bytes32 leaf, bytes proof, Int selector', expr.span, frames);
+          }
+          return 'Bytes32';
+        }
+        if (name === 'merkle_root_indexed') {
+          if (args.length !== 4) return this.problem('E0502', 'merkle_root_indexed expects leaf, key, proof, selector', expr.span, frames);
+          const leaf = infer(args[0]!, scope, active, frames), key = infer(args[1]!, scope, active, frames),
+            proof = infer(args[2]!, scope, active, frames), sel = infer(args[3]!, scope, active, frames);
+          if (leaf === 'Error' || key === 'Error' || proof === 'Error' || sel === 'Error') return 'Error';
+          if (!comparable(leaf, 'Bytes32') || !isBytesLike(key) || !isBytesLike(proof) || sel !== 'Int') {
+            return this.problem('E0405', 'merkle_root_indexed expects Bytes32 leaf, bytes key, bytes proof, Int selector', expr.span, frames);
+          }
+          return 'Bytes32';
+        }
         const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (active.includes(name) || active.length >= 16) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
@@ -699,10 +802,12 @@ class Compiler {
         if (expr.kind === 'bool') { emitter.number(expr.value === 'true' ? 1n : 0n, expr.span, origin); return 'Bool'; }
         if (expr.kind === 'name') {
           if (expr.value === 'this.root') { emitter.op('BRANCHROOT', expr.span, origin, 1); return c.kind === 'token' ? 'TokenId' : 'ContractRootHash'; }
+          if (expr.value === 'this.input_index') { emitter.op('INPUTINDEX', expr.span, origin, 1); return 'Int'; }
+          if (expr.value === 'this.active_branch_index') { emitter.op('ACTIVEBRANCHINDEX', expr.span, origin, 1); return 'Int'; }
           if (expr.value === 'tx.id') { emitter.op('TXID', expr.span, origin, 1); return 'Bytes32'; }
           if (expr.value === 'tx.chain_id') { emitter.op('CHAINID', expr.span, origin, 1); return 'Bytes32'; }
           if (expr.value === 'tx.mint_count') { emitter.op('TXMINTCOUNT', expr.span, origin, 1); return 'Int'; }
-          if (expr.value === 'this.coin.token_id' || expr.value === 'this.coin.value' || expr.value === 'this.coin.txid' || expr.value === 'this.coin.vout' || expr.value === 'this.coin.flags' || expr.value === 'this.coin.state_root') {
+          if (expr.value === 'this.coin.token_id' || expr.value === 'this.coin.value' || expr.value === 'this.coin.txid' || expr.value === 'this.coin.vout' || expr.value === 'this.coin.path_index' || expr.value === 'this.coin.flags' || expr.value === 'this.coin.state_root') {
             if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames);
             emitter.op('INPUTINDEX', expr.span, origin, 1);
             const field = expr.value.slice('this.coin.'.length);
@@ -711,6 +816,7 @@ class Compiler {
               value: ['UTXOVALUE', 'Amount'],
               txid: ['OUTPOINTTXID', 'Bytes32'],
               vout: ['OUTPOINTINDEX', 'Int'],
+              path_index: ['INPUTPATHINDEX', 'Int'],
               flags: ['UTXOFLAGS', 'Int'],
               state_root: ['UTXOSTATEROOT', 'Bytes32'],
             };
@@ -719,20 +825,21 @@ class Compiler {
             return resultType;
           }
           const dot = expr.value!.split('.');
-          const recordFields = ['token_id', 'value', 'is_spend', 'txid', 'vout', 'flags', 'state_root'];
-          const coinFields = ['token_id', 'value', 'txid', 'vout', 'flags', 'state_root'];
+          const recordFields = ['token_id', 'value', 'is_spend', 'txid', 'vout', 'path_index', 'flags', 'state_root'];
+          const coinFields = ['token_id', 'value', 'txid', 'vout', 'path_index', 'flags', 'state_root'];
           if ((dot.length === 2 && recordFields.includes(dot[1]!)) || (dot.length === 3 && dot[1] === 'coin' && coinFields.includes(dot[2]!))) {
             const v = scope.get(dot[0]!);
             if (!v || v.kind !== 'local' || (v.type !== 'InputIndex' && v.type !== 'OutputIndex')) return this.problem('E0305', `unbound record ${dot[0]}`, expr.span, frames, this.hint(dot[0]!, scope));
             if (dot.length === 3 && v.type !== 'InputIndex') return this.problem('E0412', 'coin field requires input', expr.span, frames);
             const field = dot.at(-1)!;
-            if ((field === 'is_spend' || field === 'txid' || field === 'vout') && v.type !== 'InputIndex') {
+            if ((field === 'is_spend' || field === 'txid' || field === 'vout' || field === 'path_index') && v.type !== 'InputIndex') {
               return this.problem('E0412', `${field} requires input`, expr.span, frames);
             }
             emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin);
             if (field === 'is_spend') { emitter.op('INPUTFLAGS', expr.span, origin); emitter.number(1n, expr.span, origin); emitter.op('NUMEQUAL', expr.span, origin, -1); return 'Bool'; }
             if (field === 'txid') { emitter.op('OUTPOINTTXID', expr.span, origin); return 'Bytes32'; }
             if (field === 'vout') { emitter.op('OUTPOINTINDEX', expr.span, origin); return 'Int'; }
+            if (field === 'path_index') { emitter.op('INPUTPATHINDEX', expr.span, origin); return 'Int'; }
             if (field === 'flags') { emitter.op(v.type === 'OutputIndex' ? 'OUTPUTFLAGS' : 'UTXOFLAGS', expr.span, origin); return 'Int'; }
             if (field === 'state_root') { emitter.op(v.type === 'OutputIndex' ? 'OUTPUTSTATEROOT' : 'UTXOSTATEROOT', expr.span, origin); return 'Bytes32'; }
             const op = v.type === 'OutputIndex' ? (field === 'token_id' ? 'OUTPUTTOKENID' : 'OUTPUTVALUE') : (field === 'token_id' ? 'UTXOTOKENID' : 'UTXOVALUE');
@@ -796,9 +903,9 @@ class Compiler {
             emitter.op('NUMEQUAL', expr.span, origin, -1);
             return 'Bool';
           }
-          if (field === 'txid' || field === 'vout') {
+          if (field === 'txid' || field === 'vout' || field === 'path_index') {
             if (base !== 'InputIndex') return this.problem('E0412', `${field} requires an input`, expr.span, frames);
-            emitter.op(field === 'txid' ? 'OUTPOINTTXID' : 'OUTPOINTINDEX', expr.span, origin);
+            emitter.op(field === 'txid' ? 'OUTPOINTTXID' : field === 'vout' ? 'OUTPOINTINDEX' : 'INPUTPATHINDEX', expr.span, origin);
             return field === 'txid' ? 'Bytes32' : 'Int';
           }
           if (field === 'flags') {
@@ -1117,6 +1224,51 @@ class Compiler {
           emitter.op(name === 'tx_token_in' ? 'DROP' : 'NIP', expr.span, origin, -1);
           return 'Amount';
         }
+        if (name === 'bit_not') {
+          if (args.length !== 1) return this.problem('E0502', 'bit_not expects one byte value', expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (!isBytesLike(t)) return this.problem('E0405', 'bit_not expects bytes', expr.span, frames);
+          emitter.op('INVERT', expr.span, origin);
+          return 'Bytes(8192)';
+        }
+        if (name === 'bit_and' || name === 'bit_or' || name === 'bit_xor') {
+          if (args.length !== 2) return this.problem('E0502', `${name} expects two byte values`, expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || !isBytesLike(b)) return this.problem('E0405', `${name} expects byte values`, expr.span, frames);
+          emitter.op(name === 'bit_and' ? 'AND' : name === 'bit_or' ? 'OR' : 'XOR', expr.span, origin, -1);
+          return 'Bytes(8192)';
+        }
+        if (name === 'bit_shl') {
+          if (args.length !== 2) return this.problem('E0502', 'bit_shl expects bytes value and Int shift', expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || b !== 'Int') return this.problem('E0405', 'bit_shl expects bytes and Int shift', expr.span, frames);
+          emitter.op('RAWLEFTBITSHIFT', expr.span, origin, -1);
+          return 'Bytes(8192)';
+        }
+        if (name === 'merkle_root_sorted') {
+          if (args.length !== 3) return this.problem('E0502', 'merkle_root_sorted expects leaf, proof, selector', expr.span, frames);
+          const leaf = expression(args[0]!, scope, origin, frames), proof = expression(args[1]!, scope, origin, frames), sel = expression(args[2]!, scope, origin, frames);
+          if (leaf === 'Error' || proof === 'Error' || sel === 'Error') return 'Error';
+          if (!comparable(leaf, 'Bytes32') || !isBytesLike(proof) || sel !== 'Int') {
+            return this.problem('E0405', 'merkle_root_sorted expects Bytes32 leaf, bytes proof, Int selector', expr.span, frames);
+          }
+          emitter.op('MERKLEROOT_SORTED', expr.span, origin, -2);
+          return 'Bytes32';
+        }
+        if (name === 'merkle_root_indexed') {
+          if (args.length !== 4) return this.problem('E0502', 'merkle_root_indexed expects leaf, key, proof, selector', expr.span, frames);
+          const leaf = expression(args[0]!, scope, origin, frames), key = expression(args[1]!, scope, origin, frames),
+            proof = expression(args[2]!, scope, origin, frames), sel = expression(args[3]!, scope, origin, frames);
+          if (leaf === 'Error' || key === 'Error' || proof === 'Error' || sel === 'Error') return 'Error';
+          if (!comparable(leaf, 'Bytes32') || !isBytesLike(key) || !isBytesLike(proof) || sel !== 'Int') {
+            return this.problem('E0405', 'merkle_root_indexed expects Bytes32 leaf, bytes key, bytes proof, Int selector', expr.span, frames);
+          }
+          emitter.op('MERKLEROOT_INDEXED', expr.span, origin, -3);
+          return 'Bytes32';
+        }
         const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (helperStack.includes(name)) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
@@ -1155,6 +1307,64 @@ class Compiler {
           emitter.op('VERIFY', span, origin, -1);
         }
       };
+      const emitTupleCall = (expr: Expr, scope: Env, origin: Span | undefined, frames: Frame[]): [ValueType, ValueType] | 'Error' => {
+        if (expr.kind !== 'call') {
+          this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance)', expr.span, frames);
+          return 'Error';
+        }
+        const name = expr.value!, args = expr.args ?? [];
+        if (name === 'mul128_wide') {
+          if (args.length !== 2) { this.problem('E0502', 'mul128_wide expects two numeric/byte operands', expr.span, frames); return 'Error'; }
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if ((!isNumeric(a) && !isBytesLike(a)) || (!isNumeric(b) && !isBytesLike(b))) {
+            this.problem('E0405', 'mul128_wide expects Int/Amount or bytes operands', expr.span, frames); return 'Error';
+          }
+          // MUL128_WIDE pops b, a -> pushes high, low (delta 0).
+          emitter.op('MUL128_WIDE', expr.span, origin, 0);
+          return ['Bytes(8192)', 'Bytes(8192)'];
+        }
+        if (name === 'add_carry' || name === 'sub_carry') {
+          if (args.length !== 3) { this.problem('E0502', `${name} expects a, b, and carry/borrow Int`, expr.span, frames); return 'Error'; }
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames), cIn = expression(args[2]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error' || cIn === 'Error') return 'Error';
+          if ((!isNumeric(a) && !isBytesLike(a)) || (!isNumeric(b) && !isBytesLike(b)) || cIn !== 'Int') {
+            this.problem('E0405', `${name} expects Int/Amount/bytes operands and Int carry`, expr.span, frames); return 'Error';
+          }
+          // ADDCARRY/SUBCARRY pops carry, b, a -> pushes out, flag (delta -1).
+          emitter.op(name === 'add_carry' ? 'ADDCARRY' : 'SUBCARRY', expr.span, origin, -1);
+          return ['Bytes(8192)', 'Int'];
+        }
+        if (name === 'split') {
+          if (args.length !== 2) { this.problem('E0502', 'split expects bytes value and Int offset', expr.span, frames); return 'Error'; }
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || b !== 'Int') { this.problem('E0405', 'split expects bytes and Int offset', expr.span, frames); return 'Error'; }
+          // SPLIT pops offset, value -> pushes left, right (delta 0).
+          emitter.op('SPLIT', expr.span, origin, 0);
+          return ['Bytes(8192)', 'Bytes(8192)'];
+        }
+        if (name === 'less_swap') {
+          if (args.length !== 2) { this.problem('E0502', 'less_swap expects two byte values', expr.span, frames); return 'Error'; }
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || !isBytesLike(b)) { this.problem('E0405', 'less_swap expects byte values', expr.span, frames); return 'Error'; }
+          // LESSSWAP pops b, a -> pushes smaller, larger (delta 0).
+          emitter.op('LESSSWAP', expr.span, origin, 0);
+          return [a === b ? a : 'Bytes(8192)', a === b ? b : 'Bytes(8192)'];
+        }
+        if (name === 'tx_token_balance') {
+          if (args.length !== 1) { this.problem('E0502', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return 'Error'; }
+          const a = expression(args[0]!, scope, origin, frames);
+          if (a === 'Error') return 'Error';
+          if (a !== 'TokenId' && a !== 'Bytes32') { this.problem('E0405', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return 'Error'; }
+          // TXTOKENBALANCE pops asset -> pushes N(in), N(out) (delta +1).
+          emitter.op('TXTOKENBALANCE', expr.span, origin, 1);
+          return ['Amount', 'Amount'];
+        }
+        this.problem('E0125', `function ${name} does not return a 2-tuple`, expr.span, frames);
+        return 'Error';
+      };
       emitBlock = (body, scope, origin, frames, returning) => {
         const introduced: string[] = [];
         const forget = (): void => { for (const name of introduced) scope.delete(name); introduced.length = 0; };
@@ -1181,6 +1391,15 @@ class Compiler {
               }
               scope.set(stmt.name, { kind: 'local', type: t, index: emitter.height - 1 });
               introduced.push(stmt.name);
+            } else if (stmt.kind === 'let_tuple') {
+              const [va, vb] = stmt.variables;
+              if (scope.has(va!.name)) { this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span, frames); continue; }
+              if (scope.has(vb!.name)) { this.problem('E0208', `let ${vb!.name} shadows a binding`, vb!.span, frames); continue; }
+              const pair = emitTupleCall(stmt.expr, scope, origin, frames);
+              if (pair === 'Error') continue;
+              scope.set(va!.name, { kind: 'local', type: pair[0], index: emitter.height - 2 });
+              scope.set(vb!.name, { kind: 'local', type: pair[1], index: emitter.height - 1 });
+              introduced.push(va!.name, vb!.name);
             } else if (stmt.kind === 'require') emitRequire(stmt.expr, scope, origin, frames, stmt.span);
             else if (stmt.kind === 'if') {
               const t = expression(stmt.expr, scope, origin, frames);
@@ -1207,58 +1426,87 @@ class Compiler {
           return 'Bool';
         } finally { for (const name of introduced) scope.delete(name); }
       };
-      const statements = (body: Stmt[], nested = false): void => {
-        for (const stmt of body) {
-          if (stmt.kind === 'for') {
-            const name = stmt.variable!;
-            if (env.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
-            const before = emitter.height;
-            // P03: a loop over inputs or outputs is the count followed by
-            // ENUMERATE, which pops it as the bound and pushes each index.
-            emitter.op(stmt.collection === 'tx.inputs' ? 'TXINPUTCOUNT' : 'TXOUTPUTCOUNT',stmt.span,undefined,1);
-            emitter.op('ENUMERATE',stmt.span);
-            env.set(name,{kind:'local',type:stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex',index:before});
-            statements(stmt.then!,true);
-            if (emitter.height !== before + 1) this.fatal('E9001', 'loop body stack mismatch', stmt.span);
-            emitter.op('DROP',stmt.span,undefined,-1);
-            emitter.op('ENDENUMERATE',stmt.span);
-            env.delete(name); continue;
-          }
-          if (stmt.kind === 'assign') {
-            const name = stmt.variable!, existing = env.get(name);
-            if (!existing && (nested || stmt.assignOp !== '=')) this.fatal('E0410', `local ${name} must be initialized at method top level`, stmt.span);
-            if (existing && (existing.kind !== 'local' || existing.type === 'InputIndex' || existing.type === 'OutputIndex')) this.fatal('E0409', `cannot assign ${name}`, stmt.span);
-            if (stmt.assignOp !== '=') {
-              emitter.number(BigInt(emitter.height - 1 - existing!.index),stmt.span); emitter.op('PICK',stmt.span);
+      const statements = (body: Stmt[], nested = false, loopBaseHeight?: number): void => {
+        const introduced: string[] = [];
+        try {
+          for (let idx = 0; idx < body.length; idx++) {
+            const stmt = body[idx]!;
+            if (stmt.kind === 'break') {
+              if (loopBaseHeight === undefined) this.fatal('E0124', 'break is only allowed inside a for loop', stmt.span);
+              if (idx !== body.length - 1) this.fatal('E0124', 'unreachable statement after break', body[idx + 1]!.span);
+              const savedHeight = emitter.height;
+              for (let d = emitter.height - loopBaseHeight; d > 0; d--) emitter.op('DROP', stmt.span, undefined, -1);
+              emitter.number(1n, stmt.span);
+              emitter.number(1n, stmt.span);
+              emitter.op('BREAK', stmt.span, undefined, -2);
+              emitter.height = savedHeight;
+              continue;
             }
-            const t = expression(stmt.expr!,env);
+            if (stmt.kind === 'let_tuple') {
+              const [va, vb] = stmt.variables!;
+              if (env.has(va!.name)) { this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span); continue; }
+              if (env.has(vb!.name)) { this.problem('E0208', `let ${vb!.name} shadows a binding`, vb!.span); continue; }
+              const pair = emitTupleCall(stmt.expr!, env, undefined, []);
+              if (pair === 'Error') continue;
+              env.set(va!.name, { kind: 'local', type: pair[0], index: emitter.height - 2 });
+              env.set(vb!.name, { kind: 'local', type: pair[1], index: emitter.height - 1 });
+              if (nested) introduced.push(va!.name, vb!.name);
+              continue;
+            }
+            if (stmt.kind === 'for') {
+              const name = stmt.variable!;
+              if (env.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
+              const before = emitter.height;
+              // P03: a loop over inputs or outputs is the count followed by
+              // ENUMERATE, which pops it as the bound and pushes each index.
+              emitter.op(stmt.collection === 'tx.inputs' ? 'TXINPUTCOUNT' : 'TXOUTPUTCOUNT', stmt.span, undefined, 1);
+              emitter.op('ENUMERATE', stmt.span);
+              env.set(name, { kind: 'local', type: stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex', index: before });
+              statements(stmt.then!, true, before);
+              if (emitter.height !== before + 1) this.fatal('E9001', 'loop body stack mismatch', stmt.span);
+              emitter.op('DROP', stmt.span, undefined, -1);
+              emitter.op('ENDENUMERATE', stmt.span);
+              env.delete(name); continue;
+            }
+            if (stmt.kind === 'assign') {
+              const name = stmt.variable!, existing = env.get(name);
+              if (!existing && (nested || stmt.assignOp !== '=')) this.fatal('E0410', `local ${name} must be initialized at method top level`, stmt.span);
+              if (existing && (existing.kind !== 'local' || existing.type === 'InputIndex' || existing.type === 'OutputIndex')) this.fatal('E0409', `cannot assign ${name}`, stmt.span);
+              if (stmt.assignOp !== '=') {
+                emitter.number(BigInt(emitter.height - 1 - existing!.index), stmt.span); emitter.op('PICK', stmt.span);
+              }
+              const t = expression(stmt.expr!, env);
+              if (t === 'Error') continue;
+              if (t !== 'Int' && t !== 'Amount') this.fatal('E0408', 'numeric local required', stmt.expr?.span ?? stmt.span);
+              if (stmt.assignOp !== '=') emitter.op(stmt.assignOp === '+=' ? 'ADD' : 'SUB', stmt.span, undefined, -1);
+              if (!existing) env.set(name, { kind: 'local', type: t, index: emitter.height - 1 });
+              else {
+                const oldHeight = emitter.height - 1;
+                const depth = oldHeight - existing.index;
+                emitter.number(BigInt(depth), stmt.span); emitter.op('ROLL', stmt.span, undefined, -1); emitter.op('DROP', stmt.span, undefined, -1);
+                for (let i = 0; i < depth - 1; i++) { emitter.number(BigInt(depth - 1), stmt.span); emitter.op('ROLL', stmt.span, undefined, -1); }
+                env.set(name, { ...existing, type: t === 'Amount' ? 'Amount' : existing.type });
+              }
+              continue;
+            }
+            if (stmt.kind === 'require') { emitRequire(stmt.expr!, env, undefined, [], stmt.span); continue; }
+            const t = expression(stmt.expr!, env);
             if (t === 'Error') continue;
-            if (t !== 'Int' && t !== 'Amount') this.fatal('E0408', 'numeric local required', stmt.expr?.span ?? stmt.span);
-            if (stmt.assignOp !== '=') emitter.op(stmt.assignOp === '+=' ? 'ADD':'SUB',stmt.span,undefined,-1);
-            if (!existing) env.set(name,{kind:'local',type:t,index:emitter.height - 1});
-            else {
-              const oldHeight = emitter.height - 1;
-              const depth = oldHeight - existing.index;
-              emitter.number(BigInt(depth),stmt.span); emitter.op('ROLL',stmt.span,undefined,-1); emitter.op('DROP',stmt.span,undefined,-1);
-              for (let i = 0; i < depth - 1; i++) { emitter.number(BigInt(depth - 1),stmt.span); emitter.op('ROLL',stmt.span,undefined,-1); }
-              env.set(name,{...existing,type:t === 'Amount' ? 'Amount' : existing.type});
+            if (t !== 'Bool') { this.problem('E0404', `${stmt.kind} requires Bool, got ${t}`, stmt.expr?.span ?? stmt.span); emitter.op('DROP', stmt.span, undefined, -1); continue; }
+            {
+              emitter.control('IF', stmt.span);
+              const before = emitter.height;
+              statements(stmt.then!, true, loopBaseHeight);
+              if (emitter.height !== before) this.fatal('E9001', 'then stack mismatch', stmt.span);
+              emitter.control('ELSE', stmt.span);
+              statements(stmt.otherwise!, true, loopBaseHeight);
+              if (emitter.height !== before) this.fatal('E9001', 'else stack mismatch', stmt.span);
+              emitter.control('ENDIF', stmt.span);
             }
-            continue;
           }
-          if (stmt.kind === 'require') { emitRequire(stmt.expr!, env, undefined, [], stmt.span); continue; }
-          const t = expression(stmt.expr!,env);
-          if (t === 'Error') continue;
-          if (t !== 'Bool') { this.problem('E0404', `${stmt.kind} requires Bool, got ${t}`, stmt.expr?.span ?? stmt.span); emitter.op('DROP', stmt.span, undefined, -1); continue; }
-          {
-            emitter.control('IF',stmt.span);
-            const before = emitter.height;
-            statements(stmt.then!,true);
-            if (emitter.height !== before) this.fatal('E9001', 'then stack mismatch', stmt.span);
-            emitter.control('ELSE',stmt.span);
-            statements(stmt.otherwise!,true);
-            if (emitter.height !== before) this.fatal('E9001', 'else stack mismatch', stmt.span);
-            emitter.control('ENDIF',stmt.span);
-          }
+          for (let n = introduced.length; n > 0; n--) emitter.op('DROP', body.at(-1)?.span ?? method.span, undefined, -1);
+        } finally {
+          for (const name of introduced) env.delete(name);
         }
       };
       statements(method.body);

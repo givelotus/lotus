@@ -64,6 +64,8 @@ const BUILTINS = new Set([
   'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
   'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within', 'cat', 'size', 'num2bin', 'bin2num',
   'leaf_hash_bytes', 'node_hash', 'checkdatasig', 'sighash', 'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
+  'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',
+  'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'merkle_root_sorted', 'merkle_root_indexed',
 ]);
 const COMMITMENT_BUILTINS = new Set(['leaf_hash', 'contract_root', 'merkle_root']);
 const MAX_WALK_ENTRIES = 4096;
@@ -752,13 +754,20 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       return { ...e, span: span(e.span), ...(value !== undefined ? { value } : {}),
         ...(args ? { args } : {}), ...(e.left ? { left: expr(e.left) } : {}), ...(e.right ? { right: expr(e.right) } : {}) };
     };
-    const stmt = (s: Stmt): Stmt => ({ ...s, span: span(s.span), ...(s.expr ? { expr: expr(s.expr) } : {}),
-      ...(s.then ? { then: s.then.map(stmt) } : {}), ...(s.otherwise ? { otherwise: s.otherwise.map(stmt) } : {}) });
+    const stmt = (s: Stmt): Stmt => ({
+      ...s, span: span(s.span),
+      ...(s.expr ? { expr: expr(s.expr) } : {}),
+      ...(s.variables ? { variables: s.variables.map(v => ({ ...v, span: span(v.span) })) } : {}),
+      ...(s.then ? { then: s.then.map(stmt) } : {}),
+      ...(s.otherwise ? { otherwise: s.otherwise.map(stmt) } : {}),
+    });
     const helperStmt = (s: HelperStmt): HelperStmt => s.kind === 'let'
       ? { ...s, span: span(s.span), nameSpan: span(s.nameSpan), expr: expr(s.expr) }
-      : s.kind === 'if'
-        ? { ...s, span: span(s.span), expr: expr(s.expr), then: s.then.map(helperStmt), otherwise: s.otherwise.map(helperStmt) }
-        : { ...s, span: span(s.span), expr: expr(s.expr) };
+      : s.kind === 'let_tuple'
+        ? { ...s, span: span(s.span), variables: s.variables.map(v => ({ ...v, span: span(v.span) })), expr: expr(s.expr) }
+        : s.kind === 'if'
+          ? { ...s, span: span(s.span), expr: expr(s.expr), then: s.then.map(helperStmt), otherwise: s.otherwise.map(helperStmt) }
+          : { ...s, span: span(s.span), expr: expr(s.expr) };
     const param = (p: Param): Param => ({ ...p, span: span(p.span) });
     for (const helper of node.program.helpers.values()) {
       const name = canonical(node, helper.name);

@@ -63,6 +63,8 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0121: 'import requires a package build',
   E0122: 'for inside a helper',
   E0123: 'helper return is missing or not final',
+  E0124: 'break outside of a for loop',
+  E0125: 'invalid tuple destructuring target or initializer',
   E0201: 'duplicate parameter',
   E0202: 'duplicate helper',
   E0203: 'duplicate method (case-insensitive)',
