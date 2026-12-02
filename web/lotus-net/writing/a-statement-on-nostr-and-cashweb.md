@@ -92,4 +92,8 @@ We built Lotus, a Bitcoin-derived chain, to carry forward Bitcoin Cash’s goal 
 
 *StampChat and early Nostr in 2020, Astral’s Lightning tip, and later CashWeb clients. The Rapture screenshot shows its Monad configuration. The Lotus integration described above is on testnet.*
 
-Congratulations again to fiatjaf and everyone who built Nostr into a network people use. That took years of running relays, building apps, and bringing people in. I’m glad to see how far you’ve taken it.
+## Conclusion
+
+Congratulations again to fiatjaf and everyone who built Nostr into a network people use. Fiatjaf started with a small relay. Developers built a range of apps. Relay operators kept posts moving. Early users gave newcomers something to read and someone to talk to. Donors backed the work so developers could keep building.
+
+People now have a working example of an open social network where they can switch apps and keep the same identity. Making that an everyday option took years of work. I’m glad to see how far you’ve taken it.
