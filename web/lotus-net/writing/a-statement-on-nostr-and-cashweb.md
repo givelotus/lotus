@@ -54,6 +54,8 @@ In February 2023, I asked JC to pass along my request for a citation. JC remembe
 
 JC said he’d messaged fiatjaf. Several hours later, JC passed along what I understood to be fiatjaf’s reply. It said CashWeb had probably influenced the design a little and added, “once I come up with a place to give credit I can cite his thing.”
 
+I’ve also tried reaching fiatjaf directly on Telegram at \@fiatjaf and haven’t received a reply.
+
 I usually keep private conversations private. I’m sharing the 2020 screenshots because they’re the only record I have of what fiatjaf said about the paper in 2020. The eCash project has since described CashWeb as a partial inspiration for Nostr. I still haven’t seen a citation in Nostr’s own documentation. [eCash’s account](https://e.cash/blog/chronik)
 
 I’d like the maintainers to add an acknowledgment like this to Nostr’s README or public history.
@@ -66,7 +68,9 @@ I stepped away from Bitcoin Cash development after United American Corp. named m
 
 The Electronic Frontier Foundation declined to take the case. I saw little interest from the wider open-source community, including in crypto. I thought the case had no merit. It still took years to get it dismissed. Anyone who publishes MIT-licensed code under their own name has a stake in whether developers can afford to defend their work.
 
-I’ve kept a lower profile since then. I funded CashWeb and StampChat myself and put in time I could have spent on paid work. I’ve had a hard time raising outside funding. A citation would give people a way to find the paper, see who built the project, and discover the community we’re building around Rapture.
+I’ve kept a lower profile since then. I funded CashWeb and StampChat myself and put in time I could have spent on paid work. I’ve had a hard time raising outside funding.
+
+CashWeb starts from the idea that attention is the most valuable thing we have. A stamp attaches value to a request for someone’s attention. When Nostr’s history leaves out CashWeb, readers miss a chance to discover StampChat and the work we’ve carried forward as Rapture. A citation would let them read the paper, see who built the project, and find our community.
 
 ## From StampChat to Rapture
 
