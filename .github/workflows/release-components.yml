@@ -8,6 +8,10 @@ on:
         required: true
         type: choice
         options: [lotusd, bchn, doged, bitcoin-core]
+      macos_only:
+        description: Build only the macOS component artifact
+        type: boolean
+        default: false
   push:
     tags:
       - 'lotusd-v[0-9]*'
@@ -23,9 +27,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-24.04, target: x86_64-linux-gnu}
-          - {os: macos-15, target: arm64-apple-darwin}
+        include: >-
+          ${{ fromJSON(
+            github.event_name == 'workflow_dispatch' && inputs.macos_only
+            && '[{"os":"macos-15","target":"arm64-apple-darwin"}]'
+            || '[{"os":"ubuntu-24.04","target":"x86_64-linux-gnu"},{"os":"macos-15","target":"arm64-apple-darwin"}]'
+          ) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Select supported macOS compiler
@@ -94,7 +101,25 @@ jobs:
           sudo cmake --build /tmp/nng/build --target install
       - name: macOS native dependencies
         if: runner.os == 'macOS'
-        run: brew install berkeley-db boost cmake dylibbundler flatbuffers jemalloc libevent nng ninja openssl protobuf sqlite utf8proc zeromq
+        run: brew install berkeley-db boost cmake dylibbundler flatbuffers jemalloc libevent ninja openssl protobuf sqlite utf8proc zeromq
+      - name: Build pinned NNG on macOS
+        if: runner.os == 'macOS'
+        run: |
+          pin=$(python3 -c 'import json; print(json.load(open("daemon/releases/lotusd/manifest.json"))["toolchains"]["nng_source"]["macos"]["commit"])')
+          src="$RUNNER_TEMP/nng-source"
+          prefix="$RUNNER_TEMP/nng-install"
+          git init "$src"
+          git -C "$src" remote add origin https://github.com/nanomsg/nng.git
+          git -C "$src" fetch --depth 1 --no-tags origin "$pin"
+          git -C "$src" checkout --detach FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = "$pin"
+          cmake -S "$src" -B "$RUNNER_TEMP/nng-build" -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+            -DBUILD_SHARED_LIBS=OFF -DNNG_TESTS=OFF -DNNG_TOOLS=OFF
+          cmake --build "$RUNNER_TEMP/nng-build" --target install --parallel 2
+          test -f "$prefix/include/nng/protocol/pubsub0/pub.h"
+          test -f "$prefix/lib/cmake/nng/nng-config.cmake"
+          printf 'LOTUS_NNG_PREFIX=%s\nLOTUS_NNG_COMMIT=%s\n' "$prefix" "$pin" >> "$GITHUB_ENV"
       - name: Fetch pinned upstream without component tags
         env:
           UPSTREAM_REMOTE: ${{ steps.component.outputs.remote }}
@@ -155,7 +180,9 @@ jobs:
             dist/Dockerfile
 
   guix-lotus-linux:
-    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/lotusd-v')) || (github.event_name == 'workflow_dispatch' && inputs.component == 'lotusd') }}
+    if: >-
+      ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/lotusd-v'))
+        || (github.event_name == 'workflow_dispatch' && inputs.component == 'lotusd' && !inputs.macos_only) }}
     uses: ./.github/workflows/guix-daemon.yml
     with:
       component: lotusd

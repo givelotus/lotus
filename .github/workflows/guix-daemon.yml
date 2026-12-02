@@ -7,6 +7,23 @@ on:
         required: true
         type: choice
         options: [lotusd]
+      smoke_system_packages:
+        description: Also build and verify Debian and RPM packages from the pinned archive
+        type: boolean
+        default: false
+      smoke_run_id:
+        description: Prior component workflow run containing the archive to smoke-test
+        type: string
+      smoke_source_sha:
+        description: Expected full source revision of the prior workflow run
+        type: string
+      smoke_replica:
+        description: Which independent artifact to smoke-test
+        type: choice
+        options: [a, b]
+      smoke_archive_sha256:
+        description: Independently verified checksum of the binary tarball
+        type: string
   workflow_call:
     inputs:
       component:
@@ -25,7 +42,7 @@ permissions:
   contents: read
 jobs:
   dependency-preflight:
-    if: ${{ inputs.publish_component_artifact != true }}
+    if: ${{ inputs.publish_component_artifact != true && !inputs.smoke_run_id }}
     name: GCC 14 depends and daemon configuration preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -74,7 +91,7 @@ jobs:
             -DBUILD_PROOF_MANAGER_CLI=OFF -DBUILD_IGUANA=OFF -DBUILD_TX=OFF -DBUILD_SEEDER=OFF
   build:
     needs: dependency-preflight
-    if: ${{ always() && (inputs.publish_component_artifact == true || needs.dependency-preflight.result == 'success') }}
+    if: ${{ always() && !inputs.smoke_run_id && (inputs.publish_component_artifact == true || needs.dependency-preflight.result == 'success') }}
     name: Independent Guix Linux build ${{ matrix.replica }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -232,25 +249,29 @@ jobs:
   compare:
     needs: build
     runs-on: ubuntu-24.04
+    env:
+      REPLICA_A: replicas/guix-linux-a/guix-a
+      REPLICA_B: replicas/guix-linux-b/guix-b
     steps:
+      - uses: actions/checkout@v4
+        if: inputs.publish_component_artifact == true
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: guix-linux-*
           path: replicas
       - name: Compare independent archives
         run: |
-          find replicas -name SHA256SUMS -print
-          first=$(find replicas/guix-linux-a -name SHA256SUMS)
-          second=$(find replicas/guix-linux-b -name SHA256SUMS)
-          test -n "$first" && test -n "$second"
-          (cd "$(dirname "$first")" && sha256sum -c SHA256SUMS)
-          (cd "$(dirname "$second")" && sha256sum -c SHA256SUMS)
-          diff -u "$first" "$second"
-          diff -ru replicas/guix-linux-a/release-dist replicas/guix-linux-b/release-dist
+          (cd "$REPLICA_A/output" && sha256sum --check --strict SHA256SUMS)
+          (cd "$REPLICA_B/output" && sha256sum --check --strict SHA256SUMS)
+          diff -u "$REPLICA_A/output/SHA256SUMS" "$REPLICA_B/output/SHA256SUMS"
+          diff -u "$REPLICA_A/output/inputs.txt" "$REPLICA_B/output/inputs.txt"
+          diff -ru "$REPLICA_A/release-dist" "$REPLICA_B/release-dist"
       - name: Record the independent archive comparison
         if: inputs.publish_component_artifact == true
         run: |
-          info=replicas/guix-linux-a/release-dist/build-info-x86_64-linux-gnu.json
+          info="$REPLICA_A/release-dist/build-info-x86_64-linux-gnu.json"
           python3 - "$info" <<'PY'
           import json, pathlib, sys
           path=pathlib.Path(sys.argv[1])
@@ -258,75 +279,89 @@ jobs:
           data['reproducibility']='passed; independent binary, debug and source archive hashes match'
           path.write_text(json.dumps(data,indent=2)+'\n')
           PY
-          (cd replicas/guix-linux-a/release-dist && sha256sum build-info-x86_64-linux-gnu.json > build-info-x86_64-linux-gnu.json.sha256)
+          (cd "$REPLICA_A/release-dist" && sha256sum build-info-x86_64-linux-gnu.json > build-info-x86_64-linux-gnu.json.sha256)
       - name: Stage the verified Guix release artifact
         if: inputs.publish_component_artifact == true
         run: |
           release_dist="$RUNNER_TEMP/guix-release-dist"
           mkdir -p "$release_dist"
-          cp -a replicas/guix-linux-a/release-dist/. "$release_dist/"
-      - name: Build Debian and RPM packages from the verified Guix binaries
+          cp -a "$REPLICA_A/release-dist/." "$release_dist/"
+      - name: Build and smoke-test Debian and RPM packages
         if: inputs.publish_component_artifact == true
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm
-          archive=$(find "$RUNNER_TEMP/guix-release-dist" -maxdepth 1 -name 'lotusd-v*-x86_64-linux-gnu.tar.gz' -print -quit)
-          test -n "$archive"
-          python3 daemon/scripts/package-linux.py \
-            --archive "$archive" --manifest daemon/releases/lotusd/manifest.json \
-            --notes daemon/releases/lotusd/NOTES.md \
-            --build-info "$RUNNER_TEMP/guix-release-dist/build-info-x86_64-linux-gnu.json" \
-            --output "$RUNNER_TEMP/guix-release-dist"
-      - name: Install, run and remove packages in clean distribution containers
-        if: inputs.publish_component_artifact == true
-        env:
-          RELEASE_DIR: ${{ runner.temp }}/guix-release-dist
-        run: |
-          deb=$(find "$RELEASE_DIR" -maxdepth 1 -name 'lotusd_*_amd64.deb' -print -quit)
-          rpm=$(find "$RELEASE_DIR" -maxdepth 1 -name 'lotusd-*.rpm' -print -quit)
-          test -n "$deb" && test -n "$rpm"
-          version=$(python3 -c 'import json; print(json.load(open("daemon/releases/lotusd/manifest.json"))["native_version"])')
-          package_dir=$(cd "$RELEASE_DIR" && pwd)
-          docker run --rm -e PACKAGE_VERSION="$version" -v "$package_dir:/packages:ro" ubuntu:24.04 bash -euc '
-            apt-get update
-            mkdir -p "$HOME/.lotus" /var/lib/lotusd
-            printf preserve > "$HOME/.lotus/sentinel"
-            printf preserve > /var/lib/lotusd/sentinel
-            apt-get install -y /packages/lotusd_*_amd64.deb
-            lotusd --version | grep -F "$PACKAGE_VERSION"
-            lotus-cli --version | grep -F "$PACKAGE_VERSION"
-            apt-get purge -y lotusd
-            test "$(cat "$HOME/.lotus/sentinel")" = preserve
-            test "$(cat /var/lib/lotusd/sentinel)" = preserve
-            test ! -e /usr/bin/lotusd
-          '
-          docker run --rm -e PACKAGE_VERSION="$version" -v "$package_dir:/packages:ro" debian:bookworm-slim bash -euc '
-            apt-get update
-            mkdir -p "$HOME/.lotus" /var/lib/lotusd
-            printf preserve > "$HOME/.lotus/sentinel"
-            printf preserve > /var/lib/lotusd/sentinel
-            apt-get install -y /packages/lotusd_*_amd64.deb
-            lotusd --version | grep -F "$PACKAGE_VERSION"
-            lotus-cli --version | grep -F "$PACKAGE_VERSION"
-            apt-get purge -y lotusd
-            test "$(cat "$HOME/.lotus/sentinel")" = preserve
-            test "$(cat /var/lib/lotusd/sentinel)" = preserve
-            test ! -e /usr/bin/lotusd
-          '
-          docker run --rm -e PACKAGE_VERSION="$version" -v "$package_dir:/packages:ro" fedora:44 bash -euc '
-            dnf install -y /packages/lotusd-*.rpm
-            mkdir -p "$HOME/.lotus" /var/lib/lotusd
-            printf preserve > "$HOME/.lotus/sentinel"
-            printf preserve > /var/lib/lotusd/sentinel
-            lotusd --version | grep -F "$PACKAGE_VERSION"
-            lotus-cli --version | grep -F "$PACKAGE_VERSION"
-            rpm -e lotusd
-            test "$(cat "$HOME/.lotus/sentinel")" = preserve
-            test "$(cat /var/lib/lotusd/sentinel)" = preserve
-            test ! -e /usr/bin/lotusd
-          '
+          daemon/scripts/guix-system-package-smoke.sh "$RUNNER_TEMP/guix-release-dist"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_call'
+        if: inputs.publish_component_artifact == true
         with:
           name: lotusd-x86_64-linux-gnu
           path: ${{ runner.temp }}/guix-release-dist/
+          if-no-files-found: error
+
+  smoke_existing_archive:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.smoke_run_id != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PRIOR_RUN: ${{ inputs.smoke_run_id }}
+      PRIOR_SHA: ${{ inputs.smoke_source_sha }}
+      REPLICA: ${{ inputs.smoke_replica }}
+      EXPECTED_ARCHIVE_SHA: ${{ inputs.smoke_archive_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the originating workflow and exact source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PRIOR_RUN" =~ ^[0-9]+$ ]]
+          [[ "$PRIOR_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REPLICA" =~ ^[ab]$ ]]
+          [[ "$EXPECTED_ARCHIVE_SHA" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$PRIOR_SHA" '
+              .head_repository.full_name == $repo and .head_sha == $sha and
+              .event == "workflow_dispatch" and .path == ".github/workflows/release-components.yml"
+            '
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.smoke_run_id }}
+          name: guix-linux-${{ inputs.smoke_replica }}
+          path: downloaded
+      - name: Check the archive against the component manifest and smoke-test it
+        run: |
+          output="downloaded/guix-$REPLICA/output"
+          manifest=daemon/releases/lotusd/manifest.json
+          tag=$(jq -er .tag "$manifest")
+          [[ "$tag" =~ ^lotusd-v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          grep -Fx "source_commit=$(jq -er .source_commit "$manifest")" "$output/inputs.txt"
+          grep -Fx "source_tree=$(jq -er .source_tree "$manifest")" "$output/inputs.txt"
+          grep -Fx 'chronik=ON' "$output/inputs.txt"
+          grep -Fx 'nng=ON' "$output/inputs.txt"
+          archive="$output/x86_64-linux-gnu/$tag-x86_64-linux-gnu.tar.gz"
+          printf '%s  %s\n' "$EXPECTED_ARCHIVE_SHA" "$archive" | sha256sum --check --strict
+          daemon/scripts/guix-smoke-archive.sh "$output" "$tag" ON
+
+      - name: Recover and smoke-test the system packages
+        if: inputs.smoke_system_packages == true
+        run: |
+          release_dir="$RUNNER_TEMP/guix-package-smoke"
+          mkdir -p "$release_dir"
+          tag=$(jq -er .tag daemon/releases/lotusd/manifest.json)
+          archive="downloaded/guix-$REPLICA/output/x86_64-linux-gnu/$tag-x86_64-linux-gnu.tar.gz"
+          cp -- "$archive" "$release_dir/"
+          jq -n --arg run "$PRIOR_RUN" --arg source "$PRIOR_SHA" --arg digest "$EXPECTED_ARCHIVE_SHA" \
+            '{qualification: "artifact-only smoke", originating_run: $run, originating_source: $source, archive_sha256: $digest}' \
+            > "$release_dir/build-info-x86_64-linux-gnu.json"
+          sudo apt-get update
+          sudo apt-get install -y rpm
+          daemon/scripts/guix-system-package-smoke.sh "$release_dir" build
+          daemon/scripts/guix-system-package-smoke.sh "$release_dir" check
+          (cd "$release_dir" && sha256sum --check --strict ./*.sha256)
+          jq -e '.system_packages | length == 2' "$release_dir/build-info-x86_64-linux-gnu.json"
