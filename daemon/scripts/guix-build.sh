@@ -60,32 +60,4 @@ export DISTNAME OUTDIR_BASE="$CANDIDATE/output"
 ./contrib/guix/guix-build
 cp "$CANDIDATE/inputs.txt" "$CANDIDATE/output/inputs.txt"
 
-# Exercise the archive itself with a new, disconnected datadir on this builder.
-ARCHIVE="$CANDIDATE/output/x86_64-linux-gnu/$DISTNAME-x86_64-linux-gnu.tar.gz"
-mkdir "$CANDIDATE/extracted" "$CANDIDATE/smoke-data"
-tar -C "$CANDIDATE/extracted" -xzf "$ARCHIVE"
-BIN="$CANDIDATE/extracted/$DISTNAME/bin"
-"$BIN/lotusd" --version
-"$BIN/lotus-cli" --version
-ldd "$BIN/lotusd" | tee "$CANDIDATE/output/runtime-libraries.txt"
-if grep -q 'not found' "$CANDIDATE/output/runtime-libraries.txt"; then
-    echo 'Archive has unresolved runtime dependencies.' >&2
-    exit 1
-fi
-CLI=("$BIN/lotus-cli" "-datadir=$CANDIDATE/smoke-data" -rpcport=18432)
-cleanup() { "${CLI[@]}" stop >/dev/null 2>&1 || true; }
-trap cleanup EXIT
-NODE_ARGS=("-datadir=$CANDIDATE/smoke-data" -rpcport=18432 -listen=0 -connect=0 -dnsseed=0 -discover=0 -assumevalid=0 -daemonwait)
-[[ "$LOTUS_CHRONIK" != ON ]] || NODE_ARGS+=(-chronik=1 -chronikbind=127.0.0.1:18431)
-"$BIN/lotusd" "${NODE_ARGS[@]}"
-timeout 60 "${CLI[@]}" -rpcwait getblockchaininfo
-"${CLI[@]}" verifychain 4 0
-# An empty watch-only wallet confirms packaged wallet RPC support without keys.
-"${CLI[@]}" createwallet guix-smoke true true
-"${CLI[@]}" getwalletinfo
-"${CLI[@]}" unloadwallet guix-smoke
-if [[ "$LOTUS_CHRONIK" == ON ]]; then
-    python3 "$SCRIPT_DIR/check-v1-chronik.py" --cli "$BIN/lotus-cli" --datadir "$CANDIDATE/smoke-data" --rpcport 18432 --chronik-url http://127.0.0.1:18431 --heights 0
-fi
-cleanup
-trap - EXIT
+"$SCRIPT_DIR/guix-smoke-archive.sh" "$CANDIDATE/output" "$DISTNAME" "$LOTUS_CHRONIK"
