@@ -171,7 +171,6 @@ class Compiler {
       'cat', 'size', 'num2bin', 'bin2num',
       'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl',
       'merkle_root_sorted', 'merkle_root_indexed',
-      'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',
       'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
     ]);
     return best ? { help: `did you mean '${best}'?` } : {};
@@ -729,6 +728,9 @@ class Compiler {
           }
           return 'Bytes32';
         }
+        if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
+          return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
+        }
         const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (active.includes(name) || active.length >= 16) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
@@ -987,8 +989,10 @@ class Compiler {
             emitter.number(expr.value === '&&' ? 0n : 1n, expr.span, origin);
             emitter.control('ENDIF', expr.span); return 'Bool';
           }
-          const a = expression(expr.left!, scope, origin, frames), b = expression(expr.right!, scope, origin, frames);
-          if (a === 'Error' || b === 'Error') return 'Error';
+          const a = expression(expr.left!, scope, origin, frames);
+          if (a === 'Error') return 'Error';
+          const b = expression(expr.right!, scope, origin, frames);
+          if (b === 'Error') { emitter.op('DROP', expr.span, origin, -1); return 'Error'; }
           if (expr.value === '==' || expr.value === '!=') {
             if (!comparable(a, b)) {
               return this.problem('E0401', `equality type mismatch ${a} and ${b}`, expr.span, frames, {
@@ -1269,6 +1273,9 @@ class Compiler {
           emitter.op('MERKLEROOT_INDEXED', expr.span, origin, -3);
           return 'Bytes32';
         }
+        if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
+          return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
+        }
         const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (helperStack.includes(name)) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
@@ -1308,62 +1315,67 @@ class Compiler {
         }
       };
       const emitTupleCall = (expr: Expr, scope: Env, origin: Span | undefined, frames: Frame[]): [ValueType, ValueType] | 'Error' => {
+        const startHeight = emitter.height;
+        const unwind = (): 'Error' => {
+          while (emitter.height > startHeight) emitter.op('DROP', expr.span, origin, -1);
+          return 'Error';
+        };
         if (expr.kind !== 'call') {
           this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance)', expr.span, frames);
-          return 'Error';
+          return unwind();
         }
         const name = expr.value!, args = expr.args ?? [];
         if (name === 'mul128_wide') {
-          if (args.length !== 2) { this.problem('E0502', 'mul128_wide expects two numeric/byte operands', expr.span, frames); return 'Error'; }
+          if (args.length !== 2) { this.problem('E0502', 'mul128_wide expects two numeric/byte operands', expr.span, frames); return unwind(); }
           const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
-          if (a === 'Error' || b === 'Error') return 'Error';
+          if (a === 'Error' || b === 'Error') return unwind();
           if ((!isNumeric(a) && !isBytesLike(a)) || (!isNumeric(b) && !isBytesLike(b))) {
-            this.problem('E0405', 'mul128_wide expects Int/Amount or bytes operands', expr.span, frames); return 'Error';
+            this.problem('E0405', 'mul128_wide expects Int/Amount or bytes operands', expr.span, frames); return unwind();
           }
           // MUL128_WIDE pops b, a -> pushes high, low (delta 0).
           emitter.op('MUL128_WIDE', expr.span, origin, 0);
           return ['Bytes(8192)', 'Bytes(8192)'];
         }
         if (name === 'add_carry' || name === 'sub_carry') {
-          if (args.length !== 3) { this.problem('E0502', `${name} expects a, b, and carry/borrow Int`, expr.span, frames); return 'Error'; }
+          if (args.length !== 3) { this.problem('E0502', `${name} expects a, b, and carry/borrow Int`, expr.span, frames); return unwind(); }
           const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames), cIn = expression(args[2]!, scope, origin, frames);
-          if (a === 'Error' || b === 'Error' || cIn === 'Error') return 'Error';
+          if (a === 'Error' || b === 'Error' || cIn === 'Error') return unwind();
           if ((!isNumeric(a) && !isBytesLike(a)) || (!isNumeric(b) && !isBytesLike(b)) || cIn !== 'Int') {
-            this.problem('E0405', `${name} expects Int/Amount/bytes operands and Int carry`, expr.span, frames); return 'Error';
+            this.problem('E0405', `${name} expects Int/Amount/bytes operands and Int carry`, expr.span, frames); return unwind();
           }
           // ADDCARRY/SUBCARRY pops carry, b, a -> pushes out, flag (delta -1).
           emitter.op(name === 'add_carry' ? 'ADDCARRY' : 'SUBCARRY', expr.span, origin, -1);
           return ['Bytes(8192)', 'Int'];
         }
         if (name === 'split') {
-          if (args.length !== 2) { this.problem('E0502', 'split expects bytes value and Int offset', expr.span, frames); return 'Error'; }
+          if (args.length !== 2) { this.problem('E0502', 'split expects bytes value and Int offset', expr.span, frames); return unwind(); }
           const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
-          if (a === 'Error' || b === 'Error') return 'Error';
-          if (!isBytesLike(a) || b !== 'Int') { this.problem('E0405', 'split expects bytes and Int offset', expr.span, frames); return 'Error'; }
+          if (a === 'Error' || b === 'Error') return unwind();
+          if (!isBytesLike(a) || b !== 'Int') { this.problem('E0405', 'split expects bytes and Int offset', expr.span, frames); return unwind(); }
           // SPLIT pops offset, value -> pushes left, right (delta 0).
           emitter.op('SPLIT', expr.span, origin, 0);
           return ['Bytes(8192)', 'Bytes(8192)'];
         }
         if (name === 'less_swap') {
-          if (args.length !== 2) { this.problem('E0502', 'less_swap expects two byte values', expr.span, frames); return 'Error'; }
+          if (args.length !== 2) { this.problem('E0502', 'less_swap expects two byte values', expr.span, frames); return unwind(); }
           const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
-          if (a === 'Error' || b === 'Error') return 'Error';
-          if (!isBytesLike(a) || !isBytesLike(b)) { this.problem('E0405', 'less_swap expects byte values', expr.span, frames); return 'Error'; }
+          if (a === 'Error' || b === 'Error') return unwind();
+          if (!isBytesLike(a) || !isBytesLike(b)) { this.problem('E0405', 'less_swap expects byte values', expr.span, frames); return unwind(); }
           // LESSSWAP pops b, a -> pushes smaller, larger (delta 0).
           emitter.op('LESSSWAP', expr.span, origin, 0);
           return [a === b ? a : 'Bytes(8192)', a === b ? b : 'Bytes(8192)'];
         }
         if (name === 'tx_token_balance') {
-          if (args.length !== 1) { this.problem('E0502', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return 'Error'; }
+          if (args.length !== 1) { this.problem('E0502', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return unwind(); }
           const a = expression(args[0]!, scope, origin, frames);
-          if (a === 'Error') return 'Error';
-          if (a !== 'TokenId' && a !== 'Bytes32') { this.problem('E0405', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return 'Error'; }
+          if (a === 'Error') return unwind();
+          if (a !== 'TokenId' && a !== 'Bytes32') { this.problem('E0405', 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return unwind(); }
           // TXTOKENBALANCE pops asset -> pushes N(in), N(out) (delta +1).
           emitter.op('TXTOKENBALANCE', expr.span, origin, 1);
           return ['Amount', 'Amount'];
         }
         this.problem('E0125', `function ${name} does not return a 2-tuple`, expr.span, frames);
-        return 'Error';
+        return unwind();
       };
       emitBlock = (body, scope, origin, frames, returning) => {
         const introduced: string[] = [];
@@ -1471,7 +1483,7 @@ class Compiler {
             if (stmt.kind === 'assign') {
               const name = stmt.variable!, existing = env.get(name);
               if (!existing && (nested || stmt.assignOp !== '=')) this.fatal('E0410', `local ${name} must be initialized at method top level`, stmt.span);
-              if (existing && (existing.kind !== 'local' || existing.type === 'InputIndex' || existing.type === 'OutputIndex')) this.fatal('E0409', `cannot assign ${name}`, stmt.span);
+              if (existing && (existing.kind !== 'local' || (existing.type !== 'Int' && existing.type !== 'Amount'))) this.fatal('E0409', `cannot assign ${name}`, stmt.span);
               if (stmt.assignOp !== '=') {
                 emitter.number(BigInt(emitter.height - 1 - existing!.index), stmt.span); emitter.op('PICK', stmt.span);
               }

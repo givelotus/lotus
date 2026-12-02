@@ -113,4 +113,38 @@ test('invalid break and invalid tuple destructuring reject with clear diagnostic
     () => compileContract('contract BadTuple { function f(a: Int) { let (x, y) = abs(a); require(x == y); } }', { contract: 'BadTuple', bindings: {} }),
     /E0125/,
   );
+  // Assigning to a non-numeric let_tuple local must reject with E0409.
+  assert.throws(
+    () => compileContract('contract BadAssign { function f(a: Int, b: Int) { let (hi, lo) = mul128_wide(a, b); hi = 1; require(size(lo) >= 0); } }', { contract: 'BadAssign', bindings: {} }),
+    /E0409/,
+  );
+  // Type error inside let_tuple inside an if block must report E0405 without spurious E9001.
+  let tupleErr;
+  try {
+    compileContract('contract BadNestedTuple { function f(a: Int) { if a > 0 { let (l, r) = split(a, 1); require(size(l) >= 0 && size(r) >= 0); } } }', { contract: 'BadNestedTuple', bindings: {} });
+  } catch (e) {
+    tupleErr = e;
+  }
+  assert.ok(tupleErr);
+  assert.match(tupleErr.message, /E0405/);
+  assert.ok(!tupleErr.render().includes('E9001'), 'must not emit spurious E9001 stack mismatch');
+  // Calling a tuple builtin in single-value position reports E0125 with guidance.
+  assert.throws(
+    () => compileContract('contract BadValPos { function f(a: Int, b: Int) { require(mul128_wide(a, b) == 0); } }', { contract: 'BadValPos', bindings: {} }),
+    /E0125/,
+  );
+  // v2 optimizer compiles BitMerkleBreak with BREAK and indexed path_index cleanly.
+  const optArt = compileContract(`
+    pragma edition "2026.1";
+    pragma optimizer "v2";
+    contract OptBreak {
+      function spend(i: Int) {
+        require(tx.inputs[i].path_index >= 0);
+        for inp in tx.inputs {
+          if inp.path_index == 0 { break; }
+        }
+      }
+    }
+  `, { contract: 'OptBreak', bindings: {} });
+  verifyArtifactSource(optArt);
 });
