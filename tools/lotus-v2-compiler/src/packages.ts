@@ -22,6 +22,8 @@ import {
   SUPPORTED_OPTIMIZER_VERSIONS,
   compileContract,
   compileLinkedProgramAsync,
+  linkedProgramSource,
+  sourceBindings,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
   parseModuleSource,
@@ -51,13 +53,18 @@ import { PromiseScheduler } from './scheduler.js';
 import { parseTomlSubset, type TomlValue } from './toml-subset.js';
 
 export const COMPILER_NAME = '@lotus/v2-payment-compiler';
-export const COMPILER_VERSION = '0.1.0';
+export { COMPILER_VERSION } from './version.js';
+import { COMPILER_VERSION } from './version.js';
 export const MANIFEST_FILE = 'lotus.toml';
 export const LOCK_FILE = 'lotus.lock';
 export const LOCK_SCHEMA = 'lotus-v2/package-lock/1';
 export const BUILD_GRAPH_SCHEMA = 'lotus-v2/build-graph/1';
 const TARGET = 'P01-P02-P03-candidate-2026-10-14';
-const BUILTINS = new Set(['leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence']);
+const BUILTINS = new Set([
+  'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
+  'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within', 'cat', 'size', 'num2bin', 'bin2num',
+  'leaf_hash_bytes', 'node_hash', 'checkdatasig', 'sighash', 'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
+]);
 const COMMITMENT_BUILTINS = new Set(['leaf_hash', 'contract_root', 'merkle_root']);
 const MAX_WALK_ENTRIES = 4096;
 
@@ -511,7 +518,8 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
   for (const [name, c] of contracts) {
     const input = inputs[name] ?? (c.params.length === 0 ? {} : undefined);
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail(`missing binding map for ${name}`);
-    if (Object.keys(input!).some(p => !c.params.some(x => x.name === p))) fail(`surplus constructor binding for ${name}`);
+    const extra = Object.keys(input!).find(p => !c.params.some(param => param.name === p));
+    if (extra !== undefined) fail(`unexpected constructor binding ${name}.${extra}`);
     const refs: [string, { name: string; method?: string }][] = [], edges = new Set<string>();
     const values: Record<string, BoundValue> = {};
     for (const p of c.params) {
@@ -805,8 +813,42 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   if (options.optimize === true && root.manifest.optimizer === 'none') {
     throw new PackageError('manifest', 'compile option optimize: true conflicts with manifest optimizer "none"', root.manifestFile);
   }
-  const explicitEdition = options.edition ?? root.manifest.edition;
-  const explicitOptimizer = options.optimizerVersion ?? root.manifest.optimizer;
+  let pragmaEdition: CompilerEdition | undefined;
+  let pragmaOptimizer: OptimizerVersion | undefined;
+  for (const node of modules.values()) {
+    if (node.program.edition !== undefined) {
+      if (pragmaEdition !== undefined && pragmaEdition !== node.program.edition) {
+        throw new PackageError('manifest', `conflicting source pragma edition ${JSON.stringify(node.program.edition)} vs ${JSON.stringify(pragmaEdition)}`, node.file);
+      }
+      pragmaEdition = node.program.edition;
+    }
+    if (node.program.optimizerVersion !== undefined) {
+      if (pragmaOptimizer !== undefined && pragmaOptimizer !== node.program.optimizerVersion) {
+        throw new PackageError('manifest', `conflicting source pragma optimizer ${JSON.stringify(node.program.optimizerVersion)} vs ${JSON.stringify(pragmaOptimizer)}`, node.file);
+      }
+      pragmaOptimizer = node.program.optimizerVersion;
+    }
+  }
+  if (pragmaEdition !== undefined && root.manifest.edition !== undefined && pragmaEdition !== root.manifest.edition) {
+    throw new PackageError('manifest', `source pragma edition ${JSON.stringify(pragmaEdition)} conflicts with manifest edition ${JSON.stringify(root.manifest.edition)}`, root.manifestFile);
+  }
+  if (pragmaEdition !== undefined && options.edition !== undefined && pragmaEdition !== options.edition) {
+    throw new PackageError('manifest', `compile option edition ${JSON.stringify(options.edition)} conflicts with source pragma edition ${JSON.stringify(pragmaEdition)}`, root.manifestFile);
+  }
+  if (pragmaOptimizer !== undefined && root.manifest.optimizer !== undefined && pragmaOptimizer !== root.manifest.optimizer) {
+    throw new PackageError('manifest', `source pragma optimizer ${JSON.stringify(pragmaOptimizer)} conflicts with manifest optimizer ${JSON.stringify(root.manifest.optimizer)}`, root.manifestFile);
+  }
+  if (pragmaOptimizer !== undefined && options.optimizerVersion !== undefined && pragmaOptimizer !== options.optimizerVersion) {
+    throw new PackageError('manifest', `compile option optimizerVersion ${JSON.stringify(options.optimizerVersion)} conflicts with source pragma optimizer ${JSON.stringify(pragmaOptimizer)}`, root.manifestFile);
+  }
+  if (options.optimize === false && pragmaOptimizer !== undefined && pragmaOptimizer !== 'none') {
+    throw new PackageError('manifest', `compile option optimize: false conflicts with source pragma optimizer ${JSON.stringify(pragmaOptimizer)}`, root.manifestFile);
+  }
+  if (options.optimize === true && pragmaOptimizer === 'none') {
+    throw new PackageError('manifest', 'compile option optimize: true conflicts with source pragma optimizer "none"', root.manifestFile);
+  }
+  const explicitEdition = options.edition ?? root.manifest.edition ?? pragmaEdition;
+  const explicitOptimizer = options.optimizerVersion ?? root.manifest.optimizer ?? pragmaOptimizer;
   const effectiveOptimize = explicitOptimizer !== undefined ? explicitOptimizer !== 'none' : options.optimize;
   let effectiveOptions: CompileOptions = {
     ...(options as CompileOptions),
@@ -859,7 +901,9 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       imports: [...new Set(node.imports.map(x => x.target.id))].sort() })).sort((a, b) => a.id < b.id ? -1 : 1),
   };
   const build: BuildGraph = { ...graph, digest: hex(tagged('build-graph', utf8(JSON.stringify(graph)))) };
-  return { artifact: links.length ? { ...artifact, links, build } : { ...artifact, build }, trace, parses };
+  const linked = { ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), helpers, contracts, imports: [] };
+  const source = { program: linkedProgramSource(linked), bindings: sourceBindings(effectiveOptions.bindings) };
+  return { artifact: links.length ? { ...artifact, links, build, source } : { ...artifact, build, source }, trace, parses };
 }
 
 // ---------------------------------------------------------------------------
@@ -985,10 +1029,10 @@ export function createSpendBundle(
   sources: string | Record<string, string> | readonly { path: string; content: string }[],
   options: SpendBundleOptions = {},
 ): SpendBundle {
-  const edition = resolveCompilerEdition(options.edition ?? artifact.build?.compiler?.edition ?? DEFAULT_COMPILER_EDITION);
+  const edition = resolveCompilerEdition(options.edition ?? artifact.build?.compiler?.edition ?? artifact.compiler?.edition ?? DEFAULT_COMPILER_EDITION);
   const optimizerVersion = resolveOptimizerVersion({
     optimize: options.optimize ?? (artifact.build?.compiler?.profile === 'unoptimized' ? false : undefined),
-    optimizerVersion: options.optimizerVersion ?? artifact.build?.compiler?.optimizerVersion,
+    optimizerVersion: options.optimizerVersion ?? artifact.build?.compiler?.optimizerVersion ?? artifact.compiler?.optimizerVersion,
   });
   const languageVersion: LanguageVersion = options.languageVersion ?? artifact.languageVersion ?? 0;
   const reconstructedContractBindings: Record<string, BoundValue> = {};

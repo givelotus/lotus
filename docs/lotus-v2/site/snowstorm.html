@@ -325,7 +325,7 @@
 <h3 id="2-1-hard-consensus-invariance-consensus-md-c01-c28">2.1 Hard Consensus Invariance (<code>consensus.md</code> C01–C28)</h3>
 <p>Hard consensus validity is a pure, deterministic state-transition function of a block's bytes and its parent state commitment:</p>
 <ol>
-<li>Valid Proof-of-Work (<code>BlockID &lt;= Target</code>) under P04's two-stage BLAKE3 header specification (<code>134-byte</code> native V2 header with 18-byte <code>nonce</code> field <code>nonce1:u64 || nonce2:u64 || extra_work:u16</code>).</li>
+<li>Valid Proof-of-Work (<code>BlockID &lt;= Target</code>) under P04's two-stage BLAKE3 header specification (<code>134-byte</code> native V2 header with a 64-bit <code>nonce</code>).</li>
 <li>Valid transaction encodings, two-phase outputs-then-inputs CTOR UTXO resolution (<code>C12</code>), multi-branch MAST scripts, deferred <code>ENFORCEOUTPUT</code> / <code>HAS_STATE</code> checks (<code>C12a</code>), BIP340 Schnorr signatures, bounded VM cost (<code>cu</code>), and token conservation (<code>C01</code>–<code>C24</code>).</li>
 <li>Exact match of <code>Header.tx_root</code> (<code>H_txroot(0x03 || CoinbaseLeaf || SubtreeA)</code>) and <code>Header.state_root</code> (<code>H_state(0x00 || ChainID || u64(height) || UtxoRoot || Bytes(MonetaryState))</code>, where <code>Bytes(MonetaryState)</code> is 56 bytes at genesis <span class="math-inline">$h=0$</span> and 88 bytes including the 32-byte <code>history_root</code> at <span class="math-inline">$h \ge 1$</span> per <code>C03</code> and <code>P02</code>).</li>
 </ol>

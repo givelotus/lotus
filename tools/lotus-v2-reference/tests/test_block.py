@@ -12,7 +12,10 @@ from lotus_v2_reference.monetary import MonetaryState, Profile
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(b"\x4e")
 MONEY = MonetaryState(9, 200, 9, 4)
-MONETARY = Profile(2, 3, 2, 4, 3, 5, 2, 2000, 3, 1000, 200, 9)
+# E_min = 64 keeps these toy two-spend blocks (36 cu) below the concentration
+# branch of the P05 floor; the default development value 4 would price them at
+# about 64 subsidies.
+MONETARY = Profile(2, 3, 2, 64, 3, 5, 3, 1000, 200, 9)
 
 
 def _coin(tag: int, index: int, value: int) -> Coin:
@@ -47,7 +50,7 @@ def reference_report() -> dict[str, str]:
     cap = OP_TRUE_COST * 2
     connected = connect_ordinary_block(
         (first, second), parent, coins, MONEY, MONETARY,
-        candidate_height=100, parent_mtp=50000, block_cap=cap,
+        candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=cap,
     )
     image = write_snapshot(coins, connected.transition.state)
     restored = disconnect(connected.undo, coins)
@@ -58,7 +61,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (over_first, over_second, over_third), over_parent, over_coins, MONEY,
-            MONETARY, candidate_height=100, parent_mtp=50000, block_cap=cap,
+            MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=cap,
         )
     except ValueError as exc:
         over_error = str(exc)
@@ -66,7 +69,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (Payment(bytes(32), 0, 1, "coinbase"),), coin_parent, coin_coins, MONEY,
-            MONETARY, candidate_height=100, parent_mtp=50000, block_cap=cap,
+            MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=cap,
         )
         coinbase = ""
     except ValueError as exc:
@@ -75,7 +78,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (Payment(bytes([0x71]) + bytes(31), 3, 15000, "mint"),), mint_parent,
-            mint_coins, MONEY, MONETARY, candidate_height=100, parent_mtp=50000,
+            mint_coins, MONEY, MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
             block_cap=cap,
         )
         mint = ""
@@ -86,7 +89,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (bad_first, Payment(bytes([0x99]) + bytes(31), 9, 1000)), bad_parent,
-            bad_coins, MONEY, MONETARY, candidate_height=100, parent_mtp=50000,
+            bad_coins, MONEY, MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
             block_cap=cap,
         )
         bad = ""
@@ -175,7 +178,7 @@ class OrdinaryBlockTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             connect_ordinary_block(
                 (second,), parent, coins, MONEY, MONETARY,
-                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2,
+                candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST * 2,
             )
         self.assertEqual(str(caught.exception), "unresolved spend")
         self.assertEqual(utxo_root(coins), root)

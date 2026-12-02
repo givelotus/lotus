@@ -9,7 +9,7 @@ from lotus_v2_reference.dev_genesis import (
     empty_transaction_root, make_development_genesis, parse_header,
     serialize_header,
 )
-from lotus_v2_reference.monetary import MonetaryState, advance, initialize_genesis
+from lotus_v2_reference.monetary import MonetaryState, advance, initialize_genesis, subsidy_index
 
 # Recorded by the native commitment test for TransactionRoot of no transactions.
 RECORDED_EMPTY_TX_ROOT = bytes.fromhex(
@@ -22,7 +22,8 @@ def _height_one(state):
         DEVELOPMENT_GENESIS, state, work=9, transactions=(),
         coinbase_native_outputs=0, coinbase_native_burn=0,
         coinbase_bytes=1, tx_frame_prefix_bytes=1,
-        account_block_cost=4, enforce_block_cost=4,
+        account_block_cost=4, enforce_block_cost=4, enforce_own_cost=0,
+        fee_index=subsidy_index(state, DEVELOPMENT_GENESIS),
     )
 
 
@@ -33,10 +34,9 @@ class DevelopmentGenesisTests(unittest.TestCase):
             (DEVELOPMENT_GENESIS.boot_shift, DEVELOPMENT_GENESIS.tx_knee_shift,
              DEVELOPMENT_GENESIS.ema_shift, DEVELOPMENT_GENESIS.ema_min,
              DEVELOPMENT_GENESIS.linear_shift, DEVELOPMENT_GENESIS.quad_shift,
-             DEVELOPMENT_GENESIS.tail_min, DEVELOPMENT_GENESIS.tail_max,
              DEVELOPMENT_GENESIS.dust_limit, DEVELOPMENT_GENESIS.min_fee_per_kb, DEVELOPMENT_GENESIS.genesis_tail,
              DEVELOPMENT_GENESIS.genesis_work),
-            (2, 3, 2, 4, 3, 5, 2, 2000, 3, 1000, 200, 9),
+            (2, 3, 2, 4, 3, 5, 3, 1000, 200, 9),
         )
         fixture = DevelopmentGenesisFixture(header=Header(version=1))
         self.assertTrue(make_development_genesis(bytes(32), 0, fixture))

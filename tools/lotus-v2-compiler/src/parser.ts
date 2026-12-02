@@ -1,0 +1,400 @@
+/** Lexer and recursive-descent parser for Lotus V2 contract modules. */
+import type { Span } from './compiler.js';
+import type { DiagnosticBag } from './diagnostics.js';
+import { assertPortableName } from './names.js';
+import {
+  SUPPORTED_COMPILER_EDITIONS,
+  SUPPORTED_OPTIMIZER_VERSIONS,
+  isSupportedCompilerEdition,
+  isSupportedOptimizerVersion,
+  type CompilerEdition,
+  type OptimizerVersion,
+} from './optimizer.js';
+import {
+  MAX_METHODS,
+  MAX_SOURCE,
+  type Contract,
+  type Expr,
+  type Helper,
+  type HelperStmt,
+  type ImportDecl,
+  type LanguageVersion,
+  type Method,
+  type Param,
+  type Program,
+  type Stmt,
+  type Token,
+  type ValueType,
+  type Visibility,
+} from './ast.js';
+
+function bindName(name: string, span: Span, bag: DiagnosticBag): void {
+  try { assertPortableName(name); }
+  catch (error) { bag.raise('E0115', (error as Error).message, span); }
+}
+
+function utf8Offset(source: string, utf16: number): number {
+  return new TextEncoder().encode(source.slice(0, utf16)).length;
+}
+
+function spanAt(file: string, start: number, end: number): Span {
+  return { start, end, file };
+}
+
+function cover(start: Span, end: Span): Span {
+  return {
+    start: start.start,
+    end: end.end,
+    ...(start.file !== undefined ? { file: start.file } : {}),
+    ...(start.module !== undefined ? { module: start.module } : {}),
+  };
+}
+
+export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
+  const encoded = new TextEncoder().encode(source);
+  if (encoded.length > MAX_SOURCE) bag.raise('E0002', 'source exceeds 65536 UTF-8 bytes', spanAt(file, 0, encoded.length));
+  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|"[^"\\\n]*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()\[\]:;,.!+*\-=/%]/gy;
+  const out: Token[] = [];
+  let pos = 0;
+  while (pos < source.length) {
+    re.lastIndex = pos;
+    const m = re.exec(source);
+    if (!m) {
+      const cp = source.codePointAt(pos) ?? 0, width = cp > 0xffff ? 2 : 1;
+      const start = utf8Offset(source, pos);
+      if (source.startsWith('/*', pos)) bag.raise('E0003', 'unterminated block comment', spanAt(file, start, encoded.length));
+      if (source.startsWith('"', pos) || source.startsWith("'", pos)) bag.raise('E0004', 'unterminated string literal', spanAt(file, start, encoded.length));
+      bag.raise('E0001', 'unsupported character', spanAt(file, start, utf8Offset(source, pos + width)));
+    }
+    if (!/^\s|^\/\/|^\/\*/.test(m[0])) out.push({ text: m[0], span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, re.lastIndex)) });
+    pos = re.lastIndex;
+  }
+  out.push({ text: '<eof>', span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, pos)) });
+  return out;
+}
+
+export class Parser {
+  private i = 0;
+  constructor(
+    private readonly tokens: Token[],
+    private readonly bag: DiagnosticBag,
+    private readonly languageVersion: LanguageVersion = 0,
+  ) {}
+
+  private peek(): Token { return this.tokens[this.i]!; }
+  private fatal(code: string, message: string, span?: Span): never { this.bag.raise(code, message, span); }
+  private take(expected?: string): Token {
+    const t = this.peek();
+    if (expected && t.text !== expected) this.fatal('E0101', `expected ${expected}`, t.span);
+    this.i++;
+    return t;
+  }
+  private ident(): Token {
+    const t = this.take();
+    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(t.text)) this.fatal('E0102', 'expected identifier', t.span);
+    return t;
+  }
+  private type(): ValueType {
+    const t = this.ident();
+    if (t.text === 'Bytes') {
+      this.take('('); const n = this.take(); this.take(')');
+      if (!/^[0-9]+$/.test(n.text) || Number(n.text) < 1 || Number(n.text) > 8192) this.fatal('E0104', 'Bytes bound 1..8192', n.span);
+      return `Bytes(${Number(n.text)})`;
+    }
+    if (['PublicKey', 'Signature', 'Bytes32', 'Int', 'Amount', 'TokenId', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(t.text)) {
+      return t.text as ValueType;
+    }
+    this.fatal('E0103', `unsupported type ${t.text}`, t.span);
+  }
+  private params(close: string): Param[] {
+    const out: Param[] = [];
+    if (this.peek().text !== close) while (true) {
+      const name = this.ident(); this.take(':'); const type = this.type();
+      bindName(name.text, name.span, this.bag);
+      if (out.some(x => x.name === name.text)) this.fatal('E0201', `duplicate parameter ${name.text}`, name.span);
+      out.push({ name: name.text, type, span: name.span });
+      if (this.peek().text !== ',') break;
+      this.take(',');
+    }
+    this.take(close);
+    return out;
+  }
+  /** Pratt `nud` (null denotation): prefix operators, grouping, literals, and primary names/calls. */
+  private nud(depth: number): Expr {
+    const start = this.peek();
+    if (start.text === '!' || start.text === '-') {
+      this.take();
+      const inner = this.expression(70, depth + 1);
+      return { kind: 'unary', value: start.text, right: inner, span: cover(start.span, inner.span) };
+    }
+    if (start.text === '(') {
+      this.take();
+      const inner = this.expression(0, depth + 1);
+      const end = this.take(')');
+      return { ...inner, span: cover(start.span, end.span) };
+    }
+    if (/^[0-9]+$/.test(start.text)) {
+      this.take();
+      return { kind: 'number', value: start.text, span: start.span };
+    }
+    if (start.text === 'true' || start.text === 'false') {
+      this.take();
+      return { kind: 'bool', value: start.text, span: start.span };
+    }
+    const name = this.ident();
+    let value = name.text;
+    if (this.peek().text === '::') {
+      // `alias::helper(...)` or a contract reference `alias::Contract` / `alias::Contract.method`.
+      this.take('::');
+      value += '::' + this.ident().text;
+    }
+    while (this.peek().text === '.') {
+      this.take('.');
+      value += '.' + this.ident().text;
+    }
+    if (this.peek().text === '(') {
+      this.take('(');
+      const args: Expr[] = [];
+      if (this.peek().text !== ')') while (true) {
+        args.push(this.expression(0, depth + 1));
+        if (this.peek().text !== ',') break;
+        this.take(',');
+      }
+      const end = this.take(')');
+      return { kind: 'call', value, args, span: cover(name.span, end.span) };
+    }
+    return { kind: 'name', value, span: cover(name.span, this.tokens[this.i - 1]!.span) };
+  }
+
+  /** Left binding power for Pratt `led` (infix and postfix tokens). */
+  private ledBindingPower(token: string): number {
+    switch (token) {
+      case '||': return 10;
+      case '&&': return 20;
+      case '==': case '!=': return 30;
+      case '<': case '>': case '<=': case '>=': return 40;
+      case '+': case '-': return 50;
+      case '*': case '/': case '%': return 60;
+      case '[': case '.': return 80;
+      default: return 0;
+    }
+  }
+
+  /** Pratt `led` (left denotation): postfix indexing/member access and infix binary operators. */
+  private led(left: Expr, bp: number, depth: number): Expr {
+    const op = this.take();
+    if (op.text === '[') {
+      const index = this.expression(0, depth + 1);
+      const end = this.take(']');
+      return { kind: 'index', left, right: index, span: cover(left.span, end.span) };
+    }
+    if (op.text === '.') {
+      const field = this.ident();
+      if (this.peek().text === '(') {
+        this.take('(');
+        const args: Expr[] = [];
+        if (this.peek().text !== ')') while (true) {
+          args.push(this.expression(0, depth + 1));
+          if (this.peek().text !== ',') break;
+          this.take(',');
+        }
+        const end = this.take(')');
+        return { kind: 'member_call', left, value: field.text, args, span: cover(left.span, end.span) };
+      }
+      return { kind: 'member', left, value: field.text, span: cover(left.span, field.span) };
+    }
+    const right = this.expression(bp + 1, depth + 1);
+    return { kind: 'binary', value: op.text, left, right, span: cover(left.span, right.span) };
+  }
+
+  private expression(minBp = 0, depth = 0): Expr {
+    if (depth > 64) this.fatal('E0105', 'expression depth exceeded', this.peek().span);
+    let left = this.nud(depth);
+    let steps = 0;
+    while (true) {
+      const bp = this.ledBindingPower(this.peek().text);
+      if (bp === 0 || bp < minBp) break;
+      if (++steps > 1024) this.fatal('E0105', 'expression depth exceeded', this.peek().span);
+      left = this.led(left, bp, depth);
+    }
+    return left;
+  }
+  private statements(depth = 0, loops = 0): Stmt[] {
+    if (depth > 16) this.fatal('E0106', 'control nesting depth exceeded', this.peek().span);
+    this.take('{'); const out: Stmt[] = [];
+    while (this.peek().text !== '}') {
+      const start = this.take();
+      if (start.text === 'require') {
+        this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';');
+        out.push({ kind: 'require', expr, span: cover(start.span, end.span) });
+      } else if (start.text === 'if') {
+        const expr = this.expression(); const then = this.statements(depth + 1, loops);
+        const otherwise = this.peek().text === 'else' ? (this.take('else'), this.statements(depth + 1, loops)) : [];
+        out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.tokens[this.i - 1]!.span) });
+      } else if (start.text === 'for') {
+        if (loops >= 2) this.fatal('E0108', 'loop nesting exceeds two', start.span);
+        const variable = this.ident(); this.take('in'); const collection = this.ident().text + '.' + (this.take('.'), this.ident().text);
+        if (collection !== 'tx.inputs' && collection !== 'tx.outputs') this.fatal('E0109', `unsupported collection ${collection}`, start.span);
+        const then = this.statements(depth + 1, loops + 1);
+        out.push({ kind: 'for', variable: variable.text, collection, then, span: cover(start.span, this.tokens[this.i - 1]!.span) });
+      } else if (/^[A-Za-z_][A-Za-z_0-9]*$/.test(start.text)) {
+        const op = this.take(); if (!['=', '+=', '-='].includes(op.text)) this.fatal('E0110', `unsupported assignment ${op.text}`, op.span);
+        const expr = this.expression(); const end = this.take(';');
+        out.push({ kind: 'assign', variable: start.text, assignOp: op.text as '=' | '+=' | '-=', expr, span: cover(start.span, end.span) });
+      } else this.fatal('E0111', `unsupported statement ${start.text}`, start.span);
+      if (out.length > 256) this.fatal('E0107', 'statement budget exceeded', start.span);
+    }
+    this.take('}'); return out;
+  }
+  /**
+   * Helper statements. `for` is rejected: inlining it into a method loop would
+   * nest past the consensus cap of two without a second loop implementation.
+   * `return` is only the last statement of the function body, not of an `if`.
+   */
+  private helperBody(depth = 0, nested = false): HelperStmt[] {
+    if (depth > 16) this.fatal('E0106', 'control nesting depth exceeded', this.peek().span);
+    this.take('{'); const out: HelperStmt[] = [];
+    while (this.peek().text !== '}') {
+      if (out.at(-1)?.kind === 'return') this.fatal('E0123', 'statement after return', this.peek().span);
+      const start = this.peek();
+      if (start.text === 'let') {
+        this.take(); const name = this.ident(); bindName(name.text, name.span, this.bag); this.take(':'); const type = this.type(); this.take('=');
+        const expr = this.expression(); const end = this.take(';');
+        out.push({ kind: 'let', name: name.text, type, expr, nameSpan: name.span, span: cover(start.span, end.span) });
+      } else if (start.text === 'require') {
+        this.take(); this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';');
+        out.push({ kind: 'require', expr, span: cover(start.span, end.span) });
+      } else if (start.text === 'if') {
+        this.take(); const expr = this.expression(); const then = this.helperBody(depth + 1, true);
+        const otherwise = this.peek().text === 'else' ? (this.take('else'), this.helperBody(depth + 1, true)) : [];
+        out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.tokens[this.i - 1]!.span) });
+      } else if (start.text === 'for') this.fatal('E0122', 'for is not allowed inside a helper', start.span);
+      else if (start.text === 'return') {
+        if (nested) this.fatal('E0123', 'return must be the final statement of the helper', start.span);
+        this.take(); const expr = this.expression(); const end = this.take(';');
+        out.push({ kind: 'return', expr, span: cover(start.span, end.span) });
+      } else this.fatal('E0111', `unsupported statement ${this.take().text}`, start.span);
+      if (out.length > 256) this.fatal('E0107', 'statement budget exceeded', start.span);
+    }
+    const end = this.take('}');
+    if (!nested && out.at(-1)?.kind !== 'return') this.fatal('E0123', 'helper must end with return', end.span);
+    return out;
+  }
+  private importDecl(start: Token): ImportDecl {
+    const target = this.take();
+    let targetText = target.text;
+    if (targetText.startsWith('"')) {
+      if (targetText.length < 2 || !targetText.endsWith('"')) this.fatal('E0004', 'unterminated string literal', target.span);
+      targetText = targetText.slice(1, -1);
+      if (!targetText) this.fatal('E0112', 'empty import path', target.span);
+    } else if (targetText !== 'package' && !/^[A-Za-z_][A-Za-z_0-9]*$/.test(targetText)) {
+      this.fatal('E0112', 'expected dependency alias, package, or quoted module path', target.span);
+    }
+    if (targetText !== 'package' && !targetText.includes('/')) bindName(targetText, target.span, this.bag);
+    const path: string[] = []; let items: ImportDecl['items']; let pathEnd = target.span;
+    while (this.peek().text === '::') {
+      this.take('::');
+      if (this.peek().text === '{') {
+        this.take('{'); items = [];
+        while (this.peek().text !== '}') {
+          const name = this.ident(); bindName(name.text, name.span, this.bag); let local = name;
+          if (this.peek().text === 'as') { this.take('as'); local = this.ident(); bindName(local.text, local.span, this.bag); }
+          items.push({ name: name.text, local: local.text, span: cover(name.span, local.span) });
+          if (this.peek().text !== ',') break; this.take(',');
+        }
+        this.take('}');
+        if (!items.length) this.fatal('E0112', 'empty import list', start.span);
+        break;
+      }
+      const segment = this.ident(); path.push(segment.text); pathEnd = segment.span;
+    }
+    if (!path.length) this.fatal('E0112', 'import requires a module path', start.span);
+    let moduleAlias: ImportDecl['moduleAlias'];
+    if (!items) {
+      if (this.peek().text !== 'as') this.fatal('E0112', "import requires ::{names} or 'as alias'", this.peek().span);
+      this.take('as'); const alias = this.ident(); bindName(alias.text, alias.span, this.bag); moduleAlias = { name: alias.text, span: alias.span };
+    }
+    const end = this.take(';');
+    return {
+      target: targetText, targetSpan: target.span, path, pathSpan: cover(target.span, pathEnd),
+      span: cover(start.span, end.span), ...(items ? { items } : {}), ...(moduleAlias ? { moduleAlias } : {}),
+    };
+  }
+  parse(requireContract = true): Program {
+    const helpers = new Map<string, Helper>(); const contracts = new Map<string, Contract>(); const imports: ImportDecl[] = [];
+    let edition: CompilerEdition | undefined;
+    let optimizerVersion: OptimizerVersion | undefined;
+    while (this.peek().text !== '<eof>') {
+      let start = this.take();
+      if (start.text === 'pragma') {
+        if (imports.length || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
+        const key = this.ident();
+        const raw = this.take();
+        if (!raw.text.startsWith('"') || raw.text.length < 2 || !raw.text.endsWith('"')) {
+          this.fatal('E0135', `pragma ${key.text} requires a quoted string value`, raw.span);
+        }
+        const value = raw.text.slice(1, -1);
+        this.take(';');
+        if (key.text === 'edition') {
+          if (edition !== undefined) this.fatal('E0136', 'duplicate pragma edition', key.span);
+          if (!isSupportedCompilerEdition(value)) {
+            this.fatal('E0133', `unsupported compiler edition "${value}"; expected one of: ${SUPPORTED_COMPILER_EDITIONS.join(', ')}`, raw.span);
+          }
+          edition = value;
+        } else if (key.text === 'optimizer') {
+          if (optimizerVersion !== undefined) this.fatal('E0136', 'duplicate pragma optimizer', key.span);
+          if (!isSupportedOptimizerVersion(value)) {
+            this.fatal('E0134', `unsupported optimizerVersion "${value}"; expected one of: ${SUPPORTED_OPTIMIZER_VERSIONS.join(', ')}`, raw.span);
+          }
+          optimizerVersion = value;
+        } else {
+          this.fatal('E0135', `unsupported pragma ${key.text}; expected edition or optimizer`, key.span);
+        }
+        continue;
+      }
+      if (start.text === 'import') {
+        if (helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
+        imports.push(this.importDecl(start)); continue;
+      }
+      let visibility: Visibility = 'private';
+      if (start.text === 'export' || start.text === 'package' || (this.languageVersion === 1 && start.text === 'private')) {
+        visibility = start.text;
+        if (!['function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to a function, contract or token`, start.span);
+        const modifier = start; start = this.take(); start = { text: start.text, span: cover(modifier.span, start.span) };
+      }
+      if (start.text === 'function') {
+        const name = this.ident(); this.take('('); const params = this.params(')'); this.take(':'); const result = this.type(); const body = this.helperBody();
+        bindName(name.text, name.span, this.bag);
+        if (helpers.has(name.text)) this.fatal('E0202', `duplicate helper ${name.text}`, name.span);
+        helpers.set(name.text, { name: name.text, params, result, body, span: cover(start.span, this.tokens[this.i - 1]!.span), visibility });
+      } else if (start.text === 'contract' || start.text === 'token') {
+        const name = this.ident(); bindName(name.text, name.span, this.bag); const params = this.peek().text === '<' ? (this.take('<'), this.params('>')) : [];
+        this.take('{'); const methods: Method[] = [];
+        while (this.peek().text !== '}') {
+          const marker = this.take();
+          const invocation = start.text === 'token' ? 'mint' as const : 'spend' as const;
+          if (this.languageVersion === 1) {
+            const expected = invocation === 'mint' ? 'mint' : 'entry';
+            if (marker.text !== expected) this.fatal('E0130', `LC-1 ${start.text} methods require ${expected}; move utilities to a free helper`, marker.span);
+          } else if (marker.text !== 'function') this.fatal('E0101', 'expected function (entry/mint requires languageVersion 1)', marker.span);
+          const method = this.ident(); bindName(method.text, method.span, this.bag); this.take('('); const args = this.params(')'); const body = this.statements();
+          if (!body.length || methods.some(x => x.name.toLowerCase() === method.text.toLowerCase())) this.fatal('E0203', `empty or duplicate method ${method.text}`, method.span);
+          if (start.text === 'token' && (args[0]?.type !== 'Amount')) this.fatal('E0118', `token method ${method.text} first parameter must be Amount`, args[0]?.span ?? method.span);
+          methods.push({ ...(this.languageVersion === 1 ? { invocation } : {}), name: method.text, params: args, body, span: cover(method.span, this.tokens[this.i - 1]!.span) });
+          if (methods.length > MAX_METHODS) this.fatal('E0117', 'more than 16 methods', method.span);
+        }
+        const end = this.take('}'); if (!methods.length || contracts.has(name.text)) this.fatal('E0204', `empty or duplicate contract ${name.text}`, name.span);
+        contracts.set(name.text, { name: name.text, kind: start.text as 'contract' | 'token', params, methods, span: cover(start.span, end.span), visibility });
+      } else this.fatal('E0101', 'expected contract or helper', start.span);
+    }
+    if (requireContract && !contracts.size) this.fatal('E0116', 'source has no contract', this.peek().span);
+    return {
+      ...(this.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
+      ...(edition !== undefined ? { edition } : {}),
+      ...(optimizerVersion !== undefined ? { optimizerVersion } : {}),
+      helpers,
+      contracts,
+      imports,
+    };
+  }
+}

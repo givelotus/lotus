@@ -60,19 +60,78 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(sized("f0").state.main, (1,))
 
     def test_loop_bounds_and_break_height(self):
+        # N(1) ENUMERATE DROP ENDENUMERATE N(1): the literal bound is 1.
         no_growth = sized("4e69796a4e")
-        self.assertEqual(no_growth.cost, 17 + 17 + 256*(1+17) + 17)
+        self.assertEqual(no_growth.cost, 17 + 17 + 1*(1+17) + 17)
+        # DUP ENUMERATE DROP ENDENUMERATE: a computed bound is charged at 256.
+        generic = sized("7a69796a", initial=(16,))
+        self.assertEqual(generic.cost, (1+16+16) + 17 + 256*(1+17))
+        # TXINPUTCOUNT/TXOUTPUTCOUNT ENUMERATE is charged at that count.
+        counted = sized("c969796aca69796a", inputs=3, outputs=5)
+        self.assertEqual(counted.cost, 17 + 17 + 3*(1+17) + 17 + 17 + 5*(1+17))
         growing = sized("4e697a6a")
         self.assertEqual(growing.state, UNKNOWN)
         self.assertGreater(growing.cost, no_growth.cost)
-        equal_break = sized("67794e6b6a", inputs=1)
+        equal_break = sized("c969794e6b6a", inputs=1)
         self.assertEqual(equal_break.state.main, ())
-        unequal_break = sized("674e6b6a", inputs=1)
+        unequal_break = sized("c9694e6b6a", inputs=1)
         self.assertEqual(unequal_break.state, UNKNOWN)
         # Even with one runtime input, I×O nested loops charge full I×O.
         flat_profile = profile({op: 1 for op in ASSIGNED})
-        nested = sized("6768796a796a", inputs=3, outputs=4, selected=flat_profile)
-        self.assertEqual(nested.cost, 34)
+        # TXINPUTCOUNT ENUMERATE (TXOUTPUTCOUNT ENUMERATE DROP END) DROP END:
+        # 1 + 1 + 3*(1 + (1 + 1 + 4*(1 + 1)) + 1)
+        nested = sized("c969ca69796a796a", inputs=3, outputs=4, selected=flat_profile)
+        self.assertEqual(nested.cost, 38)
+
+    def test_cond_break_pops_two_and_falls_through(self):
+        # N(1) ENUMERATE [DROP ZERO ONE COND_BREAK] ENDENUMERATE: the exit and the
+        # fall-through both leave the loop's entry height, so the state stays known.
+        level = sized("4e6979004e6d6a")
+        self.assertEqual(level.state.main, ())
+        # N(1) + ENUMERATE + 1*(ENDENUMERATE + DROP + ZERO + ONE + COND_BREAK(16, 16))
+        self.assertEqual(level.cost, 17 + 17 + 1*(1 + 17 + 17 + 17 + (1+16+16)))
+        # Leaving the index on the stack makes both heights differ from entry.
+        self.assertEqual(sized("4e694e4e6d6a").state, UNKNOWN)
+        # Outside a loop it has no exit target and the sequence continues.
+        self.assertEqual(sized("004e6d").state.main, ())
+
+    def test_statehash_charges_items_count_and_framing(self):
+        # PUSH aa (2) + PUSH empty (1) + N(2) (17), then STATEHASH pops the count
+        # (16) and items of sizes 0 and 1, adds framing CS(2)+CS(0)+CS(1) = 3,
+        # and pushes 32: 1 + (16+0+1+3) + 32 = 53.
+        literal = sized("01aa4c004fc3")
+        self.assertEqual(literal.state.main, (32,))
+        self.assertEqual(literal.cost, 2 + 1 + 17 + 53)
+        # Without a literal count: 65 operands at the 128-byte element limit,
+        # framing CS(64) + 64*CS(128) = 65, four results at the limit.
+        worst = sized("c3")
+        self.assertEqual(worst.state, UNKNOWN)
+        self.assertEqual(worst.cost, 1 + 65*128 + 65 + 4*128)
+
+    def test_enforceoutput_exact_shape_and_per_output_charge(self):
+        scanned = VMProfile(512, 8, 128, 16, 8, 256, 8, 10_000_000, 1,
+                            {op: price for op in ASSIGNED}, per_tx_output_cost=5)
+        empty = "08" + "00" * 8  # the 8-byte template with every mode off
+        # PUSH_8 (1+8) + ZERO (1+16) + eb: claim 16 and template 8 popped,
+        # nothing pushed (1+24), plus 5 per output for 3 outputs.
+        exact = sized(empty + "00eb", outputs=3, selected=scanned)
+        self.assertEqual(exact.state.main, ())
+        self.assertEqual(exact.cost, 9 + 17 + 25 + 15)
+        # FROM_STACK value and one stack root: PUSH_32 root (1+32), N(5) (1+16),
+        # template, ZERO, then eb pops 16+8+16+32 (1+72) plus 5 x 2 outputs.
+        tpl = "08" + "03" + "00" + "0000" + "0100" + "00" + "00"
+        root = "20" + "11" * 32
+        shaped = sized(root + "52" + tpl + "00eb", outputs=2, selected=scanned)
+        self.assertEqual(shaped.state.main, ())
+        self.assertEqual(shaped.cost, 33 + 17 + 9 + 17 + 73 + 10)
+        # Unknown template: 21 operands and 4 results at the 128-byte limit.
+        worst = 1 + 21*128 + 4*128 + 10
+        self.assertEqual(sized("eb", outputs=2, selected=scanned).cost, worst)
+        self.assertEqual(sized("eb", outputs=2, selected=scanned).state, UNKNOWN)
+        # A claim that is not a push (DUP) also falls back to the worst case.
+        dup = sized(empty + "007aeb", outputs=2, selected=scanned)
+        self.assertEqual(dup.state, UNKNOWN)
+        self.assertEqual(dup.cost, 9 + 17 + 33 + worst)
 
     def test_static_cost_matches_size_pass(self):
         vm_profile = profile()
@@ -80,18 +139,36 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(static_cost(ast, vm_profile, input_count=0, output_count=0,
                                      script_length=5), 40)
 
+    def test_lock_checks_pop_kind_and_bound(self):
+        # P03: CHECKLOCKTIMEVERIFY (f3) and CHECKSEQUENCEVERIFY (f4) take
+        # N(kind) N(bound) and push nothing. ONE (1+16), PUSH_16 (1+16), then
+        # the check on two 16-byte operands (1+32); the state stays Known.
+        bound = "10" + "e8030000000000000000000000000000"
+        for op in ("f3", "f4"):
+            charge = sized("4e" + bound + op)
+            self.assertEqual(charge.state.main, ())
+            self.assertEqual(charge.cost, 17 + 17 + 33)
+        # The script after a lock check keeps exact bounds: the HTLC refund
+        # shape, ONE PUSH_16 CLTV DUP PUSH_32 CHECKSIGVERIFY DROP ONE.
+        refund = sized("4e" + bound + "f37a20" + "11" * 32 + "bc794e", initial=(64,))
+        self.assertEqual(refund.state.main, (16,))
+        self.assertEqual(refund.cost, 67 + (1 + 64 + 64) + 33 + (1 + 32 + 64) + 65 + 17)
+
     def test_zero_bound_body_above_cap_and_positive_bound(self):
-        script = bytes.fromhex("67794e796a4e")
-        limited = VMProfile(512, 8, 128, 16, 8, 256, 8, 24, 1,
+        # TXINPUTCOUNT ENUMERATE DROP N(1) DROP ENDENUMERATE N(1). Zero inputs:
+        # 7 script bytes + TXINPUTCOUNT 17 + ENUMERATE 17 + N(1) 17 = 58.
+        # Each input adds ENDENUMERATE 1 + DROP 17 + N(1) 17 + DROP 17 = 52.
+        script = bytes.fromhex("c969794e796a4e")
+        limited = VMProfile(512, 8, 128, 16, 8, 256, 8, 58, 1,
                             {op: price for op in ASSIGNED})
         result = evaluate(script, (), limited, input_count=0)
         self.assertTrue(result.success)
-        self.assertEqual(result.charged_cost, 24)
+        self.assertEqual(result.charged_cost, 58)
         with self.assertRaises(VMError):
             evaluate(script, (), limited, input_count=1)
-        enough = VMProfile(512, 8, 128, 16, 8, 256, 8, 76, 1,
+        enough = VMProfile(512, 8, 128, 16, 8, 256, 8, 110, 1,
                            {op: price for op in ASSIGNED})
-        self.assertEqual(evaluate(script, (), enough, input_count=1).charged_cost, 76)
+        self.assertEqual(evaluate(script, (), enough, input_count=1).charged_cost, 110)
 
     def test_zero_bound_does_not_hide_u128_overflow(self):
         overflow_control = VMProfile(512, 8, 128, 16, 8, 256, 8,
@@ -99,20 +176,20 @@ class SizeCostTests(unittest.TestCase):
                                      {op: U128_MAX if op == 0x6a else 1
                                       for op in ASSIGNED})
         with self.assertRaisesRegex(VMError, "static cost exceeds bound"):
-            evaluate(bytes.fromhex("67796a4e"), (), overflow_control, input_count=0)
+            evaluate(bytes.fromhex("c969796a4e"), (), overflow_control, input_count=0)
         worst_overflow = VMProfile(512, 8, 128, 16, 8, 256, 8,
                                    U128_MAX, 1,
                                    {op: (lambda a, b: U128_MAX + 1 if 128 in (*a, *b) else 1)
                                     if op == 0xb8 else 1 for op in ASSIGNED})
         with self.assertRaisesRegex(VMError, "static cost exceeds bound"):
-            evaluate(bytes.fromhex("677ab86a4e"), (), worst_overflow, input_count=0)
+            evaluate(bytes.fromhex("c9697ab86a4e"), (), worst_overflow, input_count=0)
         huge = VMProfile(512, 8, (1 << 64) - 1, 16, 8, 256, 8,
                          U128_MAX, 1,
                          {op: (lambda a, b: 1 + sum(a) * ((1 << 64) - 1)
                                + sum(b)) if op == 0xb8 else 1
                           for op in ASSIGNED})
         with self.assertRaisesRegex(VMError, "static cost exceeds bound"):
-            evaluate(bytes.fromhex("6779b86a4e"), (), huge, input_count=0)
+            evaluate(bytes.fromhex("c96979b86a4e"), (), huge, input_count=0)
 
     def test_break_in_skipped_code_is_runtime_only(self):
         selected = profile()
@@ -166,9 +243,11 @@ class SizeCostTests(unittest.TestCase):
         self.assertEqual(sized("c0").cost, base + 64 * blake_tagged)
         self.assertEqual(sized("c1").cost, base + 4 * blake_tagged)
         iteration = 1 + base + 64 * blake_tagged
-        self.assertEqual(sized("67c06a", inputs=0).cost, 1)
-        self.assertEqual(sized("67c06a", inputs=1).cost, 1 + iteration)
-        self.assertEqual(sized("67c06a", inputs=2).cost, 1 + 2 * iteration)
+        # TXINPUTCOUNT (1+16) and ENUMERATE with its 16-byte bound (1+16).
+        header = 17 + 17
+        self.assertEqual(sized("c969c06a", inputs=0).cost, header)
+        self.assertEqual(sized("c969c06a", inputs=1).cost, header + iteration)
+        self.assertEqual(sized("c969c06a", inputs=2).cost, header + 2 * iteration)
 
         def sha_heavy(op):
             per = 100 if op == 0xb8 else 1

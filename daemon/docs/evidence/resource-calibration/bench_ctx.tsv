@@ -1,0 +1,36 @@
+# bench_ctx run 2026-11-13T03:48:18Z
+# host: Apple M5 Max; source lotusd 080ad66f2c src/lotus_v2 (git archive), -O2 -DNDEBUG
+# load before: load averages: 10.94 9.76 8.00
+# name	ns_median	ns_min	reps	note
+ctx/baseline_drop_one	335.3	332.7	260132	EvaluateVmWithContext, 1-in/2-out, DROP ONE
+ctx/checksig_type1_out2	13949.9	13924.7	10740	PUSH32 CHECKSIG with sighash mode 0, prepared tx
+ctx/prepare_1in_2out	2756.8	2737.8	51025	PreparedVmTransaction::PrepareChecked: identities, roots, field sizes
+ctx/sighash_mode0_out2	532.8	530.7	280924	N(0) SIGHASH DROP ONE
+ctx/checksig_type1_out256	13679.1	13652.6	10923	PUSH32 CHECKSIG with sighash mode 0, prepared tx
+ctx/prepare_1in_256out	76884.4	76214.9	1964	PreparedVmTransaction::PrepareChecked: identities, roots, field sizes
+ctx/sighash_mode0_out256	555.5	534.4	279007	N(0) SIGHASH DROP ONE
+ctx/intro64_outputvalue_out2	4577.7	4561.3	30898	64 x (op DROP)
+ctx/intro64_outputrecord_out2	6075.9	5881.7	24772	64 x (op DROP)
+ctx/intro64_utxooutput_out2	6166.1	6140.0	24111	64 x (op DROP)
+ctx/intro64_utxovalue_out2	4427.8	4418.4	33719	64 x (op DROP)
+ctx/intro64_txoutputcount_out2	2163.9	2153.5	69221	64 x (op DROP)
+ctx/intro64_txid_out2	2347.7	2329.7	60166	64 x (op DROP)
+ctx/intro64_txtokenbalance_out2	6251.5	6240.8	23901	64 x (PUSH32 TXTOKENBALANCE 2DROP)
+ctx/intro64_outputvalue_out256	4354.9	4331.4	34153	64 x (op DROP)
+ctx/intro64_outputrecord_out256	5840.5	5826.9	25802	64 x (op DROP)
+ctx/intro64_utxooutput_out256	5959.1	5934.3	25217	64 x (op DROP)
+ctx/intro64_utxovalue_out256	4454.0	4443.8	33631	64 x (op DROP)
+ctx/intro64_txoutputcount_out256	2171.1	2168.0	69064	64 x (op DROP)
+ctx/intro64_txid_out256	2356.9	2352.3	64387	64 x (op DROP)
+ctx/intro64_txtokenbalance_out256	6327.6	6303.2	23850	64 x (PUSH32 TXTOKENBALANCE 2DROP)
+ctx/enforceoutput_any_out1	532.1	524.3	285977	default template, every output matches
+ctx/enforceoutput_any_out16	606.5	600.9	249260	default template, every output matches
+ctx/enforceoutput_any_out256	1234.1	1230.7	122231	default template, every output matches
+ctx/success_scan_64	428.3	426.5	349165	n-2 DROP bytes then ff00
+ctx/success_scan_push_64	250.1	249.5	595754	one push of n-5 bytes then ff00
+ctx/success_scan_1024	3112.1	3107.7	47627	n-2 DROP bytes then ff00
+ctx/success_scan_push_1024	247.2	244.6	616830	one push of n-5 bytes then ff00
+ctx/success_scan_8192	25048.3	24982.9	5995	n-2 DROP bytes then ff00
+ctx/success_scan_push_8192	370.3	367.9	403939	one push of n-5 bytes then ff00
+# sink 16053166
+# load after: load averages: 7.53 9.04 7.81

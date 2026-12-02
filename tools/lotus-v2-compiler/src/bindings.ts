@@ -22,7 +22,7 @@ export function generatePython(a: PaymentArtifact): string {
     `    def finalize_spend(self, plan: Any, signature: bytes) -> Any:\n        if type(signature) is not bytes or len(signature) != 64:\n            raise ValueError('FULL signature must be 64 bytes')\n        return self.runtime.finalize_payment(plan, signature)\n`;
 }
 
-function tsType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'bigint' : t === 'Bool' ? 'boolean' : t === 'Signature' ? 'null' : 'Uint8Array'; }
+function tsType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'bigint' : t === 'Bool' ? 'boolean' : t === 'Signature' ? 'SigningMode | null' : 'Uint8Array'; }
 function linkedRows(a: ContractArtifact): LinkedContract[] {
   const links = a.links ?? [];
   for (const link of links) {
@@ -34,25 +34,28 @@ function linkedRows(a: ContractArtifact): LinkedContract[] {
 }
 export function generateContractTypeScript(a: ContractArtifact): string {
   const contract = safeName(a.contract);
+  const mint = a.kind === 'token';
   const lines = [
     `// Generated from ${a.schema}; constructor values and method proofs remain in the artifact.`,
+    `// Calls are planned by the transaction planner: the contract input can be combined with other`,
+    `// inputs, and the fee policy (C14a/C14b/C14c, P05 cu share) and C16a amount limits apply.`,
     `import type { ContractArtifact } from '@lotus/v2-payment-compiler/generic';`,
-    `import { prepareContractCall, finalizeContractCall, type CallContext, type CallPlan, type CallFinal } from '@lotus/v2-payment-compiler/call-runtime';`,
+    `import { ${mint ? 'contractMintIntent' : 'contractSpendIntent'}, finalizeTransactionCall, planInvokes, prepareTransactionCall, type ${mint ? 'ContractMintContext' : 'ContractSpendContext'}, type SigningMode, type TransactionFinal, type TransactionPlan } from '@lotus/v2-payment-compiler/transaction-runtime';`,
   ];
   for (const m of a.methods) {
     const name = safeName(m.name); const title = `${contract}${name[0]!.toUpperCase()}${name.slice(1)}`;
     lines.push(`export type ${title}Args = Readonly<{ ${m.args.map(x => `${safeName(x.name)}: ${tsType(x.type)};`).join(' ')} }>;`);
-    const signatures = m.args.filter(x => x.type === 'Signature');
-    lines.push(`export type ${title}Signatures = Readonly<{ ${signatures.map(x => `${safeName(x.name)}: Uint8Array;`).join(' ')} }>;`);
   }
-  lines.push(`export class ${contract} {`, `  readonly artifact: ContractArtifact;`,
+  lines.push('/** Signatures keyed by the plan\'s request keys (`input:witness:argument`). */',
+    'export type Signatures = Readonly<Record<string, Uint8Array>>;',
+    `export class ${contract} {`, `  readonly artifact: ContractArtifact;`,
     `  constructor(artifact: ContractArtifact) { if (artifact.schema !== 'lotus-v2/contract-artifact/2' || artifact.contract !== '${contract}') throw new Error('artifact identity'); this.artifact = artifact; }`);
-  if (a.kind === 'token') lines.push('  // Mint calls require the transaction planner to derive the node-supplied delta.');
   for (const m of a.methods) {
-    if (a.kind === 'token') continue;
-    const name = safeName(m.name), title = `${contract}${name[0]!.toUpperCase()}${name.slice(1)}`;
-    lines.push(`  prepare${name[0]!.toUpperCase()}${name.slice(1)}(context: CallContext, args: ${title}Args): CallPlan { return prepareContractCall(this.artifact, '${name}', context, args); }`,
-      `  finalize${name[0]!.toUpperCase()}${name.slice(1)}(plan: CallPlan, signatures: ${title}Signatures): CallFinal { if (plan.methodName !== '${name}') throw new Error('method plan mismatch'); return finalizeContractCall(plan, signatures); }`);
+    const name = safeName(m.name), upper = `${name[0]!.toUpperCase()}${name.slice(1)}`, title = `${contract}${upper}`;
+    lines.push(mint
+      ? `  prepare${upper}(context: ContractMintContext, args: ${title}Args): TransactionPlan { return prepareTransactionCall(contractMintIntent(this.artifact, '${name}', context, args)); }`
+      : `  prepare${upper}(context: ContractSpendContext, args: ${title}Args): TransactionPlan { return prepareTransactionCall(contractSpendIntent(this.artifact, '${name}', context, args)); }`,
+    `  finalize${upper}(plan: TransactionPlan, signatures: Signatures): TransactionFinal { if (!planInvokes(plan, this.artifact, '${name}')) throw new Error('method plan mismatch'); return finalizeTransactionCall(plan, signatures); }`);
   }
   lines.push('}');
   const links = linkedRows(a);
@@ -65,35 +68,40 @@ export function generateContractTypeScript(a: ContractArtifact): string {
   lines.push(''); return lines.join('\n');
 }
 
-function pyType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'int' : t === 'Bool' ? 'bool' : t === 'Signature' ? 'None' : 'bytes'; }
+function pyType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'int' : t === 'Bool' ? 'bool' : t === 'Signature' ? 'Optional[str]' : 'bytes'; }
 export function generateContractPython(a: ContractArtifact): string {
   const contract = safeName(a.contract);
+  const mint = a.kind === 'token';
   const lines = [
-    `# Generated from ${a.schema}; requires maintained lotus_v2_call_runtime module.`,
-    `from typing import TypedDict`,
-    `from lotus_v2_call_runtime import prepare_call, finalize_call, CallPlan`,
+    `# Generated from ${a.schema}; requires the maintained lotus_v2_transaction_runtime module.`,
+    `# Calls are planned by the transaction planner: the contract input can be combined with other`,
+    `# inputs, and the fee policy and amount limits apply.`,
+    `from typing import Optional, TypedDict`,
+    `from lotus_v2_transaction_runtime import (`,
+    `    TransactionPlan,`,
+    `    ${mint ? 'contract_mint_intent' : 'contract_spend_intent'},`,
+    `    finalize_transaction_call,`,
+    `    plan_invokes,`,
+    `    prepare_transaction_call,`,
+    `)`,
     '',
   ];
   for (const m of a.methods) {
     const name = safeName(m.name), title = `${contract}${name[0]!.toUpperCase()}${name.slice(1)}`;
     lines.push(`class ${title}Args(TypedDict):`, ...(m.args.length ? m.args.map(x => `    ${safeName(x.name)}: ${pyType(x.type)}`) : ['    pass']), '');
-    const signatures = m.args.filter(x => x.type === 'Signature');
-    lines.push(`class ${title}Signatures(TypedDict):`, ...(signatures.length ? signatures.map(x => `    ${safeName(x.name)}: bytes`) : ['    pass']), '');
   }
   lines.push(`class ${contract}:`,
     `    def __init__(self, artifact: dict):`,
     `        if artifact.get('schema') != 'lotus-v2/contract-artifact/2' or artifact.get('contract') != '${contract}':`,
     `            raise ValueError('artifact identity')`,
     `        self.artifact = artifact`, '');
-  if (a.kind === 'token') lines.push('    # Mint calls require the transaction planner to derive the node-supplied delta.', '');
   for (const m of a.methods) {
-    if (a.kind === 'token') continue;
-    const name = safeName(m.name), title = `${contract}${name[0]!.toUpperCase()}${name.slice(1)}`;
-    lines.push(`    def prepare${name[0]!.toUpperCase()}${name.slice(1)}(self, context: dict, args: ${title}Args) -> CallPlan:`,
-      `        return prepare_call(self.artifact, '${name}', context, args)`, '',
-      `    def finalize${name[0]!.toUpperCase()}${name.slice(1)}(self, plan: CallPlan, signatures: ${title}Signatures) -> dict:`,
-      `        if plan.method_name != '${name}':`, `            raise ValueError('method plan mismatch')`,
-      `        return finalize_call(plan, signatures)`, '');
+    const name = safeName(m.name), upper = `${name[0]!.toUpperCase()}${name.slice(1)}`, title = `${contract}${upper}`;
+    lines.push(`    def prepare${upper}(self, context: dict, args: ${title}Args) -> TransactionPlan:`,
+      `        return prepare_transaction_call(${mint ? 'contract_mint_intent' : 'contract_spend_intent'}(self.artifact, '${name}', context, args))`, '',
+      `    def finalize${upper}(self, plan: TransactionPlan, signatures: dict[str, bytes]) -> dict:`,
+      `        if not plan_invokes(plan, self.artifact, '${name}'):`, `            raise ValueError('method plan mismatch')`,
+      `        return finalize_transaction_call(plan, signatures)`, '');
   }
   const links = linkedRows(a);
   if (links.length) {

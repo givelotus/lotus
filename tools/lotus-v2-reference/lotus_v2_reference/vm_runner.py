@@ -5,7 +5,7 @@ import json
 import sys
 from typing import Any
 
-from .encoding import Output, Profile as OutputProfile
+from .encoding import MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile
 from .vm import (SigningContext, UnsupportedFeature, VMError, VMProfile,
                  decode, evaluate, static_cost, success_scan,
                  validate_invocation_inputs)
@@ -85,7 +85,8 @@ def _output(raw: Any) -> Output:
         return Output(raw["flags"], raw["value"],
                       None if raw.get("token_id") is None else _hex(raw["token_id"], "token_id"),
                       tuple(_hex(root, "branch root") for root in raw["branches"]),
-                      tuple(tuple(path) for path in raw["paths"]))
+                      tuple(tuple(path) for path in raw["paths"]),
+                      None if raw.get("state_root") is None else _hex(raw["state_root"], "state_root"))
     except KeyError as exc:
         raise ValueError(f"missing output field {exc.args[0]}") from exc
 
@@ -136,7 +137,7 @@ def run_invocation(case: dict[str, Any]) -> dict[str, Any]:
             tx_profile = TxProfile(**raw["profile"])
             tx = decode_transaction(_hex(raw["full_tx"], "full_tx"), tx_profile)
             chain = _hex(raw["chain_id"], "chain_id")
-            output_profile = OutputProfile(16, 16, 812, 8192)
+            output_profile = OutputProfile(16, 16, 844, 8192)
             coins = tuple(None if item is None else decode_output(_hex(item, "coin"), output_profile)
                           for item in raw["coins"])
             invocation, signing = authenticated_context(tx, tx_profile, chain, coins,
@@ -146,9 +147,9 @@ def run_invocation(case: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError("script/arguments differ from exact transaction witness")
         input_count = case.get("input_count", invocation.input_count if invocation else None)
         output_count = case.get("output_count", invocation.output_count if invocation else None)
-        if any(type(count) is not int or not 0 <= count <= 65535
-               for count in (input_count, output_count)):
-            raise ValueError("transaction counts must be u16")
+        if (type(input_count) is not int or not 0 <= input_count <= MAX_INPUTS
+                or type(output_count) is not int or not 0 <= output_count <= MAX_OUTPUTS):
+            raise ValueError("transaction counts exceed the C06 cap")
         initial = validate_invocation_inputs(script, args, profile, input_count=input_count,
                                              output_count=output_count, signing=signing,
                                              invocation=invocation)

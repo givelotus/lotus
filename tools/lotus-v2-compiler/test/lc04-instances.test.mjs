@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { pythonWith } from './support.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compilePackage, updateLock } from '../dist/packages.js';
@@ -36,8 +37,11 @@ test('LC04 two bindings of one imported template coexist and match standalone ro
   assert.notEqual(artifact.links[0].root, artifact.links[1].root);
   assert.equal(readFileSync(join(dir, 'lotus.lock'), 'utf8'), lock);
   const schema = JSON.parse(readFileSync(new URL('../artifact-v2.schema.json', import.meta.url), 'utf8'));
-  const validation = spawnSync(process.env.LOTUS_V2_PYTHON ?? 'python3', ['-c', 'import json,sys,jsonschema; s,a=json.load(sys.stdin); jsonschema.validate(a,s)'], { input: JSON.stringify([schema, artifact]), encoding: 'utf8' });
-  assert.equal(validation.status, 0, validation.stderr);
+  const python = pythonWith(['jsonschema']);
+  if (python) {
+    const validation = spawnSync(python, ['-c', 'import json,sys,jsonschema; s,a=json.load(sys.stdin); jsonschema.validate(a,s)'], { input: JSON.stringify([schema, artifact]), encoding: 'utf8' });
+    assert.equal(validation.status, 0, validation.stderr);
+  }
   assert.deepEqual((await compilePackage(dir, opts)).artifact, artifact);
 }));
 
@@ -58,8 +62,11 @@ test('LC04 constructor root and leaf references resolve in a typed DAG', async (
 }, 'import lib::wallet as wallet; import lib::wallet::{Wallet, Hold}; contract Main { entry spend() { require(true); } }'));
 
 test('LC04 missing, surplus, duplicate, unresolved, wrong-type and unsupported bindings reject', async () => withProject(async dir => {
+  await assert.rejects(compilePackage(dir, { ...opts, instances: { ...instances, alice: { ...instances.alice, bindings: {} } } }),
+    /missing constructor binding alice.owner/);
+  await assert.rejects(compilePackage(dir, { ...opts, instances: { ...instances, alice: { ...instances.alice, bindings: { owner: A, extra: A } } } }),
+    /unexpected constructor binding alice.extra/);
   for (const bad of [
-    { ...instances.alice, bindings: {} }, { ...instances.alice, bindings: { owner: A, extra: A } },
     { ...instances.alice, bindings: { owner: { root: 'bob' } } }, { ...instances.alice, template: 'Absent' },
     { ...instances.alice, state: {} }, { ...instances.alice, bindings: { owner: { state: 'alice' } } },
     { ...instances.alice, bindings: { owner: '00' } }

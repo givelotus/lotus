@@ -1,11 +1,25 @@
 /** Bounded symbolic stack rewrites over lowered P03 instructions. */
-import type { Span } from './compiler.js';
+import { bytes, concat, type Span } from './compiler.js';
 import { sha256 } from '@noble/hashes/sha256';
 import { blake3 } from '@noble/hashes/blake3';
+import { opcodeByte, opcodeSpec } from './opcodes.js';
 
 export type SourceEntry = { source: Span; expandedFrom?: Span; optimizedFrom?: { op: string; source: Span; expandedFrom?: Span }[];
   byteStart: number; byteEnd: number; op: string };
-export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean };
+export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean; file?: string };
+
+/** Structured optimizer error carrying source-span provenance for Clang-style diagnostics. */
+export class OptimizerError extends Error {
+  constructor(
+    readonly code: 'E0708' | 'E9001',
+    message: string,
+    readonly span?: Span,
+    readonly relatedSpans: readonly { op: string; source: Span; expandedFrom?: Span }[] = [],
+  ) {
+    super(message);
+    this.name = 'OptimizerError';
+  }
+}
 
 function origin(entry: Instruction): { op: string; source: Span; expandedFrom?: Span }[] {
   return entry.map.optimizedFrom ?? [{ op: entry.map.op, source: entry.map.source,
@@ -42,12 +56,17 @@ function push(raw: Uint8Array, source: readonly Instruction[], numeric: boolean)
   else if (value === -1n) { wire = Uint8Array.of(0x4d); op = 'NEGATIVE_ONE'; }
   else if (value !== undefined && value >= 1n && value <= 16n) {
     wire = Uint8Array.of(0x4d + Number(value)); op = `N(${value})`;
-  } else {
+  } else if (raw.length > 0 && raw.length <= 75) {
     wire = Uint8Array.of(raw.length, ...raw); op = `PUSH_${raw.length}`;
+  } else {
+    wire = concat(Uint8Array.of(0x4c), bytes(raw)); op = 'PUSHDATA';
   }
   const last = source.at(-1)!;
-  return { wire, delta: 1, foldable: source.slice(0, -1).every(entry => entry.foldable),
-    map: { ...last.map, op, optimizedFrom: source.flatMap(origin) } };
+  return {
+    wire, delta: 1, foldable: source.slice(0, -1).every(entry => entry.foldable),
+    ...(last.file ? { file: last.file } : {}),
+    map: { ...last.map, op, optimizedFrom: source.flatMap(origin) },
+  };
 }
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
@@ -95,7 +114,7 @@ type State = { stack: Cell[]; facts: Map<string, 0 | 1> };
 // New emitted instructions need an explicit symbolic stack model before this
 // pass may reason across them. A net stack delta alone is insufficient.
 const symbolicOps = new Set([
-  'PUSHDATA','IF','ELSE','ENDIF','ENUMERATE_INPUTS','ENUMERATE_OUTPUTS','ENDENUMERATE',
+  'PUSHDATA','IF','ELSE','ENDIF','TXINPUTCOUNT','TXOUTPUTCOUNT','ENUMERATE','ENDENUMERATE',
   'PICK','DUP','DROP','VERIFY','SWAP','ROLL','EQUAL','EQUALVERIFY','NUMEQUAL',
   'ADD','SUB','MUL','BOOLAND','BOOLOR','LESSTHAN','GREATERTHAN','GREATERTHANOREQUAL',
   'CHECKSIG','CHECKSIGVERIFY','OUTPUTREQUIRESBRANCH','NOT','NEGATE','SHA256','HASH256',
@@ -111,8 +130,7 @@ const numericLiteral = (entry: Instruction): bigint | undefined => {
 function matchingEnd(entries: readonly Instruction[], start: number, open: string, close: string): number {
   let depth = 0;
   for (let i = start; i < entries.length; i++) {
-    if (entries[i]!.map.op === open || (close === 'ENDENUMERATE' &&
-        ['ENUMERATE_INPUTS','ENUMERATE_OUTPUTS'].includes(entries[i]!.map.op))) depth++;
+    if (entries[i]!.map.op === open) depth++;
     else if (entries[i]!.map.op === close && --depth === 0) return i;
   }
   return -1;
@@ -125,14 +143,14 @@ function matchingElse(entries: readonly Instruction[], start: number, end: numbe
     else if (op === 'ENDIF') depth--;
     else if (op === 'ELSE' && depth === 0) return i;
   }
-  throw new Error('IF without ELSE in optimizer');
+  throw new OptimizerError('E9001', 'IF without ELSE in optimizer', entries[start]?.map.source, entries[start] ? origin(entries[start]!) : []);
 }
 
 /** Recurse through branches and enumerations; only erase a producer when its
  * entire suffix is a pure stack read. An opaque constructor push has no
  * reusable identity, even when its bytes happen to match another push. */
 function symbolicRegion(entries: readonly Instruction[], state: State, budget: { left: number; next: number }): Instruction[] {
-  if (--budget.left < 0) throw new Error('symbolic optimizer budget exceeded');
+  if (--budget.left < 0) throw new OptimizerError('E0708', 'symbolic optimizer budget exceeded', entries[0]?.map.source, entries[0] ? origin(entries[0]!) : []);
   const fresh = (kind: string): Cell => unknown(`${kind}:${budget.next++}`);
   const out: Instruction[] = [];
   for (let i = 0; i < entries.length; i++) {
@@ -149,16 +167,19 @@ function symbolicRegion(entries: readonly Instruction[], state: State, budget: {
       const thenEntries = symbolicRegion(entries.slice(i + 1, middle), thenState, budget);
       const elseEntries = symbolicRegion(entries.slice(middle + 1, end), elseState, budget);
       out.push(entry, ...thenEntries, entries[middle]!, ...elseEntries, entries[end]!);
-      if (thenState.stack.length !== elseState.stack.length) throw new Error('optimizer branch stack mismatch');
+      if (thenState.stack.length !== elseState.stack.length) {
+        throw new OptimizerError('E9001', 'optimizer branch stack mismatch', entry.map.source, origin(entry));
+      }
       state.stack = thenState.stack.map((cell, n) =>
         cell.id === elseState.stack[n]!.id ? unknown(cell.id) : fresh('merge'));
       state.facts = new Map([...state.facts].filter(([id, fact]) =>
         thenState.facts.get(id) === fact && elseState.facts.get(id) === fact));
       i = end; continue;
     }
-    if (op === 'ENUMERATE_INPUTS' || op === 'ENUMERATE_OUTPUTS') {
+    if (op === 'ENUMERATE') {
       const end = matchingEnd(entries, i, op, 'ENDENUMERATE');
       if (end < 0) { out.push(entry); state.stack = state.stack.map(() => fresh('control')); continue; }
+      state.stack.pop(); // the bound, popped once on entry
       const bodyState = copyState(state);
       // A local initialized from an argument shares its identity until the
       // body mutates it. Repeated iterations must start with fresh identities
@@ -172,7 +193,9 @@ function symbolicRegion(entries: readonly Instruction[], state: State, budget: {
       state.stack = state.stack.map(() => fresh('loopResult'));
       state.facts.clear(); i = end; continue;
     }
-    if (op === 'ELSE' || op === 'ENDIF' || op === 'ENDENUMERATE') throw new Error(`unexpected ${op} in optimizer`);
+    if (op === 'ELSE' || op === 'ENDIF' || op === 'ENDENUMERATE') {
+      throw new OptimizerError('E9001', `unexpected ${op} in optimizer`, entry.map.source, origin(entry));
+    }
     const top = state.stack.at(-1);
     const canErase = (cell: Cell | undefined): cell is Cell =>
       !!cell && cell.removable && cell.start >= 0 && cell.start < out.length;
@@ -267,7 +290,7 @@ export const SUPPORTED_COMPILER_EDITIONS = ['2026.1'] as const;
 export type CompilerEdition = (typeof SUPPORTED_COMPILER_EDITIONS)[number];
 export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.1';
 
-export const SUPPORTED_OPTIMIZER_VERSIONS = ['none', 'v1'] as const;
+export const SUPPORTED_OPTIMIZER_VERSIONS = ['none', 'v1', 'v2'] as const;
 export type OptimizerVersion = (typeof SUPPORTED_OPTIMIZER_VERSIONS)[number];
 export const DEFAULT_OPTIMIZER_VERSION: OptimizerVersion = 'v1';
 
@@ -354,12 +377,265 @@ function optimizeInstructionsV1(original: readonly Instruction[], argumentCount:
       entries = symbolic;
     }
   }
-  throw new Error('optimizer fuel exhausted');
+  throw new OptimizerError('E0708', 'optimizer fuel exhausted', entries.at(-1)?.map.source, entries.at(-1) ? origin(entries.at(-1)!) : []);
+}
+
+function isqrt(n: bigint): bigint {
+  if (n < 2n) return n;
+  let x = n, y = (x + 1n) >> 1n;
+  while (y < x) { x = y; y = (x + n / x) >> 1n; }
+  return x;
+}
+
+function foldUnaryV2(a: Instruction, b: Instruction): Instruction | undefined {
+  const base = foldUnary(a, b);
+  if (base) return base;
+  const x = literal(a);
+  if (!x || !a.foldable) return undefined;
+  const n = asInt(x);
+  if (n === undefined) return undefined;
+  if (b.map.op === 'ABS' && n !== INT_MIN) return push(intBytes(n < 0n ? -n : n), [a, b], true);
+  if (b.map.op === 'SQRT' && n >= 0n) return push(intBytes(isqrt(n)), [a, b], true);
+  return undefined;
+}
+
+function foldBinaryV2(a: Instruction, b: Instruction, c: Instruction): Instruction | undefined {
+  const base = foldBinary(a, b, c);
+  if (base) return base;
+  const x = literal(a), y = literal(b);
+  if (!x || !y || !a.foldable || !b.foldable) return undefined;
+  if (c.map.op === 'CAT' && x.length + y.length <= 8192) {
+    const combined = new Uint8Array(x.length + y.length);
+    combined.set(x, 0);
+    combined.set(y, x.length);
+    return push(combined, [a, b, c], false);
+  }
+  const left = asInt(x), right = asInt(y);
+  if (left === undefined || right === undefined) return undefined;
+  let result: bigint | undefined;
+  switch (c.map.op) {
+    case 'DIV':
+      if (right !== 0n && !(left === INT_MIN && right === -1n)) result = left / right;
+      break;
+    case 'MOD':
+      if (right !== 0n && !(left === INT_MIN && right === -1n)) result = left % right;
+      break;
+    case 'MIN':
+      result = left <= right ? left : right;
+      break;
+    case 'MAX':
+      result = left >= right ? left : right;
+      break;
+    case 'NUMEQUAL':
+      result = left === right ? 1n : 0n;
+      break;
+    case 'LESSTHANOREQUAL':
+      result = left <= right ? 1n : 0n;
+      break;
+    case 'GREATERTHANOREQUAL':
+      result = left >= right ? 1n : 0n;
+      break;
+  }
+  if (result === undefined || result < INT_MIN || result > INT_MAX) return undefined;
+  return push(intBytes(result), [a, b, c], true);
+}
+
+const symbolicOpsV2 = new Set([
+  ...symbolicOps,
+  'NIP', 'OVER', 'ROT', '2DROP', '2DUP',
+  'CAT', 'SIZE', 'NUM2BIN', 'BIN2NUM',
+  'ABS', 'DIV', 'MOD', 'MULPOW2', 'NUMEQUALVERIFY', 'LESSTHANOREQUAL', 'MIN', 'MAX', 'WITHIN', 'LOG', 'SQRT',
+  'CHECKDATASIG', 'LEAFHASH', 'NODEHASH', 'SIGHASH',
+  'TXMINTCOUNT', 'TXID', 'CHAINID',
+  'OUTPOINTTXID', 'OUTPOINTINDEX', 'UTXOFLAGS', 'OUTPUTFLAGS',
+  'UTXOSTATEROOT', 'OUTPUTSTATEROOT', 'STATEVERIFY', 'TXTOKENBALANCE',
+]);
+
+function symbolicRegionV2(entries: readonly Instruction[], state: State, budget: { left: number; next: number }): Instruction[] {
+  if (--budget.left < 0) {
+    const first = entries[0];
+    throw new OptimizerError('E0708', 'symbolic optimizer budget exceeded', first?.map.source ? { ...first.map.source, ...(first.file ? { file: first.file } : {}) } : undefined, first ? origin(first) : []);
+  }
+  const fresh = (kind: string): Cell => unknown(`${kind}:${budget.next++}`);
+  const out: Instruction[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!, op = entry.map.op;
+    if (op === 'IF') {
+      const end = matchingEnd(entries, i, 'IF', 'ENDIF');
+      const middle = matchingElse(entries, i, end);
+      const condition = state.stack.pop() ?? fresh('underflow');
+      const thenState = copyState(state), elseState = copyState(state);
+      thenState.stack = thenState.stack.map(cell => unknown(cell.id));
+      elseState.stack = elseState.stack.map(cell => unknown(cell.id));
+      thenState.facts.set(condition.id, 1); elseState.facts.set(condition.id, 0);
+      const thenEntries = symbolicRegionV2(entries.slice(i + 1, middle), thenState, budget);
+      const elseEntries = symbolicRegionV2(entries.slice(middle + 1, end), elseState, budget);
+      out.push(entry, ...thenEntries, entries[middle]!, ...elseEntries, entries[end]!);
+      if (thenState.stack.length !== elseState.stack.length) {
+        throw new OptimizerError('E9001', 'optimizer branch stack mismatch', entry.map.source, origin(entry));
+      }
+      state.stack = thenState.stack.map((cell, n) =>
+        cell.id === elseState.stack[n]!.id ? unknown(cell.id) : fresh('merge'));
+      state.facts = new Map([...state.facts].filter(([id, fact]) =>
+        thenState.facts.get(id) === fact && elseState.facts.get(id) === fact));
+      i = end; continue;
+    }
+    if (op === 'ENUMERATE') {
+      const end = matchingEnd(entries, i, op, 'ENDENUMERATE');
+      if (end < 0) { out.push(entry); state.stack = state.stack.map(() => fresh('control')); continue; }
+      state.stack.pop();
+      const bodyState = copyState(state);
+      bodyState.stack = bodyState.stack.map(() => fresh('loopInput'));
+      bodyState.facts.clear();
+      bodyState.stack.push(fresh('iterator'));
+      const body = symbolicRegionV2(entries.slice(i + 1, end), bodyState, budget);
+      out.push(entry, ...body, entries[end]!);
+      state.stack = state.stack.map(() => fresh('loopResult'));
+      state.facts.clear(); i = end; continue;
+    }
+    if (op === 'ELSE' || op === 'ENDIF' || op === 'ENDENUMERATE') {
+      throw new OptimizerError('E9001', `unexpected ${op} in optimizer`, entry.map.source, origin(entry));
+    }
+    const top = state.stack.at(-1);
+    const canErase = (cell: Cell | undefined): cell is Cell =>
+      !!cell && cell.removable && cell.start >= 0 && cell.start < out.length;
+    const pureRead = (cell: Cell): boolean => out.slice(cell.start).every(x =>
+      ['ZERO', 'NEGATIVE_ONE', 'PICK', 'DUP'].includes(x.map.op) || x.map.op.startsWith('N('));
+    if (op === 'PICK') {
+      const depth = state.stack.pop();
+      const n = out.at(-1) ? numericLiteral(out.at(-1)!) : undefined;
+      const source = n !== undefined && n >= 0n && n < BigInt(state.stack.length)
+        ? state.stack[state.stack.length - 1 - Number(n)] : undefined;
+      const start = depth?.removable && depth.start === out.length - 1 ? depth.start : out.length;
+      state.stack.push(source ? { id: source.id, start, removable: !!depth?.removable && depth.start === out.length - 1 } : fresh('pick'));
+      out.push(entry); continue;
+    }
+    if (op === 'DUP') {
+      state.stack.push(top ? { id: top.id, start: out.length, removable: true } : fresh('dup'));
+      out.push(entry); continue;
+    }
+    if (op === 'VERIFY' && canErase(top) && pureRead(top) && state.facts.get(top.id) === 1) {
+      out.splice(top.start); state.stack.pop(); continue;
+    }
+    if ((op === 'EQUAL' || op === 'EQUALVERIFY') && state.stack.length >= 2) {
+      const right = state.stack.at(-1)!, left = state.stack.at(-2)!;
+      if (left.id === right.id && canErase(left) && canErase(right) &&
+          left.start < right.start && right.start < out.length &&
+          out.slice(left.start, right.start).every(x => ['ZERO', 'NEGATIVE_ONE', 'PICK', 'DUP'].includes(x.map.op) || x.map.op.startsWith('N(')) &&
+          out.slice(right.start).every(x => ['ZERO', 'NEGATIVE_ONE', 'PICK', 'DUP'].includes(x.map.op) || x.map.op.startsWith('N('))) {
+        const sources = [...out.splice(left.start), entry];
+        state.stack.splice(-2, 2);
+        if (op === 'EQUAL') {
+          const replacement = push(intBytes(1n), sources, true);
+          state.stack.push({ id: 'const:1', start: out.length, removable: true });
+          state.facts.set('const:1', 1);
+          out.push(replacement);
+        }
+        continue;
+      }
+    }
+    if (op === 'NOT' && canErase(top) && pureRead(top)) {
+      const fact = state.facts.get(top.id);
+      if (fact !== undefined) {
+        const sources = [...out.splice(top.start), entry];
+        state.stack.pop();
+        const value = 1 - fact as 0 | 1;
+        state.stack.push({ id: `const:${value}`, start: out.length, removable: true });
+        out.push(push(intBytes(BigInt(value)), sources, true)); continue;
+      }
+    }
+    if (literal(entry)) {
+      const n = numericLiteral(entry);
+      const id = entry.foldable && n !== undefined ? `const:${n}` : `literal:${budget.next++}`;
+      state.stack.push({ id, start: out.length, removable: !!entry.foldable });
+      if (n === 0n || n === 1n) state.facts.set(id, Number(n) as 0 | 1);
+    } else if (op === 'DROP') state.stack.pop();
+    else if (op === 'NIP') {
+      const a = state.stack.pop() ?? fresh('nip');
+      state.stack.pop();
+      state.stack.push(a);
+    } else if (op === 'VERIFY') {
+      const verified = state.stack.pop();
+      if (verified) state.facts.set(verified.id, 1);
+    } else if (op === 'SWAP') {
+      const a = state.stack.pop() ?? fresh('swap'), b = state.stack.pop() ?? fresh('swap');
+      state.stack.push(a, b);
+    } else if (op === 'ROLL') {
+      const depth = state.stack.pop();
+      const n = depth?.id.startsWith('const:') ? Number(depth.id.slice(6)) : -1;
+      if (Number.isSafeInteger(n) && n >= 0 && n < state.stack.length)
+        state.stack.push(state.stack.splice(state.stack.length - 1 - n, 1)[0]!);
+      else state.stack = state.stack.map(() => fresh('roll'));
+    } else if (op === 'SIZE') {
+      state.stack.push(fresh('size'));
+    } else {
+      const spec = opcodeSpec(op);
+      if (spec && spec.pops !== null && spec.pushes !== null) {
+        for (let j = 0; j < spec.pops; j++) state.stack.pop();
+        for (let j = 0; j < spec.pushes; j++) state.stack.push(fresh('result'));
+      } else {
+        state.stack = state.stack.map(() => fresh('unknownOp'));
+      }
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+function optimizeInstructionsV2(original: readonly Instruction[], argumentCount: number): Instruction[] {
+  let entries = [...original];
+  const picks = entries.flatMap((entry, index) => entry.map.op === 'PICK' ? [index] : []);
+  const pick = picks[0];
+  if (argumentCount === 1 && picks.length === 1 && pick !== undefined && pick > 0 &&
+      entries[pick - 1]!.map.op === 'ZERO' &&
+      entries.every(entry => entry.map.op.startsWith('PUSH_') || entry.map.op.startsWith('N(') ||
+        ['PUSHDATA', 'ZERO', 'NEGATIVE_ONE', 'PICK', 'DROP', 'VERIFY', 'CHECKSIG', 'SHA256', 'HASH256', 'BLAKE3',
+          'EQUAL', 'NOT', 'NEGATE', 'ABS', 'SQRT', 'ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'MIN', 'MAX',
+          'BOOLAND', 'BOOLOR', 'LESSTHAN', 'GREATERTHAN', 'LESSTHANOREQUAL', 'GREATERTHANOREQUAL'].includes(entry.map.op)) &&
+      entries.at(-2)?.map.op === 'DROP' && entries.at(-1)?.map.op === 'N(1)') {
+    entries = entries.filter((_, index) => index !== pick - 1 && index !== pick && index !== original.length - 2);
+  }
+  const fuel = original.length + 1;
+  for (let pass = 0; pass < fuel; pass++) {
+    let changed = false;
+    const next: Instruction[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const a = entries[i]!, b = entries[i + 1], c = entries[i + 2];
+      const verified = verifiedLiteral(a, b, c);
+      const foldedBinary = b && c ? foldBinaryV2(a, b, c) : undefined;
+      const foldedUnary = b ? foldUnaryV2(a, b) : undefined;
+      if (verified) { i += verified - 1; changed = true; }
+      else if (foldedBinary) { next.push(foldedBinary); i += 2; changed = true; }
+      else if (foldedUnary) { next.push(foldedUnary); i++; changed = true; }
+      else if (b && a.map.op === 'ZERO' && b.map.op === 'PICK') {
+        next.push(fuse(a, b, 'DUP', opcodeByte('DUP'))); i++; changed = true;
+      } else if (b && a.map.op === 'CHECKSIG' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'CHECKSIGVERIFY', opcodeByte('CHECKSIGVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'EQUAL' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'EQUALVERIFY', opcodeByte('EQUALVERIFY'))); i++; changed = true;
+      } else if (b && a.map.op === 'NUMEQUAL' && b.map.op === 'VERIFY') {
+        next.push(fuse(a, b, 'NUMEQUALVERIFY', opcodeByte('NUMEQUALVERIFY'))); i++; changed = true;
+      } else next.push(a);
+    }
+    entries = next;
+    if (!changed) {
+      if (entries.some(entry => !literal(entry) && !symbolicOpsV2.has(entry.map.op))) return entries;
+      const budget = { left: Math.min(16384, entries.length * 2 + 1), next: 0 };
+      const symbolic = symbolicRegionV2(entries, {
+        stack: Array.from({ length: argumentCount }, (_, n) => unknown(`arg:${n}`)),
+        facts: new Map(),
+      }, budget);
+      if (symbolic.length === entries.length) return entries;
+      entries = symbolic;
+    }
+  }
+  throw new OptimizerError('E0708', 'optimizer fuel exhausted', entries.at(-1)?.map.source, entries.at(-1) ? origin(entries.at(-1)!) : []);
 }
 
 export const OPTIMIZER_PASSES_BY_VERSION: Readonly<Record<OptimizerVersion, (original: readonly Instruction[], argumentCount: number) => Instruction[]>> = {
   none: (original) => [...original],
   v1: optimizeInstructionsV1,
+  v2: optimizeInstructionsV2,
 };
 
 export function optimizeInstructions(original: readonly Instruction[], argumentCount: number, version: OptimizerVersion = 'v1'): Instruction[] {

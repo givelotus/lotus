@@ -6,14 +6,17 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { generateContractTypeScript, generateContractPython } from '../dist/bindings.js';
 import { hex, unhex } from '../dist/compiler.js';
+import { SPEC_FEE_PARAMETERS } from '../dist/transaction-runtime.js';
 
 const fixtureUrl = new URL('../fixtures/generic-payment-v2.json', import.meta.url);
 const fixture = JSON.parse(readFileSync(fixtureUrl));
 function contextFromFixture() {
-  const output = value => ({ value: BigInt(value.valueAtoms), branches: value.branches, paths: value.paths });
-  return { profile: fixture.context.profile, chainId: fixture.context.chainId,
+  const output = value => ({ flags: 0, value: BigInt(value.valueAtoms), branches: value.branches, paths: value.paths });
+  // The fixture pays 1,000 atoms: above the consensus rule, below the cu share.
+  return { chainId: fixture.context.chainId,
     prevTxid: fixture.context.prevTxid, prevIndex: fixture.context.prevIndex, sequence: fixture.context.sequence,
-    coin: output(fixture.context.coin), outputs: fixture.context.outputs.map(output) };
+    coin: output(fixture.context.coin), outputs: fixture.context.outputs.map(output),
+    fee: { parameters: SPEC_FEE_PARAMETERS, rule: 'consensus' } };
 }
 
 test('generated TypeScript wrapper prepares and finalizes signed schema 2 Payment', async () => {
@@ -29,11 +32,13 @@ test('generated TypeScript wrapper prepares and finalizes signed schema 2 Paymen
     assert.equal(plan.requests[0].digest, fixture.valid.message);
     assert.equal(plan.requests[0].leaf, fixture.valid.leaf);
     assert.equal(plan.requests[0].feeAtoms.toString(), fixture.valid.feeAtoms);
-    const result = client.finalizeSpend(plan, { signature: unhex(fixture.valid.signature) });
+    assert.throws(() => client.prepareSpend({ ...contextFromFixture(), fee: { parameters: SPEC_FEE_PARAMETERS } }, { signature: null }), /below the required/);
+    const result = client.finalizeSpend(plan, { [plan.requests[0].key]: unhex(fixture.valid.signature) });
     assert.equal(hex(result.wire), fixture.valid.wire);
     assert.equal(result.txid, fixture.valid.txid);
     assert.equal(result.txhash, fixture.valid.txhash);
-    assert.throws(() => client.finalizeSpend({ ...plan, methodName: 'other' }, { signature: unhex(fixture.valid.signature) }), /method plan mismatch/);
+    const other = { ...plan, intent: { ...plan.intent, inputs: plan.intent.inputs.map(i => ({ ...i, witnesses: i.witnesses.map(w => ({ ...w, methodName: 'other' })) })) } };
+    assert.throws(() => client.finalizeSpend(other, { [plan.requests[0].key]: unhex(fixture.valid.signature) }), /method plan mismatch/);
   } finally { unlinkSync(path); }
 });
 

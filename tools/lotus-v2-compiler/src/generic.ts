@@ -1,9 +1,9 @@
 /** Bounded, typed P03 contract frontend. No VM or consensus-validation code. */
-import { artifactSpan, bytes, concat, cs, hex, tagged, unhex, uint, type Span } from './compiler.js';
-import { schnorr } from '@noble/curves/secp256k1';
-import { DiagnosticBag, SourceManager, suggest, type DiagnosticExtra } from './diagnostics.js';
-import { assertPortableName } from './names.js';
-import { resolveTarget, type TargetId } from './targets.js';
+import { artifactSpan, hex, type Span } from './compiler.js';
+import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
+import { lintProgram } from './lints.js';
+import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
+import { resolveTarget } from './targets.js';
 import {
   DEFAULT_COMPILER_EDITION,
   DEFAULT_OPTIMIZER_VERSION,
@@ -12,14 +12,55 @@ import {
   SUPPORTED_OPTIMIZER_VERSIONS,
   isSupportedCompilerEdition,
   isSupportedOptimizerVersion,
-  optimizeInstructions,
   resolveCompilerEdition,
   resolveOptimizerVersion,
   type CompilerEdition,
-  type Instruction,
   type OptimizerVersion,
 } from './optimizer.js';
 import { PromiseScheduler, type SchedulerEvent } from './scheduler.js';
+import {
+  INT_MAX,
+  INT_MIN,
+  INT_RANGE,
+  MAX_DEPENDENCY_VISITS,
+  MAX_EXPANSIONS,
+  MAX_INFERENCE_VISITS,
+  comparable,
+  conjuncts,
+  decodedInt,
+  helperReturn,
+  leafHash,
+  linkedProgramSource,
+  literal,
+  sourceBindings,
+  tree,
+  type ArtifactCompiler,
+  type ArtifactSource,
+  type Binding,
+  type BoundValue,
+  type CompileOptions,
+  type Contract,
+  type ContractArtifact,
+  type Expr,
+  type Helper,
+  type HelperStmt,
+  type ImportDecl,
+  type LanguageVersion,
+  type LinkedContract,
+  type LinkedProgramSource,
+  type Method,
+  type MethodArtifact,
+  type Param,
+  type Program,
+  type Stmt,
+  type Tree,
+  type ValueType,
+  type Visibility,
+} from './ast.js';
+import { lex, Parser } from './parser.js';
+import { ForthEmitter, type Frame } from './forth-ir.js';
+import type { P03OpcodeName } from './opcodes.js';
+
 export {
   DEFAULT_COMPILER_EDITION,
   DEFAULT_OPTIMIZER_VERSION,
@@ -34,395 +75,43 @@ export {
   type OptimizerVersion,
 } from './optimizer.js';
 export type { SchedulerEvent } from './scheduler.js';
+export {
+  linkedProgramSource,
+  sourceBindings,
+  type ArtifactCompiler,
+  type ArtifactSource,
+  type BoundValue,
+  type CompileOptions,
+  type Contract,
+  type ContractArtifact,
+  type Expr,
+  type Helper,
+  type HelperStmt,
+  type ImportDecl,
+  type LanguageVersion,
+  type LinkedContract,
+  type LinkedProgramSource,
+  type Method,
+  type MethodArtifact,
+  type Param,
+  type Program,
+  type Stmt,
+  type ValueType,
+  type Visibility,
+} from './ast.js';
 
-export type ValueType = 'PublicKey' | 'Signature' | 'Bytes32' | `Bytes(${number})` | 'Int' | 'Amount' | 'TokenId' | 'Bool' | 'MethodLeafHash' | 'ContractRootHash' | 'InputIndex' | 'OutputIndex';
-/** Omitted/0 preserves legacy source and artifact bytes; 1 selects explicit LC-1 entries. */
-export type LanguageVersion = 0 | 1;
-export type BoundValue = string | boolean | bigint;
-type Token = { text: string; span: Span };
-export type Param = { name: string; type: ValueType; span: Span };
-export type Expr = { kind: 'name' | 'number' | 'bool' | 'call' | 'binary' | 'unary'; span: Span; value?: string; args?: Expr[]; left?: Expr; right?: Expr };
-export type Stmt = { kind: 'require' | 'if' | 'for' | 'assign'; span: Span; expr?: Expr; then?: Stmt[]; otherwise?: Stmt[]; variable?: string; collection?: 'tx.inputs' | 'tx.outputs'; assignOp?: '=' | '+=' | '-=' };
-/** Statement-bodied helper. `return` is only legal as the function body's last statement. */
-export type HelperStmt = { kind: 'let'; name: string; type: ValueType; expr: Expr; nameSpan: Span; span: Span }
-  | { kind: 'require'; expr: Expr; span: Span }
-  | { kind: 'if'; expr: Expr; then: HelperStmt[]; otherwise: HelperStmt[]; span: Span }
-  | { kind: 'return'; expr: Expr; span: Span };
-/** `private` (default, module only), `package` (same package) or `export` (other packages via exported modules). */
-export type Visibility = 'private' | 'package' | 'export';
-export type Helper = { name: string; params: Param[]; result: ValueType; body: HelperStmt[]; span: Span; visibility: Visibility };
-export type Method = { invocation?: 'spend' | 'mint'; name: string; params: Param[]; body: Stmt[]; span: Span };
-export type Contract = { name: string; kind: 'contract' | 'token'; params: Param[]; methods: Method[]; span: Span; visibility: Visibility };
-/** Compile-time link to a library contract. Not a VM call. Present only on package artifacts that commit to one. */
-export type LinkedContract = { name: string; kind: 'contract' | 'token'; package: string; module: string; packageDigest: string; root: string;
-  methods: { name: string; leaf: string }[] };
-/** `import TARGET::path::{a, b as c};` or `import TARGET::path as alias;`. TARGET is a dependency alias, `package`, or a quoted module selector (`"host/owner/repo@vX.Y.Z"`). */
-export type ImportDecl = { target: string; targetSpan: Span; path: string[]; pathSpan: Span; span: Span;
-  items?: { name: string; local: string; span: Span }[]; moduleAlias?: { name: string; span: Span } };
-export type Program = { languageVersion?: LanguageVersion; helpers: Map<string, Helper>; contracts: Map<string, Contract>; imports: ImportDecl[] };
-type Binding = { type: ValueType; value: string | boolean };
-export type MethodArtifact = { name: string; args: { name: string; type: ValueType }[]; invocation?: 'spend' | 'mint'; mintAmountParam?: string; scriptHex: string; leaf: string; proof: string[]; root: string;
-  sourceMap: { source: Span; expandedFrom?: Span; optimizedFrom?: { op: string; source: Span; expandedFrom?: Span }[]; byteStart: number; byteEnd: number; op: string }[];
-  staticResources: { scriptBytes: number; opcodes: number; maxStackItems: number; helperExpansions: number; dynamicSignatureChecks: number } };
-export type ContractArtifact = { languageVersion?: LanguageVersion; schema: 'lotus-v2/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string; kind?: 'contract' | 'token';
-  constructor: { name: string; type: ValueType }[]; bindings: { name: string; type: ValueType; value: string | boolean }[];
-  methods: MethodArtifact[]; policy: { branches: [string]; paths: [[0]]; root: string; treeRecipe: 'sorted-leaves-largest-power-split-v1' };
-  /** Present only for package builds (CABI-07); see packages.ts. */
-  build?: import('./packages.js').BuildGraph;
-  /** Library contracts this artifact commits to (CABI-08). Omitted when empty so single-file artifacts stay unchanged. */
-  links?: LinkedContract[]; }
-export type CompileOptions = {
-  languageVersion?: LanguageVersion;
-  edition?: CompilerEdition;
-  optimizerVersion?: OptimizerVersion;
-  contract: string;
-  bindings: Record<string, Record<string, BoundValue>>;
-  optimize?: boolean;
-  target?: TargetId;
-};
-
-const MAX_SOURCE = 65536, MAX_SCRIPT = 8192, MAX_OPS = 4096, MAX_EXPANSIONS = 256, MAX_METHODS = 16;
-const MAX_INFERENCE_VISITS = 8192;
-const MAX_DEPENDENCY_VISITS = 8192;
-const INT_MIN = -(1n << 127n), INT_MAX = 1n << 127n;
-const INT_RANGE = 'Int exceeds signed 128-bit range';
 /** Notes for an inlined helper chain. The expansion stack itself is capped at 16. */
 const MAX_INLINE_NOTES = 16;
-type Frame = { name: string; at: Span };
 type Checked = ValueType | 'Error';
-function bindName(name: string, span: Span, bag: DiagnosticBag): void {
-  try { assertPortableName(name); }
-  catch (error) { bag.raise('E0115', (error as Error).message, span); }
-}
-function utf8Offset(source: string, utf16: number): number { return new TextEncoder().encode(source.slice(0, utf16)).length; }
-function spanAt(file: string, start: number, end: number): Span { return { start, end, file }; }
-function cover(start: Span, end: Span): Span {
-  return { start: start.start, end: end.end, ...(start.file !== undefined ? { file: start.file } : {}), ...(start.module !== undefined ? { module: start.module } : {}) };
-}
-/** Top-level `&&` only. Nested `||` stays intact so it is not rewritten as `require`. */
-function conjuncts(expr: Expr): Expr[] {
-  if (expr.kind === 'binary' && expr.value === '&&' && expr.left && expr.right) return [...conjuncts(expr.left), ...conjuncts(expr.right)];
-  return [expr];
-}
-function helperReturn(body: HelperStmt[]): Extract<HelperStmt, { kind: 'return' }> | undefined {
-  const stmt = body.find(item => item.kind === 'return');
-  return stmt?.kind === 'return' ? stmt : undefined;
-}
-function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
-  const encoded = new TextEncoder().encode(source);
-  if (encoded.length > MAX_SOURCE) bag.raise('E0002', 'source exceeds 65536 UTF-8 bytes', spanAt(file, 0, encoded.length));
-  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|"[^"\\\n]*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}():;,.!+*\-=]/gy;
-  const out: Token[] = []; let pos = 0;
-  while (pos < source.length) {
-    re.lastIndex = pos; const m = re.exec(source);
-    if (!m) {
-      const cp = source.codePointAt(pos) ?? 0, width = cp > 0xffff ? 2 : 1;
-      const start = utf8Offset(source, pos);
-      if (source.startsWith('/*', pos)) bag.raise('E0003', 'unterminated block comment', spanAt(file, start, encoded.length));
-      if (source.startsWith('"', pos) || source.startsWith("'", pos)) bag.raise('E0004', 'unterminated string literal', spanAt(file, start, encoded.length));
-      bag.raise('E0001', 'unsupported character', spanAt(file, start, utf8Offset(source, pos + width)));
-    }
-    if (!/^\s|^\//.test(m[0])) out.push({ text: m[0], span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, re.lastIndex)) });
-    pos = re.lastIndex;
-  }
-  out.push({ text: '<eof>', span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, pos)) });
-  return out;
-}
-class Parser {
-  private i = 0;
-  constructor(private readonly tokens: Token[], private readonly bag: DiagnosticBag, private readonly languageVersion: LanguageVersion = 0) {}
-  private peek(): Token { return this.tokens[this.i]!; }
-  private fatal(code: string, message: string, span?: Span): never { this.bag.raise(code, message, span); }
-  private take(expected?: string): Token {
-    const t = this.peek();
-    if (expected && t.text !== expected) this.fatal('E0101', `expected ${expected}`, t.span);
-    this.i++; return t;
-  }
-  private ident(): Token { const t = this.take(); if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(t.text)) this.fatal('E0102', 'expected identifier', t.span); return t; }
-  private type(): ValueType {
-    const t = this.ident();
-    if (t.text === 'Bytes') {
-      this.take('('); const n = this.take(); this.take(')');
-      if (!/^[0-9]+$/.test(n.text) || Number(n.text) < 1 || Number(n.text) > 8192) this.fatal('E0104', 'Bytes bound 1..8192', n.span);
-      return `Bytes(${Number(n.text)})`;
-    }
-    if (['PublicKey','Signature','Bytes32','Int','Amount','TokenId','Bool','MethodLeafHash','ContractRootHash'].includes(t.text)) return t.text as ValueType;
-    this.fatal('E0103', `unsupported type ${t.text}`, t.span);
-  }
-  private params(close: string): Param[] {
-    const out: Param[] = [];
-    if (this.peek().text !== close) while (true) {
-      const name = this.ident(); this.take(':'); const type = this.type();
-      bindName(name.text, name.span, this.bag);
-      if (out.some(x => x.name === name.text)) this.fatal('E0201', `duplicate parameter ${name.text}`, name.span);
-      out.push({ name: name.text, type, span: name.span });
-      if (this.peek().text !== ',') break; this.take(',');
-    }
-    this.take(close); return out;
-  }
-  private expression(min = 0, depth = 0): Expr {
-    if (depth > 64) this.fatal('E0105', 'expression depth exceeded', this.peek().span);
-    let left: Expr;
-    const start = this.peek();
-    if (start.text === '!' || start.text === '-') { this.take(); const inner = this.expression(7,depth + 1); left = { kind: 'unary', value: start.text, right: inner, span: cover(start.span, inner.span) }; }
-    else if (start.text === '(') { this.take(); left = this.expression(0,depth + 1); this.take(')'); }
-    else if (/^[0-9]+$/.test(start.text)) { this.take(); left = { kind: 'number', value: start.text, span: start.span }; }
-    else if (start.text === 'true' || start.text === 'false') { this.take(); left = { kind: 'bool', value: start.text, span: start.span }; }
-    else {
-      const name = this.ident(); let value = name.text;
-      if (this.peek().text === '::') {
-        // `alias::helper(...)` or a contract reference `alias::Contract` / `alias::Contract.method`.
-        this.take('::'); value += '::' + this.ident().text;
-      }
-      while (this.peek().text === '.') { this.take('.'); value += '.' + this.ident().text; }
-      if (this.peek().text === '(') {
-        this.take('('); const args: Expr[] = [];
-        if (this.peek().text !== ')') while (true) { args.push(this.expression(0,depth + 1)); if (this.peek().text !== ',') break; this.take(','); }
-        const end = this.take(')'); left = { kind: 'call', value, args, span: cover(name.span, end.span) };
-      } else left = { kind: 'name', value, span: cover(name.span, this.tokens[this.i - 1]!.span) };
-    }
-    const precedence: Record<string, number> = { '||': 1, '&&': 2, '==': 3, '!=': 3, '<': 4, '>': 4, '<=':4, '>=':4, '+': 5, '-': 5, '*': 6 };
-    while ((precedence[this.peek().text] ?? 0) >= min && precedence[this.peek().text]) {
-      const op = this.take(); const right = this.expression(precedence[op.text]! + 1,depth + 1);
-      left = { kind: 'binary', value: op.text, left, right, span: cover(left.span, right.span) };
-    }
-    return left;
-  }
-  private statements(depth = 0, loops = 0): Stmt[] {
-    if (depth > 16) this.fatal('E0106', 'control nesting depth exceeded', this.peek().span);
-    this.take('{'); const out: Stmt[] = [];
-    while (this.peek().text !== '}') {
-      const start = this.take();
-      if (start.text === 'require') { this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';'); out.push({ kind: 'require', expr, span: cover(start.span, end.span) }); }
-      else if (start.text === 'if') { const expr = this.expression(); const then = this.statements(depth + 1,loops); const otherwise = this.peek().text === 'else' ? (this.take('else'), this.statements(depth + 1,loops)) : []; out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.tokens[this.i - 1]!.span) }); }
-      else if (start.text === 'for') {
-        if (loops >= 2) this.fatal('E0108', 'loop nesting exceeds two', start.span);
-        const variable = this.ident(); this.take('in'); const collection = this.ident().text + '.' + (this.take('.'), this.ident().text);
-        if (collection !== 'tx.inputs' && collection !== 'tx.outputs') this.fatal('E0109', `unsupported collection ${collection}`, start.span);
-        const then = this.statements(depth + 1,loops + 1);
-        out.push({ kind: 'for', variable: variable.text, collection, then, span: cover(start.span, this.tokens[this.i - 1]!.span) });
-      }
-      else if (/^[A-Za-z_][A-Za-z_0-9]*$/.test(start.text)) {
-        const op = this.take(); if (!['=','+=','-='].includes(op.text)) this.fatal('E0110', `unsupported assignment ${op.text}`, op.span);
-        const expr = this.expression(); const end = this.take(';');
-        out.push({ kind:'assign', variable:start.text, assignOp:op.text as '='|'+='|'-=', expr, span: cover(start.span, end.span) });
-      }
-      else this.fatal('E0111', `unsupported statement ${start.text}`, start.span);
-      if (out.length > 256) this.fatal('E0107', 'statement budget exceeded', start.span);
-    }
-    this.take('}'); return out;
-  }
-  /**
-   * Helper statements. `for` is rejected: inlining it into a method loop would
-   * nest past the consensus cap of two without a second loop implementation.
-   * `return` is only the last statement of the function body, not of an `if`.
-   */
-  private helperBody(depth = 0, nested = false): HelperStmt[] {
-    if (depth > 16) this.fatal('E0106', 'control nesting depth exceeded', this.peek().span);
-    this.take('{'); const out: HelperStmt[] = [];
-    while (this.peek().text !== '}') {
-      if (out.at(-1)?.kind === 'return') this.fatal('E0123', 'statement after return', this.peek().span);
-      const start = this.peek();
-      if (start.text === 'let') {
-        this.take(); const name = this.ident(); bindName(name.text, name.span, this.bag); this.take(':'); const type = this.type(); this.take('=');
-        const expr = this.expression(); const end = this.take(';');
-        out.push({ kind: 'let', name: name.text, type, expr, nameSpan: name.span, span: cover(start.span, end.span) });
-      } else if (start.text === 'require') {
-        this.take(); this.take('('); const expr = this.expression(); this.take(')'); const end = this.take(';');
-        out.push({ kind: 'require', expr, span: cover(start.span, end.span) });
-      } else if (start.text === 'if') {
-        this.take(); const expr = this.expression(); const then = this.helperBody(depth + 1, true);
-        const otherwise = this.peek().text === 'else' ? (this.take('else'), this.helperBody(depth + 1, true)) : [];
-        out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.tokens[this.i - 1]!.span) });
-      } else if (start.text === 'for') this.fatal('E0122', 'for is not allowed inside a helper', start.span);
-      else if (start.text === 'return') {
-        if (nested) this.fatal('E0123', 'return must be the final statement of the helper', start.span);
-        this.take(); const expr = this.expression(); const end = this.take(';');
-        out.push({ kind: 'return', expr, span: cover(start.span, end.span) });
-      } else this.fatal('E0111', `unsupported statement ${this.take().text}`, start.span);
-      if (out.length > 256) this.fatal('E0107', 'statement budget exceeded', start.span);
-    }
-    const end = this.take('}');
-    if (!nested && out.at(-1)?.kind !== 'return') this.fatal('E0123', 'helper must end with return', end.span);
-    return out;
-  }
-  private importDecl(start: Token): ImportDecl {
-    const target = this.take();
-    let targetText = target.text;
-    if (targetText.startsWith('"')) {
-      if (targetText.length < 2 || !targetText.endsWith('"')) this.fatal('E0004', 'unterminated string literal', target.span);
-      targetText = targetText.slice(1, -1);
-      if (!targetText) this.fatal('E0112', 'empty import path', target.span);
-    } else if (targetText !== 'package' && !/^[A-Za-z_][A-Za-z_0-9]*$/.test(targetText)) this.fatal('E0112', 'expected dependency alias, package, or quoted module path', target.span);
-    if (targetText !== 'package' && !targetText.includes('/')) bindName(targetText, target.span, this.bag);
-    const path: string[] = []; let items: ImportDecl['items']; let pathEnd = target.span;
-    while (this.peek().text === '::') {
-      this.take('::');
-      if (this.peek().text === '{') {
-        this.take('{'); items = [];
-        while (this.peek().text !== '}') {
-          const name = this.ident(); bindName(name.text, name.span, this.bag); let local = name;
-          if (this.peek().text === 'as') { this.take('as'); local = this.ident(); bindName(local.text, local.span, this.bag); }
-          items.push({ name: name.text, local: local.text, span: cover(name.span, local.span) });
-          if (this.peek().text !== ',') break; this.take(',');
-        }
-        this.take('}');
-        if (!items.length) this.fatal('E0112', 'empty import list', start.span);
-        break;
-      }
-      const segment = this.ident(); path.push(segment.text); pathEnd = segment.span;
-    }
-    if (!path.length) this.fatal('E0112', 'import requires a module path', start.span);
-    let moduleAlias: ImportDecl['moduleAlias'];
-    if (!items) {
-      if (this.peek().text !== 'as') this.fatal('E0112', "import requires ::{names} or 'as alias'", this.peek().span);
-      this.take('as'); const alias = this.ident(); bindName(alias.text, alias.span, this.bag); moduleAlias = { name: alias.text, span: alias.span };
-    }
-    const end = this.take(';');
-    return { target: targetText, targetSpan: target.span, path, pathSpan: cover(target.span, pathEnd),
-      span: cover(start.span, end.span), ...(items ? { items } : {}), ...(moduleAlias ? { moduleAlias } : {}) };
-  }
-  parse(requireContract = true): Program {
-    const helpers = new Map<string, Helper>(); const contracts = new Map<string, Contract>(); const imports: ImportDecl[] = [];
-    while (this.peek().text !== '<eof>') {
-      let start = this.take();
-      if (start.text === 'import') {
-        if (helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
-        imports.push(this.importDecl(start)); continue;
-      }
-      let visibility: Visibility = 'private';
-      if (start.text === 'export' || start.text === 'package' || (this.languageVersion === 1 && start.text === 'private')) {
-        visibility = start.text;
-        if (!['function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to a function, contract or token`, start.span);
-        const modifier = start; start = this.take(); start = { text: start.text, span: cover(modifier.span, start.span) };
-      }
-      if (start.text === 'function') {
-        const name = this.ident(); this.take('('); const params = this.params(')'); this.take(':'); const result = this.type(); const body = this.helperBody();
-        bindName(name.text, name.span, this.bag);
-        if (helpers.has(name.text)) this.fatal('E0202', `duplicate helper ${name.text}`, name.span);
-        helpers.set(name.text, { name: name.text, params, result, body, span: cover(start.span, this.tokens[this.i - 1]!.span), visibility });
-      } else if (start.text === 'contract' || start.text === 'token') {
-        const name = this.ident(); bindName(name.text, name.span, this.bag); const params = this.peek().text === '<' ? (this.take('<'), this.params('>')) : [];
-        this.take('{'); const methods: Method[] = [];
-        while (this.peek().text !== '}') {
-          const marker = this.take();
-          const invocation = start.text === 'token' ? 'mint' as const : 'spend' as const;
-          if (this.languageVersion === 1) {
-            const expected = invocation === 'mint' ? 'mint' : 'entry';
-            if (marker.text !== expected) this.fatal('E0130', `LC-1 ${start.text} methods require ${expected}; move utilities to a free helper`, marker.span);
-          } else if (marker.text !== 'function') this.fatal('E0101', 'expected function (entry/mint requires languageVersion 1)', marker.span);
-          const method = this.ident(); bindName(method.text, method.span, this.bag); this.take('('); const args = this.params(')'); const body = this.statements();
-          if (!body.length || methods.some(x => x.name.toLowerCase() === method.text.toLowerCase())) this.fatal('E0203', `empty or duplicate method ${method.text}`, method.span);
-          if (start.text === 'token' && (args[0]?.type !== 'Amount')) this.fatal('E0118', `token method ${method.text} first parameter must be Amount`, args[0]?.span ?? method.span);
-          methods.push({ ...(this.languageVersion === 1 ? { invocation } : {}), name: method.text, params: args, body, span: cover(method.span, this.tokens[this.i - 1]!.span) });
-          if (methods.length > MAX_METHODS) this.fatal('E0117', 'more than 16 methods', method.span);
-        }
-        const end = this.take('}'); if (!methods.length || contracts.has(name.text)) this.fatal('E0204', `empty or duplicate contract ${name.text}`, name.span);
-        contracts.set(name.text, { name: name.text, kind:start.text as 'contract'|'token', params, methods, span: cover(start.span, end.span), visibility });
-      } else this.fatal('E0101', 'expected contract or helper', start.span);
-    }
-    if (requireContract && !contracts.size) this.fatal('E0116', 'source has no contract', this.peek().span);
-    return { ...(this.languageVersion === 1 ? { languageVersion: 1 as const } : {}), helpers, contracts, imports };
-  }
-}
+const isBytesLike = (t: ValueType): boolean =>
+  ['PublicKey', 'Signature', 'Bytes32', 'MethodLeafHash', 'ContractRootHash', 'TokenId'].includes(t) || t.startsWith('Bytes(');
+const isNumeric = (t: ValueType): boolean => t === 'Int' || t === 'Amount';
 
-function encodedInt(value: bigint): Uint8Array {
-  if (value < -(1n << 127n) || value >= (1n << 127n)) throw new Error('Int exceeds signed 128-bit range');
-  return uint(value < 0n ? (1n << 128n) + value : value, 16);
-}
-function literal(value: BoundValue, type: ValueType): { bytes: Uint8Array; binding: Binding } {
-  if (type === 'Int' || type === 'Amount') {
-    const text = typeof value === 'bigint' ? value.toString() : value;
-    if (typeof text !== 'string' || !/^(0|-?[1-9][0-9]*)$/.test(text)) throw new Error('Int binding requires canonical decimal string or bigint');
-    const n = BigInt(text); return { bytes: encodedInt(n), binding: { type, value: n.toString() } };
-  }
-  if (type === 'Bool') { if (typeof value !== 'boolean') throw new Error('Bool binding requires boolean'); return { bytes: encodedInt(value ? 1n : 0n), binding: { type, value } }; }
-  if (typeof value !== 'string') throw new Error(`${type} binding requires lowercase hex`);
-  const x = unhex(value);
-  const exact32 = ['PublicKey','Bytes32','MethodLeafHash','ContractRootHash','TokenId'].includes(type);
-  const limit = exact32 ? 32 : type === 'Signature' ? 64 : type.startsWith('Bytes(') ? Number(type.slice(6, -1)) : 0;
-  if (!limit || (exact32 ? x.length !== 32 : type === 'Signature' ? x.length !== 64 : x.length > limit)) throw new Error(`${type} binding width`);
-  if (type === 'PublicKey') { try { schnorr.utils.lift_x(BigInt(`0x${value}`)); } catch { throw new Error('PublicKey is not a BIP340 x-only curve point'); } }
-  return { bytes: x, binding: { type, value } };
-}
-
-function compareLE(a: Uint8Array, b: Uint8Array): number { for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) return a[i]! - b[i]!; return 0; }
-function nodeHash(a: Uint8Array, b: Uint8Array): Uint8Array { return tagged('branch', concat(Uint8Array.of(1), ...(compareLE(a,b) <= 0 ? [a,b] : [b,a]))); }
-function leafHash(script: Uint8Array): Uint8Array { return tagged('branch', concat(Uint8Array.of(0), bytes(script))); }
-type Tree = { root: Uint8Array; proofs: Map<string, Uint8Array[]> };
-function tree(leaves: { name: string; hash: Uint8Array }[]): Tree {
-  if (!leaves.length) throw new Error('empty method tree');
-  const sorted = [...leaves].sort((a,b) => compareLE(a.hash,b.hash));
-  for (let i = 1; i < sorted.length; i++) if (compareLE(sorted[i - 1]!.hash, sorted[i]!.hash) === 0) throw new Error('duplicate method leaf');
-  function build(items: typeof sorted): Tree {
-    if (items.length === 1) return { root: items[0]!.hash, proofs: new Map([[items[0]!.name, []]]) };
-    let k = 1; while (k * 2 < items.length) k *= 2;
-    const a = build(items.slice(0,k)), b = build(items.slice(k));
-    const proofs = new Map<string, Uint8Array[]>();
-    for (const [name,p] of a.proofs) proofs.set(name,[...p,b.root]);
-    for (const [name,p] of b.proofs) proofs.set(name,[...p,a.root]);
-    return { root: nodeHash(a.root,b.root), proofs };
-  }
-  return build(sorted);
-}
-
-type EVar = { kind: 'argument'; type: ValueType; index: number } | { kind:'local'; type: ValueType; index:number } |
+type EVar = { kind: 'argument'; type: ValueType; index: number } | { kind: 'local'; type: ValueType; index: number } |
   { kind: 'constant'; type: ValueType; data: Uint8Array } |
   { kind: 'substitute'; type: ValueType; expr: Expr; env: Env; origin: Span; frames: Frame[] };
 type Env = Map<string, EVar>;
 type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; resources: MethodArtifact['staticResources'] };
-const OPCODES = { INVOCATIONKIND: 0xf1, VERIFY: 0x65, IF: 0x61, ELSE: 0x63, ENDIF: 0x64, ENUMERATE_INPUTS:0x67, ENUMERATE_OUTPUTS:0x68, ENDENUMERATE:0x6a, DROP: 0x79, PICK: 0x7d, ROLL:0x7e,
-  UTXOPATHCOUNT:0xda, UTXOPATH:0xdb, OUTPUTPATHCOUNT:0xe5, OUTPUTPATH:0xe6, UTXOREQUIRESBRANCH:0xdd, UTXOBRANCHCOUNT:0xd8, UTXOBRANCH:0xd9, OUTPUTBRANCHCOUNT:0xe3, OUTPUTBRANCH:0xe4, OUTPUTEXCLUSIVEBRANCH:0xe9, OUTPUTCONTINUESBRANCH:0xea, CHECKLOCKTIMEVERIFY:0xf3, CHECKSEQUENCEVERIFY:0xf4, SWAP:0x80, BRANCHROOT:0xf2, INPUTINDEX:0xd0, INPUTFLAGS:0xd1, UTXOVALUE:0xd6, UTXOTOKENID:0xd7, OUTPUTVALUE:0xe1, OUTPUTTOKENID:0xe2, OUTPUTREQUIRESBRANCH:0xe8, NUMEQUAL:0xa6, GREATERTHANOREQUAL:0xac,
-  EQUAL: 0x91, NOT: 0x9c, ADD: 0x9e, SUB: 0x9f, MUL: 0xa0, BOOLAND: 0xa4, BOOLOR: 0xa5,
-  LESSTHAN: 0xa9, GREATERTHAN: 0xaa, LESSTHANOREQUAL: 0xab, SHA256: 0xb8, HASH256: 0xb9, BLAKE3: 0xba, CHECKSIG: 0xbb, CHECKSIGVERIFY: 0xbc, NEGATE: 0x9a } as const;
-class Emitter {
-  private instructions: Instruction[] = [];
-  private length = 0;
-  readonly map: MethodArtifact['sourceMap'] = [];
-  height: number; maxHeight: number; opcodes = 0; signatureChecks = 0; expansions = 0;
-  /** Inline chain of the expression currently being lowered. */
-  frames: Frame[] = [];
-  constructor(readonly args: number, private readonly fail: (code: string, message: string, span: Span, frames: Frame[]) => never) { this.height = args; this.maxHeight = args; }
-  private append(data: Uint8Array, op: string, span: Span, origin?: Span, delta = 0, foldable = false): void {
-    if (this.length + data.length > MAX_SCRIPT) this.fail('E0701', 'MAX_SCRIPT_BYTES exceeded', span, this.frames);
-    if (++this.opcodes > MAX_OPS) this.fail('E0702', 'opcode budget exceeded', span, this.frames);
-    // Artifacts and traces keep `{start,end[,module]}` only; `file` is diagnostic-only.
-    this.map.push({ source: artifactSpan(span), ...(origin ? { expandedFrom: artifactSpan(origin) } : {}), byteStart: this.length, byteEnd: this.length + data.length, op });
-    this.instructions.push({ wire: data, map: this.map.at(-1)!, delta, foldable }); this.length += data.length; this.height += delta;
-    if (this.height < 0) this.fail('E9001', 'compiler stack underflow', span, this.frames);
-    this.maxHeight = Math.max(this.maxHeight, this.height);
-  }
-  push(data: Uint8Array, span: Span, origin?: Span, foldable = false): void {
-    if (data.length > 8192) this.fail('E0707', 'MAX_ELEMENT_BYTES exceeded', span, this.frames);
-    const wire = data.length > 0 && data.length <= 75 ? concat(Uint8Array.of(data.length), data) : concat(Uint8Array.of(0x4c), bytes(data));
-    this.append(wire, data.length <= 75 && data.length > 0 ? `PUSH_${data.length}` : 'PUSHDATA', span, origin, 1, foldable);
-  }
-  number(n: bigint, span: Span, origin?: Span): void {
-    if (n === 0n) this.append(Uint8Array.of(0), 'ZERO', span, origin, 1, true);
-    else if (n === -1n) this.append(Uint8Array.of(0x4d), 'NEGATIVE_ONE', span, origin, 1, true);
-    else if (n >= 1n && n <= 16n) this.append(Uint8Array.of(0x4d + Number(n)), `N(${n})`, span, origin, 1, true);
-    else this.push(encodedInt(n), span, origin, true);
-  }
-  op(name: keyof typeof OPCODES, span: Span, origin?: Span, delta = 0): void { this.append(Uint8Array.of(OPCODES[name]), name, span, origin, delta); if (name === 'CHECKSIG') this.signatureChecks++; }
-  control(name: 'IF'|'ELSE'|'ENDIF', span: Span, origin?: Span): void { this.op(name, span, origin, name === 'IF' ? -1 : 0); }
-  finish(optimizeOrVersion: boolean | OptimizerVersion): { script: Uint8Array; map: MethodArtifact['sourceMap']; resources: Pick<MethodArtifact['staticResources'], 'scriptBytes'|'opcodes'|'maxStackItems'> } {
-    const version: OptimizerVersion = typeof optimizeOrVersion === 'boolean' ? (optimizeOrVersion ? 'v1' : 'none') : optimizeOrVersion;
-    const entries = version === 'none' ? this.instructions : optimizeInstructions(this.instructions, this.args, version);
-    const structured = entries.some(entry => ['IF','ELSE','ENDIF','ENUMERATE_INPUTS','ENUMERATE_OUTPUTS','ENDENUMERATE'].includes(entry.map.op));
-    const map: MethodArtifact['sourceMap'] = [];
-    let offset = 0, height = this.args, maxStackItems = height;
-    for (const entry of entries) {
-      map.push({ ...entry.map, byteStart: offset, byteEnd: offset + entry.wire.length });
-      offset += entry.wire.length;
-      if (!structured) { height += entry.delta; if (height < 0) this.fail('E9001', 'optimized compiler stack underflow', entry.map.source, this.frames); maxStackItems = Math.max(maxStackItems, height); }
-    }
-    if (structured) { height = this.height; maxStackItems = this.maxHeight; }
-    if (height !== 1) this.fail('E9001', 'optimized method final stack mismatch', map.at(-1)?.source ?? { start: 0, end: 0 }, this.frames);
-    return { script: concat(...entries.map(entry => entry.wire)), map,
-      resources: { scriptBytes: offset, opcodes: entries.length, maxStackItems } };
-  }
-  get bytes(): number { return this.length; }
-}
 
 class Compiler {
   private scheduledJob?: string;
@@ -434,8 +123,29 @@ class Compiler {
   private rootMemo = new Map<string, Tree>();
   private rootActive = new Set<string>();
   private bindingMemo = new Map<string, Map<string, { bytes: Uint8Array; binding: Binding }>>();
+  private readonly resolvedEdition: CompilerEdition;
+  private readonly resolvedOptimizerVersion: OptimizerVersion;
   constructor(private readonly program: Program, private readonly options: CompileOptions, private readonly diag: DiagnosticBag) {
     if ((program.languageVersion ?? 0) !== (options.languageVersion ?? 0)) this.fatal('E0131', 'linked program languageVersion differs from compile options');
+    if (program.edition !== undefined && options.edition !== undefined && program.edition !== options.edition) {
+      this.fatal('E0133', `compile option edition "${options.edition}" conflicts with source pragma edition "${program.edition}"`);
+    }
+    if (program.optimizerVersion !== undefined) {
+      if (options.optimizerVersion !== undefined && program.optimizerVersion !== options.optimizerVersion) {
+        this.fatal('E0134', `compile option optimizerVersion "${options.optimizerVersion}" conflicts with source pragma optimizer "${program.optimizerVersion}"`);
+      }
+      if (options.optimize === false && program.optimizerVersion !== 'none') {
+        this.fatal('E0134', `compile option optimize: false conflicts with source pragma optimizer "${program.optimizerVersion}"`);
+      }
+      if (options.optimize === true && program.optimizerVersion === 'none') {
+        this.fatal('E0134', 'compile option optimize: true conflicts with source pragma optimizer "none"');
+      }
+    }
+    this.resolvedEdition = resolveCompilerEdition(options.edition ?? program.edition);
+    this.resolvedOptimizerVersion = resolveOptimizerVersion({
+      optimize: options.optimize,
+      optimizerVersion: options.optimizerVersion ?? program.optimizerVersion,
+    });
     if (options.languageVersion === 1) for (const contract of program.contracts.values()) for (const method of contract.methods) {
       if (method.invocation !== (contract.kind === 'token' ? 'mint' : 'spend')) this.fatal('E0130', 'LC-1 entry requires its declared invocation kind', method.span);
     }
@@ -452,21 +162,30 @@ class Compiler {
     this.problem(code, message, span, frames, extra); this.diag.finish();
   }
   private hint(name: string, scope?: Env): DiagnosticExtra {
-    const best = suggest(name, [...(scope ? scope.keys() : []), ...this.program.helpers.keys(), ...this.program.contracts.keys(),
-      'checksig', 'sha256', 'hash256', 'blake3', 'leaf_hash', 'contract_root', 'merkle_root', 'num_bytes', 'check_lock', 'check_sequence']);
+    const best = suggest(name, [
+      ...(scope ? scope.keys() : []), ...this.program.helpers.keys(), ...this.program.contracts.keys(),
+      'checksig', 'checkdatasig', 'sighash', 'sha256', 'hash256', 'blake3',
+      'leaf_hash', 'leaf_hash_bytes', 'node_hash', 'contract_root', 'merkle_root',
+      'num_bytes', 'check_lock', 'check_sequence',
+      'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
+      'cat', 'size', 'num2bin', 'bin2num',
+      'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
+    ]);
     return best ? { help: `did you mean '${best}'?` } : {};
   }
   private contract(name: string, span?: Span): Contract { const c = this.program.contracts.get(name); if (!c) this.fatal(span ? 'E0303' : 'E0605', `unknown contract ${name}`, span ?? this.program.contracts.values().next().value?.span); return c; }
   private bound(name: string): Map<string, { bytes: Uint8Array; binding: Binding }> {
     const old = this.bindingMemo.get(name); if (old) return old;
-    const c = this.contract(name); const input = this.options.bindings[name] ?? (c.params.length === 0 ? {} : undefined);
-    if (!input || Object.keys(input).length !== c.params.length) this.fatal('E0602', `constructor arity mismatch for ${name}`, c.span);
+    const c = this.contract(name); const input = this.options.bindings[name] ?? {};
+    if (typeof input !== 'object' || Array.isArray(input)) this.fatal('E0602', `constructor bindings for ${name} must be an object`, c.span);
     const out = new Map<string, { bytes: Uint8Array; binding: Binding }>();
     for (const p of c.params) {
       if (!Object.hasOwn(input, p.name)) this.fatal('E0603', `missing constructor binding ${name}.${p.name}`, p.span);
       try { out.set(p.name, literal(input[p.name]!, p.type)); }
-      catch (error) { this.fatal('E0604', (error as Error).message, p.span); }
+      catch (error) { this.fatal('E0604', `invalid constructor binding ${name}.${p.name} (${p.type}): ${(error as Error).message}`, p.span); }
     }
+    const extra = Object.keys(input).find(key => !out.has(key));
+    if (extra !== undefined) this.fatal('E0602', `unexpected constructor binding ${name}.${extra}`, c.span);
     this.bindingMemo.set(name, out); return out;
   }
   private findMethod(contract: string, method: string, span?: Span): Method {
@@ -511,6 +230,7 @@ class Compiler {
       } else {
         if (expr.left) scan(expr.left, target, helpers);
         if (expr.right) scan(expr.right, target, helpers);
+        if (expr.args) for (const arg of expr.args) scan(arg, target, helpers);
       }
     };
     const statements = (body: Stmt[]): void => {
@@ -576,7 +296,7 @@ class Compiler {
         if (env.has(p.name)) this.fatal('E0205', `method parameter ${p.name} shadows constructor`, p.span);
         env.set(p.name,{ kind: 'argument', type: p.type, index });
       }
-      const emitter = new Emitter(stackParams.length, (code, message, span, frames) => this.fatal(code, message, span, frames));
+      const emitter = new ForthEmitter(stackParams.length, (code, message, span, frames, extra) => this.fatal(code, message, span, frames, extra));
       if (this.options.languageVersion === 1) {
         emitter.op('INVOCATIONKIND', method.span, undefined, 1);
         emitter.number(method.invocation === 'mint' ? 3n : 1n, method.span);
@@ -623,15 +343,31 @@ class Compiler {
         if (expr.kind === 'bool') return 'Bool';
         if (expr.kind === 'name') {
           if (expr.value === 'this.root') return c.kind === 'token' ? 'TokenId' : 'ContractRootHash';
+          if (expr.value === 'tx.id') return 'Bytes32';
+          if (expr.value === 'tx.chain_id') return 'Bytes32';
+          if (expr.value === 'tx.mint_count') return 'Int';
           if (expr.value === 'this.coin.token_id') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'TokenId'; }
           if (expr.value === 'this.coin.value') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Amount'; }
+          if (expr.value === 'this.coin.txid') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Bytes32'; }
+          if (expr.value === 'this.coin.vout') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Int'; }
+          if (expr.value === 'this.coin.flags') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Int'; }
+          if (expr.value === 'this.coin.state_root') { if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames); return 'Bytes32'; }
           const dot = expr.value!.split('.');
-          if ((dot.length === 2 && (dot[1] === 'token_id' || dot[1] === 'value' || dot[1] === 'is_spend')) || (dot.length === 3 && dot[1] === 'coin' && ['token_id','value'].includes(dot[2]!))) {
+          const recordFields = ['token_id', 'value', 'is_spend', 'txid', 'vout', 'flags', 'state_root'];
+          const coinFields = ['token_id', 'value', 'txid', 'vout', 'flags', 'state_root'];
+          if ((dot.length === 2 && recordFields.includes(dot[1]!)) || (dot.length === 3 && dot[1] === 'coin' && coinFields.includes(dot[2]!))) {
             const v = scope.get(dot[0]!);
             if (!v || v.kind !== 'local' || (v.type !== 'InputIndex' && v.type !== 'OutputIndex')) return this.problem('E0305', `unbound record ${dot[0]}`, expr.span, frames, this.hint(dot[0]!, scope));
             if (dot.length === 3 && v.type !== 'InputIndex') return this.problem('E0412', 'coin field requires input', expr.span, frames);
-            if (dot[1] === 'is_spend') { if (v.type !== 'InputIndex') return this.problem('E0412', 'is_spend requires input', expr.span, frames); return 'Bool'; }
-            return dot.at(-1) === 'token_id' ? 'TokenId' : 'Amount';
+            const field = dot.at(-1)!;
+            if (field === 'is_spend') { if (v.type !== 'InputIndex') return this.problem('E0412', 'is_spend requires input', expr.span, frames); return 'Bool'; }
+            if (field === 'txid' || field === 'vout') {
+              if (v.type !== 'InputIndex') return this.problem('E0412', `${field} requires input`, expr.span, frames);
+              return field === 'txid' ? 'Bytes32' : 'Int';
+            }
+            if (field === 'flags') return 'Int';
+            if (field === 'state_root') return 'Bytes32';
+            return field === 'token_id' ? 'TokenId' : 'Amount';
           }
           const v = scope.get(expr.value!); if (!v) return this.problem('E0301', `unbound name ${expr.value}`, expr.span, frames, this.hint(expr.value!, scope));
           return v.kind === 'substitute' ? infer(v.expr, v.env, active, v.frames) : v.type;
@@ -643,15 +379,103 @@ class Compiler {
           if ((expr.value === '!' && t === 'Bool') || (expr.value === '-' && t === 'Int')) return t;
           return this.problem('E0402', `invalid unary ${expr.value} on ${t}`, expr.span, frames);
         }
+        if (expr.kind === 'index') {
+          const target = expr.left!;
+          if (target.kind !== 'name' || (target.value !== 'tx.inputs' && target.value !== 'tx.outputs')) {
+            return this.problem('E0412', 'indexing is only supported on tx.inputs[...] and tx.outputs[...]', target.span, frames, {
+              labels: [{ span: target.span, message: 'expected tx.inputs or tx.outputs here', primary: true }],
+            });
+          }
+          const idx = infer(expr.right!, scope, active, frames);
+          if (idx === 'Error') return 'Error';
+          if (idx !== 'Int') {
+            return this.problem('E0405', `index must be Int, got ${idx}`, expr.right!.span, frames, {
+              labels: [{ span: expr.right!.span, message: `expected Int index, found ${idx}`, primary: true }],
+            });
+          }
+          return target.value === 'tx.inputs' ? 'InputIndex' : 'OutputIndex';
+        }
+        if (expr.kind === 'member') {
+          const base = infer(expr.left!, scope, active, frames);
+          if (base === 'Error') return 'Error';
+          if (base !== 'InputIndex' && base !== 'OutputIndex') {
+            return this.problem('E0412', `cannot access .${expr.value} on ${base}`, expr.span, frames, {
+              labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
+            });
+          }
+          const field = expr.value!;
+          const onCoin = expr.left!.kind === 'member' && expr.left!.value === 'coin';
+          if (field === 'coin') {
+            if (base !== 'InputIndex' || onCoin) return this.problem('E0412', 'coin field requires an input', expr.span, frames);
+            return 'InputIndex';
+          }
+          if (field === 'is_spend') {
+            if (base !== 'InputIndex' || onCoin) return this.problem('E0412', 'is_spend requires an input', expr.span, frames);
+            return 'Bool';
+          }
+          if (field === 'txid' || field === 'vout') {
+            if (base !== 'InputIndex') return this.problem('E0412', `${field} requires an input`, expr.span, frames);
+            return field === 'txid' ? 'Bytes32' : 'Int';
+          }
+          if (field === 'flags') return 'Int';
+          if (field === 'state_root') return 'Bytes32';
+          if (field === 'token_id') return 'TokenId';
+          if (field === 'value') return 'Amount';
+          return this.problem('E0412', `unknown field .${field} on ${base}`, expr.span, frames);
+        }
+        if (expr.kind === 'member_call') {
+          const base = infer(expr.left!, scope, active, frames);
+          if (base === 'Error') return 'Error';
+          if (base !== 'InputIndex' && base !== 'OutputIndex') {
+            return this.problem('E0412', `cannot call .${expr.value}(...) on ${base}`, expr.span, frames, {
+              labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
+            });
+          }
+          const mname = expr.value!, margs = expr.args ?? [];
+          if (['branch', 'branch_count', 'path', 'path_count'].includes(mname)) {
+            const indexed = mname === 'branch' || mname === 'path';
+            const pathRead = mname === 'path' || mname === 'path_count';
+            if (margs.length !== (indexed ? 1 : 0) || (indexed && infer(margs[0]!, scope, active, frames) !== 'Int')) {
+              return this.problem('E0405', `${mname} expects ${indexed ? 'one Int index' : 'no arguments'}`, expr.span, frames);
+            }
+            return indexed ? (pathRead ? 'Bytes(8192)' : 'Bytes32') : 'Int';
+          }
+          if (['requires_branch', 'exclusive_branch', 'continues_branch'].includes(mname)) {
+            if (mname !== 'requires_branch' && base !== 'OutputIndex') {
+              return this.problem('E0412', `${mname} requires an output`, expr.span, frames);
+            }
+            if (margs.length !== 1) return this.problem('E0412', `${mname} expects one root argument`, expr.span, frames);
+            const arg = infer(margs[0]!, scope, active, frames);
+            if (arg === 'Error') return 'Error';
+            if (arg !== 'ContractRootHash' && arg !== 'Bytes32') {
+              return this.problem('E0412', `${mname} expects a ContractRootHash or Bytes32 root, got ${arg}`, margs[0]!.span, frames);
+            }
+            return 'Bool';
+          }
+          return this.problem('E0412', `unknown method .${mname}(...) on ${base}`, expr.span, frames);
+        }
         if (expr.kind === 'binary') {
           const a = infer(expr.left!, scope, active, frames), b = infer(expr.right!, scope, active, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
-          if (a !== b && !(['Int','Amount'].includes(a) && ['Int','Amount'].includes(b))) return this.problem('E0401', `binary type mismatch ${a}, ${b}`, expr.span, frames);
+          if ((expr.value === '==' || expr.value === '!=') && comparable(a, b)) return 'Bool';
+          if (a !== b && !(isNumeric(a) && isNumeric(b))) {
+            return this.problem('E0401', `binary type mismatch ${a}, ${b}`, expr.span, frames, {
+              labels: [
+                { span: expr.left!.span, message: `left operand has type ${a}` },
+                { span: expr.right!.span, message: `right operand has type ${b}`, primary: true },
+              ],
+            });
+          }
           if (expr.value === '==' || expr.value === '!=') return 'Bool';
-          if (['+','-','*'].includes(expr.value!) && ['Int','Amount'].includes(a) && ['Int','Amount'].includes(b)) return a === 'Amount' || b === 'Amount' ? 'Amount' : 'Int';
-          if (['<','>','<=','>='].includes(expr.value!) && ['Int','Amount'].includes(a) && ['Int','Amount'].includes(b)) return 'Bool';
-          if (['&&','||'].includes(expr.value!) && a === 'Bool') return 'Bool';
-          return this.problem('E0403', `invalid binary ${expr.value} on ${a}`, expr.span, frames);
+          if (['+', '-', '*', '/', '%'].includes(expr.value!) && isNumeric(a) && isNumeric(b)) return a === 'Amount' || b === 'Amount' ? 'Amount' : 'Int';
+          if (['<', '>', '<=', '>='].includes(expr.value!) && isNumeric(a) && isNumeric(b)) return 'Bool';
+          if (['&&', '||'].includes(expr.value!) && a === 'Bool') return 'Bool';
+          return this.problem('E0403', `invalid binary ${expr.value} on ${a}`, expr.span, frames, {
+            labels: [
+              { span: expr.left!.span, message: `left operand has type ${a}` },
+              { span: expr.right!.span, message: `right operand has type ${b}`, primary: true },
+            ],
+          });
         }
         if (expr.kind !== 'call') return this.problem('E9001', 'unknown expression', expr.span, frames);
         const name = expr.value!, args = expr.args ?? [];
@@ -678,16 +502,129 @@ class Compiler {
           if (inputPredicate ? !(parts.length === 2 || parts.length === 3 && parts[1] === 'coin') : parts.length !== 2 || receiver?.type !== 'OutputIndex') return this.problem('E0412', 'branch predicate requires an enumerated input/output receiver', expr.span, frames);
           if (args.length !== 1) return this.problem('E0412', 'requires_branch expects output and contract root', expr.span, frames);
           const arg = infer(args[0]!, scope, active, frames); if (arg === 'Error') return 'Error';
-          if (arg !== 'ContractRootHash') return this.problem('E0412', 'requires_branch expects output and contract root', expr.span, frames);
+          if (arg !== 'ContractRootHash' && arg !== 'Bytes32') return this.problem('E0412', 'requires_branch expects a ContractRootHash or Bytes32 root', expr.span, frames);
           return 'Bool';
         }
         if (name === 'checksig') { if (args.length !== 2) return this.problem('E0502', 'checksig expects Signature, PublicKey', expr.span, frames); const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames); if (a === 'Error' || b === 'Error') return 'Error'; if (a !== 'Signature' || b !== 'PublicKey') return this.problem('E0405', 'checksig expects Signature, PublicKey', expr.span, frames); return 'Bool'; }
-        if (['sha256','hash256','blake3'].includes(name)) {
+        if (['sha256', 'hash256', 'blake3'].includes(name)) {
           if (args.length !== 1) return this.problem('E0502', `${name} expects one byte value`, expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
           if (t === 'Error') return 'Error';
-          if (!['PublicKey','Signature','Bytes32','MethodLeafHash','ContractRootHash'].includes(t) && !t.startsWith('Bytes(')) return this.problem('E0405', `${name} expects bytes`, expr.span, frames);
+          if (!isBytesLike(t)) return this.problem('E0405', `${name} expects bytes`, expr.span, frames);
           return 'Bytes32';
+        }
+        if (name === 'abs' || name === 'sqrt' || name === 'log') {
+          if (args.length !== 1) return this.problem('E0502', `${name} expects one numeric argument`, expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (!isNumeric(t)) return this.problem('E0405', `${name} expects Int or Amount`, expr.span, frames);
+          return name === 'abs' ? t : 'Int';
+        }
+        if (name === 'min' || name === 'max') {
+          if (args.length !== 2) return this.problem('E0502', `${name} expects two numeric arguments`, expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isNumeric(a) || !isNumeric(b)) return this.problem('E0405', `${name} expects Int or Amount`, expr.span, frames);
+          return a === 'Amount' || b === 'Amount' ? 'Amount' : 'Int';
+        }
+        if (name === 'mulpow2') {
+          if (args.length !== 2) return this.problem('E0502', 'mulpow2 expects numeric value and Int exponent', expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isNumeric(a) || b !== 'Int') return this.problem('E0405', 'mulpow2 expects Int/Amount and Int', expr.span, frames);
+          return a;
+        }
+        if (name === 'within') {
+          if (args.length !== 3) return this.problem('E0502', 'within expects value, low, high', expr.span, frames);
+          for (const arg of args) {
+            const t = infer(arg, scope, active, frames);
+            if (t === 'Error') return 'Error';
+            if (!isNumeric(t)) return this.problem('E0405', 'within expects numeric arguments', arg.span, frames);
+          }
+          return 'Bool';
+        }
+        if (name === 'cat') {
+          if (args.length !== 2) return this.problem('E0502', 'cat expects two byte values', expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || !isBytesLike(b)) return this.problem('E0405', 'cat expects byte values', expr.span, frames);
+          return 'Bytes(8192)';
+        }
+        if (name === 'size' || name === 'bin2num') {
+          if (args.length !== 1) return this.problem('E0502', `${name} expects one byte value`, expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (!isBytesLike(t)) return this.problem('E0405', `${name} expects bytes`, expr.span, frames);
+          return 'Int';
+        }
+        if (name === 'num2bin') {
+          if (args.length !== 2) return this.problem('E0502', 'num2bin expects numeric value and Int width', expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isNumeric(a) || b !== 'Int') return this.problem('E0405', 'num2bin expects Int/Amount and Int', expr.span, frames);
+          return 'Bytes(8192)';
+        }
+        if (name === 'leaf_hash_bytes') {
+          if (args.length !== 1) return this.problem('E0502', 'leaf_hash_bytes expects one byte value', expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (!isBytesLike(t)) return this.problem('E0405', 'leaf_hash_bytes expects bytes', expr.span, frames);
+          return 'Bytes32';
+        }
+        if (name === 'node_hash') {
+          if (args.length !== 2) return this.problem('E0502', 'node_hash expects two Bytes32 values', expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!comparable(a, 'Bytes32') || !comparable(b, 'Bytes32')) return this.problem('E0405', 'node_hash expects 32-byte hashes', expr.span, frames);
+          return 'Bytes32';
+        }
+        if (name === 'checkdatasig') {
+          if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
+          const s = infer(args[0]!, scope, active, frames), m = infer(args[1]!, scope, active, frames),
+            k = infer(args[2]!, scope, active, frames), alg = infer(args[3]!, scope, active, frames);
+          if (s === 'Error' || m === 'Error' || k === 'Error' || alg === 'Error') return 'Error';
+          if (!isBytesLike(s) || !isBytesLike(m) || !isBytesLike(k) || alg !== 'Int') {
+            return this.problem('E0405', 'checkdatasig expects bytes signature, bytes message, bytes key, Int algorithm', expr.span, frames);
+          }
+          return 'Bool';
+        }
+        if (name === 'sighash') {
+          if (args.length !== 1) return this.problem('E0502', 'sighash expects Int mode', expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (t !== 'Int') return this.problem('E0405', 'sighash expects Int mode', expr.span, frames);
+          return 'Bytes32';
+        }
+        if (name === 'state_hash') {
+          if (args.length > 64) return this.problem('E0502', 'state_hash accepts at most 64 items', expr.span, frames);
+          for (const arg of args) {
+            const t = infer(arg, scope, active, frames);
+            if (t === 'Error') return 'Error';
+            if (!isBytesLike(t)) return this.problem('E0405', 'state_hash items must be bytes', arg.span, frames);
+          }
+          return 'Bytes32';
+        }
+        if (name === 'state_verify') {
+          if (c.kind === 'token') return this.problem('E0411', 'state_verify requires a spend method', expr.span, frames);
+          if (args.length !== 1) return this.problem('E0502', 'state_verify expects Bytes32 root', expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (!comparable(t, 'Bytes32')) return this.problem('E0405', 'state_verify expects Bytes32', expr.span, frames);
+          return 'Bool';
+        }
+        if (name === 'enforce_output') {
+          if (args.length !== 2) return this.problem('E0502', 'enforce_output expects template bytes and Int claim', expr.span, frames);
+          const a = infer(args[0]!, scope, active, frames), b = infer(args[1]!, scope, active, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || b !== 'Int') return this.problem('E0405', 'enforce_output expects bytes template and Int claim', expr.span, frames);
+          return 'Bool';
+        }
+        if (name === 'tx_token_in' || name === 'tx_token_out') {
+          if (args.length !== 1) return this.problem('E0502', `${name} expects TokenId or Bytes32`, expr.span, frames);
+          const t = infer(args[0]!, scope, active, frames);
+          if (t === 'Error') return 'Error';
+          if (t !== 'TokenId' && t !== 'Bytes32') return this.problem('E0405', `${name} expects TokenId or Bytes32`, expr.span, frames);
+          return 'Amount';
         }
         const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
@@ -705,6 +642,53 @@ class Compiler {
         if (result !== helper.result) return this.problem('E0407', `helper ${name} returns ${result}, declared ${helper.result}`, helperReturn(helper.body)?.expr.span ?? helper.span, next);
         return result;
       };
+      // Compile-time value of an Int expression built from literals, bound
+      // constructor values and helper arguments, or undefined if it depends on
+      // the witness or the transaction.
+      const constInt = (expr: Expr, scope: Env, depth = 0): bigint | undefined => {
+        if (depth > 64) return undefined;
+        if (expr.kind === 'number') return BigInt(expr.value!);
+        if (expr.kind === 'unary' && expr.value === '-') { const v = constInt(expr.right!, scope, depth + 1); return v === undefined ? undefined : -v; }
+        if (expr.kind === 'name') {
+          const v = scope.get(expr.value!);
+          if (v?.kind === 'constant' && (v.type === 'Int' || v.type === 'Amount')) return decodedInt(v.data);
+          if (v?.kind === 'substitute') return constInt(v.expr, v.env, depth + 1);
+          return undefined;
+        }
+        if (expr.kind === 'binary' && ['+', '-', '*'].includes(expr.value!)) {
+          const a = constInt(expr.left!, scope, depth + 1), b = constInt(expr.right!, scope, depth + 1);
+          if (a === undefined || b === undefined) return undefined;
+          return expr.value === '+' ? a + b : expr.value === '-' ? a - b : a * b;
+        }
+        return undefined;
+      };
+      // P01/P03 lock rules. A refund path whose lock can never be met would
+      // strand the coin, so constant kinds and bounds are checked here.
+      const lockProblem = (name: 'check_lock' | 'check_sequence', args: Expr[], scope: Env, span: Span, frames: Frame[]): boolean => {
+        if (name === 'check_sequence' && c.kind === 'token') {
+          this.problem('E0418', 'check_sequence needs a consuming input; a mint has none (P03)', span, frames); return true;
+        }
+        const kind = constInt(args[0]!, scope);
+        if (kind === undefined) {
+          this.problem('E0415', `${name} kind must be a compile-time constant: 1 (block height) or 2 (${name === 'check_lock' ? 'median time past' : '512-second units'})`, args[0]!.span, frames, { notes: ['a kind chosen by the witness would let the spender pick the clock'] });
+          return true;
+        }
+        if (kind !== 1n && kind !== 2n) {
+          this.problem('E0416', `${name} kind ${kind} is not a P01 lock kind; use 1 (block height) or 2 (${name === 'check_lock' ? 'median time past' : '512-second units'})`, args[0]!.span, frames, { notes: ['the method could never be spent'] });
+          return true;
+        }
+        const bound = constInt(args[1]!, scope);
+        if (bound === undefined) return false;
+        let message: string | undefined;
+        if (name === 'check_sequence') {
+          if (bound < 0n || bound > 65535n) message = `check_sequence bound ${bound} is outside 0..65535, the relative delay a sequence can encode (P01)`;
+        } else if (bound < 0n) message = `check_lock bound ${bound} is negative`;
+        else if (bound > (1n << 56n) - 1n) message = `check_lock bound ${bound} exceeds the 56-bit lock_value (P01)`;
+        else if (kind === 1n && bound > 0xffffffffn) message = `check_lock height ${bound} exceeds the largest u32 block height (P01)`;
+        if (!message) return false;
+        this.problem('E0417', message, args[1]!.span, frames, { notes: ['the method could never be spent'] });
+        return true;
+      };
       let emitBlock!: (body: HelperStmt[], scope: Env, origin: Span | undefined, frames: Frame[], returning: boolean) => Checked;
       const expression = (expr: Expr, scope: Env, origin?: Span, frames: Frame[] = []): Checked => {
         emitter.frames = frames;
@@ -715,20 +699,42 @@ class Compiler {
         if (expr.kind === 'bool') { emitter.number(expr.value === 'true' ? 1n : 0n, expr.span, origin); return 'Bool'; }
         if (expr.kind === 'name') {
           if (expr.value === 'this.root') { emitter.op('BRANCHROOT', expr.span, origin, 1); return c.kind === 'token' ? 'TokenId' : 'ContractRootHash'; }
-          if (expr.value === 'this.coin.token_id' || expr.value === 'this.coin.value') {
+          if (expr.value === 'tx.id') { emitter.op('TXID', expr.span, origin, 1); return 'Bytes32'; }
+          if (expr.value === 'tx.chain_id') { emitter.op('CHAINID', expr.span, origin, 1); return 'Bytes32'; }
+          if (expr.value === 'tx.mint_count') { emitter.op('TXMINTCOUNT', expr.span, origin, 1); return 'Int'; }
+          if (expr.value === 'this.coin.token_id' || expr.value === 'this.coin.value' || expr.value === 'this.coin.txid' || expr.value === 'this.coin.vout' || expr.value === 'this.coin.flags' || expr.value === 'this.coin.state_root') {
             if (c.kind === 'token') return this.problem('E0411', 'mint method has no coin', expr.span, frames);
             emitter.op('INPUTINDEX', expr.span, origin, 1);
-            emitter.op(expr.value.endsWith('token_id') ? 'UTXOTOKENID' : 'UTXOVALUE', expr.span, origin);
-            return expr.value.endsWith('token_id') ? 'TokenId' : 'Amount';
+            const field = expr.value.slice('this.coin.'.length);
+            const opMap: Record<string, [P03OpcodeName, ValueType]> = {
+              token_id: ['UTXOTOKENID', 'TokenId'],
+              value: ['UTXOVALUE', 'Amount'],
+              txid: ['OUTPOINTTXID', 'Bytes32'],
+              vout: ['OUTPOINTINDEX', 'Int'],
+              flags: ['UTXOFLAGS', 'Int'],
+              state_root: ['UTXOSTATEROOT', 'Bytes32'],
+            };
+            const [opName, resultType] = opMap[field]!;
+            emitter.op(opName, expr.span, origin);
+            return resultType;
           }
           const dot = expr.value!.split('.');
-          if ((dot.length === 2 && ['token_id','value','is_spend'].includes(dot[1]!)) || (dot.length === 3 && dot[1] === 'coin' && ['token_id','value'].includes(dot[2]!))) {
+          const recordFields = ['token_id', 'value', 'is_spend', 'txid', 'vout', 'flags', 'state_root'];
+          const coinFields = ['token_id', 'value', 'txid', 'vout', 'flags', 'state_root'];
+          if ((dot.length === 2 && recordFields.includes(dot[1]!)) || (dot.length === 3 && dot[1] === 'coin' && coinFields.includes(dot[2]!))) {
             const v = scope.get(dot[0]!);
             if (!v || v.kind !== 'local' || (v.type !== 'InputIndex' && v.type !== 'OutputIndex')) return this.problem('E0305', `unbound record ${dot[0]}`, expr.span, frames, this.hint(dot[0]!, scope));
             if (dot.length === 3 && v.type !== 'InputIndex') return this.problem('E0412', 'coin field requires input', expr.span, frames);
-            emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin);
-            if (dot[1] === 'is_spend') { if (v.type !== 'InputIndex') return this.problem('E0412', 'is_spend requires input', expr.span, frames); emitter.op('INPUTFLAGS', expr.span, origin); emitter.number(1n, expr.span, origin); emitter.op('NUMEQUAL', expr.span, origin, -1); return 'Bool'; }
             const field = dot.at(-1)!;
+            if ((field === 'is_spend' || field === 'txid' || field === 'vout') && v.type !== 'InputIndex') {
+              return this.problem('E0412', `${field} requires input`, expr.span, frames);
+            }
+            emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin);
+            if (field === 'is_spend') { emitter.op('INPUTFLAGS', expr.span, origin); emitter.number(1n, expr.span, origin); emitter.op('NUMEQUAL', expr.span, origin, -1); return 'Bool'; }
+            if (field === 'txid') { emitter.op('OUTPOINTTXID', expr.span, origin); return 'Bytes32'; }
+            if (field === 'vout') { emitter.op('OUTPOINTINDEX', expr.span, origin); return 'Int'; }
+            if (field === 'flags') { emitter.op(v.type === 'OutputIndex' ? 'OUTPUTFLAGS' : 'UTXOFLAGS', expr.span, origin); return 'Int'; }
+            if (field === 'state_root') { emitter.op(v.type === 'OutputIndex' ? 'OUTPUTSTATEROOT' : 'UTXOSTATEROOT', expr.span, origin); return 'Bytes32'; }
             const op = v.type === 'OutputIndex' ? (field === 'token_id' ? 'OUTPUTTOKENID' : 'OUTPUTVALUE') : (field === 'token_id' ? 'UTXOTOKENID' : 'UTXOVALUE');
             emitter.op(op, expr.span, origin); return field === 'token_id' ? 'TokenId' : 'Amount';
           }
@@ -754,6 +760,111 @@ class Compiler {
           if (expr.value === '-' && t === 'Int') { emitter.op('NEGATE', expr.span, origin); return 'Int'; }
           return this.problem('E0402', `invalid unary ${expr.value} on ${t}`, expr.span, frames);
         }
+        if (expr.kind === 'index') {
+          const target = expr.left!;
+          if (target.kind !== 'name' || (target.value !== 'tx.inputs' && target.value !== 'tx.outputs')) {
+            return this.problem('E0412', 'indexing is only supported on tx.inputs[...] and tx.outputs[...]', target.span, frames, {
+              labels: [{ span: target.span, message: 'expected tx.inputs or tx.outputs here', primary: true }],
+            });
+          }
+          const idx = expression(expr.right!, scope, origin, frames);
+          if (idx === 'Error') return 'Error';
+          if (idx !== 'Int') {
+            return this.problem('E0405', `index must be Int, got ${idx}`, expr.right!.span, frames, {
+              labels: [{ span: expr.right!.span, message: `expected Int index, found ${idx}`, primary: true }],
+            });
+          }
+          return target.value === 'tx.inputs' ? 'InputIndex' : 'OutputIndex';
+        }
+        if (expr.kind === 'member') {
+          const base = expression(expr.left!, scope, origin, frames);
+          if (base === 'Error') return 'Error';
+          if (base !== 'InputIndex' && base !== 'OutputIndex') {
+            return this.problem('E0412', `cannot access .${expr.value} on ${base}`, expr.span, frames, {
+              labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
+            });
+          }
+          const field = expr.value!;
+          if (field === 'coin') {
+            if (base !== 'InputIndex') return this.problem('E0412', 'coin field requires an input', expr.span, frames);
+            return 'InputIndex';
+          }
+          if (field === 'is_spend') {
+            if (base !== 'InputIndex') return this.problem('E0412', 'is_spend requires an input', expr.span, frames);
+            emitter.op('INPUTFLAGS', expr.span, origin);
+            emitter.number(1n, expr.span, origin);
+            emitter.op('NUMEQUAL', expr.span, origin, -1);
+            return 'Bool';
+          }
+          if (field === 'txid' || field === 'vout') {
+            if (base !== 'InputIndex') return this.problem('E0412', `${field} requires an input`, expr.span, frames);
+            emitter.op(field === 'txid' ? 'OUTPOINTTXID' : 'OUTPOINTINDEX', expr.span, origin);
+            return field === 'txid' ? 'Bytes32' : 'Int';
+          }
+          if (field === 'flags') {
+            emitter.op(base === 'OutputIndex' ? 'OUTPUTFLAGS' : 'UTXOFLAGS', expr.span, origin);
+            return 'Int';
+          }
+          if (field === 'state_root') {
+            emitter.op(base === 'OutputIndex' ? 'OUTPUTSTATEROOT' : 'UTXOSTATEROOT', expr.span, origin);
+            return 'Bytes32';
+          }
+          if (field === 'token_id' || field === 'value') {
+            const op = base === 'OutputIndex'
+              ? (field === 'token_id' ? 'OUTPUTTOKENID' : 'OUTPUTVALUE')
+              : (field === 'token_id' ? 'UTXOTOKENID' : 'UTXOVALUE');
+            emitter.op(op, expr.span, origin);
+            return field === 'token_id' ? 'TokenId' : 'Amount';
+          }
+          return this.problem('E0412', `unknown field .${field} on ${base}`, expr.span, frames);
+        }
+        if (expr.kind === 'member_call') {
+          const base = expression(expr.left!, scope, origin, frames);
+          if (base === 'Error') return 'Error';
+          if (base !== 'InputIndex' && base !== 'OutputIndex') {
+            return this.problem('E0412', `cannot call .${expr.value}(...) on ${base}`, expr.span, frames, {
+              labels: [{ span: expr.left!.span, message: `expression has type ${base}`, primary: true }],
+            });
+          }
+          const mname = expr.value!, margs = expr.args ?? [];
+          if (['branch', 'branch_count', 'path', 'path_count'].includes(mname)) {
+            const indexed = mname === 'branch' || mname === 'path';
+            const pathRead = mname === 'path' || mname === 'path_count';
+            if (margs.length !== (indexed ? 1 : 0)) {
+              return this.problem('E0405', `${mname} expects ${indexed ? 'one Int index' : 'no arguments'}`, expr.span, frames);
+            }
+            if (indexed) {
+              const idx = expression(margs[0]!, scope, origin, frames);
+              if (idx === 'Error') return 'Error';
+              if (idx !== 'Int') return this.problem('E0405', `${mname} index must be Int, got ${idx}`, margs[0]!.span, frames);
+            }
+            const output = base === 'OutputIndex';
+            const op = pathRead
+              ? (output ? (indexed ? 'OUTPUTPATH' : 'OUTPUTPATHCOUNT') : (indexed ? 'UTXOPATH' : 'UTXOPATHCOUNT'))
+              : (output ? (indexed ? 'OUTPUTBRANCH' : 'OUTPUTBRANCHCOUNT') : (indexed ? 'UTXOBRANCH' : 'UTXOBRANCHCOUNT'));
+            emitter.op(op, expr.span, origin, indexed ? -1 : 0);
+            return indexed ? (pathRead ? 'Bytes(8192)' : 'Bytes32') : 'Int';
+          }
+          if (['requires_branch', 'exclusive_branch', 'continues_branch'].includes(mname)) {
+            if (mname !== 'requires_branch' && base !== 'OutputIndex') {
+              return this.problem('E0412', `${mname} requires an output`, expr.span, frames);
+            }
+            if (margs.length !== 1) return this.problem('E0412', `${mname} expects one root argument`, expr.span, frames);
+            const t = expression(margs[0]!, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (t !== 'ContractRootHash' && t !== 'Bytes32') {
+              return this.problem('E0412', `${mname} expects a ContractRootHash or Bytes32 root, got ${t}`, margs[0]!.span, frames);
+            }
+            const op = base === 'InputIndex'
+              ? 'UTXOREQUIRESBRANCH'
+              : mname === 'exclusive_branch' ? 'OUTPUTEXCLUSIVEBRANCH'
+              : mname === 'continues_branch' ? 'OUTPUTCONTINUESBRANCH'
+              : 'OUTPUTREQUIRESBRANCH';
+            emitter.op(op, expr.span, origin, -1);
+            return 'Bool';
+          }
+          return this.problem('E0412', `unknown method .${mname}(...) on ${base}`, expr.span, frames);
+        }
         if (expr.kind === 'binary') {
           if (expr.value === '&&' || expr.value === '||') {
             const a = expression(expr.left!, scope, origin, frames);
@@ -772,12 +883,30 @@ class Compiler {
           const a = expression(expr.left!, scope, origin, frames), b = expression(expr.right!, scope, origin, frames);
           if (a === 'Error' || b === 'Error') return 'Error';
           if (expr.value === '==' || expr.value === '!=') {
-            if (a !== b) return this.problem('E0401', `equality type mismatch ${a} and ${b}`, expr.span, frames);
+            if (!comparable(a, b)) {
+              return this.problem('E0401', `equality type mismatch ${a} and ${b}`, expr.span, frames, {
+                labels: [
+                  { span: expr.left!.span, message: `left operand has type ${a}` },
+                  { span: expr.right!.span, message: `right operand has type ${b}`, primary: true },
+                ],
+              });
+            }
             emitter.op('EQUAL', expr.span, origin, -1); if (expr.value === '!=') emitter.op('NOT', expr.span, origin); return 'Bool';
           }
-          const cases: Record<string, [keyof typeof OPCODES, ValueType]> = { '+':['ADD', a], '-':['SUB', a], '*':['MUL', a], '<':['LESSTHAN', 'Bool'], '>':['GREATERTHAN', 'Bool'], '<=':['LESSTHANOREQUAL', 'Bool'], '>=':['GREATERTHANOREQUAL', 'Bool'] };
-          const rule = cases[expr.value!]; if (!rule || !['Int','Amount'].includes(a) || !['Int','Amount'].includes(b)) return this.problem('E0403', `invalid ${expr.value} operands ${a}, ${b}`, expr.span, frames);
-          emitter.op(rule[0], expr.span, origin, -1); return ['+','-','*'].includes(expr.value!) && (a === 'Amount' || b === 'Amount') ? 'Amount' : rule[1];
+          const cases: Record<string, [P03OpcodeName, ValueType]> = {
+            '+': ['ADD', a], '-': ['SUB', a], '*': ['MUL', a], '/': ['DIV', a], '%': ['MOD', a],
+            '<': ['LESSTHAN', 'Bool'], '>': ['GREATERTHAN', 'Bool'], '<=': ['LESSTHANOREQUAL', 'Bool'], '>=': ['GREATERTHANOREQUAL', 'Bool'],
+          };
+          const rule = cases[expr.value!];
+          if (!rule || !isNumeric(a) || !isNumeric(b)) {
+            return this.problem('E0403', `invalid ${expr.value} operands ${a}, ${b}`, expr.span, frames, {
+              labels: [
+                { span: expr.left!.span, message: `left operand has type ${a}` },
+                { span: expr.right!.span, message: `right operand has type ${b}`, primary: true },
+              ],
+            });
+          }
+          emitter.op(rule[0], expr.span, origin, -1); return ['+', '-', '*', '/', '%'].includes(expr.value!) && (a === 'Amount' || b === 'Amount') ? 'Amount' : rule[1];
         }
         if (expr.kind !== 'call') return this.problem('E9001', 'unknown expression', expr.span, frames);
         const args = expr.args ?? [];
@@ -791,6 +920,7 @@ class Compiler {
         }
         if (name === 'check_lock' || name === 'check_sequence') {
           if (args.length !== 2) return this.problem('E0405', `${name} expects Int kind and bound`, expr.span, frames);
+          if (lockProblem(name, args, scope, expr.span, frames)) return 'Error';
           const kind = expression(args[0]!, scope, origin, frames), bound = expression(args[1]!, scope, origin, frames);
           if (kind !== 'Int' || bound !== 'Int') return this.problem('E0405', `${name} expects Int kind and bound`, expr.span, frames);
           emitter.op(name === 'check_lock' ? 'CHECKLOCKTIMEVERIFY' : 'CHECKSEQUENCEVERIFY', expr.span, origin, -2);
@@ -826,7 +956,7 @@ class Compiler {
           emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
-          if (t !== 'ContractRootHash') return this.problem('E0412', 'requires_branch requires ContractRootHash', args[0]!.span, frames);
+          if (t !== 'ContractRootHash' && t !== 'Bytes32') return this.problem('E0412', 'requires_branch expects a ContractRootHash or Bytes32 root', args[0]!.span, frames);
           emitter.op(inputPredicate ? 'UTXOREQUIRESBRANCH' : name.endsWith('.exclusive_branch') ? 'OUTPUTEXCLUSIVEBRANCH' : name.endsWith('.continues_branch') ? 'OUTPUTCONTINUESBRANCH' : 'OUTPUTREQUIRESBRANCH', expr.span, origin, -1); return 'Bool';
         }
         if (name === 'checksig') {
@@ -836,13 +966,156 @@ class Compiler {
           if (a !== 'Signature' || b !== 'PublicKey') return this.problem('E0405', 'checksig expects Signature, PublicKey', expr.span, frames);
           emitter.op('CHECKSIG', expr.span, origin, -1); return 'Bool';
         }
-        const hashes: Record<string, keyof typeof OPCODES> = { sha256:'SHA256', hash256:'HASH256', blake3:'BLAKE3' };
+        const hashes: Record<string, P03OpcodeName> = { sha256: 'SHA256', hash256: 'HASH256', blake3: 'BLAKE3' };
         if (hashes[name]) {
           if (args.length !== 1) return this.problem('E0502', `${name} expects one byte value`, expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
-          if (!['PublicKey','Signature','Bytes32','MethodLeafHash','ContractRootHash'].includes(t) && !t.startsWith('Bytes(')) return this.problem('E0405', `${name} expects byte value, got ${t}`, expr.span, frames);
+          if (!isBytesLike(t)) return this.problem('E0405', `${name} expects byte value, got ${t}`, expr.span, frames);
           emitter.op(hashes[name], expr.span, origin); return 'Bytes32';
+        }
+        if (name === 'abs' || name === 'sqrt' || name === 'log') {
+          if (args.length !== 1) return this.problem('E0502', `${name} expects one numeric argument`, expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (!isNumeric(t)) return this.problem('E0405', `${name} expects Int or Amount`, expr.span, frames);
+          emitter.op(name === 'abs' ? 'ABS' : name === 'sqrt' ? 'SQRT' : 'LOG', expr.span, origin);
+          return name === 'abs' ? t : 'Int';
+        }
+        if (name === 'min' || name === 'max') {
+          if (args.length !== 2) return this.problem('E0502', `${name} expects two numeric arguments`, expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isNumeric(a) || !isNumeric(b)) return this.problem('E0405', `${name} expects Int or Amount`, expr.span, frames);
+          emitter.op(name === 'min' ? 'MIN' : 'MAX', expr.span, origin, -1);
+          return a === 'Amount' || b === 'Amount' ? 'Amount' : 'Int';
+        }
+        if (name === 'mulpow2') {
+          if (args.length !== 2) return this.problem('E0502', 'mulpow2 expects numeric value and Int exponent', expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isNumeric(a) || b !== 'Int') return this.problem('E0405', 'mulpow2 expects Int/Amount and Int', expr.span, frames);
+          emitter.op('MULPOW2', expr.span, origin, -1);
+          return a;
+        }
+        if (name === 'within') {
+          if (args.length !== 3) return this.problem('E0502', 'within expects value, low, high', expr.span, frames);
+          for (const arg of args) {
+            const t = expression(arg, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (!isNumeric(t)) return this.problem('E0405', 'within expects numeric arguments', arg.span, frames);
+          }
+          emitter.op('WITHIN', expr.span, origin, -2);
+          return 'Bool';
+        }
+        if (name === 'cat') {
+          if (args.length !== 2) return this.problem('E0502', 'cat expects two byte values', expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || !isBytesLike(b)) return this.problem('E0405', 'cat expects byte values', expr.span, frames);
+          emitter.op('CAT', expr.span, origin, -1);
+          return 'Bytes(8192)';
+        }
+        if (name === 'size') {
+          if (args.length !== 1) return this.problem('E0502', 'size expects one byte value', expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (!isBytesLike(t)) return this.problem('E0405', 'size expects bytes', expr.span, frames);
+          // P03 SIZE peeks TOS and pushes length; NIP drops the original item.
+          emitter.op('SIZE', expr.span, origin, 1);
+          emitter.op('NIP', expr.span, origin, -1);
+          return 'Int';
+        }
+        if (name === 'bin2num') {
+          if (args.length !== 1) return this.problem('E0502', 'bin2num expects one byte value', expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (!isBytesLike(t)) return this.problem('E0405', 'bin2num expects bytes', expr.span, frames);
+          emitter.op('BIN2NUM', expr.span, origin);
+          return 'Int';
+        }
+        if (name === 'num2bin') {
+          if (args.length !== 2) return this.problem('E0502', 'num2bin expects numeric value and Int width', expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isNumeric(a) || b !== 'Int') return this.problem('E0405', 'num2bin expects Int/Amount and Int', expr.span, frames);
+          emitter.op('NUM2BIN', expr.span, origin, -1);
+          return 'Bytes(8192)';
+        }
+        if (name === 'leaf_hash_bytes') {
+          if (args.length !== 1) return this.problem('E0502', 'leaf_hash_bytes expects one byte value', expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (!isBytesLike(t)) return this.problem('E0405', 'leaf_hash_bytes expects bytes', expr.span, frames);
+          emitter.op('LEAFHASH', expr.span, origin);
+          return 'Bytes32';
+        }
+        if (name === 'node_hash') {
+          if (args.length !== 2) return this.problem('E0502', 'node_hash expects two Bytes32 values', expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!comparable(a, 'Bytes32') || !comparable(b, 'Bytes32')) return this.problem('E0405', 'node_hash expects 32-byte hashes', expr.span, frames);
+          emitter.op('NODEHASH', expr.span, origin, -1);
+          return 'Bytes32';
+        }
+        if (name === 'checkdatasig') {
+          if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
+          const s = expression(args[0]!, scope, origin, frames), m = expression(args[1]!, scope, origin, frames),
+            k = expression(args[2]!, scope, origin, frames), alg = expression(args[3]!, scope, origin, frames);
+          if (s === 'Error' || m === 'Error' || k === 'Error' || alg === 'Error') return 'Error';
+          if (!isBytesLike(s) || !isBytesLike(m) || !isBytesLike(k) || alg !== 'Int') {
+            return this.problem('E0405', 'checkdatasig expects bytes signature, bytes message, bytes key, Int algorithm', expr.span, frames);
+          }
+          emitter.op('CHECKDATASIG', expr.span, origin, -3);
+          return 'Bool';
+        }
+        if (name === 'sighash') {
+          if (args.length !== 1) return this.problem('E0502', 'sighash expects Int mode', expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (t !== 'Int') return this.problem('E0405', 'sighash expects Int mode', expr.span, frames);
+          emitter.op('SIGHASH', expr.span, origin);
+          return 'Bytes32';
+        }
+        if (name === 'state_hash') {
+          if (args.length > 64) return this.problem('E0502', 'state_hash accepts at most 64 items', expr.span, frames);
+          for (const arg of args) {
+            const t = expression(arg, scope, origin, frames);
+            if (t === 'Error') return 'Error';
+            if (!isBytesLike(t)) return this.problem('E0405', 'state_hash items must be bytes', arg.span, frames);
+          }
+          emitter.number(BigInt(args.length), expr.span, origin);
+          emitter.op('STATEHASH', expr.span, origin, -args.length);
+          return 'Bytes32';
+        }
+        if (name === 'state_verify') {
+          if (c.kind === 'token') return this.problem('E0411', 'state_verify requires a spend method', expr.span, frames);
+          if (args.length !== 1) return this.problem('E0502', 'state_verify expects Bytes32 root', expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (!comparable(t, 'Bytes32')) return this.problem('E0405', 'state_verify expects Bytes32', expr.span, frames);
+          emitter.op('STATEVERIFY', expr.span, origin, -1);
+          emitter.number(1n, expr.span, origin);
+          return 'Bool';
+        }
+        if (name === 'enforce_output') {
+          if (args.length !== 2) return this.problem('E0502', 'enforce_output expects template bytes and Int claim', expr.span, frames);
+          const a = expression(args[0]!, scope, origin, frames), b = expression(args[1]!, scope, origin, frames);
+          if (a === 'Error' || b === 'Error') return 'Error';
+          if (!isBytesLike(a) || b !== 'Int') return this.problem('E0405', 'enforce_output expects bytes template and Int claim', expr.span, frames);
+          emitter.op('ENFORCEOUTPUT', expr.span, origin, -2);
+          emitter.number(1n, expr.span, origin);
+          return 'Bool';
+        }
+        if (name === 'tx_token_in' || name === 'tx_token_out') {
+          if (args.length !== 1) return this.problem('E0502', `${name} expects TokenId or Bytes32`, expr.span, frames);
+          const t = expression(args[0]!, scope, origin, frames);
+          if (t === 'Error') return 'Error';
+          if (t !== 'TokenId' && t !== 'Bytes32') return this.problem('E0405', `${name} expects TokenId or Bytes32`, expr.span, frames);
+          // TXTOKENBALANCE pops asset, pushes N(in) then N(out) (delta +1).
+          emitter.op('TXTOKENBALANCE', expr.span, origin, 1);
+          emitter.op(name === 'tx_token_in' ? 'DROP' : 'NIP', expr.span, origin, -1);
+          return 'Amount';
         }
         const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
@@ -940,8 +1213,10 @@ class Compiler {
             const name = stmt.variable!;
             if (env.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
             const before = emitter.height;
-            if (stmt.collection === 'tx.inputs') emitter.op('ENUMERATE_INPUTS',stmt.span,undefined,1);
-            else emitter.op('ENUMERATE_OUTPUTS',stmt.span,undefined,1);
+            // P03: a loop over inputs or outputs is the count followed by
+            // ENUMERATE, which pops it as the bound and pushes each index.
+            emitter.op(stmt.collection === 'tx.inputs' ? 'TXINPUTCOUNT' : 'TXOUTPUTCOUNT',stmt.span,undefined,1);
+            emitter.op('ENUMERATE',stmt.span);
             env.set(name,{kind:'local',type:stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex',index:before});
             statements(stmt.then!,true);
             if (emitter.height !== before + 1) this.fatal('E9001', 'loop body stack mismatch', stmt.span);
@@ -992,12 +1267,13 @@ class Compiler {
       for (let i = 0; i < method.params.length; i++) emitter.op('DROP',method.span,undefined,-1);
       emitter.number(1n,method.span);
       if (emitter.height !== 1) this.fatal('E9001', 'compiled method final stack mismatch', method.span);
-      const finished = emitter.finish(resolveOptimizerVersion(this.options)); const script = finished.script;
+      const finished = emitter.finish(this.resolvedOptimizerVersion); const script = finished.script;
       let loopMultiplier = 1, worstCaseSignatureChecks = 0;
       for (const entry of finished.map) {
-        if (entry.op === 'ENUMERATE_INPUTS' || entry.op === 'ENUMERATE_OUTPUTS') loopMultiplier *= 65535;
-        else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 65535;
-        else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY') worstCaseSignatureChecks += loopMultiplier;
+        // C06 caps inputs and outputs at 256, which is also ENUMERATE's bound.
+        if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
+        else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
+        else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG') worstCaseSignatureChecks += loopMultiplier;
       }
       const compiled = { script, leaf: leafHash(script), map: finished.map,
         resources: { ...finished.resources,
@@ -1016,7 +1292,8 @@ class Compiler {
     });
     return { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus-v2/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
-      methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' } };
+      methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
+      compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: this.resolvedEdition, optimizerVersion: this.resolvedOptimizerVersion } };
   }
   /** Roots actually compiled for this program, including dependencies of the selected contract. */
   computedRoots(): { name: string; root: string; methods: { name: string; leaf: string }[] }[] {
@@ -1066,12 +1343,62 @@ function singleModule(source: string, file: string, bag: DiagnosticBag, language
 }
 export function compileContract(source: string, options: CompileOptions, file = '<source>'): ContractArtifact {
   const bag = openSource(source, file); requireOptions(options, bag);
-  return new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compile();
+  return withSource(new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compile(), source, options, file);
+}
+function withSource(artifact: ContractArtifact, text: string, options: CompileOptions, file: string): ContractArtifact {
+  return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
+}
+/**
+ * Recompile a single-file artifact from its embedded source and options and require the
+ * result to equal it, so the ABI, bindings and every other field a reader relies on match
+ * the scripts. Package artifacts carry no single-file source and are rejected here.
+ */
+export function verifyArtifactSource(artifact: ContractArtifact): void {
+  const s = artifact.source;
+  const text = s && 'text' in s && typeof s.text === 'string' && typeof s.file === 'string';
+  const linked = s && 'program' in s && s.program && Array.isArray(s.program.helpers) && Array.isArray(s.program.contracts);
+  if (!s || (!text && !linked) || !s.bindings || typeof s.bindings !== 'object')
+    throw new Error('artifact has no source; recompile it with this compiler');
+  const c = artifact.compiler;
+  if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
+    throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
+  const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
+    ...(artifact.languageVersion === undefined ? {} : { languageVersion: artifact.languageVersion }) };
+  let fresh: ContractArtifact, roots: ReturnType<Compiler['computedRoots']> = [];
+  try {
+    if ('text' in s) fresh = compileContract(s.text, options, s.file);
+    else {
+      const program: Program = {
+        ...(s.program.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
+        ...(s.program.edition !== undefined ? { edition: s.program.edition } : {}),
+        ...(s.program.optimizerVersion !== undefined ? { optimizerVersion: s.program.optimizerVersion } : {}),
+        helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [],
+      };
+      const bag = new DiagnosticBag(new SourceManager(), '<source>'); requireOptions(options, bag);
+      const compiler = new Compiler(program, options, bag);
+      fresh = { ...compiler.compile(), source: s };
+      roots = compiler.computedRoots();
+    }
+  } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
+  if ('program' in s) {
+    // Links name roots this program computed; their package digests are build metadata.
+    for (const link of artifact.links ?? []) {
+      const root = roots.find(r => r.name === link.name);
+      if (!root || root.root !== link.root || JSON.stringify(root.methods) !== JSON.stringify(link.methods))
+        throw new Error(`artifact does not match its source: links ${link.name}`);
+    }
+    fresh = { ...fresh, ...(artifact.links ? { links: artifact.links } : {}), ...(artifact.build ? { build: artifact.build } : {}) };
+  }
+  const keys = new Set([...Object.keys(fresh), ...Object.keys(artifact)]);
+  for (const key of keys) {
+    if (JSON.stringify((fresh as Record<string, unknown>)[key]) !== JSON.stringify((artifact as Record<string, unknown>)[key]))
+      throw new Error(`artifact does not match its source: ${key}`);
+  }
 }
 export const compileGenericContract = compileContract;
 export async function compileContractAsync(source: string, options: CompileOptions, onEvent?: (event: SchedulerEvent) => void, file = '<source>'): Promise<ContractArtifact> {
   const bag = openSource(source, file); requireOptions(options, bag);
-  return new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compileAsync(onEvent);
+  return withSource(await new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compileAsync(onEvent), source, options, file);
 }
 export const compileGenericContractAsync = compileContractAsync;
 /** @internal Package linker entry: parse one module (declaration-only modules may omit contracts). */
@@ -1095,6 +1422,15 @@ export async function compileContractWithTrace(source: string, options: CompileO
   const artifact = await compileContractAsync(source, options, event => trace.push(event), file);
   return { artifact, trace };
 }
+export { lintProgram } from './lints.js';
+/**
+ * Compile `source` (throwing on errors) and return advisory lint warnings for the selected
+ * contract. Warnings never change the artifact.
+ */
+export function lintContract(source: string, options: CompileOptions, file = '<source>'): Diagnostic[] {
+  const compiled = compileContract(source, options, file);
+  return lintProgram(parseModuleSource(source, true, file, undefined, options.languageVersion ?? 0), options.contract, file, compiled);
+}
 export function methodLeafHash(artifact: ContractArtifact, method: string): { kind: 'MethodLeafHash'; hex: string } {
   const m = artifact.methods.find(x => x.name === method); if (!m) throw new Error(`unknown method ${method}`);
   return { kind: 'MethodLeafHash', hex: m.leaf };
@@ -1102,14 +1438,3 @@ export function methodLeafHash(artifact: ContractArtifact, method: string): { ki
 export function contractRootHash(artifact: ContractArtifact): { kind: 'ContractRootHash'; hex: string } {
   return { kind: 'ContractRootHash', hex: artifact.policy.root };
 }
-export {
-  SPEND_BUNDLE_SCHEMA,
-  assertSpendBundleReproducibility,
-  createSpendBundle,
-  verifyBranchRootReproducibility,
-  verifySpendBundleReproducibility,
-  type SpendBundle,
-  type SpendBundleOptions,
-  type SpendBundleSourceFile,
-  type SpendBundleVerification,
-} from './packages.js';

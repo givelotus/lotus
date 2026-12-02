@@ -1,25 +1,46 @@
 /** Offline P01 multi-input planner. Execution and chain context are outside this module. */
 import { bytes, concat, cs, hex, tagged, uint, unhex } from "./compiler.js";
+import { MAX_MONEY, assertMoneyRange } from "./runtime.js";
 import {
   assertContractArtifact,
   encodeCallValue,
   type CallValue,
   type ContractArtifact,
 } from "./call-runtime.js";
+import {
+  feeRequirement,
+  staticInvocationCu,
+  type FieldSizes,
+  type CostShape,
+  type FeePolicy,
+  type FeeRequirement,
+} from "./fees.js";
 const PROFILE = "P01-P02-P03-candidate-2026-10-14",
-  U128 = (1n << 128n) - 1n,
-  I128 = (1n << 127n) - 1n;
+  U128 = (1n << 128n) - 1n;
 export type AssetOutput = {
-  flags: 0 | 1 | 2 | 3;
+  flags: 0 | 1 | 2 | 3 | 4 | 5;
   value: bigint;
   tokenId?: string;
+  stateRoot?: string;
   branches: string[];
   paths: number[][];
 };
+/**
+ * How a Signature slot is filled (P01). `null` or "FULL" asks for a mode 00 signature
+ * over the whole transaction. "OWN_INPUT_ALL_OUTPUTS" (mode 01) and
+ * "OWN_INPUT_ONE_OUTPUT" (mode 02, paired with the output at the input's index) cover
+ * only this input and the outputs; they are defined for spends only. "ABSTAIN" asks for
+ * no signature and puts 64 zero bytes in the slot, which CHECKSIG reports as false:
+ * an empty operand would be a script error.
+ */
+export type SigningMode = "FULL" | "OWN_INPUT_ALL_OUTPUTS" | "OWN_INPUT_ONE_OUTPUT" | "ABSTAIN";
+const MODE_BYTE = { FULL: 0, OWN_INPUT_ALL_OUTPUTS: 1, OWN_INPUT_ONE_OUTPUT: 2 } as const;
+/** A witness argument: a typed value, or for a Signature slot a SigningMode or null. */
+export type WitnessValue = CallValue | SigningMode;
 export type SelectedWitness = {
   artifact: ContractArtifact;
   methodName: string;
-  args: Record<string, CallValue>;
+  args: Record<string, WitnessValue>;
 };
 export type SpendInput = {
   kind: "spend";
@@ -34,21 +55,37 @@ export type MintInput = {
   kind: "mint";
   artifact: ContractArtifact;
   methodName: string;
-  args: Record<string, CallValue>;
+  args: Record<string, WitnessValue>;
 };
 export type PlannedInput = SpendInput | MintInput;
 export type TransactionIntent = {
   profile: typeof PROFILE;
   chainId: string;
   lock?: bigint;
-  dustLimitAtoms: bigint;
+  /** Fee parameters and policy; see fees.ts. */
+  fee: FeePolicy;
   inputs: PlannedInput[];
   outputs: AssetOutput[];
+  /**
+   * A native change output. The planner computes the fee from the final transaction
+   * shape and gives the change the rest; change below the dust limit is dropped and
+   * paid as fee. Without it the fee is whatever the outputs leave.
+   */
+  change?: TransactionChange;
 };
-export type FullSignatureRequest = {
+export type TransactionChange = {
+  /** The change output's policy; flags 0. Its value is computed. */
+  output: Omit<AssetOutput, "value"> & { value?: bigint };
+  /** Position among the outputs; defaults to the end. */
+  index?: number;
+};
+export type SignatureRequest = {
   key: string;
   argument: string;
-  mode: 0;
+  /** The P01 mode byte; a wallet must show partial modes as such. */
+  mode: 0 | 1 | 2;
+  signingMode: Exclude<SigningMode, "ABSTAIN">;
+  /** The 32-byte message to sign with BIP340; the signer returns 64 bytes. */
   digest: string;
   inputIndex: number;
   witnessIndex: number;
@@ -74,11 +111,18 @@ export type TransactionPlan = {
   projectedFullBytes: number;
   txid: string;
   feeAtoms: bigint;
+  /** The consensus floor (C14a, C14b). */
   minimumFeeAtoms: bigint;
+  /** The floor the fee policy requires: the consensus floor or the cu share. */
+  requiredFeeAtoms: bigint;
+  maxFeeAtoms: bigint;
+  feeRequirement: FeeRequirement;
   tokenDeltas: Record<string, bigint>;
   tokenBurns: Record<string, bigint>;
-  requests: FullSignatureRequest[];
+  requests: SignatureRequest[];
   stages: typeof stages;
+  /** Where the planner put the change output in `intent.outputs`, or null. */
+  changeIndex: number | null;
 };
 export type TransactionFinal = {
   wire: Uint8Array;
@@ -107,18 +151,24 @@ function comparePath(a: number[], b: number[]) {
 }
 export function encodeAssetOutput(o: AssetOutput): Uint8Array {
   if (
-    ![0, 1, 2, 3].includes(o.flags) ||
+    ![0, 1, 2, 3, 4, 5].includes(o.flags) ||
     !Array.isArray(o.branches) ||
     !Array.isArray(o.paths)
   )
     throw Error("output flags or policy");
   const token = !!(o.flags & 1),
-    burn = !!(o.flags & 2);
+    burn = !!(o.flags & 2),
+    hasState = !!(o.flags & 4);
   if (token) {
     if (!o.tokenId || o.tokenId === "00".repeat(32))
       throw Error("token ID required");
     unhex(o.tokenId, 32);
   } else if (o.tokenId !== undefined) throw Error("native output has token ID");
+  if (hasState) {
+    if (!o.stateRoot || o.stateRoot === "00".repeat(32))
+      throw Error("state root required");
+    unhex(o.stateRoot, 32);
+  } else if (o.stateRoot !== undefined) throw Error("stateless output has state root");
   if (
     o.branches.length < 1 ||
     o.branches.length > 16 ||
@@ -150,6 +200,7 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     Uint8Array.of(o.flags),
     uint(o.value, 8),
     ...(token ? [unhex(o.tokenId!, 32)] : []),
+    ...(hasState ? [unhex(o.stateRoot!, 32)] : []),
     cs(o.branches.length),
     ...o.branches.map((x) => unhex(x, 32)),
     cs(o.paths.length),
@@ -218,11 +269,18 @@ function selected(w: SelectedWitness, root: string, kind: "spend" | "mint") {
   for (const arg of m.args) {
     const value = w.args[arg.name];
     if (arg.type === "Signature") {
-      if (value !== null)
-        throw Error("Signature argument must be empty signing slot");
-    } else encodeCallValue(arg.type, value ?? null);
+      if (value !== null && !(typeof value === "string" && value in MODE_BYTE) && value !== "ABSTAIN")
+        throw Error(`signature slot ${arg.name} must be null, "FULL", "OWN_INPUT_ALL_OUTPUTS", "OWN_INPUT_ONE_OUTPUT" or "ABSTAIN"`);
+      if (kind === "mint" && (value === "OWN_INPUT_ALL_OUTPUTS" || value === "OWN_INPUT_ONE_OUTPUT"))
+        throw Error(`signature slot ${arg.name}: modes 01 and 02 are defined only for spend invocations`);
+    } else if (typeof value === "string") throw Error(`argument ${arg.name} is a ${arg.type}, not a signing mode`);
+    else encodeCallValue(arg.type, value ?? null);
   }
   return m;
+}
+function signingMode(w: SelectedWitness, name: string): SigningMode {
+  const value = w.args[name];
+  return typeof value === "string" ? (value as SigningMode) : "FULL";
 }
 function coreWitness(w: SelectedWitness): Uint8Array {
   const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
@@ -240,18 +298,18 @@ function valuesFor(
 ): Uint8Array[][] {
   return witnesses(input).map((w, j) => {
     const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
-    return m.args.map((arg) =>
-      arg.type === "Signature"
-        ? projected
-          ? new Uint8Array(64)
-          : sigs
-            ? encodeCallValue(
-                "Signature",
-                sigs[`${index}:${j}:${arg.name}`] ?? null,
-              )
-            : new Uint8Array()
-        : encodeCallValue(arg.type, w.args[arg.name] ?? null),
-    );
+    return m.args.map((arg) => {
+      if (arg.type !== "Signature") return encodeCallValue(arg.type, (w.args[arg.name] ?? null) as CallValue);
+      const mode = signingMode(w, arg.name);
+      if (mode === "ABSTAIN") return new Uint8Array(64);
+      const suffix = mode === "FULL" ? new Uint8Array() : Uint8Array.of(MODE_BYTE[mode]);
+      if (projected) return new Uint8Array(64 + suffix.length);
+      if (!sigs) return new Uint8Array();
+      const signature = sigs[`${index}:${j}:${arg.name}`];
+      if (!(signature instanceof Uint8Array) || signature.length !== 64)
+        throw Error(`signature ${index}:${j}:${arg.name} must be the 64-byte BIP340 signature`);
+      return concat(signature, suffix);
+    });
   });
 }
 function inputBytes(
@@ -322,9 +380,70 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][]) {
   );
   return {
     wire: concat(header, ...full, ...outputs),
+    core,
+    full,
+    outputs,
+    outputsRoot: outRoot,
     txid: hex(id),
     txhash: hex(txhash),
     coinsRoot,
+  };
+}
+function costShape(
+  intent: TransactionIntent,
+  parts: ReturnType<typeof hashParts>,
+  values: Uint8Array[][][],
+): CostShape {
+  const inputCount = intent.inputs.length,
+    outputCount = intent.outputs.length;
+  // Serialized sizes the field reads push, from the transaction itself (P05).
+  const pathSizes = (outputs: AssetOutput[]) => {
+    const widths: number[] = [];
+    for (const o of outputs) o.paths.forEach((path, slot) => { widths[slot] = Math.max(widths[slot] ?? 0, 1 + path.length); });
+    return widths;
+  };
+  const coins = intent.inputs.flatMap((x) => (x.kind === "spend" ? [x.coin] : []));
+  const fields: FieldSizes = {
+    0xdb: pathSizes(coins),
+    0xdc: intent.inputs.map((x) => (x.kind === "spend" ? encodeAssetOutput(x.coin).length : 0)),
+    0xe6: pathSizes(intent.outputs),
+    0xe7: parts.outputs.map((o) => o.length),
+  };
+  return {
+    wireBytes: parts.wire.length,
+    inputs: intent.inputs.map((input, i) => {
+      const ws = witnesses(input).map((w, j) => {
+        const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
+        const script = unhex(m.scriptHex);
+        // Arguments are pushed in order; a mint's 16-byte delta goes on top.
+        const argumentBytes = values[i]![j]!.map((v) => v.length);
+        if (input.kind === "mint") argumentBytes.push(16);
+        return {
+          scriptBytes: script.length,
+          siblings: m.proof.length,
+          vmCu: intent.fee.invocationCu?.[`${i}:${j}`] ??
+            staticInvocationCu(script, argumentBytes, inputCount, outputCount, fields),
+        };
+      });
+      return input.kind === "mint"
+        ? {
+            kind: "mint" as const,
+            coreBytes: parts.core[i]!.length,
+            fullBytes: parts.full[i]!.length,
+            witnesses: [ws[0]!] as [(typeof ws)[number]],
+          }
+        : {
+            kind: "spend" as const,
+            coreBytes: parts.core[i]!.length,
+            fullBytes: parts.full[i]!.length,
+            coinOutputBytes: encodeAssetOutput(input.coin).length,
+            witnesses: ws,
+          };
+    }),
+    outputs: parts.outputs.map((bytes, j) => ({
+      bytes: bytes.length,
+      burn: !!(intent.outputs[j]!.flags & 2),
+    })),
   };
 }
 function accounting(intent: TransactionIntent) {
@@ -358,32 +477,157 @@ function accounting(intent: TransactionIntent) {
       b = outs.get(id) ?? 0n;
     if (b > a) {
       const delta = b - a;
-      if (delta > I128) throw Error("mint delta exceeds VM int128");
+      // C16a: a mint amount is an amount; 2^62 also fits the VM's int128.
+      if (delta > MAX_MONEY)
+        throw Error(`mint amount ${delta} for token ${id} is outside MoneyRange 0..2^62 (C16a)`);
       deltas[id] = delta;
     }
     const burn = (a > b ? a - b : 0n) + (explicit.get(id) ?? 0n);
     if (burn) burns[id] = burn;
   }
-  return { fee: nativeIn - nativeOut, deltas, burns, tokenOutputs };
+  const fee = nativeIn - nativeOut;
+  if (fee > MAX_MONEY) throw Error(`native fee ${fee} is outside MoneyRange 0..2^62 (C16a)`);
+  return { fee, deltas, burns, tokenOutputs };
 }
 export function prepareTransactionCall(
   intent: TransactionIntent,
 ): TransactionPlan {
+  if (intent.change === undefined) return { ...prepareExact(intent), changeIndex: null };
+  const { change, ...rest } = intent;
+  const output = change?.output;
+  if (!output || output.flags !== 0 || output.tokenId !== undefined)
+    throw Error("change output must be native and spendable (flags 0)");
+  const at = change.index ?? rest.outputs.length;
+  if (!Number.isInteger(at) || at < 0 || at > rest.outputs.length)
+    throw Error(`change index ${at} is outside 0..${rest.outputs.length}`);
+  let remainder = 0n;
+  for (const input of rest.inputs)
+    if (input.kind === "spend" && !(input.coin.flags & 1)) remainder += input.coin.value;
+  for (const o of rest.outputs) if (!(o.flags & 1)) remainder -= o.value;
+  const placed = (value: bigint): TransactionIntent => ({
+    ...rest,
+    outputs: [...rest.outputs.slice(0, at), { ...output, value }, ...rest.outputs.slice(at)],
+  });
+  const dust = rest.fee?.parameters?.dustLimitAtoms ?? 0n;
+  if (remainder >= 0n) {
+    // The change value does not change the shape (u64 on the wire), so a probe with
+    // value 0 prices the final transaction exactly.
+    const need = prepareExact(placed(0n), at).requiredFeeAtoms;
+    if (remainder - need >= dust) return { ...prepareExact(placed(remainder - need)), changeIndex: at };
+  }
+  const need = remainder >= 0n ? prepareExact(rest, -1).requiredFeeAtoms : undefined;
+  if (need === undefined || remainder < need)
+    throw Error(`native inputs leave ${remainder} atoms after the outputs, but the fee needs ${need ?? "more"} atoms`);
+  return { ...prepareExact(rest), changeIndex: null };
+}
+/**
+ * The fee the intent's final shape requires under its fee policy, without checking that
+ * the intent pays it. With `intent.change`, the change output is priced in place.
+ */
+export function estimateTransactionCuAndFee(intent: TransactionIntent): FeeRequirement {
+  if (intent.change === undefined) return prepareExact(intent, -1).feeRequirement;
+  const { change, ...rest } = intent;
+  const at = change.index ?? rest.outputs.length;
+  if (!Number.isInteger(at) || at < 0 || at > rest.outputs.length)
+    throw Error(`change index ${at} is outside 0..${rest.outputs.length}`);
+  const outputs = [...rest.outputs.slice(0, at), { ...change.output, value: 0n } as AssetOutput, ...rest.outputs.slice(at)];
+  return prepareExact({ ...rest, outputs }, at).feeRequirement;
+}
+export type FeeSimulationResult = {
+  estimate: FeeRequirement;
+  changeOutputIndex: number;
+  totalNativeInputs: bigint;
+  nonChangeNativeOutputs: bigint;
+  requiredFeeAtoms: bigint;
+  feeAtoms: bigint;
+  changeValue: bigint;
+  adjustedOutputs: AssetOutput[];
+  adjustedIntent: TransactionIntent;
+};
+/**
+ * Set the value of an existing native output (by default the last native spendable one)
+ * so that the transaction pays exactly its required fee. Unlike `intent.change`, which
+ * drops change below the dust limit, this rejects it.
+ */
+export function simulateFeeAndAdjustChange(
+  intent: TransactionIntent,
+  options: { changeOutputIndex?: number } = {},
+): FeeSimulationResult {
+  if (!intent || !Array.isArray(intent.inputs) || !Array.isArray(intent.outputs))
+    throw Error("simulateFeeAndAdjustChange takes a planner TransactionIntent");
+  if (intent.change !== undefined) throw Error("intent already names a change output");
+  const native = (o: AssetOutput) => o.flags === 0 && o.tokenId === undefined;
+  let at = options.changeOutputIndex ?? -1;
+  if (options.changeOutputIndex === undefined) {
+    for (let j = intent.outputs.length - 1; j >= 0 && at < 0; j--) if (native(intent.outputs[j]!)) at = j;
+    if (at < 0) throw Error("no native spendable change output found");
+  } else if (!Number.isInteger(at) || at < 0 || at >= intent.outputs.length)
+    throw Error(`changeOutputIndex ${at} is out of range for ${intent.outputs.length} outputs`);
+  if (!native(intent.outputs[at]!)) throw Error("designated change output must be a native spendable output");
+  const others = intent.outputs.filter((_, j) => j !== at);
+  const placed = { ...intent, outputs: others, change: { output: intent.outputs[at]!, index: at } };
+  const estimate = estimateTransactionCuAndFee(placed);
+  let totalNativeInputs = 0n, nonChangeNativeOutputs = 0n;
+  for (const input of intent.inputs)
+    if (input.kind === "spend" && !(input.coin.flags & 1)) totalNativeInputs += input.coin.value;
+  for (const o of others) if (!(o.flags & 1)) nonChangeNativeOutputs += o.value;
+  const changeValue = totalNativeInputs - nonChangeNativeOutputs - estimate.requiredFeeAtoms;
+  const dust = intent.fee.parameters.dustLimitAtoms;
+  if (changeValue >= 0n && changeValue < dust)
+    throw Error(`change of ${changeValue} atoms is below the dust limit of ${dust} atoms`);
+  const plan = prepareTransactionCall(placed);
+  return {
+    estimate: plan.feeRequirement,
+    changeOutputIndex: at,
+    totalNativeInputs,
+    nonChangeNativeOutputs,
+    requiredFeeAtoms: plan.requiredFeeAtoms,
+    feeAtoms: plan.feeAtoms,
+    changeValue,
+    adjustedOutputs: plan.intent.outputs,
+    adjustedIntent: plan.intent,
+  };
+}
+/**
+ * Plan a transaction whose outputs are all given. `probe` (an output index, or -1) skips
+ * the fee checks and that output's dust check, to price a shape before its change is known.
+ */
+function prepareExact(
+  intent: TransactionIntent,
+  probe?: number,
+): Omit<TransactionPlan, "changeIndex"> {
   if (intent.profile !== PROFILE) throw Error("unsupported profile");
   unhex(intent.chainId, 32);
   const lock = intent.lock ?? 0n;
   uint(lock, 8);
   if ((lock & 255n) > 2n || ((lock & 255n) === 0n && lock !== 0n))
     throw Error("invalid P01 lock");
-  if (typeof intent.dustLimitAtoms !== "bigint" || intent.dustLimitAtoms < 0n)
-    throw Error("explicit dust limit required");
+  if (!intent.fee || typeof intent.fee !== "object")
+    throw Error(
+      "fee policy required: { parameters, rule?, maxFeeAtoms?, invocationCu? } (see SPEC_FEE_PARAMETERS)",
+    );
+  const dust = intent.fee.parameters?.dustLimitAtoms;
   if (
     !intent.inputs.length ||
-    intent.inputs.length > 65535 ||
-    intent.outputs.length > 65535
+    intent.inputs.length > 256 ||
+    intent.outputs.length > 256
   )
-    throw Error("input/output count");
+    throw Error("input/output count exceeds the C06 cap of 256");
   intent.outputs.forEach(encodeAssetOutput);
+  // C14c: a spendable native output holds at least the dust limit.
+  if (typeof dust !== "bigint" || dust < 0n)
+    throw Error("fee parameter dustLimitAtoms must be a nonnegative bigint");
+  intent.outputs.forEach((o, j) => {
+    if ((o.flags & 3) === 0 && o.value < dust && j !== probe)
+      throw Error(
+        `native output ${j} holds ${o.value} atoms, below the dust limit of ${dust} (C14c)`,
+      );
+  });
+  // C16a: every output and spent-coin amount, native or token, is in MoneyRange.
+  intent.outputs.forEach((o, j) => assertMoneyRange(o.value, `output ${j} value`));
+  intent.inputs.forEach((input, i) => {
+    if (input.kind === "spend") assertMoneyRange(input.coin.value, `input ${i} coin value`);
+  });
   const seen = new Set<string>(),
     mintIds: string[] = [];
   let spends = 0;
@@ -442,14 +686,23 @@ export function prepareTransactionCall(
     projected = intent.inputs.map((x, i) => valuesFor(x, i, undefined, true));
   const initial = hashParts(intent, empty),
     predicted = hashParts(intent, projected);
-  const required = 2n * intent.dustLimitAtoms * BigInt(totals.tokenOutputs);
-  const minimumFeeAtoms =
-    BigInt(predicted.wire.length) > required
-      ? BigInt(predicted.wire.length)
-      : required;
-  if (totals.fee < minimumFeeAtoms)
-    throw Error("native fee below byte or token-output floor");
-  const requests: FullSignatureRequest[] = [];
+  const fee = feeRequirement(
+    costShape(intent, predicted, projected),
+    totals.tokenOutputs,
+    intent.fee,
+  );
+  if (probe === undefined && totals.fee < fee.requiredFeeAtoms)
+    throw Error(
+      `native fee ${totals.fee} is below the required ${fee.requiredFeeAtoms} atoms ` +
+        `(${fee.rule} rule: byte fee ${fee.byteFeeAtoms}, token-output burn ${fee.tokenOutputBurnAtoms}, ` +
+        `cu share ${fee.cuShareAtoms} for ${fee.transactionCostCu} cu)`,
+    );
+  if (probe === undefined && totals.fee > fee.maxFeeAtoms)
+    throw Error(
+      `native fee ${totals.fee} exceeds the ceiling of ${fee.maxFeeAtoms} atoms; ` +
+        "check the change output, or set fee.maxFeeAtoms to pay more",
+    );
+  const requests: SignatureRequest[] = [];
   intent.inputs.forEach((input, i) =>
     witnesses(input).forEach((w, j) => {
       const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
@@ -471,25 +724,30 @@ export function prepareTransactionCall(
               u32(branchIndex!),
               unhex(m.leaf, 32),
             );
-      const digest = hex(
-        tagged(
-          "sighash",
-          concat(
-            unhex(intent.chainId, 32),
-            Uint8Array.of(0),
-            unhex(initial.txid, 32),
-            initial.coinsRoot,
-            selector,
-          ),
-        ),
-      );
-      for (const arg of m.args)
-        if (arg.type === "Signature")
-          requests.push({
+      const message = (mode: 0 | 1 | 2): string => {
+        if (mode === 0)
+          return hex(tagged("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(0),
+            unhex(initial.txid, 32), initial.coinsRoot, selector)));
+        if (input.kind !== "spend") throw Error("modes 01 and 02 are defined only for spend invocations");
+        if (mode === 2 && i >= initial.outputs.length)
+          throw Error(`input ${i} signs mode 02 but the transaction has no output ${i}`);
+        // OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
+        const own = tagged("owninput", concat(initial.core[i]!, bytes(encodeAssetOutput(input.coin))));
+        const outputs = mode === 1 ? initial.outputsRoot : tagged("output", bytes(initial.outputs[i]!));
+        return hex(tagged("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(mode), u32(7),
+          uint(intent.lock ?? 0n, 8), own, outputs, selector)));
+      };
+      for (const arg of m.args) {
+        if (arg.type !== "Signature") continue;
+        const chosen = signingMode(w, arg.name);
+        if (chosen === "ABSTAIN") continue;
+        const mode = MODE_BYTE[chosen];
+        requests.push({
             key: `${i}:${j}:${arg.name}`,
             argument: arg.name,
-            mode: 0,
-            digest,
+            mode,
+            signingMode: chosen,
+            digest: message(mode),
             inputIndex: i,
             witnessIndex: j,
             ...(input.kind === "mint"
@@ -501,6 +759,7 @@ export function prepareTransactionCall(
             leaf: m.leaf,
             feeAtoms: totals.fee,
           });
+      }
     }),
   );
   return {
@@ -510,7 +769,10 @@ export function prepareTransactionCall(
     projectedFullBytes: predicted.wire.length,
     txid: initial.txid,
     feeAtoms: totals.fee,
-    minimumFeeAtoms,
+    minimumFeeAtoms: fee.minimumFeeAtoms,
+    requiredFeeAtoms: fee.requiredFeeAtoms,
+    maxFeeAtoms: fee.maxFeeAtoms,
+    feeRequirement: fee,
     tokenDeltas: totals.deltas,
     tokenBurns: totals.burns,
     requests,
@@ -530,6 +792,8 @@ export function finalizeTransactionCall(
     fresh.projectedFullBytes !== plan.projectedFullBytes ||
     fresh.feeAtoms !== plan.feeAtoms ||
     fresh.minimumFeeAtoms !== plan.minimumFeeAtoms ||
+    fresh.requiredFeeAtoms !== plan.requiredFeeAtoms ||
+    fresh.maxFeeAtoms !== plan.maxFeeAtoms ||
     snapshot(fresh.tokenDeltas) !== snapshot(plan.tokenDeltas) ||
     snapshot(fresh.tokenBurns) !== snapshot(plan.tokenBurns) ||
     snapshot(fresh.requests) !== snapshot(plan.requests)
@@ -546,25 +810,140 @@ export function finalizeTransactionCall(
   );
   if (final.wire.length !== plan.projectedFullBytes)
     throw Error("projected wire length mismatch");
-  if (plan.feeAtoms < BigInt(final.wire.length))
-    throw Error("native fee below final byte floor");
   return { wire: final.wire, txid: final.txid, txhash: final.txhash, stages };
 }
 
 export {
-  DEFAULT_DUST_LIMIT_ATOMS,
-  DEFAULT_FEERATE_PER_KCU,
-  DEFAULT_SDK_PADDING_BPS,
-  DEFAULT_TX_KNEE_SHIFT,
-  estimateTransactionCuAndFee,
-  simulateFeeAndAdjustChange,
-  type FeeSimulationOptions,
-  type FeeSimulationResult,
-  type SimInput,
-  type SimOutput,
-  type SimTransactionLike,
-  type SimWitness,
-  type SimWitnessMethod,
-  type TransactionFeeEstimate,
-} from "./runtime.js";
+  APPROVED_COST_SCHEDULE,
+  DEFAULT_MAX_FEE_MULTIPLE,
+  MAX_MONEY,
+  SPEC_FEE_PARAMETERS,
+  byteFee,
+  cuShareAtoms,
+  feeRequirement,
+  indexedByteFee,
+  staticInvocationCu,
+  type FieldSizes,
+  linearCost,
+  transactionCost,
+  type CostSchedule,
+  type FeeRule,
+  type FeeParameters,
+  type FeePolicy,
+  type FeeRequirement,
+} from "./fees.js";
 
+
+
+// ---------------------------------------------------------------------------
+// Intents for one contract call among other inputs (used by generated bindings).
+
+export type ContractSpendContext = Readonly<{
+  chainId: string;
+  prevTxid: string;
+  prevIndex: number;
+  /** Defaults to 0xffffffff (no relative lock). */
+  sequence?: number;
+  coin: AssetOutput;
+  /** The coin path to satisfy; defaults to 0. */
+  pathIndex?: number;
+  /** Witnesses for the path's other branches, in path order. */
+  companions?: readonly SelectedWitness[];
+  /** Other inputs, such as fee-paying wallet coins. */
+  otherInputs?: readonly PlannedInput[];
+  /** Position of the contract input among the inputs; defaults to 0. */
+  inputIndex?: number;
+  outputs: readonly AssetOutput[];
+  /** A change output; the planner then computes the fee and the change value. */
+  change?: TransactionChange;
+  lock?: bigint;
+  fee: FeePolicy;
+}>;
+export type ContractMintContext = Readonly<{
+  chainId: string;
+  /** The transaction's other inputs; at least one must consume a coin. */
+  inputs: readonly PlannedInput[];
+  /** Position of the mint input; defaults to the end. */
+  inputIndex?: number;
+  outputs: readonly AssetOutput[];
+  change?: TransactionChange;
+  lock?: bigint;
+  fee: FeePolicy;
+}>;
+type Artifact = SelectedWitness["artifact"];
+
+function placed(inputs: readonly PlannedInput[], input: PlannedInput, index: number | undefined): PlannedInput[] {
+  const at = index ?? 0;
+  if (!Number.isInteger(at) || at < 0 || at > inputs.length)
+    throw Error(`inputIndex ${at} is outside 0..${inputs.length}`);
+  return [...inputs.slice(0, at), input, ...inputs.slice(at)];
+}
+export function contractSpendIntent(
+  artifact: Artifact,
+  methodName: string,
+  context: ContractSpendContext,
+  args: Record<string, WitnessValue>,
+): TransactionIntent {
+  if (!context || typeof context !== "object") throw Error("spend context required");
+  const pathIndex = context.pathIndex ?? 0;
+  const path = context.coin?.paths?.[pathIndex];
+  if (!Array.isArray(path)) throw Error(`coin has no path ${pathIndex}`);
+  const companions = [...(context.companions ?? [])];
+  let own = false;
+  const witnesses = path.map((branch) => {
+    if (!own && context.coin.branches[branch] === artifact.policy.root) {
+      own = true;
+      return { artifact, methodName, args };
+    }
+    const next = companions.shift();
+    if (!next) throw Error(`coin path ${pathIndex} needs a witness for branch ${branch}; pass it in companions`);
+    return next;
+  });
+  if (!own) throw Error(`coin path ${pathIndex} does not require contract ${artifact.contract}`);
+  if (companions.length) throw Error(`${companions.length} unused companion witness(es)`);
+  const input: SpendInput = {
+    kind: "spend",
+    prevTxid: context.prevTxid,
+    prevIndex: context.prevIndex,
+    sequence: context.sequence ?? 0xffffffff,
+    coin: context.coin,
+    pathIndex,
+    witnesses,
+  };
+  return {
+    profile: artifact.target,
+    chainId: context.chainId,
+    ...(context.lock === undefined ? {} : { lock: context.lock }),
+    fee: context.fee,
+    inputs: placed(context.otherInputs ?? [], input, context.inputIndex),
+    outputs: [...context.outputs],
+    ...(context.change === undefined ? {} : { change: context.change }),
+  };
+}
+export function contractMintIntent(
+  artifact: Artifact,
+  methodName: string,
+  context: ContractMintContext,
+  args: Record<string, WitnessValue>,
+): TransactionIntent {
+  if (!context || typeof context !== "object") throw Error("mint context required");
+  const inputs = context.inputs ?? [];
+  const input: MintInput = { kind: "mint", artifact, methodName, args };
+  return {
+    profile: artifact.target,
+    chainId: context.chainId,
+    ...(context.lock === undefined ? {} : { lock: context.lock }),
+    fee: context.fee,
+    inputs: placed(inputs, input, context.inputIndex ?? inputs.length),
+    outputs: [...context.outputs],
+    ...(context.change === undefined ? {} : { change: context.change }),
+  };
+}
+/** True when the plan invokes `methodName` of `artifact` in some input. */
+export function planInvokes(plan: TransactionPlan, artifact: Artifact, methodName: string): boolean {
+  return plan.intent.inputs.some((input) =>
+    input.kind === "mint"
+      ? input.artifact.policy.root === artifact.policy.root && input.methodName === methodName
+      : input.witnesses.some((w) => w.artifact.policy.root === artifact.policy.root && w.methodName === methodName),
+  );
+}

@@ -3,9 +3,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../dist/generic.js';
 import { hex, unhex, uint } from '../dist/compiler.js';
-import { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall } from '../dist/transaction-runtime.js';
+import { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall, SPEC_FEE_PARAMETERS, MAX_MONEY } from '../dist/transaction-runtime.js';
 
-const source = readFileSync(new URL('../examples/gallery/fungible-token.lotus', import.meta.url), 'utf8');
+// Rebuild the compiler fixture from its original single-owner source. The
+// daemon's immutable fixture header retains the bytes from its original import.
+const source = readFileSync(new URL('../fixtures/fungible-token-v2.lotus', import.meta.url), 'utf8');
 const testScalar = unhex('00'.repeat(31) + '03'); // Published BIP340 test scalar; no wallet or network key.
 const publicKey = hex(schnorr.getPublicKey(testScalar));
 const bindings = { TokenWallet: { owner: publicKey }, FungibleToken: { issuer: publicKey } };
@@ -17,7 +19,8 @@ const token = value => ({ flags: 1, value, tokenId, branches: [wallet.policy.roo
 const witness = (artifact, methodName, args) => ({ artifact, methodName, args });
 const nativeSpend = (prevTxid, prevIndex, coin) => ({ kind: 'spend', prevTxid, prevIndex,
   sequence: 0xffffffff, coin, pathIndex: 0, witnesses: [witness(wallet, 'spend', { signature: null })] });
-const common = { profile: 'P01-P02-P03-candidate-2026-10-14', chainId: '44'.repeat(32), dustLimitAtoms: 500n };
+const common = { profile: 'P01-P02-P03-candidate-2026-10-14', chainId: '44'.repeat(32),
+  fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 500n }, rule: 'consensus', maxFeeAtoms: MAX_MONEY } };
 const mintIntent = { ...common, inputs: [nativeSpend('11'.repeat(32), 0, native(10000n)),
   { kind: 'mint', artifact: mint, methodName: 'issue', args: { signature: null } }],
 outputs: [token(1000n), native(7000n)] };
@@ -72,7 +75,7 @@ function transaction(plan, final, signed) {
       ...(request.positiveDelta === undefined ? {} : { positiveDelta: hex(uint(request.positiveDelta, 16)) }) };
   });
   return { profile: plan.intent.profile, chainId: plan.intent.chainId,
-    dustLimitAtoms: plan.intent.dustLimitAtoms.toString(), inputs: plan.intent.inputs.map(inputJson),
+    dustLimitAtoms: plan.intent.fee.parameters.dustLimitAtoms.toString(), inputs: plan.intent.inputs.map(inputJson),
     outputs: plan.intent.outputs.map(outputJson),
     coinWires: plan.intent.inputs.map(input => input.kind === 'mint' ? null : hex(encodeAssetOutput(input.coin))),
     unsignedWire: hex(plan.unsignedWire), wire: hex(final.wire), txid: final.txid, txhash: final.txhash,
@@ -83,7 +86,10 @@ function transaction(plan, final, signed) {
     requests: annotated };
 }
 const fixture = { schema: 'lotus-v2/fungible-token-fixture/1', source, publicTestKey: publicKey,
-  artifacts: { TokenWallet: wallet, FungibleRules: rules, FungibleToken: mint },
+  // The fixture predates the artifacts' compiler and source records; it carries the
+  // source once at the top instead.
+  artifacts: Object.fromEntries(Object.entries({ TokenWallet: wallet, FungibleRules: rules, FungibleToken: mint })
+    .map(([name, { compiler, source, ...artifact }]) => [name, artifact])),
   holderPolicy: { branches: [wallet.policy.root, rules.policy.root], paths: [[0, 1]] },
   transactions: { mint: transaction(mintPlan, minted, mintSigs),
     transfer: transaction(transferPlan, transferred, transferSigs),

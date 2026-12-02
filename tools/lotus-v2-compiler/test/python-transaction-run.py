@@ -12,7 +12,6 @@ from lotus_v2_transaction_runtime import (
 
 payload = json.load(sys.stdin)
 intent = payload["intent"]
-intent["dustLimitAtoms"] = int(intent["dustLimitAtoms"])
 
 
 def convert_output(output):

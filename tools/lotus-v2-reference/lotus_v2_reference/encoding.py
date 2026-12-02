@@ -22,8 +22,9 @@ class Profile:
             raise ValueError("max_output_branches must be 1..16")
         if not 1 <= self.max_output_paths <= 16:
             raise ValueError("max_output_paths must be 1..16")
-        if not 1 <= self.max_output_bytes <= 812:
-            raise ValueError("max_output_bytes must be 1..812")
+        # P01: at most 812 bytes, or 844 with a HAS_STATE state root.
+        if not 1 <= self.max_output_bytes <= 844:
+            raise ValueError("max_output_bytes must be 1..844")
         if not 0 <= self.max_bytes_field <= 2**64 - 1:
             raise ValueError("max_bytes_field must fit u64")
 
@@ -35,6 +36,8 @@ class Output:
     token_id: bytes | None
     branches: tuple[bytes, ...]
     paths: tuple[tuple[int, ...], ...]
+    # Present iff flags bit 2 (HAS_STATE, 0x04) is set (C05).
+    state_root: bytes | None = None
 
 
 def encode_int(value: int, width: int, *, signed: bool = False) -> bytes:
@@ -66,6 +69,10 @@ def encode_bytes(value: bytes, *, max_length: int) -> bytes:
 
 
 T = TypeVar("T")
+
+# C06: at most 256 inputs (spends and mints together) and 256 outputs.
+MAX_INPUTS = 256
+MAX_OUTPUTS = 256
 
 
 def encode_vec(values: Sequence[T], encode_item: Callable[[T], bytes], *, max_count: int) -> bytes:
@@ -128,7 +135,7 @@ class Reader:
 def _validate_output(output: Output, profile: Profile) -> None:
     if not isinstance(output, Output):
         raise ValueError("expected Output")
-    if output.flags not in (0, 1, 2, 3):
+    if type(output.flags) is not int or not 0 <= output.flags <= 7:
         raise ValueError("unknown output flags")
     encode_int(output.value, 8)
     if output.flags & 1:
@@ -136,6 +143,16 @@ def _validate_output(output: Output, profile: Profile) -> None:
             raise ValueError("token ID must be nonzero h32")
     elif output.token_id is not None:
         raise ValueError("native output has token ID")
+    if output.flags & 6 == 6:
+        # A burn never enters UtxoRoot, so state on it would mean nothing.
+        raise ValueError("burn output cannot carry state")
+    if output.flags & 4:
+        if not isinstance(output.state_root, bytes) or len(output.state_root) != 32:
+            raise ValueError("state root must be h32")
+        if output.state_root == bytes(32):
+            raise ValueError("state root must be nonzero")
+    elif output.state_root is not None:
+        raise ValueError("stateless output has state root")
     if not 1 <= len(output.branches) <= profile.max_output_branches:
         raise ValueError("branch count out of bounds")
     if any(not isinstance(b, bytes) or len(b) != 32 for b in output.branches):
@@ -165,6 +182,8 @@ def encode_output(output: Output, profile: Profile) -> bytes:
     result = bytes([output.flags]) + encode_int(output.value, 8)
     if output.token_id is not None:
         result += output.token_id
+    if output.state_root is not None:
+        result += output.state_root
     result += encode_vec(output.branches, lambda branch: branch, max_count=profile.max_output_branches)
     result += encode_vec(
         output.paths,
@@ -181,10 +200,11 @@ def decode_output(frame: bytes, profile: Profile) -> Output:
         raise DecodeError("output frame exceeds profile bound")
     reader = Reader(frame)
     flags = reader.integer(1)
-    if flags not in (0, 1, 2, 3):
+    if not 0 <= flags <= 7:
         raise DecodeError("unknown output flags")
     value = reader.integer(8)
     token_id = reader.take(32) if flags & 1 else None
+    state_root = reader.take(32) if flags & 4 else None
     branches = reader.vec(lambda: reader.take(32), max_count=profile.max_output_branches, min_item_bytes=32)
     paths = reader.vec(
         lambda: reader.vec(
@@ -196,7 +216,7 @@ def decode_output(frame: bytes, profile: Profile) -> Output:
         min_item_bytes=1,
     )
     reader.finish()
-    result = Output(flags, value, token_id, branches, paths)
+    result = Output(flags, value, token_id, branches, paths, state_root)
     try:
         _validate_output(result, profile)
     except ValueError as exc:

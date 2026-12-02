@@ -70,7 +70,7 @@ class OutputTests(unittest.TestCase):
 
     def test_reject_malformed_frames(self):
         good = bytes.fromhex(FIXTURES["valid"][0]["wire"])
-        bad = [good + b"\x00", good[:-1], b"\x04" + good[1:],
+        bad = [good + b"\x00", good[:-1], b"\x08" + good[1:],
                good[:9] + b"\x00" + good[10:],  # no branch
                good[:9] + b"\x11" + good[10:],  # branch cap before allocation
                good[:-1] + b"\x01",  # index outside only branch
@@ -83,6 +83,27 @@ class OutputTests(unittest.TestCase):
         for wire in bad:
             with self.subTest(wire=wire.hex()), self.assertRaises(DecodeError):
                 decode_output(wire, PROFILE)
+
+    def test_has_state_carries_a_state_root_after_the_token_id(self):
+        token, state, branch = b"\x44" * 32, b"\x55" * 32, b"\x66" * 32
+        # flags 05 || value 7 || token_id || state_root || [branch] || [[0]]
+        wire = (b"\x05" + (7).to_bytes(8, "little") + token + state +
+                b"\x01" + branch + b"\x01\x01\x00")
+        self.assertEqual(len(wire), 109)
+        output = Output(5, 7, token, (branch,), ((0,),), state)
+        self.assertEqual(encode_output(output, PROFILE), wire)
+        self.assertEqual(decode_output(wire, PROFILE), output)
+        # Native with state: flags 04, no token ID.
+        native = b"\x04" + bytes(8) + state + b"\x01" + branch + b"\x01\x01\x00"
+        self.assertEqual(len(native), 77)
+        self.assertEqual(decode_output(native, PROFILE), Output(4, 0, None, (branch,), ((0,),), state))
+        with self.assertRaises(DecodeError):
+            decode_output(native[:40], PROFILE)
+        for bad in (Output(4, 0, None, (branch,), ((0,),)),          # bit without root
+                    Output(0, 0, None, (branch,), ((0,),), state),   # root without bit
+                    Output(4, 0, None, (branch,), ((0,),), b"\x55" * 31)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                encode_output(bad, PROFILE)
 
     def test_reject_noncanonical_paths_and_profile(self):
         cases = [((0, 0),), ((1, 0),), ((2,),), ((0,), (0,)),

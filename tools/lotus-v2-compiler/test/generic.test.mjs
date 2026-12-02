@@ -83,7 +83,7 @@ test('argument reuse and control flow retain copies while safe checksig fusion a
 test('loop and unknown opcodes block argument last-use removal', () => {
   const span = { start: 0, end: 1 };
   const entry = (op, byte, delta) => ({ wire: Uint8Array.of(byte), map: { op, source: span, byteStart: 0, byteEnd: 1 }, delta });
-  for (const [op, byte] of [['ENUMERATE_OUTPUTS', 0x68], ['ENUMERATE_INPUTS', 0x67], ['FUTURE_CONTROL', 0xf0]]) {
+  for (const [op, byte] of [['ENUMERATE', 0x69], ['FUTURE_CONTROL', 0xf0]]) {
     const source = [entry('ZERO',0,1), entry('PICK',0x7d,0), entry(op,byte,0),
       entry('DROP',0x79,-1), entry('N(1)',0x4e,1)];
     const optimized = optimizeInstructions(source,1);
@@ -128,7 +128,7 @@ test('bound templates change policy and build deterministic sorted method proofs
   }
   assert.equal(methodLeafHash(a, 'reveal').kind, 'MethodLeafHash');
   assert.equal(contractRootHash(a).kind, 'ContractRootHash');
-  assert.match(generateContractTypeScript(a), /prepareSpend\(context: CallContext/);
+  assert.match(generateContractTypeScript(a), /prepareSpend\(context: ContractSpendContext/);
 });
 
 test('pure helper inlining yields same script as direct expression and preserves origin', () => {
@@ -145,7 +145,7 @@ test('UTF-8 source spans, strict template types and reserved names', () => {
   const a = compileContract(source, { contract: 'Vault', bindings: { Vault: { owner: key3, expected: zero } } });
   assert(a.methods[0].sourceMap[0].source.start > make().methods[0].sourceMap[0].source.start + 8);
   assert.throws(() => compileContract(vault, { contract: 'Vault', bindings: { Vault: { owner: zero, expected: zero } } }), /x-only curve point/);
-  assert.throws(() => compileContract(vault, { contract: 'Vault', bindings: { Vault: { owner: key3 } } }), /constructor arity/);
+  assert.throws(() => compileContract(vault, { contract: 'Vault', bindings: { Vault: { owner: key3 } } }), /missing constructor binding Vault\.expected/);
   assert.throws(() => compileContract('contract class { function spend() { require(true); } }', { contract: 'class', bindings: {} }), /reserved/);
   assert.throws(() => compileContract('contract A { function m(x: Int) { require(sha256(x) == x); } }', { contract: 'A', bindings: {} }), /expects byte/);
 });
@@ -161,7 +161,7 @@ contract Verifier<root: ContractRootHash, leaf: MethodLeafHash> {
   assert(verifier.methods[0].scriptHex.includes(target.methods[0].leaf));
   const mismatched = compileContract(source, { contract: 'Verifier', bindings: { Verifier: { root: zero, leaf: target.methods[0].leaf } } });
   assert.notEqual(verifier.methods[0].scriptHex, mismatched.methods[0].scriptHex);
-  assert.throws(() => compileContract(source, { contract: 'Verifier', bindings: { Verifier: { root: target.policy.root } } }), /constructor arity/);
+  assert.throws(() => compileContract(source, { contract: 'Verifier', bindings: { Verifier: { root: target.policy.root } } }), /missing constructor binding Verifier\.leaf/);
 });
 
 test('recursive helpers and hash-dependency cycles reject', () => {

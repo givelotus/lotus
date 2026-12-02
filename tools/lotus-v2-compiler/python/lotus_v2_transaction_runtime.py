@@ -1,7 +1,7 @@
 """Explicit P01 spend/mint planner; no script or chain-context validation."""
 
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from typing import Any
 from lotus_v2_call_runtime import (
@@ -15,9 +15,10 @@ from lotus_v2_call_runtime import (
     tagged,
     ui,
 )
+from lotus_v2_call_runtime import MAX_MONEY, money_range
+from lotus_v2_fees import fee_policy, fee_requirement, static_invocation_cu
 
 U128_MAX = (1 << 128) - 1
-I128_MAX = (1 << 127) - 1
 
 
 def _checked_add(a: int, b: int) -> int:
@@ -107,11 +108,30 @@ def _method(witness: dict, root: str, kind: str) -> dict:
     for arg in method["args"]:
         value = arguments[arg["name"]]
         if arg["type"] == "Signature":
-            if value is not None:
-                raise ValueError("Signature argument must be empty signing slot")
+            if value is not None and value not in _MODE_BYTE and value != "ABSTAIN":
+                raise ValueError(
+                    f"signature slot {arg['name']} must be null, \"FULL\", \"OWN_INPUT_ALL_OUTPUTS\", "
+                    '"OWN_INPUT_ONE_OUTPUT" or "ABSTAIN"'
+                )
+            if kind == "mint" and value in ("OWN_INPUT_ALL_OUTPUTS", "OWN_INPUT_ONE_OUTPUT"):
+                raise ValueError(
+                    f"signature slot {arg['name']}: modes 01 and 02 are defined only for spend invocations"
+                )
+        elif isinstance(value, str):
+            raise ValueError(f"argument {arg['name']} is a {arg['type']}, not a signing mode")
         else:
             encode_value(arg["type"], value)
     return method
+
+
+# P01 signing modes for a Signature slot; None means FULL. ABSTAIN puts 64 zero bytes
+# in the slot (CHECKSIG false); an empty operand would be a script error.
+_MODE_BYTE = {"FULL": 0, "OWN_INPUT_ALL_OUTPUTS": 1, "OWN_INPUT_ONE_OUTPUT": 2}
+
+
+def _signing_mode(witness: dict, name: str) -> str:
+    value = witness["args"][name]
+    return value if isinstance(value, str) else "FULL"
 
 
 def _core_witness(witness: dict) -> bytes:
@@ -142,15 +162,19 @@ def _values(
         for arg in method["args"]:
             if arg["type"] == "Signature":
                 key = f"{index}:{j}:{arg['name']}"
-                value = (
-                    bytes(64)
-                    if projected
-                    else (
-                        encode_value("Signature", signatures[key])
-                        if signatures is not None
-                        else b""
-                    )
-                )
+                mode = _signing_mode(witness, arg["name"])
+                suffix = b"" if mode in ("FULL", "ABSTAIN") else bytes([_MODE_BYTE[mode]])
+                if mode == "ABSTAIN":
+                    value = bytes(64)
+                elif projected:
+                    value = bytes(64 + len(suffix))
+                elif signatures is None:
+                    value = b""
+                else:
+                    signature = signatures[key]
+                    if type(signature) is not bytes or len(signature) != 64:
+                        raise ValueError(f"signature {key} must be the 64-byte BIP340 signature")
+                    value = signature + suffix
             else:
                 value = encode_value(arg["type"], witness["args"][arg["name"]])
             args.append(value)
@@ -229,9 +253,55 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]]) -> dict:
     )
     return {
         "wire": header + b"".join(full) + b"".join(outputs),
+        "core": core,
+        "full": full,
+        "outputs": outputs,
+        "outputsRoot": outputs_root,
         "txid": txid.hex(),
         "txhash": txhash.hex(),
         "coinsRoot": coins_root,
+    }
+
+
+def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]], policy: dict) -> dict:
+    inputs, outputs = intent["inputs"], intent["outputs"]
+    # Serialized sizes the field reads push, from the transaction itself (P05).
+    def path_sizes(items):
+        widths: list[int] = []
+        for item in items:
+            for slot, path in enumerate(item["paths"]):
+                widths.extend([0] * (slot + 1 - len(widths)))
+                widths[slot] = max(widths[slot], 1 + len(path))
+        return widths
+    fields = {
+        0xDB: path_sizes([item["coin"] for item in inputs if item["kind"] == "spend"]),
+        0xDC: [len(encode_asset_output(item["coin"])) if item["kind"] == "spend" else 0 for item in inputs],
+        0xE6: path_sizes(outputs),
+        0xE7: [len(b) for b in parts["outputs"]],
+    }
+    shaped = []
+    for i, item in enumerate(inputs):
+        witnesses = []
+        for j, witness in enumerate(_witnesses(item)):
+            method = next(m for m in witness["artifact"]["methods"] if m["name"] == witness["methodName"])
+            script = hx(method["scriptHex"])
+            sizes = [len(v) for v in values[i][j]] + ([16] if item["kind"] == "mint" else [])
+            witnesses.append({
+                "scriptBytes": len(script),
+                "siblings": len(method["proof"]),
+                "vmCu": policy["invocationCu"].get(f"{i}:{j}")
+                if f"{i}:{j}" in policy["invocationCu"]
+                else static_invocation_cu(script, sizes, len(inputs), len(outputs), fields),
+            })
+        entry = {"kind": item["kind"], "coreBytes": len(parts["core"][i]), "fullBytes": len(parts["full"][i]),
+                 "witnesses": witnesses}
+        if item["kind"] == "spend":
+            entry["coinOutputBytes"] = len(encode_asset_output(item["coin"]))
+        shaped.append(entry)
+    return {
+        "wireBytes": len(parts["wire"]),
+        "inputs": shaped,
+        "outputs": [{"bytes": len(b), "burn": bool(outputs[j]["flags"] & 2)} for j, b in enumerate(parts["outputs"])],
     }
 
 
@@ -271,13 +341,17 @@ def _accounting(intent: dict) -> tuple[int, dict[str, int], dict[str, int], int]
         )
         if output_amount > input_amount:
             delta = output_amount - input_amount
-            if delta > I128_MAX:
-                raise ValueError("mint delta exceeds VM int128")
+            # C16a: a mint amount is an amount; 2^62 also fits the VM's int128.
+            if delta > MAX_MONEY:
+                raise ValueError(f"mint amount {delta} for token {token_id} is outside MoneyRange 0..2^62 (C16a)")
             deltas[token_id] = delta
         burn = max(0, input_amount - output_amount) + explicit.get(token_id, 0)
         if burn:
             burns[token_id] = burn
-    return native_in - native_out, deltas, burns, token_outputs
+    fee = native_in - native_out
+    if fee > MAX_MONEY:
+        raise ValueError(f"native fee {fee} is outside MoneyRange 0..2^62 (C16a)")
+    return fee, deltas, burns, token_outputs
 
 
 @dataclass(frozen=True)
@@ -289,13 +363,50 @@ class TransactionPlan:
     txid: str
     fee_atoms: int
     minimum_fee_atoms: int
+    required_fee_atoms: int
+    max_fee_atoms: int
+    fee_requirement: dict
     token_deltas: dict[str, int]
     token_burns: dict[str, int]
     requests: tuple[dict, ...]
     stages: dict
+    change_index: int | None = None
 
 
 def prepare_transaction_call(intent: dict) -> TransactionPlan:
+    """Plan `intent`. With `change` ({output, index?}) the planner computes the fee from
+    the final shape and fills the change; change below the dust limit is dropped."""
+    if intent.get("change") is None:
+        return _prepare_exact(intent)
+    rest = {k: v for k, v in intent.items() if k != "change"}
+    change = intent["change"]
+    output = change.get("output") if isinstance(change, dict) else None
+    if not isinstance(output, dict) or output.get("flags") != 0 or output.get("tokenId") is not None:
+        raise ValueError("change output must be native and spendable (flags 0)")
+    outputs = list(rest["outputs"])
+    at = change.get("index", len(outputs))
+    if type(at) is not int or not 0 <= at <= len(outputs):
+        raise ValueError(f"change index {at} is outside 0..{len(outputs)}")
+    remainder = sum(i["coin"]["value"] for i in rest["inputs"] if i["kind"] == "spend" and not i["coin"]["flags"] & 1)
+    remainder -= sum(o["value"] for o in outputs if not o["flags"] & 1)
+
+    def placed(value: int) -> dict:
+        return {**rest, "outputs": [*outputs[:at], {**output, "value": value}, *outputs[at:]]}
+
+    dust = fee_policy(rest.get("fee"))["parameters"]["dustLimitAtoms"]
+    if remainder >= 0:
+        need = _prepare_exact(placed(0), at).required_fee_atoms
+        if remainder - need >= dust:
+            return replace(_prepare_exact(placed(remainder - need)), change_index=at)
+    need = _prepare_exact(rest, -1).required_fee_atoms if remainder >= 0 else None
+    if need is None or remainder < need:
+        raise ValueError(
+            f"native inputs leave {remainder} atoms after the outputs, but the fee needs {need if need is not None else 'more'} atoms"
+        )
+    return _prepare_exact(rest)
+
+
+def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
     if intent.get("profile") != TARGET:
         raise ValueError("unsupported profile")
     hx(intent["chainId"], 32)
@@ -303,14 +414,23 @@ def prepare_transaction_call(intent: dict) -> TransactionPlan:
     ui(lock, 8)
     if lock & 255 > 2 or (lock & 255 == 0 and lock != 0):
         raise ValueError("invalid P01 lock")
-    dust = intent.get("dustLimitAtoms")
-    if type(dust) is not int or dust < 0:
-        raise ValueError("explicit dust limit required")
+    policy = fee_policy(intent.get("fee"))
+    dust = policy["parameters"]["dustLimitAtoms"]
     inputs, outputs = intent["inputs"], intent["outputs"]
-    if not 1 <= len(inputs) <= 65535 or len(outputs) > 65535:
-        raise ValueError("input/output count")
-    for output in outputs:
+    if not 1 <= len(inputs) <= 256 or len(outputs) > 256:
+        raise ValueError("input/output count exceeds the C06 cap of 256")
+    for j, output in enumerate(outputs):
         encode_asset_output(output)
+        # C14c: a spendable native output holds at least the dust limit.
+        if output["flags"] & 3 == 0 and output["value"] < dust and j != probe:
+            raise ValueError(
+                f"native output {j} holds {output['value']} atoms, below the dust limit of {dust} (C14c)"
+            )
+    for j, output in enumerate(outputs):
+        money_range(output["value"], f"output {j} value")
+    for i, item in enumerate(inputs):
+        if item["kind"] == "spend":
+            money_range(item["coin"]["value"], f"input {i} coin value")
     seen, mint_ids, spends = set(), [], 0
     for item in inputs:
         kind = item["kind"]
@@ -358,9 +478,18 @@ def prepare_transaction_call(intent: dict) -> TransactionPlan:
     empty = [_values(item, i) for i, item in enumerate(inputs)]
     projected = [_values(item, i, projected=True) for i, item in enumerate(inputs)]
     initial, predicted = _hash_parts(intent, empty), _hash_parts(intent, projected)
-    minimum_fee = max(len(predicted["wire"]), 2 * dust * token_outputs)
-    if fee < minimum_fee:
-        raise ValueError("native fee below byte or token-output floor")
+    need = fee_requirement(_cost_shape(intent, predicted, projected, policy), token_outputs, policy)
+    if probe is None and fee < need["requiredFeeAtoms"]:
+        raise ValueError(
+            f"native fee {fee} is below the required {need['requiredFeeAtoms']} atoms "
+            f"({need['rule']} rule: byte fee {need['byteFeeAtoms']}, token-output burn "
+            f"{need['tokenOutputBurnAtoms']}, cu share {need['cuShareAtoms']} for {need['transactionCostCu']} cu)"
+        )
+    if probe is None and fee > need["maxFeeAtoms"]:
+        raise ValueError(
+            f"native fee {fee} exceeds the ceiling of {need['maxFeeAtoms']} atoms; "
+            "check the change output, or set fee.maxFeeAtoms to pay more"
+        )
     requests = []
     for i, item in enumerate(inputs):
         for j, witness in enumerate(_witnesses(item)):
@@ -384,22 +513,29 @@ def prepare_transaction_call(intent: dict) -> TransactionPlan:
                     b"\x01" + ui(i, 4) + ui(branch_index, 4) + hx(method["leaf"], 32)
                 )
                 invocation = {"branchIndex": branch_index}
-            digest = tagged(
-                "sighash",
-                hx(intent["chainId"], 32)
-                + b"\x00"
-                + hx(initial["txid"], 32)
-                + initial["coinsRoot"]
-                + selector,
-            ).hex()
+            def message(mode: int) -> str:
+                chain = hx(intent["chainId"], 32)
+                if mode == 0:
+                    return tagged("sighash", chain + b"\x00" + hx(initial["txid"], 32)
+                                  + initial["coinsRoot"] + selector).hex()
+                if mode == 2 and i >= len(initial["outputs"]):
+                    raise ValueError(f"input {i} signs mode 02 but the transaction has no output {i}")
+                # OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
+                own = tagged("owninput", initial["core"][i] + sized(encode_asset_output(item["coin"])))
+                outs = initial["outputsRoot"] if mode == 1 else tagged("output", sized(initial["outputs"][i]))
+                return tagged("sighash", chain + bytes([mode]) + ui(7, 4) + ui(intent.get("lock", 0), 8)
+                              + own + outs + selector).hex()
+
             for arg in method["args"]:
-                if arg["type"] == "Signature":
+                chosen = _signing_mode(witness, arg["name"]) if arg["type"] == "Signature" else None
+                if chosen is not None and chosen != "ABSTAIN":
                     requests.append(
                         {
                             "key": f"{i}:{j}:{arg['name']}",
                             "argument": arg["name"],
-                            "mode": 0,
-                            "digest": digest,
+                            "mode": _MODE_BYTE[chosen],
+                            "signingMode": chosen,
+                            "digest": message(_MODE_BYTE[chosen]),
                             "inputIndex": i,
                             "witnessIndex": j,
                             "leaf": method["leaf"],
@@ -423,7 +559,10 @@ def prepare_transaction_call(intent: dict) -> TransactionPlan:
         len(predicted["wire"]),
         initial["txid"],
         fee,
-        minimum_fee,
+        need["minimumFeeAtoms"],
+        need["requiredFeeAtoms"],
+        need["maxFeeAtoms"],
+        need,
         deltas,
         burns,
         tuple(requests),
@@ -443,6 +582,8 @@ def finalize_transaction_call(
         or fresh.projected_full_bytes != plan.projected_full_bytes
         or fresh.fee_atoms != plan.fee_atoms
         or fresh.minimum_fee_atoms != plan.minimum_fee_atoms
+        or fresh.required_fee_atoms != plan.required_fee_atoms
+        or fresh.max_fee_atoms != plan.max_fee_atoms
         or fresh.token_deltas != plan.token_deltas
         or fresh.token_burns != plan.token_burns
         or fresh.requests != plan.requests
@@ -456,11 +597,84 @@ def finalize_transaction_call(
     result = _hash_parts(plan.intent, values)
     if len(result["wire"]) != plan.projected_full_bytes:
         raise ValueError("projected wire length mismatch")
-    if plan.fee_atoms < len(result["wire"]):
-        raise ValueError("native fee below final byte floor")
     return {
         "wire": result["wire"],
         "txid": result["txid"],
         "txhash": result["txhash"],
         "stages": fresh.stages,
     }
+
+
+# ---------------------------------------------------------------------------
+# Intents for one contract call among other inputs (used by generated bindings).
+
+
+def _placed(inputs: list, item: dict, index) -> list:
+    if type(index) is not int or not 0 <= index <= len(inputs):
+        raise ValueError(f"inputIndex {index} is outside 0..{len(inputs)}")
+    return [*inputs[:index], item, *inputs[index:]]
+
+
+def _framed(artifact: dict, context: dict, inputs: list) -> dict:
+    intent = {
+        "profile": artifact["target"],
+        "chainId": context["chainId"],
+        "fee": context.get("fee"),
+        "inputs": inputs,
+        "outputs": list(context["outputs"]),
+    }
+    if context.get("lock") is not None:
+        intent["lock"] = context["lock"]
+    if context.get("change") is not None:
+        intent["change"] = context["change"]
+    return intent
+
+
+def contract_spend_intent(artifact: dict, method_name: str, context: dict, args: dict) -> dict:
+    """Context: chainId, prevTxid, prevIndex, sequence?, coin, pathIndex?, companions?,
+    otherInputs?, inputIndex?, outputs, lock?, fee."""
+    path_index = context.get("pathIndex", 0)
+    paths = context["coin"]["paths"]
+    if type(path_index) is not int or not 0 <= path_index < len(paths):
+        raise ValueError(f"coin has no path {path_index}")
+    companions = list(context.get("companions", []))
+    own, witnesses = False, []
+    for branch in paths[path_index]:
+        if not own and context["coin"]["branches"][branch] == artifact["policy"]["root"]:
+            own = True
+            witnesses.append({"artifact": artifact, "methodName": method_name, "args": args})
+        elif companions:
+            witnesses.append(companions.pop(0))
+        else:
+            raise ValueError(f"coin path {path_index} needs a witness for branch {branch}; pass it in companions")
+    if not own:
+        raise ValueError(f"coin path {path_index} does not require contract {artifact['contract']}")
+    if companions:
+        raise ValueError(f"{len(companions)} unused companion witness(es)")
+    item = {
+        "kind": "spend",
+        "prevTxid": context["prevTxid"],
+        "prevIndex": context["prevIndex"],
+        "sequence": context.get("sequence", 0xFFFFFFFF),
+        "coin": context["coin"],
+        "pathIndex": path_index,
+        "witnesses": witnesses,
+    }
+    others = list(context.get("otherInputs", []))
+    return _framed(artifact, context, _placed(others, item, context.get("inputIndex", 0)))
+
+
+def contract_mint_intent(artifact: dict, method_name: str, context: dict, args: dict) -> dict:
+    """Context: chainId, inputs, inputIndex?, outputs, lock?, fee."""
+    others = list(context.get("inputs", []))
+    item = {"kind": "mint", "artifact": artifact, "methodName": method_name, "args": args}
+    return _framed(artifact, context, _placed(others, item, context.get("inputIndex", len(others))))
+
+
+def plan_invokes(plan: TransactionPlan, artifact: dict, method_name: str) -> bool:
+    root = artifact["policy"]["root"]
+    for item in plan.intent["inputs"]:
+        for witness in _witnesses(item):
+            if witness["artifact"]["policy"]["root"] == root and witness["methodName"] == method_name:
+                return True
+    return False

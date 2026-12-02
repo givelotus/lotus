@@ -4,24 +4,42 @@ This is an independent Python reference for candidate C04/P01 fixed-width intege
 
 It does not decode transactions, coinbase or input authorization, calculate commitments, run scripts, verify signatures, check asset accounting, or decide whether an output is valid in block context. Burn outputs are syntactically valid; state pruning happens elsewhere. This is validation support for future ABC daemon changes and is not an ABC patch.
 
-Run from the monorepo root:
+Run from the monorepo root. The tests need Python 3.13 (coincurve 21.0.0 has no
+wheel for 3.14 yet) and the
+`blake3` (1.0.11) and `coincurve` (21.0.0) packages pinned in `requirements.txt`, in a virtual
+environment of their own:
 
 ```sh
-PYTHONPATH=tools/lotus-v2-reference python3 -m unittest discover -s tools/lotus-v2-reference/tests -v
+python3.13 -m venv tools/lotus-v2-reference/.venv
+tools/lotus-v2-reference/.venv/bin/pip install -r tools/lotus-v2-reference/requirements.txt
+PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
+    -m unittest discover -s tools/lotus-v2-reference/tests -v
 ```
 
-`fixtures/outputs-v1.json` is a versioned, hand-reviewed wire corpus. Tests compare both encoder and decoder to those fixed bytes; they never regenerate fixture expectations. The first two output wires also match the *working-tree* structural fixture `ordinary_op_one_fixture.output` and `.burn_output` at the SHA-256 below, checked independently with this decoder on 2026-10-14. The inherited worktree HEAD fixture differed, so it is deliberately not a dynamic test dependency. The comparison decoded both wires and re-encoded them byte-for-byte (45-byte spendable and 43-byte burn output); no discrepancy was found for these applicable fields. Other structural fixture fields are outside this slice.
+## UTXO map slice
 
-Source snapshots consulted (SHA-256 of the then-current uncommitted source; no copies committed):
+`lotus_v2_reference.coin` is the canonical P02 `Coin` record, version byte and
+lifespan provenance included, and `lotus_v2_reference.utxo_tree` is the
+prefix-compressed `UtxoRoot`, its proofs and their wire frame. Tests:
+`test_coin_record.py` (the shared 116-byte Coin vector), `test_utxo_tree.py`
+(tree structure and fixed root vectors) and `test_utxo_proof.py` (wire frames
+and every verifier rule, each checked against the root the malformed proof
+folds to). The C++ unit tests in `src/lotus_v2/test_sparse_state.cpp` pin the
+same vectors.
 
-| Path | SHA-256 |
-| --- | --- |
-| `docs/lotus-v2/decisions/encoding-and-signatures.md` | `9a5c7b7393281db8bf4319aca2db6209c87cee785dba0b6f730d53a7ab5407a3` |
-| `docs/lotus-v2/decisions/commitments-and-state.md` | `82510831cdba20e326105490935bf38843896f9eec4599a0ca440e8ed25e2b8f` |
-| `docs/lotus-v2/decisions/resources-and-parameters.md` | `ca120833322c78ffca2a43c04532a121d308dd33776fc394ee90082dc51582d7` |
-| `docs/plans/implementation-entry.md` | `4e2b28be06d840cc781662dbcefb6f02b8274f7c296e249730637f3184cb6042` |
-| `daemon/docs/lotus-v2-implementation-plan.md` | `04827db9f91f539a1dc1a2151d56b3331b5e71c69b79a38b5d1b989fa76e329d` (initial read) |
-| `docs/lotus-v2/examples/candidate-smoke-vectors.json` | `854734ecbf7f538c107d4b95431c62a529e39e3477c2dbfdc88e96df0a538136` (comparison snapshot) |
+## Legacy coins and the legacy bridge
+
+`lotus_v2_reference.legacy` is the `LegacyCoinOutput` coin wire
+(`80 || value:u64 || Bytes(scriptPubKey)`), `LegacyBridgeLeaf` and the
+structural rules for a v7 input spending a legacy P2PKH or P2SH coin (P01
+"Spending a legacy coin"). `signing`, `coin` and `utxo_tree` accept a legacy
+coin wherever a spent coin's wire is used. `tests/test_legacy_bridge.py` checks
+all nine signing messages of lotusd's `src/test/data/v2_legacy_bridge.json`
+(P2PKH, P2SH 2-of-2 and mixed legacy/V2 inputs) and pins the P2PKH worked
+example published in P01. The P2SH redeem script's legacy-interpreter run is not
+modelled.
+
+`fixtures/outputs-v1.json` is a versioned, hand-reviewed wire corpus. Tests compare both encoder and decoder to those fixed bytes; they never regenerate fixture expectations.
 
 Open specification point for the implementation owner: P01 says to check additions/multiplications against overflow without choosing a machine width for parser offsets. This reference uses Python's exact integers and bounds every declared count by the profile and remaining frame bytes before constructing any tuple. ABC must implement equivalent checked arithmetic in its chosen integer widths; tests should cover counts near each width boundary and truncated frames.
 
@@ -33,14 +51,24 @@ bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost 
 coinbase underclaim, explicit native burns (including coinbase burn outputs),
 and post-block EMA. It accepts an explicit frozen `Profile`;
 the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
-not production constants. P05's primitive cost weights, several shift constants,
-`E_min`, the initial EMA/work/tail bounds, and the genesis output/commitment
-manifest remain open. No profile is supplied by the library. Shift values are explicit nonnegative
+not production constants. The genesis output/commitment manifest remains open;
+the approved P05 values are pinned in `tests/test_resources.py` instead (see
+below). No profile is supplied by the library. Shift values are explicit nonnegative
 integers; the reference does not impose a launch shift range.
 
 The transition takes independently computed `C_account` and `C_enforce`.
 It checks `C_enforce >= C_account`, funds the block burn floor from enforcement
-cost, and updates the committed EMA solely from accounting cost. A caller must
+cost, and updates the committed EMA solely from accounting cost.
+
+The burn floor and the C14b byte fee follow P05's subsidy index
+`I_sub = S * W_g / (T_g * W)` (`FeeIndex`, `subsidy_index`). The floor is
+`L_own + floor(X * sqrt(I_sub)) + Q`: the caller passes the enforcement cost of
+the coinbase-only envelope plus the coinbase (`enforce_own_cost`), which is not
+indexed, and the block's own index comes from the parent state. Byte fees use
+the index of the ancestor `COINBASE_MATURITY` blocks back, which the caller
+supplies (`fee_index`; `fee_index_ancestor_height` gives the state's height).
+The block functions in `block.py` take that ancestor state as
+`fee_index_state`, and may omit it only when it is the parent's. A caller must
 also verify each underlying charge against the frozen schedule, account for all
 block/transaction bytes, validate transaction/UTXO/token rules, and enforce any
 upgrade's earlier restrictions. This slice makes no full-block, VM, UTXO, or
@@ -70,4 +98,59 @@ explicit burns in this reference therefore use checked `u128` aggregates;
 individual transaction/output framing and per-input `u64` amounts must be
 verified by the caller. The canonical subsidy and state fields retain `u64`.
 
-Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained.
+Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained. The tail has no floor and no ceiling (`T_min` and `T_max` were removed on 2026-11-18): `absolute_tail` returns `isqrt(T_g² · W // W_g)` exactly, from a checked `u384` numerator. A tail that does not fit the `u64` `tail_subsidy` field is an open item in the spec (constants audit X16), so `advance` refuses it rather than choose an encoding.
+
+The proposed per-amount limit (C16a, awaiting owner sign-off) is `MAX_MONEY = 2^62`
+atoms, checked by `money_range` for each output, fee and stake amount. It limits
+amounts, not total supply: nothing caps or clips issuance, and `MonetaryState`
+keeps its fields. Two maximal amounts add to one past `INT64_MAX`, so sums of
+amounts need checked additions. The byte-fee check still pins the spec's
+`min_fee_per_kb = 1000`.
+
+## D10 issuance calibration
+
+`lotus_v2_reference.calibration` computes every table in
+[the issuance calibration note](../../docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md)
+with this package's exact bootstrap recurrence, absolute tail and compact-target
+codec. Its dollar inputs are labelled estimates. Run:
+
+```sh
+PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
+```
+
+`tests/test_calibration.py` pins the working-default genesis target, anchors,
+reserve and the about-100-billion supply at year 4. With no tail cap the
+issuance bound depends on work: it checks that one block's tail reaches 2^62
+atoms only at about 1.5 × 10^20 times the genesis work (u64 at about
+2.4 × 10^21), and that the 1,000-year total, the whole bootstrap reserve plus
+the tail at a sustained work level in every block with nothing burned, stays
+below 2^62 up to about 2,008 times the genesis work.
+
+## D08 resource calibration
+
+`lotus_v2_reference.resources` computes every table in
+[the resource calibration note](../../docs/lotus-v2/research/plans/lotus-v2-resource-calibration.md):
+the primitive `cu` schedule fitted to the measured timings in
+`daemon/docs/evidence/resource-calibration/`, `L(tx)` and `C_envelope` for
+typical transaction shapes, the burn floor under load, spikes and attacks, EMA
+simulations and the integer bounds. Run:
+
+```sh
+PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.resources
+```
+
+`tests/test_resources.py` checks that every measured case is covered by the
+schedule, that ordinary payments pay only the byte fee up to 100,000 tx/s, that
+a coinbase-only block stays affordable at the smallest tail while the decayed
+burn is below P05's `D*` (G3, relative to the tail), and that the burn floor
+fits u128 once blocks of 2^64 cu or more are rejected.
+
+The P05 values approved on 2026-11-18 are `APPROVED` (2 cu per wire byte,
+`C_envelope = 286 + 2F + 7N`), `APPROVED_BURN` (knee 18, `w` 10,
+`E_0 = E_min = 2^34`, `S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and
+`REFERENCE_HASH_UNIT` (1 cu = one two-compression tagged BLAKE3 hash, weights
+⌈1.5 × ratio⌉). `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration
+note's 1-cu-per-byte figures so most of its tables still reproduce. Three
+outputs moved: the liveness table is now the relative G3, the byte-margin
+rows also charge the envelope's bytes at the margin, and the Ed25519 attack
+shape uses 49,400. The 151 cu state key is a placeholder pending measurement.

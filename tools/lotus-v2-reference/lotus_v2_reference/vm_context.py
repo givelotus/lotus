@@ -7,7 +7,7 @@ asset conservation or contextual block validity.
 
 from dataclasses import dataclass
 
-from .encoding import Output, Profile as OutputProfile, encode_output
+from .encoding import MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile, encode_output
 
 
 def _h32(value: bytes, name: str) -> None:
@@ -21,7 +21,8 @@ def _freeze_output(value: Output, profile: OutputProfile) -> Output:
     if type(value.flags) is not int or type(value.value) is not int:
         raise ValueError("output flags and value must be integers")
     result = Output(value.flags, value.value, value.token_id,
-                    tuple(value.branches), tuple(tuple(path) for path in value.paths))
+                    tuple(value.branches), tuple(tuple(path) for path in value.paths),
+                    value.state_root)
     encode_output(result, profile)
     return result
 
@@ -53,8 +54,8 @@ class InvocationContext:
             raise ValueError("explicit output profile required")
         if not isinstance(self.inputs, tuple) or not isinstance(self.outputs, tuple):
             raise ValueError("inputs and outputs must be tuples")
-        if len(self.inputs) > 65535 or len(self.outputs) > 65535:
-            raise ValueError("transaction count exceeds u16")
+        if len(self.inputs) > MAX_INPUTS or len(self.outputs) > MAX_OUTPUTS:
+            raise ValueError("transaction count exceeds C06 cap")
         _h32(self.branch_root, "branch root")
         frozen_inputs = []
         for item in self.inputs:
@@ -181,7 +182,7 @@ def authenticated_context(tx, profile, chain_id: bytes, resolved: tuple,
     inputs = tuple(InputView(i.flags, c, i.prev_txid if i.flags == 3 else None)
                    for i, c in zip(tx.inputs, resolved))
     invocation = InvocationContext(inputs, tx.outputs, "mint" if mint else "spend",
-        input_index, root, OutputProfile(16, 16, 812, 8192),
+        input_index, root, OutputProfile(16, 16, 844, 8192),
         None if mint else active.path_index, branch, delta, tx, chain_id,
         identity_digests(tx, profile, chain_id).txid)
     modes = (0,) if mint else ((0, 1, 2) if input_index < len(tx.outputs) else (0, 1))

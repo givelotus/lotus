@@ -22,8 +22,25 @@ from dataclasses import dataclass, field
 
 import blake3
 
+from . import coin as coin_record, utxo_tree
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
-from .monetary import MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance
+from .monetary import (
+    MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance,
+    fee_index_ancestor_height, subsidy_index,
+)
+
+
+def _byte_fee_index(fee_index_state, parent_height, monetary, monetary_profile,
+                    height, coinbase_maturity):
+    """P05 byte-fee index: the state committed COINBASE_MATURITY + 1 blocks back.
+
+    The caller supplies that ancestor state, as it supplies header history;
+    it may be omitted only when the ancestor is the parent itself."""
+    if fee_index_state is None:
+        if fee_index_ancestor_height(height, coinbase_maturity) != parent_height:
+            raise ValueError('fee index ancestor state required')
+        fee_index_state = monetary
+    return subsidy_index(fee_index_state, monetary_profile)
 from .signing import (
     Input, Transaction, TxProfile, Witness, encode_transaction, identity_digests,
     signing_message,
@@ -33,7 +50,7 @@ from .vm import (
     branch_leaf_hash, evaluate,
 )
 
-OUTPUT_PROFILE = Profile(16, 16, 812, 8192)
+OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
 OP_TRUE = b"\x4e"
 # OP_1 pushes a numeric result bounded at 16 bytes. With base = per-result = 1
 # and one structural unit per script byte, one empty-argument witness costs 18.
@@ -127,54 +144,35 @@ class Coin:
     creation_parent_mtp: int
     coinbase: bool = False
     output: Output | None = None
+    # Lifespan provenance (C03): the creating transaction's fee divided
+    # evenly among its spendable outputs; zero for a coinbase coin.
+    fee_per_output: int = 0
 
     def key(self) -> tuple[bytes, int]:
         return (self.tx_id, self.index)
 
+    def record(self) -> coin_record.CoinRecord:
+        output = (self.output if self.output is not None
+                  else Output(0, self.value, None, (self.branch,), ((0,),)))
+        return coin_record.CoinRecord(self.tx_id, self.index, output, self.creation_height,
+                                      self.creation_parent_mtp, self.coinbase, self.fee_per_output)
+
+    @property
+    def expiration_height(self) -> int:
+        """The first height at which the coin can no longer be spent."""
+        return self.record().expiration_height
+
     def encode(self) -> bytes:
-        output = (encode_output(self.output, OUTPUT_PROFILE) if self.output is not None
-                  else encode_native_output(self.value, self.branch))
-        body = (
-            self.tx_id
-            + self.index.to_bytes(4, "little")
-            + encode_compact_size(len(output))
-            + output
-            + self.creation_height.to_bytes(8, "little")
-            + self.creation_parent_mtp.to_bytes(8, "little")
-            + bytes([1 if self.coinbase else 0])
-        )
-        if len(body) > 868:
-            raise ValueError("coin encoding exceeds MAX_COIN_BYTES")
-        return body
+        """The canonical P02 Coin record (see ``coin.py``)."""
+        return self.record().encode()
 
 
 def empty_utxo_root() -> bytes:
-    return tagged("Lotus/v2/utxo", bytes([2]))
-
-
-def _bit(key: bytes, depth: int) -> int:
-    return (key[depth // 8] >> (depth % 8)) & 1
+    return utxo_tree.EMPTY_ROOT
 
 
 def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
-    entries = [(outpoint_key(coin.tx_id, coin.index), coin) for coin in coins.values()]
-
-    def fold(rows: list[tuple[bytes, Coin]], depth: int) -> bytes:
-        if not rows:
-            return empty_utxo_root()
-        if len(rows) == 1:
-            raw = rows[0][1].encode()
-            payload = bytes([0]) + rows[0][0] + encode_compact_size(len(raw)) + raw
-            return tagged("Lotus/v2/utxo", payload)
-        left: list[tuple[bytes, Coin]] = []
-        right: list[tuple[bytes, Coin]] = []
-        for row in rows:
-            (right if _bit(row[0], depth) else left).append(row)
-        payload = bytes([1, depth & 0xFF, (depth >> 8) & 0xFF])
-        payload += fold(left, depth + 1) + fold(right, depth + 1)
-        return tagged("Lotus/v2/utxo", payload)
-
-    return fold(entries, 0)
+    return utxo_tree.root(coin.encode() for coin in coins.values())
 
 
 def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState) -> bytes:
@@ -184,6 +182,10 @@ def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryStat
     if len(payload) != 130:
         raise ValueError("state root preimage width")
     return tagged("Lotus/v2/state", payload)
+
+
+def _bit(key: bytes, depth: int) -> int:
+    return (key[depth // 8] >> (depth % 8)) & 1
 
 
 def _transaction_leaf(tx_id: bytes, tx_hash: bytes) -> bytes:
@@ -392,7 +394,8 @@ def _apply_one(
     txid = transaction_id(parent.chain_id, core, output)
     if (txid, 0) in coins:
         raise ValueError("created outpoint already occupied")
-    created = Coin(txid, 0, tx.value, spent.branch, candidate_height, parent_mtp, False)
+    created = Coin(txid, 0, tx.value, spent.branch, candidate_height, parent_mtp, False,
+                   fee_per_output=spent.value - tx.value)
     del coins[spent.key()]
     coins[created.key()] = created
     undo.steps.append(UndoStep(False, spent))
@@ -453,6 +456,7 @@ def connect_ordinary_block(
     parent_mtp: int,
     block_cap: int,
     coinbase_maturity: int = 2,
+    fee_index_state: MonetaryState | None = None,
 ) -> Connected:
     """Apply ``transactions`` or leave ``coins`` unchanged.
 
@@ -502,6 +506,11 @@ def connect_ordinary_block(
             coinbase_native_burn=0, coinbase_bytes=coinbase_bytes,
             tx_frame_prefix_bytes=0,
             account_block_cost=total_cost, enforce_block_cost=total_cost,
+            # No envelope or coinbase cost is charged here, so nothing is own cost.
+            enforce_own_cost=0,
+            fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
+                                      monetary_profile, candidate_height,
+                                      coinbase_maturity),
         )
     except ValueError:
         disconnect(undo, coins)
@@ -529,24 +538,27 @@ def write_snapshot(coins: dict[tuple[bytes, int], Coin], monetary: MonetaryState
 
 
 def _decode_coin(raw: bytes) -> Coin:
-    if len(raw) < 36 + 17:
+    if len(raw) < 36 + 34:
         raise ValueError("snapshot coin rejected")
     tx_id = raw[:32]
     index = int.from_bytes(raw[32:36], "little")
     output_len = raw[36]
-    if output_len >= 253 or 37 + output_len + 17 != len(raw):
+    if output_len >= 253 or 37 + output_len + 34 != len(raw):
         raise ValueError("snapshot coin rejected")
     decoded = decode_output(raw[37:37 + output_len], OUTPUT_PROFILE)
     tail = raw[37 + output_len:]
     if decoded.flags != 0 or decoded.token_id is not None or len(decoded.branches) != 1:
         raise ValueError("snapshot coin rejected")
-    if tail[16] > 1:
+    if tail[16] > 1 or tail[17] != coin_record.COIN_ENCODING_VERSION:
         raise ValueError("snapshot coin rejected")
-    return Coin(
+    coin = Coin(
         tx_id, index, decoded.value, decoded.branches[0],
         int.from_bytes(tail[:8], "little"), int.from_bytes(tail[8:16], "little"),
-        tail[16] == 1,
+        tail[16] == 1, fee_per_output=int.from_bytes(tail[18:26], "little"),
     )
+    if coin.encode() != raw:  # The expiry must be the one the coin's fields give.
+        raise ValueError("snapshot coin rejected")
+    return coin
 
 
 def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryState]:
@@ -578,6 +590,12 @@ def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryS
 
 def _coin_output(coin: Coin) -> Output:
     return coin.output or _payment_output(coin.value, coin.branch)
+
+
+def _check_native_minimum(outputs, dust_limit: int) -> None:
+    # C14c: a spendable native output (no HAS_TOKEN, no IS_BURN) holds at least DUST_LIMIT.
+    if any(not output.flags & 3 and output.value < dust_limit for output in outputs):
+        raise ValueError('native output below dust limit')
 
 
 def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
@@ -626,6 +644,7 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
             native_outputs = uint(native_outputs+output.value, U128, 'native outputs')
             if output.flags & 2:
                 explicit_burn += output.value
+    _check_native_minimum(tx.outputs, profile.dust_limit)
     if native_inputs < native_outputs:
         raise ValueError('native inflation')
     fee = native_inputs-native_outputs
@@ -639,7 +658,9 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     # Always authenticate every selected membership, including success-scan
     # invocations. No digest supplied by a caller is used as authorization.
     _prepare(tx, tx_profile, parent.chain_id, tuple(resolved))
+    from .deferred import check_deferred
     cost = 0
+    records = []
     for i, inp in enumerate(tx.inputs):
         for j, witness in enumerate(inp.witnesses):
             context, signing = authenticated_context(tx, tx_profile,
@@ -651,6 +672,9 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
             cost = uint(cost+result.charged_cost, U128, 'invocation cost')
             if cost > block_cap:
                 raise ValueError('block invocation cost over cap')
+            records.extend(result.records)
+    # C12a: after every invocation succeeds, in input/witness/staging order.
+    check_deferred(records, tx.outputs)
     return OrdinaryTx(native_inputs, native_outputs, len(raw), token_count, explicit_burn), cost, spent
 
 
@@ -658,7 +682,8 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
                            coins: dict, monetary: MonetaryState,
                            monetary_profile: MonetaryProfile, cost_profile, *,
                            tx_profile=PAYMENT_TX_PROFILE, vm_profile=PAYMENT_VM,
-                           block_cap: int, coinbase_maturity: int = 2) -> Connected:
+                           block_cap: int, coinbase_maturity: int = 2,
+                           fee_index_state: MonetaryState | None = None) -> Connected:
     """Atomic full framed-block candidate validation, genesis opcode allocation.
 
     Authenticated oldest history is the caller's responsibility. Development
@@ -707,6 +732,7 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             inp = tx.inputs[0]
             if inp.prev_txid != block_id(parent.chain_id, header) or inp.prev_index != height:
                 raise ValueError('coinbase parent/height')
+            _check_native_minimum(tx.outputs, monetary_profile.dust_limit)
             coinbase_bytes = len(encode_transaction(tx, tx_profile))
             coinbase_outputs = sum(out.value for out in tx.outputs)
             coinbase_burn = sum(out.value for out in tx.outputs if out.flags & 2)
@@ -724,11 +750,14 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             raise ValueError('block invocation cost over cap')
         identity = identity_digests(tx, tx_profile, parent.chain_id)
         created = []
+        spendable = sum(1 for output in tx.outputs if not output.flags & 2)
+        fee_share = 0 if n == 0 else coin_record.fee_per_output(
+            record.native_inputs - record.native_outputs, spendable)
         for j, output in enumerate(tx.outputs):
             if output.flags & 2:
                 continue
             coin = Coin(identity.txid, j, output.value, output.branches[0], height,
-                        mtp, n == 0, output)
+                        mtp, n == 0, output, fee_share)
             if coin.key() in staged:
                 raise ValueError('created outpoint already occupied')
             created.append(coin)
@@ -740,12 +769,18 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             undo.steps.append(UndoStep(True, coin))
     frames = sum(block.frame_prefix_bytes)
     envelope = authenticated_envelope_cost(frames, len(block.transactions), cost_profile)
+    # P05: the coinbase-only envelope plus the coinbase is never indexed.
+    own = block_cost(authenticated_envelope_cost(block.frame_prefix_bytes[0], 1, cost_profile),
+                     (enforce_linear[0],), monetary_profile)
     transition = advance(monetary_profile, monetary, work=child_work,
         transactions=tuple(accounted), coinbase_native_outputs=coinbase_outputs,
         coinbase_native_burn=coinbase_burn, coinbase_bytes=coinbase_bytes,
         tx_frame_prefix_bytes=frames,
         account_block_cost=block_cost(envelope, tuple(account_linear), monetary_profile),
-        enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile))
+        enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile),
+        enforce_own_cost=own,
+        fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
+                                  monetary_profile, height, coinbase_maturity))
     root = utxo_root(staged)
     state = state_root(parent.chain_id, height, root, transition.state)
     validate_child_header(header_profile, header, history, block.header,

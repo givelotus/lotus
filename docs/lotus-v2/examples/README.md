@@ -2,7 +2,7 @@
 
 Status: semantic examples for review. Listings on this page mix implemented source concepts with historical pseudocode and symbolic assembly; they are not a conformance suite. The [current compiler gallery](../../../tools/lotus-v2-compiler/examples/gallery/README.md) contains executable programs, artifacts and reference/native evidence with explicit stage limits. The [EVM conversion suite](evm-porting/README.md) adds runnable threshold, escrow, mint-limit and AMM arithmetic slices, retained negative outcomes, and proposed ERC20/ERC721/stateful designs. No illustrative hash on this page is presented as a computed result.
 
-The separately generated [structural fixtures](candidate-smoke-vectors.json) cover framing, hashing, trees and selected integer algorithms. Their [generator and scope](../tools/README.md) are explicit: they do not execute these contracts or verify a signed payment.
+These listings are not executed here; the [reference package](../../../tools/lotus-v2-reference/README.md) runs the token example's scripts in its VM tests.
 
 ## Language conventions used here
 
@@ -114,7 +114,7 @@ token_id = merkle_root(MyToken<issuer, old_token>)
 `transfer` learns its own tree's root from BRANCHROOT:
 
 ```text
-ENUMERATE_OUTPUTS                 ; loop; pushes the output index j
+TXOUTPUTCOUNT ENUMERATE           ; loop over outputs; pushes the index j
     DUP OUTPUTTOKENID             ; j, that output's token ID
     INPUTINDEX UTXOTOKENID EQUAL  ; same token as the coin being spent?
     IF
@@ -131,7 +131,7 @@ ONE                               ; the script's result
 `minted_under_rules` is in a different tree, so the rules root is a compile-time constant there, and BRANCHROOT returns the mint tree's own root, which is the token ID. This is a fragment, copied into `issue` and `upgrade`; each of those also consumes the amount the node pushed and ends with a true value:
 
 ```text
-ENUMERATE_OUTPUTS
+TXOUTPUTCOUNT ENUMERATE
     DUP OUTPUTTOKENID
     BRANCHROOT EQUAL              ; is it this token?
     IF
@@ -159,7 +159,7 @@ ONE
 ```text
 ; stack: amount
 <0>                                       ; amount burned
-ENUMERATE_INPUTS                          ; amount burned i
+TXINPUTCOUNT ENUMERATE                    ; amount burned i
     DUP INPUTFLAGS ONE NUMEQUAL           ; amount burned i isSpend?
     IF
         DUP UTXOTOKENID <old_token> EQUAL ; amount burned i isOldToken?
@@ -170,7 +170,7 @@ ENUMERATE_INPUTS                          ; amount burned i
         DROP
     ENDIF
 ENDENUMERATE
-ENUMERATE_OUTPUTS                         ; amount burned j
+TXOUTPUTCOUNT ENUMERATE                   ; amount burned j
     DUP OUTPUTTOKENID <old_token> EQUAL
     IF   OUTPUTVALUE SUB                  ; amount burned'
     ELSE DROP
@@ -180,6 +180,8 @@ SWAP GREATERTHANOREQUAL VERIFY            ; burned >= amount
 ; ... the minted_under_rules loop above ...
 ONE
 ```
+
+`upgrade` subtracts every old-token output, including an explicit `IS_BURN` output, so only an implicit burn (consuming more than is recreated) earns credit. This errs toward minting less, never more. A token under these rules cannot make an explicit burn output anyway: `transfer` requires OUTPUTREQUIRESBRANCH on each of its outputs, and that is false for an output with no spend paths.
 
 Why two trees: if `upgrade` sat in the same tree as `transfer`, a holder could satisfy the rules branch by revealing `upgrade` with made-up arguments and move units out from under the rules.
 
@@ -378,7 +380,7 @@ LC-1 proposes explicit distinct successor/payout roles (for example `2*i` and `2
 
 ## 6. Cost of loops
 
-A script that scans I inputs against O outputs does I×O body work per invocation. Repeating it on K inputs charges K×I×O, plus other costs. Execution is independent: no input is excused because another coin carries the same branch root. Static bounds ignore early exit and cache reuse (P05). The token rules above scan outputs once per token input, so a transaction moving K coins of one token to O outputs charges K×O for the rules.
+A script that scans I inputs against O outputs does I×O body work per invocation. Repeating it on K inputs charges K×I×O, plus other costs. Execution is independent: no input is excused because another coin carries the same branch root. Static bounds ignore early exit and cache reuse, and charge a loop written `TXINPUTCOUNT ENUMERATE` or `TXOUTPUTCOUNT ENUMERATE` at the actual I or O (P05); a loop whose bound is computed some other way is charged at 256. The token rules above scan outputs once per token input, so a transaction moving K coins of one token to O outputs charges K×O for the rules.
 
 ## 7. Shared data
 

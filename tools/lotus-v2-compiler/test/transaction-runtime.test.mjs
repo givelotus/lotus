@@ -8,6 +8,7 @@ import { hex, unhex } from "../dist/compiler.js";
 import {
   finalizeTransactionCall,
   prepareTransactionCall,
+  SPEC_FEE_PARAMETERS,
 } from "../dist/transaction-runtime.js";
 
 const secret3 = unhex("00".repeat(31) + "03"),
@@ -61,7 +62,10 @@ const nativeSpend = (prevTxid, prevIndex, coin) => ({
 const intent = {
   profile: "P01-P02-P03-candidate-2026-10-14",
   chainId: "44".repeat(32),
-  dustLimitAtoms: 500n,
+  fee: {
+    parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 500n },
+    rule: "consensus",
+  },
   inputs: [
     nativeSpend("11".repeat(32), 0, native(10000n)),
     {
@@ -294,7 +298,7 @@ test("wrong artifact kind, malformed mint and insufficient fee reject", () => {
         ...intent,
         outputs: [token(1000n), native(9999n)],
       }),
-    /native fee below/,
+    /native fee 1 is below the required 1000 atoms \(consensus rule/,
   );
   assert.throws(
     () => prepareTransactionCall({ ...intent, inputs: [intent.inputs[0]] }),
@@ -403,4 +407,26 @@ test("Python planner matches signed mint and transfer bytes and selectors", (t) 
       })),
     });
   }
+});
+
+test("C06 caps inputs and outputs at 256", () => {
+  const outputs = Array(257).fill(intent.outputs[0]);
+  assert.throws(
+    () => prepareTransactionCall({ ...intent, outputs }),
+    /C06 cap of 256/,
+  );
+  const inputs = Array(257).fill(intent.inputs[0]);
+  assert.throws(
+    () => prepareTransactionCall({ ...intent, inputs }),
+    /C06 cap of 256/,
+  );
+});
+
+test("C14c rejects a spendable native output below the dust limit", () => {
+  // dustLimitAtoms is 500: 499 rejects, 500 is the minimum accepted.
+  assert.throws(
+    () => prepareTransactionCall({ ...intent, outputs: [token(1000n), native(499n)] }),
+    /native output 1 holds 499 atoms, below the dust limit of 500 \(C14c\)/,
+  );
+  prepareTransactionCall({ ...intent, outputs: [token(1000n), native(500n)] });
 });

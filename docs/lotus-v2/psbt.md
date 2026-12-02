@@ -59,7 +59,7 @@ Profile limits are 16,777,216 bytes per complete binary PSBT, 1,024 bytes per
 key, 8,388,608 bytes per value, and 4,096 records per map. Check remaining bytes
 and all size arithmetic before allocation. Base64 wrappers must enforce the
 corresponding decoded limit. Native consensus/profile limits additionally
-apply, including 1..256 inputs, 0..256 outputs, at most 16 witnesses per spend,
+apply, including C06's 1..256 inputs and 0..256 outputs, at most 16 witnesses per spend,
 8,192 script bytes (`C09`, `P05`; legacy bridge `CoinOutput` `scriptPubKey` up to 10,000 bytes), 64 branch siblings, 64 arguments per witness, and
 8,192 bytes per argument. An implementation may advertise stricter resource
 limits; it MUST report rejection rather than silently discard data.
@@ -160,9 +160,11 @@ canonical round-trip and embedded outpoint equality with the template input.
 Never replace absent provenance with fabricated zero metadata.
 
 COIN_PROOF supplies a Present `CoinProof` for that COIN: use the input outpoint
-as query, that exact coin as leaf, bitmap bit d for depth d, and siblings in
-deepest-first order. Require sibling_count = popcount(bitmap), at most 256,
-and exact consumption, then run the existing sparse-tree proof verifier.
+as query, that exact coin as leaf, bitmap bit d set for each split depth d on
+the path, and siblings in deepest-first order. Require sibling_count =
+popcount(bitmap), at most 256, and exact consumption, then run the P02
+membership verifier (presence 1), which hashes each split node with its depth
+and the query key's bits below that depth.
 UTXO_ROOT must exist if any proof exists. Neither a correct proof to an
 attacker-selected root nor a parent transaction alone authenticates the full
 coin metadata or current unspent status. A signer MUST obtain the trusted

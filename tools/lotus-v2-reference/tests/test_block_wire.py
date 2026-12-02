@@ -12,7 +12,7 @@ from lotus_v2_reference.encoding import Output, encode_compact_size
 from lotus_v2_reference.block import PAYMENT_TX_PROFILE as TX
 from lotus_v2_reference.dev_genesis import make_development_genesis, DEVELOPMENT_GENESIS
 from lotus_v2_reference.header_context import HeaderChainProfile
-from lotus_v2_reference.monetary import advance, block_cost
+from lotus_v2_reference.monetary import advance, block_cost, subsidy_index
 
 COST = BlockCostProfile(1, 1, 1, 1)  # explicit unit schedule, not launch values
 CHAIN = bytes(32)
@@ -97,11 +97,76 @@ class BlockWireTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'insufficient .*entitlement'):
             advance(DEVELOPMENT_GENESIS,state,work=state.prev_work,transactions=(),
                 coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
-                tx_frame_prefix_bytes=1,account_block_cost=0,enforce_block_cost=0)
+                tx_frame_prefix_bytes=1,account_block_cost=0,enforce_block_cost=0,
+                enforce_own_cost=0,fee_index=subsidy_index(state,DEVELOPMENT_GENESIS))
         # Existing genesis also uses toy prev_work9, not target-derived work.
         from lotus_v2_reference.asert import compact_decode
         self.assertEqual((1<<256)//(compact_decode(HEADER_BITS,(1<<256)-1)+1),4295032833)
         self.assertEqual(state.prev_work,9)
+
+    def test_ordinary_completion_applies_the_deferred_checks(self):
+        # Module fixture only: a funded coin whose single branch is `script`.
+        from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
+        from lotus_v2_reference.monetary import MonetaryState
+        from lotus_v2_reference.vm import number
+        money = MonetaryState(9, 94, 2, 4)
+        genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
+        state = bytes([0x5e]) * 32
+        # ENFORCEOUTPUT template: every mode off except state_mode 1 with `state`.
+        template = bytes([0, 0, 0, 0, 0, 0, 1, 0]) + state
+
+        def complete(script, outputs):
+            funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(script),0,1000)
+            coins = {funding.key(): funding}
+            parent_header = replace(genesis, height=1, time=1120, prev_id=block_id(CHAIN,genesis),
+                state_root=state_root(CHAIN,1,utxo_root(coins),money))
+            parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+            spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
+                (Witness(script,(),()),)),),outputs)
+            return _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,height=2,
+                mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=10**6)
+
+        stateful = Output(4,1000,None,(bytes([9])*32,),((0,),),state)
+        # OP_TRUE authorizes nothing, so the state output is rejected.
+        with self.assertRaisesRegex(ValueError, "state-output-unauthorized"):
+            complete(OP_TRUE, (stateful,))
+        # <template> N(0) ENFORCEOUTPUT ONE authorizes it.
+        def enforce(claim):
+            return (bytes([len(template)]) + template + bytes([16]) + number(claim)
+                    + b"\xeb" + OP_TRUE)
+        complete(enforce(0), (stateful,))
+        complete(enforce(1000), (stateful,))
+        # Claiming more than the output's value fails the feasibility check.
+        with self.assertRaisesRegex(ValueError, "output-overclaimed"):
+            complete(enforce(1001), (stateful,))
+
+    def test_native_outputs_hold_at_least_the_dust_limit(self):
+        # C14c with the module profile's DUST_LIMIT = 3.
+        from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
+        from lotus_v2_reference.monetary import MonetaryState
+        money = MonetaryState(9, 94, 2, 4)
+        genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
+        funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(OP_TRUE),0,1000)
+        coins = {funding.key(): funding}
+        parent_header = replace(genesis, height=1, time=1120, prev_id=block_id(CHAIN,genesis),
+            state_root=state_root(CHAIN,1,utxo_root(coins),money))
+        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+
+        def complete(*outputs):
+            spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
+                (Witness(OP_TRUE,(),()),)),),outputs)
+            return _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,height=2,
+                mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=10**6)
+
+        branch, path = (funding.branch,), ((0,),)
+        complete(Output(0,3,None,branch,path))
+        with self.assertRaisesRegex(ValueError, "native output below dust limit"):
+            complete(Output(0,2,None,branch,path))
+        # A HAS_STATE native output is spendable too, so the minimum applies.
+        with self.assertRaisesRegex(ValueError, "native output below dust limit"):
+            complete(Output(4,2,None,branch,path,bytes([1])*32))
+        # A burn output is exempt and may be zero.
+        complete(Output(0,3,None,branch,path), Output(2,0,None,(bytes(32),),()))
 
     def test_synthetic_funded_parent_complete_acceptance_and_atomic_mutations(self):
         # Module fixture only: this funding is not attributed to genesis issuance.
@@ -124,14 +189,18 @@ class BlockWireTests(unittest.TestCase):
         self.assertEqual(vm,18)
         c = authenticated_transaction_costs(coinbase,TX,coins,2,1120,0,COST)
         s = authenticated_transaction_costs(spend,TX,coins,2,1120,vm,COST)
-        self.assertEqual((c.account_linear,s.account_linear),(1570,10286))
-        cost = block_cost(authenticated_envelope_cost(2,2,COST),(1570,10286),DEVELOPMENT_GENESIS)
-        self.assertEqual(cost,13546450)
+        # The spend resolves one 116-byte canonical Coin (version and lifespan provenance included).
+        self.assertEqual((c.account_linear,s.account_linear),(1570,10337))
+        cost = block_cost(authenticated_envelope_cost(2,2,COST),(1570,10337),DEVELOPMENT_GENESIS)
+        self.assertEqual(cost,13677973)
         trans = advance(DEVELOPMENT_GENESIS,money,work=2,transactions=(record,),
             coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
-            tx_frame_prefix_bytes=2,account_block_cost=cost,enforce_block_cost=cost)
+            tx_frame_prefix_bytes=2,account_block_cost=cost,enforce_block_cost=cost,
+            enforce_own_cost=block_cost(authenticated_envelope_cost(1,1,COST),(1570,),DEVELOPMENT_GENESIS),
+            fee_index=subsidy_index(money,DEVELOPMENT_GENESIS))
         txid = identity_digests(spend,TX,CHAIN).txid
-        created = Coin(txid,0,1000,funding.branch,2,1120,False,output)
+        # The spend's whole fee is its one output's lifespan provenance.
+        created = Coin(txid,0,1000,funding.branch,2,1120,False,output,10**18-1000)
         root = utxo_root({created.key():created})
         header = Header(block_id(CHAIN,parent_header),0x207fffff,1121,0,2,0,2,
             complete_transaction_root((coinbase,spend),TX,CHAIN),state_root(CHAIN,2,root,trans.state))
@@ -148,7 +217,7 @@ class BlockWireTests(unittest.TestCase):
         bad_wire[139]=8
         with self.assertRaisesRegex(ValueError,'proof of work'):
             connect_complete_block(bytes(bad_wire),parent,[parent_header,genesis],hp,
-                coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+                coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
         self.assertEqual(coins,before)
         def reject(h,txs=(coinbase,spend)):
             h = replace(h,tx_root=complete_transaction_root(txs,TX,CHAIN))
@@ -157,7 +226,7 @@ class BlockWireTests(unittest.TestCase):
             mutated = encode_block_wire(h,txs,TX)
             with self.assertRaises(ValueError):
                 connect_complete_block(mutated,parent,[parent_header,genesis],hp,
-                    coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+                    coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
             self.assertEqual(coins,before)
         reject(replace(header,state_root=bytes(32)))
         reject(replace(header,prev_id=bytes(32)))
@@ -165,8 +234,18 @@ class BlockWireTests(unittest.TestCase):
         reject(replace(header,version=3))
         bad_cb=replace(coinbase,inputs=(replace(coinbase.inputs[0],prev_index=3),))
         reject(header,(bad_cb,spend))
+        # C14c: a spendable native coinbase output below DUST_LIMIT (3) rejects.
+        dust_cb = replace(coinbase, outputs=(Output(0,2,None,(bytes(32),),((0,),)),))
+        h = replace(header,tx_root=complete_transaction_root((dust_cb,spend),TX,CHAIN),
+            size=138 + sum(len(encode_transaction(t,TX))+1 for t in (dust_cb,spend)))
+        while int.from_bytes(block_id(CHAIN,h),'little') > 0x7fffff << (8*29):
+            h=replace(h,nonce=h.nonce+1)
+        with self.assertRaisesRegex(ValueError,'native output below dust limit'):
+            connect_complete_block(encode_block_wire(h,(dust_cb,spend),TX),parent,
+                [parent_header,genesis],hp,coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
+        self.assertEqual(coins,before)
         result = connect_complete_block(wire,parent,[parent_header,genesis],hp,
-            coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000)
+            coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
         self.assertEqual(result.state_root,header.state_root)
         self.assertEqual(result.monetary_bytes,trans.state.to_bytes())
         from lotus_v2_reference.block import disconnect

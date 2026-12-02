@@ -4,41 +4,38 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1";
-import { hex, unhex, compilePayment, PAYMENT_SOURCE } from "../dist/compiler.js";
+import { hex, unhex } from "../dist/compiler.js";
 import {
   DEFAULT_COMPILER_EDITION,
   DEFAULT_OPTIMIZER_VERSION,
   OPTIMIZER_PASSES_BY_VERSION,
-  SPEND_BUNDLE_SCHEMA,
   SUPPORTED_COMPILER_EDITIONS,
   SUPPORTED_OPTIMIZER_VERSIONS,
-  assertSpendBundleReproducibility,
   compileContract,
   compileGenericContract,
-  createSpendBundle,
-  verifyBranchRootReproducibility,
-  verifySpendBundleReproducibility,
 } from "../dist/generic.js";
 import { optimizeInstructions } from "../dist/optimizer.js";
 import {
   PackageError,
+  SPEND_BUNDLE_SCHEMA,
+  assertSpendBundleReproducibility,
+  createSpendBundle,
+  verifyBranchRootReproducibility,
+  verifySpendBundleReproducibility,
   compilePackage,
   generateLock,
   parseManifest,
   updateLock,
 } from "../dist/packages.js";
 import {
-  DEFAULT_DUST_LIMIT_ATOMS,
-  DEFAULT_FEERATE_PER_KCU,
-  DEFAULT_SDK_PADDING_BPS,
-  DEFAULT_TX_KNEE_SHIFT,
+  APPROVED_COST_SCHEDULE,
   estimateTransactionCuAndFee,
-  preparePayment,
-  simulateFeeAndAdjustChange,
-} from "../dist/runtime.js";
-import {
   finalizeTransactionCall,
+  indexedByteFee,
   prepareTransactionCall,
+  simulateFeeAndAdjustChange,
+  SPEC_FEE_PARAMETERS,
+  transactionCost,
 } from "../dist/transaction-runtime.js";
 
 const secret1 = unhex("00".repeat(31) + "01");
@@ -72,10 +69,11 @@ const VAULT_BINDINGS = {
 test("immutable compiler editions and versioned optimizer pass table", () => {
   assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ["2026.1"]);
   assert.equal(DEFAULT_COMPILER_EDITION, "2026.1");
-  assert.deepEqual(SUPPORTED_OPTIMIZER_VERSIONS, ["none", "v1"]);
+  assert.deepEqual(SUPPORTED_OPTIMIZER_VERSIONS, ["none", "v1", "v2"]);
   assert.equal(DEFAULT_OPTIMIZER_VERSION, "v1");
   assert.equal(typeof OPTIMIZER_PASSES_BY_VERSION.none, "function");
   assert.equal(typeof OPTIMIZER_PASSES_BY_VERSION.v1, "function");
+  assert.equal(typeof OPTIMIZER_PASSES_BY_VERSION.v2, "function");
 
   const defaultArtifact = compileContract(VAULT_SOURCE, {
     contract: "Vault",
@@ -150,6 +148,13 @@ test("immutable compiler editions and versioned optimizer pass table", () => {
     () => optimizeInstructions([], 0, "v99"),
     /unsupported optimizerVersion/,
   );
+});
+
+test("SpendBundle belongs to packages rather than the generic compiler", async () => {
+  const compiler = await import("../dist/generic.js");
+  const packages = await import("../dist/packages.js");
+  assert.equal(Object.hasOwn(compiler, "createSpendBundle"), false);
+  assert.equal(typeof packages.createSpendBundle, "function");
 });
 
 test("SpendBundle source & optimizer edition pinning reproduces exact BranchRoot and detects tampering", () => {
@@ -323,11 +328,10 @@ test("lotus.toml and lotus.lock pin compiler edition and optimizer version for p
   }
 });
 
-test("SDK deterministic CU fee simulator & auto-change output adjuster", () => {
-  assert.equal(DEFAULT_FEERATE_PER_KCU, 1000n);
-  assert.equal(DEFAULT_SDK_PADDING_BPS, 500);
-  assert.equal(DEFAULT_TX_KNEE_SHIFT, 17n);
-  assert.equal(DEFAULT_DUST_LIMIT_ATOMS, 546n);
+test("the fee estimator and change adjuster use the approved fee rules", () => {
+  // P05/D08 as approved 2026-11-18: 2 cu per wire byte, S_tx_knee = 18.
+  assert.equal(APPROVED_COST_SCHEDULE.wireByteCu, 2n);
+  assert.equal(APPROVED_COST_SCHEDULE.txKneeShift, 18n);
 
   const wallet = compileContract(
     "contract Wallet<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }",
@@ -337,164 +341,57 @@ test("SDK deterministic CU fee simulator & auto-change output adjuster", () => {
     "token Issuer<owner: PublicKey> { function issue(amount: Amount, signature: Signature) { require(amount > 0); require(checksig(signature, owner)); } }",
     { contract: "Issuer", bindings: { Issuer: { owner: owner2 } } },
   );
-  const walletRoot = wallet.policy.root;
-  const tokenId = issuer.policy.root;
-
-  const nativeOut = (value) => ({
-    flags: 0,
-    value,
-    branches: [walletRoot],
-    paths: [[0]],
-  });
-  const tokenOut = (value) => ({
-    flags: 1,
-    value,
-    tokenId,
-    branches: [walletRoot],
-    paths: [[0]],
-  });
-
-  // 1. Standard native payment with auto-change adjustment and simulated VM executedCu
+  const nativeOut = (value) => ({ flags: 0, value, branches: [wallet.policy.root], paths: [[0]] });
+  const tokenOut = (value) => ({ flags: 1, value, tokenId: issuer.policy.root, branches: [wallet.policy.root], paths: [[0]] });
+  const spendInput = (value, prevTxid = "11".repeat(32)) => ({ kind: "spend", prevTxid, prevIndex: 0, sequence: 0xffffffff,
+    coin: nativeOut(value), pathIndex: 0, witnesses: [{ artifact: wallet, methodName: "spend", args: { signature: null } }] });
   const baseIntent = {
     profile: "P01-P02-P03-candidate-2026-10-14",
     chainId: "44".repeat(32),
-    dustLimitAtoms: 546n,
-    inputs: [
-      {
-        kind: "spend",
-        prevTxid: "11".repeat(32),
-        prevIndex: 0,
-        sequence: 0xffffffff,
-        coin: nativeOut(20_000n),
-        pathIndex: 0,
-        witnesses: [{ artifact: wallet, methodName: "spend", args: { signature: null } }],
-      },
-    ],
-    outputs: [
-      nativeOut(12_000n), // recipient output
-      nativeOut(0n),      // change output placeholder (auto-adjusted)
-    ],
+    fee: { parameters: SPEC_FEE_PARAMETERS },
+    inputs: [spendInput(100_000n)],
+    outputs: [nativeOut(12_000n), nativeOut(0n)],
   };
 
-  const sim = simulateFeeAndAdjustChange(baseIntent, {
-    executedCu: 500n,
-    feeratePerKCu: 1000n,
-    sdkPaddingBps: 500, // +5%
-  });
+  // The estimate is the planner's requirement for the final shape: the byte fee, the
+  // token-output burn and the cu share from the transaction's own cost.
+  const sim = simulateFeeAndAdjustChange(baseIntent);
   assert.equal(sim.changeOutputIndex, 1);
-  assert.equal(sim.totalNativeInputs, 20_000n);
+  assert.equal(sim.totalNativeInputs, 100_000n);
   assert.equal(sim.nonChangeNativeOutputs, 12_000n);
-  assert.equal(sim.estimate.vmCu, 500n);
-  assert.equal(sim.estimate.sdkPaddingBps, 500);
-  assert.equal(
-    sim.estimate.paddingCu,
-    (sim.estimate.effectiveCu * 500n + 9999n) / 10000n,
-  );
-  assert.equal(
-    sim.estimate.paddedCu,
-    sim.estimate.effectiveCu + sim.estimate.paddingCu,
-  );
-  assert.equal(sim.requiredFeeAtoms, sim.estimate.paddedCu);
-  assert.equal(sim.changeValue, 20_000n - 12_000n - sim.requiredFeeAtoms);
-  assert.equal(sim.adjustedOutputs[1].value, sim.changeValue);
-
-  // Verify adjustedIntent passes prepareTransactionCall and finalizeTransactionCall with exact projected bytes
   const plan = prepareTransactionCall(sim.adjustedIntent);
-  assert.equal(plan.projectedFullBytes, sim.estimate.wireBytes);
+  assert.deepEqual(sim.estimate, plan.feeRequirement);
+  assert.deepEqual(estimateTransactionCuAndFee(sim.adjustedIntent), plan.feeRequirement);
+  assert.equal(sim.estimate.rule, "cu-share");
+  assert.equal(sim.estimate.transactionCostCu, transactionCost(sim.estimate.linearCostCu, SPEC_FEE_PARAMETERS));
+  assert.equal(sim.estimate.byteFeeAtoms, indexedByteFee(plan.projectedFullBytes, SPEC_FEE_PARAMETERS));
+  assert.equal(sim.requiredFeeAtoms, sim.estimate.requiredFeeAtoms);
   assert.equal(plan.feeAtoms, sim.requiredFeeAtoms);
-  const sigs = Object.fromEntries(
-    plan.requests.map((r) => [
-      r.key,
-      schnorr.sign(unhex(r.digest), secret1, new Uint8Array(32)),
-    ]),
-  );
-  const finalTx = finalizeTransactionCall(plan, sigs);
+  assert.equal(sim.changeValue, 100_000n - 12_000n - sim.requiredFeeAtoms);
+  assert.equal(sim.adjustedOutputs[1].value, sim.changeValue);
+  const finalTx = finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map((r) => [r.key, schnorr.sign(unhex(r.digest), secret1, new Uint8Array(32))])));
   assert.equal(finalTx.wire.length, sim.estimate.wireBytes);
+  // Under the consensus rule a one-input payment pays exactly its byte fee.
+  const floor = simulateFeeAndAdjustChange({ ...baseIntent, fee: { parameters: SPEC_FEE_PARAMETERS, rule: "consensus" } });
+  assert.equal(floor.requiredFeeAtoms, BigInt(floor.estimate.wireBytes));
 
-  // 2. Token-bearing transaction where C14a token-output burn floor (2 * dustLimit * tokenOutputs) dominates
-  const tokenMintIntent = {
-    profile: "P01-P02-P03-candidate-2026-10-14",
-    chainId: "44".repeat(32),
-    dustLimitAtoms: 1_000n,
-    inputs: [
-      {
-        kind: "spend",
-        prevTxid: "22".repeat(32),
-        prevIndex: 0,
-        sequence: 0xffffffff,
-        coin: nativeOut(50_000n),
-        pathIndex: 0,
-        witnesses: [{ artifact: wallet, methodName: "spend", args: { signature: null } }],
-      },
-      {
-        kind: "mint",
-        artifact: issuer,
-        methodName: "issue",
-        args: { signature: null },
-      },
-    ],
-    outputs: [
-      tokenOut(500n),
-      tokenOut(500n),
-      nativeOut(10_000n), // recipient native output
-      nativeOut(0n),      // native change output
-    ],
-  };
+  // A token mint where the C14a token-output burn dominates.
+  const parameters = { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 1_000n };
+  const tokenMintIntent = { ...baseIntent, fee: { parameters, rule: "consensus" },
+    inputs: [spendInput(50_000n, "22".repeat(32)), { kind: "mint", artifact: issuer, methodName: "issue", args: { signature: null } }],
+    outputs: [tokenOut(500n), tokenOut(500n), nativeOut(10_000n), nativeOut(0n)] };
   const tokenSim = simulateFeeAndAdjustChange(tokenMintIntent);
-  assert.equal(tokenSim.estimate.tokenOutputCount, 2);
-  assert.equal(tokenSim.estimate.tokenBurnFloorAtoms, 4_000n); // 2 * 1000 * 2
+  assert.equal(tokenSim.estimate.tokenOutputBurnAtoms, 4_000n); // 2 * 1000 * 2
   assert.equal(tokenSim.requiredFeeAtoms, 4_000n);
   assert.equal(tokenSim.changeOutputIndex, 3);
   assert.equal(tokenSim.changeValue, 50_000n - 10_000n - 4_000n);
-  const tokenPlan = prepareTransactionCall(tokenSim.adjustedIntent);
-  assert.equal(tokenPlan.feeAtoms, 4_000n);
-  assert.equal(tokenPlan.minimumFeeAtoms, 4_000n);
+  assert.equal(prepareTransactionCall(tokenSim.adjustedIntent).feeAtoms, 4_000n);
 
-  // 3. PaymentArtifact + PaymentContext compatibility
-  const paymentArt = compilePayment(PAYMENT_SOURCE, owner1);
-  const paymentCtx = {
-    profile: "payment-fixture-p01-v1",
-    chainId: "44".repeat(32),
-    prevTxid: "33".repeat(32),
-    prevIndex: 0,
-    sequence: 0xffffffff,
-    coin: { value: 10_000n, branches: [paymentArt.policy.leaf], paths: [[0]] },
-    outputs: [
-      { value: 6_000n, branches: [paymentArt.policy.leaf], paths: [[0]] },
-      { value: 0n, branches: [paymentArt.policy.leaf], paths: [[0]] },
-    ],
-  };
-  const paySim = simulateFeeAndAdjustChange({ artifact: paymentArt, context: paymentCtx });
-  const payPlan = preparePayment(paymentArt, paySim.adjustedContext);
-  assert.equal(payPlan.signingIntent.feeAtoms, paySim.requiredFeeAtoms);
-
-  // 4. Rejects when native inputs are insufficient
-  assert.throws(
-    () =>
-      simulateFeeAndAdjustChange({
-        ...baseIntent,
-        outputs: [nativeOut(19_800n), nativeOut(0n)],
-      }),
-    /insufficient native input funds/,
-  );
-
-  // 5. Rejects when adjusted change output falls below dustLimitAtoms
-  const exactRemainingForDust = 20_000n - sim.requiredFeeAtoms - 200n; // leaves 200n < 546n dustLimit
-  assert.throws(
-    () =>
-      simulateFeeAndAdjustChange({
-        ...baseIntent,
-        outputs: [nativeOut(exactRemainingForDust), nativeOut(0n)],
-      }),
-    /below dust limit/,
-  );
-
-  // 6. Rejects when designated change output is a token output
-  assert.throws(
-    () =>
-      simulateFeeAndAdjustChange(tokenMintIntent, {
-        changeOutputIndex: 0,
-      }),
-    /designated change output must be a native spendable output/,
-  );
+  assert.throws(() => simulateFeeAndAdjustChange({ ...baseIntent, outputs: [nativeOut(99_800n), nativeOut(0n)] }),
+    /native inputs leave 200 atoms after the outputs, but the fee needs \d+ atoms/);
+  const nearDust = 100_000n - sim.requiredFeeAtoms - 200n;
+  assert.throws(() => simulateFeeAndAdjustChange({ ...baseIntent, outputs: [nativeOut(nearDust), nativeOut(0n)] }),
+    /change of 200 atoms is below the dust limit of 546 atoms/);
+  assert.throws(() => simulateFeeAndAdjustChange(tokenMintIntent, { changeOutputIndex: 0 }),
+    /designated change output must be a native spendable output/);
 });

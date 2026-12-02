@@ -11,11 +11,15 @@ from dataclasses import dataclass
 import blake3
 
 from .encoding import (
-    DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
+    MAX_INPUTS, MAX_OUTPUTS, DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
     encode_compact_size, encode_output,
 )
+from .legacy import LegacyOutput, encode_coin_output, legacy_bridge_leaf
 
-_OUTPUT_PROFILE = Profile(16, 16, 812, 8192)
+# A resolved spend coin: a V2 output or a legacy coin (P01 "Spending a legacy coin").
+Coin = Output | LegacyOutput
+
+_OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
 
 
 class SigningError(ValueError):
@@ -79,7 +83,7 @@ def _tagged(tag: str, payload: bytes) -> bytes:
 
 def _valid_profile(profile: TxProfile) -> None:
     if (not isinstance(profile, TxProfile) or profile.max_inputs == 0
-            or profile.max_inputs > 65535 or profile.max_outputs > 65535
+            or profile.max_inputs > MAX_INPUTS or profile.max_outputs > MAX_OUTPUTS
             or profile.max_mints > profile.max_inputs or profile.max_arguments > 65535
             or profile.max_argument_bytes > 8192 or profile.max_branch_proof_depth > 64):
         raise SigningError("profile")
@@ -94,6 +98,14 @@ def _u32(value: int, label: str) -> bytes:
 def _output_bytes(output: Output) -> bytes:
     try:
         return encode_output(output, _OUTPUT_PROFILE)
+    except ValueError as exc:
+        raise SigningError(str(exc)) from exc
+
+
+def _coin_bytes(coin: Coin) -> bytes:
+    """The spent coin's wire: Output, or LegacyCoinOutput for a legacy coin."""
+    try:
+        return encode_coin_output(coin)
     except ValueError as exc:
         raise SigningError(str(exc)) from exc
 
@@ -172,8 +184,10 @@ def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
         seen.add(key)
     if has_coinbase:
         # One coinbase input, lock zero, at least one native output, no spend required.
+        # A coinbase runs no scripts, so no HAS_STATE output of it could ever
+        # be authorized (C12a); reject it here.
         if (len(tx.inputs) != 1 or tx.inputs[0].flags != 2 or tx.lock != 0
-                or not tx.outputs or any(output.flags & 1 for output in tx.outputs)):
+                or not tx.outputs or any(output.flags & 5 for output in tx.outputs)):
             raise SigningError("coinbase shape")
     for inp in tx.inputs:
         _input_wire(inp, profile, False)
@@ -265,38 +279,39 @@ def identity_digests(tx: Transaction, profile: TxProfile, chain_id: bytes) -> Id
     )
 
 
-def coins_root(tx: Transaction, resolved: tuple[Output | None, ...]) -> bytes:
+def coins_root(tx: Transaction, resolved: tuple[Coin | None, ...]) -> bytes:
     _resolved_ok(tx, resolved)
     leaves = []
     for inp, coin in zip(tx.inputs, resolved):
         if inp.flags == 3:
             leaves.append(_leaf_bytes("Lotus/v2/coinentry", b""))
         else:
-            if not isinstance(coin, Output):
+            if not isinstance(coin, (Output, LegacyOutput)):
                 raise SigningError("spend resolved coin")
-            leaves.append(_leaf_bytes("Lotus/v2/coinentry", _output_bytes(coin)))
+            leaves.append(_leaf_bytes("Lotus/v2/coinentry", _coin_bytes(coin)))
     return _indexed_root(leaves)
 
 
-def own_input_hash(tx: Transaction, profile: TxProfile, resolved: tuple[Output | None, ...],
+def own_input_hash(tx: Transaction, profile: TxProfile, resolved: tuple[Coin | None, ...],
                    input_index: int) -> bytes:
     _require_transaction(tx, profile)
     _resolved_ok(tx, resolved)
     if type(input_index) is not int or not 0 <= input_index < len(tx.inputs) or tx.inputs[input_index].flags != 1:
         raise SigningError("own input spend")
     coin = resolved[input_index]
-    if not isinstance(coin, Output):
+    if not isinstance(coin, (Output, LegacyOutput)):
         raise SigningError("own input spend")
     core = _input_wire(tx.inputs[input_index], profile, True)
-    wire = _output_bytes(coin)
+    wire = _coin_bytes(coin)
     return _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
 
 
-def _resolved_ok(tx: Transaction, resolved: tuple[Output | None, ...]) -> None:
+def _resolved_ok(tx: Transaction, resolved: tuple[Coin | None, ...]) -> None:
     if not isinstance(resolved, tuple) or len(resolved) != len(tx.inputs):
         raise SigningError("resolved count")
     for inp, coin in zip(tx.inputs, resolved):
-        if inp.flags == 1 and (not isinstance(coin, Output) or coin.flags & 2):
+        if inp.flags == 1 and not (isinstance(coin, LegacyOutput)
+                                   or (isinstance(coin, Output) and not coin.flags & 2)):
             raise SigningError("spend resolved coin")
         if inp.flags == 3 and coin is not None:
             raise SigningError("mint resolved coin")
@@ -321,7 +336,7 @@ class _Prepared:
 
 
 def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
-             resolved: tuple[Output | None, ...]) -> _Prepared:
+             resolved: tuple[Coin | None, ...]) -> _Prepared:
     identities = identity_digests(tx, profile, chain_id)
     _resolved_ok(tx, resolved)
     own: list[bytes | None] = [None] * len(tx.inputs)
@@ -329,6 +344,22 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
     for index, inp in enumerate(tx.inputs):
         if inp.flags == 1:
             coin = resolved[index]
+            if isinstance(coin, LegacyOutput):
+                # The legacy bridge: path 0, one witness, no siblings. Its
+                # selector leaf commits to the coin script and the witness
+                # script; branch_index is 0.
+                if inp.path_index != 0 or len(inp.witnesses) != 1:
+                    raise SigningError("positional witness count/index")
+                wire = _coin_bytes(coin)
+                core = _input_wire(inp, profile, True)
+                own[index] = _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+                witness = inp.witnesses[0]
+                if witness.siblings:
+                    raise SigningError("legacy coin witness")
+                leaf = legacy_bridge_leaf(coin.script, witness.script)
+                selector = bytes([1]) + _u32(index, "input index") + _u32(0, "branch index") + leaf
+                invocations.append((_Invocation(1, selector),))
+                continue
             if not isinstance(coin, Output):
                 raise SigningError("spend resolved coin")
             if inp.path_index >= len(coin.paths) or len(inp.witnesses) != len(coin.paths[inp.path_index]):
@@ -366,7 +397,7 @@ def _nonzero(delta: bytes) -> bool:
 
 
 def signing_message(tx: Transaction, profile: TxProfile, chain_id: bytes,
-                    resolved: tuple[Output | None, ...], input_index: int, witness_index: int,
+                    resolved: tuple[Coin | None, ...], input_index: int, witness_index: int,
                     mode: int, positive_delta: bytes | None = None) -> bytes:
     """Hash one fixed-width sighash preimage. Widths are 138, 150, and 178."""
     prepared = _prepare(tx, profile, chain_id, resolved)
@@ -426,9 +457,10 @@ def _read_witness(reader: Reader, profile: TxProfile) -> Witness:
 def _read_output(reader: Reader) -> Output:
     start = reader.offset
     flags = reader.integer(1)
-    if flags > 3:
+    if flags > 7:
         raise DecodeError("output prefix")
-    reader.take(8 + (32 if flags & 1 else 0))
+    # HAS_STATE outputs decode here; C12a's deferred checks authorize them.
+    reader.take(8 + (32 if flags & 1 else 0) + (32 if flags & 4 else 0))
     branches = reader.compact_size(max_value=16)
     if branches > reader.remaining // 32:
         raise DecodeError("output branches")
@@ -442,7 +474,7 @@ def _read_output(reader: Reader) -> Output:
             raise DecodeError("output path length")
         for _ in range(length):
             reader.compact_size(max_value=15)
-    if reader.offset - start > 812:
+    if reader.offset - start > 844:
         raise DecodeError("output bytes")
     return decode_output(reader.frame[start:reader.offset], _OUTPUT_PROFILE)
 

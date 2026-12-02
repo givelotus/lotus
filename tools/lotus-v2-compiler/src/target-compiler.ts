@@ -25,6 +25,9 @@ export function compileTargetContract(source: string, options: TargetCompileOpti
   if (options.optimize === true || (options.optimizerVersion !== undefined && options.optimizerVersion !== 'none'))
     fail('E1203', 'The eCash backend has no optimizer; omit optimize or set optimize:false. Lotus optimizations are not applied to eCash bytecode.');
   const program = parseModuleSource(source, true, file, sources);
+  if (program.optimizerVersion !== undefined && program.optimizerVersion !== 'none') {
+    fail('E1203', `The eCash backend has no optimizer; source pragma optimizer "${program.optimizerVersion}" is unsupported on eCash.`);
+  }
   if (program.imports.length) fail('E1203', 'eCash source compilation does not yet link packages or imported helpers.', program.imports[0]!.span);
   const contract = program.contracts.get(options.contract);
   if (!contract) fail('E0605', `unknown contract ${options.contract}`);
@@ -52,20 +55,22 @@ export function compileTargetContract(source: string, options: TargetCompileOpti
   };
   const constants = new Map<string, SemanticExpr>();
   const bound = options.bindings[contract.name] ?? {};
-  if (!bound || typeof bound !== 'object' || Array.isArray(bound) || Object.keys(bound).length !== contract.params.length)
-    fail('E0602', `constructor arity mismatch for ${contract.name}`, contract.span);
+  if (typeof bound !== 'object' || Array.isArray(bound))
+    fail('E0602', `constructor bindings for ${contract.name} must be an object`, contract.span);
   for (const p of contract.params) {
     if (!Object.hasOwn(bound, p.name)) fail('E0603', `missing constructor binding ${contract.name}.${p.name}`, p.span);
     const t = type(p.type, p.span), value = bound[p.name];
     if (t.kind === 'bool') {
-      if (typeof value !== 'boolean') fail('E0604', `${p.name} requires a Boolean constructor binding`, p.span);
+      if (typeof value !== 'boolean') fail('E0604', `${contract.name}.${p.name} (Bool) requires a Boolean constructor binding`, p.span);
       constants.set(p.name, { kind: 'bool', value, span: p.span });
     } else {
       if (typeof value !== 'string' || !/^(?:[0-9a-fA-F]{2})*$/.test(value) || value.length !== t.length * 2)
-        fail('E0604', `${p.name} requires exactly ${t.length} bytes of hexadecimal`, p.span);
+        fail('E0604', `${contract.name}.${p.name} (${p.type}) requires exactly ${t.length} bytes of hexadecimal`, p.span);
       constants.set(p.name, { kind: 'bytes', hex: value.toLowerCase(), span: p.span });
     }
   }
+  const extra = Object.keys(bound).find(key => !constants.has(key));
+  if (extra !== undefined) fail('E0602', `unexpected constructor binding ${contract.name}.${extra}`, contract.span);
   const args = method.params.map(p => {
     if (constants.has(p.name)) fail('E0205', `method parameter shadows constructor parameter ${p.name}`, p.span);
     return { name: p.name, type: type(p.type, p.span), span: p.span };

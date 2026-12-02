@@ -1,5 +1,7 @@
 # Review handoff — October 9, 2026 (updated October 14, 2026)
 
+Note added 2026-11-11: the 250,000-XPI genesis scale described below is superseded by the recommended scale in the [issuance calibration](plans/lotus-v2-issuance-calibration.md), P06 and C16a.
+
 The design is ready to begin isolated candidate implementation. It is not ready to freeze genesis. Start with [I01 workspace routing and I02 independent reference semantics](../../plans/implementation-entry.md); investigate the historical v1 sync obstruction in parallel once its evidence is available. The V2 daemon uses its dedicated ABC-based series with selective verified V1 ports; see the restored [implementation and launch plan](implementation-notes/lotus-v2-implementation-plan.md) for source routing, miner requirements and genesis gates.
 
 ## October 14 specification corrections
