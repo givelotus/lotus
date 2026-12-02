@@ -73,6 +73,7 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0206: 'loop variable shadows a binding',
   E0207: 'duplicate method leaf (identical scripts)',
   E0208: 'let shadows a binding',
+  E0209: 'duplicate state declaration',
   E0301: 'unbound name',
   E0302: 'unknown function',
   E0303: 'unknown contract',

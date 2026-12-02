@@ -182,10 +182,29 @@ Two-value P03 opcodes bind directly via `let (a, b) = <builtin>(...);` in method
 - `let (smaller, larger) = less_swap(a, b);` (`LESSSWAP` `0x93`)
 - `let (total_in, total_out) = tx_token_balance(asset);` (`TXTOKENBALANCE` `0xec`)
 
-### 6.4 CLI Ergonomics & Lints
+### 6.4 Declarative `state` Sugar (`state separate` / `state inline`)
+Top-level `state` declarations define typed canonical `STATEHASH` schemas (1..64 fields; defaults to `separate`):
+
+```lotus
+state separate SupplyState {
+  issued: Amount,
+  locked: Bool,
+}
+state inline VaultState {
+  nonce: Int,
+  owner_tag: Bytes32,
+}
+```
+
+Every `state S` exposes three typechecked built-in methods (automatically encoding `Int`/`Amount`/`Bool` fields as 16-byte canonical signed integers via `NUM2BIN 16`):
+- `S.hash(v1, ..., vk)` → `Bytes32`: computes canonical `STATEHASH`.
+- `S.verify(v1, ..., vk)` → `Bool`: for `inline`, emits `STATEVERIFY` against `this.coin`'s `HAS_STATE` root; for `separate`, short-circuits `this.coin.branch_count() == 2 && this.coin.branch(1) == S.hash(...)`.
+- `S.matches(io, v1, ..., vk)` → `Bool`: verifies an `OutputIndex` or `InputIndex` (including Pratt-indexed `tx.outputs[k]`) against `S.hash(...)` via `OUTPUTSTATEROOT`/`UTXOSTATEROOT` (`inline`) or short-circuit `branch_count() == 2 && branch(1) == ...` (`separate`).
+
+### 6.5 CLI Ergonomics & Lints
 `lotus-v2-contract-compile` supports `--explain <CODE>`, `--check` (compile + lint without writing output files), `--emit-ir` (Forth-IR disassembly with `optimizedFrom` provenance), and `--cost` (static bytes, ops, max stack, signatures, and `staticInvocationCu`). Advisory lints include `W0701` (covering both `for` loops and indexed `tx.outputs[k].value`) and `W0704` (branch-scoped unguarded dynamic `DIV`/`MOD` divisor warning).
 
-### 6.5 95/5 Canonical Standard Contract Library (`@lotus/v2-payment-compiler/std`)
+### 6.6 95/5 Canonical Standard Contract Library (`@lotus/v2-payment-compiler/std`)
 Pre-distributed, pragma-pinned templates live under `tools/lotus-v2-compiler/std/` and are exported via `@lotus/v2-payment-compiler/std` with wallet verification badges and plain-English signing action descriptions:
 - **Tokens:** `StandardTransferRules` (universal `BranchRoot` `985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc`), `FixedSupplyToken`, `SupplyController` + `CappedSupplyToken`, `VoucherMintToken`.
 - **NFTs:** `UniqueNFT`, `NFTCollectionAuthority` + `NFTCollectionMint`, `RoyaltyTransferRules`.

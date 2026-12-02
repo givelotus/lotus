@@ -22,6 +22,8 @@ import {
   type Method,
   type Param,
   type Program,
+  type StateDecl,
+  type StateMode,
   type Stmt,
   type Token,
   type ValueType,
@@ -349,13 +351,14 @@ export class Parser {
     };
   }
   parse(requireContract = true): Program {
+    const states = new Map<string, StateDecl>();
     const helpers = new Map<string, Helper>(); const contracts = new Map<string, Contract>(); const imports: ImportDecl[] = [];
     let edition: CompilerEdition | undefined;
     let optimizerVersion: OptimizerVersion | undefined;
     while (this.peek().text !== '<eof>') {
       let start = this.take();
       if (start.text === 'pragma') {
-        if (imports.length || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
+        if (imports.length || states.size || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
         const key = this.ident();
         const raw = this.take();
         if (!raw.text.startsWith('"') || raw.text.length < 2 || !raw.text.endsWith('"')) {
@@ -381,16 +384,38 @@ export class Parser {
         continue;
       }
       if (start.text === 'import') {
-        if (helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
+        if (states.size || helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
         imports.push(this.importDecl(start)); continue;
       }
       let visibility: Visibility = 'private';
       if (start.text === 'export' || start.text === 'package' || (this.languageVersion === 1 && start.text === 'private')) {
         visibility = start.text;
-        if (!['function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to a function, contract or token`, start.span);
+        if (!['state', 'function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to a state, function, contract or token`, start.span);
         const modifier = start; start = this.take(); start = { text: start.text, span: cover(modifier.span, start.span) };
       }
-      if (start.text === 'function') {
+      if (start.text === 'state') {
+        let mode: StateMode = 'separate';
+        if (this.peek().text === 'separate' || this.peek().text === 'inline') {
+          mode = this.take().text as StateMode;
+        }
+        const name = this.ident();
+        bindName(name.text, name.span, this.bag);
+        if (states.has(name.text)) this.fatal('E0209', `duplicate state ${name.text}`, name.span);
+        this.take('{');
+        const fields: Param[] = [];
+        while (this.peek().text !== '}') {
+          const fname = this.ident(); bindName(fname.text, fname.span, this.bag);
+          this.take(':');
+          const ftype = this.type();
+          if (fields.some(f => f.name === fname.text)) this.fatal('E0201', `duplicate state field ${fname.text}`, fname.span);
+          fields.push({ name: fname.text, type: ftype, span: fname.span });
+          if (this.peek().text === ',') this.take(',');
+          else break;
+        }
+        const end = this.take('}');
+        if (!fields.length || fields.length > 64) this.fatal('E0107', 'state declaration must have 1..64 fields', name.span);
+        states.set(name.text, { name: name.text, mode, fields, span: cover(start.span, end.span), visibility });
+      } else if (start.text === 'function') {
         const name = this.ident(); this.take('('); const params = this.params(')'); this.take(':'); const result = this.type(); const body = this.helperBody();
         bindName(name.text, name.span, this.bag);
         if (helpers.has(name.text)) this.fatal('E0202', `duplicate helper ${name.text}`, name.span);
@@ -420,6 +445,7 @@ export class Parser {
       ...(this.languageVersion === 1 ? { languageVersion: 1 as const } : {}),
       ...(edition !== undefined ? { edition } : {}),
       ...(optimizerVersion !== undefined ? { optimizerVersion } : {}),
+      ...(states.size > 0 ? { states } : {}),
       helpers,
       contracts,
       imports,
