@@ -32,6 +32,12 @@ belongs in the registered `daemon/` submodules, with exact pins in
 Daemon work follows `daemon/AGENTS.md`: tiers, branches, commands, commit identity and
 how `-s ours` bridges work.
 
+## Terminology & Naming Policy
+
+- **"Lotus" and "XPI" always refer to the current protocol.** Write **Lotus** and **XPI** in user-facing copy, specs, headings, and new tool/package names. Do **not** prefix new tools, packages, or prose with `V2` / `v2` (e.g., prefer `lotus-compiler` over `lotus-v2-compiler`—there was never a v1 compiler).
+- **"Lotus Legacy", "Legacy Lotus", or "Lotus v1" refer to the old chain**, and should be mentioned only when historical, migration, or archival context genuinely requires it.
+- **Frozen internal identifiers:** Retain existing `lotus-v2` strings only where required for wire/schema/path compatibility (e.g., `lotus-v2/contract-artifact/2`, existing directory paths until formally renamed)—never let them bleed into user-facing prose or new names.
+
 ## What is Lotus?
 
 Lotus (`XPI`) is a trust-minimized peer-to-peer Proof-of-Work monetary protocol originally forked from eCash (Bitcoin ABC). It features:
