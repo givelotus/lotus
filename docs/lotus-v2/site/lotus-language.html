@@ -331,7 +331,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <p>A <code>.lotus</code> module is parsed top-to-bottom in strict order:</p>
 <ol>
 <li><strong>Optional version pragmas</strong> (must precede imports and declarations):</li>
-<li><code>pragma edition &quot;&lt;edition&gt;&quot;;</code> pins the compiler language edition.</li>
+<li><code>pragma edition &quot;&lt;edition&gt;&quot;;</code> pins the compiler language edition (<code>&quot;2026.1&quot;</code> default; <code>&quot;2026.2&quot;</code> enables strict nominal typing for consensus 32-byte hash domains).</li>
 <li><code>pragma optimizer &quot;&lt;version&gt;&quot;;</code> pins the optimizer version (for example <code>&quot;v1&quot;</code> or <code>&quot;v2&quot;</code>). Because MAST roots commit to exact script bytes, pinning edition and optimizer version guarantees reproducible roots across compiler upgrades. Conflicting CLI/API options and source pragmas are rejected.</li>
 <li><strong>Optional <code>import</code> declarations</strong> (package builds only; single-file <code>compileContract</code> rejects <code>import</code>):</li>
 <li><code>import ALIAS::path::to::module::{name, other as local};</code></li>
@@ -362,7 +362,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <tr>
 <td><code>Bytes32</code></td>
 <td>Exact 32-byte string</td>
-<td>Compares directly with <code>ContractRootHash</code>, <code>MethodLeafHash</code>, and <code>TokenId</code> via <code>==</code> / <code>!=</code>.</td>
+<td>General-purpose 32-byte values (<code>sha256</code>, <code>blake3</code>, hashlocks, salts). In <code>&quot;2026.1&quot;</code> compares directly with <code>ContractRootHash</code>, <code>MethodLeafHash</code>, and <code>TokenId</code> via <code>==</code> / <code>!=</code>; in <code>&quot;2026.2&quot;</code> convert explicitly via <code>bytes32(x)</code> or a tagged hash constructor.</td>
 </tr>
 <tr>
 <td><code>Bytes(N)</code></td>
@@ -382,7 +382,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <tr>
 <td><code>TokenId</code></td>
 <td>Exact 32-byte token root</td>
-<td>Distinct from plain <code>Bytes32</code> except in equality checks.</td>
+<td>Nominal tagged hash (<code>TokenId(b)</code> from <code>Bytes32</code>); distinct from plain <code>Bytes32</code> and other hash domains.</td>
 </tr>
 <tr>
 <td><code>Bool</code></td>
@@ -395,9 +395,29 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <td>Produced by <code>leaf_hash(Contract.method)</code>.</td>
 </tr>
 <tr>
-<td><code>ContractRootHash</code></td>
+<td><code>ContractRootHash</code> / <code>BranchRoot</code></td>
 <td>32-byte P02 contract MAST root</td>
-<td>Produced by <code>contract_root(Contract)</code> and <code>this.root</code>.</td>
+<td><code>BranchRoot</code> is the canonical 32-byte MAST branch root (alongside <code>ContractRootHash</code>), produced by <code>contract_root(Contract)</code> and <code>this.root</code>, and accepted by <code>requires_branch</code>, <code>continues_branch</code>, and <code>exclusive_branch</code>.</td>
+</tr>
+<tr>
+<td><code>TxId</code></td>
+<td>32-byte transaction identifier</td>
+<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>tx.id</code>, <code>this.coin.txid</code>, and <code>inp.txid</code>.</td>
+</tr>
+<tr>
+<td><code>StateRoot</code></td>
+<td>32-byte canonical state commitment</td>
+<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>inp.state_root</code>, <code>out.state_root</code>, <code>state_hash(...)</code>, and <code>StateName.hash(...)</code>; required by <code>state_verify(...)</code>.</td>
+</tr>
+<tr>
+<td><code>ChainId</code></td>
+<td>32-byte chain identifier</td>
+<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>tx.chain_id</code>.</td>
+</tr>
+<tr>
+<td><code>SigHash</code></td>
+<td>32-byte transaction sighash digest</td>
+<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>sighash(...)</code>.</td>
 </tr>
 </tbody></table></div>
 <h2 id="statements-expressions-and-builtins">Statements, expressions, and builtins</h2>
@@ -421,7 +441,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 </tr>
 <tr>
 <td>Bytes</td>
-<td><code>cat</code>, <code>size</code>, <code>num2bin</code>, <code>bin2num</code></td>
+<td><code>cat</code>, <code>size</code>, <code>num2bin</code>, <code>bin2num</code>, <code>bytes32</code>, tagged constructors (<code>TxId</code>, <code>StateRoot</code>, <code>ChainId</code>, <code>SigHash</code>, <code>TokenId</code>, <code>BranchRoot</code>)</td>
 </tr>
 <tr>
 <td>Crypto and commitments</td>
@@ -571,9 +591,9 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <h2 id="6-version-pinning-extended-p03-builtins-cli-amp-standard-library">6. Version Pinning, Extended P03 Builtins, CLI &amp; Standard Library</h2>
 <h3 id="6-1-source-level-version-pragmas">6.1 Source-Level Version Pragmas</h3>
 <p>Any <code>.lotus</code> module may pin its compiler edition and optimizer version at the top of the file (before imports and declarations):</p>
-<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;; // or &quot;2026.1&quot; (default)
 pragma optimizer &quot;v2&quot;;</code></pre>
-<p>When present, the pragma pins <code>artifact.compiler.edition</code> and <code>artifact.compiler.optimizerVersion</code> across single-file builds, multi-module package builds, and <code>SpendBundle</code> verification. Any conflicting <code>CompileOptions</code>, <code>lotus.toml</code> field, or eCash target (<code>E1203</code>) fails closed (<code>E0133</code>/<code>E0134</code>) so compiler upgrades never silently alter MAST <code>BranchRoot</code>s. Optimizer <code>v1</code> remains frozen as the default; <code>v2</code> adds constant folding for <code>DIV</code>, <code>MOD</code> (guarding <code>INT_MIN % -1</code> and <code>/ 0</code>), <code>ABS</code>, <code>SQRT</code>, <code>MIN</code>, <code>MAX</code>, <code>CAT</code> (emitting <code>0x4c</code> <code>PUSHDATA</code> for <code>&gt; 75</code> or <code>0</code> bytes), <code>NUMEQUALVERIFY</code> fusion, and symbolic stack modeling over the extended P03 opcode table.</p>
+<p>When present, the pragma pins <code>artifact.compiler.edition</code> and <code>artifact.compiler.optimizerVersion</code> across single-file builds, multi-module package builds, and <code>SpendBundle</code> verification. Any conflicting <code>CompileOptions</code>, <code>lotus.toml</code> field, or eCash target (<code>E1203</code>) fails closed (<code>E0133</code>/<code>E0134</code>) so compiler upgrades never silently alter MAST <code>BranchRoot</code>s. Edition <code>&quot;2026.1&quot;</code> remains the default for backwards compatibility and frozen <code>BranchRoot</code>s; edition <code>&quot;2026.2&quot;</code> enables strict nominal typing for consensus 32-byte hash domains (see Section 6.7). Optimizer <code>v1</code> remains frozen as the default; <code>v2</code> adds constant folding for <code>DIV</code>, <code>MOD</code> (guarding <code>INT_MIN % -1</code> and <code>/ 0</code>), <code>ABS</code>, <code>SQRT</code>, <code>MIN</code>, <code>MAX</code>, <code>CAT</code> (emitting <code>0x4c</code> <code>PUSHDATA</code> for <code>&gt; 75</code> or <code>0</code> bytes), <code>NUMEQUALVERIFY</code> fusion, and symbolic stack modeling over the extended P03 opcode table.</p>
 <h3 id="6-2-pratt-expression-grammar-amp-indexed-transaction-i-o">6.2 Pratt Expression Grammar &amp; Indexed Transaction I/O</h3>
 <p><code>src/parser.ts</code> uses a <code>nud</code>/<code>led</code> Pratt expression parser supporting postfix indexing and chained member/method access with exact UTF-8 source spans:</p>
 <ul>
@@ -604,7 +624,7 @@ state inline VaultState {
 }</code></pre>
 <p>Every <code>state S</code> exposes three typechecked built-in methods (automatically encoding <code>Int</code>/<code>Amount</code>/<code>Bool</code> fields as 16-byte canonical signed integers via <code>NUM2BIN 16</code>):</p>
 <ul>
-<li><code>S.hash(v1, ..., vk)</code> → <code>Bytes32</code>: computes canonical <code>STATEHASH</code>.</li>
+<li><code>S.hash(v1, ..., vk)</code> → <code>StateRoot</code> (<code>Bytes32</code> in <code>&quot;2026.1&quot;</code>): computes canonical <code>STATEHASH</code>.</li>
 <li><code>S.verify(v1, ..., vk)</code> → <code>Bool</code>: for <code>inline</code>, emits <code>STATEVERIFY</code> against <code>this.coin</code>'s <code>HAS_STATE</code> root; for <code>separate</code>, short-circuits <code>this.coin.branch_count() == 2 &amp;&amp; this.coin.branch(1) == S.hash(...)</code>.</li>
 <li><code>S.matches(io, v1, ..., vk)</code> → <code>Bool</code>: verifies an <code>OutputIndex</code> or <code>InputIndex</code> (including Pratt-indexed <code>tx.outputs[k]</code>) against <code>S.hash(...)</code> via <code>OUTPUTSTATEROOT</code>/<code>UTXOSTATEROOT</code> (<code>inline</code>) or short-circuit <code>branch_count() == 2 &amp;&amp; branch(1) == ...</code> (<code>separate</code>).</li>
 </ul>
@@ -618,6 +638,85 @@ state inline VaultState {
 <li><strong>Custody &amp; Escrow:</strong> <code>SingleOwnerWallet</code>, <code>Multisig2of3</code>, <code>VaultWithRecovery</code>, <code>HTLC</code>, <code>ArbiterEscrow</code>.</li>
 <li><strong>DeFi:</strong> <code>IndexedLimitOrder</code>, <code>AmmPoolV2</code> (full 256-bit <code>MUL128_WIDE</code> + <code>SQRT</code> constant-product invariant).</li>
 </ul>
+<h3 id="6-7-nominal-32-byte-tagged-hash-types-edition-quot-2026-2-quot">6.7 Nominal 32-Byte Tagged Hash Types (Edition <code>&quot;2026.2&quot;</code>)</h3>
+<p>Edition <code>&quot;2026.1&quot;</code> remains the default so existing contracts keep backwards compatibility and frozen <code>BranchRoot</code>s. Opting in with <code>pragma edition &quot;2026.2&quot;;</code> enables strict nominal typing across all consensus 32-byte hash domains so distinct 32-byte commitments cannot be silently mixed at compile time:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Type</th>
+<th>Consensus domain and producers / consumers</th>
+</tr></thead><tbody>
+<tr>
+<td><code>TxId</code></td>
+<td>Transaction identifiers from <code>tx.id</code>, <code>this.coin.txid</code>, and <code>inp.txid</code>.</td>
+</tr>
+<tr>
+<td><code>StateRoot</code></td>
+<td>Canonical state commitments from <code>inp.state_root</code>, <code>out.state_root</code>, <code>state_hash(...)</code>, and <code>StateName.hash(...)</code>; required by <code>state_verify(...)</code>.</td>
+</tr>
+<tr>
+<td><code>ChainId</code></td>
+<td>Chain identifier from <code>tx.chain_id</code>.</td>
+</tr>
+<tr>
+<td><code>SigHash</code></td>
+<td>Transaction sighash digest from <code>sighash(...)</code>.</td>
+</tr>
+<tr>
+<td><code>BranchRoot</code></td>
+<td>Canonical 32-byte MAST branch root (alongside <code>ContractRootHash</code>); produced by <code>contract_root(...)</code> and <code>this.root</code>, and accepted by <code>requires_branch</code>, <code>continues_branch</code>, and <code>exclusive_branch</code>.</td>
+</tr>
+<tr>
+<td><code>TokenId</code></td>
+<td>32-byte token root (existing nominal asset identifier).</td>
+</tr>
+<tr>
+<td><code>MethodLeafHash</code></td>
+<td>32-byte P02 method leaf hash from <code>leaf_hash(...)</code>.</td>
+</tr>
+<tr>
+<td><code>Bytes32</code></td>
+<td>General-purpose raw 32-byte values (<code>sha256</code>, <code>blake3</code>, hashlocks, salts).</td>
+</tr>
+</tbody></table></div>
+<h4 id="zero-cost-byte-conversions-0-vm-instructions-0-cu">Zero-cost byte conversions (0 VM instructions, 0 <code>cu</code>)</h4>
+<p>All conversions between tagged hash types and <code>Bytes32</code> are purely compile-time type checks that emit <strong>0 VM instructions</strong> and consume <strong>0 <code>cu</code></strong>:</p>
+<ul>
+<li><strong>Downcast to raw bytes:</strong> <code>bytes32(x)</code> converts any 32-byte tagged hash into <code>Bytes32</code> for byte-level builtins such as <code>cat(...)</code>, <code>blake3(...)</code>, <code>sha256(...)</code>, or <code>checkdatasig(...)</code>.</li>
+<li><strong>Explicit constructors at trust boundaries:</strong> <code>TxId(b)</code>, <code>StateRoot(b)</code>, <code>ChainId(b)</code>, <code>SigHash(b)</code>, <code>TokenId(b)</code>, and <code>BranchRoot(b)</code> promote a raw <code>Bytes32</code> into the corresponding tagged hash type. Silent cross-type mixing is rejected at compile time (for example, <code>TxId(out.state_root)</code> is a type error).</li>
+</ul>
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
+pragma optimizer &quot;v2&quot;;
+
+state inline VoucherState {
+    nonce: Int,
+}
+
+function voucher_digest(chain: ChainId, txid: TxId, next_state: StateRoot): Bytes32 {
+    return blake3(cat(cat(bytes32(chain), bytes32(txid)), bytes32(next_state)));
+}
+
+contract OutpointVoucher&lt;
+    issuer: PublicKey,
+    expected_chain: ChainId,
+    expected_txid: TxId
+&gt; {
+    function redeem(sig: Signature, next_nonce: Int, expected_state: StateRoot) {
+        require(tx.chain_id == expected_chain);
+        require(this.coin.txid == expected_txid);
+        require(this.coin.state_root == expected_state);
+
+        require(
+            checkdatasig(
+                sig,
+                voucher_digest(tx.chain_id, this.coin.txid, VoucherState.hash(next_nonce)),
+                issuer,
+                0
+            )
+        );
+        require(VoucherState.matches(tx.outputs[0], next_nonce));
+    }
+}</code></pre>
+<h4 id="abi-and-wallet-benefits">ABI and wallet benefits</h4>
+<p>Nominal hash types are preserved in <code>artifact-v2</code> ABI metadata (<code>constructor</code> and <code>methods[].args</code> schemas) and in generated TypeScript/Python bindings. Without emitting any extra runtime bytecode, wallets and explorers can format and validate <code>TxId</code> values, resolve <code>TokenId</code> symbols and metadata, recognize canonical <code>BranchRoot</code> templates from <code>std/</code>, and verify <code>ChainId</code> bindings before signing.</p>
     </article>
   </main>
   <script>

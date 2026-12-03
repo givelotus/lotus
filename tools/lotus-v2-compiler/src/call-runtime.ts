@@ -19,7 +19,7 @@ export type CallFinal = { wire: Uint8Array; txid: string; txhash: string; stages
 function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('u32 range'); return uint(BigInt(n), 4); }
 function equal(a: unknown, b: unknown): boolean { return JSON.stringify(a) === JSON.stringify(b); }
 function validName(value: string): boolean { return typeof value === 'string' && /^[A-Za-z_][A-Za-z_0-9]*$/.test(value); }
-function validType(type: string): boolean { return ['PublicKey', 'Signature', 'Bytes32', 'TokenId', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(type) || /^Bytes\(([1-9][0-9]*)\)$/.test(type) && Number(type.slice(6, -1)) <= 8192; }
+function validType(type: string): boolean { return ['PublicKey', 'Signature', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(type) || /^Bytes\(([1-9][0-9]*)\)$/.test(type) && Number(type.slice(6, -1)) <= 8192; }
 function node(a: Uint8Array, b: Uint8Array): Uint8Array {
   let cmp = 0;
   for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) { cmp = a[i]! - b[i]!; break; }
@@ -111,7 +111,7 @@ export function encodeCallValue(type: string, value: CallValue): Uint8Array {
     if (typeof value !== 'boolean') throw new Error('Bool required');
     return int128(value ? 1n : 0n);
   }
-  const fixed = ['PublicKey', 'Bytes32', 'TokenId', 'MethodLeafHash', 'ContractRootHash'].includes(type) ? 32 : undefined;
+  const fixed = ['PublicKey', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'MethodLeafHash', 'ContractRootHash'].includes(type) ? 32 : undefined;
   const bounded = /^Bytes\(([0-9]+)\)$/.exec(type)?.[1];
   if (!(value instanceof Uint8Array)) throw new Error('byte value required');
   if (fixed !== undefined && value.length !== Number(fixed)) throw new Error(`${type} length`);

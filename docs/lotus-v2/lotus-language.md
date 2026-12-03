@@ -29,7 +29,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 A `.lotus` module is parsed top-to-bottom in strict order:
 
 1. **Optional version pragmas** (must precede imports and declarations):
-   - `pragma edition "<edition>";` pins the compiler language edition.
+   - `pragma edition "<edition>";` pins the compiler language edition (`"2026.1"` default; `"2026.2"` enables strict nominal typing for consensus 32-byte hash domains).
    - `pragma optimizer "<version>";` pins the optimizer version (for example `"v1"` or `"v2"`). Because MAST roots commit to exact script bytes, pinning edition and optimizer version guarantees reproducible roots across compiler upgrades. Conflicting CLI/API options and source pragmas are rejected.
 2. **Optional `import` declarations** (package builds only; single-file `compileContract` rejects `import`):
    - `import ALIAS::path::to::module::{name, other as local};`
@@ -48,14 +48,18 @@ Source spans in Artifact v2 use **UTF-8 byte offsets**. Identifiers must be vali
 | --- | --- | --- |
 | `PublicKey` | 32-byte x-only BIP340 point | Validated at bind time; lowercase hex in JSON bindings. |
 | `Signature` | 64-byte (`FULL`) or 65-byte (partial mode) BIP340 signature | Witness argument; runtime supports `FULL`, `OWN_INPUT_ALL_OUTPUTS`, `OWN_INPUT_ONE_OUTPUT`, and `ABSTAIN`. |
-| `Bytes32` | Exact 32-byte string | Compares directly with `ContractRootHash`, `MethodLeafHash`, and `TokenId` via `==` / `!=`. |
+| `Bytes32` | Exact 32-byte string | General-purpose 32-byte values (`sha256`, `blake3`, hashlocks, salts). In `"2026.1"` compares directly with `ContractRootHash`, `MethodLeafHash`, and `TokenId` via `==` / `!=`; in `"2026.2"` convert explicitly via `bytes32(x)` or a tagged hash constructor. |
 | `Bytes(N)` | Byte string up to `N` bytes (`1 <= N <= 8192`) | Bounded byte slice. |
 | `Int` | 16-byte signed little-endian `int128` (`-2^127 .. 2^127 - 1`) | Decimal string or `bigint` in constructor bindings. |
 | `Amount` | Checked 128-bit signed integer (`MoneyRange` `0..2^62` on wire) | Coin, output, and mint quantities in atoms. |
-| `TokenId` | Exact 32-byte token root | Distinct from plain `Bytes32` except in equality checks. |
+| `TokenId` | Exact 32-byte token root | Nominal tagged hash (`TokenId(b)` from `Bytes32`); distinct from plain `Bytes32` and other hash domains. |
 | `Bool` | Canonical 16-byte `N(0)` or `N(1)` | JSON `true`/`false` in constructor bindings. |
 | `MethodLeafHash` | 32-byte P02 method leaf hash | Produced by `leaf_hash(Contract.method)`. |
-| `ContractRootHash` | 32-byte P02 contract MAST root | Produced by `contract_root(Contract)` and `this.root`. |
+| `ContractRootHash` / `BranchRoot` | 32-byte P02 contract MAST root | `BranchRoot` is the canonical 32-byte MAST branch root (alongside `ContractRootHash`), produced by `contract_root(Contract)` and `this.root`, and accepted by `requires_branch`, `continues_branch`, and `exclusive_branch`. |
+| `TxId` | 32-byte transaction identifier | Edition `"2026.2"` nominal hash produced by `tx.id`, `this.coin.txid`, and `inp.txid`. |
+| `StateRoot` | 32-byte canonical state commitment | Edition `"2026.2"` nominal hash produced by `inp.state_root`, `out.state_root`, `state_hash(...)`, and `StateName.hash(...)`; required by `state_verify(...)`. |
+| `ChainId` | 32-byte chain identifier | Edition `"2026.2"` nominal hash produced by `tx.chain_id`. |
+| `SigHash` | 32-byte transaction sighash digest | Edition `"2026.2"` nominal hash produced by `sighash(...)`. |
 
 ## Statements, expressions, and builtins
 
@@ -72,7 +76,7 @@ Expressions are parsed with a Pratt (`nud`/`led`) parser supporting precedence, 
 | Category | Builtins and properties |
 | --- | --- |
 | Arithmetic | `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `abs`, `min`, `max`, `sqrt`, `log`, `mulpow2`, `within` |
-| Bytes | `cat`, `size`, `num2bin`, `bin2num` |
+| Bytes | `cat`, `size`, `num2bin`, `bin2num`, `bytes32`, tagged constructors (`TxId`, `StateRoot`, `ChainId`, `SigHash`, `TokenId`, `BranchRoot`) |
 | Crypto and commitments | `checksig`, `checkdatasig`, `sighash`, `sha256`, `hash256`, `blake3`, `leaf_hash`, `node_hash`, `contract_root`, `merkle_root`, `state_hash` |
 | Transaction and locks | `tx.inputs`, `tx.outputs`, `tx.inputs[k]`, `tx.outputs[k]`, `tx.id`, `tx.chain_id`, `tx.mint_count`, `tx.token_balance(asset_id)`, `check_lock(kind, bound)`, `check_sequence(kind, bound)` |
 | Active invocation | `this.root`, `this.coin` (spend methods only; mint methods must guard `input.coin` reads with `input.is_spend`) |
@@ -160,11 +164,11 @@ Package: `@lotus/v2-payment-compiler` (`tools/lotus-v2-compiler/`).
 Any `.lotus` module may pin its compiler edition and optimizer version at the top of the file (before imports and declarations):
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2"; // or "2026.1" (default)
 pragma optimizer "v2";
 ```
 
-When present, the pragma pins `artifact.compiler.edition` and `artifact.compiler.optimizerVersion` across single-file builds, multi-module package builds, and `SpendBundle` verification. Any conflicting `CompileOptions`, `lotus.toml` field, or eCash target (`E1203`) fails closed (`E0133`/`E0134`) so compiler upgrades never silently alter MAST `BranchRoot`s. Optimizer `v1` remains frozen as the default; `v2` adds constant folding for `DIV`, `MOD` (guarding `INT_MIN % -1` and `/ 0`), `ABS`, `SQRT`, `MIN`, `MAX`, `CAT` (emitting `0x4c` `PUSHDATA` for `> 75` or `0` bytes), `NUMEQUALVERIFY` fusion, and symbolic stack modeling over the extended P03 opcode table.
+When present, the pragma pins `artifact.compiler.edition` and `artifact.compiler.optimizerVersion` across single-file builds, multi-module package builds, and `SpendBundle` verification. Any conflicting `CompileOptions`, `lotus.toml` field, or eCash target (`E1203`) fails closed (`E0133`/`E0134`) so compiler upgrades never silently alter MAST `BranchRoot`s. Edition `"2026.1"` remains the default for backwards compatibility and frozen `BranchRoot`s; edition `"2026.2"` enables strict nominal typing for consensus 32-byte hash domains (see Section 6.7). Optimizer `v1` remains frozen as the default; `v2` adds constant folding for `DIV`, `MOD` (guarding `INT_MIN % -1` and `/ 0`), `ABS`, `SQRT`, `MIN`, `MAX`, `CAT` (emitting `0x4c` `PUSHDATA` for `> 75` or `0` bytes), `NUMEQUALVERIFY` fusion, and symbolic stack modeling over the extended P03 opcode table.
 
 ### 6.2 Pratt Expression Grammar & Indexed Transaction I/O
 `src/parser.ts` uses a `nud`/`led` Pratt expression parser supporting postfix indexing and chained member/method access with exact UTF-8 source spans:
@@ -197,7 +201,7 @@ state inline VaultState {
 ```
 
 Every `state S` exposes three typechecked built-in methods (automatically encoding `Int`/`Amount`/`Bool` fields as 16-byte canonical signed integers via `NUM2BIN 16`):
-- `S.hash(v1, ..., vk)` → `Bytes32`: computes canonical `STATEHASH`.
+- `S.hash(v1, ..., vk)` → `StateRoot` (`Bytes32` in `"2026.1"`): computes canonical `STATEHASH`.
 - `S.verify(v1, ..., vk)` → `Bool`: for `inline`, emits `STATEVERIFY` against `this.coin`'s `HAS_STATE` root; for `separate`, short-circuits `this.coin.branch_count() == 2 && this.coin.branch(1) == S.hash(...)`.
 - `S.matches(io, v1, ..., vk)` → `Bool`: verifies an `OutputIndex` or `InputIndex` (including Pratt-indexed `tx.outputs[k]`) against `S.hash(...)` via `OUTPUTSTATEROOT`/`UTXOSTATEROOT` (`inline`) or short-circuit `branch_count() == 2 && branch(1) == ...` (`separate`).
 
@@ -210,3 +214,60 @@ Pre-distributed, pragma-pinned templates live under `tools/lotus-v2-compiler/std
 - **NFTs:** `UniqueNFT`, `NFTCollectionAuthority` + `NFTCollectionMint`, `RoyaltyTransferRules`.
 - **Custody & Escrow:** `SingleOwnerWallet`, `Multisig2of3`, `VaultWithRecovery`, `HTLC`, `ArbiterEscrow`.
 - **DeFi:** `IndexedLimitOrder`, `AmmPoolV2` (full 256-bit `MUL128_WIDE` + `SQRT` constant-product invariant).
+
+### 6.7 Nominal 32-Byte Tagged Hash Types (Edition `"2026.2"`)
+Edition `"2026.1"` remains the default so existing contracts keep backwards compatibility and frozen `BranchRoot`s. Opting in with `pragma edition "2026.2";` enables strict nominal typing across all consensus 32-byte hash domains so distinct 32-byte commitments cannot be silently mixed at compile time:
+
+| Type | Consensus domain and producers / consumers |
+| --- | --- |
+| `TxId` | Transaction identifiers from `tx.id`, `this.coin.txid`, and `inp.txid`. |
+| `StateRoot` | Canonical state commitments from `inp.state_root`, `out.state_root`, `state_hash(...)`, and `StateName.hash(...)`; required by `state_verify(...)`. |
+| `ChainId` | Chain identifier from `tx.chain_id`. |
+| `SigHash` | Transaction sighash digest from `sighash(...)`. |
+| `BranchRoot` | Canonical 32-byte MAST branch root (alongside `ContractRootHash`); produced by `contract_root(...)` and `this.root`, and accepted by `requires_branch`, `continues_branch`, and `exclusive_branch`. |
+| `TokenId` | 32-byte token root (existing nominal asset identifier). |
+| `MethodLeafHash` | 32-byte P02 method leaf hash from `leaf_hash(...)`. |
+| `Bytes32` | General-purpose raw 32-byte values (`sha256`, `blake3`, hashlocks, salts). |
+
+#### Zero-cost byte conversions (0 VM instructions, 0 `cu`)
+All conversions between tagged hash types and `Bytes32` are purely compile-time type checks that emit **0 VM instructions** and consume **0 `cu`**:
+- **Downcast to raw bytes:** `bytes32(x)` converts any 32-byte tagged hash into `Bytes32` for byte-level builtins such as `cat(...)`, `blake3(...)`, `sha256(...)`, or `checkdatasig(...)`.
+- **Explicit constructors at trust boundaries:** `TxId(b)`, `StateRoot(b)`, `ChainId(b)`, `SigHash(b)`, `TokenId(b)`, and `BranchRoot(b)` promote a raw `Bytes32` into the corresponding tagged hash type. Silent cross-type mixing is rejected at compile time (for example, `TxId(out.state_root)` is a type error).
+
+```lotus
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+state inline VoucherState {
+    nonce: Int,
+}
+
+function voucher_digest(chain: ChainId, txid: TxId, next_state: StateRoot): Bytes32 {
+    return blake3(cat(cat(bytes32(chain), bytes32(txid)), bytes32(next_state)));
+}
+
+contract OutpointVoucher<
+    issuer: PublicKey,
+    expected_chain: ChainId,
+    expected_txid: TxId
+> {
+    function redeem(sig: Signature, next_nonce: Int, expected_state: StateRoot) {
+        require(tx.chain_id == expected_chain);
+        require(this.coin.txid == expected_txid);
+        require(this.coin.state_root == expected_state);
+
+        require(
+            checkdatasig(
+                sig,
+                voucher_digest(tx.chain_id, this.coin.txid, VoucherState.hash(next_nonce)),
+                issuer,
+                0
+            )
+        );
+        require(VoucherState.matches(tx.outputs[0], next_nonce));
+    }
+}
+```
+
+#### ABI and wallet benefits
+Nominal hash types are preserved in `artifact-v2` ABI metadata (`constructor` and `methods[].args` schemas) and in generated TypeScript/Python bindings. Without emitting any extra runtime bytecode, wallets and explorers can format and validate `TxId` values, resolve `TokenId` symbols and metadata, recognize canonical `BranchRoot` templates from `std/`, and verify `ChainId` bindings before signing.
