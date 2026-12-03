@@ -1524,6 +1524,9 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
           accepted_pool: false,
           detached_history: false,
           finality: false,
+          stats: true,
+          pool_telemetry: false,
+          price_oracle: true,
         },
         limits: {
           request_bytes: '32768',
@@ -1536,6 +1539,104 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
         },
       },
     };
+  }
+
+  if (sub === '/stats' || sub === '/stats/history' || sub === '/price' || sub === '/price/history') {
+    const oraclePath = resolve(__dirname, '../../explorer/v2/dist/oracle.js');
+    if (!existsSync(oraclePath)) {
+      return {
+        status: 503,
+        json: {
+          api_version: '1',
+          error: { code: 'index_unavailable', meaning: 'Explorer oracle module not built (run npm run build in explorer/v2)' },
+          snapshot: ctx.snapshot,
+          coverage: ctx.coverage,
+        },
+      };
+    }
+    const oracle = await import(pathToFileURL(oraclePath).href);
+    const tipH = ctx.chainInfo.blocks;
+    const isHistory = sub.endsWith('/history');
+    const rawWindow = urlObj.searchParams.get('window_blocks');
+    const windowBlocks = rawWindow === null ? oracle.DEFAULT_WINDOW_BLOCKS : Number(rawWindow);
+    if (!Number.isInteger(windowBlocks) || windowBlocks < 1 || windowBlocks > oracle.MAX_WINDOW_BLOCKS) {
+      return {
+        status: 400,
+        json: {
+          api_version: '1',
+          error: { code: 'invalid_request', meaning: `window_blocks must be an integer in 1..${oracle.MAX_WINDOW_BLOCKS}` },
+          snapshot: ctx.snapshot,
+          coverage: ctx.coverage,
+        },
+      };
+    }
+    const interval = urlObj.searchParams.get('interval') ?? '1d';
+    if (isHistory && interval !== '1h' && interval !== '1d') {
+      return {
+        status: 400,
+        json: {
+          api_version: '1',
+          error: { code: 'invalid_request', meaning: 'interval must be 1h or 1d' },
+          snapshot: ctx.snapshot,
+          coverage: ctx.coverage,
+        },
+      };
+    }
+    const lookback = isHistory ? Math.min(tipH + 1, oracle.MAX_WINDOW_BLOCKS) : Math.min(tipH + 1, windowBlocks);
+    const startH = Math.max(0, tipH - lookback + 1);
+    const metrics = [];
+    for (let h = startH; h <= tipH; h++) {
+      const bhash = await rpcCall(primary, 'getblockhash', [h]);
+      const blk = await rpcCall(primary, 'getblock', [bhash, 2]);
+      const bits = BigInt('0x' + String(blk.bits || '1d00ffff'));
+      const coinbase = blk.tx?.[0];
+      let totalSubsidyAtoms = 0n;
+      let minerRewardAtoms = 0n;
+      let burnedAtoms = 0n;
+      if (coinbase?.vout) {
+        for (let i = 0; i < coinbase.vout.length; i++) {
+          const atoms = BigInt(Math.max(0, Math.round(Number(coinbase.vout[i]?.value || 0) * 1_000_000)));
+          totalSubsidyAtoms += atoms;
+          if (i === 0) minerRewardAtoms += atoms;
+        }
+      }
+      if (minerRewardAtoms === 0n) minerRewardAtoms = totalSubsidyAtoms;
+      metrics.push({
+        height: BigInt(blk.height),
+        time: Number(blk.time),
+        bits,
+        totalSubsidyAtoms,
+        minerRewardAtoms,
+        burnedAtoms,
+        nonCoinbaseTxCount: Math.max(0, (blk.tx?.length ?? 1) - 1),
+      });
+    }
+    if (sub === '/price') {
+      return { status: 200, json: wrapEnvelope(ctx, oracle.computeEnergyPriceSnapshot(metrics, { windowBlocks })) };
+    }
+    if (sub === '/price/history') {
+      const items = oracle.computeEnergyPriceHistory(metrics, { interval });
+      return { status: 200, json: wrapEnvelope(ctx, { items: items.slice(-100), next_cursor: null, exhausted: true }) };
+    }
+    if (sub === '/stats') {
+      let mempool = null;
+      try {
+        const mp = await rpcCall(primary, 'getmempoolinfo');
+        mempool = {
+          txCount: BigInt(mp.size ?? 0),
+          bytes: BigInt(mp.bytes ?? 0),
+          minFeePerKbAtoms: BigInt(Math.max(0, Math.round(Number(mp.mempoolminfee ?? 0) * 1_000_000))),
+        };
+      } catch {
+        mempool = null;
+      }
+      return {
+        status: 200,
+        json: wrapEnvelope(ctx, oracle.computeNetworkStatsSnapshot(metrics, { windowBlocks, mempool, miningPool: null })),
+      };
+    }
+    const items = oracle.computeNetworkStatsHistory(metrics, { interval });
+    return { status: 200, json: wrapEnvelope(ctx, { items: items.slice(-100), next_cursor: null, exhausted: true }) };
   }
 
   if (sub === '/blocks') {

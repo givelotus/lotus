@@ -40,6 +40,8 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
  const previousAnchor=Array.from(anchor.childNodes);const previous=Array.from(results.childNodes);results.replaceChildren();
  try{
   if(route==='/status'){const status=await client.status(own.signal);own.signal.throwIfAborted();results.append(node('h2','Index status'),render(status));anchor.replaceChildren();}
+  else if(route==='/stats'||route.startsWith('/stats?')){results.append(node('h2','Network statistics'),node('p','Canonical difficulty, hashrate, native-XPI supply, protocol burns, rewards, and read-only pool telemetry. Unavailable sources are labeled Unknown / not applicable, never zero.'));await section('Current network stats',route);await section('Energy-spend XPI price reference','/price');await section('Daily stats history','/stats/history?interval=1d');}
+  else if(route==='/price'||route.startsWith('/price?')){results.append(node('h2','Energy-spend XPI price oracle'),node('p','Thermodynamic PoW energy-spend reference (1 AVU = 1 kWh) derived from canonical block difficulty, miner reward, and declared hardware/electricity assumptions. Not an exchange spot orderbook.'));await section('Current energy-spend reference',route);await section('Daily price history','/price/history?interval=1d');}
   else if(route.startsWith('/branches')){results.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await section('Matching outputs',route,payload);}
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
    results.append(node('h2','Transaction'),node('p','Exact integer units. Accounting and finality unknown. Mint selectors identify assets; coinbase selectors identify parent/height.'));
@@ -61,6 +63,6 @@ $('#branches').addEventListener('submit',e=>{e.preventDefault();try{
  if(!Array.isArray(positions))throw new Error('Positions must be an array');for(const p of positions){decimal(p.position,255n);if(!Array.isArray(p.roots))throw new Error('Position requires roots');p.roots.forEach(hash);}
  const unspent=$<HTMLInputElement>('#unspent').checked;const payload:ObjectValue={any_branch,positions,page_size:'25'};if(!unspent)payload.include_burn=$<HTMLInputElement>('#burn').checked;void navigate(unspent?'/branches/utxos':'/branches/outputs',payload);
  }catch(e){error(e);}});
-window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(route==='branch-form')return;if(!/^\/(blocks|transactions|assets|outputs|status)(\/|\?|$)/.test(route)){notice.textContent='Unknown route';return;}void navigate(route);});
+window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(route==='branch-form')return;if(!/^\/(blocks|transactions|assets|outputs|status|stats|price)(\/|\?|$)/.test(route)){notice.textContent='Unknown route';return;}void navigate(route);});
 const configured=new URL(location.href).searchParams.get('api')??sessionStorage.getItem('lotus-explorer-base')??'http://127.0.0.1:18331';$<HTMLInputElement>('#base').value=configured;
 try{client=new Client(configured);void navigate(location.hash.slice(1)||'/status');}catch(e){error(e);}
