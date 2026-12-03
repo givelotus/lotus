@@ -1877,17 +1877,23 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
       // Standard/Coinbase tx fallback
       const items = await Promise.all(
         (rawTx.vin || []).map(async (vin, idx) => {
-          if (vin.coinbase) {
+          const isCoinbase = 'coinbase' in vin || !vin.txid || vin.txid === '00'.repeat(32);
+          if (isCoinbase) {
+            const cbHex = typeof vin.coinbase === 'string' ? vin.coinbase : '';
+            const cbByteLen = Math.floor(cbHex.length / 2);
             return {
               input_index: String(idx),
               flags: '2',
               kind: 'coinbase',
               prev_txid: '00'.repeat(32),
-              prev_index: String(blk.height),
-              sequence: String(vin.sequence || 0xffffffff),
+              prev_index: String(vin.vout ?? 4294967295),
+              sequence: String(vin.sequence ?? 4294967295),
               path_index: null,
               witness_count: '0',
-              coinbase_data: { present: true, wire_ref: { offset: '0', length: String(vin.coinbase.length / 2) } },
+              coinbase_data:
+                cbByteLen > 0
+                  ? { present: true, wire_ref: { offset: '0', length: String(cbByteLen) } }
+                  : { present: false, wire_ref: null },
               resolved_coin: { availability: 'not_applicable' },
             };
           }
@@ -1909,7 +1915,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
             kind: 'spend',
             prev_txid: resolvedRec.txid,
             prev_index: String(vin.vout),
-            sequence: String(vin.sequence || 0xffffffff),
+            sequence: String(vin.sequence ?? 4294967295),
             path_index: '0',
             witness_count: '1',
             coinbase_data: { present: false, wire_ref: null },
@@ -1922,14 +1928,16 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
 
     if (sectionName === 'witnesses') {
       const inIdx = Number(urlObj.searchParams.get('input_index') || '0');
-      const wList = v7?.inputs?.[inIdx]?.witnesses || [
+      const rawVin = rawTx.vin?.[inIdx];
+      const isCoinbaseVin = rawVin && ('coinbase' in rawVin || !rawVin.txid || rawVin.txid === '00'.repeat(32));
+      const wList = v7?.inputs?.[inIdx]?.witnesses ?? (isCoinbaseVin ? [] : [
         {
           witness_index: '0',
           script: { offset: '0', length: '1' },
           siblings: { count: '0', table_ref: { offset: '1', length: '1' }, inline: [] },
           arguments: { count: '0', table_ref: { offset: '1', length: '1' }, inline: [] },
         },
-      ];
+      ]);
       const items = wList.map((w) => ({
         witness_index: w.witness_index,
         script: w.script,

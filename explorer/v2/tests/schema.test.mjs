@@ -41,3 +41,14 @@ test('status requires complete typed anchors/binding/limits/capabilities and kno
 });
 test('status streaming byte limit cancels before consuming oversized stream',async()=>{let chunks=0,cancelled=false;const stream=new ReadableStream({pull(c){chunks++;c.enqueue(new Uint8Array(65536));},cancel(){cancelled=true;}});const client=new Client('http://localhost',async()=>new Response(stream));await assert.rejects(client.status(new AbortController().signal),/256 KiB/);assert.equal(cancelled,true);assert.ok(chunks<=6);});
 test('malformed 503 retains unavailable HTTP meaning; mismatched error codes fail',async()=>{for(const body of ['not JSON',JSON.stringify({error:{code:'wrong'}})]){const client=new Client('http://localhost',async()=>new Response(body,{status:503}));await assert.rejects(client.request('/blocks',new AbortController().signal),e=>e instanceof ApiError&&e.status===503);await assert.rejects(client.status(new AbortController().signal),e=>e instanceof ApiError&&e.status===503);}const client=new Client('http://localhost',async()=>Response.json({api_version:'1',error:{code:'stale_cursor',meaning:'Changed'},snapshot,coverage},{status:404}));await assert.rejects(client.request('/blocks',new AbortController().signal),/code\/status/);});
+test('non-schema HTTP 500 surfaces clean ApiError instead of raw schema failure',async()=>{
+ for(const [body,expected] of [[JSON.stringify({ok:false,error:'RPC boom'}),/HTTP 500.*RPC boom/],[JSON.stringify({ok:false}),/HTTP 500/],['Internal Server Error',/HTTP 500/]]){
+  const client=new Client('http://localhost',async()=>new Response(body,{status:500}));
+  await assert.rejects(client.request('/blocks',new AbortController().signal),e=>e instanceof ApiError&&e.status===500&&e.code==='index_unavailable'&&expected.test(e.message)&&!/Expected 1/.test(e.message));
+ }
+});
+test('coinbase input descriptors validate with and without coinbase_data wire_ref',()=>{
+ const base={input_index:'0',flags:'2',kind:'coinbase',prev_txid:'00'.repeat(32),prev_index:'4294967295',sequence:'4294967295',path_index:null,witness_count:'0',resolved_coin:{availability:'not_applicable'}};
+ validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:false,wire_ref:null}}]));
+ validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:true,wire_ref:{offset:'0',length:'4'}}}]));
+});

@@ -111,10 +111,20 @@ function delay(ms:number,signal:AbortSignal):Promise<void>{
  return new Promise((resolve,reject)=>{let timer:ReturnType<typeof setTimeout>;const abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(signal.reason);};signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);if(signal.aborted)abort();});
 }
 async function responseJson(response:Response,signal:AbortSignal):Promise<unknown>{
- const parsed=await readJson(response,signal).catch(error=>{signal.throwIfAborted();if(response.status===503)throw new ApiError(503,'index_unavailable','Unavailable service sent an invalid response: '+String(error));throw error;});
+ const parsed=await readJson(response,signal).catch(error=>{
+  signal.throwIfAborted();
+  if(response.status===503)throw new ApiError(503,'index_unavailable','Unavailable service sent an invalid response: '+String(error));
+  if(response.status>=500)throw new ApiError(response.status,'index_unavailable','Upstream server error (HTTP '+response.status+'): invalid response body');
+  throw error;
+ });
  if(response.ok)return parsed;
  try{validateError(parsed,response.status);}catch(error){
   if(response.status===503)throw new ApiError(503,'index_unavailable','Unavailable service sent an invalid error envelope');
+  if(response.status>=500){
+   const rawErr=parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?(parsed as ObjectValue).error:null;
+   const detail=typeof rawErr==='string'?rawErr.slice(0,512):null;
+   throw new ApiError(response.status,'index_unavailable',detail?'Upstream server error (HTTP '+response.status+'): '+detail:'Upstream server error (HTTP '+response.status+')');
+  }
   throw error;
  }
  const envelope=object(parsed),error=object(envelope.error);
