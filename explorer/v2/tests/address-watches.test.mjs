@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { encodeTyped } from '../../../wallets/node-pwa/src/lib/xpiaddr.js';
+import { nativeAddress } from '../dist/address-codec.js';
+import { AddressWatches, observeAddress } from '../dist/address-watches.js';
+
+const keyhash = Uint8Array.from({ length: 32 }, (_, i) => i);
+const address = encodeTyped('txpi', keyhash, 1);
+const snapshot = { chain_id: '01'.repeat(32), genesis: '02'.repeat(32), profile_id: '03'.repeat(32), height: '11' };
+const scope = [snapshot.chain_id, snapshot.genesis, snapshot.profile_id].join(':');
+const filter = nativeAddress(address, 'txpi').root;
+const txid = 'a1'.repeat(32);
+const spentId = 'a2'.repeat(32);
+
+function envelope(items, cursor = null, overrides = {}) {
+  return { snapshot, snapshot_token: 'snapshot', coverage: { complete: true, through_height: '11' },
+    data: { items: items.map(record => ({ record })), exhausted: cursor === null, next_cursor: cursor }, ...overrides };
+}
+
+function output(overrides = {}) {
+  return { flags: '0', has_token: false, is_burn: false, branches: [filter], paths: [['0']], out_idx: '0',
+    creation: { txid, height: '4', tx_index: '2' },
+    spend: { transaction: { txid: spentId, height: '9', tx_index: '0' }, input_index: '0' }, ...overrides };
+}
+
+test('canonical testnet address checks checksum, network and wallet type before storing', () => {
+  const map = new Map();
+  const storage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
+  const watches = new AddressWatches(scope, 'txpi', storage);
+  assert.throws(() => watches.add(encodeTyped('rxpi', keyhash, 1)));
+  assert.throws(() => watches.add(encodeTyped('txpi', keyhash, 0)));
+  assert.throws(() => watches.add(address.slice(0, -1)));
+  watches.add(address.toUpperCase());
+  watches.add(address);
+  assert.deepEqual(new AddressWatches(scope, 'txpi', storage).list(), [address]);
+  watches.remove(address);
+  assert.deepEqual(watches.list(), []);
+});
+
+test('address history follows a pinned cursor and filters out tokens and expanded paths', async () => {
+  const queries = [];
+  const fake = { async request(route, signal, token, body) {
+    assert.equal(route, '/branches/outputs');
+    assert.deepEqual(body.any_branch, [filter]);
+    queries.push(body.cursor);
+    if (!body.cursor) {
+      assert.equal(token, undefined);
+      return envelope([
+        output({ has_token: true }),
+        output({ branches: [filter, 'ff'.repeat(32)] }),
+        output({ paths: [['0'], ['0']] }),
+      ], 'next');
+    }
+    assert.equal(token, 'snapshot');
+    return envelope([output(), output({ creation: { txid: 'a3'.repeat(32), height: '6', tx_index: '0' }, spend: null })]);
+  } };
+  const check = await observeAddress(fake, scope, filter, new AbortController().signal);
+  assert.deepEqual(queries, [undefined, 'next']);
+  assert.deepEqual(check, { state: 'ready', activity: {
+    received: { txid: 'a3'.repeat(32), height: '6', position: '0', index: '0' },
+    spent: { txid: spentId, height: '9', position: '0', index: '0' },
+  } });
+});
+
+test('incomplete coverage, mixed snapshots and repeated cursors cannot report a clean result', async () => {
+  const signal = new AbortController().signal;
+  const incomplete = { request: async () => envelope([], null, { coverage: { complete: false } }) };
+  assert.deepEqual(await observeAddress(incomplete, scope, filter, signal), { state: 'unavailable' });
+  const cursor = { request: async () => envelope([], 'same') };
+  assert.deepEqual(await observeAddress(cursor, scope, filter, signal), { state: 'unavailable' });
+  const mixed = { request: async (_route, _signal, token) => token
+    ? envelope([], null, { snapshot: { ...snapshot, height: '12' } }) : envelope([], 'next') };
+  await assert.rejects(observeAddress(mixed, scope, filter, signal), /mixed snapshot/);
+  let counter = 0;
+  const oversized = { request: async () => envelope([], String(++counter)) };
+  assert.deepEqual(await observeAddress(oversized, scope, filter, signal), { state: 'too-large' });
+  assert.equal(counter, 12);
+});

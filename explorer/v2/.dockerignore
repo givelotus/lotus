@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**
+!index.html
+!favicon.png
+!icon-512.png
+!manifest.webmanifest
+!style.css
+!server.mjs
