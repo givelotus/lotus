@@ -6,7 +6,7 @@ wallet-bridge protocol, not a consensus change. It defines how web applications
 discover and communicate with a user's browser extension or companion wallet
 over a dedicated W3C `MessageChannel` (`MessagePort`), how intent-first native
 Lotus V2 transactions and contract calls integrate with
-[`@lotus/v2-payment-compiler/transaction-runtime`](../../tools/lotus-v2-compiler/TRANSACTION-RUNTIME.md)
+[`@lotus/v2-payment-compiler/transaction-runtime`](../../tools/lotus-compiler/TRANSACTION-RUNTIME.md)
 (`prepareTransactionCall` / `finalizeTransactionCall`, `lotus-v2/contract-artifact/2`,
 `lotus-v2/policy-artifact/1`) and [Lotus V2 PSBT profile 1 (`0x4c560001`)](psbt.md),
 how origin-bound personas and [application message signatures (`lotus-chain-bound-compact-ecdsa-v1`)](message-signing.md)

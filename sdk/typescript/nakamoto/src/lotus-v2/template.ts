@@ -30,7 +30,7 @@ export function lotusV2KeyhashProgram(keyhash: Uint8Array): Uint8Array {
 
 /**
  * The 34-byte program `PUSH32(key) CHECKSIG`: the Lotus v2 compiler's
- * `Payment` contract (tools/lotus-v2-compiler/fixtures/key3-one-output.json)
+ * `Payment` contract (tools/lotus-compiler/fixtures/key3-one-output.json)
  * and the shape the reference signed-payment vector spends. Not an address
  * template: it is paid as an explicit (type-0) branch root.
  */

@@ -3,7 +3,7 @@
  * Lotus V2 Testnet Explorer & Transaction Workbench Server
  *
  * Zero-dependency Node.js server that connects directly to a local/LAN
- * 3-node `lotusd -chronik=1` cluster and `tools/lotus-v2-compiler`:
+ * 3-node `lotusd -chronik=1` cluster and `tools/lotus-compiler`:
  *   1. Serves the interactive Lotus V2 Testnet Explorer & Transaction Workbench UI (`/`)
  *   2. Provides live REST endpoints for:
  *      - `/api/overview`: 3-node cluster status, 134-byte V2 headers, TxRoot, StateRoot,
@@ -34,8 +34,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
-const COMPILER_DIST = resolve(REPO_ROOT, 'tools/lotus-v2-compiler/dist');
-const GALLERY_DIR = resolve(REPO_ROOT, 'tools/lotus-v2-compiler/examples/gallery');
+const COMPILER_DIST = resolve(REPO_ROOT, 'tools/lotus-compiler/dist');
+const GALLERY_DIR = resolve(REPO_ROOT, 'tools/lotus-compiler/examples/gallery');
 
 // Parse CLI arguments
 const args = process.argv.slice(2);
@@ -559,7 +559,7 @@ function decodeChronikBlockchainInfo(buf) {
 }
 
 // =============================================================================
-// Compiler Loader (`tools/lotus-v2-compiler`)
+// Compiler Loader (`tools/lotus-compiler`)
 // =============================================================================
 let compilerMod = null;
 async function getCompiler() {

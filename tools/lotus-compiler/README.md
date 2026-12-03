@@ -33,7 +33,7 @@ The schema-1 CLI compiles the example `Payment<owner: PublicKey>` contract with 
 The CLI emits a versioned JSON artifact with the P03 `PUSH_32 owner CHECKSIG` script, P02 one-leaf branch root and path, source byte spans, static stack report, and thin TypeScript and Python binding sources. The schema-1 Python binding declares an injected runtime protocol; schema 2 has its own maintained Python runtime. Both bindings keep signing separate from call preparation. This legacy TypeScript runtime implements only one native spending input, FULL-mode BIP340 signatures, one branch/path with zero siblings, and native spendable outputs. It requires explicit `chainId`, outpoint, sequence, resolved coin, outputs and profile. Amounts are `bigint`; bytes are `Uint8Array` internally. The fixture-only profile name prevents treating this as production network validation.
 
 ```sh
-cd tools/lotus-v2-compiler
+cd tools/lotus-compiler
 npm ci
 npm test
 node dist/cli.js examples/payment.lotus f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9 /tmp/lotus-payment-abi

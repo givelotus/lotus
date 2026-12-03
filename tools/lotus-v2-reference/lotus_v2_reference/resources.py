@@ -451,7 +451,7 @@ def bare_key_spend(coin: OutputShape = NATIVE, invocation: int | None = None) ->
     return InputShape(1, (WitnessShape(BARE_KEY_SCRIPT, 0, (64,), inv, MEASURED_NS["checksig_type1"]),), coin)
 
 
-# Test-only alias: tools/lotus-v2-compiler/test/fees.test.mjs still reads it.
+# Test-only alias: tools/lotus-compiler/test/fees.test.mjs still reads it.
 # It is the bare key, not address type 1; do not use it in new code.
 type1_invocation = bare_key_invocation
 

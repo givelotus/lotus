@@ -46,8 +46,8 @@ run with explicit paths and an unused output directory:
 
 ```sh
 PYTHONPATH=tools/lotus-v2-reference \
-/private/tmp/lotus-v2-compiler-review-venv/bin/python \
-  tools/lotus-v2-compiler/test/optimizer-chain-pilot/run.py \
+/private/tmp/lotus-compiler-review-venv/bin/python \
+  tools/lotus-compiler/test/optimizer-chain-pilot/run.py \
   --manifest /private/tmp/lotus-v2-command-repro-artifacts-20261015/manifest.json \
   --daemon /private/tmp/lotus-v2-daemon-costs-exact-20261015/build/src/lotusd \
   --daemon-source dca9abe76 \

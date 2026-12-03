@@ -310,7 +310,7 @@
 
     <article>
       <h1 id="lotus-language-reference">Lotus Language Reference</h1>
-<p>Status: active development specification, tracking <code>tools/lotus-v2-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@lotus/v2-payment-compiler</code>.</p>
+<p>Status: active development specification, tracking <code>tools/lotus-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@lotus/v2-payment-compiler</code>.</p>
 <hr/>
 <h2 id="1-overview-amp-architecture">1. Overview &amp; Architecture</h2>
 <p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="lotus-vm.html">Lotus VM</a> (P03) bytecode and MAST policy trees.</p>
@@ -1327,7 +1327,7 @@ state inline VaultState {
 <li><strong>Shared library contracts (CABI-08):</strong> Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via <code>contract_root</code> / <code>leaf_hash</code> and records the dependency in <code>artifact.links</code>.</li>
 </ul>
 <h3 id="6-3-artifact-v2-schema-amp-provenance">6.3 Artifact v2 schema &amp; provenance</h3>
-<p>Compiled contracts emit JSON conforming to <code>lotus-v2/contract-artifact/2</code> (<code>tools/lotus-v2-compiler/artifact-v2.schema.json</code>):</p>
+<p>Compiled contracts emit JSON conforming to <code>lotus-v2/contract-artifact/2</code> (<code>tools/lotus-compiler/artifact-v2.schema.json</code>):</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Top-level field</th>
 <th>Purpose</th>
@@ -1366,7 +1366,7 @@ state inline VaultState {
 </tr>
 </tbody></table></div>
 <h3 id="6-4-compiler-cli-amp-javascript-typescript-api">6.4 Compiler CLI &amp; JavaScript / TypeScript API</h3>
-<p>Package: <code>@lotus/v2-payment-compiler</code> (<code>tools/lotus-v2-compiler/</code>).</p>
+<p>Package: <code>@lotus/v2-payment-compiler</code> (<code>tools/lotus-compiler/</code>).</p>
 <div class="table-wrap"><table><thead><tr>
 <th>CLI Command</th>
 <th>Purpose</th>
@@ -1575,7 +1575,7 @@ function payout(num: Amount, den: Int) {
 }</code></pre>
 <hr/>
 <h2 id="8-standard-contracts">8. Standard Contracts</h2>
-<p>The Lotus Standard Library (<code>tools/lotus-v2-compiler/std/</code>, exported via <code>@lotus/v2-payment-compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
+<p>The Lotus Standard Library (<code>tools/lotus-compiler/std/</code>, exported via <code>@lotus/v2-payment-compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
 <p>Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.</p>
 <h3 id="8-1-core-custody-amp-escrow">8.1 Core Custody &amp; Escrow</h3>
 <h4 id="1-singleownerwallet">1. <code>SingleOwnerWallet</code></h4>

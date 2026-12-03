@@ -22,7 +22,7 @@ implementation; this workload does not benchmark signature verification.
 Run from this monorepo worktree, after coordinating CPU/I/O use with other jobs:
 
 ```sh
-/private/tmp/lotus-v2-compiler-review-venv/bin/python tools/lotus-v2-bench/run.py \
+/private/tmp/lotus-compiler-review-venv/bin/python tools/lotus-v2-bench/run.py \
   --binary /private/tmp/lotus-v2-perf-native-20261015/build-perf/storage_perf \
   --native /private/tmp/lotus-v2-perf-native-20261015 \
   --output tools/lotus-v2-bench/results/NEW_RESULT_DIRECTORY \

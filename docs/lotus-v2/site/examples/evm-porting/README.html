@@ -334,12 +334,12 @@
 <p>These are behavioral decompositions. A passing authorization slice does not prove its surrounding protocol. Every proposed conversion states which coins carry authority, which transitions must execute, and which original behavior is unavailable. Primary EIPs and exact upstream source revisions are linked beside the relevant claims; <a href="sources.json">sources.json</a> records immutable commits and source SHA-256 values. Local designs and recommendations are our inference, not claims made by those projects. No upstream contract code is copied into the Lotus sources.</p>
 <h2 id="run-the-executable-slices">Run the executable slices</h2>
 <p>From the repository root, use an isolated Python 3.13 environment with the two checked-in requirements files and build the unchanged compiler:</p>
-<pre><code class="language-sh">npm --prefix tools/lotus-v2-compiler ci --ignore-scripts
-npm --prefix tools/lotus-v2-compiler run build
+<pre><code class="language-sh">npm --prefix tools/lotus-compiler ci --ignore-scripts
+npm --prefix tools/lotus-compiler run build
 python3.13 -m venv /tmp/lotus-language-examples
 /tmp/lotus-language-examples/bin/python -m pip install \
   -r tools/lotus-v2-reference/requirements-vm.txt \
-  -r tools/lotus-v2-compiler/test/requirements-vm.txt
+  -r tools/lotus-compiler/test/requirements-vm.txt
 LOTUS_V2_PYTHON=/tmp/lotus-language-examples/bin/python \
   node docs/lotus-v2/examples/evm-porting/run.mjs</code></pre>
 <p>The runner rewrites <a href="evidence/">evidence/</a> in place; pass a directory to write elsewhere.</p>

@@ -60,7 +60,7 @@ an existing local ABC repository containing the exact revision:
 ```sh
 git clone --shared /path/to/local/abc-repository /tmp/new-ecash-source
 git -C /tmp/new-ecash-source checkout --detach 1fb7db17c176cdea8a2c60d887891589382ee4e3
-cmake -S tools/lotus-v2-compiler/test/ecash-native -B /tmp/new-ecash-harness -GNinja \
+cmake -S tools/lotus-compiler/test/ecash-native -B /tmp/new-ecash-harness -GNinja \
   -DABC_SOURCE_DIR=/tmp/new-ecash-source
 cmake --build /tmp/new-ecash-harness -j4
 /tmp/new-ecash-harness/ecash-native --describe

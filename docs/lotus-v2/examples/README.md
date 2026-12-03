@@ -1,6 +1,6 @@
 # Worked contract examples
 
-Status: semantic examples for review. Listings on this page mix implemented source concepts with historical pseudocode and symbolic assembly; they are not a conformance suite. The [current compiler gallery](../../../tools/lotus-v2-compiler/examples/gallery/README.md) contains executable programs, artifacts and reference/native evidence with explicit stage limits. The [EVM conversion suite](evm-porting/README.md) adds runnable threshold, escrow, mint-limit and AMM arithmetic slices, retained negative outcomes, and proposed ERC20/ERC721/stateful designs. No illustrative hash on this page is presented as a computed result.
+Status: semantic examples for review. Listings on this page mix implemented source concepts with historical pseudocode and symbolic assembly; they are not a conformance suite. The [current compiler gallery](../../../tools/lotus-compiler/examples/gallery/README.md) contains executable programs, artifacts and reference/native evidence with explicit stage limits. The [EVM conversion suite](evm-porting/README.md) adds runnable threshold, escrow, mint-limit and AMM arithmetic slices, retained negative outcomes, and proposed ERC20/ERC721/stateful designs. No illustrative hash on this page is presented as a computed result.
 
 These listings are not executed here; the [reference package](../../../tools/lotus-v2-reference/README.md) runs the token example's scripts in its VM tests.
 

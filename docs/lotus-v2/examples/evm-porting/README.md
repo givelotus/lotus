@@ -19,12 +19,12 @@ These are behavioral decompositions. A passing authorization slice does not prov
 From the repository root, use an isolated Python 3.13 environment with the two checked-in requirements files and build the unchanged compiler:
 
 ```sh
-npm --prefix tools/lotus-v2-compiler ci --ignore-scripts
-npm --prefix tools/lotus-v2-compiler run build
+npm --prefix tools/lotus-compiler ci --ignore-scripts
+npm --prefix tools/lotus-compiler run build
 python3.13 -m venv /tmp/lotus-language-examples
 /tmp/lotus-language-examples/bin/python -m pip install \
   -r tools/lotus-v2-reference/requirements-vm.txt \
-  -r tools/lotus-v2-compiler/test/requirements-vm.txt
+  -r tools/lotus-compiler/test/requirements-vm.txt
 LOTUS_V2_PYTHON=/tmp/lotus-language-examples/bin/python \
   node docs/lotus-v2/examples/evm-porting/run.mjs
 ```

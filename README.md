@@ -1,28 +1,30 @@
 # Lotus
 
-Lotus is a trust-minimized peer-to-peer monetary protocol. Monetary policy is governed by proof-of-work mining difficulty as a live, adversarially-revealed signal — no committees, no oracles, no central bank.
+Lotus (`XPI`) is a trust-minimized peer-to-peer monetary protocol. Monetary policy is governed by proof-of-work mining difficulty as a live, adversarially-revealed signal — no committees, no oracles, no central bank.
 
-This monorepo contains the Lotus V1 node daemon, patch series, historical specifications, mining software, and SDKs.
+This monorepo contains the Lotus protocol specifications, smart-contract compiler (`tools/lotus-compiler`), node daemons (including Lotus Legacy v1), patch series, mining software, and SDKs.
 
-Release validation covers the V1 daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [daemon validation report](daemon/docs/v1-8c67fe1e85-validation.md) and [target support audit](daemon/docs/support-matrix.md) for exact evidence.
+Legacy release validation covers the Lotus Legacy (v1) daemon and its in-process Chronik indexer. The SDKs, Vase wallet, and miner have separate protocol/build checks and documented platform limits in their component READMEs. See the [daemon validation report](daemon/docs/v1-8c67fe1e85-validation.md) and [target support audit](daemon/docs/support-matrix.md) for exact evidence.
 
 ## Structure
 
 ```
-daemon/         — Lotus node daemon (`lotusd` & `lotus-cli` built on Bitcoin ABC + Lotus patch series, with in-process Chronik & NNG)
-  patches/v1/   — Lotus V1 mainnet patch series (`000`–`247`, rebased onto modern Bitcoin ABC 8c67fe1e85)
+daemon/         — Node daemons (`lotusd` & `lotus-cli` with in-process Chronik & NNG, plus Lotus Legacy v1)
+  patches/v1/   — Lotus Legacy (v1) mainnet patch series (`000`–`247`, rebased onto modern Bitcoin ABC 8c67fe1e85)
+tools/
+  lotus-compiler/ — Lotus smart-contract compiler, standard library, and test suite
 sdk/
   dart/         — Dart SDK for mobile wallet development
   rust/         — Rust libraries (bitcoinsuite / chronik-client)
 wallets/
   vase/         — Mobile reference wallet (Dart/Flutter + Go vase-server)
 miner/          — GPU mining software (OpenCL)
-docs/           — Documentation and historical protocol specifications
+docs/           — Current Lotus protocol specifications and Lotus Legacy archive
 ```
 
 ---
 
-## Running `lotusd` with In-Process Chronik
+## Running Lotus Legacy (`lotusd`) with In-Process Chronik
 
 Prebuilt binaries for Linux (`x86_64`) and macOS (`arm64`) with the **in-process Chronik indexer** compiled in are published on the [GitHub Releases](https://github.com/givelotus/lotus/releases) page.
 
