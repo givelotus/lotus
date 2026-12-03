@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatXpi, makeReceipt, preparePayment, profile, recipientAddress } from '../src/profile.js';
+import { formatXpi, makeReceipt, preparePayment, profile, receiveAddress, recipientAddress } from '../src/profile.js';
 import { caip2, chainId, intentKind, method, protocol, supportedHandshake, validateRequest } from '../src/protocol.js';
 
 const payment = {
@@ -27,12 +27,36 @@ test('pinned payment and deterministic local receipt use exact atom values', () 
 });
 
 test('invalid amounts, recipients and insufficient funds fail closed', () => {
-  for (const amount of ['', '0', '1.1', '1e0', '1,00', '-1', '0.0000001', '1.0000000', 'Infinity']) {
-    assert.throws(() => preparePayment(recipientAddress, amount));
+  assert.throws(() => preparePayment('', ''), /Enter an amount in XPI and a recipient address\./);
+  assert.throws(() => preparePayment('   ', '   '), /Enter an amount in XPI and a recipient address\./);
+  for (const amount of ['0', '0.00', '-1', '-0.5']) {
+    assert.throws(() => preparePayment(recipientAddress, amount), /Enter a positive amount in XPI\./);
   }
-  assert.throws(() => preparePayment(recipientAddress.replace(/^rxpi/, 'xpi'), '1'));
-  assert.throws(() => preparePayment('secret words', '1'));
-  assert.throws(() => preparePayment(recipientAddress, '1', payment.totalAtoms - 1));
+  for (const amount of ['', '1e0', '1,00', '0.0000001', '1.0000000', 'Infinity']) {
+    assert.throws(
+      () => preparePayment(recipientAddress, amount),
+      /Enter an amount in XPI with up to six decimal places\./,
+    );
+  }
+  for (const amount of ['1.1', '2']) {
+    assert.throws(
+      () => preparePayment(recipientAddress, amount),
+      /The practice example payment sends exactly 1 XPI\./,
+    );
+  }
+  for (const amount of ['100', '26']) {
+    assert.throws(() => preparePayment(recipientAddress, amount), /Amount exceeds available balance\./);
+  }
+  assert.throws(
+    () => preparePayment(recipientAddress.replace(/^rxpi/, 'xpi'), '1'),
+    /Enter a valid Lotus practice address\./,
+  );
+  assert.throws(() => preparePayment('secret words', '1'), /Enter a valid Lotus practice address\./);
+  assert.throws(() => preparePayment(receiveAddress, '1'), /Use the example practice recipient for this preview\./);
+  assert.throws(
+    () => preparePayment(recipientAddress, '1', payment.totalAtoms - 1),
+    /Amount exceeds available balance\./,
+  );
 });
 
 test('extension constrains the method, network, intent and broadcasting', () => {

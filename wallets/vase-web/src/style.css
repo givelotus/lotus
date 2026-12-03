@@ -24,7 +24,7 @@ body { margin:0; min-width:240px; }
 .panel { background:#7200d3; padding:max(12px,env(safe-area-inset-top)) clamp(12px,5vw,22px) max(1rem,env(safe-area-inset-bottom)); }
 .toolbar { position:relative; display:grid; place-items:center; min-height:52px; }
 .toolbar button { position:absolute; left:-.5rem; background:transparent; font-size:2rem; line-height:1; }
-h1 { font-size:1.35rem; margin:0; } h1:focus { outline:none; }
+h1 { font-size:1.35rem; margin:0; } h1:focus,.panel:focus { outline:none; }
 p { margin:.55rem 0; }
 button,input,textarea { font:inherit; }
 button { min-height:44px; min-width:44px; padding:.4rem .8rem; border:0; border-radius:14px; background:white; color:#540094; font-weight:650; cursor:pointer; }
@@ -32,8 +32,9 @@ button { min-height:44px; min-width:44px; padding:.4rem .8rem; border:0; border-
 .text-button { text-decoration:underline; }
 label,dt { color:#ffd1ec; }
 label { display:block; font-size:.85rem; margin:.8rem 0 .1rem; }
-input,textarea { width:100%; min-height:44px; color:white; background:transparent; border:0; border-bottom:1px solid #ffffff73; padding:.3rem; }
-textarea { resize:vertical; overflow-wrap:anywhere; }
+input,textarea { width:100%; min-height:44px; color:white; background:#ffffff14; border:1px solid #ffffff8c; border-radius:10px; padding:.45rem .6rem; }
+input::placeholder,textarea::placeholder { color:#e9d6ff; opacity:.75; }
+textarea { resize:none; overflow-wrap:anywhere; }
 :focus-visible { outline:3px solid #fbbada; outline-offset:2px; }
 .actions { margin-top:1rem; display:grid; gap:.6rem; }
 .small,.muted { font-size:.92rem; } .error { color:white; font-weight:bold; } .error:empty { margin:0; }
@@ -50,5 +51,5 @@ summary { cursor:pointer; min-height:44px; padding:.4rem 0; }
 .extension-wallet .wallet-actions { gap: .35rem; }
 .extension-wallet .wallet-actions button { min-width: 3.4rem; align-content: end; }
 .extension-wallet .wallet-actions svg { width: 1.8rem; height: 1.8rem; }
-.practice-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+.practice-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr)); gap: .25rem; }
 .practice-actions button { min-width: 0; padding-inline: .2rem; align-content: end; }

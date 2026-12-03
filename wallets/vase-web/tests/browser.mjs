@@ -47,6 +47,8 @@ try {
   await page.goto(process.env.VASE_PWA_TEST_ORIGIN || origin);
   await heading(page, 'Your balance');
   assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
+  assert.equal(await button(page, 'Activity').locator('svg').count(), 1);
+  assert.equal(await button(page, 'Settings').locator('svg').count(), 1);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Scan a QR code');
   await page.keyboard.press('Enter');
@@ -56,7 +58,9 @@ try {
   assert.equal((await page.evaluate(() => document.activeElement.textContent)).trim(), 'Receive');
   await page.keyboard.press('Enter');
   await heading(page, 'Receive');
-  await page.getByRole('img', { name: 'QR code for the example regtest address' }).waitFor();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Back to balance');
+  await page.getByRole('img', { name: 'QR code for the practice address' }).waitFor();
   await checkAddressLayout(page, receiveAddress);
   assert.ok((await button(page, 'Copy address').boundingBox()).height >= 44);
   assert.ok((await page.locator('.qr').boundingBox()).height < 300);
@@ -65,9 +69,15 @@ try {
   await button(page, 'Show shortened address').click();
   await button(page, 'Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), receiveAddress);
-  await button(page, 'Back to balance').click();
+  await page.keyboard.press('Escape');
+  await heading(page, 'Your balance');
 
   await button(page, 'Send').click();
+  await heading(page, 'Send');
+  assert.equal(await page.locator('#amount').getAttribute('placeholder'), '1.00');
+  assert.equal(await page.locator('#recipient').getAttribute('placeholder'), 'rxpi1...');
+  await button(page, 'Review payment').click();
+  assert.equal(await page.getByRole('alert').textContent(), 'Enter an amount in XPI and a recipient address.');
   await button(page, 'Use example payment').click();
   await page.evaluate((address) => navigator.clipboard.writeText(address), recipientAddress);
   await page.locator('#recipient').focus();
@@ -76,8 +86,14 @@ try {
   assert.equal(await page.locator('#recipient').inputValue(), recipientAddress);
   await page.locator('#recipient').fill(invalidChecksum);
   await button(page, 'Review payment').click();
-  assert.match(await page.getByRole('alert').textContent(), /valid Lotus V2 regtest address/);
+  assert.match(await page.getByRole('alert').textContent(), /valid Lotus practice address/);
   await page.locator('#recipient').fill(recipientAddress.toUpperCase());
+  await page.getByLabel('Amount in XPI').fill('-1');
+  await button(page, 'Review payment').click();
+  assert.equal(await page.getByRole('alert').textContent(), 'Enter a positive amount in XPI.');
+  await page.getByLabel('Amount in XPI').fill('100');
+  await button(page, 'Review payment').click();
+  assert.equal(await page.getByRole('alert').textContent(), 'Amount exceeds available balance.');
   await page.getByLabel('Amount in XPI').fill('0.0000001');
   await button(page, 'Review payment').click();
   assert.match(await page.getByRole('alert').textContent(), /six decimal places/);
@@ -87,6 +103,13 @@ try {
   assert.deepEqual(await page.locator('dd').allTextContents(), [
     'Practice wallet · Simulated XPI', recipientAddress, '1.00 XPI', '0.287 XPI', '1.287 XPI',
   ]);
+  await button(page, 'Show full address').click();
+  assert.equal(await page.locator('.full-address').textContent(), recipientAddress);
+  await button(page, 'Show shortened address').click();
+  await page.locator('summary').click();
+  const detailsText = await page.locator('details').textContent();
+  assert.doesNotMatch(detailsText, /vase-v2-regtest|regtest|V2/);
+  assert.ok((await button(page, 'Cancel').getAttribute('class')).includes('secondary'));
   await button(page, 'Cancel').click();
   assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
 
@@ -99,12 +122,33 @@ try {
   assert.equal(await page.locator('.receipt-id').textContent(), 'vase-regtest-preview-0001');
   await button(page, 'Back to balance').click();
   assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
+  await page.reload();
+  await heading(page, 'Your balance');
+  assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
   await button(page, 'Activity').click();
   await page.getByRole('button', { name: /^Sent 1.00 XPI/ }).click();
   await heading(page, 'Payment simulated');
+  await button(page, 'Back to activity').click();
+  await heading(page, 'Activity');
   await button(page, 'Back to balance').click();
   await button(page, 'Settings').click();
   await button(page, 'Reset practice wallet').click();
+  await button(page, 'Cancel').click();
+  await button(page, 'Back to balance').click();
+  assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
+  await button(page, 'Settings').click();
+  await button(page, 'Reset practice wallet').click();
+  await button(page, 'Confirm reset').click();
+  assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
+  await button(page, 'Send').click();
+  await button(page, 'Use example payment').click();
+  await button(page, 'Review payment').click();
+  await button(page, 'Simulate payment').click();
+  assert.equal(await page.locator('.receipt-id').textContent(), 'vase-regtest-preview-0001');
+  await button(page, 'Back to balance').click();
+  await button(page, 'Settings').click();
+  await button(page, 'Reset practice wallet').click();
+  await button(page, 'Confirm reset').click();
   assert.equal(await page.locator('.balance').textContent(), '25.00 XPI');
 
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -141,7 +185,7 @@ try {
   await page.reload();
   await heading(page, 'Your balance');
   await button(page, 'Receive').click();
-  await page.getByRole('img', { name: 'QR code for the example regtest address' }).waitFor();
+  await page.getByRole('img', { name: 'QR code for the practice address' }).waitFor();
   console.log('Chromium passed mobile layout, keyboard, clipboard, QR scanning, SDK address checks, cancel, fixture receipt, installability and offline reload.');
 } finally {
   await pwaContext?.close();
