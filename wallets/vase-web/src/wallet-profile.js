@@ -1,0 +1,26 @@
+import { liveConnectOrigin, profileIdentityFailure, regtestIdentityFailure } from './connect-check.js';
+import { selectVaseTestnetProfile } from './testnet-review-profile.js';
+
+export const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
+export const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
+export const expectedCheckpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
+const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true, expectedCheckpoint) : null;
+
+export const walletOrigin = hostedPayments ? 'https://wallet.lotus.net' : liveConnectOrigin;
+export const explorerOrigin = hostedPayments ? 'https://explorer.lotus.net'
+  : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}`;
+export const networkName = profile ? 'Lotus testnet' : 'Private Lotus V2 regtest';
+export const networkLabel = networkName + ' · Test funds only';
+
+export async function walletCheckpoint() {
+  if (location.origin !== walletOrigin) throw new Error('Open Vase at its configured address.');
+  const response = await fetch('/node-profile', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Vase could not verify the network.');
+  const identity = await response.json();
+  if (profile ? identity.walletPayments !== true || identity.profileId !== profileId
+      || identity.expectedCheckpoint !== expectedCheckpoint || profileIdentityFailure(identity, profile, true)
+    : regtestIdentityFailure(identity)) {
+    throw new Error('The node does not match this wallet’s network and checkpoint.');
+  }
+  return identity.checkpoint;
+}

@@ -1,0 +1,28 @@
+<script setup>
+import CompactAddress from './CompactAddress.vue';
+import { formatXpi } from './profile.js';
+defineProps({ records: { type: Array, required: true }, disabled: Boolean, unresolvedPayment: String });
+defineEmits(['open']);
+const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice' };
+</script>
+
+<template>
+  <p v-if="!records.length">No payments yet.</p>
+  <ul v-else class="payment-history">
+    <li v-for="record in records" :key="record.txid">
+      <button type="button" class="secondary" :disabled="disabled" @click="$emit('open', record.txid)">
+        <strong>{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
+          {{ formatXpi(record.value) }}</strong>
+        <span>{{ record.txid === unresolvedPayment ? 'Submission unverified' : statuses[record.state] }}</span>
+        <CompactAddress v-if="record.recipient" :address="record.recipient" />
+      </button>
+    </li>
+  </ul>
+</template>
+
+<style scoped>
+.payment-history { padding: 0; list-style: none; }
+.payment-history li { margin-bottom: .6rem; }
+.payment-history button { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; width: 100%; text-align: left; }
+.payment-history span { font-size: .85rem; overflow-wrap: anywhere; }
+</style>
