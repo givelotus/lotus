@@ -31,6 +31,116 @@ for (const file of files) {
 }
 const md = new MarkdownIt()
 const esc = md.utils.escapeHtml
+function isEscaped(text, index) {
+  let backslashes = 0
+  for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++
+  return backslashes % 2 === 1
+}
+function renderMarkdown(markdown, env) {
+  const mathTokens = []
+  let out = ''
+  let i = 0
+  const n = markdown.length
+  while (i < n) {
+    // Skip fenced code blocks (``` or ~~~) at start of line
+    if (i === 0 || markdown[i - 1] === '\n') {
+      const fenceMatch = markdown.slice(i).match(/^ {0,3}(`{3,}|~{3,})/)
+      if (fenceMatch) {
+        const fenceChar = fenceMatch[1][0]
+        const fenceLen = fenceMatch[1].length
+        const lineEnd = markdown.indexOf('\n', i)
+        if (lineEnd === -1) {
+          out += markdown.slice(i)
+          break
+        }
+        const closeRe = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}[ \\t]*$`, 'm')
+        const rest = markdown.slice(lineEnd + 1)
+        const closeMatch = closeRe.exec(rest)
+        if (closeMatch) {
+          const closeEnd = lineEnd + 1 + closeMatch.index + closeMatch[0].length
+          out += markdown.slice(i, closeEnd)
+          i = closeEnd
+        } else {
+          out += markdown.slice(i)
+          break
+        }
+        continue
+      }
+    }
+    // Skip inline code spans (`...`)
+    if (markdown[i] === '`') {
+      let tickEnd = i
+      while (tickEnd < n && markdown[tickEnd] === '`') tickEnd++
+      const ticks = markdown.slice(i, tickEnd)
+      let search = tickEnd
+      let found = -1
+      while (search < n) {
+        const idx = markdown.indexOf(ticks, search)
+        if (idx === -1) break
+        if (markdown[idx - 1] !== '`' && markdown[idx + ticks.length] !== '`') {
+          found = idx + ticks.length
+          break
+        }
+        search = idx + 1
+      }
+      if (found !== -1) {
+        out += markdown.slice(i, found)
+        i = found
+      } else {
+        out += ticks
+        i = tickEnd
+      }
+      continue
+    }
+    // Protect $$...$$ display math and $...$ inline math
+    if (markdown[i] === '$' && !isEscaped(markdown, i)) {
+      if (markdown[i + 1] === '$') {
+        let search = i + 2
+        let found = -1
+        while (search < n) {
+          const idx = markdown.indexOf('$$', search)
+          if (idx === -1) break
+          if (!isEscaped(markdown, idx)) {
+            found = idx + 2
+            break
+          }
+          search = idx + 2
+        }
+        if (found !== -1) {
+          const tokenIndex = mathTokens.length
+          mathTokens.push(markdown.slice(i, found))
+          out += `KATEXMATHPLACEHOLDER${tokenIndex}END`
+          i = found
+          continue
+        }
+      } else if (i + 1 < n && !/\s/.test(markdown[i + 1])) {
+        let search = i + 1
+        let found = -1
+        while (search < n) {
+          if (markdown[search] === '\n' && markdown[search + 1] === '\n') break
+          if (markdown[search] === '$' && !isEscaped(markdown, search)) {
+            if (!/\s/.test(markdown[search - 1]) && markdown[search + 1] !== '$') {
+              found = search + 1
+              break
+            }
+          }
+          search++
+        }
+        if (found !== -1) {
+          const tokenIndex = mathTokens.length
+          mathTokens.push(markdown.slice(i, found))
+          out += `KATEXMATHPLACEHOLDER${tokenIndex}END`
+          i = found
+          continue
+        }
+      }
+    }
+    out += markdown[i]
+    i++
+  }
+  const rendered = md.render(out, env)
+  return rendered.replace(/KATEXMATHPLACEHOLDER(\d+)END/g, (_, idx) => esc(mathTokens[Number(idx)]))
+}
 md.renderer.rules.heading_open = (tokens, index, options, env, self) => {
   const title = tokens[index + 1].children.map(t => t.content).join('')
   tokens[index].attrSet('id', env.slugger.slug(title))
@@ -63,7 +173,7 @@ for (const [file, route] of published) {
 ${katexHead}
 <nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/docs/">Browse full documentation</a></nav>
 <main><p class="meta">Protocol specification · <a href="${blob + file}">Source at ${shortRev}</a></p>
-${md.render(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
+${renderMarkdown(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
 }
 
 // Keep historical V1 text separate from the current V2 reference.
@@ -80,5 +190,5 @@ for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
 ${katexHead}
 <nav><a href="/legacy/#specifications">Lotus Legacy specifications</a></nav>
 <main><h1>${title}</h1><p class="meta">Lotus Legacy (v1) · <a href="${blob + file}">Archived source at ${shortRev}</a></p>
-${md.render(body, { file, slugger: new GithubSlugger() })}</main></html>`)
+${renderMarkdown(body, { file, slugger: new GithubSlugger() })}</main></html>`)
 }
