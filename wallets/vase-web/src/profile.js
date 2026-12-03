@@ -84,7 +84,7 @@ export function preparePayment(recipient, amount, balance = startingBalance) {
 export function makeReceipt(payment, number) {
   return {
     ...payment,
-    id: `vase-regtest-preview-${String(number).padStart(4, '0')}`,
+    id: `vase-practice-preview-${String(number).padStart(4, '0')}`,
     profile: profile.profile,
     network: profile.network,
     status: 'simulated',
