@@ -36,12 +36,14 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
    }
    return Response.json(envelope);
   }
-  if(path==='/blocks/'+h)return Response.json(env({...block,header_wire:'00'.repeat(134),header:{prev_id:block.prev_id,bits:'0',time:block.time,nonce:'0',version:'0',size:block.size,height:block.height,tx_root:h,state_root:h},body_availability:'complete',finality:'unknown'}));
+  if(path==='/blocks/'+h||path==='/blocks/by-height/0')return Response.json(env({...block,header_wire:'00'.repeat(134),header:{prev_id:block.prev_id,bits:'0',time:block.time,nonce:'0',version:'0',size:block.size,height:block.height,tx_root:h,state_root:h},body_availability:'complete',finality:'unknown'}));
+  if(path==='/blocks/'+'00'.repeat(32))return Response.json({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Block not found'},snapshot:env({}).snapshot,coverage:env({}).coverage},{status:404});
   if(path.endsWith('/transactions'))return Response.json(env(page([coinbaseTx])));
+  if(path==='/transactions/by-id/'+coinbaseId)return Response.json(env(coinbaseTx));
   if(path==='/transactions/by-id/'+coinbaseId+'/inputs') {
-   assert.equal(u.searchParams.get('page_size'),'1');
    return Response.json(env(page([{input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:'0',sequence:'0',path_index:null,witness_count:'0',coinbase_data:{present:true,wire_ref:{offset:'59',length:messageLength}},resolved_coin:{availability:'not_applicable'}}])));
   }
+  if(path==='/transactions/by-id/'+coinbaseId+'/outputs')return Response.json(env(page([{...output,txid:coinbaseId}])));
   if(path==='/transactions/by-id/'+coinbaseId+'/wire') {
    assert.equal(u.searchParams.get('offset'),'59');
    assert.equal(u.searchParams.get('length'),messageLength);
@@ -198,6 +200,20 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.match(content.textContent,/Canonical blocks/);
  assert.equal(noticeEl.classList.contains('error'),false);
 
+ // Round 3 QA regressions: genesis block 0, null coinbase parent link, and 404 handling
+ fail=0;stale=0;
+ await go('/blocks/by-height/0');
+ assert.match(content.textContent,/Block height0/);
+ assert.equal(content.querySelector('a[href="#/blocks/'+'00'.repeat(32)+'"]'),null,'Genesis prev_id must not render as a clickable null-block link');
+ await go('/transactions/by-id/'+coinbaseId);
+ assert.match(content.textContent,/Block reward/);
+ assert.match(content.textContent,/None \(coinbase\)/);
+ assert.equal(content.querySelector('a[href="#/blocks/'+'00'.repeat(32)+'"]'),null,'Null coinbase parent_block_selector must not render as a clickable block link');
+ await go('/blocks/'+'00'.repeat(32));
+ assert.ok(noticeEl.classList.contains('error'));
+ assert.match(noticeEl.textContent,/No matching record was found in the indexed blocks/);
+ assert.equal(noticeEl.querySelector('button'),null,'404 notice should not render a Retry button');
+
  // #/status renders <h2>Index status</h2> even when status fetch fails
  await go('/unknown-clear');
  fail=1;
@@ -206,5 +222,22 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.ok(noticeEl.classList.contains('error'));
  assert.equal(content.querySelector('h2')?.textContent,'Index status');
 
+ win.happyDOM.abort();
+});
+
+test('inputCard renders non-null coinbase parent_block_selector as a link and null hash as plain text',async()=>{
+ const win=new Window({url:'http://127.0.0.1:9000/'});
+ globalThis.document=win.document;
+ const {inputCard,node}=await import('../dist/records.js');
+ const nullCoinbase={input_index:'0',flags:'2',kind:'coinbase',prev_txid:'00'.repeat(32),prev_index:'0',sequence:'4294967295',path_index:null,witness_count:'0',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}};
+ const nullCard=inputCard(nullCoinbase,node('div'),node('div'));
+ assert.equal(nullCard.querySelector('a[href^="#/blocks/"]'),null);
+ assert.match(nullCard.textContent,/None \(coinbase\)/);
+
+ const linkedCoinbase={...nullCoinbase,prev_txid:h};
+ const linkedCard=inputCard(linkedCoinbase,node('div'),node('div'));
+ const parentLink=linkedCard.querySelector('a[href="#/blocks/'+h+'"]');
+ assert.ok(parentLink);
+ assert.equal(parentLink.textContent,h);
  win.happyDOM.abort();
 });

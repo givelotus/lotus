@@ -513,6 +513,81 @@ async function rpcCall(node, method, params = [], walletName = null) {
   return json.result;
 }
 
+function isRpcNotFoundError(err) {
+  if (!err) return false;
+  if (err.code === -5 || err.code === -8) return true;
+  const msg = String(err.message || '');
+  return /Block not found|Block height out of range|No such mempool or blockchain transaction|genesis block coinbase/i.test(
+    msg,
+  );
+}
+
+let cachedGenesisBlock = null;
+async function getGenesisBlock(primary) {
+  if (cachedGenesisBlock) return cachedGenesisBlock;
+  const genesisHash = await rpcCall(primary, 'getblockhash', [0]);
+  const blk = await rpcCall(primary, 'getblock', [genesisHash, 2]);
+  cachedGenesisBlock = blk;
+  return blk;
+}
+
+async function resolveTransactionWithGenesisFallback(primary, param, kind = 'id', tipHeight = null) {
+  const isHex64 = /^[0-9a-f]{64}$/i.test(param);
+  const candidates = isHex64 ? [reverseHex(param.toLowerCase()), param.toLowerCase()] : [param];
+  let lastErr = null;
+  for (const txDisplay of candidates) {
+    try {
+      const rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
+      const blk = rawTx.blockhash ? await rpcCall(primary, 'getblock', [rawTx.blockhash, 1]) : null;
+      const txIdx = blk ? Math.max(0, (blk.tx || []).indexOf(rawTx.txid)) : 0;
+      return { rawTx, blk, txIdx };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (isRpcNotFoundError(lastErr)) {
+    const genesisBlk = await getGenesisBlock(primary);
+    const paramLower = param.toLowerCase();
+    const paramRev = isHex64 ? reverseHex(paramLower) : null;
+    const txs = genesisBlk.tx || [];
+    const txIdx = txs.findIndex((tx) => {
+      if (kind === 'hash') {
+        return tx.hash === paramLower || (paramRev && tx.hash === paramRev);
+      }
+      if (tx.txid === paramLower || (paramRev && tx.txid === paramRev)) return true;
+      return kind === 'any' && (tx.hash === paramLower || (paramRev && tx.hash === paramRev));
+    });
+    if (txIdx >= 0) {
+      const tx = txs[txIdx];
+      let confirmations = genesisBlk.confirmations || 1;
+      if (typeof tipHeight === 'number' && tipHeight >= 0) {
+        confirmations = tipHeight + 1;
+      } else {
+        const chainInfo = await rpcCall(primary, 'getblockchaininfo').catch(() => null);
+        if (chainInfo && typeof chainInfo.blocks === 'number') {
+          confirmations = chainInfo.blocks + 1;
+        }
+      }
+      return {
+        rawTx: {
+          ...tx,
+          blockhash: genesisBlk.hash,
+          confirmations,
+          time: genesisBlk.time,
+          blocktime: genesisBlk.time,
+        },
+        blk: {
+          ...genesisBlk,
+          confirmations,
+          tx: txs.map((t) => t.txid),
+        },
+        txIdx,
+      };
+    }
+  }
+  throw lastErr;
+}
+
 async function chronikFetch(node, path) {
   const url = `http://127.0.0.1:${node.chronikPort}${path}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -1043,8 +1118,8 @@ async function handleBlockDetail(idOrHeight) {
 
 async function handleTxDetail(txid) {
   const primary = NODES[0];
-  const [rawTx, mempoolEntry, chronikTx] = await Promise.all([
-    rpcCall(primary, 'getrawtransaction', [txid, true]),
+  const [{ rawTx }, mempoolEntry, chronikTx] = await Promise.all([
+    resolveTransactionWithGenesisFallback(primary, txid, 'any'),
     rpcCall(primary, 'getmempoolentry', [txid]).catch(() => null),
     chronikFetch(primary, `/tx/${txid}`).catch(() => null),
   ]);
@@ -1495,6 +1570,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   const ctx = await buildExplorerSnapshot(primary);
   const sub = urlObj.pathname.replace(/^\/(?:v1\/explorer|v2\/explorer\/v1)/, '');
 
+  try {
   if (sub === '/status') {
     const anchor = { block_id: ctx.snapshot.tip, height: ctx.snapshot.height };
     return {
@@ -1741,16 +1817,12 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   if ((match = sub.match(/^\/transactions\/by-(id|hash)\/([^/]+)$/))) {
     const kind = match[1];
     const param = match[2];
-    let txDisplay = reverseHex(param);
-    let rawTx;
-    try {
-      rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
-    } catch {
-      txDisplay = param;
-      rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
-    }
-    const blk = await rpcCall(primary, 'getblock', [rawTx.blockhash, 1]);
-    const txIdx = Math.max(0, (blk.tx || []).indexOf(rawTx.txid));
+    const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
+      primary,
+      param,
+      kind,
+      ctx.chainInfo.blocks,
+    );
     const v7 = rawTx.hex ? tryDecodeV7TxWire(rawTx.hex) : null;
     return {
       status: 200,
@@ -1780,16 +1852,12 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   if ((match = sub.match(/^\/transactions\/by-id\/([^/]+)\/(inputs|outputs|witnesses|wire)$/))) {
     const param = match[1];
     const sectionName = match[2];
-    let txDisplay = reverseHex(param);
-    let rawTx;
-    try {
-      rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
-    } catch {
-      txDisplay = param;
-      rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
-    }
-    const blk = await rpcCall(primary, 'getblock', [rawTx.blockhash, 1]);
-    const txIdx = Math.max(0, (blk.tx || []).indexOf(rawTx.txid));
+    const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
+      primary,
+      param,
+      'id',
+      ctx.chainInfo.blocks,
+    );
     const v7 = rawTx.hex ? tryDecodeV7TxWire(rawTx.hex) : null;
 
     if (sectionName === 'wire') {
@@ -1881,6 +1949,9 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
           if (isCoinbase) {
             const cbHex = typeof vin.coinbase === 'string' ? vin.coinbase : '';
             const cbByteLen = Math.floor(cbHex.length / 2);
+            const rawHexLower = typeof rawTx.hex === 'string' ? rawTx.hex.toLowerCase() : '';
+            const cbPos = cbHex && rawHexLower ? rawHexLower.indexOf(cbHex.toLowerCase()) : -1;
+            const cbOffset = cbPos >= 0 && cbPos % 2 === 0 ? cbPos / 2 : 0;
             return {
               input_index: String(idx),
               flags: '2',
@@ -1892,7 +1963,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
               witness_count: '0',
               coinbase_data:
                 cbByteLen > 0
-                  ? { present: true, wire_ref: { offset: '0', length: String(cbByteLen) } }
+                  ? { present: true, wire_ref: { offset: String(cbOffset), length: String(cbByteLen) } }
                   : { present: false, wire_ref: null },
               resolved_coin: { availability: 'not_applicable' },
             };
@@ -1955,16 +2026,23 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   if ((match = sub.match(/^\/outputs\/([^/]+)\/(\d+)$/))) {
     const param = match[1];
     const outIdx = Number(match[2]);
-    let txDisplay = reverseHex(param);
-    let rawTx;
-    try {
-      rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
-    } catch {
-      txDisplay = param;
-      rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
+    const { rawTx, blk, txIdx } = await resolveTransactionWithGenesisFallback(
+      primary,
+      param,
+      'id',
+      ctx.chainInfo.blocks,
+    );
+    if (!rawTx.vout || outIdx < 0 || outIdx >= rawTx.vout.length) {
+      return {
+        status: 404,
+        json: {
+          api_version: '1',
+          error: { code: 'not_in_covered_chain', meaning: `Output ${outIdx} not found` },
+          snapshot: ctx.snapshot,
+          coverage: ctx.coverage,
+        },
+      };
     }
-    const blk = await rpcCall(primary, 'getblock', [rawTx.blockhash, 1]);
-    const txIdx = Math.max(0, (blk.tx || []).indexOf(rawTx.txid));
     const rec = await buildExplorerTxOutputRecord(primary, rawTx, rawTx.blockhash, blk.height, txIdx, outIdx);
     rec.txid = param;
     rec.creation.txid = param;
@@ -1991,6 +2069,23 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
       coverage: ctx.coverage,
     },
   };
+  } catch (err) {
+    if (isRpcNotFoundError(err)) {
+      return {
+        status: 404,
+        json: {
+          api_version: '1',
+          error: {
+            code: 'not_in_covered_chain',
+            meaning: err.message || 'Absent from covered canonical history at this observation',
+          },
+          snapshot: ctx.snapshot,
+          coverage: ctx.coverage,
+        },
+      };
+    }
+    throw err;
+  }
 }
 
 // =============================================================================
@@ -2098,6 +2193,13 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(res, 404, { error: `Unknown route: ${pathname}` });
   } catch (err) {
+    if (isRpcNotFoundError(err)) {
+      sendJson(res, 404, {
+        ok: false,
+        error: { code: 'not_found', message: err.message || String(err) },
+      });
+      return;
+    }
     sendJson(res, 500, { ok: false, error: err.message || String(err) });
   }
 });
