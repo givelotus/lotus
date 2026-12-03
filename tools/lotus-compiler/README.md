@@ -235,7 +235,7 @@ import std::amounts::{checkedAdd as safeAdd};
 import "github.com/acme/lotus-std@v1.2.0"::amounts::{checkedAdd as alsoAdd};
 ```
 
-Selectors on compile and fetch are exact tags or full commit ids. Two tags of one module path use minimal version selection (the higher tag required by the root or by a selected version). Requirements of a version that lost that comparison are ignored. Two different commit pins are an error. A tag and a commit are accepted only when the tag resolves to that commit. Branch names and `^` / `~` ranges are rejected until `lotus-v2-package-update`, which rewrites the root manifest to an exact tag or commit and then fetches.
+Selectors on compile and fetch are exact tags or full commit ids. Two tags of one module path use minimal version selection (the higher tag required by the root or by a selected version). Requirements of a version that lost that comparison are ignored. Two different commit pins are an error. A tag and a commit are accepted only when the tag resolves to that commit. Branch names and `^` / `~` ranges are rejected until `lotus-package-update`, which rewrites the root manifest to an exact tag or commit and then fetches.
 
 ```sh
 node dist/package-fetch-cli.js DIR              # clone into DIR/.lotus/deps and write lotus.lock
@@ -244,7 +244,7 @@ node dist/package-update-cli.js DIR std@^1.2.0  # pin the highest matching tag, 
 node dist/package-update-cli.js DIR std@main    # pin the branch's commit, then fetch
 ```
 
-Fetch is the only networked package command. It runs git with hooks, templates, smudge filters and prompts disabled, deletes `.git` before the tree is scanned, and does not run repository code. Compile, `lotus-v2-package-lock` and a fetch that is not repeated read only the lock, `.lotus/deps` or `vendor`, and declared files. They verify every locked digest and do not spawn git. Exactly one of the cache and `vendor` may hold a selector. A root `[replace]` wins over the derived URL and is recorded in the lock; replacements are never read from dependencies.
+Fetch is the only networked package command. It runs git with hooks, templates, smudge filters and prompts disabled, deletes `.git` before the tree is scanned, and does not run repository code. Compile, `lotus-package-lock` and a fetch that is not repeated read only the lock, `.lotus/deps` or `vendor`, and declared files. They verify every locked digest and do not spawn git. Exactly one of the cache and `vendor` may hold a selector. A root `[replace]` wins over the derived URL and is recorded in the lock; replacements are never read from dependencies.
 
 **Digests.** All digests use the existing domain-separated `tagged(name, payload) = BLAKE3("Lotus/v2/" || name || 0x00 || payload)` with CompactSize-prefixed fields: `package/file` over the file bytes; `package/tree` over name, version and sorted `(path, file digest)` pairs; `package/declaration` over an exported helper's name, parameter names/types and result type; `package/contract` over an exported contract or token's kind, name, parameters and method parameters; `package/interface` over package name, module path and those exported declaration digests (bodies change `sourceDigest`, not `interfaceDigest`; a helper-only module's interface bytes stay the helper formula); `package/lock` over the lock bytes; `build-graph` over the UTF-8 JSON of the build graph without its `digest`.
 
@@ -264,11 +264,11 @@ Fetch is the only networked package command. It runs git with hooks, templates, 
 
 A one-byte comment edit in the library, once `lotus.lock` is regenerated, changes that file's source digest, the package tree digest, the lock digest and the build digest. It does not change `Escrow`'s root or the consumer's `policy.root`. Replacing `require(1 == 1)` with `require(2 == 1)` changes the library bytecode, `links[].root` and the consumer root. Updating the source without regenerating the lock fails with `lock-mismatch` and names the file. An exported library token links the same way; `contract_root` of that token is a `TokenId`.
 
-The existing binding generators append one deterministic dump when `links` is non-empty. TypeScript exports `linkedContracts` (`name`, `packageDigest`, `root`, method names). Python assigns `LINKED_CONTRACTS` with the same fields (`package_digest`). Artifacts with no links keep the previous binding text. `lotus-v2-contract-compile --package` writes both files beside `artifact.json`.
+The existing binding generators append one deterministic dump when `links` is non-empty. TypeScript exports `linkedContracts` (`name`, `packageDigest`, `root`, method names). Python assigns `LINKED_CONTRACTS` with the same fields (`package_digest`). Artifacts with no links keep the previous binding text. `lotus-contract-compile --package` writes both files beside `artifact.json`.
 
 `test/linked-libraries.test.mjs` sends the signed `Escrow`, `Payer` and `Receiver` spends to the Python reference VM when `LOTUS_V2_PYTHON` can import `blake3`, `coincurve` and `lotus_v2_reference`. The CABI-08 run did that: a valid signature was accepted, a mutated signature was rejected, and a Payer bound to a different escrow root was rejected. `LOTUS_V2_NATIVE_VM`, pointed at the current `lotus_v2_vm_runner` argv CLI, returned `U` for that CHECKSIG script. That runner has no signing context, so signed native execution was not performed. An unset variable records the same limit and does not fail the compiler tests.
 
-A proxy mirror, vanity-domain discovery, registries, trust policy and published-package compatibility are still unimplemented. Branch names and semver ranges resolve only through `lotus-v2-package-update`.
+A proxy mirror, vanity-domain discovery, registries, trust policy and published-package compatibility are still unimplemented. Branch names and semver ranges resolve only through `lotus-package-update`.
 
 ## Explicit compiler targets
 

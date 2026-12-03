@@ -1323,7 +1323,7 @@ state inline VaultState {
 <h3 id="6-2-packages-locks-amp-shared-libraries-cabi-07-cabi-08">6.2 Packages, locks &amp; shared libraries (CABI-07 / CABI-08)</h3>
 <p>Multi-file projects use <code>lotus.toml</code> (strict TOML subset with <code>[package]</code>, <code>[dependencies]</code>, <code>[sources]</code>, <code>[replace]</code>) and a canonical JSON lockfile <code>lotus.lock</code> (<code>lotus-v2/package-lock/1</code> for path-only graphs, <code>lotus-v2/package-lock/2</code> when module paths or <code>[replace]</code> are used).</p>
 <ul>
-<li><strong>Offline-by-default compilation:</strong> Only <code>lotus-v2-package-fetch</code> touches the network (cloning pinned git tags/commits into <code>.lotus/deps</code> or <code>vendor/</code> with hooks disabled and <code>.git</code> stripped). <code>compilePackage</code> and <code>lotus-v2-package-lock</code> read only declared local files and fail with <code>E0908</code> if any byte drifts.</li>
+<li><strong>Offline-by-default compilation:</strong> Only <code>lotus-package-fetch</code> touches the network (cloning pinned git tags/commits into <code>.lotus/deps</code> or <code>vendor/</code> with hooks disabled and <code>.git</code> stripped). <code>compilePackage</code> and <code>lotus-package-lock</code> read only declared local files and fail with <code>E0908</code> if any byte drifts.</li>
 <li><strong>Shared library contracts (CABI-08):</strong> Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via <code>contract_root</code> / <code>leaf_hash</code> and records the dependency in <code>artifact.links</code>.</li>
 </ul>
 <h3 id="6-3-artifact-v2-schema-amp-provenance">6.3 Artifact v2 schema &amp; provenance</h3>
@@ -1372,39 +1372,39 @@ state inline VaultState {
 <th>Purpose</th>
 </tr></thead><tbody>
 <tr>
-<td><code>lotus-v2-contract-compile &lt;file.lotus&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
+<td><code>lotus-contract-compile &lt;file.lotus&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
 <td>Compile a single-file contract and emit <code>artifact.json</code>, TypeScript/Python bindings, and optional <code>scheduler-trace.json</code>.</td>
 </tr>
 <tr>
-<td><code>lotus-v2-contract-compile --check &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
+<td><code>lotus-contract-compile --check &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
 <td>Compile + run advisory lints without writing output files.</td>
 </tr>
 <tr>
-<td><code>lotus-v2-contract-compile --emit-ir &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
+<td><code>lotus-contract-compile --emit-ir &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
 <td>Print Forth-IR disassembly with <code>optimizedFrom</code> provenance.</td>
 </tr>
 <tr>
-<td><code>lotus-v2-contract-compile --cost &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
+<td><code>lotus-contract-compile --cost &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
 <td>Print static script bytes, opcodes, max stack items, signature checks, and <code>staticInvocationCu</code>.</td>
 </tr>
 <tr>
-<td><code>lotus-v2-contract-compile --explain &lt;CODE&gt;</code></td>
+<td><code>lotus-contract-compile --explain &lt;CODE&gt;</code></td>
 <td>Print detailed explanation for a diagnostic code (e.g., <code>W0701</code>, <code>E0415</code>).</td>
 </tr>
 <tr>
-<td><code>lotus-v2-contract-compile --package &lt;dir&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
+<td><code>lotus-contract-compile --package &lt;dir&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
 <td>Compile a locked package workspace.</td>
 </tr>
 <tr>
-<td><code>lotus-v2-package-lock &lt;dir&gt; [--check]</code></td>
+<td><code>lotus-package-lock &lt;dir&gt; [--check]</code></td>
 <td>Regenerate or verify <code>lotus.lock</code> from local files only.</td>
 </tr>
 <tr>
-<td><code>lotus-v2-package-fetch &lt;dir&gt; [--vendor]</code></td>
+<td><code>lotus-package-fetch &lt;dir&gt; [--vendor]</code></td>
 <td>Fetch pinned git dependencies into <code>.lotus/deps</code> or <code>vendor/</code> and update <code>lotus.lock</code>.</td>
 </tr>
 <tr>
-<td><code>lotus-v2-package-update &lt;dir&gt; &lt;alias&gt;@&lt;selector&gt;</code></td>
+<td><code>lotus-package-update &lt;dir&gt; &lt;alias&gt;@&lt;selector&gt;</code></td>
 <td>Resolve a semver range or branch to an exact tag/commit in <code>lotus.toml</code> and fetch.</td>
 </tr>
 </tbody></table></div>
