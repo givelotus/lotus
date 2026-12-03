@@ -1,7 +1,103 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lotus · Private V2 explorer</title><link rel="stylesheet" href="style.css"></head><body>
-<a class="skip" href="#results">Skip to records</a><header><div><span class="eyebrow">PRIVATE · NATIVE PROTOCOL V2</span><h1>Lotus explorer</h1><p>Canonical blocks, transaction frames and public authorization paths.</p></div><form id="connect"><label for="base">Configured Chronik API origin</label><div class="row"><input id="base" type="url" required><button>Connect</button></div></form></header>
-<nav aria-label="Primary"><a href="#/status">Status</a><a href="#/stats">Network &amp; Stats</a><a href="#/price">Price Oracle</a><a href="#/blocks">Blocks</a><a href="#/assets">Assets</a><a href="#branch-form">Branch inspector ↓</a></nav>
-<main><form id="search"><label for="kind">Search by explicit identity</label><div class="row"><select id="kind"><option value="height">Block height</option><option value="block">BlockID</option><option value="txid">TxID</option><option value="txhash">TxHash</option><option value="asset">Token ID</option><option value="branch">Branch root</option><option value="outpoint">Outpoint (TxID:index)</option></select><input id="query" aria-label="Search value" required autocomplete="off" spellcheck="false"><button>Inspect</button></div></form>
-<p id="notice" role="status" aria-live="polite"></p><aside id="anchor" aria-label="Observation snapshot"></aside><article id="results" aria-label="Explorer records" tabindex="-1"></article>
-<details id="branch-form"><summary>Branch / path inspector</summary><form id="branches"><p>Roots use native wire order. Each path is an ordered list of zero-based branch positions.</p><label for="roots">Any branch roots (OR, whitespace separated)</label><textarea id="roots" spellcheck="false"></textarea><label for="positions">Position predicates (AND): [{"position":"0","roots":["64 lowercase hex"]}]</label><textarea id="positions" spellcheck="false">[]</textarea><label class="check"><input type="checkbox" id="unspent"> Unspent only</label><label class="check"><input type="checkbox" id="burn" checked> Include burns in history</label><button>Query branch index</button></form></details></main>
-<footer>Read only · No wallet connection · Pending membership unsupported · Finality unknown</footer><script type="module" src="dist/app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#25152e">
+  <title>Lotus · Private V2 explorer</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-watch-scope="" data-watch-hrp="">
+  <a class="skip" href="#results">Skip to records</a>
+  <div class="app-shell">
+    <aside class="app-rail" aria-label="Explorer navigation">
+      <a class="brand" href="#/network"><img src="/favicon.png" alt="" width="32" height="32">Lotus Explorer</a>
+      <nav class="primary-nav" aria-label="Primary">
+        <a href="#/network" aria-current="page">Network</a>
+        <a href="#/stats">Network &amp; Stats</a>
+        <a href="#/price">Price Oracle</a>
+        <a href="#/blocks">Blocks</a>
+        <a href="#/transactions">Transactions</a>
+        <a href="#/assets">Assets</a>
+        <a href="#/watches">Watches</a>
+        <a href="#/status">Index status</a>
+        <a href="#/mining-cost">Mining cost</a>
+        <a href="#/branches">Branch inspector</a>
+      </nav>
+      <div class="rail-links">
+        <a href="https://wallet.lotus.net/live.html">Vase wallet</a>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="app-header">
+        <h1 id="workspace-title">Network</h1>
+        <form id="search" class="header-search" role="search" aria-label="Explorer search">
+          <label class="visually-hidden" id="query-label" for="query">Search Explorer</label>
+          <label class="visually-hidden" for="kind">Search type</label>
+          <p class="visually-hidden" id="query-format">Enter a transaction ID, block height, receiving address, or transaction output.</p>
+          <div class="row">
+            <select id="kind">
+              <option value="auto">All types</option>
+              <option value="txid">Transaction ID</option>
+              <option value="height">Block height</option>
+              <option value="block">Block ID</option>
+              <option value="txhash">Transaction wire hash</option>
+              <option value="asset">Token ID</option>
+              <option value="branch">Branch root</option>
+              <option value="outpoint">Output</option>
+              <option value="address">Vase receiving address</option>
+            </select>
+            <input id="query" type="search" placeholder="Search Explorer" aria-describedby="query-format" required autocomplete="off" spellcheck="false">
+            <button>Search</button>
+          </div>
+          <p id="query-error" role="status" hidden></p>
+        </form>
+        <div class="header-actions">
+          <p class="network-label">PRIVATE · NATIVE PROTOCOL V2</p>
+          <a class="return-button" href="https://lotus.net/"><span aria-hidden="true">←</span> Back to Lotus.net</a>
+        </div>
+        <form id="connect">
+          <label for="base">Configured Chronik API origin</label>
+          <div class="row"><input id="base" type="url" required><button>Connect</button></div>
+        </form>
+      </header>
+
+      <div class="workspace-content">
+        <main>
+          <nav id="page-sections" class="page-sections" aria-label="On this page" hidden></nav>
+
+          <p id="notice" role="status" aria-live="polite"></p>
+          <section id="branch-form" hidden aria-labelledby="branch-form-heading">
+            <h2 id="branch-form-heading">Inspect branches and paths</h2>
+            <form id="branches">
+              <p>Roots use native wire order. Each path is an ordered list of zero-based branch positions.</p>
+              <label for="roots">Any branch roots (OR, whitespace separated)</label>
+              <textarea id="roots" spellcheck="false"></textarea>
+              <label for="positions">Position predicates (AND): [{"position":"0","roots":["64 lowercase hex"]}]</label>
+              <textarea id="positions" spellcheck="false">[]</textarea>
+              <label class="check"><input type="checkbox" id="unspent"> Unspent only</label>
+              <label class="check"><input type="checkbox" id="burn" checked> Include burns in history</label>
+              <button>Query branch index</button>
+            </form>
+          </section>
+          <article id="results" aria-label="Explorer records" tabindex="-1"></article>
+          <aside id="anchor" aria-label="Index details"></aside>
+
+        </main>
+
+        <footer>
+          <p>Confirmed records only. Confirmation shows block inclusion. Finality is unknown.</p>
+          <div class="footer-links">
+            <a href="https://wallet.lotus.net/live.html">Vase wallet</a>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/dist/app.js"></script>
+</body>
+</html>

@@ -5,22 +5,48 @@ const location={block_id:h,height:'0',tx_index:'0'};
 const block={block_id:h,prev_id:'00'.repeat(32),height:'0',time:'1',size:'134',tx_count:'1',status:'confirmed',confirmations:'1'};
 const tx={txid:h,txhash:x,location,status:'confirmed',confirmations:'1',input_count:'1',output_count:'1',wire_size:'2',lock:'0',core_available:true,witness_available:true,wire_available:true,finality:'unknown',accounting:{availability:'unknown'}};
 const fullLocation={...location,txid:h,txhash:x};
+const coinbaseId='90'.repeat(32), coinbaseText='<img src=x onerror=alert(2)>';
+const messageHex='6c6f7475733a76616e6974793a763100'+Buffer.from(coinbaseText).toString('hex');
+const messageLength=String(messageHex.length/2);
+const coinbaseTx={...tx,txid:coinbaseId,wire_size:'150'};
 const output={txid:h,out_idx:'0',flags:'1',value:'340282366920938463463374607431768211455',has_token:true,token_id:token,is_burn:false,branches:[root],paths:[['0']],creation:fullLocation,spend:null};
 const asset={token_id:token,first_seen:fullLocation,event_count:'1',output_count:'1',metadata:{availability:'unknown',name:null,symbol:null,decimals:null,issuer:null,mint_cap:null},supply:{availability:'unknown'}};
 const page=items=>({items,next_cursor:null,exhausted:true});
 const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain_id:h,genesis:h,profile_id:h,tip:h,height:'0',service_epoch:'synthetic-epoch',generation:'1'},coverage:{from_height:'0',through_height:'0',complete:true,scope:'canonical_confirmed'},data});
 test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire and stale states',async()=>{
  const win=new Window({url:'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});win.document.write(await readFile('index.html','utf8'));
+ win.document.body.dataset.watchScope=[h,h,h].join(':');
+ win.document.body.dataset.watchHrp='txpi';
+ Object.defineProperty(win.document,'hidden',{value:false});
  for(const k of ['window','document','location','sessionStorage'])globalThis[k]=k==='window'?win:win[k];
- let fail=0,stale=0;const calls=[];
- globalThis.fetch=async(url,options)=>{
+ let fail=0,stale=0;let visibleBlocks=[block];const calls=[];
+ let pendingOutputs;
+ globalThis.fetch=async function(url,options){
+  assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/v1/explorer','');calls.push({path,url:String(url),options});
   if(fail)return Response.json({api_version:'1',error:{code:'index_unavailable',meaning:'Busy'},snapshot:null,coverage:null},{status:503});
   if(stale>0){stale--;return Response.json({api_version:'1',error:{code:'stale_snapshot',meaning:'Changed'},snapshot:env({}).snapshot,coverage:env({}).coverage},{status:409});}
   if(path==='/status')return Response.json({api_version:'1',ready:true,reason:'ready',indexed_anchor:{block_id:h,height:'0'},authoritative_anchor:{block_id:h,height:'0'},service_epoch:'synthetic-epoch',generation:'1',binding:{chain_id:h,genesis:h,profile_id:h},coverage:env({}).coverage,capabilities:{blocks:true,transactions:true,transaction_wire:true,outputs:true,assets:true,asset_events:true,branches:true,accepted_pool:false,detached_history:false,finality:false},limits:{request_bytes:'32768',response_bytes:'262144',page_size:'100',cursor_bytes:'2048',wire_chunk_bytes:'32768',examined_records:'1024',key_reads:'4096'}});
-  if(path==='/blocks')return Response.json(env(page([block])));
+  if(path==='/blocks'){
+   const envelope = env(page(visibleBlocks));
+   if (visibleBlocks[0].block_id !== h) {
+    envelope.snapshot.tip = visibleBlocks[0].block_id;
+    envelope.snapshot.generation = '2';
+    envelope.snapshot_token = 'replacement-snapshot';
+   }
+   return Response.json(envelope);
+  }
   if(path==='/blocks/'+h)return Response.json(env({...block,header_wire:'00'.repeat(134),header:{prev_id:block.prev_id,bits:'0',time:block.time,nonce:'0',version:'0',size:block.size,height:block.height,tx_root:h,state_root:h},body_availability:'complete',finality:'unknown'}));
-  if(path.endsWith('/transactions'))return Response.json(env(page([tx])));
+  if(path.endsWith('/transactions'))return Response.json(env(page([coinbaseTx])));
+  if(path==='/transactions/by-id/'+coinbaseId+'/inputs') {
+   assert.equal(u.searchParams.get('page_size'),'1');
+   return Response.json(env(page([{input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:'0',sequence:'0',path_index:null,witness_count:'0',coinbase_data:{present:true,wire_ref:{offset:'59',length:messageLength}},resolved_coin:{availability:'not_applicable'}}])));
+  }
+  if(path==='/transactions/by-id/'+coinbaseId+'/wire') {
+   assert.equal(u.searchParams.get('offset'),'59');
+   assert.equal(u.searchParams.get('length'),messageLength);
+   return Response.json(env({txid:coinbaseId,txhash:x,total_bytes:'150',offset:'59',bytes_hex:messageHex,next_offset:String(59+Number(messageLength))}));
+  }
   if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...tx,note:'<img src=x onerror=alert(1)>'}));
   if(path.endsWith('/inputs'))return Response.json(env(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
   if(path.endsWith('/witnesses'))return Response.json(env(page([{witness_index:'0',script:{offset:'0',length:'1'},siblings:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]},arguments:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]}}])));
@@ -29,23 +55,97 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/assets/'+token)return Response.json(env(asset));
   if(path.endsWith('/events'))return Response.json(env(page([{token_id:token,location:fullLocation,spent_units:'0',output_units:'1',explicit_burn_units:'0',minted_units:'1',implicit_burn_units:'0',has_mint_input:true}])));
   if(path.startsWith('/branches/'))return Response.json(env({...page([{record:output,matching_positions:['0']}]),posting_reads:'1',work:'1'}));
-  if(path.endsWith('/outputs'))return Response.json(env(page([output])));
+  if(path==='/outputs/'+h+'/0')return Response.json(env(output));
+  if(path.endsWith('/outputs')){
+   if(pendingOutputs && path.startsWith('/transactions/'))await pendingOutputs.promise;
+   return Response.json(env(page([output])));
+  }
   throw new Error('Unexpected route '+path);
  };
  await import('../dist/app.js?dom-test');
  const wait=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setTimeout(r,1));};
  const go=async route=>{win.location.hash=route;await wait();};
- await wait();assert.match(win.document.querySelector('#results').textContent,/ready/);
+ await wait();assert.match(win.document.querySelector('#results').textContent,/Latest blocks/);
+ assert.match(win.document.querySelector('#results').textContent, /1 block shown · 1 transaction including block rewards/);
  await go('/blocks');assert.match(win.document.querySelector('#results').textContent,/Canonical blocks/);assert.ok(win.document.querySelector('a[href="#/blocks/'+h+'"]'));
  await go('/blocks/'+h);assert.match(win.document.querySelector('#results').textContent,/Transactions/);
- await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/paths/);
- content.querySelectorAll('button')[0].click();await wait();assert.match(content.textContent,/Public witnesses/);
+ const blockResult = win.document.querySelector('#results');
+ assert.match(blockResult.textContent, /Block height0Block time1970-01-01 00:00:01 UTCTransactions1Confirmations1/);
+ assert.equal(blockResult.querySelector('.block-transactions a').textContent, 'Block reward transaction');
+ assert.equal(blockResult.querySelector('.block-transactions a').hash, '#/transactions/by-id/' + coinbaseId);
+ const header = [...blockResult.querySelectorAll('details')].find(d => d.querySelector('summary').textContent === 'Block header and technical details');
+ assert.equal(header.open, false);
+ assert.ok(blockResult.querySelector('.block-transactions').compareDocumentPosition(header) & win.Node.DOCUMENT_POSITION_FOLLOWING);
+ const minerMessage=win.document.querySelector('.miner-message-text');
+ assert.equal(minerMessage.tagName,'BDI');
+ assert.equal(minerMessage.textContent,coinbaseText);
+ assert.equal(minerMessage.querySelector('img'),null);
+ assert.match(win.document.querySelector('#results').textContent,/Miner message.*Public block data. The author is unverified./);
+ const query = win.document.querySelector('#query');
+ const search = win.document.querySelector('#search');
+ const submit = () => search.dispatchEvent(new win.Event('submit', {cancelable:true}));
+ assert.equal(win.document.querySelector('#kind').value, 'auto');
+ query.value = 'wrong ID';
+ const beforeSearch = calls.length;
+ submit();
+ assert.equal(calls.length, beforeSearch);
+ assert.equal(win.document.activeElement, query);
+ assert.equal(query.getAttribute('aria-invalid'), 'true');
+ assert.match(win.document.querySelector('#query-error').textContent, /Enter a transaction ID/);
+ query.value = h;
+ const previousBlock=blockResult.textContent;
+ pendingOutputs=Promise.withResolvers();
+ submit();
+ await wait();
+ assert.equal(blockResult.getAttribute('aria-busy'),'true');
+ assert.equal(blockResult.textContent,previousBlock,'Keep complete data until the entire transaction is ready');
+ assert.ok(calls.some(c=>c.path==='/transactions/by-id/'+h+'/inputs'));
+ pendingOutputs.resolve();
+ pendingOutputs=undefined;
+ await wait();
+ assert.equal(blockResult.getAttribute('aria-busy'),null);
+ assert.deepEqual([...blockResult.querySelectorAll('h3')].map(heading=>heading.textContent),['Overview','Amounts in this transaction','Inputs']);
+ assert.equal(win.location.hash, '#/transactions/by-id/' + h);
+ assert.equal(query.hasAttribute('aria-invalid'), false);
+ assert.equal(win.document.activeElement, query);
+ const transactionSections = [...win.document.querySelectorAll('#page-sections a')];
+ assert.deepEqual(transactionSections.map(link => link.textContent),
+  ['Overview', 'Amounts in this transaction', 'Inputs', 'Index details']);
+ transactionSections[2].dispatchEvent(new win.MouseEvent('click', {bubbles:true,cancelable:true,detail:0}));
+ assert.equal(win.location.hash, '#/transactions/by-id/' + h);
+ assert.equal(win.document.activeElement?.textContent, 'Inputs');
+ const watchButton=()=>[...win.document.querySelectorAll('#results button')].find(b=>b.textContent==='Watch transaction'||b.textContent==='Unwatch transaction');
+ watchButton().click();
+ assert.equal(watchButton().textContent, 'Unwatch transaction');
+ await go('/watches');
+ assert.equal(win.document.querySelector('.primary-nav a[href="#/watches"]').getAttribute('aria-current'), 'page');
+ assert.match(win.document.querySelector('.watch-list').textContent, /Included in block 0.*Last checked/);
+ assert.match(win.document.querySelector('#results').textContent, /Follow confirmed XPI received and spent/);
+ win.document.querySelector('.watch-list button').click();
+ assert.match(win.document.querySelector('.watch-list').textContent, /No transactions watched/);
+ await go('/transactions/by-id/'+h);
+ assert.equal(watchButton().textContent, 'Watch transaction');
+ const payment = win.document.querySelector('#results').textContent;
+ assert.match(payment, /Included in block 0 · 1 confirmation/);
+ assert.match(payment, /Network fee unavailable/);
+ assert.ok(payment.indexOf('Amounts in this transaction') < payment.indexOf('Mints a native asset'));
+ await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
+ [...content.querySelectorAll('button')].find(b=>b.textContent==='Witnesses: input 0').click();await wait();assert.match(content.textContent,/Public witnesses/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);
  for(const c of calls.filter(c=>/\/(inputs|outputs|witnesses|wire)$/.test(c.path)))assert.match(c.url,/snapshot_token=test-snapshot/);
+ const outputLink=content.querySelector('a[href="#/outputs/'+h+'/0"]');assert.equal(outputLink?.textContent,'Output 0');
+ await go(outputLink.hash);assert.match(content.textContent,/Historical output/);assert.equal(content.querySelector('a[href="#/outputs/'+h+'/0"]'),null);
  await go('/assets/'+token);assert.match(content.textContent,/mint cap and supply unknown/);assert.match(content.textContent,/Output history including burns/);
  win.document.querySelector('#roots').value=root;win.document.querySelector('#positions').value=JSON.stringify([{position:'0',roots:[root]}]);win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));await wait();assert.match(content.textContent,/Public branch \/ path inspector/);assert.equal(calls.at(-1).options.method,'POST');
- const previous=content.textContent;fail=1;await go('/blocks');for(let i=0;i<150&&!win.document.querySelector('#notice').textContent.startsWith('Index unavailable');i++)await new Promise(r=>setTimeout(r,10));assert.equal(content.textContent,previous);assert.ok(content.classList.contains('stale'));assert.match(win.document.querySelector('#notice').textContent,/stale/);for(const b of content.querySelectorAll('button'))assert.ok(b.disabled);
+ const previous=content.textContent;fail=1;await go('/blocks');for(let i=0;i<150&&!win.document.querySelector('#notice').textContent.startsWith('Showing the previous result');i++)await new Promise(r=>setTimeout(r,10));assert.equal(content.textContent,previous);assert.ok(content.classList.contains('stale'));assert.match(win.document.querySelector('#notice').textContent,/Showing the previous result/);for(const b of content.querySelectorAll('button'))assert.ok(b.disabled);
  fail=0;stale=20;const start=calls.length;win.document.querySelector('#notice button').click();await wait();assert.ok(calls.length-start<=4);assert.match(win.document.querySelector('#notice').textContent,/Snapshot changed/);assert.equal(content.textContent,'');
+ stale=1;
+ visibleBlocks=[{...block,block_id:x,tx_count:'3'}];
+ win.document.querySelector('#notice button').click();
+ await wait();
+ assert.match(content.textContent, /1 block shown · 3 transactions including block rewards/);
+ assert.equal(content.querySelector('a[href="#/blocks/'+h+'"]'), null);
+ assert.ok(content.querySelector('a[href="#/blocks/'+x+'"]'));
  for(const input of win.document.querySelectorAll('input,select,textarea'))assert.ok(input.getAttribute('aria-label')||win.document.querySelector('label[for="'+input.id+'"]')||input.closest('label'));
  assert.ok(win.document.querySelector('[role="status"][aria-live="polite"]'));assert.ok(win.document.querySelector('.skip'));
  win.happyDOM.abort();

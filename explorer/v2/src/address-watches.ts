@@ -1,0 +1,234 @@
+import { nativeAddress } from './address-codec.js';
+import { decimal, hash, object, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
+import { link, node } from './records.js';
+
+type Activity = { txid: string; height: string; position: string; index: string };
+type AddressActivity = { received: Activity | null; spent: Activity | null };
+type Check = { state: 'ready'; activity: AddressActivity } | { state: 'too-large' } | { state: 'unavailable' };
+const watchLimit = 4;
+
+function activity(location: ObjectValue, index: Json | undefined): Activity {
+  return {
+    txid: hash(location.txid), height: decimal(location.height),
+    position: decimal(location.tx_index), index: decimal(index),
+  };
+}
+
+function latest(previous: Activity | null, candidate: Activity): Activity {
+  if (!previous) return candidate;
+  for (const key of ['height', 'position', 'index'] as const) {
+    const delta = BigInt(candidate[key]) - BigInt(previous[key]);
+    if (delta !== 0n) return delta > 0n ? candidate : previous;
+  }
+  return previous;
+}
+
+export async function observeAddress(client: Client, scope: string, root: string, signal: AbortSignal): Promise<Check> {
+  const view = new PinnedView(client, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
+  const result: AddressActivity = { received: null, spent: null };
+  let cursor: string | undefined;
+  const cursors = new Set<string>();
+  for (let page = 0; page < 12; page++) {
+    const response = await view.get('/branches/outputs', {
+      any_branch: [root], page_size: '64', ...(cursor ? { cursor } : {}),
+    });
+    const { snapshot, coverage, data } = response;
+    if ([snapshot.chain_id, snapshot.genesis, snapshot.profile_id].join(':') !== scope ||
+        coverage.complete !== true || coverage.through_height !== snapshot.height) {
+      return { state: 'unavailable' };
+    }
+    for (const item of data.items as Json[]) {
+      const output = object(object(item).record);
+      const branches = output.branches as Json[];
+      const paths = output.paths as Json[][];
+      if (output.flags !== '0' || output.has_token !== false || output.is_burn !== false ||
+          branches.length !== 1 || branches[0] !== root || paths.length !== 1 ||
+          paths[0]?.length !== 1 || paths[0][0] !== '0') continue;
+      result.received = latest(result.received, activity(object(output.creation), output.out_idx));
+      if (output.spend !== null) {
+        const spend = object(output.spend);
+        result.spent = latest(result.spent, activity(object(spend.transaction), spend.input_index));
+      }
+    }
+    if (data.exhausted === true) return { state: 'ready', activity: result };
+    if (typeof data.next_cursor !== 'string' || cursors.has(data.next_cursor)) return { state: 'unavailable' };
+    cursor = data.next_cursor;
+    cursors.add(cursor);
+  }
+  return { state: 'too-large' };
+}
+
+export class AddressWatches {
+  private readonly key: string;
+  constructor(readonly scope: string, readonly hrp: string, private storage: Storage) {
+    if (!/^(?:[0-9a-f]{64}:){2}[0-9a-f]{64}$/.test(scope) || !['txpi', 'rxpi'].includes(hrp)) {
+      throw new Error('A pinned test network is required.');
+    }
+    this.key = 'lotus-explorer-address-watches-v1:' + scope;
+  }
+  list(): string[] {
+    const raw = this.storage.getItem(this.key);
+    if (!raw || raw.length > 2000) return [];
+    try {
+      const entries: unknown = JSON.parse(raw);
+      if (!Array.isArray(entries)) return [];
+      const addresses = new Set<string>();
+      for (const entry of entries) {
+        if (typeof entry !== 'string' || entry.length > 80) continue;
+        try { addresses.add(nativeAddress(entry, this.hrp).address); } catch { /* Ignore invalid saved data. */ }
+      }
+      return [...addresses].slice(0, watchLimit);
+    } catch { return []; }
+  }
+  add(value: string) {
+    const { address } = nativeAddress(value, this.hrp);
+    const watches = this.list();
+    if (watches.includes(address)) return;
+    if (watches.length >= watchLimit) throw new Error('Remove an address before adding another. The limit is four.');
+    this.storage.setItem(this.key, JSON.stringify([...watches, address]));
+  }
+  remove(address: string) {
+    this.storage.setItem(this.key, JSON.stringify(this.list().filter(value => value !== address)));
+  }
+}
+
+function activityRow(title: string, record: Activity | null): HTMLElement {
+  const line = node('p', title + (record ? ' in block ' + record.height + ' · ' : ' · No confirmed record'));
+  if (record) line.append(link('/transactions/by-id/' + record.txid, 'View transaction'));
+  return line;
+}
+
+export function addressWatchPanel(client: Client, store: AddressWatches | undefined, signal: AbortSignal, draft = ''): HTMLElement {
+  const section = node('section');
+  section.append(node('h3', 'Addresses'));
+  if (!store) {
+    section.append(node('p', 'Address watches require browser storage and a pinned test network.'));
+    return section;
+  }
+  section.append(node('p', 'Follow confirmed XPI received and spent at one Vase address. Updates run while this page is open.'));
+  const form = node('form');
+  const label = node('label', 'Vase receiving address') as HTMLLabelElement;
+  label.htmlFor = 'watch-address';
+  const input = node('input') as HTMLInputElement;
+  input.id = label.htmlFor;
+  input.required = true;
+  input.maxLength = 80;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.value = draft;
+  const row = node('div');
+  row.className = 'row';
+  row.append(input, node('button', 'Watch address'));
+  form.append(label, row);
+  const status = node('p');
+  status.setAttribute('role', 'status');
+  const list = node('ul');
+  list.className = 'watch-list';
+  section.append(form, status, list);
+
+  const locations = new Map<string, HTMLElement>();
+  const checks = new Map<string, Check>();
+  const lastGood = new Map<string, AddressActivity>();
+  const renderActivity = (address: string) => {
+    const item = locations.get(address);
+    if (!item) return;
+    const result = checks.get(address);
+    item.replaceChildren();
+    if (!result) item.append(node('p', 'Checking confirmed activity…'));
+    else if (result.state === 'too-large') item.append(node('p', 'This address has too much history to check here.'));
+    else if (result.state === 'unavailable') item.append(node('p', 'Current address activity is unavailable.'));
+    const saved = lastGood.get(address);
+    if (saved) {
+      if (result?.state !== 'ready') item.append(node('p', 'Last verified activity'));
+      item.append(activityRow('Latest receipt', saved.received), activityRow('Latest spend', saved.spent));
+    }
+  };
+  const render = () => {
+    locations.clear();
+    list.replaceChildren();
+    const addresses = store.list();
+    if (!addresses.length) list.append(node('li', 'No addresses watched on this network.'));
+    for (const address of addresses) {
+      const item = node('li');
+      const observation = node('div');
+      locations.set(address, observation);
+      observation.setAttribute('aria-live', 'polite');
+      const remove = node('button', 'Remove') as HTMLButtonElement;
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Remove address ' + address);
+      remove.addEventListener('click', () => {
+        try {
+          store.remove(address);
+          checks.delete(address);
+          lastGood.delete(address);
+          render();
+          status.textContent = 'Address watch removed.';
+          input.focus();
+        } catch { status.textContent = 'The address watch could not be removed.'; }
+      });
+      item.append(node('code', address), observation, remove);
+      list.append(item);
+      renderActivity(address);
+    }
+  };
+  let running = false;
+  let again = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const refresh = async () => {
+    clearTimeout(timer);
+    if (signal.aborted || document.hidden) return;
+    if (running) { again = true; return; }
+    running = true;
+    try {
+      for (const address of store.list()) {
+        if (signal.aborted || document.hidden) break;
+        const { root } = nativeAddress(address, store.hrp);
+        const result = await observeAddress(client, store.scope, root, signal)
+          .catch((): Check => ({ state: 'unavailable' }));
+        if (signal.aborted || !locations.has(address)) continue;
+        const before = lastGood.get(address);
+        checks.set(address, result);
+        if (result.state === 'ready') {
+          lastGood.set(address, result.activity);
+          if (before) {
+            if (BigInt(result.activity.received?.height ?? '0') > BigInt(before.received?.height ?? '0')) {
+              status.textContent = 'A watched address received a new confirmed payment.';
+            } else if (BigInt(result.activity.spent?.height ?? '0') > BigInt(before.spent?.height ?? '0')) {
+              status.textContent = 'XPI from a watched address was spent in a confirmed transaction.';
+            }
+          }
+        }
+        renderActivity(address);
+      }
+    } catch { if (!signal.aborted) status.textContent = 'Address watches are unavailable in this browser.'; }
+    finally {
+      running = false;
+      if (!signal.aborted && !document.hidden) timer = setTimeout(() => void refresh(), again ? 0 : 30_000);
+      again = false;
+    }
+  };
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      store.add(input.value);
+      input.value = '';
+      render();
+      status.textContent = 'Address is on your watch list.';
+      void refresh();
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : 'Could not watch this address.';
+      input.focus();
+    }
+  });
+  const wake = () => void refresh();
+  window.addEventListener('online', wake);
+  document.addEventListener('visibilitychange', wake);
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    window.removeEventListener('online', wake);
+    document.removeEventListener('visibilitychange', wake);
+  }, { once: true });
+  try { render(); } catch { status.textContent = 'Address watches are unavailable in this browser.'; }
+  void refresh();
+  return section;
+}

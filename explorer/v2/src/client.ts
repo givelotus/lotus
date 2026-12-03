@@ -7,7 +7,8 @@ export interface ByteRef {offset:string;length:string}
 export type Envelope = {api_version:'1'; snapshot_token:string; snapshot:Snapshot; coverage:ObjectValue; data:ObjectValue};
 export class ApiError extends Error {
  attempts:RequestAttempt[]=[];
- constructor(public status:number, public code:string, message:string) { super(message); }
+ constructor(public status:number, public code:string, message:string, readonly snapshot:Snapshot|null=null,
+  readonly completeCoverage=false) { super(message); }
 }
 export type RequestAttempt={attempt:number;status:number|null;code:string|null;meaning:string|null;elapsed_ms:number;retry_in_ms:number|null};
 export type RequestTrace={url:string;method:string;attempts:RequestAttempt[];outcome:'success'|'error'|'cancelled'|'deadline'};
@@ -43,8 +44,9 @@ export function validateEnvelope(value:unknown):Envelope {
  return value as unknown as Envelope;
 }
 export function sameSnapshot(a:Envelope,b:Envelope):boolean { return a.snapshot_token===b.snapshot_token && (Object.keys(a.snapshot) as (keyof Snapshot)[]).every(k=>a.snapshot[k]===b.snapshot[k]); }
-export type SearchKind='height'|'block'|'txid'|'txhash'|'asset'|'branch'|'outpoint';
+export type SearchKind='height'|'block'|'txid'|'txhash'|'asset'|'branch'|'outpoint'|'address';
 export function searchRoute(kind:SearchKind,value:string):string {
+ if(kind==='address')throw new Error('Address lookup requires the pinned wallet network.');
  value=value.trim(); if(kind==='height') return '/blocks/by-height/'+u64(value);
  if(kind==='outpoint') { const parts=value.split(':'); if(parts.length!==2) throw new Error('Use TxID:output_index'); return '/outputs/'+hash(parts[0])+'/'+decimal(parts[1],4294967295n); }
  const id=hash(value); return ({block:'/blocks/',txid:'/transactions/by-id/',txhash:'/transactions/by-hash/',asset:'/assets/',branch:'/branches/outputs?root='} as const)[kind]+id;
@@ -53,7 +55,7 @@ export class Client {
  readonly requestTraces:RequestTrace[]=[];
  private deadlineMs:number;
  private backoffMs:readonly number[];
- constructor(public base:string, private fetcher:typeof fetch=fetch,policy:RetryPolicy={}) {
+ constructor(public base:string, private fetcher:typeof fetch=fetch.bind(globalThis),policy:RetryPolicy={}) {
    const url=new URL(base);if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)throw new Error('Use an HTTP API base without credentials/query/fragment');this.base=base.replace(/\/$/,'');
    this.deadlineMs=policy.deadlineMs??5000;this.backoffMs=Object.freeze([...(policy.backoffMs??[137,293,617])]);
    if(!Number.isInteger(this.deadlineMs)||this.deadlineMs<1||this.deadlineMs>15000||this.backoffMs.length>3||this.backoffMs.some(ms=>!Number.isInteger(ms)||ms<1||ms>1000))throw new Error('Invalid bounded request retry policy');
@@ -109,7 +111,16 @@ function delay(ms:number,signal:AbortSignal):Promise<void>{
 }
 async function responseJson(response:Response,signal:AbortSignal):Promise<unknown>{
  const parsed=await readJson(response,signal).catch(error=>{signal.throwIfAborted();if(response.status===503)throw new ApiError(503,'index_unavailable','Unavailable service sent an invalid response: '+String(error));throw error;});
- if(!response.ok){try{validateError(parsed,response.status);}catch(error){if(response.status===503)throw new ApiError(503,'index_unavailable','Unavailable service sent an invalid error envelope');throw error;}const error=object(object(parsed).error);throw new ApiError(response.status,String(error.code),String(error.meaning));}return parsed;
+ if(response.ok)return parsed;
+ try{validateError(parsed,response.status);}catch(error){
+  if(response.status===503)throw new ApiError(503,'index_unavailable','Unavailable service sent an invalid error envelope');
+  throw error;
+ }
+ const envelope=object(parsed),error=object(envelope.error);
+ const snapshot=envelope.snapshot as unknown as Snapshot|null;
+ const covered=envelope.coverage===null?null:object(envelope.coverage);
+ throw new ApiError(response.status,String(error.code),String(error.meaning),snapshot,
+  covered?.complete===true && covered.through_height===snapshot?.height);
 }
 
 export class PinnedView {
