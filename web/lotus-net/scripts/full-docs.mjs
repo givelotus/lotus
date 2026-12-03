@@ -34,7 +34,8 @@ export function publishDocs({ project, revision, source, files, git, vectorSecti
       const resolved = [original, markdown].find(candidate => sourcePaths.has(candidate))
       if (!resolved) return 'title="Referenced file is unavailable at this revision"'
       return 'href="https://github.com/givelotus/lotus/blob/' + revision + '/' + resolved + hash + '"'
-    }).replace('</head>', '<link rel="stylesheet" href="/docs-chapter.css"></head>')
+    }).replace(' — Lotus V2 Specification</title>', ' — Lotus Specification</title>')
+      .replace('</head>', '<link rel="stylesheet" href="/docs-chapter.css"></head>')
       .replace('<nav class="nav-body">', '<nav class="nav-body" aria-label="Protocol chapters"><a class="nav-link" href="/developers/docs/#search">Search documentation</a><a class="nav-link" href="' + directory + 'opcodes.html">Opcode index</a>')
       .replace('class="nav-link active"', 'class="nav-link active" aria-current="page"')
       .replace('</h1>', () => '</h1>' + vectorSection(slug))

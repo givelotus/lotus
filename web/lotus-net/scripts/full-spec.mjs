@@ -2,7 +2,7 @@ import { developerSections } from './developer-sections.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-const reader = '/developers/docs/lotus-v2/'
+const reader = '/developers/docs/spec/'
 const origin = 'https://lotus.net'
 const optionalSlugs = new Set(['lotus-vm', 'lotus-language'])
 const groups = [
@@ -123,5 +123,10 @@ ${contents}
 </div>
 </body>
 </html>
+`)
+  const legacyDir = path.join(project, 'public/developers/docs/lotus-v2')
+  mkdirSync(legacyDir, { recursive: true })
+  writeFileSync(path.join(legacyDir, 'index.html'), `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${reader}"><link rel="canonical" href="${origin + reader}"><title>Lotus protocol specification · Lotus Developers</title><p>Moved to <a href="${reader}">${reader}</a>.</p></html>
 `)
 }
