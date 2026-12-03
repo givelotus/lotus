@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  compactBitsToTarget,
+  expectedHashesPerBlock,
+  difficultyFromBits,
+  computeEnergyPriceSnapshot,
+  computeEnergyPriceHistory,
+  computeNetworkStatsSnapshot,
+  computeNetworkStatsHistory,
+} from '../dist/oracle.js';
+import { validateEnvelope, validateRoute, validateStatus } from '../dist/client.js';
+
+const HEX_A = 'a'.repeat(64);
+const HEX_B = 'b'.repeat(64);
+
+function makeEnvelope(data, height = '144') {
+  return {
+    api_version: '1',
+    snapshot_token: 'snap-' + height,
+    snapshot: {
+      chain_id: HEX_A,
+      genesis: HEX_A,
+      profile_id: HEX_B,
+      tip: HEX_B,
+      height,
+      service_epoch: 'epoch-1',
+      generation: '1',
+    },
+    coverage: {
+      from_height: '0',
+      through_height: height,
+      complete: true,
+      scope: 'canonical_confirmed',
+    },
+    data,
+  };
+}
+
+function makeSyntheticChain(count, { bits = 0x1c00ffffn, startUnix = Date.UTC(2026, 9, 1, 0, 0, 0) / 1000 } = {}) {
+  const blocks = [];
+  for (let i = 0; i < count; i++) {
+    blocks.push({
+      height: BigInt(i + 1),
+      time: startUnix + i * 120,
+      bits,
+      totalSubsidyAtoms: 10_000_000_000n, // 10,000 XPI
+      minerRewardAtoms: 5_000_000_000n,   // 5,000 XPI miner share
+      stakerRewardAtoms: 2_500_000_000n,
+      treasuryRewardAtoms: 2_500_000_000n,
+      burnedAtoms: 500_000n,              // 0.5 XPI burned per block
+      nonCoinbaseTxCount: 3,
+    });
+  }
+  return blocks;
+}
+
+test('compactBitsToTarget, expectedHashesPerBlock, and difficultyFromBits match diff-1 reference', () => {
+  const diff1 = compactBitsToTarget(0x1d00ffffn);
+  assert.ok(diff1 > 0n);
+  assert.equal(difficultyFromBits(0x1d00ffffn), 1);
+  // Expected hashes at diff-1 is ~2^32 (4,295,032,833)
+  const hashes = expectedHashesPerBlock(0x1d00ffffn);
+  assert.ok(hashes > 4_290_000_000n && hashes < 4_300_000_000n);
+  assert.equal(compactBitsToTarget(0x1d80ffffn), 0n); // negative sign bit rejected
+});
+
+test('computeEnergyPriceSnapshot produces schema-valid AVU/XPI and USD/XPI with exact dimensional math', () => {
+  const blocks = makeSyntheticChain(144);
+  const price = computeEnergyPriceSnapshot(blocks, { windowBlocks: 144 });
+
+  const env = validateEnvelope(makeEnvelope(price));
+  validateRoute('/price', env.data);
+
+  assert.equal(price.asset, 'XPI');
+  assert.equal(price.kind, 'energy_spend_reference');
+  assert.equal(price.methodology_version, 'pow-avu-v1');
+  assert.equal(price.window_blocks, '144');
+  assert.equal(price.avg_miner_reward_atoms, '5000000000');
+
+  const avu = Number(price.avu_per_xpi);
+  const usd = Number(price.usd_per_xpi);
+  const rate = Number(price.assumptions.usd_per_kwh);
+  assert.ok(avu > 0);
+  assert.ok(Math.abs(usd - avu * rate) < 1e-7);
+});
+
+test('computeEnergyPriceHistory groups blocks into valid hourly and daily buckets', () => {
+  // 720 blocks * 120s = 86,400s = 24 hours across 1 day / 24 hourly buckets
+  const blocks = makeSyntheticChain(720);
+  const hourly = computeEnergyPriceHistory(blocks, { interval: '1h' });
+  const daily = computeEnergyPriceHistory(blocks, { interval: '1d' });
+
+  assert.equal(hourly.length, 24);
+  assert.equal(daily.length, 1);
+
+  const env = validateEnvelope(makeEnvelope({ items: hourly, next_cursor: null, exhausted: true }, '720'));
+  validateRoute('/price/history?interval=1h', env.data);
+});
+
+test('computeNetworkStatsSnapshot preserves null for unavailable supply/mempool/pool telemetry', () => {
+  const blocks = makeSyntheticChain(10);
+  const stats = computeNetworkStatsSnapshot(blocks, { windowBlocks: 10 });
+
+  const env = validateEnvelope(makeEnvelope(stats, '10'));
+  validateRoute('/stats', env.data);
+
+  assert.equal(stats.supply.circulating_atoms, null);
+  assert.equal(stats.supply.annualized_inflation_pct, null);
+  assert.equal(stats.mempool, null);
+  assert.equal(stats.mining_pool, null);
+  assert.equal(stats.activity.non_coinbase_tx_count, '30');
+});
+
+test('computeNetworkStatsSnapshot computes annualized inflation when reconciled supply is provided', () => {
+  const blocks = makeSyntheticChain(144);
+  const stats = computeNetworkStatsSnapshot(blocks, {
+    windowBlocks: 144,
+    supply: {
+      circulatingAtoms: 1_000_000_000_000_000n, // 1B XPI
+      cumulativeBurnedAtoms: 72_000_000n,
+      grossIssuanceAtoms: 1_440_000_000_000n,
+    },
+    mempool: { txCount: 12n, bytes: 4096n, minFeePerKbAtoms: 1000n },
+    miningPool: {
+      feeBps: 0n,
+      activeWorkers: 4n,
+      shareWindowSecs: 600n,
+      blocksFound: 18n,
+      payoutCount: 18n,
+      observedAt: '2026-10-01T04:46:00Z',
+    },
+  });
+
+  const env = validateEnvelope(makeEnvelope(stats));
+  validateRoute('/stats', env.data);
+  assert.ok(Number(stats.supply.annualized_inflation_pct) > 0);
+  assert.equal(stats.mempool.tx_count, '12');
+  assert.equal(stats.mining_pool.active_workers, '4');
+});
+
+test('computeNetworkStatsHistory produces schema-valid cumulative issuance and burn buckets', () => {
+  const blocks = makeSyntheticChain(60); // 2 hours
+  const items = computeNetworkStatsHistory(blocks, { interval: '1h' });
+  assert.equal(items.length, 2);
+  assert.equal(items[0].block_count, '30');
+  assert.equal(items[1].cumulative_burned_atoms, '30000000');
+
+  const env = validateEnvelope(makeEnvelope({ items, next_cursor: null, exhausted: true }, '60'));
+  validateRoute('/stats/history?interval=1h', env.data);
+});
+
+test('validateStatus accepts optional stats, pool_telemetry, and price_oracle capabilities', () => {
+  const status = {
+    api_version: '1',
+    ready: true,
+    reason: 'ready',
+    indexed_anchor: { block_id: HEX_B, height: '144' },
+    authoritative_anchor: { block_id: HEX_B, height: '144' },
+    service_epoch: 'epoch-1',
+    generation: '1',
+    binding: { chain_id: HEX_A, genesis: HEX_A, profile_id: HEX_B },
+    coverage: { from_height: '0', through_height: '144', complete: true, scope: 'canonical_confirmed' },
+    capabilities: {
+      blocks: true, transactions: true, transaction_wire: true, outputs: true,
+      assets: true, asset_events: true, branches: true,
+      accepted_pool: false, detached_history: false, finality: false,
+      stats: true, pool_telemetry: false, price_oracle: true,
+    },
+    limits: {
+      request_bytes: '32768', response_bytes: '262144', page_size: '100',
+      cursor_bytes: '2048', wire_chunk_bytes: '32768', examined_records: '1024', key_reads: '4096',
+    },
+  };
+  assert.equal(validateStatus(status).capabilities.price_oracle, true);
+  assert.throws(() => validateStatus({ ...status, capabilities: { ...status.capabilities, price_oracle: 'yes' } }));
+});

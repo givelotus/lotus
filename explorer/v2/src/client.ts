@@ -152,9 +152,50 @@ function asset(o:ObjectValue){hash(o.token_id);location(o.first_seen,true);field
 function event(o:ObjectValue){hash(o.token_id);location(o.location,true);for(const k of ['spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units'])decimal(o[k]);bool(o.has_mint_input);}
 function wire(o:ObjectValue,query:URLSearchParams){fields(o,['txid','txhash'],{total_bytes:U64,offset:U64});hex(o.bytes_hex);const length=BigInt(String(o.bytes_hex).length/2),offset=BigInt(String(o.offset)),total=BigInt(String(o.total_bytes));const requestedOffset=BigInt(decimal(query.get('offset')??'0',U64)),requestedLength=BigInt(decimal(query.get('length')??'32768',32768n));if(requestedLength===0n||offset!==requestedOffset||offset>total||length>requestedLength||offset+length>total)throw new Error('Invalid wire range');if(offset+length===total)literal(o.next_offset,null);else{u64(o.next_offset);if(length===0n||BigInt(String(o.next_offset))!==offset+length)throw new Error('Invalid wire continuation');}}
 function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
+const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>64) throw new Error('Invalid canonical decimal string'); return v; };
+function statsData(o:ObjectValue){
+ text(o.observed_at,64); decimal(o.window_blocks,720n); decimalString(o.difficulty); decimal(o.hashrate_hs); decimalString(o.avg_block_interval_secs);
+ const s=object(o.supply);
+ for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
+ if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
+ const r=object(o.rewards);
+ for(const k of ['total_subsidy_atoms','miner_atoms','staker_atoms','treasury_atoms','burned_fees_atoms'])decimal(r[k]);
+ decimal(object(o.activity).non_coinbase_tx_count);
+ requireFields(o,['mempool','mining_pool']);
+ if(o.mempool!==null){const m=object(o.mempool);for(const k of ['tx_count','bytes','min_fee_per_kb_atoms'])decimal(m[k]);}
+ if(o.mining_pool!==null){const p=object(o.mining_pool);for(const k of ['fee_bps','active_workers','share_window_secs','blocks_found','payout_count'])decimal(p[k]);text(p.observed_at,64);}
+}
+function statsHistoryItem(o:ObjectValue){
+ text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); decimalString(o.avg_difficulty); decimal(o.hashrate_hs);
+ for(const k of ['non_coinbase_tx_count','issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])decimal(o[k]);
+}
+function priceData(o:ObjectValue){
+ literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);
+ requireFields(o,['avu_per_xpi','usd_per_xpi']);
+ if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
+ if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
+ decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block); decimal(o.hashrate_hs); decimal(o.avg_miner_reward_atoms);
+ const a=object(o.assumptions); text(a.algorithm,64); text(a.hardware_profile,128); decimalString(a.efficiency_j_per_gh);
+ requireFields(a,['usd_per_kwh','rate_source','rate_effective_date']);
+ if(a.usd_per_kwh!==null)decimalString(a.usd_per_kwh);
+ if(a.rate_source!==null)text(a.rate_source,256);
+ if(a.rate_effective_date!==null)text(a.rate_effective_date,32);
+}
+function priceHistoryItem(o:ObjectValue){
+ text(o.bucket_start,64); u64(o.from_height); u64(o.through_height);
+ requireFields(o,['avu_per_xpi','usd_per_xpi','usd_per_kwh']);
+ if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
+ if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
+ decimalString(o.avg_difficulty); decimal(o.hashrate_hs); decimal(o.avg_miner_reward_atoms); decimalString(o.efficiency_j_per_gh);
+ if(o.usd_per_kwh!==null)decimalString(o.usd_per_kwh);
+}
 export function validateRoute(route:string,data:ObjectValue){
  const url=new URL(route,'http://local'),path=url.pathname;let match:RegExpMatchArray|null;
  if(path==='/blocks'){for(const o of list(data))block(o);}
+ else if(path==='/stats'){statsData(data);}
+ else if(path==='/stats/history'){for(const o of list(data))statsHistoryItem(o);}
+ else if(path==='/price'){priceData(data);}
+ else if(path==='/price/history'){for(const o of list(data))priceHistoryItem(o);}
  else if((match=path.match(/^\/blocks\/(by-height\/)?([^/]+)$/))){block(data,true);if(match[1]){if(data.height!==match[2])throw new Error('Wrong block height');}else if(data.block_id!==match[2])throw new Error('Wrong block identity');}
  else if((match=path.match(/^\/blocks\/([^/]+)\/transactions$/))){for(const o of list(data)){transaction(o);if(object(o.location).block_id!==match[1])throw new Error('Wrong transaction block');}}
  else if((match=path.match(/^\/transactions\/by-(id|hash)\/([^/]+)$/))){transaction(data,true);if(data[match[1]==='id'?'txid':'txhash']!==match[2])throw new Error('Wrong transaction identity');}
@@ -169,6 +210,7 @@ export function validateStatus(value:unknown):ObjectValue{
  validateTree(value);const o=object(value);literal(o.api_version,'1');bool(o.ready);if(typeof o.reason!=='string'||!['ready','initializing','catching_up','authority_unknown','recovery','busy','schema_incomplete','index_error'].includes(o.reason))throw new Error('Unknown readiness reason');
  const indexed=anchorValue(o.indexed_anchor),authority=anchorValue(o.authoritative_anchor);text(o.service_epoch);if(o.generation!==null)u64(o.generation);binding(o.binding);const c=o.coverage===null?null:coverage(o.coverage);const caps=object(o.capabilities);
  for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches','accepted_pool','detached_history','finality'])bool(caps[k]);for(const k of ['accepted_pool','detached_history','finality'])literal(caps[k],false);
+ for(const k of ['stats','pool_telemetry','price_oracle'])if(k in caps)bool(caps[k]);
  const limits=object(o.limits);for(const [k,max] of Object.entries({request_bytes:32768n,response_bytes:262144n,page_size:100n,cursor_bytes:2048n,wire_chunk_bytes:32768n,examined_records:1024n,key_reads:4096n})){decimal(limits[k],max);if(limits[k]==='0')throw new Error('Invalid zero service limit');}
  if(o.ready){literal(o.reason,'ready');if(!indexed||!authority||!c||o.generation===null||indexed.block_id!==authority.block_id||indexed.height!==authority.height||c.through_height!==indexed.height||c.complete!==true)throw new Error('Contradictory ready observation');for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches'])literal(caps[k],true);}
  else if(o.reason==='ready'||c?.complete===true)throw new Error('Contradictory unavailable observation');return o;
