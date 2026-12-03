@@ -1,0 +1,137 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	svix "github.com/svix/svix-webhooks/go"
+)
+
+type hostedCitizens struct {
+	edge             *hostedEdge
+	mail             *resendAccountMail
+	queue            *accountMailQueue
+	resendWebhook    *svix.Webhook
+	walletProfile    *walletLinkProfile
+	payoutIndex      *miningPayoutIndex
+	miningWorker     *miningActionWorker
+	testFundsEnabled bool
+}
+
+func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
+	switch os.Getenv("LOTUS_CITIZENS_HOSTED_AUTH") {
+	case "", "0":
+		return nil, nil
+	case "1":
+	default:
+		return nil, errors.New("LOTUS_CITIZENS_HOSTED_AUTH must be 0 or 1")
+	}
+	if os.Getenv("LOTUS_CITIZENS_PRIVATE_SIGNUP") != "" && os.Getenv("LOTUS_CITIZENS_PRIVATE_SIGNUP") != "0" {
+		return nil, errors.New("Citizens can use only one account mode")
+	}
+	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
+	edge, err := newHostedEdge(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"))
+	if err != nil {
+		return nil, err
+	}
+	rawKey, err := tokenEncoding.DecodeString(os.Getenv("LOTUS_CITIZENS_MAIL_QUEUE_KEY"))
+	if err != nil {
+		return nil, errors.New("Citizens requires a 32-byte base64url mail queue key")
+	}
+	queue, err := newAccountMailQueue(rawKey)
+	if err != nil {
+		return nil, err
+	}
+	mail, err := accountMailFromEnvironment(origin)
+	if err != nil {
+		return nil, err
+	}
+	var resendWebhook *svix.Webhook
+	if secret := os.Getenv("LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET"); secret != "" {
+		resendWebhook, err = newResendNewsletterVerifier(secret)
+		if err != nil {
+			return nil, err
+		}
+	}
+	walletProfile, err := walletLinkFromEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	testFunds := os.Getenv("LOTUS_CITIZENS_TEST_FUNDS")
+	if testFunds != "" && testFunds != "0" && testFunds != "1" {
+		return nil, errors.New("LOTUS_CITIZENS_TEST_FUNDS must be 0 or 1")
+	}
+	if testFunds == "1" && walletProfile == nil {
+		return nil, errors.New("Citizens test funds require a verified testnet wallet profile")
+	}
+	payoutIndex, err := newMiningPayoutIndex(os.Getenv("LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN"), walletProfile)
+	if err != nil {
+		return nil, err
+	}
+	miningWorker, err := miningWorkerFromEnvironment(walletProfile)
+	if err != nil {
+		return nil, err
+	}
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+}
+
+func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) {
+	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil, testFundsEnabled: c.testFundsEnabled}
+	service.registerSessions(mux)
+	if c.walletProfile != nil {
+		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
+		if c.testFundsEnabled {
+			service.registerTestFunds(mux, *c.walletProfile)
+		}
+		if c.payoutIndex != nil {
+			c.payoutIndex.register(mux, service)
+		}
+	}
+	if c.miningWorker != nil {
+		c.miningWorker.register(mux, service, miningControl)
+	}
+	service.registerHostedEnrollment(mux, c.queue.Enqueue)
+	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)
+	if c.resendWebhook != nil {
+		mux.HandleFunc(resendNewsletterWebhookPath, serveResendNewsletterWebhook(c.resendWebhook,
+			func(ctx context.Context, message string, block resendNewsletterBlock) error {
+				_, err := pool.Exec(ctx, `SELECT citizens.apply_resend_newsletter_block(
+					$1, $2, NULLIF($3::text, '')::uuid, $4, $5)`,
+					message, block.address, block.contact, block.reason, block.happenedAt)
+				return err
+			}))
+	}
+}
+
+func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {
+	for ctx.Err() == nil {
+		work, err := c.queue.ProcessNext(ctx, pool, c.mail.Send)
+		if ctx.Err() != nil {
+			return
+		}
+		switch {
+		case err != nil:
+			log.Print("Citizens account mail worker operation failed")
+		case work.Outcome == accountMailRejected || work.Outcome == accountMailExhausted:
+			log.Printf("Citizens account mail outcome=%s", work.Outcome)
+		}
+		if work.ExpiredPruned != 0 || work.ExhaustedPruned != 0 {
+			log.Printf("Citizens account mail expired=%d exhausted=%d", work.ExpiredPruned, work.ExhaustedPruned)
+		}
+		if err == nil && work.Outcome != accountMailIdle {
+			continue
+		}
+		timer := time.NewTimer(time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}

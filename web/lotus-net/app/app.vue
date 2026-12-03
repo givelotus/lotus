@@ -1,0 +1,468 @@
+<script setup>
+import { useI18n } from "vue-i18n"
+
+const { locale, t } = useI18n({ useScope: "global" })
+useHead({ htmlAttrs: { lang: locale } })
+
+const localReview = useLocalReview()
+const config = useRuntimeConfig().public
+const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
+const menuOpen = ref(false)
+const menuReady = ref(false)
+const menuButton = ref(null)
+const route = useRoute()
+const routePath = computed(() => route.path.endsWith("/") ? route.path : route.path + "/")
+const privatePage = computed(() => routePath.value.startsWith("/citizens/") || routePath.value.startsWith("/review/"))
+const canonicalUrl = computed(() => `https://lotus.net${routePath.value}`)
+const shareImage = "https://lotus.net/assets/lotus-share-card.png"
+const shareImageAlt = "Lotus flower mark beside the words ‘Money is what we make it.’"
+useHead(() => ({
+  link: privatePage.value ? [] : [{ rel: "canonical", href: canonicalUrl.value }],
+  meta: privatePage.value ? [{ name: "robots", content: "noindex,nofollow" }] : [],
+}))
+useSeoMeta({
+  ogSiteName: "Lotus",
+  ogType: "website",
+  ogUrl: canonicalUrl,
+  ogImage: shareImage,
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageType: "image/png",
+  ogImageAlt: shareImageAlt,
+  twitterCard: "summary_large_image",
+  twitterImage: shareImage,
+  twitterImageAlt: shareImageAlt,
+})
+const citizensApp = computed(() => config.publicCitizens &&
+  (route.name === "review-account" || route.name === "review-reset-password"))
+
+useHead(() => citizensApp.value && (route.path === "/citizens" || route.path.startsWith("/citizens/")) ? {
+  link: [
+    { rel: "manifest", href: "/citizens/manifest.webmanifest" },
+    { rel: "apple-touch-icon", href: "/assets/lotus-icon.png" },
+  ],
+  meta: [{ name: "theme-color", content: "#faf6fb" }],
+} : {})
+
+onNuxtReady(() => { menuReady.value = true })
+
+watch(() => route.fullPath, () => { menuOpen.value = false })
+
+function closeMenu(event) {
+  if (!menuOpen.value) return
+  event.preventDefault()
+  menuOpen.value = false
+  menuButton.value?.focus()
+}
+const destinationLinks = computed(() => {
+  const explorerUrl = config.publicExplorer ||
+    (localReview.value && !config.reviewPeerExplorer && (config.reviewGcpExplorer || config.reviewExplorer))
+  const explorer = explorerUrl
+    ? [{ to: explorerUrl, label: "explorer", external: true }]
+    : localReview.value ? [{ to: "/developers/explorer/", label: "explorerStatus" }] : []
+  return [
+    { to: "/why-lotus/", label: "whyLotus" },
+    { to: "/wallets/", label: "wallets" },
+    { to: "/learn/", label: "learn" },
+    { to: "/developers/", label: "developers" },
+    ...explorer,
+    { to: "/downloads/", label: "downloads" },
+    { to: "/get-started/", label: "getStarted" },
+    { to: "/shop/", label: "shop" },
+    ...(!canJoin.value ? [{ to: "/community/", label: "community" }] : []),
+  ]
+})
+const citizensLink = { to: "/citizens/", label: "citizens" }
+const siteLinks = computed(() => canJoin.value ? [...destinationLinks.value, citizensLink] : destinationLinks.value)
+const activeSection = computed(() => destinationLinks.value.reduce((active, link) => {
+  if (link.external || !routePath.value.startsWith(link.to)) return active
+  return !active || link.to.length > active.length ? link.to : active
+}, ""))
+
+function currentDestination(link) {
+  if (activeSection.value === link.to) return routePath.value === link.to ? "page" : "location"
+}
+
+const moreLinks = [
+  { to: "/rapture/", label: "rapture" },
+  { to: "/gameplan/", label: "gameplan" },
+  { to: "/community/", label: "community" },
+  { to: "/updates/", label: "updates" },
+  { to: "/research/", label: "research" },
+  { to: "/writing/", label: "writing" },
+  { to: "/history/", label: "history" },
+  { to: "/legacy/", label: "legacy" },
+]
+const footerMoreLinks = computed(() => moreLinks.filter(link =>
+  !siteLinks.value.some(siteLink => siteLink.to === link.to)))
+</script>
+
+<template>
+  <div :class="{ 'citizens-app-viewport': citizensApp }">
+    <NuxtRouteAnnouncer />
+    <a class="skip" href="#content">{{ t('navigation.skip') }}</a>
+    <div :class="{ 'citizens-app-frame': citizensApp }">
+      <header v-if="citizensApp" id="site-masthead" class="citizens-masthead">
+        <div class="bar">
+          <span class="citizens-brand">
+            <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
+            <span>{{ t('navigation.citizensTitle') }}</span>
+          </span>
+          <NuxtLink class="citizens-back" to="/">{{ t('navigation.backToLotus') }}</NuxtLink>
+        </div>
+      </header>
+      <header v-else id="site-masthead" class="public-masthead">
+        <div class="bar" @keydown.esc="closeMenu">
+          <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
+            <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
+          </NuxtLink>
+          <button
+            ref="menuButton"
+            type="button"
+            class="menu-toggle"
+            aria-controls="main-navigation"
+            :aria-expanded="menuOpen"
+            :disabled="!menuReady"
+            @click="menuOpen = !menuOpen"
+          >{{ t(menuOpen ? 'navigation.closeMenu' : 'navigation.menu') }}</button>
+          <nav id="main-navigation" :class="{ 'menu-open': menuOpen }" :aria-label="t('navigation.main')">
+            <div class="destination-links">
+              <NuxtLink v-for="link in destinationLinks" :key="link.to" :to="link.to"
+                :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
+            </div>
+            <div v-if="canJoin" class="account-links">
+              <NuxtLink :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
+            </div>
+          </nav>
+        </div>
+      </header>
+      <NuxtPage />
+    </div>
+    <footer v-if="!citizensApp" class="site-footer">
+      <div class="bar">
+        <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
+          <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
+        </NuxtLink>
+        <div class="footer-group">
+          <p id="footer-site-links">{{ t('navigation.siteLinks') }}</p>
+          <nav aria-labelledby="footer-site-links">
+            <NuxtLink v-for="link in siteLinks" :key="link.to" :to="link.to"
+              :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
+          </nav>
+        </div>
+        <div class="footer-group">
+          <p id="footer-more-links">{{ t('navigation.moreLinks') }}</p>
+          <nav aria-labelledby="footer-more-links">
+            <NuxtLink v-for="link in footerMoreLinks" :key="link.to"
+              :to="link.to">{{ t('navigation.' + link.label) }}</NuxtLink>
+            <NuxtLink to="/ecosystem/">Ecosystem</NuxtLink>
+          </nav>
+        </div>
+      </div>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.public-masthead {
+  --nav-surface: #faf6fb;
+  --nav-tint: #f1e5f2;
+  --nav-line: #e4d7e7;
+  container: lotus-masthead / inline-size;
+  background: var(--nav-surface);
+  border-color: var(--nav-line);
+}
+
+.public-masthead .bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .5rem .75rem;
+  min-block-size: 0;
+  padding-block: .65rem;
+}
+
+.public-masthead .brand {
+  justify-self: start;
+  min-block-size: 44px;
+  padding: 0;
+}
+
+.public-masthead .brand img {
+  inline-size: min(7rem, 34vw);
+}
+
+.public-masthead .menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: .4em .75em;
+  border: 1px solid var(--purple);
+  border-radius: .65rem;
+  background: var(--paper);
+  color: var(--purple);
+  font: inherit;
+  font-weight: 700;
+}
+
+.public-masthead .menu-toggle:is(:hover, [aria-expanded="true"]) {
+  background: var(--nav-tint);
+}
+
+.public-masthead .menu-toggle:focus-visible {
+  outline: 3px solid #1768a1;
+  outline-offset: 3px;
+}
+
+.public-masthead .menu-toggle:disabled {
+  color: var(--ink);
+  border-color: var(--nav-line);
+}
+
+#main-navigation {
+  display: none;
+  grid-column: 1 / -1;
+  gap: .65rem;
+  margin: 0;
+  padding-block: .6rem .15rem;
+  border-block-start: 1px solid var(--nav-line);
+}
+
+#main-navigation.menu-open {
+  display: grid;
+}
+
+.destination-links,
+.account-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.5em, 22%)), 1fr));
+  gap: .35rem;
+}
+
+.account-links {
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--nav-line);
+}
+
+#main-navigation a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: .35em .55em;
+  border: 0;
+  border-radius: .65rem;
+  color: var(--ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-underline-offset: .24em;
+}
+
+#main-navigation a:hover {
+  background: var(--nav-tint);
+  color: var(--purple);
+}
+
+#main-navigation a[aria-current] {
+  background: var(--nav-tint);
+  color: var(--purple);
+  font-weight: 750;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+#main-navigation .account-links a {
+  justify-content: center;
+  padding-inline: .85em;
+  font-weight: 700;
+  text-align: center;
+}
+
+#main-navigation .citizens-link {
+  background: var(--purple);
+  color: #fff;
+}
+
+#main-navigation .citizens-link:hover {
+  background: #4c005d;
+  color: #fff;
+}
+
+@container lotus-masthead (min-width: 76rem) {
+  .public-masthead .bar {
+    gap: 0 1rem;
+    grid-template-columns: max-content minmax(0, 1fr);
+    padding-block: .75rem;
+  }
+
+  .public-masthead .menu-toggle {
+    display: none;
+  }
+
+  #main-navigation,
+  #main-navigation.menu-open {
+    display: flex;
+    grid-column: auto;
+    justify-content: flex-end;
+    align-items: center;
+    gap: .8rem;
+    padding: 0;
+    border: 0;
+  }
+
+  .destination-links,
+  .account-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .2rem;
+  }
+
+  .account-links {
+    flex: none;
+    gap: .45rem;
+    padding: 0 0 0 .8rem;
+    border: 0;
+    border-inline-start: 1px solid var(--nav-line);
+  }
+}
+
+.site-footer {
+  --footer-text: #f8edf9;
+  --footer-muted: #e2c7ea;
+  --footer-line: #674775;
+  background: #25152e;
+  border-block-start: 1px solid var(--footer-line);
+}
+
+.site-footer .bar {
+  display: grid;
+  grid-template-columns: max-content repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.45rem clamp(1.5rem, 4vw, 3.5rem);
+  padding-block: clamp(1.75rem, 4vw, 3rem);
+}
+
+.site-footer .brand {
+  justify-self: start;
+  padding: 0;
+}
+
+.footer-group p {
+  margin: 0 0 .35rem;
+  padding-block-end: .55rem;
+  border-block-end: 1px solid var(--footer-line);
+  color: var(--footer-muted);
+  font-weight: 750;
+}
+
+.footer-group nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+  align-items: start;
+  gap: .1rem 1rem;
+  margin: 0;
+}
+
+.footer-group nav a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  border: 0;
+  padding: 0;
+  color: var(--footer-text);
+  overflow-wrap: anywhere;
+}
+
+.footer-group nav a[aria-current] {
+  color: #fff;
+  font-weight: 750;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.footer-group nav a:hover {
+  color: var(--footer-muted);
+  text-decoration: underline;
+}
+
+.footer-group nav a:focus-visible {
+  outline-color: #f2aefa;
+}
+
+@media (max-width: 42rem) {
+  .site-footer .bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.15rem;
+  }
+}
+
+.citizens-masthead {
+  background: linear-gradient(110deg, #f1e5f2, #faf6fb 52%, #fff);
+  border-color: #e4d7e7;
+}
+
+.citizens-app-viewport {
+  container: citizens-app-viewport / inline-size;
+}
+
+@container citizens-app-viewport (width > 48rem) {
+  .citizens-app-frame:has(.citizens-dashboard) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    block-size: 100dvh;
+    overflow: clip;
+  }
+
+  .citizens-app-frame :deep(.citizens-console:has(.citizens-dashboard)) {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.citizens-masthead .bar {
+  width: auto;
+  min-block-size: 3.5rem;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  padding: .45rem clamp(.75rem, 3vw, 2rem);
+}
+
+.citizens-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  min-inline-size: 0;
+  color: #54244e;
+  font-family: var(--sans);
+  font-size: .92rem;
+  font-weight: 900;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.citizens-masthead img {
+  flex: none;
+  inline-size: min(7rem, 30vw);
+  block-size: auto;
+}
+
+.citizens-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding: .35em .85em;
+  border: 1px solid #8f6193;
+  border-radius: .65rem;
+  background: #fff8ff;
+  color: #54244e;
+  font-weight: 650;
+  text-decoration: none;
+  text-align: center;
+}
+
+.citizens-back:hover {
+  background: #f1e5f2;
+  text-decoration: underline;
+}
+</style>

@@ -1,0 +1,79 @@
+[
+  {
+    "slug": "the-need-for-ethical-money",
+    "title": "The need for ethical money",
+    "author": "Shammah Chancellor",
+    "published": "2022-10-29",
+    "summary": "Why the first way into a currency might be a gift from someone you know.",
+    "original": "https://web.archive.org/web/20221029151422/https://blog.givelotus.org/ethical-money/",
+    "sourceLabel": "Original Lotus Blog essay (archived)",
+    "archiveNote": "From the Lotus Blog in 2022. The original account of giving and issuance describes the project at the time.",
+    "topic": "start"
+  },
+  {
+    "slug": "taking-back-our-identities",
+    "title": "Taking Back Our Identities",
+    "author": "Shammah Chancellor",
+    "published": "2020-02-09",
+    "summary": "Could a small payment make room for a conversation without relying on a social platform? The idea behind Stamp and Rapture.",
+    "original": "https://schancel.github.io/2020-02-09-taking-back-our-identities.html",
+    "sourceLabel": "Original essay in the author’s archive",
+    "archiveNote": "This essay describes Stamp in 2020. The project details and donation address are historical.",
+    "topic": "start"
+  },
+  {
+    "slug": "the-quiet-engine-of-social-breakdown",
+    "title": "The Quiet Engine of Social Breakdown (1 of 3)",
+    "author": "Shammah Chancellor",
+    "published": "2026-01-16",
+    "summary": "What inflation does to the decisions people make and the things they can afford.",
+    "archiveNote": "Originally published in January 2026. Project references reflect the date of the essay.",
+    "topic": "series"
+  },
+  {
+    "slug": "bitcoins-real-breakthrough",
+    "title": "Bitcoin's Real Breakthrough — And Why It Stalled (2 of 3)",
+    "author": "Shammah Chancellor",
+    "published": "2026-01-17",
+    "summary": "What Bitcoin made possible and why people still rarely use it to pay for everyday things.",
+    "archiveNote": "Originally published in January 2026. Project references reflect the date of the essay.",
+    "topic": "series"
+  },
+  {
+    "slug": "what-comes-after-bitcoin",
+    "title": "What Comes After Bitcoin (3 of 3)",
+    "author": "Shammah Chancellor",
+    "published": "2026-01-18",
+    "summary": "What it would take to make a currency people have a reason to earn and spend.",
+    "archiveNote": "Published in January 2026. The essay describes planned design work and earlier experiments. Buying-power stability remains a goal.",
+    "topic": "series"
+  },
+  {
+    "slug": "money-allegiance-and-the-kingdom",
+    "title": "Money, Allegiance, and the Kingdom of Heaven",
+    "author": "Shammah Chancellor",
+    "published": "2026-02-01",
+    "summary": "What Jesus’s teachings about wealth, peace and generosity could mean for how we use money together.",
+    "archiveNote": "A February 2026 essay on the Christian ideas behind Lotus. It explores what different rules might make possible. Lotus has no price peg, and reducing the number of coins in circulation cannot guarantee that the remaining coins buy more.",
+    "topic": "perspectives"
+  },
+  {
+    "slug": "the-rules-beneath-the-economy",
+    "title": "The Rules Beneath the Economy",
+    "author": "Shammah Chancellor",
+    "published": "2026-01-28",
+    "summary": "How debt, credit and the rules behind the money we use shape daily life.",
+    "archiveNote": "Originally published in January 2026. Project references reflect the date of the essay.",
+    "topic": "perspectives"
+  },
+  {
+    "slug": "money-economies-states-taxation-bitcoin",
+    "title": "Money, Economies, States, Taxation and Bitcoin for Dummies",
+    "author": "Shammah Chancellor",
+    "published": "2019-05-02",
+    "summary": "An essay about why people use money, what gives it value, and how it changes who gets to make the rules.",
+    "original": "https://schancel.github.io/2019-05-02-money-economies-states-taxation-bitcoin.html",
+    "sourceLabel": "Original essay in the author’s archive",
+    "topic": "perspectives"
+  }
+]

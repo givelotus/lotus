@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "records": [
+    {
+      "name": "Lotus Compiler",
+      "note": "Compiles Lotus Language (edition 2026.2) contracts and token policies to Lotus VM P03 bytecode, MAST policy trees, and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
+      "source": "https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/tools/lotus-compiler",
+      "revision": "00505898840826b09be2ecbb4c176f37b4e040c9"
+    },
+    {
+      "name": "Chronik",
+      "note": "In-node Protocol Buffers indexer serving real-time block, transaction, UTXO, and native asset queries over HTTP and WebSocket.",
+      "source": "https://raw.githubusercontent.com/givelotus/lotus/00505898840826b09be2ecbb4c176f37b4e040c9/daemon/sources.json",
+      "revision": "00505898840826b09be2ecbb4c176f37b4e040c9"
+    },
+    {
+      "name": "Rust",
+      "note": "Core transaction primitives, script tooling, and Chronik client crates in bitcoinsuite with recorded block conformance tests.",
+      "source": "https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/sdk/rust",
+      "revision": "00505898840826b09be2ecbb4c176f37b4e040c9"
+    },
+    {
+      "name": "TypeScript",
+      "note": "Nakamoto SDK for browser wallets, transaction construction, and Chronik receipt verification.",
+      "source": "https://github.com/schancel/frank/tree/cca381de0e3f9900f7a0afe641783b4e42ecc7b2/packages/nakamoto",
+      "revision": "cca381de0e3f9900f7a0afe641783b4e42ecc7b2"
+    },
+    {
+      "name": "Dart",
+      "note": "Cross-platform wallet SDK powering Vase across web, desktop, and mobile targets.",
+      "source": "https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/sdk/dart",
+      "revision": "00505898840826b09be2ecbb4c176f37b4e040c9"
+    }
+  ],
+  "browserRegtestReceipt": {
+    "sdkRevision": "cca381de0e3f9900f7a0afe641783b4e42ecc7b2",
+    "profile": "vase-v2-regtest/1",
+    "wireTxid": "1dbb9f9d3616b4eb25a0721fc969618289f6898974e432888ba9dfd9d1e151fc",
+    "height": 103,
+    "sentAtoms": 1000000,
+    "feeAtoms": 287,
+    "wireBytes": 287,
+    "feeAtomsPerByte": 1
+  }
+}

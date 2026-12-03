@@ -1,0 +1,22 @@
+.docs-outline {
+  border-block: 1px solid var(--border);
+  margin-block: 1rem 1.5rem;
+  padding-block: .65rem;
+}
+.docs-outline summary { cursor: pointer; font-weight: 650; }
+.docs-outline ul { margin: .6rem 0 .25rem; }
+.docs-outline a:focus-visible, .docs-outline summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+article h2[id] { scroll-margin-top: 5rem; }
+article tr[id] { scroll-margin-top: 5rem; }
+article tr:target { outline: 2px solid var(--accent); outline-offset: -2px; }
+body main { overflow-wrap: anywhere; }
+article th, article td { overflow-wrap: break-word; }
+article pre, article .table-wrap { max-width: 100%; overflow-x: auto; }
+article .table-wrap { position: relative; }
+@media (max-width: 900px) {
+  header.topbar, .lens-controls { flex-wrap: wrap; }
+  .lens-controls { max-width: 100%; }
+}

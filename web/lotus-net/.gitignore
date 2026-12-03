@@ -1,0 +1,13 @@
+/dist
+/.output/
+/.nuxt/
+/.wrangler/
+/node_modules/
+/public/developers/specs/
+/public/developers/tooling-v1.json
+/.review-downloads/
+/public/legacy/specs/
+/public/developers/docs/
+/public/vase/
+/app/data/writings.generated.json
+/public/updates/feed.xml

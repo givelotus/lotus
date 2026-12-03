@@ -1,0 +1,49 @@
+<script setup>
+import essays from '../../data/writings.generated.json'
+
+definePageMeta({
+  key: route => route.params.slug,
+  validate: route => essays.some(essay => essay.slug === route.params.slug),
+})
+
+const route = useRoute()
+const essay = essays.find(item => item.slug === route.params.slug)
+if (!essay) throw createError({ statusCode: 404, statusMessage: 'Essay not found' })
+
+useHead({
+  title: essay.title,
+  meta: [
+    { name: 'description', content: essay.summary },
+    { name: 'author', content: essay.author },
+    { property: 'og:type', content: 'article' },
+    { property: 'article:published_time', content: essay.published },
+  ],
+})
+</script>
+
+<template>
+  <main id="content" tabindex="-1" class="article essay">
+    <NuxtLink to="/writing/">All writing</NuxtLink>
+    <article>
+      <h1>{{ essay.title }}</h1>
+      <p class="byline">{{ essay.author }} · <time :datetime="essay.published">{{ essay.publishedLabel }}</time></p>
+      <p v-if="essay.archiveNote" class="archive-note">{{ essay.archiveNote }}</p>
+      <div class="essay-body" v-html="essay.html" />
+      <footer v-if="essay.original" class="essay-source">
+        <a :href="essay.original">{{ essay.sourceLabel }}</a>
+      </footer>
+    </article>
+  </main>
+</template>
+
+<style scoped>
+.essay { max-width: 44rem; }
+.essay h1 { font-size: clamp(2rem, 5vw, 3.75rem); margin: .85rem 0; }
+.byline { color: #655a65; }
+.archive-note { padding: .7rem .95rem; border-inline-start: 3px solid var(--purple); background: #f6edf8; }
+.essay-body { font-size: clamp(1rem, 2.4vw, 1.15rem); overflow-wrap: anywhere; }
+.essay-body :deep(blockquote) { border-inline-start: 3px solid var(--line); margin-inline: 0; padding-inline-start: 1rem; }
+.essay-body :deep(img) { max-width: 100%; height: auto; }
+.essay-source { background: transparent; border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1rem; }
+.essay-source a { color: var(--purple); }
+</style>

@@ -8,9 +8,21 @@ const STRIDE = 32;
 let device;
 let buffers = [];
 let running = false;
+let intensity = 100;
+const isIntensity = value => Number.isInteger(value) && value > 0 && value <= 100;
 const sha256dMidstate = createSha256dMidstateCache();
+function waitForIntensity(batchStarted) {
+  if (intensity === 100) return;
+  const activeMs = performance.now() - batchStarted;
+  return new Promise(resolve => setTimeout(resolve, activeMs * (100 - intensity) / intensity));
+}
 self.onmessage = async ({ data }) => {
+  if (data.type === 'intensity' && isIntensity(data.value)) {
+    intensity = data.value;
+    return;
+  }
   if (data.type !== 'start' || running) return;
+  if (isIntensity(data.intensity)) intensity = data.intensity;
   running = true;
   const start = performance.now();
   let hashes = 0;
@@ -24,9 +36,10 @@ self.onmessage = async ({ data }) => {
     const { header, target, chainid } = data.work;
     const descriptor = validateMiningDescriptor(data.work.descriptor);
     if (!(header instanceof Uint8Array) || header.length !== descriptor.headerbytes || !(target instanceof Uint8Array) || target.length !== 32 || (descriptor.chainid && (!(chainid instanceof Uint8Array) || chainid.length !== 32))) throw new Error('Invalid mining work buffers.');
-    const file = descriptor.algorithm === 'sha256d' ? 'sha256d.wgsl' : descriptor.algorithm === 'lotus-v2-blockid' ? 'blake3.wgsl' : null;
+    const file = descriptor.algorithm === 'sha256d' ? new URL('./sha256d.wgsl', import.meta.url)
+      : descriptor.algorithm === 'lotus-v2-blockid' ? new URL('./blake3.wgsl', import.meta.url) : null;
     if (!file) throw new Error('Unsupported mining algorithm.');
-    const response = await fetch(new URL(file, import.meta.url));
+    const response = await fetch(file);
     if (!response.ok) throw new Error('Could not load the local mining shader.');
     const module = device.createShaderModule({ code: await response.text() });
     const diagnostics = await module.getCompilationInfo();
@@ -54,6 +67,7 @@ self.onmessage = async ({ data }) => {
     const limit = data.work.nonceEnd === undefined ? fullLimit : BigInt(data.work.nonceEnd);
     if (first < 0n || first >= limit || limit > fullLimit) throw new Error('Invalid mining nonce range.');
     for (let nonce = first; nonce < limit && !lost; nonce += BigInt(COUNT)) {
+      const batchStarted = performance.now();
       const count = Number(limit - nonce < BigInt(COUNT) ? limit - nonce : BigInt(COUNT));
       device.queue.writeBuffer(params, 0, new Uint32Array([Number(nonce & 0xffffffffn), count, Number(nonce >> 32n), 0]));
       const encoder = device.createCommandEncoder();
@@ -73,10 +87,12 @@ self.onmessage = async ({ data }) => {
         const candidate = setHeaderNonce(header, solvedNonce);
         const cpu = descriptor.algorithm === 'sha256d' ? sha256d(candidate) : v2BlockHash(candidate, chainid);
         if (cpu.some((byte, j) => byte !== digest[j])) throw new Error('GPU result disagrees with CPU hash verification.');
+        await waitForIntensity(batchStarted);
         self.postMessage({ type: 'candidate', nonce: solvedNonce.toString(), hashes, elapsedMs: performance.now() - start });
         return;
       }
       self.postMessage({ type: 'progress', hashes, elapsedMs: performance.now() - start });
+      await waitForIntensity(batchStarted);
     }
     if (!lost) self.postMessage({ type: 'exhausted', hashes, elapsedMs: performance.now() - start });
   } catch (error) { self.postMessage({ type: 'error', message: error.message }); }

@@ -1,0 +1,25 @@
+[
+  {
+    "id": "a-gameplan-for-the-first-meetup",
+    "date": "2026-11-27",
+    "title": "A gameplan for the first meetup",
+    "summary": "Start with three people and one job. We’ve published how a small group can make a first payment useful to more than one person.",
+    "items": [
+      {
+        "text": "The Gameplan lays out how local communities can build a real circle of trade—starting with a first gift and growing into everyday commerce.",
+        "label": "Read the Gameplan",
+        "path": "/gameplan/"
+      },
+      {
+        "text": "Print and share a free sheet of 24 Lotus stickers at your next local meetup or storefront.",
+        "label": "Get the sticker sheet",
+        "path": "/community/stickers/"
+      },
+      {
+        "text": "Vase Web is sending confirmed payments on the public Lotus testnet, with community tools and Citizens accounts rolling out next.",
+        "label": "Follow a recorded Vase payment",
+        "path": "/learn/payment/"
+      }
+    ]
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "network": "private Lotus regtest",
+  "atomsPerXpi": 1000000,
+  "wallet": {
+    "txid": "824099545afbb52f8fd5c6c5404b5e941a96d001c4bc1f1d95c7e2c6713f295d",
+    "bytes": 287,
+    "feeAtoms": 287,
+    "amountAtoms": 1234567,
+    "blockHeight": 206
+  },
+  "explorer": {
+    "accounting": {
+      "availability": "unknown"
+    },
+    "confirmations": "2",
+    "core_available": true,
+    "finality": "unknown",
+    "input_count": "1",
+    "location": {
+      "block_id": "91faeb692b64784a1c6861d62a1a36178bd85b913f3680cb93c3dbfc1accf471",
+      "height": "206",
+      "tx_index": "1"
+    },
+    "lock": "0",
+    "output_count": "2",
+    "status": "confirmed",
+    "txhash": "a824c8a8ec76638a77a016316ac6a3882f87a67c58d0a92de29d407812c2e7a3",
+    "txid": "824099545afbb52f8fd5c6c5404b5e941a96d001c4bc1f1d95c7e2c6713f295d",
+    "wire_available": true,
+    "wire_size": "287",
+    "witness_available": true
+  }
+}
