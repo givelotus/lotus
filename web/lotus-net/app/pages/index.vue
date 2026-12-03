@@ -1,6 +1,8 @@
 <script setup>
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
+const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
+const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
 const homepage = 'https://lotus.net/'
@@ -116,7 +118,7 @@ useSeoMeta({
       <div class="product-links">
         <article>
           <div class="card-head">
-            <h3>Vase</h3>
+            <h3><a :href="vaseUrl" target="_blank" rel="noopener">Vase ↗</a></h3>
             <p class="card-subtitle">Pay and get paid</p>
           </div>
           <p class="card-body">
@@ -128,7 +130,7 @@ useSeoMeta({
         </article>
         <article>
           <div class="card-head">
-            <h3>Rapture</h3>
+            <h3><a href="https://rapture.im/" target="_blank" rel="noopener">Rapture ↗</a></h3>
             <p class="card-subtitle">Chat and forums</p>
           </div>
           <p class="card-body">Private encrypted conversations and community forums with built-in Lotus payments.</p>
@@ -136,7 +138,7 @@ useSeoMeta({
         </article>
         <article>
           <div class="card-head">
-            <h3>Explorer</h3>
+            <h3><a :href="explorerUrl" target="_blank" rel="noopener">Explorer ↗</a></h3>
             <p class="card-subtitle">Follow a payment</p>
           </div>
           <p class="card-body">Inspect live testnet payments—check the exact amount, fee, and block confirmation.</p>
@@ -449,6 +451,20 @@ useSeoMeta({
   color: #3b1644;
   margin: 0;
   white-space: nowrap;
+}
+
+.product-links h3 a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #c5aac9;
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1.5px;
+}
+
+.product-links h3 a:hover,
+.product-links h3 a:focus-visible {
+  color: var(--purple);
+  text-decoration-color: currentColor;
 }
 
 .card-subtitle {
