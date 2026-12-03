@@ -71,9 +71,13 @@ const compilerBuild = [
         <h2>Lotus Compiler (<code>tools/lotus-compiler</code>)</h2>
         <p>Compiles Lotus Language contracts and token policies to Lotus VM P03 bytecode, MAST trees, and typed ABI bindings with static <code>cu</code> bounds.</p>
         <div class="dl-actions">
-          <a class="button-secondary" href="https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/tools/lotus-compiler">Browse source</a>
+          <a class="button-secondary" href="https://github.com/givelotus/lotus/tree/main/tools/lotus-compiler">Browse source</a>
           <a href="#compiler-build">Build commands</a>
         </div>
+        <p class="dl-footnote">
+          <a href="/developers/specs/lotus-language/">Language spec</a> ·
+          <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener">Contract tutorial &amp; gallery ↗</a>
+        </p>
       </article>
 
       <article class="dl-card">
