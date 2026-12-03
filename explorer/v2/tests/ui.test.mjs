@@ -148,5 +148,63 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.ok(content.querySelector('a[href="#/blocks/'+x+'"]'));
  for(const input of win.document.querySelectorAll('input,select,textarea'))assert.ok(input.getAttribute('aria-label')||win.document.querySelector('label[for="'+input.id+'"]')||input.closest('label'));
  assert.ok(win.document.querySelector('[role="status"][aria-live="polite"]'));assert.ok(win.document.querySelector('.skip'));
+
+ // Round 1 QA regressions (#68)
+ fail=0;stale=0;
+ await go('/assets/'+token);
+ assert.equal(win.document.querySelector('.primary-nav a[href="#/assets"]').getAttribute('aria-current'),'page');
+ win.document.querySelector('#kind').value='branch';
+ query.value=root;
+ submit();
+ await wait();
+ assert.equal(win.location.hash,'#/branches/outputs?root='+root);
+ assert.match(content.textContent,/Public branch \/ path inspector/);
+ assert.equal(calls.at(-1).options.method,'POST');
+ assert.deepEqual(JSON.parse(calls.at(-1).options.body),{any_branch:[root],page_size:'25',include_burn:true});
+
+ // Numeric position normalization & empty #branch-form validation
+ win.document.querySelector('#roots').value='';
+ win.document.querySelector('#positions').value=JSON.stringify([{position:0,roots:[root]}]);
+ win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));
+ await wait();
+ assert.equal(win.location.hash,'#/branches/outputs');
+ assert.deepEqual(JSON.parse(calls.at(-1).options.body).positions,[{position:'0',roots:[root]}]);
+
+ const noticeEl=win.document.querySelector('#notice');
+ win.document.querySelector('#roots').value='';
+ win.document.querySelector('#positions').value='[]';
+ win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));
+ assert.ok(noticeEl.classList.contains('error'));
+ assert.match(noticeEl.textContent,/Enter at least one branch root or position predicate/);
+ assert.doesNotMatch(noticeEl.textContent,/Invalid or unavailable response/);
+
+ // Malformed positions JSON shows friendly validation error without SyntaxError or API error prefix
+ win.document.querySelector('#positions').value='{not json';
+ win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));
+ assert.ok(noticeEl.classList.contains('error'));
+ assert.match(noticeEl.textContent,/Position predicates must be valid JSON/);
+ assert.doesNotMatch(noticeEl.textContent,/SyntaxError|Invalid or unavailable response/);
+
+ // Unknown hash route clears #results/#anchor and offers Go to Blocks
+ await go('/nonexistent-route');
+ assert.equal(content.textContent,'');
+ assert.equal(win.document.querySelector('#anchor').textContent,'');
+ assert.ok(noticeEl.classList.contains('error'));
+ const goBlocksBtn=[...noticeEl.querySelectorAll('button')].find(b=>b.textContent==='Go to Blocks');
+ assert.ok(goBlocksBtn);
+ goBlocksBtn.click();
+ await wait();
+ assert.equal(win.location.hash,'#/blocks');
+ assert.match(content.textContent,/Canonical blocks/);
+ assert.equal(noticeEl.classList.contains('error'),false);
+
+ // #/status renders <h2>Index status</h2> even when status fetch fails
+ await go('/unknown-clear');
+ fail=1;
+ await go('/status');
+ for(let i=0;i<150&&!noticeEl.textContent.includes('temporarily unavailable');i++)await new Promise(r=>setTimeout(r,10));
+ assert.ok(noticeEl.classList.contains('error'));
+ assert.equal(content.querySelector('h2')?.textContent,'Index status');
+
  win.happyDOM.abort();
 });

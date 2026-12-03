@@ -6,7 +6,8 @@ import { AddressWatches, addressWatchPanel } from './address-watches.js';
 import { nativeAddress } from './address-codec.js';
 import { TransactionWatches, watchPanel, watchTransactionButton } from './watches.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
-let client:Client,controller=new AbortController(),view:PinnedView,current='/network',body:ObjectValue|undefined;
+class ValidationError extends Error {}
+let client:Client,controller=new AbortController(),view:PinnedView,current='/network',body:ObjectValue|undefined,suppressHash='';
 const results=$('#results'),notice=$('#notice'),anchor=$('#anchor'),branchForm=$('#branch-form');
 let watches: TransactionWatches | undefined;
 let addressWatches: AddressWatches | undefined;
@@ -69,7 +70,13 @@ function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  return node(key.includes('wire')||key.includes('hex')?'code':'span',String(value));
 }
 function observation(e:Envelope){const details=node('details');details.append(node('summary','Indexed through block '+e.coverage.through_height),render(e.snapshot));anchor.replaceChildren(details);}
+function showValidationError(message:string){
+ notice.classList.add('error');
+ notice.textContent=message;
+}
 function error(e:unknown){
+ if(e instanceof ValidationError){showValidationError(e.message);return;}
+ notice.classList.add('error');
  if(e instanceof ApiError){
   if(e.status===503){controller.abort();notice.textContent=results.firstElementChild ? 'Showing the previous result. New results are temporarily unavailable.' : 'The explorer is temporarily unavailable.';results.classList.add('stale');for(const button of results.querySelectorAll('button'))button.disabled=true;}
   else if(e.status===409){controller.abort();notice.textContent='Snapshot changed. Paging cleared; reload for a fresh observation.';results.replaceChildren();anchor.replaceChildren();}
@@ -77,7 +84,7 @@ function error(e:unknown){
    ? 'No confirmed transaction found. Check the network in your wallet or try again after confirmation.'
    : 'No matching record was found in the indexed blocks.';
   else notice.textContent=e.code+': '+e.message;
- }else notice.textContent='Invalid or unavailable response: '+String(e);
+ }else notice.textContent='Invalid or unavailable response: '+(e instanceof Error?e.message:String(e));
  if (!(e instanceof ApiError && e.status === 404)) notice.append(button('Retry', () => void navigate(current, body)));
 }
 async function extra(fn:()=>Promise<unknown>){const own=controller;try{await fn();}catch(e){if(own.signal.aborted)return;if(e instanceof ApiError&&e.status===409){own.abort();results.replaceChildren();anchor.replaceChildren();await navigate(current,body,1);}else error(e);}}
@@ -137,6 +144,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
  const pending=document.createDocumentFragment();
  const load=(title:string,path:string,body?:ObjectValue,presentation?:(data:ObjectValue)=>HTMLElement[])=>
   section(title,path,body,presentation,pending);
+ notice.classList.remove('error');
  notice.textContent='';
  notice.classList.toggle('loading-previous',Boolean(results.firstElementChild));
  results.setAttribute('aria-busy','true');
@@ -243,6 +251,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   results.replaceChildren(pending);
   results.classList.remove('stale');
   if(pinned.envelope)observation(pinned.envelope);else anchor.replaceChildren();
+  notice.classList.remove('error');
   notice.textContent='';
   notice.classList.remove('loading-previous');
   syncPageShell(route);
@@ -257,6 +266,10 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   if(!(e instanceof ApiError&&e.status===503)){
    results.replaceChildren();
    anchor.replaceChildren();
+   if(route==='/status')results.append(node('h2','Index status'));
+   syncPageShell(route);
+  }else if(route==='/status'&&!results.firstElementChild){
+   results.append(node('h2','Index status'));
    syncPageShell(route);
   }
   notice.classList.remove('loading-previous');
@@ -272,7 +285,7 @@ results.addEventListener('click',event=>{
   event.stopImmediatePropagation();
  }
 },true);
-$('#connect').addEventListener('submit',e=>{e.preventDefault();try{client=new Client($<HTMLInputElement>('#base').value);sessionStorage.setItem('lotus-explorer-base',client.base);void navigate('/blocks');}catch(e){error(e);}});
+$('#connect').addEventListener('submit',e=>{e.preventDefault();try{try{client=new Client($<HTMLInputElement>('#base').value.trim());}catch{throw new ValidationError('Enter a valid http:// or https:// Chronik API origin without credentials, query, or fragment.');}sessionStorage.setItem('lotus-explorer-base',client.base);setHashSilently('/blocks');void navigate('/blocks');}catch(err){error(err);}});
 const searchKind = $<HTMLSelectElement>('#kind');
 const query = $<HTMLInputElement>('#query');
 const queryError = $('#query-error');
@@ -330,7 +343,7 @@ $('#search').addEventListener('submit', event => {
  }
  clearSearchError();
  if (kind === 'branch') {
-  const branchRoute = '/branches?' + new URLSearchParams({root: hash(entered)});
+  const branchRoute = '/branches/outputs?' + new URLSearchParams({root: hash(entered)});
   if (location.hash === '#' + branchRoute) void navigateHash(branchRoute);
   else location.hash = branchRoute;
  } else if (location.hash === '#' + route) {
@@ -359,24 +372,116 @@ document.addEventListener('click', event => {
  if (!target || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
  keyboardRoute = event.detail === 0 && target.hash !== location.hash ? target.hash.slice(1) : '';
 });
+function setHashSilently(route: string) {
+ const target = '#' + route;
+ if (location.hash !== target) {
+  suppressHash = target;
+  location.hash = target;
+ }
+}
+function showUnknownRoute(route: string) {
+ controller.abort();
+ results.classList.remove('stale');
+ results.replaceChildren();
+ anchor.replaceChildren();
+ branchForm.hidden = true;
+ pageSections.hidden = true;
+ $('#workspace-title').textContent = 'Explorer';
+ for (const item of document.querySelectorAll<HTMLAnchorElement>('.primary-nav a[href^="#/"]')) {
+  item.removeAttribute('aria-current');
+ }
+ notice.classList.remove('loading-previous');
+ notice.classList.add('error');
+ notice.textContent = 'Unknown route: ' + route + '.';
+ notice.append(button('Go to Blocks', () => { location.hash = '#/blocks'; }));
+}
+function parseBranchForm(): {route: string; payload: ObjectValue} {
+ const rawRoots = $<HTMLTextAreaElement>('#roots').value.split(/\s+/).filter(Boolean);
+ const any_branch: string[] = [];
+ for (const r of rawRoots) {
+  try { any_branch.push(hash(r)); }
+  catch { throw new ValidationError('Enter a 64-character lowercase hex ID for each branch root.'); }
+ }
+ const rawPositions = $<HTMLTextAreaElement>('#positions').value.trim();
+ let parsed: unknown = [];
+ if (rawPositions) {
+  try { parsed = JSON.parse(rawPositions); }
+  catch { throw new ValidationError('Position predicates must be valid JSON, e.g. [{"position":"0","roots":["<64-hex>"]}].'); }
+ }
+ if (!Array.isArray(parsed)) {
+  throw new ValidationError('Position predicates must be a JSON array, e.g. [{"position":"0","roots":["<64-hex>"]}].');
+ }
+ const positions: ObjectValue[] = [];
+ for (const item of parsed) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+   throw new ValidationError('Each position predicate must be an object with "position" and "roots".');
+  }
+  const p = item as Record<string, unknown>;
+  let posStr: string;
+  if (typeof p.position === 'number') {
+   if (!Number.isInteger(p.position) || p.position < 0 || p.position > 255) {
+    throw new ValidationError('Position must be an integer from 0 to 255.');
+   }
+   posStr = String(p.position);
+  } else {
+   try { posStr = decimal(p.position, 255n); }
+   catch { throw new ValidationError('Position must be an integer from 0 to 255.'); }
+  }
+  if (!Array.isArray(p.roots) || p.roots.length === 0) {
+   throw new ValidationError('Each position predicate must include a non-empty array of 64-character lowercase hex roots.');
+  }
+  const roots: string[] = [];
+  for (const r of p.roots) {
+   try { roots.push(hash(r)); }
+   catch { throw new ValidationError('Each position predicate root must be a 64-character lowercase hex ID.'); }
+  }
+  positions.push({position: posStr, roots});
+ }
+ if (any_branch.length === 0 && positions.length === 0) {
+  throw new ValidationError('Enter at least one branch root or position predicate.');
+ }
+ const unspent = $<HTMLInputElement>('#unspent').checked;
+ const payload: ObjectValue = {any_branch, positions, page_size: '25'};
+ if (!unspent) payload.include_burn = $<HTMLInputElement>('#burn').checked;
+ return {route: unspent ? '/branches/utxos' : '/branches/outputs', payload};
+}
 let routeGeneration = 0;
 async function navigateHash(route: string) {
- if (route.startsWith('/branches?')) {
-  const root = new URL(route, 'http://local').searchParams.get('root') ?? '';
-  if (/^[0-9a-f]{64}$/.test(root)) {
-   $<HTMLTextAreaElement>('#roots').value = root;
-   return navigate('/branches/outputs', {any_branch: [hash(root)], page_size: '25', include_burn: true});
+ if (route.startsWith('/branches?') || route.startsWith('/branches/outputs') || route.startsWith('/branches/utxos')) {
+  const url = new URL(route, 'http://local');
+  const root = url.searchParams.get('root');
+  if (root !== null) {
+   if (/^[0-9a-f]{64}$/.test(root)) {
+    $<HTMLTextAreaElement>('#roots').value = root;
+    const apiPath = url.pathname === '/branches/utxos' ? '/branches/utxos' : '/branches/outputs';
+    const apiPayload: ObjectValue = apiPath === '/branches/utxos'
+     ? {any_branch: [hash(root)], page_size: '25'}
+     : {any_branch: [hash(root)], page_size: '25', include_burn: true};
+    return navigate(apiPath, apiPayload);
+   }
+   showValidationError('Enter a 64-character lowercase hex ID.');
+   return;
   }
   return navigate('/branches');
  }
  return navigate(route);
 }
-$('#branches').addEventListener('submit',e=>{e.preventDefault();try{
- const any_branch=$<HTMLTextAreaElement>('#roots').value.split(/\s+/).filter(Boolean).map(hash);const positions=JSON.parse($<HTMLTextAreaElement>('#positions').value);
- if(!Array.isArray(positions))throw new Error('Positions must be an array');for(const p of positions){decimal(p.position,255n);if(!Array.isArray(p.roots))throw new Error('Position requires roots');p.roots.forEach(hash);}
- const unspent=$<HTMLInputElement>('#unspent').checked;const payload:ObjectValue={any_branch,positions,page_size:'25'};if(!unspent)payload.include_burn=$<HTMLInputElement>('#burn').checked;void navigate(unspent?'/branches/utxos':'/branches/outputs',payload);
- }catch(e){error(e);}});
+$('#branches').addEventListener('submit', e => {
+ e.preventDefault();
+ try {
+  const {route, payload} = parseBranchForm();
+  setHashSilently(route);
+  void navigate(route, payload);
+ } catch (err) {
+  error(err);
+ }
+});
+const knownRoutePattern = /^\/(network|stats|price|blocks|transactions|assets|outputs|watches|status|mining-cost|branches)(\/|\?|$)/;
 window.addEventListener('hashchange', async () => {
+ if (suppressHash && location.hash === suppressHash) {
+  suppressHash = '';
+  return;
+ }
  const route = location.hash.slice(1) || '/network';
  const generation = ++routeGeneration;
  const moveHeadingFocus = route === keyboardRoute;
@@ -386,8 +491,8 @@ window.addEventListener('hashchange', async () => {
   jump();
   return;
  }
- if (!/^\/(network|stats|price|blocks|transactions|assets|outputs|watches|status|mining-cost|branches)(\/|\?|$)/.test(route)) {
-  notice.textContent = 'Unknown route';
+ if (!knownRoutePattern.test(route)) {
+  showUnknownRoute(route);
   return;
  }
  $('.workspace-content').scrollTop = 0;
@@ -409,5 +514,9 @@ try{
  const route = location.hash.slice(1);
  const jump = localJumps.get(route);
  jump?.();
- if (route !== 'branch-form') void navigateHash(jump || !route ? '/network' : route);
+ if (route !== 'branch-form') {
+  const target = jump || !route ? '/network' : route;
+  if (!knownRoutePattern.test(target)) showUnknownRoute(target);
+  else void navigateHash(target);
+ }
 }catch(e){error(e);}

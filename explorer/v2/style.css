@@ -199,7 +199,8 @@ textarea { inline-size: 100%; min-block-size: 5rem; font-family: monospace; marg
 .network-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
 .network-summary section > p { margin: .35rem 0 0; }
 
-#notice { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; margin: .55rem 0; padding: .7rem; border-radius: .5rem; background: var(--soft); }
+#notice { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; margin: .55rem 0; padding: .7rem; border: 1px solid transparent; border-radius: .5rem; background: var(--soft); }
+#notice.error { background: #fdecec; border-color: #d97777; color: #7f1d1d; }
 #notice:empty { display: none; }
 #notice.loading-previous {
   position: absolute;
