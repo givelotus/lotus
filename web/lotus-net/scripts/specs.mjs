@@ -46,6 +46,9 @@ md.renderer.rules.link_open = (tokens, index, options, env, self) => {
   }
   return self.renderToken(tokens, index, options)
 }
+const katexHead = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous" onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>`
 const vectorSection = await publishVectors({ project, revision, base, git, escape: esc })
 publishDocs({ project, revision, source, files, git, vectorSection, escape: esc })
 for (const [file, route] of published) {
@@ -57,6 +60,7 @@ for (const [file, route] of published) {
   writeFileSync(dest, isDoc ? `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Lotus Developers</title><link rel="icon" href="/assets/lotus-icon.png"><link rel="stylesheet" href="/spec.css">
+${katexHead}
 <nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/docs/">Browse full documentation</a></nav>
 <main><p class="meta">Protocol specification · <a href="${blob + file}">Source at ${shortRev}</a></p>
 ${md.render(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
@@ -73,6 +77,7 @@ for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
   writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Lotus Legacy</title><link rel="stylesheet" href="/spec.css">
+${katexHead}
 <nav><a href="/legacy/#specifications">Lotus Legacy specifications</a></nav>
 <main><h1>${title}</h1><p class="meta">Lotus Legacy (v1) · <a href="${blob + file}">Archived source at ${shortRev}</a></p>
 ${md.render(body, { file, slugger: new GithubSlugger() })}</main></html>`)

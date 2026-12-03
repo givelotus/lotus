@@ -1,6 +1,7 @@
 <script setup>
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
+const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const route = useRoute()
 const fundsHeading = ref(null)
@@ -9,7 +10,7 @@ useHead({
   title: 'Get started',
   meta: [{
     name: 'description',
-    content: 'Install the Vase wallet plugin, sign up for Citizens, connect Vase to mine XPI in your browser, and send your first Lotus payment.',
+    content: 'Open Vase Web in your browser, sign up for Citizens to mine test XPI, and send your first Lotus payment.',
   }],
 })
 
@@ -30,8 +31,8 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
     <p class="status">Public testnet · test XPI has no cash value</p>
     <h1>Get started with Lotus</h1>
     <p class="lead">
-      Install the Vase browser plugin, sign up for Citizens, connect Vase to mine XPI right in your
-      browser, and send your first payment in seconds.
+      Open Vase Web right in your browser—nothing to install—sign up for Citizens to mine test XPI,
+      and send your first payment in seconds.
     </p>
 
     <PrivateTestnetLinks />
@@ -40,16 +41,15 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <li class="step-card">
         <span class="step-num" aria-hidden="true">1</span>
         <div class="step-body">
-          <h2>Install the Vase browser plugin</h2>
+          <h2>Open Vase Web in your browser</h2>
           <p>
-            Install <strong>Vase</strong> as a browser extension so Lotus apps—including Citizens,
-            PadmaSwap, and Rapture—can connect directly to your wallet. Create your wallet and save
-            your recovery backup. (You can also open <strong>Vase Web</strong> directly in your browser.)
+            <strong>Vase Web</strong> is the official browser wallet for Lotus—nothing to download or
+            install. Open it in any modern desktop or mobile browser, create your wallet, and save your
+            recovery backup so you can connect to Citizens, PadmaSwap, and Rapture.
           </p>
           <div class="step-actions">
-            <NuxtLink class="btn-primary" to="/wallets/#vase">Install Vase plugin</NuxtLink>
-            <a v-if="config.publicWallet" class="btn-secondary" :href="config.publicWallet" target="_blank" rel="noopener">Open Vase Web ↗</a>
-            <NuxtLink v-else class="btn-secondary" to="/learn/payment/">Follow a recorded payment</NuxtLink>
+            <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener">Open Vase Web ↗</a>
+            <NuxtLink class="btn-secondary" to="/wallets/#vase">Compare wallets</NuxtLink>
           </div>
           <p v-if="localReview && config.reviewGcpWallet" class="preview-link">
             <a :href="config.reviewGcpWallet">Open Vase Web cloud preview</a>
@@ -65,9 +65,10 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
         <div class="step-body">
           <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">Get XPI by mining in Citizens</h2>
           <p>
-            Sign up for <strong>Citizens</strong>, connect your <strong>Vase</strong> plugin, and start
-            mining XPI directly in your browser with WebGPU. Mining rewards are sent straight to your
-            connected Vase address (and become spendable after 100 confirmations).
+            Sign up for <strong>Citizens</strong>, connect your <strong>Vase</strong> address, and start
+            mining test XPI directly in your browser using your device’s graphics hardware. Mining
+            rewards are sent straight to your Vase wallet and unlock automatically once the network
+            finalizes the mined blocks.
           </p>
           <div class="step-actions">
             <NuxtLink class="btn-primary" to="/citizens/#member-mining-heading">Sign up for Citizens &amp; mine XPI</NuxtLink>

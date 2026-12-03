@@ -1,4 +1,14 @@
 const content = document.getElementById('content')
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return
+  const openDetails = [...document.querySelectorAll('details[open]')]
+  if (!openDetails.length) return
+  for (const details of openDetails) {
+    const hadFocus = details.contains(document.activeElement)
+    details.open = false
+    if (hadFocus) details.querySelector('summary')?.focus()
+  }
+})
 window.renderMathInElement?.(content, {
   delimiters: [
     { left: '$$', right: '$$', display: true },

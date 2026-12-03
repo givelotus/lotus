@@ -16,6 +16,20 @@ const groups = [
   ['Decisions', ['decisions', 'decisions/history']],
 ]
 
+const superscripts = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻' }
+
+function cleanOutlineTitle(text) {
+  return text
+    .replace(/<[^>]+>/g, '')
+    .replace(/\$([^$]+)\$/g, (_, math) => math
+      .replace(/\\(?:text|mathrm|operatorname)\{([^}]*)\}/g, '$1')
+      .replace(/\^\{([0-9+-]+)\}/g, (_, exp) => [...exp].map(ch => superscripts[ch] ?? ch).join(''))
+      .replace(/[{}]/g, ''))
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function chapterId(slug) {
   return 'chapter-' + slug.replaceAll('/', '-')
 }
@@ -59,7 +73,7 @@ export function publishFullSpec({ project, directory, dest, revision, escape }) 
   const outline = activeGroups.map(([label, slugs]) =>
     `<div class="chapter-group"><strong>${escape(label)}</strong><ul>${slugs.map(slug => {
       const { id, title } = chapters.get(slug + '.html')
-      return `<li><a href="#${id}">${title.replace(/<[^>]+>/g, '')}</a></li>`
+      return `<li><a href="#${id}">${cleanOutlineTitle(title)}</a></li>`
     }).join('')}</ul></div>`).join('')
   const contents = [...chapters.values()].map(chapter =>
     `<article id="${chapter.id}" class="spec-chapter">
