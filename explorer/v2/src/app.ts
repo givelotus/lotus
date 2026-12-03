@@ -66,7 +66,7 @@ function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  if(Array.isArray(value)){const list=node('ol');if(!value.length)list.append(node('li','No records on this page.'));for(const v of value){const li=node('li');li.append(render(v));list.append(li);}return list;}
  if(typeof value==='object'){const dl=node('dl');for(const [k,v] of Object.entries(value)){const dd=node('dd');dd.append(render(v,k,value));dl.append(node('dt',k.replaceAll('_',' ')),dd);}return dl;}
  let prefix=key==='prev_txid'&&parent?.kind==='mint'?'/assets/':key==='txid'||key==='prev_txid'&&parent?.kind==='spend'?'/transactions/by-id/':key==='txhash'?'/transactions/by-hash/':key==='block_id'||key==='prev_id'?'/blocks/':key==='token_id'&&parent?.has_token!==false?'/assets/':null;
- if(prefix&&typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)){const a=node('a',value) as HTMLAnchorElement;a.href='#'+prefix+value;return a;}
+ if(prefix&&typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)&&!(prefix==='/blocks/'&&/^0{64}$/.test(value))){const a=node('a',value) as HTMLAnchorElement;a.href='#'+prefix+value;return a;}
  return node(key.includes('wire')||key.includes('hex')?'code':'span',String(value));
 }
 function observation(e:Envelope){const details=node('details');details.append(node('summary','Indexed through block '+e.coverage.through_height),render(e.snapshot));anchor.replaceChildren(details);}

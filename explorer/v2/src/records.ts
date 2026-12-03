@@ -148,6 +148,8 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   ];
 }
 
+const NULL_HASH = /^0{64}$/;
+
 export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement) {
   const card = node('article');
   card.className = 'flow-card';
@@ -164,7 +166,10 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
     title = 'Mints a native asset';
     desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
   } else {
-    desc.push(['Parent block selector', wireIdentity('Parent block', previous, '/blocks/')], ['Height selector', index]);
+    const parentSelector = NULL_HASH.test(previous)
+      ? node('code', 'None (coinbase)')
+      : wireIdentity('Parent block', previous, '/blocks/');
+    desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
   }
   desc.push(['Public witnesses', String(record.witness_count)]);
   card.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), fields(desc));
