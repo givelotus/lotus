@@ -48,16 +48,20 @@ def run_cmd(argv, log_path, cwd=None, timeout=7200):
     return p.returncode, time.monotonic() - t0
 
 
-def build_milestone(source, build_dir, commit, target, jobs, log_prefix):
+def build_milestone(source, build_dir, commit, target, jobs, log_prefix, compat_picks=None):
+    subprocess.run(["git", "-C", str(source), "reset", "--hard"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(source), "checkout", "--detach", commit],
                    check=True, capture_output=True)
+    for pick in (compat_picks or []):
+        subprocess.run(["git", "-C", str(source), "cherry-pick", "--no-commit", pick],
+                       check=True, capture_output=True)
     cmake_flags = [
         "-GNinja", "-S", str(source), "-B", str(build_dir),
         "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_WALLET=OFF", "-DBUILD_QT=OFF",
         "-DBUILD_ZMQ=OFF", "-DBUILD_CLI=ON", "-DBUILD_TX=OFF",
         "-DBUILD_CHRONIK=OFF", "-DBUILD_SEEDER=OFF", "-DENABLE_UPNP=OFF",
         "-DENABLE_NATPMP=OFF", "-DENABLE_MAN=OFF",
-        "-DENABLE_HTTP2=OFF", "-DENABLE_WEBTRANSPORT=OFF",
+        "-DENABLE_SNOWSTORM=OFF", "-DENABLE_HTTP2=OFF", "-DENABLE_WEBTRANSPORT=OFF",
     ]
     if shutil.which("ccache"):
         cmake_flags += ["-DCMAKE_C_COMPILER_LAUNCHER=ccache",
@@ -210,7 +214,7 @@ def main():
         print(f"=== {m['label']} ({m['commit'][:10]}) ===", flush=True)
         binary, cfg_s, bld_s = build_milestone(
             args.source, args.build, m["commit"], m.get("target", "bitcoind"),
-            args.jobs, out_dir / f"{m['id']}"
+            args.jobs, out_dir / f"{m['id']}", m.get("compat_cherry_pick")
         )
         metrics = {}
         if args.ibd_blocks:
