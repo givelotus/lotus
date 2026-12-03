@@ -6,6 +6,8 @@ nav { padding-bottom:1rem; border-bottom:1px solid #dacfd0; }
 .meta { color:#664b60; margin-top:2rem; } a { color:#861750; text-underline-offset:.16em; }
 h1,h2,h3 { line-height:1.2; } h1 { font-size:clamp(2rem,5vw,3rem); } h2 { margin-top:2rem; }
 pre,table { max-width:100%; overflow-x:auto; display:block; box-sizing:border-box; } pre { background:#f4edef; padding:1rem; }
-code { overflow-wrap:anywhere; } pre code, th code, td code { overflow-wrap:normal; }
+code { overflow-wrap:anywhere; } pre code { overflow-wrap:normal; } th code, td code { overflow-wrap:normal; white-space:nowrap; }
+.katex { display:inline-block; max-width:100%; overflow-x:auto; overflow-y:hidden; vertical-align:text-bottom; }
 .katex-display { max-width:100%; overflow-x:auto; overflow-y:hidden; padding-block:.25rem; }
+.katex-display > .katex { display:block; overflow-x:visible; }
 th,td { padding:.4rem .6rem; text-align:start; vertical-align:top; border-bottom:1px solid #ccc; overflow-wrap:break-word; } img,svg { max-width:100%; height:auto; }
