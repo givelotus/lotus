@@ -1575,7 +1575,7 @@ function payout(num: Amount, den: Int) {
 }</code></pre>
 <hr/>
 <h2 id="8-standard-contracts">8. Standard Contracts</h2>
-<p>The Lotus V2 Standard Library (<code>tools/lotus-v2-compiler/std/</code>, exported via <code>@lotus/v2-payment-compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
+<p>The Lotus Standard Library (<code>tools/lotus-v2-compiler/std/</code>, exported via <code>@lotus/v2-payment-compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
 <p>Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.</p>
 <h3 id="8-1-core-custody-amp-escrow">8.1 Core Custody &amp; Escrow</h3>
 <h4 id="1-singleownerwallet">1. <code>SingleOwnerWallet</code></h4>
@@ -1673,13 +1673,13 @@ contract ArbiterEscrow&lt;buyer: PublicKey, seller: PublicKey, arbiter: PublicKe
 }</code></pre>
 <hr/>
 <h3 id="8-2-fungible-tokens">8.2 Fungible Tokens</h3>
-<p>Lotus V2 separates a token's <strong>mint contract</strong> (<code>token ...</code>, whose MAST root <em>is</em> the 32-byte <code>TokenId</code>, executed on <code>flags = 0x03</code> mint inputs) from its <strong>transfer-rules contract</strong> (<code>contract ...</code>, attached as a mandatory branch on every token UTXO to govern subsequent spends). Every mint contract pairs with a transfer-rules <code>BranchRoot</code> (typically <code>StandardTransferRules</code>) and enforces that each newly minted output carries that branch alongside an owner/custody branch.</p>
+<p>Lotus separates a token's <strong>mint contract</strong> (<code>token ...</code>, whose MAST root <em>is</em> the 32-byte <code>TokenId</code>, executed on <code>flags = 0x03</code> mint inputs) from its <strong>transfer-rules contract</strong> (<code>contract ...</code>, attached as a mandatory branch on every token UTXO to govern subsequent spends). Every mint contract pairs with a transfer-rules <code>BranchRoot</code> (typically <code>StandardTransferRules</code>) and enforces that each newly minted output carries that branch alongside an owner/custody branch.</p>
 <h4 id="6-standardtransferrules">6. <code>StandardTransferRules</code></h4>
 <p>Zero-parameter, zero-freeze, zero-tax canonical transfer covenant. Every token carrying this branch shares the <strong>universal <code>BranchRoot</code></strong> <code>985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc</code> (pinned to optimizer <code>&quot;v1&quot;</code>), allowing wallets and DEXs to recognize standard fungible tokens in <span class="math-inline">$O(1)$</span>.</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v1&quot;;
 
-// Lotus V2 Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
+// Lotus Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
 // Universal BranchRoot: 985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc
 contract StandardTransferRules {
     function transfer() {

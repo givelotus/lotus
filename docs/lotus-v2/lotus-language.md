@@ -500,7 +500,7 @@ function payout(num: Amount, den: Int) {
 
 ## 8. Standard Contracts
 
-The Lotus V2 Standard Library (`tools/lotus-v2-compiler/std/`, exported via `@lotus/v2-payment-compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
+The Lotus Standard Library (`tools/lotus-v2-compiler/std/`, exported via `@lotus/v2-payment-compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
 
 Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.
 
@@ -623,7 +623,7 @@ contract ArbiterEscrow<buyer: PublicKey, seller: PublicKey, arbiter: PublicKey, 
 
 ### 8.2 Fungible Tokens
 
-Lotus V2 separates a token's **mint contract** (`token ...`, whose MAST root *is* the 32-byte `TokenId`, executed on `flags = 0x03` mint inputs) from its **transfer-rules contract** (`contract ...`, attached as a mandatory branch on every token UTXO to govern subsequent spends). Every mint contract pairs with a transfer-rules `BranchRoot` (typically `StandardTransferRules`) and enforces that each newly minted output carries that branch alongside an owner/custody branch.
+Lotus separates a token's **mint contract** (`token ...`, whose MAST root *is* the 32-byte `TokenId`, executed on `flags = 0x03` mint inputs) from its **transfer-rules contract** (`contract ...`, attached as a mandatory branch on every token UTXO to govern subsequent spends). Every mint contract pairs with a transfer-rules `BranchRoot` (typically `StandardTransferRules`) and enforces that each newly minted output carries that branch alongside an owner/custody branch.
 
 #### 6. `StandardTransferRules`
 Zero-parameter, zero-freeze, zero-tax canonical transfer covenant. Every token carrying this branch shares the **universal `BranchRoot`** `985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc` (pinned to optimizer `"v1"`), allowing wallets and DEXs to recognize standard fungible tokens in $O(1)$.
@@ -632,7 +632,7 @@ Zero-parameter, zero-freeze, zero-tax canonical transfer covenant. Every token c
 pragma edition "2026.2";
 pragma optimizer "v1";
 
-// Lotus V2 Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
+// Lotus Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
 // Universal BranchRoot: 985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc
 contract StandardTransferRules {
     function transfer() {
