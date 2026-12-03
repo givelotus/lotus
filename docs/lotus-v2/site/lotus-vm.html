@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus VM specification — Lotus V2 Specification</title>
+  <title>Lotus VM specification — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -297,7 +297,7 @@
     </header>
 
     <div class="exec-banner">
-      <div class="exec-why"><strong>🎯 Why: Provide a single entry point to the Lotus V2 virtual machine—its execution model, value types, opcodes, introspection, and static cost bounds.</strong></div>
+      <div class="exec-why"><strong>🎯 Why: Provide a single entry point to the Lotus virtual machine—its execution model, value types, opcodes, introspection, and static cost bounds.</strong></div>
       <div class="lens-grid">
         <div class="lens-card lens-consumer">
           <p>In Practice: Smart contracts run deterministically with bounded loops and native UTXO/state inspection, so wallets know maximum execution cost upfront with no out-of-gas reverts.</p>
@@ -310,7 +310,7 @@
 
     <article>
       <h1 id="lotus-vm-specification">Lotus VM specification</h1>
-<p>Status: active development draft, summarizing and indexing the Lotus V2 virtual machine defined across <a href="decisions/vm-semantics.html">P03: VM semantics</a>, <a href="decisions/resources-and-parameters.html">P05: Resources and parameters</a>, <a href="script-abi.html">Script and wallet ABI</a>, and <a href="deferred-checks.html">Deferred checks (C12a)</a>. For the high-level contract language and compiler targeting this VM, see <a href="lotus-language.html">Lotus language and compiler</a>.</p>
+<p>Status: active development draft, summarizing and indexing the Lotus virtual machine defined across <a href="decisions/vm-semantics.html">P03: VM semantics</a>, <a href="decisions/resources-and-parameters.html">P05: Resources and parameters</a>, <a href="script-abi.html">Script and wallet ABI</a>, and <a href="deferred-checks.html">Deferred checks (C12a)</a>. For the high-level contract language and compiler targeting this VM, see <a href="lotus-language.html">Lotus language and compiler</a>.</p>
 <h2 id="execution-model">Execution model</h2>
 <p>The Lotus VM is a deterministic, statically bounded stack machine designed for high-throughput UTXO validation. It is a clean-slate V2 virtual machine—not Bitcoin Script with legacy quirks.</p>
 <ul>
@@ -427,7 +427,7 @@
 </tr>
 </tbody></table></div>
 <h2 id="introspection-covenants-and-contract-state">Introspection, covenants, and contract state</h2>
-<p>Lotus V2 provides first-class covenant and state primitives directly in the VM without requiring scripts to manually parse transaction bytes:</p>
+<p>Lotus provides first-class covenant and state primitives directly in the VM without requiring scripts to manually parse transaction bytes:</p>
 <ul>
 <li><strong>Policy and branch continuation:</strong></li>
 <li><code>UTXOREQUIRESBRANCH</code> (<code>0xdd</code>) and <code>OUTPUTREQUIRESBRANCH</code> (<code>0xe8</code>) check in <span class="math-inline">$O(1)$</span> bitmask operations whether a 32-byte root is mandatory on every spend path of a coin or output.</li>

@@ -23,7 +23,7 @@ function add(payload,name,artifact,method,input) {
  payload.cases.push({name,artifact,method,input,expected:result});
  if(input.signing) { const bad=structuredClone(input); bad.args[0]='00'.repeat(64); const result=expected(bad); if(result.accepted_invocation) throw Error('bad signature accepted'); payload.cases.push({name:name+'-bad-signature',artifact,method,input:bad,expected:result}); }
 }
-function save(name,payload) { payload.artifactBytes=Object.fromEntries(Object.entries(payload.artifacts).map(([name,a])=>[name,{utf8:canonical(a),sha256:sha(canonical(a))}])); const bundle={schema:'lotus-v2/offline-bundle/1',payload,sha256:sha(canonical(payload))}; writeFileSync(new URL(`fixtures/offline/${name}.json`,base),JSON.stringify(bundle,null,2)+'\n'); }
+function save(name,payload) { payload.artifactBytes=Object.fromEntries(Object.entries(payload.artifacts).map(([name,a])=>[name,{utf8:canonical(a),sha256:sha(canonical(a))}])); const bundle={schema:'lotus/offline-bundle/1',payload,sha256:sha(canonical(payload))}; writeFileSync(new URL(`fixtures/offline/${name}.json`,base),JSON.stringify(bundle,null,2)+'\n'); }
 const payment=load('fixtures/generic-payment-v2.json');
 const p={files:[file('fixtures/generic-payment-v2.json')],artifacts:{Payment:payment.artifact},context:payment.context,transaction:payment.valid,source:payment.source,cases:[]};
 add(p,'payment-spend','Payment','spend',{script:payment.artifact.methods[0].scriptHex,args:[payment.valid.signature],input_count:1,output_count:1,profile,signing:{selected_leaf_hash:payment.valid.leaf,messages:{0:payment.valid.message},invocation_kind:'spend',input_index:0,output_count:1}}); save('payment',p);

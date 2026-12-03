@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://givelotus.org/schemas/lotus-v2/contract-artifact/2",
+  "$id": "https://givelotus.org/schemas/lotus/contract-artifact/2",
   "title": "Lotus V2 bounded contract artifact candidate",
   "type": "object",
   "required": ["schema", "target", "contract", "constructor", "bindings", "methods", "policy", "compiler", "source"],
   "additionalProperties": false,
   "properties": {
     "languageVersion": { "const": 1 },
-    "schema": { "const": "lotus-v2/contract-artifact/2" },
+    "schema": { "const": "lotus/contract-artifact/2" },
     "target": { "const": "P01-P02-P03-candidate-2026-10-14" },
     "contract": { "$ref": "#/$defs/name" },
     "kind": { "enum": ["contract", "token"] },
@@ -40,9 +40,9 @@
     "moduleId": { "type": "string", "pattern": "^(?:[a-z_][a-z0-9_]{0,63}@[0-9]+\\.[0-9]+\\.[0-9]+|[A-Za-z0-9][A-Za-z0-9.-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+@(?:v[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{40}))/[A-Za-z_][A-Za-z0-9_]*(?:/[A-Za-z_][A-Za-z0-9_]*)*$" },
     "packageId": { "type": "string", "pattern": "^(?:[a-z_][a-z0-9_]{0,63}@[0-9]+\\.[0-9]+\\.[0-9]+|[A-Za-z0-9][A-Za-z0-9.-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+@(?:v[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{40}))$" },
     "buildGraph": { "type": "object", "required": ["schema", "compiler", "target", "root", "lockDigest", "packages", "modules", "digest"], "additionalProperties": false, "properties": {
-      "interfaceVersion": {"const": "lotus-v2/module-interface/lc1"},
+      "interfaceVersion": {"const": "lotus/module-interface/lc1"},
       "instances": {"type": "array", "items": {"type": "object", "required": ["name", "template", "bindings", "root"], "additionalProperties": false, "properties": {"name": {"$ref": "#/$defs/name"}, "template": {"type": "string"}, "bindings": {"type": "array", "items": {"type": "object", "required": ["name", "type", "value"], "additionalProperties": false, "properties": {"name": {"$ref": "#/$defs/name"}, "type": {"$ref": "#/$defs/valueType"}, "value": {"type": ["string", "boolean"]}}}}, "root": {"$ref": "#/$defs/h32"}}}},
-      "schema": { "const": "lotus-v2/build-graph/1" },
+      "schema": { "const": "lotus/build-graph/1" },
       "compiler": { "type": "object", "required": ["name", "version", "profile"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "version": { "type": "string" }, "profile": { "enum": ["optimized", "unoptimized"] } } },
       "target": { "const": "P01-P02-P03-candidate-2026-10-14" },
       "root": { "type": "object", "required": ["package", "module"], "additionalProperties": false, "properties": { "package": { "$ref": "#/$defs/packageId" }, "module": { "$ref": "#/$defs/moduleId" } } },

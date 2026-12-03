@@ -1,6 +1,6 @@
 # Decision history
 
-Dated record of decisions affecting the Lotus V2 specification. Specifications
+Dated record of decisions affecting the Lotus specification. Specifications
 and decision packets state rules, rationale and status only; when and why a
 state changed is recorded here. Each entry gives the date, the decision ID, what
 changed and a link to the governing text.

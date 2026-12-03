@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "lotus-v2/offline-bundle/1",
+  "$id": "lotus/offline-bundle/1",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "payload", "sha256"],
   "properties": {
-    "schema": {"const": "lotus-v2/offline-bundle/1"},
+    "schema": {"const": "lotus/offline-bundle/1"},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "payload": {
       "type": "object",

@@ -115,7 +115,7 @@ test('bounded symbolic pass folds literal arithmetic and hashes without erasing 
 
 test('bound templates change policy and build deterministic sorted method proofs', () => {
   const a = make(), b = make(key4);
-  assert.equal(a.schema, 'lotus-v2/contract-artifact/2');
+  assert.equal(a.schema, 'lotus/contract-artifact/2');
   assert.equal(a.methods.length, 3);
   assert.notEqual(a.policy.root, b.policy.root);
   assert.deepEqual(make(), a);

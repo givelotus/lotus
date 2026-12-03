@@ -1,8 +1,8 @@
 {
-  "schema": "lotus-v2/contract-call-fixture/1",
+  "schema": "lotus/contract-call-fixture/1",
   "source": "contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }",
   "artifact": {
-    "schema": "lotus-v2/contract-artifact/2",
+    "schema": "lotus/contract-artifact/2",
     "target": "P01-P02-P03-candidate-2026-10-14",
     "contract": "Payment",
     "kind": "contract",
@@ -100,7 +100,7 @@
       "treeRecipe": "sorted-leaves-largest-power-split-v1"
     },
     "compiler": {
-      "name": "@lotus/v2-payment-compiler",
+      "name": "@lotus/compiler",
       "version": "0.1.0",
       "edition": "2026.1",
       "optimizerVersion": "v1"

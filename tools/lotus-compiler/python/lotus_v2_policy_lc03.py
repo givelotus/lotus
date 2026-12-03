@@ -92,7 +92,7 @@ def build_policy(spec, metadata):
         if i and paths[i-1]['slots'] == p['slots']: fail('duplicate path')
         p['pathIndex'] = i
     encoding = cs(len(branches)) + b''.join(hx(b['root'], 32) for b in branches) + cs(len(paths)) + b''.join(cs(len(p['slots'])) + b''.join(cs(i) for i in p['slots']) for p in paths)
-    return dict(metadata, schema='lotus-v2/policy-artifact/1', languageVersion=1, name=spec['name'], branches=branches, paths=paths, policyEncoding=encoding.hex(), policyDigest=tagged('app/policy/1', encoding).hex())
+    return dict(metadata, schema='lotus/policy-artifact/1', languageVersion=1, name=spec['name'], branches=branches, paths=paths, policyEncoding=encoding.hex(), policyDigest=tagged('app/policy/1', encoding).hex())
 
 
 def assert_policy_artifact(artifact):
@@ -100,7 +100,7 @@ def assert_policy_artifact(artifact):
     fields(artifact, (*METADATA_KEYS, 'schema', 'languageVersion', 'name', 'branches', 'paths', 'policyEncoding', 'policyDigest'))
     for branch in artifact['branches']: fields(branch, BRANCH_KEYS)
     for path in artifact['paths']: fields(path, ('name', 'pathIndex', 'slots'))
-    if artifact.get('schema') != 'lotus-v2/policy-artifact/1' or type(artifact.get('languageVersion')) is not int or artifact['languageVersion'] != 1: fail('unsupported policy artifact')
+    if artifact.get('schema') != 'lotus/policy-artifact/1' or type(artifact.get('languageVersion')) is not int or artifact['languageVersion'] != 1: fail('unsupported policy artifact')
     metadata = {k: v for k, v in artifact.items() if k not in ('schema', 'languageVersion', 'name', 'branches', 'paths', 'policyEncoding', 'policyDigest')}
     branches = artifact['branches']
     paths = [dict(name=p['name'], branches=[branches[i]['name'] if type(i) is int and 0 <= i < len(branches) else '' for i in p['slots']]) for p in artifact['paths']]

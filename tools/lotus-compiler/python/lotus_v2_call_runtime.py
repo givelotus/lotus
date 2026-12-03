@@ -121,7 +121,7 @@ def indexed_root(leaves: list[bytes]) -> bytes:
 
 
 def selected(artifact: dict, method_name: str, *, allow_mint: bool = False) -> dict:
-    if artifact.get('schema') != 'lotus-v2/contract-artifact/2' or artifact.get('target') != TARGET: raise ValueError('unsupported artifact')
+    if artifact.get('schema') != 'lotus/contract-artifact/2' or artifact.get('target') != TARGET: raise ValueError('unsupported artifact')
     if artifact.get('kind', 'contract') not in ('contract', 'token'): raise ValueError('unsupported artifact kind')
     policy = artifact['policy']
     if policy.get('treeRecipe') != 'sorted-leaves-largest-power-split-v1' or policy['branches'] != [policy['root']] or policy['paths'] != [[0]]:

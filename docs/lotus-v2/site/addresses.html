@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus V2 addresses (&quot;xpi1...&quot;) — Lotus V2 Specification</title>
+  <title>Lotus addresses (&quot;xpi1...&quot;) — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -297,7 +297,7 @@
     </header>
 
     <div class="exec-banner">
-      <div class="exec-why"><strong>🎯 Why: Make Lotus V2 addresses human-readable, error-checked, and compact for standard payments while supporting arbitrary smart-contract MAST roots.</strong></div>
+      <div class="exec-why"><strong>🎯 Why: Make Lotus addresses human-readable, error-checked, and compact for standard payments while supporting arbitrary smart-contract MAST roots.</strong></div>
       <div class="lens-grid">
         <div class="lens-card lens-consumer">
           <p>In Practice: Clean `xpi1...` addresses protect against typos and work seamlessly for both single-key payments and multi-branch smart vaults.</p>
@@ -309,7 +309,7 @@
     </div>
 
     <article>
-      <h1 id="lotus-v2-addresses-xpi1">Lotus V2 addresses ("xpi1...")</h1>
+      <h1 id="lotus-addresses-xpi1">Lotus addresses ("xpi1...")</h1>
 <h2 id="status-and-provisional-design-decision">Status and provisional design decision</h2>
 <p>This format is pre-release and remains open to revision during testnet, before a production format is frozen. The accepted direction is a typed address: either an explicit MAST commitment or parameters for an exactly specified common spending-program template. There is no requirement to preserve unreleased address encodings through such revisions.</p>
 <p>The integrated implementation baseline has only type 0. A separate candidate adds the type-1 codec/template and native message RPC support described here. Its build and runtime validation status must be recorded with its delivery; this document does not claim the candidate is integrated. Native wallet receive/spend wiring is a distinct dependency. Existing type-0 bytes and vectors are unchanged.</p>
@@ -368,7 +368,7 @@ regtest = rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u</co
 <p>This monorepo document is the design-decision home on branch <code>lotus-v2</code>. The daemon source mirrors the address-format document at <code>doc/standards/xpiaddr.md</code>; its owning patch is currently <code>v2/065</code> in the consolidated stack. Keep the owner document and this decision synchronized when either changes. The earlier addendum-source update is commit <code>4ecbec839b</code>; it is an implementation-facing mirror, not a separate authority.</p>
 <p>Implementation tracking: the original type-0 codec is integrated. The type-1 codec/template and compact message RPC support are in a separate candidate; native wallet receive/spend wiring is being validated independently. The PWA obtains addresses from the daemon and must not relabel a legacy address as native. This status does not reconcile every older specification with the current implementation stack.</p>
 <h2 id="implemented-type-0">Implemented type 0</h2>
-<p>A Lotus V2 output locks coins to branch roots: an ordinary payment is one 32-byte root over every way the coins can be spent. A version 0 address carries exactly that root; the output it describes is <code>flags=0, branches=[root], paths=[[0]]</code>.</p>
+<p>A Lotus output locks coins to branch roots: an ordinary payment is one 32-byte root over every way the coins can be spent. A version 0 address carries exactly that root; the output it describes is <code>flags=0, branches=[root], paths=[[0]]</code>.</p>
 <p>Example (mainnet, root <code>sha256(&quot;example branch root&quot;)</code>):</p>
 <pre><code>xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx</code></pre>
 <p>Design goals: one double-click selects the whole address (no <code>:</code>); the prefix says the network; a checksum detects typos and wrong-network pastes but never corrects anything; and the format is simple to implement exactly. It uses cashaddr's alphabet and 40-bit BCH checksum, but drops cashaddr's prefix expansion, size-coded version byte, variable-length regrouping and optional prefix.</p>

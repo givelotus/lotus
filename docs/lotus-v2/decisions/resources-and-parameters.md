@@ -277,7 +277,7 @@ Feasibility constraints matter as much as maxima: a standard payment must sit co
 
 Before freezing the numerical mainnet shift constants ($S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$) and primitive `cu` schedule, measure scalar worst permitted operands, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying, proof handling, sparse-tree updates, large spent coins and asset aggregation, as ratios to the reference hash. Fit integer weights by the rule in the [approved cost schedule](#approved-cost-schedule), and validate the parabolic transaction and block burn floor shifts against economic and hardware stress simulations. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
 
-The measurements are in [Lotus V2 resource calibration](../research/plans/lotus-v2-resource-calibration.md); the approved values, restated in the reference-hash unit, are in [Lotus V2 resource pricing](../research/plans/lotus-v2-resource-pricing-research.md).
+The measurements are in [Lotus resource calibration](../research/plans/lotus-v2-resource-calibration.md); the approved values, restated in the reference-hash unit, are in [Lotus resource pricing](../research/plans/lotus-v2-resource-pricing-research.md).
 
 Open (2026-11-16): the per-key state charge in the reference cost model and that calibration assumes the earlier UTXO tree, 27 node hashes of a 67-byte preimage. Under the prefix-compressed `UtxoRoot` (P02) a node preimage is 99 bytes, still two BLAKE3 compressions, and a path holds about 28 nodes on average and at most 256 nodes plus the leaf, 257 hashes in all. The charge needs recalibrating on that worst case alongside the fee schedule.
 

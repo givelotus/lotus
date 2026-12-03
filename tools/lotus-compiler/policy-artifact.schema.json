@@ -1,13 +1,13 @@
 {
  "$schema":"https://json-schema.org/draft/2020-12/schema",
- "$id":"lotus-v2/policy-artifact/1",
+ "$id":"lotus/policy-artifact/1",
  "title":"Lotus V2 LC-1 companion policy artifact",
  "description":"Runtime loader additionally recomputes exact policy encoding/digest and validates contiguous slots, distinct roots, canonical paths, and data exclusion. Application digests are not consensus fields.",
  "type":"object",
  "additionalProperties":false,
  "required":["schema","languageVersion","name","target","targetDigest","profileDigest","compilerRevision","optimizerMode","constructor","bindings","provenance","branches","paths","policyEncoding","policyDigest"],
  "properties":{
-  "schema":{"const":"lotus-v2/policy-artifact/1"},"languageVersion":{"const":1},
+  "schema":{"const":"lotus/policy-artifact/1"},"languageVersion":{"const":1},
   "name":{"$ref":"#/$defs/name"},"target":{"type":"string","minLength":1},
   "targetDigest":{"$ref":"#/$defs/hash"},"profileDigest":{"$ref":"#/$defs/hash"},
   "compilerRevision":{"type":"string","minLength":1},"optimizerMode":{"type":"string","minLength":1},

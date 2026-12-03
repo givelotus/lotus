@@ -71,7 +71,7 @@ test('offline JSON CLI accepts explicit profile/coins and emits stable fixture',
   const dir = mkdtempSync(join(tmpdir(), 'lotus-payment-cli-'));
   try {
     const input = join(dir, 'input.json'); const output = join(dir, 'output.json');
-    writeFileSync(input, JSON.stringify({ schema: 'lotus-v2/payment-fixture-input/1', source: f.source,
+    writeFileSync(input, JSON.stringify({ schema: 'lotus/payment-fixture-input/1', source: f.source,
       owner: f.artifact.scriptHex.slice(2, 66), testSecret: '00'.repeat(31) + '04', chainId: f.context.chainId,
       outpoint: f.context.outpoint, sequence: f.context.sequence, lock: f.context.lock,
       coin: f.context.coin, outputs: f.context.outputs, profile: f.context.profile, signingMode: 0 }));

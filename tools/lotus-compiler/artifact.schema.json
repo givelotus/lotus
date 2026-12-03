@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://givelotus.org/schemas/lotus-v2/payment-artifact/1",
+  "$id": "https://givelotus.org/schemas/lotus/payment-artifact/1",
   "title": "Lotus V2 Payment compiler artifact candidate",
   "type": "object",
   "required": ["schema", "target", "contract", "constructor", "methods", "scriptHex", "policy", "sourceMap", "staticResources"],
   "additionalProperties": false,
   "properties": {
-    "schema": { "const": "lotus-v2/payment-artifact/1" },
+    "schema": { "const": "lotus/payment-artifact/1" },
     "target": { "const": "P01-P02-P03-candidate-2026-10-14" },
     "contract": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$" },
     "constructor": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "type": "object", "required": ["name", "type", "bytes"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "type": { "const": "PublicKey" }, "bytes": { "const": 32 } } } },

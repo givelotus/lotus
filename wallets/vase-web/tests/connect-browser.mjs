@@ -96,7 +96,7 @@ try {
         }, location.origin, [channel.port2]);
         channel.port1.postMessage({
           protocol, id: 'unapproved', method: 'wallet_fulfillIntent', caip2: requestedChains[0],
-          broadcast: true, intent: { kind: 'lotus-v2-transaction-intent', chainId: signingChainId },
+          broadcast: true, intent: { kind: 'lotus-transaction-intent', chainId: signingChainId },
         });
       });
     }, { protocol, requestedChains, genesis: regtestProfile.genesis_chronik_hex, signingChainId: chainId });

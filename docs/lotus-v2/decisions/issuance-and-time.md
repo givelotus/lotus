@@ -25,7 +25,7 @@ A supply cap requires an authenticated cumulative state or an exclusively consum
 
 ## Additive block subsidy from Block 1: $S_n = B_n + T_n$
 
-Lotus v2 specifies a single smooth, **additive block subsidy** active from Block 1, with **no 4-year halving cliffs and no piecewise regime switch**:
+Lotus specifies a single smooth, **additive block subsidy** active from Block 1, with **no 4-year halving cliffs and no piecewise regime switch**:
 
 $$S_n = B_n + T_n$$
 

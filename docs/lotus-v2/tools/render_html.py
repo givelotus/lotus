@@ -18,7 +18,7 @@ SPEC_ROOT = Path(__file__).resolve().parents[1]
 # that don't already have inline <div class="lens-grid"> blocks.
 PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
     "consensus.md": (
-        "Why: Freeze a complete, deterministic validity function at Genesis so Lotus V2 scales to 100k–1M+ TPS without disruptive hard forks.",
+        "Why: Freeze a complete, deterministic validity function at Genesis so Lotus scales to 100k–1M+ TPS without disruptive hard forks.",
         "In Practice: Every rule that makes a Lotus coin or token valid—how payments balance, how 50% of fees are burned, and why accepted transactions never break while waiting for a block—is locked in upfront.",
         "Under the Hood: Normative rules C01–C28 covering little-endian wire framing, 16-branch/16-path MAST authorization, IndexedTreeRoot commitments, monotone validity (C22a), static Cost Unit (cu) bounds, and 56-byte MonetaryState + history_root transitions.",
     ),
@@ -34,7 +34,7 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
     ),
     "decisions/vm-semantics.md": (
         "Why: Enable rich financial contracts, tokens, covenants, and post-quantum/ZK verification without unbounded gas loops or reentrancy bugs.",
-        "In Practice: Smart contracts on Lotus V2 can do high-precision financial math and loop over transaction inputs/outputs, yet their exact maximum cost is known before execution—so you never lose fees to an 'out of gas' revert.",
+        "In Practice: Smart contracts on Lotus can do high-precision financial math and loop over transaction inputs/outputs, yet their exact maximum cost is known before execution—so you never lose fees to an 'out of gas' revert.",
         "Under the Hood: Structured enumeration loops (depth <= 2), 16..1024-byte (int128..int8192) signed two's-complement arithmetic, OP_SUCCESS_N soft-fork extension scanning, and rich UTXO/output introspection.",
     ),
     "decisions/header-and-mining.md": (
@@ -53,19 +53,19 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "Under the Hood: Additive subsidy S_n = B_n + T_n with telescoping B_n = max(1, R_n >> 20), integer square-root work response T_{n+1} = isqrt(T_g^2 W_n / W_g), and 50/25/25 Miner/Staker/Treasury coordination.",
     ),
     "addresses.md": (
-        "Why: Make Lotus V2 addresses human-readable, error-checked, and compact for standard payments while supporting arbitrary smart-contract MAST roots.",
+        "Why: Make Lotus addresses human-readable, error-checked, and compact for standard payments while supporting arbitrary smart-contract MAST roots.",
         "In Practice: Clean `xpi1...` addresses protect against typos and work seamlessly for both single-key payments and multi-branch smart vaults.",
         "Under the Hood: Typed CashAddr/Bech32-style payload binding explicit 32-byte MAST commitments or compact parameterized spending templates.",
     ),
     "psbt.md": (
         "Why: Let hardware wallets, multisig coordinators, and dApps construct and sign native V2 transactions offline.",
         "In Practice: Safely co-sign transactions across phones, browsers, and hardware keys without exposing your private keys.",
-        "Under the Hood: Native Lotus V2 PSBT key-value profile carrying resolved Coin records, MAST branch scripts/proofs, and O(1) Merkleized sighash witnesses.",
+        "Under the Hood: Native Lotus PSBT key-value profile carrying resolved Coin records, MAST branch scripts/proofs, and O(1) Merkleized sighash witnesses.",
     ),
     "browser-connect.md": (
         "Why: Connect web apps to wallets without leaking your identity across websites via injected window.* supercookies.",
         "In Practice: Websites can't secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.",
-        "Under the Hood: Capability-scoped W3C MessageChannel (lotus-connect/1) transport with native Lotus V2 contract/branch invocation descriptors.",
+        "Under the Hood: Capability-scoped W3C MessageChannel (lotus-connect/1) transport with native Lotus contract/branch invocation descriptors.",
     ),
     "peering.md": (
         "Why: Propagate blocks and reconcile high-throughput mempools in sub-second round trips.",
@@ -73,12 +73,12 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "Under the Hood: Compact `submitminedheader`, high-bandwidth `SHORTTX`, Avalanche batch voting, and bulk template pre-consensus.",
     ),
     "rationale.md": (
-        "Why: Document the engineering tradeoffs that keep Lotus V2 parallelizable and Hard-Fork-Free.",
+        "Why: Document the engineering tradeoffs that keep Lotus parallelizable and Hard-Fork-Free.",
         "In Practice: Why Lotus avoids fragile design shortcuts from older blockchains and how developers build auctions, timers, and shared state safely.",
         "Under the Hood: Formal justification for excluding OP_BLOCKHEIGHT, OP_UTXOPROOFVERIFY, and read-only inputs to preserve C22a monotone mempool validity.",
     ),
     "lotus-vm.md": (
-        "Why: Provide a single entry point to the Lotus V2 virtual machine—its execution model, value types, opcodes, introspection, and static cost bounds.",
+        "Why: Provide a single entry point to the Lotus virtual machine—its execution model, value types, opcodes, introspection, and static cost bounds.",
         "In Practice: Smart contracts run deterministically with bounded loops and native UTXO/state inspection, so wallets know maximum execution cost upfront with no out-of-gas reverts.",
         "Under the Hood: Two-stack P03 machine with 16..1024B signed LE integers, depth<=2 ENUMERATE loops, O(1) branch/state introspection (ENFORCEOUTPUT, STATEVERIFY, TXTOKENBALANCE), and OP_SUCCESS_N/EXT2 soft-fork extensions.",
     ),
@@ -408,7 +408,7 @@ def html_template(title: str, sidebar_html: str, banner_html: str, body_html: st
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>{html.escape(title)} — Lotus V2 Specification</title>
+  <title>{html.escape(title)} — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -650,7 +650,7 @@ def html_template(title: str, sidebar_html: str, banner_html: str, body_html: st
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="{{ROOT_PREFIX}}index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="{{ROOT_PREFIX}}index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     {sidebar_html}

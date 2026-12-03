@@ -1,6 +1,6 @@
 # Lotus Language Reference
 
-Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@lotus/v2-payment-compiler`.
+Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@lotus/compiler`.
 
 ---
 
@@ -345,29 +345,29 @@ state inline VaultState {
 
 ### 6.2 Packages, locks & shared libraries (CABI-07 / CABI-08)
 
-Multi-file projects use `lotus.toml` (strict TOML subset with `[package]`, `[dependencies]`, `[sources]`, `[replace]`) and a canonical JSON lockfile `lotus.lock` (`lotus-v2/package-lock/1` for path-only graphs, `lotus-v2/package-lock/2` when module paths or `[replace]` are used).
+Multi-file projects use `lotus.toml` (strict TOML subset with `[package]`, `[dependencies]`, `[sources]`, `[replace]`) and a canonical JSON lockfile `lotus.lock` (`lotus/package-lock/1` for path-only graphs, `lotus/package-lock/2` when module paths or `[replace]` are used).
 
 - **Offline-by-default compilation:** Only `lotus-package-fetch` touches the network (cloning pinned git tags/commits into `.lotus/deps` or `vendor/` with hooks disabled and `.git` stripped). `compilePackage` and `lotus-package-lock` read only declared local files and fail with `E0908` if any byte drifts.
 - **Shared library contracts (CABI-08):** Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via `contract_root` / `leaf_hash` and records the dependency in `artifact.links`.
 
 ### 6.3 Artifact v2 schema & provenance
 
-Compiled contracts emit JSON conforming to `lotus-v2/contract-artifact/2` (`tools/lotus-compiler/artifact-v2.schema.json`):
+Compiled contracts emit JSON conforming to `lotus/contract-artifact/2` (`tools/lotus-compiler/artifact-v2.schema.json`):
 
 | Top-level field | Purpose |
 | --- | --- |
-| `schema`, `target` | `"lotus-v2/contract-artifact/2"` and target id (`"P01-P02-P03-candidate-2026-10-14"`). |
+| `schema`, `target` | `"lotus/contract-artifact/2"` and target id (`"P01-P02-P03-candidate-2026-10-14"`). |
 | `contract`, `kind` | Selected tree name and `"contract"` or `"token"`. |
 | `constructor`, `bindings` | Ordered constructor parameter schema and bound values. |
 | `methods[]` | Ordered `args`, `invocation`, optional `mintAmountParam`, `scriptHex`, `leaf`, `proof`, `root`, UTF-8 `sourceMap` (with `expandedFrom` / `optimizedFrom`), and `staticResources` (`scriptBytes`, `opcodes`, `maxStackItems`, `helperExpansions`, `dynamicSignatureChecks`). |
 | `policy` | `{ branches: [root], paths: [[0]], root, treeRecipe }`. |
 | `compiler` | `{ name, version, edition, optimizerVersion }`. |
 | `source` | Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field (`verifyArtifactSource`) before planning a call. |
-| `links`, `build` | Optional CABI-08 linked library contracts and CABI-07 `lotus-v2/build-graph/1` metadata. |
+| `links`, `build` | Optional CABI-08 linked library contracts and CABI-07 `lotus/build-graph/1` metadata. |
 
 ### 6.4 Compiler CLI & JavaScript / TypeScript API
 
-Package: `@lotus/v2-payment-compiler` (`tools/lotus-compiler/`).
+Package: `@lotus/compiler` (`tools/lotus-compiler/`).
 
 | CLI Command | Purpose |
 | --- | --- |
@@ -383,15 +383,15 @@ Package: `@lotus/v2-payment-compiler` (`tools/lotus-compiler/`).
 
 | Module Entrypoint | Key Exports |
 | --- | --- |
-| `@lotus/v2-payment-compiler/generic` | `compileContract`, `compileContractAsync`, `compileContractWithTrace`, `verifyArtifactSource`, `lintContract`, `generateContractTypeScript`, `generateContractPython` |
-| `@lotus/v2-payment-compiler/std` | `STANDARD_CONTRACTS`, `UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT`, `compileStandardContract`, `identifyStandardTemplate`, `readStandardContractSource` |
-| `@lotus/v2-payment-compiler/packages` | `compilePackage`, `generateLock`, `updateLock`, `resolveWorkspace`, `createSpendBundle`, `verifySpendBundleReproducibility` |
-| `@lotus/v2-payment-compiler/transaction-runtime` | `prepareTransactionCall`, `finalizeTransactionCall`, `estimateTransactionCuAndFee`, `simulateFeeAndAdjustChange`, `contractSpendIntent`, `contractMintIntent`, `planInvokes`, `encodeAssetOutput` |
-| `@lotus/v2-payment-compiler/target-compiler` | `compileTargetContract` (explicit target selection beyond default `"lotus-v2"`) |
+| `@lotus/compiler/generic` | `compileContract`, `compileContractAsync`, `compileContractWithTrace`, `verifyArtifactSource`, `lintContract`, `generateContractTypeScript`, `generateContractPython` |
+| `@lotus/compiler/std` | `STANDARD_CONTRACTS`, `UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT`, `compileStandardContract`, `identifyStandardTemplate`, `readStandardContractSource` |
+| `@lotus/compiler/packages` | `compilePackage`, `generateLock`, `updateLock`, `resolveWorkspace`, `createSpendBundle`, `verifySpendBundleReproducibility` |
+| `@lotus/compiler/transaction-runtime` | `prepareTransactionCall`, `finalizeTransactionCall`, `estimateTransactionCuAndFee`, `simulateFeeAndAdjustChange`, `contractSpendIntent`, `contractMintIntent`, `planInvokes`, `encodeAssetOutput` |
+| `@lotus/compiler/target-compiler` | `compileTargetContract` (explicit target selection beyond default `"lotus-v2"`) |
 
 ### 6.5 Transaction runtime, signing modes & fees
 
-`@lotus/v2-payment-compiler/transaction-runtime` (and its Python peer `python/lotus_v2_transaction_runtime.py`) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:
+`@lotus/compiler/transaction-runtime` (and its Python peer `python/lotus_v2_transaction_runtime.py`) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:
 
 1. **`prepareTransactionCall(intent)`** verifies artifact provenance (recompiling `source`), validates canonical framing, proof roots, asset accounting (`MoneyRange` `0 .. 2^62`), stateful outputs (`flags` `4` native+state or `5` token+state with 32-byte `stateRoot`), and fee floors, returning a `TransactionPlan` with `signatureRequests` keyed by `inputIndex:witnessIndex:argumentName`.
 2. **Signing modes:** Each `Signature` argument specifies `null`/`"FULL"` (mode `00`, 64B), `"OWN_INPUT_ALL_OUTPUTS"` (mode `01`, 65B, spend-only), `"OWN_INPUT_ONE_OUTPUT"` (mode `02`, 65B, spend-only), or `"ABSTAIN"` (64 zero bytes, no signature request, for $k$-of-$n$ counting).
@@ -500,7 +500,7 @@ function payout(num: Amount, den: Int) {
 
 ## 8. Standard Contracts
 
-The Lotus Standard Library (`tools/lotus-compiler/std/`, exported via `@lotus/v2-payment-compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
+The Lotus Standard Library (`tools/lotus-compiler/std/`, exported via `@lotus/compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
 
 Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.
 

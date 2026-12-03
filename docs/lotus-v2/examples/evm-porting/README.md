@@ -1,4 +1,4 @@
-# EVM behavior translated into Lotus V2 transactions
+# EVM behavior translated into Lotus transactions
 
 Status: **architecture candidate, not EVM compatibility or a contract release**. The executable files use today's compiler. LC-1 listings use the proposed [language and policy ABI](../../script-abi.md#composition-proposal-lc-1-not-implemented); they deliberately have no generated artifacts until implemented. Economic parameters, genesis values, and D10–D14 remain outside this work.
 

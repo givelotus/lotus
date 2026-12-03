@@ -27,7 +27,7 @@ test('LC04 two bindings of one imported template coexist and match standalone ro
   const lock = readFileSync(join(dir, 'lotus.lock'), 'utf8');
   const { artifact, parses } = await compilePackage(dir, opts);
   assert.equal(artifact.languageVersion, 1); assert.equal(artifact.links.length, 2);
-  assert.equal(artifact.build.interfaceVersion, 'lotus-v2/module-interface/lc1');
+  assert.equal(artifact.build.interfaceVersion, 'lotus/module-interface/lc1');
   assert.deepEqual(artifact.build.instances.map(i => i.name), ['alice', 'bob']);
   assert(Object.values(parses).every(n => n === 1));
   for (const [name, owner] of [['alice', A], ['bob', B]]) {

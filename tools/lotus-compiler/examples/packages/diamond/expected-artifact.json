@@ -1,5 +1,5 @@
 {
-  "schema": "lotus-v2/contract-artifact/2",
+  "schema": "lotus/contract-artifact/2",
   "target": "P01-P02-P03-candidate-2026-10-14",
   "contract": "Treasury",
   "kind": "contract",
@@ -836,15 +836,15 @@
     "treeRecipe": "sorted-leaves-largest-power-split-v1"
   },
   "compiler": {
-    "name": "@lotus/v2-payment-compiler",
+    "name": "@lotus/compiler",
     "version": "0.1.0",
     "edition": "2026.1",
     "optimizerVersion": "v1"
   },
   "build": {
-    "schema": "lotus-v2/build-graph/1",
+    "schema": "lotus/build-graph/1",
     "compiler": {
-      "name": "@lotus/v2-payment-compiler",
+      "name": "@lotus/compiler",
       "version": "0.1.0",
       "profile": "optimized"
     },
@@ -853,7 +853,7 @@
       "package": "app@0.1.0",
       "module": "app@0.1.0/main"
     },
-    "lockDigest": "79a997cf1cc933e3d267db9d53d2e3b01c513ae10c3b27f2e85be57dc69f3d94",
+    "lockDigest": "6a1d3670c7933fb8d61d60ff211e9cedd47f09ef5284393ce46b2a37194dfd96",
     "packages": [
       {
         "id": "app@0.1.0",
@@ -995,7 +995,7 @@
         ]
       }
     ],
-    "digest": "655ab48154c425f9ee7853a480381f95e6c09be35ab828931aa4cf699862b1c5"
+    "digest": "8b12bf3352e73c1713751eb9e10edc75445b061d2cf4496a264eef6548ebd847"
   },
   "source": {
     "program": {

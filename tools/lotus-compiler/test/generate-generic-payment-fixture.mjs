@@ -17,7 +17,7 @@ const context = { profile: artifact.target, chainId: '44'.repeat(32), prevTxid: 
 const plan = prepareContractCall(artifact, 'spend', context, { signature: null });
 const signature = schnorr.sign(unhex(plan.requests[0].digest), testSecret, new Uint8Array(32));
 const final = finalizeContractCall(plan, { signature });
-const fixture = { schema: 'lotus-v2/contract-call-fixture/1', source, artifact, publicTestKey,
+const fixture = { schema: 'lotus/contract-call-fixture/1', source, artifact, publicTestKey,
   context: { chainId: context.chainId, prevTxid: context.prevTxid, prevIndex: context.prevIndex, sequence: context.sequence,
     profile: context.profile, coin: { valueAtoms: context.coin.value.toString(), branches: context.coin.branches, paths: context.coin.paths },
     coinWire: hex(encodeOutput(context.coin)), outputs: context.outputs.map(x => ({ valueAtoms: x.value.toString(), branches: x.branches, paths: x.paths })) },

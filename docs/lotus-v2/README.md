@@ -1,4 +1,4 @@
-# Lotus V2: Programmable Digital Cash Built for Planetary Scale
+# Lotus: Programmable Digital Cash Built for Planetary Scale
 
 Status: **specification & reference implementation suite**.
 
@@ -15,7 +15,7 @@ Digital money shouldn't force a tradeoff between **speed**, **safety**, and **pr
 - **Bitcoin** proved that scarce, self-custodied digital cash works—but stalled at ~7 transactions per second, with brittle scripts and fees that price out everyday payments.
 - **Account-based smart-contract chains (Ethereum, Solana)** added tokens and applications—but funneled every user into shared global state where one congested NFT mint spikes everyone's fees, front-runners sandwich trades, and a single bad token approval can drain a wallet.
 
-**Lotus V2 is built so anyone can send, save, and program sound digital cash instantly—with sub-second finality, 100,000 to 1,000,000+ transactions per second, self-custodied safety, and a monetary supply that automatically burns fees as network usage grows.**
+**Lotus is built so anyone can send, save, and program sound digital cash instantly—with sub-second finality, 100,000 to 1,000,000+ transactions per second, self-custodied safety, and a monetary supply that automatically burns fees as network usage grows.**
 
 </div>
 <div class="lens-card lens-engineer">
@@ -24,7 +24,7 @@ Digital money shouldn't force a tradeoff between **speed**, **safety**, and **pr
 
 Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle trees, single-threaded mempool locks (`cs_main`), and block-dependent script opcodes that break mempool monotonicity. Account-model VMs traded away independent input parallelism for shared global storage maps ($O(\log N)$ random I/O per `SSTORE` on a single serialization bottleneck).
 
-**Lotus V2 is a clean-slate UTXO protocol and lock-free C++20 node architecture (`lotusd`) built around one invariant: every transaction, state commitment, and VM invocation partitions horizontally across CPU cores without cross-shard coordination, while freezing a complete validity function at Genesis so disruptive hard forks are unnecessary.**
+**Lotus is a clean-slate UTXO protocol and lock-free C++20 node architecture (`lotusd`) built around one invariant: every transaction, state commitment, and VM invocation partitions horizontally across CPU cores without cross-shard coordination, while freezing a complete validity function at Genesis so disruptive hard forks are unnecessary.**
 
 </div>
 </div>
@@ -127,7 +127,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 <div class="lens-card lens-consumer">
 
 #### In Practice
-- **No Abrupt Halving Cliffs:** Instead of jarring 4-year supply shocks, Lotus V2 releases its bootstrap reserve smoothly block-by-block alongside a work-responsive tail subsidy that scales with real mining security.
+- **No Abrupt Halving Cliffs:** Instead of jarring 4-year supply shocks, Lotus releases its bootstrap reserve smoothly block-by-block alongside a work-responsive tail subsidy that scales with real mining security.
 - **Automatic Fee Burn:** At least **50% of every transaction's base fee** (plus 100% of token-creation burn floors and congestion surcharges) is permanently burned, making XPI deflationary under high usage.
 
 </div>
@@ -150,7 +150,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 
 #### In Practice
 - **Sub-Second Finality & Instant `SnapBlock` Propagation:** **Snowstorm** rateless fountain pre-consensus crystallizes mempool epochs before a block is even mined, so newly found blocks propagate as a **compact sealed header + coinbase (`290 B` with the 134-byte V2 header, or `240 B` on legacy 84B-header benchmark frames)** in **under 0.1 milliseconds** (`>2,500×` faster than post-block recovery) while Avalanche locks in finality in under 1 second.
-- **Pseudo-Consensus (Optional, Incentive-Compatible):** Nodes and miners don't *have* to run Snowstorm to follow or mine valid blocks—Proof-of-Work and Lotus V2's deterministic rules remain the sole hard consensus requirement. However, participating is strongly advantageous because Snowstorm resolves double-spends deterministically before mining and eliminates post-block propagation stalls.
+- **Pseudo-Consensus (Optional, Incentive-Compatible):** Nodes and miners don't *have* to run Snowstorm to follow or mine valid blocks—Proof-of-Work and Lotus's deterministic rules remain the sole hard consensus requirement. However, participating is strongly advantageous because Snowstorm resolves double-spends deterministically before mining and eliminates post-block propagation stalls.
 - **Aligned Incentives (Soft Avalanche Coordination Policy):** While hard consensus (`C16`) places zero mandatory destination splits on the coinbase, staking nodes coordinate a soft **~50% Miner / ~25% Staker / ~25% Staker-Voted Treasury** block-parking policy (`P06`, `D11`) once Avalanche quorum is established.
 
 </div>
@@ -191,7 +191,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | **[Script & Wallet ABI (`script-abi.md`)](script-abi.md)** | Stack framing, canonical 16-byte booleans, `int128`..`int8192` operand rules, and compiler calling conventions. |
 | **[Native Addresses (`addresses.md`)](addresses.md)** | Typed `xpi1...` address format for explicit MAST roots and parameterized standard templates. |
 | **[Message Signing (`message-signing.md`)](message-signing.md)** | Off-chain application message signatures and compact branch-membership proofs. |
-| **[PSBT Profile (`psbt.md`)](psbt.md)** | Native Lotus V2 Partially Signed Transaction interchange format and hardware-wallet signing vectors. |
+| **[PSBT Profile (`psbt.md`)](psbt.md)** | Native Lotus Partially Signed Transaction interchange format and hardware-wallet signing vectors. |
 | **[Browser Connect (`browser-connect.md`)](browser-connect.md)** | Privacy-preserving W3C `MessageChannel` (`lotus-connect/1`) dApp-to-wallet capability protocol with zero supercookie tracking. |
 | **[Worked Smart Contract Examples (`examples/README.md`)](examples/README.md)** | Executable contract gallery, EVM-to-Lotus porting guides ([ERC-20](examples/evm-porting/erc20.md), [ERC-721](examples/evm-porting/erc721.md), [AMMs & Markets](examples/evm-porting/markets.md), [Controls](examples/evm-porting/controls.md)), and test vectors. |
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Header design from Lotus v1&#x27;s useful properties — Lotus V2 Specification</title>
+  <title>Header design from Lotus v1&#x27;s useful properties — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -310,7 +310,7 @@
 
     <article>
       <h1 id="header-design-from-lotus-v1-s-useful-properties">Header design from Lotus v1's useful properties</h1>
-<p>Decision packet P04. <strong>Recommended candidate</strong>, not frozen. Refines D12/D14. Design requirements: v2 need not preserve a deployed ASIC interface; the lucky-block pointer is not useful to the intended design; v1's recursive hashes exist to reveal useful header portions without Merkle-path overhead; and <strong>pure tagged BLAKE3</strong> (<code>H_headerbody</code>, <code>H_headerwork</code>, <code>H_blockid</code>) is the candidate consensus hash for both the 134-byte recursive header and Proof-of-Work (<code>BlockID</code>), keeping BLAKE3 as the single hash primitive across the entire Lotus v2 protocol.</p>
+<p>Decision packet P04. <strong>Recommended candidate</strong>, not frozen. Refines D12/D14. Design requirements: v2 need not preserve a deployed ASIC interface; the lucky-block pointer is not useful to the intended design; v1's recursive hashes exist to reveal useful header portions without Merkle-path overhead; and <strong>pure tagged BLAKE3</strong> (<code>H_headerbody</code>, <code>H_headerwork</code>, <code>H_blockid</code>) is the candidate consensus hash for both the 134-byte recursive header and Proof-of-Work (<code>BlockID</code>), keeping BLAKE3 as the single hash primitive across the entire Lotus protocol.</p>
 <h2 id="verified-v1-source-evidence">Verified v1 source evidence</h2>
 <p>Historical patch <code>daemon/patches/v1/094-new-lotus-block-header.patch</code>, original commit <code>fb997e62174368720901d4af7a8b312f5970f68f</code>, introduces this layout. The local historical workspace's <code>src/primitives/block.h/.cpp</code> corroborates it; this is source evidence, not a new live-network test.</p>
 <div class="table-wrap"><table><thead><tr>
@@ -394,7 +394,7 @@ BodyHash = H_headerbody(ChainID || Body)
 Work = bits:u32 || time:u48 || nonce:u64 || BodyHash:h32
 WorkHash = H_headerwork(Work)
 BlockID = H_blockid(prev_id:h32 || WorkHash:h32)</code></pre>
-<p>P02's registry includes <code>headerbody = Lotus/v2/header/body</code> and <code>headerwork = Lotus/v2/header/work</code>. <code>BlockID</code> is the PoW digest as well as chain identity, using <strong>pure tagged BLAKE3</strong> (<code>H_headerbody</code>, <code>H_headerwork</code>, <code>H_blockid</code>) so that BLAKE3 is the single consensus hash primitive across the entire Lotus v2 protocol (headers, PoW, <code>TxID</code>, <code>TxHash</code>, <code>UtxoRoot</code>, <code>StateRoot</code>, and branch MASTs). Each layer uses the P02 application hash definition (<code>BLAKE3(ASCII(tag) || 0x00 || payload)</code>); do not substitute raw, double, keyed or derive-key BLAKE3.</p>
+<p>P02's registry includes <code>headerbody = Lotus/v2/header/body</code> and <code>headerwork = Lotus/v2/header/work</code>. <code>BlockID</code> is the PoW digest as well as chain identity, using <strong>pure tagged BLAKE3</strong> (<code>H_headerbody</code>, <code>H_headerwork</code>, <code>H_blockid</code>) so that BLAKE3 is the single consensus hash primitive across the entire Lotus protocol (headers, PoW, <code>TxID</code>, <code>TxHash</code>, <code>UtxoRoot</code>, <code>StateRoot</code>, and branch MASTs). Each layer uses the P02 application hash definition (<code>BLAKE3(ASCII(tag) || 0x00 || payload)</code>); do not substitute raw, double, keyed or derive-key BLAKE3.</p>
 <h3 id="why-pure-blake3-pow-was-chosen-over-memory-hard-gpu-specific-pow-algorithms">Why pure BLAKE3 PoW was chosen over memory-hard / GPU-specific PoW algorithms</h3>
 <p>Memory-hard and dynamic-program PoW algorithms (<code>ProgPoW</code>, <code>KawPoW</code>, <code>Ethash</code>, <code>RandomX</code>) were audited and explicitly rejected for <code>D12</code>:</p>
 <ol>

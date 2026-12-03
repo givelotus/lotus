@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Mining Lotus V2 with the GPU miner — Lotus V2 Specification</title>
+  <title>Mining Lotus with the GPU miner — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -297,8 +297,8 @@
     </header>
 
     <article>
-      <h1 id="mining-lotus-v2-with-the-gpu-miner">Mining Lotus V2 with the GPU miner</h1>
-<p>This guide covers <code>lotus-miner-cli</code> from <code>miner/</code> on branch <code>miner/v2-network</code>, mining against a Lotus V2 <code>lotusd</code> from <code>phase6-legacy</code>. So far it has been tested only on regtest. P04, the header and mining spec, is still a candidate, so the header, hash and ChainID can change before launch.</p>
+      <h1 id="mining-lotus-with-the-gpu-miner">Mining Lotus with the GPU miner</h1>
+<p>This guide covers <code>lotus-miner-cli</code> from <code>miner/</code> on branch <code>miner/v2-network</code>, mining against a Lotus <code>lotusd</code> from <code>phase6-legacy</code>. So far it has been tested only on regtest. P04, the header and mining spec, is still a candidate, so the header, hash and ChainID can change before launch.</p>
 <h2 id="what-the-miner-does">What the miner does</h2>
 <p>A V2 header is 134 bytes, and the nonce is a u64 stored little endian at byte 42. Proof of work is tagged BLAKE3:</p>
 <pre><code class="language-text">BodyHash = BLAKE3(&quot;Lotus/v2/header/body&quot; 00 || ChainID || header[50..134])

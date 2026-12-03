@@ -26,7 +26,7 @@ def output(item: dict) -> bytes:
 
 class TestWireRuntime:
     def prepare_payment(self, artifact, context):
-        if artifact["schema"] != "lotus-v2/payment-artifact/1":
+        if artifact["schema"] != "lotus/payment-artifact/1":
             raise ValueError("artifact schema")
         return artifact, context
 

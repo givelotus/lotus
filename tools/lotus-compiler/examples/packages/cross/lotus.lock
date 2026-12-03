@@ -1,5 +1,5 @@
 {
-  "schema": "lotus-v2/package-lock/2",
+  "schema": "lotus/package-lock/2",
   "root": {
     "name": "pay",
     "version": "0.1.0",

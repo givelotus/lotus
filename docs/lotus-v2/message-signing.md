@@ -1,4 +1,4 @@
-# Lotus V2 application message signing
+# Lotus application message signing
 
 ## Scope and status
 
@@ -9,7 +9,7 @@ funds, or proof of control of arbitrary MAST policies. It changes no consensus
 rules. Native transactions continue to use BIP340 Schnorr.
 
 The eCash tier keeps exactly its existing Qt/daemon `signmessage`,
-`verifymessage`, message magic and compact signature behavior. Lotus V2
+`verifymessage`, message magic and compact signature behavior. Lotus
 uses the same RPC names and familiar three-field verification workflow,
 with a distinct chain-bound message digest and native type-1 address check.
 The PWA calls these existing RPCs through its ChainAdapter/wallet provider;

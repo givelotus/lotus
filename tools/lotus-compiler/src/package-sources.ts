@@ -17,7 +17,7 @@ import { parseModuleSource } from './generic.js';
 import { DEFAULT_PACKAGE_LIMITS, LOCK_FILE, MANIFEST_FILE, PackageError, parseManifest, relPath, resolveWorkspace, scanPackage,
   type Manifest, type PackageInfo, type PackageLimits } from './packages.js';
 
-export const LOCK_SCHEMA_V2 = 'lotus-v2/package-lock/2';
+export const LOCK_SCHEMA_V2 = 'lotus/package-lock/2';
 const FORGES = new Set(['github.com', 'gitlab.com', 'bitbucket.org', 'codeberg.org']);
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const TAG = /^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/;

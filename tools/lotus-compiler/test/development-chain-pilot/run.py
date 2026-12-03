@@ -221,7 +221,7 @@ def run_pilot(a: PilotConfig, compiler=None):
         daemon('undo',['disconnect',after['tip']]);daemon('restart-after-undo',['status'])
         accept('reconnect',wire,charges)
         assert status()==after
-        (root/'summary.json').write_text(json.dumps(dict(schema='lotus-v2/development-chain-pilot/1',accepted=True,**after,source_sha256=hashlib.sha256(compiled['source'].encode()).hexdigest(),daemon_sha256=hashlib.sha256(a.daemon.read_bytes()).hexdigest(),manifest_sha256=hashlib.sha256(a.manifest.read_bytes()).hexdigest(),native_charges_exposed=True,daemon_source=a.daemon_source),indent=2)+'\n')
+        (root/'summary.json').write_text(json.dumps(dict(schema='lotus/development-chain-pilot/1',accepted=True,**after,source_sha256=hashlib.sha256(compiled['source'].encode()).hexdigest(),daemon_sha256=hashlib.sha256(a.daemon.read_bytes()).hexdigest(),manifest_sha256=hashlib.sha256(a.manifest.read_bytes()).hexdigest(),native_charges_exposed=True,daemon_source=a.daemon_source),indent=2)+'\n')
         return json.loads((root/'summary.json').read_text())
     except Exception as error:
         (root/'failure.json').write_text(json.dumps(dict(kind=type(error).__name__,error=str(error)),indent=2)+'\n')

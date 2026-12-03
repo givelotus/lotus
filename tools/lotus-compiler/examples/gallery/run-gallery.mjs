@@ -130,7 +130,7 @@ if (vmPackage) {
 }
 
 const summary = {
-  schema: 'lotus-v2/compiler-gallery-summary/1', target: results.payment.target,
+  schema: 'lotus/compiler-gallery-summary/1', target: results.payment.target,
   samplePreimageHex: hex(preimage), sampleSha256Hex: digest,
   examples: Object.entries(results).map(([name, artifact]) => ({ name, artifact: `${name === 'twoKey' ? 'two-key' : name === 'signedHashlock' ? 'signed-hashlock' : name === 'linked' ? 'linked-verifier' : name === 'recovery' ? 'recovery' : name === 'helper' ? 'helper' : name === 'hashlock' ? 'hashlock' : 'payment'}.json`, root: artifact.policy.root,
     methods: artifact.methods.map(m => ({ name: m.name, scriptHex: m.scriptHex, leaf: m.leaf, proof: m.proof, staticResources: m.staticResources })),

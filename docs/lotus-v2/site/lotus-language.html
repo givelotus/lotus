@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus Language Reference — Lotus V2 Specification</title>
+  <title>Lotus Language Reference — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -310,7 +310,7 @@
 
     <article>
       <h1 id="lotus-language-reference">Lotus Language Reference</h1>
-<p>Status: active development specification, tracking <code>tools/lotus-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@lotus/v2-payment-compiler</code>.</p>
+<p>Status: active development specification, tracking <code>tools/lotus-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@lotus/compiler</code>.</p>
 <hr/>
 <h2 id="1-overview-amp-architecture">1. Overview &amp; Architecture</h2>
 <p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="lotus-vm.html">Lotus VM</a> (P03) bytecode and MAST policy trees.</p>
@@ -1321,20 +1321,20 @@ state inline VaultState {
 <li><strong>MAST construction &amp; serialization:</strong> Each method script is hashed with P02 <code>Leaf(script)</code>. Distinct method leaves (<code>E0207</code> on collision) are sorted as unsigned little-endian 32-byte hashes and combined via largest-power-of-two splitting (<code>sorted-leaves-largest-power-split-v1</code>) into a single branch root (<code>policy.paths = [[0]]</code>).</li>
 </ol>
 <h3 id="6-2-packages-locks-amp-shared-libraries-cabi-07-cabi-08">6.2 Packages, locks &amp; shared libraries (CABI-07 / CABI-08)</h3>
-<p>Multi-file projects use <code>lotus.toml</code> (strict TOML subset with <code>[package]</code>, <code>[dependencies]</code>, <code>[sources]</code>, <code>[replace]</code>) and a canonical JSON lockfile <code>lotus.lock</code> (<code>lotus-v2/package-lock/1</code> for path-only graphs, <code>lotus-v2/package-lock/2</code> when module paths or <code>[replace]</code> are used).</p>
+<p>Multi-file projects use <code>lotus.toml</code> (strict TOML subset with <code>[package]</code>, <code>[dependencies]</code>, <code>[sources]</code>, <code>[replace]</code>) and a canonical JSON lockfile <code>lotus.lock</code> (<code>lotus/package-lock/1</code> for path-only graphs, <code>lotus/package-lock/2</code> when module paths or <code>[replace]</code> are used).</p>
 <ul>
 <li><strong>Offline-by-default compilation:</strong> Only <code>lotus-package-fetch</code> touches the network (cloning pinned git tags/commits into <code>.lotus/deps</code> or <code>vendor/</code> with hooks disabled and <code>.git</code> stripped). <code>compilePackage</code> and <code>lotus-package-lock</code> read only declared local files and fail with <code>E0908</code> if any byte drifts.</li>
 <li><strong>Shared library contracts (CABI-08):</strong> Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via <code>contract_root</code> / <code>leaf_hash</code> and records the dependency in <code>artifact.links</code>.</li>
 </ul>
 <h3 id="6-3-artifact-v2-schema-amp-provenance">6.3 Artifact v2 schema &amp; provenance</h3>
-<p>Compiled contracts emit JSON conforming to <code>lotus-v2/contract-artifact/2</code> (<code>tools/lotus-compiler/artifact-v2.schema.json</code>):</p>
+<p>Compiled contracts emit JSON conforming to <code>lotus/contract-artifact/2</code> (<code>tools/lotus-compiler/artifact-v2.schema.json</code>):</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Top-level field</th>
 <th>Purpose</th>
 </tr></thead><tbody>
 <tr>
 <td><code>schema</code>, <code>target</code></td>
-<td><code>&quot;lotus-v2/contract-artifact/2&quot;</code> and target id (<code>&quot;P01-P02-P03-candidate-2026-10-14&quot;</code>).</td>
+<td><code>&quot;lotus/contract-artifact/2&quot;</code> and target id (<code>&quot;P01-P02-P03-candidate-2026-10-14&quot;</code>).</td>
 </tr>
 <tr>
 <td><code>contract</code>, <code>kind</code></td>
@@ -1362,11 +1362,11 @@ state inline VaultState {
 </tr>
 <tr>
 <td><code>links</code>, <code>build</code></td>
-<td>Optional CABI-08 linked library contracts and CABI-07 <code>lotus-v2/build-graph/1</code> metadata.</td>
+<td>Optional CABI-08 linked library contracts and CABI-07 <code>lotus/build-graph/1</code> metadata.</td>
 </tr>
 </tbody></table></div>
 <h3 id="6-4-compiler-cli-amp-javascript-typescript-api">6.4 Compiler CLI &amp; JavaScript / TypeScript API</h3>
-<p>Package: <code>@lotus/v2-payment-compiler</code> (<code>tools/lotus-compiler/</code>).</p>
+<p>Package: <code>@lotus/compiler</code> (<code>tools/lotus-compiler/</code>).</p>
 <div class="table-wrap"><table><thead><tr>
 <th>CLI Command</th>
 <th>Purpose</th>
@@ -1413,28 +1413,28 @@ state inline VaultState {
 <th>Key Exports</th>
 </tr></thead><tbody>
 <tr>
-<td><code>@lotus/v2-payment-compiler/generic</code></td>
+<td><code>@lotus/compiler/generic</code></td>
 <td><code>compileContract</code>, <code>compileContractAsync</code>, <code>compileContractWithTrace</code>, <code>verifyArtifactSource</code>, <code>lintContract</code>, <code>generateContractTypeScript</code>, <code>generateContractPython</code></td>
 </tr>
 <tr>
-<td><code>@lotus/v2-payment-compiler/std</code></td>
+<td><code>@lotus/compiler/std</code></td>
 <td><code>STANDARD_CONTRACTS</code>, <code>UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT</code>, <code>compileStandardContract</code>, <code>identifyStandardTemplate</code>, <code>readStandardContractSource</code></td>
 </tr>
 <tr>
-<td><code>@lotus/v2-payment-compiler/packages</code></td>
+<td><code>@lotus/compiler/packages</code></td>
 <td><code>compilePackage</code>, <code>generateLock</code>, <code>updateLock</code>, <code>resolveWorkspace</code>, <code>createSpendBundle</code>, <code>verifySpendBundleReproducibility</code></td>
 </tr>
 <tr>
-<td><code>@lotus/v2-payment-compiler/transaction-runtime</code></td>
+<td><code>@lotus/compiler/transaction-runtime</code></td>
 <td><code>prepareTransactionCall</code>, <code>finalizeTransactionCall</code>, <code>estimateTransactionCuAndFee</code>, <code>simulateFeeAndAdjustChange</code>, <code>contractSpendIntent</code>, <code>contractMintIntent</code>, <code>planInvokes</code>, <code>encodeAssetOutput</code></td>
 </tr>
 <tr>
-<td><code>@lotus/v2-payment-compiler/target-compiler</code></td>
+<td><code>@lotus/compiler/target-compiler</code></td>
 <td><code>compileTargetContract</code> (explicit target selection beyond default <code>&quot;lotus-v2&quot;</code>)</td>
 </tr>
 </tbody></table></div>
 <h3 id="6-5-transaction-runtime-signing-modes-amp-fees">6.5 Transaction runtime, signing modes &amp; fees</h3>
-<p><code>@lotus/v2-payment-compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
+<p><code>@lotus/compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
 <ol>
 <li><strong><code>prepareTransactionCall(intent)</code></strong> verifies artifact provenance (recompiling <code>source</code>), validates canonical framing, proof roots, asset accounting (<code>MoneyRange</code> <code>0 .. 2^62</code>), stateful outputs (<code>flags</code> <code>4</code> native+state or <code>5</code> token+state with 32-byte <code>stateRoot</code>), and fee floors, returning a <code>TransactionPlan</code> with <code>signatureRequests</code> keyed by <code>inputIndex:witnessIndex:argumentName</code>.</li>
 <li><strong>Signing modes:</strong> Each <code>Signature</code> argument specifies <code>null</code>/<code>&quot;FULL&quot;</code> (mode <code>00</code>, 64B), <code>&quot;OWN_INPUT_ALL_OUTPUTS&quot;</code> (mode <code>01</code>, 65B, spend-only), <code>&quot;OWN_INPUT_ONE_OUTPUT&quot;</code> (mode <code>02</code>, 65B, spend-only), or <code>&quot;ABSTAIN&quot;</code> (64 zero bytes, no signature request, for <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> counting).</li>
@@ -1575,7 +1575,7 @@ function payout(num: Amount, den: Int) {
 }</code></pre>
 <hr/>
 <h2 id="8-standard-contracts">8. Standard Contracts</h2>
-<p>The Lotus Standard Library (<code>tools/lotus-compiler/std/</code>, exported via <code>@lotus/v2-payment-compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
+<p>The Lotus Standard Library (<code>tools/lotus-compiler/std/</code>, exported via <code>@lotus/compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
 <p>Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.</p>
 <h3 id="8-1-core-custody-amp-escrow">8.1 Core Custody &amp; Escrow</h3>
 <h4 id="1-singleownerwallet">1. <code>SingleOwnerWallet</code></h4>

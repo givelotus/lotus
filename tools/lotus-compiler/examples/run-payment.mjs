@@ -15,7 +15,7 @@ const result = finalizePayment(plan, signature);
 const match = hex(result.wire) === fixture.wire && result.txid === fixture.txid && result.txhash === fixture.txhash && result.message === fixture.signing_message_00;
 if (!match) throw new Error('independent reference mismatch');
 console.log(JSON.stringify({
-  schema: 'lotus-v2/compiler-payment-verification/1', compilerTarget: artifact.target,
+  schema: 'lotus/compiler-payment-verification/1', compilerTarget: artifact.target,
   reference: { repository: '/private/tmp/lotus-v2-reference-output-20261014', commit: 'c0126889', fixture: 'signed-payment-v1.json', exactMatch: match },
   nativeCandidate: { repository: '/private/tmp/lotus-v2-signing-cpp', commit: '40a5479a', fixtureValuesMatch: true, executedByThisDemo: false },
   transaction: { wire: hex(result.wire), txid: result.txid, txhash: result.txhash, signingMessage: result.message, signature: result.signature, feeAtoms: plan.signingIntent.feeAtoms.toString() },

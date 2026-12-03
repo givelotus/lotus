@@ -4,7 +4,7 @@ import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js
 import { verifyArtifactSource, type ContractArtifact as GenericArtifact } from './generic.js';
 
 export type ContractArtifact = {
-  schema: 'lotus-v2/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string;
+  schema: 'lotus/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string;
   kind?: 'contract' | 'token';
   constructor: { name: string; type: string }[]; bindings: { name: string; type: string; value: string | boolean }[];
   methods: { name: string; invocation?: 'spend' | 'mint'; mintAmountParam?: string; args: { name: string; type: string }[]; scriptHex: string; leaf: string; proof: string[]; root: string }[];
@@ -32,7 +32,7 @@ export function methodRoot(scriptHex: string, proof: string[]): string {
   return hex(result);
 }
 export function assertContractArtifact(a: ContractArtifact): void {
-  if (a.schema !== 'lotus-v2/contract-artifact/2' || a.target !== 'P01-P02-P03-candidate-2026-10-14' || !validName(a.contract)) throw new Error('unsupported artifact');
+  if (a.schema !== 'lotus/contract-artifact/2' || a.target !== 'P01-P02-P03-candidate-2026-10-14' || !validName(a.contract)) throw new Error('unsupported artifact');
   if (a.kind !== undefined && a.kind !== 'contract' && a.kind !== 'token') throw new Error('unsupported artifact kind');
   if (a.policy.treeRecipe !== 'sorted-leaves-largest-power-split-v1' || a.policy.branches.length !== 1 || a.policy.branches[0] !== a.policy.root || !equal(a.policy.paths, [[0]])) throw new Error('unsupported policy');
   unhex(a.policy.root, 32);

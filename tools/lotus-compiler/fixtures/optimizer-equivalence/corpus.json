@@ -1,5 +1,5 @@
 {
-  "schema": "lotus-v2/optimizer-equivalence-preparation/1",
+  "schema": "lotus/optimizer-equivalence-preparation/1",
   "profile": {"max_script_bytes":8192,"max_arguments":8,"max_element_bytes":8192,"max_stack_items":128,"max_altstack_items":16,"max_vm_bytes":16384,"max_ast_depth":32,"max_invocation_cost":1000000,"structural_byte_cost":1,"assigned_opcode_cost":1},
   "cases": [
     {"name":"equalverify", "source":"contract C { function m(x: Int) { require(x == 1); } }", "args":[["1"],["0"],["2"],["max"],["min"],["raw:01"]],"expected":["ok","error","error","error","error","error"]},

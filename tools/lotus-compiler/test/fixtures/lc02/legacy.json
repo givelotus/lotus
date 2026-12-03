@@ -2,7 +2,7 @@
   {
     "source": "contract C { function spend(flag: Bool) { require(flag); } }",
     "artifact": {
-      "schema": "lotus-v2/contract-artifact/2",
+      "schema": "lotus/contract-artifact/2",
       "target": "P01-P02-P03-candidate-2026-10-14",
       "contract": "C",
       "kind": "contract",
@@ -68,7 +68,7 @@
   {
     "source": "token C { function issue(delta: Amount) { require(delta > 0); } }",
     "artifact": {
-      "schema": "lotus-v2/contract-artifact/2",
+      "schema": "lotus/contract-artifact/2",
       "target": "P01-P02-P03-candidate-2026-10-14",
       "contract": "C",
       "kind": "token",

@@ -217,7 +217,7 @@ if (vmPackage) {
   }
 
 }
-const summary = { schema: 'lotus-v2/fungible-token-gallery/1', target: mint.target,
+const summary = { schema: 'lotus/fungible-token-gallery/1', target: mint.target,
   trees: { wallet: wallet.policy.root, rules: rules.policy.root, mint: mint.policy.root },
   holder, examples: { mintAtoms: '1000', transferOutputsAtoms: ['700', '250'], implicitBurnAtoms: '50',
     mergeInputsAtoms: ['700', '250'], mergeOutputAtoms: '950' },

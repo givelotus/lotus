@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Header History Merkle Tree (`HEADER_HISTORY`) — Lotus V2 Specification</title>
+  <title>Header History Merkle Tree (`HEADER_HISTORY`) — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -306,12 +306,12 @@
 <h3 id="in-practice">In Practice</h3>
 <p>When you open a wallet on your phone or browser, or verify an older payment or cross-chain proof, how does your app know that a block from six months ago really happened on the canonical Lotus blockchain—without downloading tens of gigabytes of history?</p>
 <p>In legacy blockchains, each block header only points to the <strong>immediately previous block</strong> (<code>prev_block_hash</code>). Proving that Block #100,000 is part of the chain at Block #1,000,000 requires downloading all <strong>900,000 headers in between</strong> (~72–120 MB of linear chain links).</p>
-<p>With the <strong>Header History Merkle Tree</strong>, every Lotus V2 block header cryptographically seals a compact fingerprint (<code>history_root</code>) of <strong>every block hash from Genesis up to its parent</strong>. Any device only needs the latest 134-byte header (confirmed by Avalanche/PoW) plus a <strong>~1 KB cryptographic proof (<code>HeaderInclusionProof</code>)</strong> to verify any historical block in less than a millisecond.</p>
+<p>With the <strong>Header History Merkle Tree</strong>, every Lotus block header cryptographically seals a compact fingerprint (<code>history_root</code>) of <strong>every block hash from Genesis up to its parent</strong>. Any device only needs the latest 134-byte header (confirmed by Avalanche/PoW) plus a <strong>~1 KB cryptographic proof (<code>HeaderInclusionProof</code>)</strong> to verify any historical block in less than a millisecond.</p>
 </div>
 <div class="lens-card lens-engineer">
 <h3 id="under-the-hood">Under the Hood</h3>
 <p>Linear hash chains (<span class="math-inline">$H_{n} \to H_{n-1} \to \dots \to H_0$</span>) require <span class="math-inline">$O(N)$</span> bandwidth and <span class="math-inline">$O(N)$</span> verification work to prove historical ancestry across <span class="math-inline">$N$</span> blocks. FlyClient / MMR constructions solve this with logarithmic peaks, but naive MMR bagging either changes tree topology across heights or requires separate peak-bagging proofs.</p>
-<p>Lotus V2 embeds a canonical <strong>Binary Carry-Chain Mountain Frontier (<code>HeaderHistoryFrontier</code>)</strong> directly into <code>MonetaryState::history_root</code> (committed inside the 134-byte header's <code>hashStateRoot</code>):</p>
+<p>Lotus embeds a canonical <strong>Binary Carry-Chain Mountain Frontier (<code>HeaderHistoryFrontier</code>)</strong> directly into <code>MonetaryState::history_root</code> (committed inside the 134-byte header's <code>hashStateRoot</code>):</p>
 <ul>
 <li><strong>Consensus state footprint:</strong> Fixed <span class="math-inline">$64 \times 32\text{ B} + 8\text{ B} = 2{,}056\text{ bytes}$</span> in memory (<code>popcount(H) * 32</code> bytes on disk).</li>
 <li><strong>Per-block update cost:</strong> Amortized <span class="math-inline">$O(1)$</span>—specifically <span class="math-inline">$\text{ctz}(H)$</span> domain-separated BLAKE3 tagged hashes (<code>&quot;Lotus/v2/header/history&quot;</code>) when appending block <span class="math-inline">$H-1$</span> (1 leaf hash on odd heights, and <span class="math-inline">$1 + \text{ctz}(H)$</span> hashes on even heights). Computing <code>history_root</code> for each block's <code>StateRoot</code> also folds the peaks: up to <span class="math-inline">$\lfloor \log_2 H \rfloor$</span> internal hashes plus the count binding, about 20 hashes at a million blocks.</li>

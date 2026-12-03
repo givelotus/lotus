@@ -1,4 +1,4 @@
-# Stratum for Lotus V2: design
+# Stratum for Lotus: design
 
 Status: design only, nothing implemented. It depends on P04 (header and mining) and
 P01 (coinbase), and neither is frozen yet. Byte orders follow P04 and the daemon's

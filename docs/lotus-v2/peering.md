@@ -1,4 +1,4 @@
-# Lotus V2 peering candidate
+# Lotus peering candidate
 
 Status: **proposed protocol; review required before networking implementation**. This document adds a peering design to the V2 candidate. It does not claim that `lotusd` currently speaks this protocol or that the development genesis is a usable network. Requirements below are normative within this proposal only. [Consensus](consensus.md), [P01–P06](decisions.md), and their unresolved parameters still determine validity. The implementation sequence and review gates are in [peering milestones](research/plans/lotus-v2-peering-milestones.md).
 
@@ -120,7 +120,7 @@ Receivers process `tmplblock` in a two-stage pipeline:
 
 ### 5.2 Compact-block profile 2 fallback
 
-Retain ABC's `sendcmpct` layout, `announce:u8 || version:u64`, with `announce` exactly 0 or 1. Propose **version 2 within the isolated Lotus V2 network**. It is not a claim of Bitcoin BIP152 witness-version-2 compatibility. Versions other than 2 are ignored without enabling compact relay. Do not emit unsolicited high-bandwidth compact blocks until the peer requests `sendcmpct(1,2)`; reuse upstream bounded peer selection/in-flight scheduling and near-tip applicability. Older history uses full blocks.
+Retain ABC's `sendcmpct` layout, `announce:u8 || version:u64`, with `announce` exactly 0 or 1. Propose **version 2 within the isolated Lotus network**. It is not a claim of Bitcoin BIP152 witness-version-2 compatibility. Versions other than 2 are ignored without enabling compact relay. Do not emit unsolicited high-bandwidth compact blocks until the peer requests `sendcmpct(1,2)`; reuse upstream bounded peer selection/in-flight scheduling and near-tip applicability. Older history uses full blocks.
 
 ```text
 cmpctblock = Header || nonce:u64

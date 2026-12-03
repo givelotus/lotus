@@ -148,7 +148,7 @@ test('alias and quoted imports parse one selected module; MVS keeps v1 and v2 ap
   const { project, options, resolveRepoUrl, at13 } = world();
   fetchPackages(project, { resolveRepoUrl });
   const lock = JSON.parse(readFileSync(join(project, 'lotus.lock'), 'utf8'));
-  assert.equal(lock.schema, 'lotus-v2/package-lock/2');
+  assert.equal(lock.schema, 'lotus/package-lock/2');
   const std = lock.packages.find(pkg => pkg.name === 'github.com/acme/lotus-std');
   const std2 = lock.packages.find(pkg => pkg.name === 'github.com/acme/lotus-std/v2');
   const libs = lock.packages.find(pkg => pkg.name === 'github.com/acme/lotus-std/libs');
@@ -441,7 +441,7 @@ test('vendor and the local cache cannot both supply one selector, and path proje
   try {
     const text = fetchPackages(copy);
     assert.equal(text, readFileSync(join(diamond, 'lotus.lock'), 'utf8'));
-    assert.equal(JSON.parse(text).schema, 'lotus-v2/package-lock/1');
+    assert.equal(JSON.parse(text).schema, 'lotus/package-lock/1');
   } finally { process.env.PATH = previous; }
   assert.equal(invoked(), '');
 });

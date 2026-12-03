@@ -7,7 +7,7 @@ treasury address, and spending from it.
 
 ## What the treasury address is
 
-Lotus V2 has no CHECKMULTISIG opcode. A native m-of-n address uses the wallet
+Lotus has no CHECKMULTISIG opcode. A native m-of-n address uses the wallet
 convention **xpimulti/1**:
 
 - Every signer contributes one compressed public key. The wallet uses only its

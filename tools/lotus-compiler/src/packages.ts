@@ -53,13 +53,13 @@ import { assertGitLocator, classifyRequirement, isGitLocator, isModulePath, reso
 import { PromiseScheduler } from './scheduler.js';
 import { parseTomlSubset, type TomlValue } from './toml-subset.js';
 
-export const COMPILER_NAME = '@lotus/v2-payment-compiler';
+export const COMPILER_NAME = '@lotus/compiler';
 export { COMPILER_VERSION } from './version.js';
 import { COMPILER_VERSION } from './version.js';
 export const MANIFEST_FILE = 'lotus.toml';
 export const LOCK_FILE = 'lotus.lock';
-export const LOCK_SCHEMA = 'lotus-v2/package-lock/1';
-export const BUILD_GRAPH_SCHEMA = 'lotus-v2/build-graph/1';
+export const LOCK_SCHEMA = 'lotus/package-lock/1';
+export const BUILD_GRAPH_SCHEMA = 'lotus/build-graph/1';
 const TARGET = 'P01-P02-P03-candidate-2026-10-14';
 const BUILTINS = new Set([
   'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
@@ -115,7 +115,7 @@ export type LockFile = { schema: typeof LOCK_SCHEMA; root: { name: string; versi
 
 export type BuildGraph = {
   schema: typeof BUILD_GRAPH_SCHEMA;
-  interfaceVersion?: 'lotus-v2/module-interface/lc1';
+  interfaceVersion?: 'lotus/module-interface/lc1';
   instances?: { name: string; template: string; bindings: ContractArtifact['bindings']; root: string }[];
   compiler: { name: string; version: string; profile: 'optimized' | 'unoptimized'; edition?: CompilerEdition; optimizerVersion?: OptimizerVersion };
   target: string;
@@ -898,7 +898,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   }).sort(byName);
   const graph: Omit<BuildGraph, 'digest'> = {
     schema: BUILD_GRAPH_SCHEMA,
-    ...(lc1 ? { interfaceVersion: 'lotus-v2/module-interface/lc1' as const,
+    ...(lc1 ? { interfaceVersion: 'lotus/module-interface/lc1' as const,
       instances: [...instanceArtifacts].filter(([name]) => Object.hasOwn(options.instances ?? {}, name)).map(([name, item]) => ({ name, template: options.instances![name]!.template, bindings: item.bindings, root: item.policy.root })).sort(byName) } : {}),
     compiler: {
       name: COMPILER_NAME,
@@ -925,7 +925,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
 // ---------------------------------------------------------------------------
 // Permanent BranchRoot Spendability & Source-Lock Reproducibility Verifier
 
-export const SPEND_BUNDLE_SCHEMA = 'lotus-v2/spend-bundle/1' as const;
+export const SPEND_BUNDLE_SCHEMA = 'lotus/spend-bundle/1' as const;
 
 export type SpendBundleSourceFile = {
   path: string;

@@ -51,7 +51,7 @@ def execute(case):
 def verify(bundle):
     schema = json.loads((Path(__file__).resolve().parents[1] / 'fixtures/offline/bundle-v1.schema.json').read_text())
     Draft202012Validator(schema).validate(bundle)
-    if set(bundle) != {'schema', 'payload', 'sha256'} or bundle['schema'] != 'lotus-v2/offline-bundle/1':
+    if set(bundle) != {'schema', 'payload', 'sha256'} or bundle['schema'] != 'lotus/offline-bundle/1':
         raise ValueError('unsupported bundle schema')
     payload = bundle['payload']
     if digest(payload) != bundle['sha256']: raise ValueError('bundle digest mismatch')
