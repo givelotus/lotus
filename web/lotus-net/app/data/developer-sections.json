@@ -1,0 +1,5 @@
+[
+  { "href": "/developers/", "label": "Overview" },
+  { "href": "/developers/docs/lotus-v2/", "label": "Protocol specification" },
+  { "href": "/developers/docs/", "label": "Documentation search" }
+]

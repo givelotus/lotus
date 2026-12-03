@@ -1,0 +1,7 @@
+/updates/feed.xml
+  Content-Type: application/rss+xml; charset=utf-8
+
+/review
+  X-Robots-Tag: noindex, nofollow
+/review/*
+  X-Robots-Tag: noindex, nofollow

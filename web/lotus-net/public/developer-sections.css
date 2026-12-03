@@ -1,0 +1,23 @@
+.developer-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .5rem;
+  margin-block: .75rem 1.25rem;
+  border-block-end: 1px solid #e4d7e7;
+}
+.developer-sections a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: .35rem .65rem;
+  border-block-end: 2px solid transparent;
+  color: #5b4660;
+  font-weight: 650;
+  text-decoration: none;
+}
+.developer-sections a:hover,
+.developer-sections a:focus-visible,
+.developer-sections a[aria-current="page"] {
+  border-color: #760080;
+  color: #700078;
+}

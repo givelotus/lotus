@@ -1,0 +1,84 @@
+package main
+
+import (
+	"crypto/subtle"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+)
+
+const (
+	hostedSessionCookie = "__Host-lotus.citizens_session"
+	hostedEdgeHeader    = "X-Lotus-Citizens-Edge"
+	hostedVisitorHeader = "X-Lotus-Client-Ip"
+)
+
+type hostedEdge struct {
+	browserOrigin *url.URL
+	upstreamHost  string
+	secret        [32]byte
+}
+
+func newHostedEdge(browserOrigin, upstreamHost, secret string) (*hostedEdge, error) {
+	origin, err := url.Parse(browserOrigin)
+	if err != nil || origin.Scheme != "https" || browserOrigin != "https://"+origin.Host ||
+		!hostname(origin.Host) {
+		return nil, errors.New("Citizens requires an exact hosted HTTPS browser origin")
+	}
+	if !hostname(upstreamHost) || upstreamHost == origin.Host {
+		return nil, errors.New("Citizens requires a separate hosted upstream hostname")
+	}
+	raw, err := tokenEncoding.Strict().DecodeString(secret)
+	if err != nil || len(raw) != 32 {
+		return nil, errors.New("Citizens requires a 32-byte base64url edge secret")
+	}
+	return &hostedEdge{browserOrigin: origin, upstreamHost: upstreamHost, secret: [32]byte(raw)}, nil
+}
+
+func hostname(host string) bool {
+	if len(host) > 253 || host != strings.ToLower(host) || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, character := range label {
+			if (character < 'a' || character > 'z') && (character < '0' || character > '9') && character != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
+	if r.Host != edge.upstreamHost {
+		return netip.Addr{}, false
+	}
+	secrets := r.Header.Values(hostedEdgeHeader)
+	visitors := r.Header.Values(hostedVisitorHeader)
+	if len(secrets) != 1 || len(secrets[0]) != 43 || len(visitors) != 1 || len(visitors[0]) > 45 {
+		return netip.Addr{}, false
+	}
+	raw, err := tokenEncoding.Strict().DecodeString(secrets[0])
+	if err != nil || subtle.ConstantTimeCompare(raw, edge.secret[:]) != 1 {
+		return netip.Addr{}, false
+	}
+	visitor, err := netip.ParseAddr(visitors[0])
+	if err != nil || visitor.Zone() != "" {
+		return netip.Addr{}, false
+	}
+
+	origins := r.Header.Values("Origin")
+	if len(origins) == 0 && r.Method == http.MethodGet {
+		return visitor.Unmap(), true
+	}
+	if len(origins) == 1 && origins[0] == edge.browserOrigin.String() {
+		return visitor.Unmap(), true
+	}
+	return netip.Addr{}, false
+}

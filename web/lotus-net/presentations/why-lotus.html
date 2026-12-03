@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Why Lotus? · Lotus</title>
+  <style>
+    @page { size: 13.3333in 7.5in; margin: 0; }
+    :root { --ink: #221c25; --purple: #6b0080; --line: #d2c8c8; --tint: #f6edf8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); font: 27px/1.4 "Brandon Grotesque", Arial, sans-serif; }
+    section { width: 13.3333in; height: 7.5in; padding: 54px 76px 48px; position: relative; break-after: page; }
+    section:last-child { break-after: auto; }
+    section:nth-child(even) { background: var(--tint); }
+    .logo { width: 129px; height: auto; margin-bottom: 30px; }
+    h1, h2 { margin: 0 0 23px; font-weight: 900; line-height: 1.04; letter-spacing: -.055em; max-width: 1050px; }
+    h1 { font-size: 76px; }
+    h2 { font-size: 62px; }
+    p { margin: 0 0 18px; max-width: 970px; }
+    a { color: var(--purple); text-underline-offset: .2em; }
+    .accent { color: var(--purple); }
+    .sources { position: absolute; bottom: 38px; left: 76px; right: 76px; font-size: 18px; color: #655a65; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; list-style: none; margin: 25px 0; padding: 0; }
+    .steps li { background: white; border: 1px solid var(--line); border-top: 6px solid var(--purple); padding: 22px; min-height: 135px; }
+    .steps strong { display: block; color: var(--purple); margin-bottom: 5px; }
+    figure { margin: 0 0 20px; }
+    figcaption { font-size: 20px; margin-bottom: 12px; }
+    .bars { display: grid; gap: 10px; width: 80%; margin: 0; padding: 0; list-style: none; }
+    .bars li { display: grid; grid-template-columns: 160px 1fr; gap: 20px; align-items: center; }
+    .bars span { display: block; width: calc(100% * var(--pairs) / 6); background: var(--purple); color: white; border-radius: 4px; padding: 3px 12px; min-width: 50px; }
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 38px; margin: 28px 0; }
+    .choices div { border-top: 1px solid var(--line); padding-top: 16px; }
+    .choices strong { color: var(--purple); font-size: 32px; }
+    @media print { * { print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+  <section>
+    <img class="logo" src="../public/assets/lotus-primary.png" alt="Lotus">
+    <h1>Who gets to choose<br><span class="accent">the money we use?</span></h1>
+    <p>When you’re just getting by, it’s hard to change the rules of the money you’re paid in.
+      But two people can agree to pay each other in something else.</p>
+    <p>Lotus is money you can keep in your own wallet and use to pay someone directly.</p>
+    <p class="sources"><a href="https://lotus.net/why-lotus/">Why Lotus?</a></p>
+  </section>
+  <section>
+    <h2>A gift. A loaf of bread. A sack of flour.</h2>
+    <p>Imagine the same Lotus being spent twice in a neighborhood.</p>
+    <ol class="steps">
+      <li><strong>Your neighbor</strong>Gives you your first Lotus.</li>
+      <li><strong>You</strong>Pay the baker for a loaf.</li>
+      <li><strong>The baker</strong>Uses the Lotus to pay the miller for flour.</li>
+    </ol>
+    <p>The baker has a reason to take it because the miller takes it too.</p>
+    <p class="sources">Illustration of how a payment could circulate. <a href="https://lotus.net/why-lotus/#how-lotus-grows">Read the full example</a>.</p>
+  </section>
+  <section>
+    <h2>Each person gives the others someone new to pay.</h2>
+    <figure>
+      <figcaption>Possible trading pairs if everyone in this example accepts Lotus</figcaption>
+      <ul class="bars">
+        <li>2 people <span style="--pairs: 1">1</span></li>
+        <li>3 people <span style="--pairs: 3">3</span></li>
+        <li>4 people <span style="--pairs: 6">6</span></li>
+      </ul>
+    </figure>
+    <p>If enough people choose to earn and spend Lotus, the shops and employers they already deal
+      with have their own reason to consider it.</p>
+    <p class="sources">The chart counts possible relationships in an example. What one XPI buys can rise or fall.</p>
+  </section>
+  <section>
+    <h2>Give people a place to start.</h2>
+    <p>We want the people with the least money to be among the first to receive Lotus and help
+      decide where it gets used.</p>
+    <p>A gift gives someone a balance. People willing to take it in payment give that balance a use.</p>
+    <p class="sources">Distribution is the goal. <a href="https://lotus.net/writing/the-need-for-ethical-money/">The need for ethical money</a> · Shammah Chancellor, Lotus Blog, 2022.</p>
+  </section>
+  <section>
+    <h2>Follow one payment from the wallet to the network.</h2>
+    <p>Vase sent 1.234567 test XPI. The fee was 0.000287 test XPI. The explorer found the
+      payment in block 206 of the private test network.</p>
+    <p><a href="https://lotus.net/learn/payment/">See what Vase sent and how the network recorded it</a></p>
+    <p class="sources">Network-connected Vase Web is in private testing.</p>
+  </section>
+  <section>
+    <h2>Rapture gives a payment a conversation.</h2>
+    <p>Ask about a job, agree on the work, and have somewhere to talk after you pay.</p>
+    <p>Rapture brings an encrypted inbox and a wallet together. A small payment attached to a
+      first message can give someone a reason to open it and make sending spam in bulk cost more.</p>
+    <p><a href="https://lotus.net/rapture/">Meet Rapture and open the app at Signet</a>. Lotus payments are in private testing.</p>
+    <p class="sources"><a href="https://lotus.net/research/#applications">CashWeb research</a>.</p>
+  </section>
+  <section>
+    <h2>Think of one person you already pay.</h2>
+    <p>Think about what you already pay them for. Ask what would make Lotus useful to them and what they’d do with the money next.</p>
+    <div class="choices">
+      <div><strong>Talk it over</strong><br><a href="https://lotus.net/get-started/#try-with-someone">Open the two-person guide</a></div>
+      <div><strong>Check the evidence</strong><br><a href="https://lotus.net/learn/payment/">Follow the recorded test payment</a></div>
+    </div>
+    <p class="sources"><a href="https://lotus.net/">lotus.net</a></p>
+  </section>
+</body>
+</html>

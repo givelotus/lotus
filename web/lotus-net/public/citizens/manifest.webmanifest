@@ -1,0 +1,15 @@
+{
+  "id": "/citizens/",
+  "name": "Lotusia Citizens",
+  "short_name": "Citizens",
+  "description": "Manage your Lotus membership, wallet setup, and email preferences.",
+  "start_url": "/citizens/",
+  "scope": "/citizens/",
+  "display": "standalone",
+  "background_color": "#faf6fb",
+  "theme_color": "#faf6fb",
+  "icons": [
+    { "src": "/assets/lotus-icon.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/citizens/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

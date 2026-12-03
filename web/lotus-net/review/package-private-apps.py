@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Package the built private app shells with deterministic timestamps and paths."""
+import argparse
+import gzip
+import hashlib
+from pathlib import Path
+import shutil
+import tarfile
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('output', type=Path)
+out = parser.parse_args().output.resolve()
+out.mkdir(parents=True, exist_ok=True)
+root = Path(__file__).resolve().parents[3]
+wallet = root / 'wallets/vase-web'
+explorer = root / 'explorer/v2'
+
+
+def package(name, files):
+    with (out / name).open('wb') as output:
+        with gzip.GzipFile(fileobj=output, filename='', mode='wb', mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode='w', format=tarfile.USTAR_FORMAT) as bundle:
+                for member, source in sorted(files):
+                    info = tarfile.TarInfo(str(member))
+                    info.size = source.stat().st_size
+                    info.mode = 0o644
+                    with source.open('rb') as content:
+                        bundle.addfile(info, content)
+
+
+shell = wallet / 'dist-live'
+(shell / 'sw.js').stat()
+package('vase-private-live-shell.tar.gz', [
+    (path.relative_to(shell), path) for path in shell.rglob('*') if path.is_file()])
+registry = Path('docs/lotus-v2/network-profiles/v1.json')
+runtime = [explorer / file for file in
+           ['server.mjs', 'style.css', 'index.html', 'dist/app.js', 'dist/client.js']]
+package('lotus-private-explorer.tar.gz',
+        [(path.relative_to(root), path) for path in runtime] + [(registry, root / registry)])
+shutil.copyfile(wallet / 'artifacts/vase-chromium.zip', out / 'vase-chromium.zip')
+names = ['lotus-private-explorer.tar.gz', 'vase-chromium.zip', 'vase-private-live-shell.tar.gz']
+(out / 'SHA256SUMS').write_text(''.join(
+    f'{hashlib.sha256((out / name).read_bytes()).hexdigest()}  {name}\n' for name in names))

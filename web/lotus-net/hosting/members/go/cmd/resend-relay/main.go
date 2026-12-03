@@ -1,0 +1,218 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/mail"
+	"net/netip"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const resendEndpoint = "https://api.resend.com/emails"
+const mailLimit = 8 << 10
+
+var apiKeyPattern = regexp.MustCompile(`^re_[A-Za-z0-9_-]{16,128}$`)
+var relayKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+var providerID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
+var idempotencyKey = regexp.MustCompile(`^citizens/(verification|password-reset|enrollment)/[a-f0-9]{64}$`)
+
+var accountMessage = map[string]struct{ subject, action, path string }{
+	"verification":   {"Verify your Lotus account", "Verify your email", "/api/auth/verify-email"},
+	"password-reset": {"Reset your Lotus password", "Reset your password", "/review/reset-password/"},
+	"enrollment":     {"Finish setting up your Lotus account", "Finish creating your account", "/citizens/"},
+}
+
+var excludedIPv4 = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+}
+
+type relay struct {
+	token, key, sender, origin string
+	client                     *http.Client
+}
+
+type message struct {
+	From    string   `json:"from"`
+	To      []string `json:"to"`
+	Subject string   `json:"subject"`
+	Text    string   `json:"text"`
+}
+
+func (s relay) validate(mail message, kind string) bool {
+	expected := accountMessage[kind]
+	if mail.From != s.sender || len(mail.To) != 1 || mail.Subject != expected.subject {
+		return false
+	}
+	address, err := netmail(mail.To[0])
+	if err != nil || address != mail.To[0] {
+		return false
+	}
+	parts := strings.Split(mail.Text, "\n\n")
+	if len(parts) != 3 || parts[0] != expected.action+" using this link:" ||
+		parts[2] != "The link expires in 15 minutes. If you didn’t request it, you can ignore this email." || strings.ContainsAny(parts[1], "\r\n") {
+		return false
+	}
+	link, err := url.Parse(parts[1])
+	return err == nil && link.User == nil && link.EscapedPath() == expected.path &&
+		link.Scheme+"://"+link.Host == s.origin
+}
+
+func netmail(value string) (string, error) {
+	address, err := mail.ParseAddress(value)
+	if err != nil {
+		return "", err
+	}
+	if address.Name != "" {
+		return "", errors.New("unexpected display name")
+	}
+	return address.Address, nil
+}
+
+func (s relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodGet && r.RequestURI == "/readyz" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if r.Method != http.MethodPost || r.RequestURI != "/emails" {
+		http.NotFound(w, r)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
+		http.Error(w, "Not authorized", http.StatusUnauthorized)
+		return
+	}
+	match := idempotencyKey.FindStringSubmatch(r.Header.Get("Idempotency-Key"))
+	if len(match) != 2 || r.Header.Get("Content-Type") != "application/json" {
+		http.Error(w, "Invalid mail request", http.StatusBadRequest)
+		return
+	}
+	input := http.MaxBytesReader(w, r.Body, mailLimit)
+	decoder := json.NewDecoder(input)
+	decoder.DisallowUnknownFields()
+	var mail message
+	if decoder.Decode(&mail) != nil || decoder.Decode(new(any)) != io.EOF || !s.validate(mail, match[1]) {
+		http.Error(w, "Invalid account email", http.StatusBadRequest)
+		return
+	}
+	wire, err := json.Marshal(mail)
+	if err != nil {
+		http.Error(w, "Cannot encode mail", http.StatusInternalServerError)
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, resendEndpoint, bytes.NewReader(wire))
+	if err != nil {
+		http.Error(w, "Cannot submit mail", http.StatusBadGateway)
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+s.key)
+	req.Header.Set("Idempotency-Key", match[0])
+	response, err := s.client.Do(req)
+	if err != nil {
+		http.Error(w, "Mail service unavailable", http.StatusBadGateway)
+		return
+	}
+	defer response.Body.Close()
+	status := response.StatusCode
+	if status >= 300 && status < 400 {
+		http.Error(w, "Unexpected mail service response", http.StatusBadGateway)
+		return
+	}
+	var result struct {
+		ID   string `json:"id,omitempty"`
+		Name string `json:"name,omitempty"`
+	}
+	if json.NewDecoder(io.LimitReader(response.Body, mailLimit)).Decode(&result) != nil {
+		result.ID, result.Name = "", ""
+	}
+	if !providerID.MatchString(result.ID) {
+		result.ID = ""
+	}
+	if result.Name != "concurrent_idempotent_requests" {
+		result.Name = ""
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(result)
+}
+
+func publicIPv4(addr netip.Addr) bool {
+	if !addr.Is4() || !addr.IsGlobalUnicast() || addr.IsPrivate() {
+		return false
+	}
+	for _, denied := range excludedIPv4 {
+		if denied.Contains(addr) {
+			return false
+		}
+	}
+	return true
+}
+
+func dialResend(ctx context.Context, network, authority string) (net.Conn, error) {
+	if network != "tcp" || authority != "api.resend.com:443" {
+		return nil, errors.New("unexpected mail authority")
+	}
+	addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", "api.resend.com")
+	if err != nil {
+		return nil, err
+	}
+	dialer := &net.Dialer{Timeout: 2 * time.Second, KeepAlive: 30 * time.Second}
+	for _, addr := range addresses {
+		if publicIPv4(addr) {
+			conn, err := dialer.DialContext(ctx, "tcp4", net.JoinHostPort(addr.String(), "443"))
+			if err == nil {
+				return conn, nil
+			}
+		}
+	}
+	return nil, errors.New("mail service has no reachable public address")
+}
+
+func main() {
+	key := os.Getenv("LOTUS_CITIZENS_RESEND_API_KEY")
+	token := os.Getenv("LOTUS_CITIZENS_RESEND_RELAY_TOKEN")
+	sender := os.Getenv("LOTUS_CITIZENS_RESEND_SENDER")
+	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
+	addr, err := netmail(sender)
+	page, parseErr := url.Parse(origin)
+	if !apiKeyPattern.MatchString(key) || !relayKeyPattern.MatchString(token) ||
+		err != nil || addr != sender || parseErr != nil || page.Scheme != "https" ||
+		page.Hostname() == "" || origin != "https://"+page.Host {
+		log.Fatal("invalid Citizens mail relay configuration")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = dialResend
+	handler := relay{
+		token: token, key: key, sender: (&mail.Address{Name: "Lotus", Address: sender}).String(), origin: origin,
+		client: &http.Client{Transport: transport, Timeout: 4 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	}
+	server := &http.Server{
+		Addr: "0.0.0.0:8443", Handler: handler,
+		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second,
+		IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8 << 10,
+		ErrorLog: log.New(io.Discard, "", 0),
+	}
+	log.Fatal(server.ListenAndServeTLS("/var/run/tls/cert.pem", "/var/run/tls/key.pem"))
+}

@@ -1,0 +1,31 @@
+{
+  "navigation": {
+    "skip": "Skip to content",
+    "home": "Lotus home",
+    "backToLotus": "Back to Lotus.net",
+    "shop": "Shop",
+    "main": "Main",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "whyLotus": "Why Lotus",
+    "wallets": "Wallets",
+    "learn": "Learn",
+    "developers": "Developers",
+    "explorer": "Explorer",
+    "explorerStatus": "Explorer status",
+    "downloads": "Downloads",
+    "getStarted": "Get started",
+    "citizens": "Citizens",
+    "citizensTitle": "Lotusia Citizens",
+    "siteLinks": "Explore Lotus",
+    "moreLinks": "More from Lotus",
+    "rapture": "Rapture",
+    "research": "Research",
+    "writing": "Writing",
+    "history": "History",
+    "gameplan": "Gameplan",
+    "community": "Community",
+    "updates": "Updates",
+    "legacy": "Legacy"
+  }
+}

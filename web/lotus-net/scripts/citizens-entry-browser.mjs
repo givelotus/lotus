@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import {chromium,webkit} from '../../../wallets/vase-web/node_modules/playwright/index.mjs'
+const base=process.env.LOTUS_SITE_URL ?? process.argv[2] ?? "http://127.0.0.1:54649"
+const email='citizen@example.test'
+const settle=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+const heading=(page,name)=>page.getByRole('heading',{name,exact:true})
+for(const [engine,type] of Object.entries({chromium,webkit})){
+  const browser=await type.launch()
+  try {
+    const page=await browser.newPage({viewport:{width:320,height:700}})
+    const request=page.getByRole('button',{name:'Email me a link',exact:true})
+    let posts=0
+    await page.route('**/_nuxt/*.js',async r=>{await settle(700); await r.continue()})
+    await page.route('**/assets/lotus-primary.png',async r=>{await settle(800); await r.continue()})
+    await page.route('**/api/member',async r=>{throw Error('Anonymous homepage should not query the account API')})
+    await page.route('**/api/auth/start-enrollment',async r=>{posts++;await settle(350);await r.fulfill({json:{status:true}})})
+    await page.route('**/api/auth/enrollment-details',async r=>{await settle(300);await r.fulfill({json:{email}})})
+    await page.route('**/api/auth/complete-enrollment', async r=>{assert.equal(r.request().postDataJSON().lotusUpdates,true);await r.fulfill({json:{status:true}})})
+    const navigation=page.goto(base+'/citizens/',{waitUntil:'commit'})
+    await navigation
+    await heading(page,'Create an account').waitFor()
+    // Reading geometry before rendering-blocking styles have loaded only measures
+    // unpainted HTML. Use the first styled animation frame as the baseline.
+    await page.waitForFunction(()=>document.querySelector('#site-masthead .bar') && getComputedStyle(document.querySelector('#site-masthead .bar')).display==='flex')
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)))
+    const initial=(await heading(page,'Lotusia Citizens').boundingBox()).y
+    await page.waitForLoadState('load')
+    assert.equal((await heading(page,'Lotusia Citizens').boundingBox()).y,initial)
+    assert.equal(await page.locator('.session-status').evaluate(x=>x.getBoundingClientRect().height).catch(()=>0)<=1,true)
+    await page.getByLabel('Email address').fill(email)
+    await request.dblclick()
+    await heading(page,'Check your inbox').waitFor()
+    assert.equal(posts,1)
+    assert.equal(await request.count(),0)
+    await page.getByRole('button',{name:'Use a different email'}).click()
+    await page.getByLabel('Email address').fill(email)
+    await request.click()
+    await heading(page,'Check your inbox').waitFor()
+    assert.equal(posts,1)
+    await page.goto(base+'/citizens/#enroll='+'A'.repeat(43))
+    await heading(page,'Choose your password').waitFor()
+    const username=page.getByLabel('Account email')
+    assert.equal(await username.inputValue(),email)
+    assert.equal(await username.getAttribute('readonly'),'')
+    assert.equal(await username.getAttribute('autocomplete'),'username')
+    const password=page.getByLabel('New password',{exact:true})
+    assert.equal(await password.getAttribute('autocomplete'),'new-password')
+    assert.equal(await page.locator('input[type=password]').count(),1)
+    await password.fill('a-test-password-in-a-local-fixture')
+    await page.getByRole('button',{name:'Create account and get updates'}).click()
+    await heading(page,'Sign in').waitFor()
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await page.close()
+    const ctx=await browser.newContext({viewport:{width:1280,height:800}})
+    const signed=await ctx.newPage()
+    await signed.route('**/citizens/',async r=>{
+      const response=await r.fetch()
+      await r.fulfill({response,body:(await response.text()).replace(' data-citizens-guest=""','')})
+    })
+    await signed.route('**/api/member',async r=>{await settle(400);await r.fulfill({json:{email,subscribed:false}})})
+    await signed.goto(base+'/citizens/',{waitUntil:'commit'})
+    assert.equal(await heading(signed,'Create an account').isVisible(),false)
+    const nav=signed.getByRole('navigation',{name:'Citizens sections'})
+    await nav.getByRole('link',{name:'Membership'}).click()
+    await heading(signed,'Lotusia Citizen').waitFor()
+    assert.equal(await nav.getByRole('link',{name:'Membership'}).getAttribute('aria-current'),'page')
+    await nav.getByRole('link',{name:'Email'}).click()
+    await heading(signed,'Email preferences').waitFor()
+    assert.equal(await heading(signed,'Lotusia Citizen').isVisible(),false)
+    await ctx.close()
+    console.log(engine+' passed stable guest paint, duplicate prevention, readonly username, and signed-in panel navigation')
+  } finally {await browser.close()}
+}

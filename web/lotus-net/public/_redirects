@@ -1,0 +1,14 @@
+/v2 /why-lotus/ 301
+/v2/ /why-lotus/ 301
+/build /legacy/sdk/ 301
+/build/ /legacy/sdk/ 301
+/build/documentation /developers/docs/ 301
+/build/documentation/ /developers/docs/ 301
+/build/documentation/legacy-releases /legacy/ 301
+/build/documentation/legacy-releases/ /legacy/ 301
+/vase https://wallet.lotus.net/ 301
+/vase/ https://wallet.lotus.net/ 301
+/vase/index.html https://wallet.lotus.net/ 301
+/developers/specs/00505898/* /developers/specs/:splat 301
+/developers/specs/177e6e4a/* /developers/specs/:splat 301
+/legacy/specs/00505898/* /legacy/specs/:splat 301

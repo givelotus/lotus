@@ -1,0 +1,161 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/mail"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const resendSendEndpoint = "https://api.resend.com/emails"
+
+type resendAccountMail struct {
+	endpoint string
+	apiKey   string
+	sender   string
+	origin   string
+	client   *http.Client
+}
+
+// resendMailError contains only information safe to record in application logs.
+type resendMailError struct {
+	status    int
+	retryable bool
+}
+
+func (e *resendMailError) Error() string {
+	if e.status == 0 {
+		return "Resend account email could not be submitted"
+	}
+	return fmt.Sprintf("Resend account email was not confirmed (HTTP %d)", e.status)
+}
+
+func (e *resendMailError) Retryable() bool { return e.retryable }
+
+func newResendAccountMail(apiKey, sender, canonicalOrigin string) (*resendAccountMail, error) {
+	origin, err := url.Parse(canonicalOrigin)
+	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" ||
+		origin.User != nil || canonicalOrigin != "https://"+origin.Host {
+		return nil, errors.New("configure a canonical HTTPS Citizens mail origin")
+	}
+	if apiKey == "" || strings.ContainsFunc(apiKey, func(r rune) bool { return r < '!' || r > '~' }) {
+		return nil, errors.New("configure a Citizens Resend key")
+	}
+	if !bareMailAddress(sender) {
+		return nil, errors.New("configure a verified Citizens sender mailbox")
+	}
+	return &resendAccountMail{
+		endpoint: resendSendEndpoint,
+		apiKey:   apiKey,
+		sender:   (&mail.Address{Name: "Lotus", Address: sender}).String(),
+		origin:   canonicalOrigin,
+		client: &http.Client{
+			Timeout:       5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}, nil
+}
+
+func bareMailAddress(value string) bool {
+	address, err := mail.ParseAddress(value)
+	return err == nil && address.Name == "" && address.Address == value
+}
+
+func enrollmentAccountMailToken(link *url.URL) ([]byte, bool) {
+	if link.EscapedPath() != "/citizens/" || link.RawQuery != "" || link.ForceQuery {
+		return nil, false
+	}
+	token, ok := strings.CutPrefix(link.Fragment, "enroll=")
+	if !ok {
+		return nil, false
+	}
+	raw, err := tokenEncoding.DecodeString(token)
+	if err != nil || len(raw) != 32 || link.EscapedFragment() != "enroll="+tokenEncoding.EncodeToString(raw) {
+		return nil, false
+	}
+	return raw, true
+}
+
+// Send submits one account link. Retry with the same entry before the link
+// expires to reuse its idempotency key. A newly issued link is a separate send.
+func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
+	var subject, action, path string
+	switch entry.Kind {
+	case "verification":
+		subject, action, path = "Verify your Lotus account", "Verify your email", verifyPath
+	case "password-reset":
+		subject, action, path = "Reset your Lotus password", "Reset your password", resetPagePath
+	case enrollmentMailKind:
+		subject, action, path = "Finish setting up your Lotus account", "Finish creating your account", "/citizens/"
+	default:
+		return errors.New("invalid Citizens account email kind")
+	}
+
+	link, err := url.Parse(entry.URL)
+	if err != nil || link.Scheme+"://"+link.Host != m.origin ||
+		link.User != nil || link.EscapedPath() != path || strings.ContainsAny(entry.URL, "\r\n") ||
+		!bareMailAddress(entry.To) {
+		return errors.New("invalid Citizens account email")
+	}
+	if entry.Kind == enrollmentMailKind {
+		if _, valid := enrollmentAccountMailToken(link); !valid {
+			return errors.New("invalid Citizens enrollment email")
+		}
+	}
+
+	message := struct {
+		From    string   `json:"from"`
+		To      []string `json:"to"`
+		Subject string   `json:"subject"`
+		Text    string   `json:"text"`
+	}{
+		From:    m.sender,
+		To:      []string{entry.To},
+		Subject: subject,
+		Text: action + " using this link:\n\n" + link.String() +
+			"\n\nThe link expires in 15 minutes. If you didn’t request it, you can ignore this email.",
+	}
+	payload, err := json.Marshal(message)
+	if err != nil {
+		return errors.New("could not encode Citizens account email")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return errors.New("could not create Citizens account email request")
+	}
+	req.Header.Set("Authorization", "Bearer "+m.apiKey)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	// Keep the link token and recipient out of provider-facing key metadata.
+	key := sha256.Sum256([]byte(entry.To + "\x00" + entry.URL))
+	req.Header.Set("Idempotency-Key", fmt.Sprintf("citizens/%s/%x", entry.Kind, key))
+
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return &resendMailError{retryable: true}
+	}
+	defer resp.Body.Close()
+	result := struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}{}
+	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&result)
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 && decodeErr == nil && strings.TrimSpace(result.ID) != "" {
+		return nil
+	}
+	retryable := resp.StatusCode >= 500 ||
+		resp.StatusCode == http.StatusRequestTimeout ||
+		resp.StatusCode == http.StatusTooManyRequests ||
+		(resp.StatusCode == http.StatusConflict && result.Name == "concurrent_idempotent_requests") ||
+		(resp.StatusCode >= 200 && resp.StatusCode < 300)
+	return &resendMailError{status: resp.StatusCode, retryable: retryable}
+}
