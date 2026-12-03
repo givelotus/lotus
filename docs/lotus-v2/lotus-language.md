@@ -347,7 +347,7 @@ state inline VaultState {
 
 Multi-file projects use `lotus.toml` (strict TOML subset with `[package]`, `[dependencies]`, `[sources]`, `[replace]`) and a canonical JSON lockfile `lotus.lock` (`lotus-v2/package-lock/1` for path-only graphs, `lotus-v2/package-lock/2` when module paths or `[replace]` are used).
 
-- **Offline-by-default compilation:** Only `lotus-v2-package-fetch` touches the network (cloning pinned git tags/commits into `.lotus/deps` or `vendor/` with hooks disabled and `.git` stripped). `compilePackage` and `lotus-v2-package-lock` read only declared local files and fail with `E0908` if any byte drifts.
+- **Offline-by-default compilation:** Only `lotus-package-fetch` touches the network (cloning pinned git tags/commits into `.lotus/deps` or `vendor/` with hooks disabled and `.git` stripped). `compilePackage` and `lotus-package-lock` read only declared local files and fail with `E0908` if any byte drifts.
 - **Shared library contracts (CABI-08):** Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via `contract_root` / `leaf_hash` and records the dependency in `artifact.links`.
 
 ### 6.3 Artifact v2 schema & provenance
@@ -371,15 +371,15 @@ Package: `@lotus/v2-payment-compiler` (`tools/lotus-compiler/`).
 
 | CLI Command | Purpose |
 | --- | --- |
-| `lotus-v2-contract-compile <file.lotus> <options.json> <outDir> [--trace]` | Compile a single-file contract and emit `artifact.json`, TypeScript/Python bindings, and optional `scheduler-trace.json`. |
-| `lotus-v2-contract-compile --check <file.lotus> <options.json>` | Compile + run advisory lints without writing output files. |
-| `lotus-v2-contract-compile --emit-ir <file.lotus> <options.json>` | Print Forth-IR disassembly with `optimizedFrom` provenance. |
-| `lotus-v2-contract-compile --cost <file.lotus> <options.json>` | Print static script bytes, opcodes, max stack items, signature checks, and `staticInvocationCu`. |
-| `lotus-v2-contract-compile --explain <CODE>` | Print detailed explanation for a diagnostic code (e.g., `W0701`, `E0415`). |
-| `lotus-v2-contract-compile --package <dir> <options.json> <outDir> [--trace]` | Compile a locked package workspace. |
-| `lotus-v2-package-lock <dir> [--check]` | Regenerate or verify `lotus.lock` from local files only. |
-| `lotus-v2-package-fetch <dir> [--vendor]` | Fetch pinned git dependencies into `.lotus/deps` or `vendor/` and update `lotus.lock`. |
-| `lotus-v2-package-update <dir> <alias>@<selector>` | Resolve a semver range or branch to an exact tag/commit in `lotus.toml` and fetch. |
+| `lotus-contract-compile <file.lotus> <options.json> <outDir> [--trace]` | Compile a single-file contract and emit `artifact.json`, TypeScript/Python bindings, and optional `scheduler-trace.json`. |
+| `lotus-contract-compile --check <file.lotus> <options.json>` | Compile + run advisory lints without writing output files. |
+| `lotus-contract-compile --emit-ir <file.lotus> <options.json>` | Print Forth-IR disassembly with `optimizedFrom` provenance. |
+| `lotus-contract-compile --cost <file.lotus> <options.json>` | Print static script bytes, opcodes, max stack items, signature checks, and `staticInvocationCu`. |
+| `lotus-contract-compile --explain <CODE>` | Print detailed explanation for a diagnostic code (e.g., `W0701`, `E0415`). |
+| `lotus-contract-compile --package <dir> <options.json> <outDir> [--trace]` | Compile a locked package workspace. |
+| `lotus-package-lock <dir> [--check]` | Regenerate or verify `lotus.lock` from local files only. |
+| `lotus-package-fetch <dir> [--vendor]` | Fetch pinned git dependencies into `.lotus/deps` or `vendor/` and update `lotus.lock`. |
+| `lotus-package-update <dir> <alias>@<selector>` | Resolve a semver range or branch to an exact tag/commit in `lotus.toml` and fetch. |
 
 | Module Entrypoint | Key Exports |
 | --- | --- |

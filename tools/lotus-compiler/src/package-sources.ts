@@ -141,7 +141,7 @@ export function classifyRequirement(target: string, file?: string): Requirement 
 function assertExact(req: Requirement, file?: string): void {
   if (req.kind !== 'module' || req.selector.kind === 'tag' || req.selector.kind === 'commit') return;
   const shown = req.selector.kind === 'branch' ? req.selector.name : req.selector.text;
-  throw new PackageError('branch', `selector ${JSON.stringify(shown)} is not an exact vX.Y.Z tag or 40-hex commit; branches and ranges resolve only through lotus-v2-package-update`, file);
+  throw new PackageError('branch', `selector ${JSON.stringify(shown)} is not an exact vX.Y.Z tag or 40-hex commit; branches and ranges resolve only through lotus-package-update`, file);
 }
 
 function cmp(a: SemVer, b: SemVer): number { return a.major - b.major || a.minor - b.minor || a.patch - b.patch; }
@@ -292,9 +292,9 @@ function readMeta(project: string, module: string, selector: string): Meta & { c
     }
   }
   const roots = new Set(hits.map(hit => hit.root));
-  if (hits.length === 0) throw new PackageError('unfetched', `no cached ${module}@${selector}; run lotus-v2-package-fetch (compile does not fetch)`);
+  if (hits.length === 0) throw new PackageError('unfetched', `no cached ${module}@${selector}; run lotus-package-fetch (compile does not fetch)`);
   if (roots.size > 1) throw new PackageError('unfetched', `both .lotus/deps and vendor contain ${module}@${selector}; keep only one`);
-  if (hits.length !== 1) throw new PackageError('unfetched', `cached ${module}@${selector} has more than one commit; run lotus-v2-package-fetch`);
+  if (hits.length !== 1) throw new PackageError('unfetched', `cached ${module}@${selector} has more than one commit; run lotus-package-fetch`);
   const hit = hits[0]!;
   const selectorRel = posix(hit.root, module, selector);
   let meta: Meta;
@@ -671,7 +671,7 @@ export function updatePackages(projectDir: string, spec: string, options: FetchO
   const at = spec.lastIndexOf('@');
   const left = at < 0 ? spec : spec.slice(0, at);
   const selector = at < 0 ? undefined : spec.slice(at + 1);
-  if (!left || left.startsWith('-')) throw new PackageError('manifest', 'usage: lotus-v2-package-update DIR SPEC [--vendor]');
+  if (!left || left.startsWith('-')) throw new PackageError('manifest', 'usage: lotus-package-update DIR SPEC [--vendor]');
   let alias: string | undefined;
   let module: string | undefined;
   if (left.includes('/')) module = left;

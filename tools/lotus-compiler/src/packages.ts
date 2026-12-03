@@ -4,7 +4,7 @@
  * Build-time only. Nothing here is consensus, VM, runtime or transaction code.
  * Local path packages and `compilePackage` read declared files, `lotus.lock` and
  * (for module paths) the project cache or `vendor/` tree. They do not spawn git
- * or use the network. `lotus-v2-package-fetch` is the networked entry. The resolver
+ * or use the network. `lotus-package-fetch` is the networked entry. The resolver
  * parses each immutable module identity once, links explicit imports into one helper
  * namespace and hands the linked program to the existing scheduler/compiler. Library
  * contracts are compiled into the same program so `contract_root` / `leaf_hash` /
@@ -448,7 +448,7 @@ export function updateLock(projectDir: string, limits: Partial<PackageLimits> = 
 function verifyLock(ws: Workspace): Uint8Array {
   let actual: Uint8Array;
   try { actual = Uint8Array.from(readFileSync(join(ws.project, LOCK_FILE))); }
-  catch { throw new PackageError('lock-missing', `missing ${LOCK_FILE}; run lotus-v2-package-lock`, LOCK_FILE); }
+  catch { throw new PackageError('lock-missing', `missing ${LOCK_FILE}; run lotus-package-lock`, LOCK_FILE); }
   const text = decode(actual, LOCK_FILE);
   if (text !== ws.lockText) {
     // Explain the first difference: a changed file digest is the common case.
@@ -456,10 +456,10 @@ function verifyLock(ws: Workspace): Uint8Array {
     try { lock = JSON.parse(text) as LockFile; } catch { /* reported below */ }
     if (lock?.root) {
       if (lock.root.edition !== ws.root.manifest.edition) {
-        throw new PackageError('lock-mismatch', `manifest edition ${JSON.stringify(ws.root.manifest.edition)} differs from locked ${JSON.stringify(lock.root.edition)}; run lotus-v2-package-lock`, LOCK_FILE);
+        throw new PackageError('lock-mismatch', `manifest edition ${JSON.stringify(ws.root.manifest.edition)} differs from locked ${JSON.stringify(lock.root.edition)}; run lotus-package-lock`, LOCK_FILE);
       }
       if (lock.root.optimizer !== ws.root.manifest.optimizer) {
-        throw new PackageError('lock-mismatch', `manifest optimizer ${JSON.stringify(ws.root.manifest.optimizer)} differs from locked ${JSON.stringify(lock.root.optimizer)}; run lotus-v2-package-lock`, LOCK_FILE);
+        throw new PackageError('lock-mismatch', `manifest optimizer ${JSON.stringify(ws.root.manifest.optimizer)} differs from locked ${JSON.stringify(lock.root.optimizer)}; run lotus-package-lock`, LOCK_FILE);
       }
     }
     if (lock && Array.isArray(lock.packages)) for (const entry of lock.packages) {
@@ -469,10 +469,10 @@ function verifyLock(ws: Workspace): Uint8Array {
       for (const file of pkg.files) {
         const pinned = entry.files.find(x => x?.path === file.path);
         if (pinned && pinned.digest !== hex(file.digest))
-          throw new PackageError('lock-mismatch', `source digest ${hex(file.digest)} of ${pkg.id} differs from locked ${String(pinned.digest)}; review the change and run lotus-v2-package-lock`, posix(pkg.root, file.path));
+          throw new PackageError('lock-mismatch', `source digest ${hex(file.digest)} of ${pkg.id} differs from locked ${String(pinned.digest)}; review the change and run lotus-package-lock`, posix(pkg.root, file.path));
       }
     }
-    throw new PackageError('lock-stale', `${LOCK_FILE} does not match the manifests and local package files; run lotus-v2-package-lock`, LOCK_FILE);
+    throw new PackageError('lock-stale', `${LOCK_FILE} does not match the manifests and local package files; run lotus-package-lock`, LOCK_FILE);
   }
   return tagged('package/lock', bytes(actual));
 }

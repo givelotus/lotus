@@ -26,7 +26,7 @@ try {
   if (rawArgs[0] === '--explain') {
     const code = rawArgs[1];
     if (!code || !Object.hasOwn(DIAGNOSTIC_CODES, code)) {
-      throw new Error(`unknown diagnostic code ${JSON.stringify(code ?? '')}; usage: lotus-v2-contract-compile --explain <E|W-CODE>`);
+      throw new Error(`unknown diagnostic code ${JSON.stringify(code ?? '')}; usage: lotus-contract-compile --explain <E|W-CODE>`);
     }
     process.stdout.write(`${code}: ${DIAGNOSTIC_CODES[code]}\n`);
     process.exit(0);
@@ -43,7 +43,7 @@ try {
   const checkOnly = flags.has('--check');
   const expectedPositional = checkOnly ? 2 : 3;
   if (positional.length !== expectedPositional) {
-    throw new Error('usage: lotus-v2-contract-compile (SOURCE | --package DIR) OPTIONS.json [OUTPUT_DIR] [--check] [--trace] [--emit-ir] [--cost] | --explain <CODE>');
+    throw new Error('usage: lotus-contract-compile (SOURCE | --package DIR) OPTIONS.json [OUTPUT_DIR] [--check] [--trace] [--emit-ir] [--cost] | --explain <CODE>');
   }
   const inputPath = positional[0]!;
   const optionsPath = positional[1]!;

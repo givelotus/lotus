@@ -5,7 +5,7 @@ import { compilePayment } from './compiler.js';
 import { generatePython, generateTypeScript } from './bindings.js';
 
 function main(args: string[]): void {
-  if (args.length !== 3) throw new Error('usage: lotus-v2-compile SOURCE OWNER_XONLY_HEX OUTPUT_DIR');
+  if (args.length !== 3) throw new Error('usage: lotus-compile SOURCE OWNER_XONLY_HEX OUTPUT_DIR');
   const [sourceFile, owner, out] = args as [string, string, string];
   const artifact = compilePayment(readFileSync(sourceFile, 'utf8'), owner);
   mkdirSync(out, { recursive: true });

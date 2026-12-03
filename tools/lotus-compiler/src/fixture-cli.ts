@@ -21,7 +21,7 @@ function parse(x: unknown): PaymentFixtureInput {
     coin: output(o.coin), outputs: o.outputs.map(output), profile: o.profile, signingMode: 0 };
 }
 try {
-  if (process.argv.length !== 4) throw new Error('usage: lotus-v2-payment-fixture INPUT.json OUTPUT.json');
+  if (process.argv.length !== 4) throw new Error('usage: lotus-payment-fixture INPUT.json OUTPUT.json');
   const fixture = buildPaymentFixture(parse(JSON.parse(readFileSync(process.argv[2]!, 'utf8'))));
   writeFileSync(process.argv[3]!, JSON.stringify(fixture, null, 2) + '\n');
 } catch (err) { process.stderr.write(`${(err as Error).message}\n`); process.exitCode = 1; }
