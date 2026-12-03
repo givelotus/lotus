@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vase · Extension walkthrough</title>
+  </head>
+  <body>
+    <main class="wallet merchant">
+      <header class="brand">
+        <img src="./icon-192.png" width="36" height="36" alt="">
+        <span>Vase</span>
+        <span class="preview">Private preview</span>
+      </header>
+      <section class="panel" aria-labelledby="merchant-title">
+        <p class="network"><span></span> Lotus V2 regtest · Fixture funds</p>
+        <h1 id="merchant-title">Try a payment with the Vase extension</h1>
+        <p>Connect Vase, collect 5 practice XPI, then pay a sample bill. The practice balance belongs to this page and resets on reload.</p>
+        <p>Practice balance <strong id="balance">0.00 XPI</strong></p>
+        <div class="actions">
+          <button id="connect" type="button">Connect Vase</button>
+          <button id="receive" type="button" disabled>Receive 5 practice XPI</button>
+          <button id="request" type="button" disabled>Request fixture payment</button>
+        </div>
+        <p id="status" role="status">Install the unpacked Vase extension in Chromium, then choose Connect Vase.</p>
+        <p id="receipt" class="receipt-id" hidden></p>
+        <a href="./">Open wallet preview</a>
+      </section>
+    </main>
+    <script type="module" src="./src/merchant.js"></script>
+  </body>
+</html>

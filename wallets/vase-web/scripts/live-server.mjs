@@ -1,0 +1,199 @@
+import { access, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { preview } from 'vite';
+import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
+import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
+
+const host = '127.0.0.1';
+const bindHost = process.env.VASE_BIND_HOST ?? host;
+if (![host, '0.0.0.0'].includes(bindHost)) throw new Error('Invalid Vase listener address.');
+const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
+const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
+if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
+const paymentMarker = hostedPaymentBuildMarker(process.env);
+const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
+const origin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
+const originHost = new URL(origin).host;
+const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, checkpoint) : null;
+if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
+  throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
+}
+let testnetIdentityCheck;
+function readIdentity() {
+  if (!testnetProfileId) return checkIdentity();
+  testnetIdentityCheck ??= checkIdentity().finally(() => { testnetIdentityCheck = undefined; });
+  return testnetIdentityCheck;
+}
+
+function send(response, status, data) {
+  response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  response.end(JSON.stringify(data));
+}
+
+async function requestBody(request, maxBytes) {
+  if (!/^\d+$/.test(request.headers['content-length'] ?? '')
+      || Number(request.headers['content-length']) > maxBytes) {
+    throw new Error('Request exceeds the lab body limit.');
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > maxBytes) throw new Error('Request exceeds the lab body limit.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
+}
+
+function validBranchQuery(body, native) {
+  try {
+    const query = JSON.parse(body.toString('utf8'));
+    return Object.keys(query).every((key) => ['any_branch', 'page_size', 'cursor'].includes(key))
+      && Array.isArray(query.any_branch) && query.any_branch.length === 1
+      && typeof query.any_branch[0] === 'string' && /^[0-9a-f]{64}$/.test(query.any_branch[0])
+      && (native ? typeof query.page_size === 'string' && /^(?:[1-9][0-9]?|100)$/.test(query.page_size)
+        : Number.isInteger(query.page_size) && query.page_size > 0 && query.page_size <= 100)
+      && (query.cursor === undefined || (typeof query.cursor === 'string' && query.cursor.length <= (native ? 2_048 : 1_024)));
+  } catch {
+    return false;
+  }
+}
+
+async function gateway(request, response, next) {
+  response.setHeader('content-security-policy',
+    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  response.setHeader('x-content-type-options', 'nosniff');
+  const site = request.headers['sec-fetch-site'];
+  // Allow a user following the preview site's link to load the public shell.
+  // Requests for wallet data and Chronik continue to require a same-origin context.
+  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html' || request.url === launcherEntry)
+    && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
+  if (request.headers.host !== originHost || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+    send(response, 403, { error: 'Open Vase at its configured origin.' });
+    return;
+  }
+  if (request.method === 'GET' && request.url === '/') {
+    response.writeHead(302, { location: '/live.html' }).end();
+    return;
+  }
+  if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
+    const script = await readFile(resolve(output, 'sw.js'));
+    response.writeHead(200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-length': script.length,
+    });
+    response.end(request.method === 'GET' ? script : undefined);
+    return;
+  }
+  if (request.url.split('?')[0] === testnetStatusPath) {
+    if (request.method !== 'GET' || request.url !== launcherEntry) {
+      send(response, 404, { error: 'The requested testnet profile and checkpoint are unavailable.' });
+      return;
+    }
+    request.url = testnetStatusPath;
+    next();
+    return;
+  }
+  if (request.method === 'GET' && request.url === '/readyz') {
+    try {
+      await readIdentity();
+      send(response, 200, { ready: true });
+    } catch {
+      send(response, 503, { ready: false });
+    }
+    return;
+  }
+  if (request.method === 'GET' && request.url === '/node-profile') {
+    try {
+      const identity = await readIdentity();
+      send(response, 200, paymentMarker ? { ...identity, walletPayments: true } : identity);
+    } catch {
+      send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' });
+    }
+    return;
+  }
+  if (testnetProfileId && (request.url.startsWith('/connect.html')
+      || (!paymentMarker && request.url.startsWith('/chronik/')))) {
+    send(response, 404, { error: 'This testnet preview serves network status only.' });
+    return;
+  }
+  if (!request.url.startsWith('/chronik/')) {
+    next();
+    return;
+  }
+
+  const path = request.url.slice('/chronik'.length);
+  const read = request.method === 'GET' &&
+    ((!hosted && /^\/(?:block\/[01]|v2\/status)$/.test(path))
+      || /^\/(?:tx\/[0-9a-f]{64}|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[01]))$/.test(path)
+      || /^\/v2\/explorer\/v1\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[0-9a-f]{1,2048}$/.test(path));
+  const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
+  const query = request.method === 'POST' && (nativeBranch || (!hosted && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path)));
+  const broadcast = request.method === 'POST' && path === '/broadcast-tx';
+  if (!read && !query && !broadcast) {
+    send(response, 404, { error: 'Chronik route unavailable in the lab.' });
+    return;
+  }
+  const contentType = request.headers['content-type']?.split(';')[0];
+  if (!read && (request.headers.origin !== origin
+      || (query ? contentType !== 'application/json' : contentType !== 'application/x-protobuf'))) {
+    send(response, 403, { error: 'Invalid lab origin or content type.' });
+    return;
+  }
+  let body;
+  if (!read) {
+    try {
+      body = await requestBody(request, query ? nativeBranch ? 4_096 : 2_048 : 16_384);
+      if (query && !validBranchQuery(body, nativeBranch)) throw new Error('Invalid branch query.');
+    } catch {
+      send(response, 400, { error: 'Invalid lab request body.' });
+      return;
+    }
+  }
+  try {
+    if (broadcast) await checkIdentity();
+    const upstream = await fetchChronik(path, {
+      method: request.method,
+      body,
+      headers: read ? undefined : { 'content-type': contentType },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    const payload = Buffer.from(await upstream.arrayBuffer());
+    response.writeHead(upstream.status, {
+      'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+      'cache-control': 'no-store',
+    });
+    response.end(payload);
+  } catch {
+    send(response, 502, { error: 'The isolated Chronik node is unavailable.' });
+  }
+}
+
+if (launcherEntry) {
+  await access(resolve(output, testnetStatusPath.slice(1)));
+}
+if (hosted) {
+  const html = await readFile(resolve(output, 'live.html'), 'utf8');
+  if (paymentMarker ? !html.includes(paymentMarker) : html.includes('name="vase-testnet-payments"')) {
+    throw new Error('The Vase bundle and gateway disagree about direct testnet payments.');
+  }
+}
+await checkIdentity();
+await preview({
+  // The hosted release already contains the built assets and is read-only.
+  ...(hosted ? { configFile: false, base: './', build: { outDir: output } }
+    : { configFile: 'vite.live.config.js' }),
+  appType: 'mpa',
+  preview: { host: bindHost, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
+  plugins: [{
+    name: 'vase-lab-loopback-gateway',
+    configurePreviewServer(server) {
+      server.middlewares.use((request, response, next) => {
+        gateway(request, response, next).catch(() => send(response, 500, { error: 'The local lab failed.' }));
+      });
+    },
+  }],
+});
+console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/live.html`);

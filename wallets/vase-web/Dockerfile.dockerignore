@@ -1,0 +1,13 @@
+**
+!wallets/vase-web/Dockerfile
+!wallets/vase-web/package.json
+!wallets/vase-web/package-lock.json
+!wallets/vase-web/scripts/live-server.mjs
+!wallets/vase-web/scripts/lab-node.mjs
+!wallets/vase-web/scripts/loopback-node-fetch.mjs
+!wallets/vase-web/scripts/private-node-relay.mjs
+!wallets/vase-web/src/connect-check.js
+!wallets/vase-web/src/testnet-review-profile.js
+!wallets/vase-web/vite.live.config.js
+!docs/lotus-v2/network-profiles/v1.json
+!docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json

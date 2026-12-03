@@ -1,0 +1,39 @@
+{
+  "name": "vase-web-preview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/package.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4180 --strictPort",
+    "test": "node --test tests/profile.test.js tests/nakamoto-parity.test.js tests/connect-identity.test.js tests/issue-payout-wire.test.js tests/starter-funds-cycle.test.js",
+    "test:browser": "node tests/browser.mjs",
+    "sdk:prepare": "node scripts/prepare-nakamoto.mjs",
+    "prebuild": "npm run sdk:prepare && node --test tests/nakamoto-parity.test.js",
+    "pretest": "npm run sdk:prepare",
+    "pretest:browser": "npm run sdk:prepare",
+    "build:live": "npm run sdk:prepare -- --live && vite build --config vite.live.config.js && node scripts/package-live.mjs",
+    "build:starter-funds": "npm run sdk:prepare -- --live && vite build --config vite.starter-funds.config.js",
+    "preview:live": "node scripts/live-server.mjs",
+    "test:live": "node tests/live-browser.mjs",
+    "fund:live": "node scripts/fund-live.mjs",
+    "build:site-demo": "npm run sdk:prepare && vite build --mode site-demo --outDir dist-practice --emptyOutDir && node scripts/package.mjs --site-demo",
+    "test:recovery": "npm run sdk:prepare -- --live && node tests/recovery-code.mjs"
+  },
+  "dependencies": {
+    "@metamask/browser-passworder": "6.0.0",
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
+    "buffer": "6.0.3",
+    "chronik-client": "4.3.1",
+    "jsqr": "1.4.0",
+    "qrcode": "1.5.4",
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "playwright": "1.65.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.0"
+  }
+}
