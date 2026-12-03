@@ -96,7 +96,7 @@ for i in 0 1 2; do
 done
 
 echo "[2/5] Mining 115 initial regtest blocks on Node 0 to mature coinbase UTXOs..."
-MINER_ADDR="$(cli_node 0 getnewaddress)"
+MINER_ADDR="$(cli_node 0 getnewaddress "" "native")"
 cli_node 0 generatetoaddress 115 "${MINER_ADDR}" >/dev/null
 
 # Wait for Node 1 and Node 2 to sync to height 115
