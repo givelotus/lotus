@@ -21,12 +21,12 @@ function fixtureAddress(note) {
 }
 
 export function parseRecipient(recipient) {
-  if (typeof recipient !== 'string') throw new Error('Enter a Lotus V2 regtest address.');
+  if (typeof recipient !== 'string') throw new Error('Enter a Lotus practice address.');
   const address = recipient.trim();
   const decoded = decodeLotusV2Address(chain, address);
-  if (!decoded.ok) throw new Error('Enter a valid Lotus V2 regtest address.');
+  if (!decoded.ok) throw new Error('Enter a valid Lotus practice address.');
   if (decoded.value.type !== 0 || encodeLotusV2Address(chain, 0, decoded.value.root) !== recipientAddress) {
-    throw new Error('Use the example regtest recipient for this preview.');
+    throw new Error('Use the example practice recipient for this preview.');
   }
   return recipientAddress;
 }
@@ -47,18 +47,38 @@ export function formatXpi(atoms) {
 }
 
 export function preparePayment(recipient, amount, balance = startingBalance) {
+  const recipientText = typeof recipient === 'string' ? recipient.trim() : '';
+  const amountText = typeof amount === 'string' ? amount.trim() : '';
+  if (!recipientText && !amountText) {
+    throw new Error('Enter an amount in XPI and a recipient address.');
+  }
   const address = parseRecipient(recipient);
-  if (typeof amount !== 'string' || !/^\d{1,2}(?:\.\d{1,6})?$/.test(amount.trim())) {
+  if (typeof amount !== 'string') {
     throw new Error('Enter an amount in XPI with up to six decimal places.');
   }
-  const [whole, fraction = ''] = amount.trim().split('.');
-  const amountAtoms = Number(whole) * 10 ** profile.decimals + Number(fraction.padEnd(profile.decimals, '0'));
-  if (amountAtoms !== profile.observed_payment.send_atoms) {
-    throw new Error('The pinned example payment sends exactly 1 XPI.');
+  if (/^-(?:\d+(?:\.\d+)?|\.\d+)$/.test(amountText)) {
+    throw new Error('Enter a positive amount in XPI.');
+  }
+  if (!/^\d+(?:\.\d{1,6})?$/.test(amountText)) {
+    throw new Error('Enter an amount in XPI with up to six decimal places.');
+  }
+  const [whole, fraction = ''] = amountText.split('.');
+  const scale = 10n ** BigInt(profile.decimals);
+  const amountAtomsBig = BigInt(whole) * scale + BigInt(fraction.padEnd(profile.decimals, '0'));
+  if (amountAtomsBig <= 0n) {
+    throw new Error('Enter a positive amount in XPI.');
   }
   const { fee_atoms: feeAtoms, total_debit_atoms: totalAtoms } = profile.observed_payment;
-  if (balance < totalAtoms) throw new Error('The fixture balance cannot cover this payment.');
-  return { recipient: address, amountAtoms, feeAtoms, totalAtoms };
+  if (amountAtomsBig > BigInt(balance)) {
+    throw new Error('Amount exceeds available balance.');
+  }
+  if (amountAtomsBig !== BigInt(profile.observed_payment.send_atoms)) {
+    throw new Error('The practice example payment sends exactly 1 XPI.');
+  }
+  if (BigInt(balance) < BigInt(totalAtoms)) {
+    throw new Error('Amount exceeds available balance.');
+  }
+  return { recipient: address, amountAtoms: Number(amountAtomsBig), feeAtoms, totalAtoms };
 }
 
 export function makeReceipt(payment, number) {
