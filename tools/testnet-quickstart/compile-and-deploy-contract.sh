@@ -25,7 +25,7 @@ CONTRACT_PAYLOAD='{
   }
 }'
 
-echo "[1/3] Compiling Hashlock.lotus via tools/lotus-v2-compiler..."
+echo "[1/3] Compiling Hashlock.lotus via tools/lotus-compiler..."
 curl -sf -X POST "${BASE_URL}/api/compile" \
   -H "Content-Type: application/json" \
   -d "${CONTRACT_PAYLOAD}" | node -e '

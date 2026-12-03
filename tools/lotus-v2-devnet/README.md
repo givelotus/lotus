@@ -16,7 +16,7 @@ Do not point this tool at a running production process or existing chain home.
 Build the shared compiler from the same checkout using its committed lockfile:
 
 ```sh
-cd tools/lotus-v2-compiler
+cd tools/lotus-compiler
 npm ci
 npm run build
 ```

@@ -62,7 +62,7 @@ Build the compiler in this checkout with the Node version supported by its
 package:
 
 ```sh
-cd tools/lotus-v2-compiler
+cd tools/lotus-compiler
 npm ci --ignore-scripts
 npm run build
 cd ../..
@@ -78,7 +78,7 @@ Node; setup does not search PATH or download programs.
 python3 tools/lotus-v2-devnet/prepare-local.py \
   --daemon /absolute/lotus-v2-native/build/src/lotusd \
   --wallet-client /absolute/lotus-v2-native/build/src/wallet/lotus-v2-wallet-client \
-  --compiler /absolute/lotus/tools/lotus-v2-compiler \
+  --compiler /absolute/lotus/tools/lotus-compiler \
   --node /absolute/path/to/node \
   --output /absolute/existing-parent/local-inputs \
   --session /absolute/existing-parent/new-session

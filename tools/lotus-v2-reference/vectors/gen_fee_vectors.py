@@ -148,8 +148,8 @@ assert _branch_leaf(keyhash(1)).hex() == "84f3ac422780d391bc9210fa6e19dc8d0fd2bb
 
 HTLC_PREIMAGE = b"\x42" * 32
 HTLC_REFUND_HEIGHT = 1_000
-# Compiled by tools/lotus-v2-compiler (dist/generic.js compileContract) from the
-# `Htlc` contract in tools/lotus-v2-compiler/README.md, with recipient = key 1,
+# Compiled by tools/lotus-compiler (dist/generic.js compileContract) from the
+# `Htlc` contract in tools/lotus-compiler/README.md, with recipient = key 1,
 # sender = key 2, digest = sha256(HTLC_PREIMAGE) and refundHeight = 1000. The
 # reference cannot run the compiler, so the scripts are pinned with the leaves
 # and root the compiler reported; the generator recomputes both.

@@ -34,22 +34,24 @@ how `-s ours` bridges work.
 
 ## Terminology & Naming Policy
 
-- **"Lotus" and "XPI" always refer to the current protocol.** Write **Lotus** and **XPI** in user-facing copy, specs, headings, and new tool/package names. Do **not** prefix new tools, packages, or prose with `V2` / `v2` (e.g., prefer `lotus-compiler` over `lotus-v2-compiler`—there was never a v1 compiler).
+- **"Lotus" and "XPI" always refer to the current protocol.** Write **Lotus** and **XPI** in user-facing copy, specs, headings, and new tool/package names. Do **not** prefix new tools, packages, or prose with `V2` / `v2` (e.g., name tools `lotus-compiler` rather than adding a `v2` prefix—there was never a v1 compiler).
 - **"Lotus Legacy", "Legacy Lotus", or "Lotus v1" refer to the old chain**, and should be mentioned only when historical, migration, or archival context genuinely requires it.
 - **Frozen internal identifiers:** Retain existing `lotus-v2` strings only where required for wire/schema/path compatibility (e.g., `lotus-v2/contract-artifact/2`, existing directory paths until formally renamed)—never let them bleed into user-facing prose or new names.
 
 ## What is Lotus?
 
-Lotus (`XPI`) is a trust-minimized peer-to-peer Proof-of-Work monetary protocol originally forked from eCash (Bitcoin ABC). It features:
-- A $\log_2(\text{difficulty})$ issuance curve (`GetBlockSubsidy` in `src/validation.cpp`)
-- Base-burn fee splitting (`GetBlockValue` burns 50% of transaction fees; miners and coinbase outputs split the remaining 50% + subsidy)
-- Merkleized transaction IDs (`GetId()` / `TxId`) alongside raw-serialization `GetHash()` (`TxHash`)
-- 160-byte block headers (`CBlockHeader`) and block-level `vMetadata`
-- Taproot (`P2TR` with optional 32-byte state parameter) and `SIGHASH_LOTUS`
-- XAddress format (`lotus_` prefix on mainnet)
-- Both an **in-process Rust/C++ Chronik indexer** (`-chronik=1`, HTTP/WS on port `8331`) and an **NNG pub/sub interface** (`src/nng_interface/`)
+Lotus (`XPI`) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work monetary protocol whose issuance is governed by mining difficulty as an adversarially-revealed signal. The current protocol features:
+- **134-byte block headers** and a **prefix-compressed UTXO tree** (`utxo_root` commitment)
+- **Snowstorm** sub-second finality layered over Proof-of-Work
+- **Native tokens** and **multi-branch MAST covenants** with a static compute-unit (`cu`) VM
+- **Bech32m addresses** (`xpi1...`) and the Lotus smart-contract compiler (`tools/lotus-compiler/`)
+- **In-process Rust/C++ Chronik indexer** (`-chronik=1`) and an **NNG pub/sub interface** (`src/nng_interface/`)
 
-**Mainnet candidate:** The custom mining scheduler is corrected in patch 001, with its tests; patch 246 no longer replaces it with upstream selection. The corrected 153-patch chain on `8c67fe1e85a602204a2ce65aa3b643469c2c3a1d` passes clean replay, Chronik-enabled C++/Rust builds, and all 156 C++ checks. A fresh isolated Chronik node replayed mainnet through 1,401,052, accepted fresh blocks, passed 11-block/15-transaction RPC parity and `verifychain 4 1000`. Production and published assets remain untouched; earlier validation of the temporary upstream-restoration tree is historical evidence only.
+### Lotus Legacy (v1)
+
+The previous Lotus Legacy (v1) chain (maintained in `daemon/lotusv1`) was forked from eCash (Bitcoin ABC) and features a $\log_2(\text{difficulty})$ issuance curve (`GetBlockSubsidy` in `src/validation.cpp`), 50% base-burn fee splitting (`GetBlockValue`), Merkleized `TxId`s (`GetId()`) alongside `TxHash` (`GetHash()`), 160-byte `CBlockHeader` with block-level `vMetadata`, Taproot (`P2TR`) with `SIGHASH_LOTUS`, and `lotus_` XAddresses.
+
+**Legacy mainnet candidate:** The custom mining scheduler is corrected in patch 001, with its tests; patch 246 no longer replaces it with upstream selection. The corrected 153-patch chain on `8c67fe1e85a602204a2ce65aa3b643469c2c3a1d` passes clean replay, Chronik-enabled C++/Rust builds, and all 156 C++ checks. A fresh isolated Chronik node replayed mainnet through 1,401,052, accepted fresh blocks, passed 11-block/15-transaction RPC parity and `verifychain 4 1000`. Production and published assets remain untouched; earlier validation of the temporary upstream-restoration tree is historical evidence only.
 
 Trademark: "Lotus" is owned by Shammah Chancellor. All repos under `givelotus/` use it with permission.
 
@@ -66,6 +68,8 @@ lotus/
 │   ├── ecashd, lotusd, lotusv1, doged, bitcoind, bitcoincashd   # Source submodules
 │   ├── patches/         # Frozen exports and review candidates; see patches/README.md
 │   └── docs/            # patch-strategy.md, impcpd-methodology.md, v1-8c67fe1e85-validation.md
+├── tools/
+│   └── lotus-compiler/  # Lotus smart-contract compiler, standard library, and test suite
 ├── sdk/
 │   ├── typescript/nakamoto/ # Browser-safe multichain TypeScript SDK
 │   ├── dart/            # Dart SDK (extracted from wallets/vase)
@@ -73,7 +77,7 @@ lotus/
 ├── wallets/
 │   └── vase/            # Flutter mobile wallet (vase-client Dart) + Go vase-server
 ├── miner/               # GPU miner (OpenCL)
-├── docs/                # V1 specifications, historical architecture decisions, and guides
+├── docs/                # Current Lotus protocol specifications, legacy archive, and guides
 └── .github/workflows/   # CI/CD: release-daemon.yml builds & publishes lotusd + Chronik binaries on v* tags
 ```
 

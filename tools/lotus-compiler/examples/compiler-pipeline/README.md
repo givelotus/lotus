@@ -4,7 +4,7 @@ This example exercises the promise-based semantic scheduler and the symbolic
 optimizer over lowered P03 stack instructions. Parsing happens once, synchronously;
 method and root compilation run as dependency jobs over that retained program.
 
-From `tools/lotus-v2-compiler`:
+From `tools/lotus-compiler`:
 
 ```sh
 npm ci

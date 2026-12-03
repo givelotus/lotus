@@ -6,7 +6,7 @@ source maps and static resource reports. The programs use the typed compiler
 grammar in this package. All template values are deterministic public examples.
 
 ```sh
-cd tools/lotus-v2-compiler
+cd tools/lotus-compiler
 npm ci
 npm run build
 python3.13 -m venv /tmp/lotus-v2-gallery-venv
@@ -52,7 +52,7 @@ direct Hashlock example, showing that the helper is copied into its caller.
 The fungible token gallery can also be generated on its own:
 
 ```sh
-cd tools/lotus-v2-compiler
+cd tools/lotus-compiler
 npm ci
 npm run build
 # LOTUS_V2_PYTHON points to the environment described in the compiler README.

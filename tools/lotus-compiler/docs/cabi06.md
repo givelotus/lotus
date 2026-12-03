@@ -56,12 +56,12 @@ synthetic digest is not authenticated from a transaction. Native execution and
 authenticated signing remain sequential integration gates pending the contextual
 native runner. Signed native unsupported results must not be called rejection.
 
-Run from `tools/lotus-v2-compiler` after installing reference VM dependencies:
+Run from `tools/lotus-compiler` after installing reference VM dependencies:
 
 ```sh
 npm ci --ignore-scripts
 npm run build
-LOTUS_V2_PYTHON=/private/tmp/lotus-v2-compiler-review-venv/bin/python \
+LOTUS_V2_PYTHON=/private/tmp/lotus-compiler-review-venv/bin/python \
   node --test test/cabi06-equivalence.test.mjs
 ```
 

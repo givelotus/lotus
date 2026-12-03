@@ -19,7 +19,7 @@ token PerMintLimit<issuer: PublicKey, limit: Amount> {
 }
 ```
 
-The node supplies `delta`; it is absent from witness arguments. The [VM cases](evidence/cases.json) accept 1000 units under a limit of 1000 in each of two distinct transactions and reject 1001. The two accepted invocations use distinct hypothetical funding coins, not a connected two-transaction ledger. Nevertheless the script has no state linking them: it cannot enforce a lifetime cap. There are no transfer restrictions in this small mint slice. The existing [fungible gallery](../../../../tools/lotus-v2-compiler/examples/gallery/README.md) separately exercises mandatory transfer branches, mint, transfer and merge.
+The node supplies `delta`; it is absent from witness arguments. The [VM cases](evidence/cases.json) accept 1000 units under a limit of 1000 in each of two distinct transactions and reject 1001. The two accepted invocations use distinct hypothetical funding coins, not a connected two-transaction ledger. Nevertheless the script has no state linking them: it cannot enforce a lifetime cap. There are no transfer restrictions in this small mint slice. The existing [fungible gallery](../../../../tools/lotus-compiler/examples/gallery/README.md) separately exercises mandatory transfer branches, mint, transfer and merge.
 
 ## Proposed controller and lifecycle
 

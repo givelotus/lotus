@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# Run from tools/lotus-v2-compiler after npm ci. No native stages are implied.
+# Run from tools/lotus-compiler after npm ci. No native stages are implied.
 : "${LOTUS_V2_PYTHON:?Set Python with reference requirements and jsonschema}"
 : "${COVERAGE_OUTPUT:?Set fresh absolute output directory}"
 mkdir -p "$COVERAGE_OUTPUT"

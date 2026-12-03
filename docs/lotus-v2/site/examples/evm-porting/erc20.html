@@ -309,7 +309,7 @@
         require(checksig(sig, issuer));
     }
 }</code></pre>
-<p>The node supplies <code>delta</code>; it is absent from witness arguments. The <a href="evidence/cases.json">VM cases</a> accept 1000 units under a limit of 1000 in each of two distinct transactions and reject 1001. The two accepted invocations use distinct hypothetical funding coins, not a connected two-transaction ledger. Nevertheless the script has no state linking them: it cannot enforce a lifetime cap. There are no transfer restrictions in this small mint slice. The existing <a href="../../../../tools/lotus-v2-compiler/examples/gallery/README.html">fungible gallery</a> separately exercises mandatory transfer branches, mint, transfer and merge.</p>
+<p>The node supplies <code>delta</code>; it is absent from witness arguments. The <a href="evidence/cases.json">VM cases</a> accept 1000 units under a limit of 1000 in each of two distinct transactions and reject 1001. The two accepted invocations use distinct hypothetical funding coins, not a connected two-transaction ledger. Nevertheless the script has no state linking them: it cannot enforce a lifetime cap. There are no transfer restrictions in this small mint slice. The existing <a href="../../../../tools/lotus-compiler/examples/gallery/README.html">fungible gallery</a> separately exercises mandatory transfer branches, mint, transfer and merge.</p>
 <h2 id="proposed-controller-and-lifecycle">Proposed controller and lifecycle</h2>
 <p>LC-1 sketch below uses proposed standard-library operations, not existing compiler syntax:</p>
 <pre><code class="language-text">contract SupplyController&lt;issuer: PublicKey, cap: Amount&gt; {

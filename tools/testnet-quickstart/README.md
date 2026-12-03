@@ -8,7 +8,7 @@ Turnkey local 3-node Lotus V2 regtest cluster with **embedded Chronik (`libmdbx`
 
 - Built `lotusd` and `lotus-cli` binaries (either in `build/src/` or specified via `LOTUS_BIN_DIR=/path/to/build/src`).
 - Node.js 20+ (`node` and `npm`).
-- Dependencies installed in `tools/lotus-v2-compiler` and `explorer/v2`.
+- Dependencies installed in `tools/lotus-compiler` and `explorer/v2`.
 
 ---
 
@@ -59,7 +59,7 @@ Broadcasts:
 ```bash
 ./tools/testnet-quickstart/compile-and-deploy-contract.sh
 ```
-Compiles `Hashlock.lotus` via `tools/lotus-v2-compiler`, prints its Tapscript V2 branch ASM, leaf hash, and root commitment (`0x5220 || root32`), funds it on Node 0, spends it using a V2 `version=7` witness stack, and mines a confirming block.
+Compiles `Hashlock.lotus` via `tools/lotus-compiler`, prints its Tapscript V2 branch ASM, leaf hash, and root commitment (`0x5220 || root32`), funds it on Node 0, spends it using a V2 `version=7` witness stack, and mines a confirming block.
 
 ---
 

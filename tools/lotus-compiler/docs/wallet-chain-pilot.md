@@ -28,8 +28,8 @@ explicit provisional manifest:
 
 ```sh
 PYTHONPATH=tools/lotus-v2-reference \
-/private/tmp/lotus-v2-compiler-review-venv/bin/python \
-  tools/lotus-v2-compiler/test/wallet-chain-pilot/run.py \
+/private/tmp/lotus-compiler-review-venv/bin/python \
+  tools/lotus-compiler/test/wallet-chain-pilot/run.py \
   --manifest /path/to/explicit-command-manifest.json \
   --daemon /path/to/lotusd --daemon-source 'exact reviewed source/build' \
   --wallet-helper /path/to/lotus-v2-wallet-pilot \
@@ -103,8 +103,8 @@ PYTHONPATH=tools/lotus-v2-reference \
 LOTUS_V2_PILOT_MANIFEST=/path/to/manifest.json \
 LOTUS_V2_PILOT_DAEMON=/path/to/matching/lotusd \
 LOTUS_V2_WALLET_HELPER=/path/to/matching/lotus-v2-wallet-pilot \
-/private/tmp/lotus-v2-compiler-review-venv/bin/python \
-  tools/lotus-v2-compiler/test/wallet-chain-pilot/test_wallet_pilot.py
+/private/tmp/lotus-compiler-review-venv/bin/python \
+  tools/lotus-compiler/test/wallet-chain-pilot/test_wallet_pilot.py
 ```
 
 This is a fresh single-key, single-policy native Payment gate. General coin

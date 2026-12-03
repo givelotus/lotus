@@ -1,6 +1,6 @@
 # Lotus Language Reference
 
-Status: active development specification, tracking `tools/lotus-v2-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@lotus/v2-payment-compiler`.
+Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@lotus/v2-payment-compiler`.
 
 ---
 
@@ -352,7 +352,7 @@ Multi-file projects use `lotus.toml` (strict TOML subset with `[package]`, `[dep
 
 ### 6.3 Artifact v2 schema & provenance
 
-Compiled contracts emit JSON conforming to `lotus-v2/contract-artifact/2` (`tools/lotus-v2-compiler/artifact-v2.schema.json`):
+Compiled contracts emit JSON conforming to `lotus-v2/contract-artifact/2` (`tools/lotus-compiler/artifact-v2.schema.json`):
 
 | Top-level field | Purpose |
 | --- | --- |
@@ -367,7 +367,7 @@ Compiled contracts emit JSON conforming to `lotus-v2/contract-artifact/2` (`tool
 
 ### 6.4 Compiler CLI & JavaScript / TypeScript API
 
-Package: `@lotus/v2-payment-compiler` (`tools/lotus-v2-compiler/`).
+Package: `@lotus/v2-payment-compiler` (`tools/lotus-compiler/`).
 
 | CLI Command | Purpose |
 | --- | --- |
@@ -500,7 +500,7 @@ function payout(num: Amount, den: Int) {
 
 ## 8. Standard Contracts
 
-The Lotus Standard Library (`tools/lotus-v2-compiler/std/`, exported via `@lotus/v2-payment-compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
+The Lotus Standard Library (`tools/lotus-compiler/std/`, exported via `@lotus/v2-payment-compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
 
 Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.
 

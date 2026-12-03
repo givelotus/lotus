@@ -5,7 +5,7 @@
 //   38cfb7d273 (scratch/smt/utxoC-folded6), the address codec's valid and
 //   invalid vectors with the reference rejection reasons.
 // - reference-signed-payment-v1.json, key3-one-output.json,
-//   key4-two-outputs.json: tools/lotus-v2-compiler/fixtures (Lotus repository
+//   key4-two-outputs.json: tools/lotus-compiler/fixtures (Lotus repository
 //   b8bb21f438), P01 commitments and BIP340 signatures from the independent
 //   reference tool.
 // Commitment vectors are quoted from lotusd src/lotus_v2/test_commitment.cpp

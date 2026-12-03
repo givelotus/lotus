@@ -8,13 +8,13 @@ process using an isolated new home. It exercises persistent restart, rejection
 without state change, disconnect and reconnect. It opens no sockets.
 
 Build the compiler first with `npm ci --ignore-scripts && npm run build` in
-`tools/lotus-v2-compiler`. Use the reference Python environment with blake3 and
+`tools/lotus-compiler`. Use the reference Python environment with blake3 and
 coincurve. From the repository root:
 
 ```sh
 PYTHONPATH=tools/lotus-v2-reference \
-/private/tmp/lotus-v2-compiler-review-venv/bin/python \
-  tools/lotus-v2-compiler/test/development-chain-pilot/run.py \
+/private/tmp/lotus-compiler-review-venv/bin/python \
+  tools/lotus-compiler/test/development-chain-pilot/run.py \
   --manifest /path/to/explicit-command-manifest.json \
   --daemon /path/to/reviewed/lotusd \
   --daemon-source 'exact reviewed commit and build scope' \
@@ -66,8 +66,8 @@ PYTHONPATH=tools/lotus-v2-reference \
 LOTUS_V2_PILOT_MANIFEST=/path/to/explicit-command-manifest.json \
 LOTUS_V2_PILOT_DAEMON=/path/to/reviewed/lotusd \
 LOTUS_V2_PILOT_DAEMON_SOURCE='reviewed commit/build scope' \
-/private/tmp/lotus-v2-compiler-review-venv/bin/python \
-  tools/lotus-v2-compiler/test/development-chain-pilot/test_pilot.py
+/private/tmp/lotus-compiler-review-venv/bin/python \
+  tools/lotus-compiler/test/development-chain-pilot/test_pilot.py
 ```
 
 Observed 2026-10-15: the supplied provisional command manifest in
