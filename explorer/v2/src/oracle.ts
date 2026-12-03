@@ -1,13 +1,13 @@
 /**
  * Deterministic Lotus V2 Network Stats & PoW Energy-Spend XPI Price Oracle.
  *
- * Implements the `/v2/explorer/v1/stats`, `/v2/explorer/v1/stats/history`,
- * `/v2/explorer/v1/price`, and `/v2/explorer/v1/price/history` calculations
+ * Implements the `/v1/explorer/stats`, `/v1/explorer/stats/history`,
+ * `/v1/explorer/price`, and `/v1/explorer/price/history` calculations
  * specified in `docs/lotus-v2/explorer-api.md` (Issue #47 + PoW AVU oracle).
  *
  * 1 AVU === 1 kWh === 3.6e6 Joules.
  * All returned numeric fields are canonical decimal or unsigned integer strings
- * matching the `/v2/explorer/v1` schema contract (no JSON numbers).
+ * matching the `/v1/explorer` schema contract (no JSON numbers).
  */
 
 export const ATOMS_PER_XPI = 1_000_000n;

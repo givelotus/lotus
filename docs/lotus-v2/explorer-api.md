@@ -1,10 +1,10 @@
 # Explorer API, network stats, and energy-spend price oracle
 
-Status: active development draft, promoting and extending the `/v2/explorer/v1` contract ([implementation plan](research/plans/lotus-v2-explorer-api.md)) with canonical network statistics, circulation/burn accounting, hosted pool telemetry (Issue #47), and the PoW energy-spend XPI price oracle.
+Status: active development draft, promoting and extending the `/v1/explorer` contract ([implementation plan](research/plans/lotus-v2-explorer-api.md)) with canonical network statistics, circulation/burn accounting, hosted pool telemetry (Issue #47), and the PoW energy-spend XPI price oracle.
 
 ## Representation and common envelope
 
-All Explorer data endpoints live under `/v2/explorer/v1`.
+All Explorer data endpoints live under `/v1/explorer` (where `v1` is the Explorer API major version; Lotus Legacy endpoints, if ever added, use `/legacy/explorer`).
 
 - **Hashes:** 64 lowercase hex characters in native digest/wire order (never reversed).
 - **Integers and amounts:** All integers in new routes (heights, counts, flags, atom amounts) are canonical unsigned decimal strings. Fixed-point ratios and prices (`avu_per_xpi`, `usd_per_xpi`, `usd_per_kwh`, `inflation_pct`) are canonical decimal strings with explicit units. Booleans remain JSON booleans; unavailable values are `null` (never `0`).
@@ -37,7 +37,7 @@ Every data route accepts optional `snapshot_token` to pin multi-request views to
 
 ### Capabilities (`/status`)
 
-`/v2/explorer/v1/status` reports `capabilities` booleans so clients degrade honestly:
+`/v1/explorer/status` reports `capabilities` booleans so clients degrade honestly:
 
 `blocks`, `transactions`, `transaction_wire`, `outputs`, `assets`, `asset_events`, `branches`, `accepted_pool`, `detached_history`, `finality`, `stats`, `pool_telemetry`, `price_oracle`.
 

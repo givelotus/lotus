@@ -89,16 +89,16 @@ export class Client {
  }
  async request(route:string,signal:AbortSignal,token?:string,body?:ObjectValue):Promise<Envelope>{
    if(token&&token.length>2048)throw new Error('Snapshot token limit');const encoded=body?JSON.stringify(body):undefined;if(encoded&&new TextEncoder().encode(encoded).length>32768)throw new Error('Request body limit');
-   const url=new URL(this.base+'/v2/explorer/v1'+route);if(token)url.searchParams.set('snapshot_token',token);if(new TextEncoder().encode(url.search).length>32768)throw new Error('Query limit');
+   const url=new URL(this.base+'/v1/explorer'+route);if(token)url.searchParams.set('snapshot_token',token);if(new TextEncoder().encode(url.search).length>32768)throw new Error('Query limit');
    // These POST endpoints are explicitly read-only query wrappers. Every other
    // POST is sent once; only GET and these exact routes may retry a 503.
-   const readonlyBranch=body!==undefined&&['/v2/explorer/v1/branches/outputs','/v2/explorer/v1/branches/utxos'].includes(url.pathname);
+   const readonlyBranch=body!==undefined&&['/v1/explorer/branches/outputs','/v1/explorer/branches/utxos'].includes(url.pathname);
    return this.read(url,signal,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:encoded},body===undefined||readonlyBranch,async(response,attemptSignal)=>{
      const parsed=await responseJson(response,attemptSignal);const envelope=validateEnvelope(parsed);validateRoute(route,envelope.data);return envelope;
    });
  }
  async status(signal:AbortSignal):Promise<ObjectValue>{
-   return this.read(new URL(this.base+'/v2/explorer/v1/status'),signal,{method:'GET'},true,async(response,attemptSignal)=>validateStatus(await responseJson(response,attemptSignal)));
+   return this.read(new URL(this.base+'/v1/explorer/status'),signal,{method:'GET'},true,async(response,attemptSignal)=>validateStatus(await responseJson(response,attemptSignal)));
  }
 }
 function abortable<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
