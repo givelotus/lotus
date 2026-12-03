@@ -87,6 +87,11 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "In Practice: Developers write typed contracts and tokens with version pragmas, locked packages, and generated wallet bindings that handle signing modes and parabolic fees automatically.",
         "Under the Hood: Pratt parser -> Forth-like stack IR -> frozen v1/v2 bounded symbolic optimizer -> sorted-leaf MAST policy roots, CABI-07/08 offline packages, and deterministic artifact recompilation.",
     ),
+    "explorer-api.md": (
+        "Why: Define one canonical, reorg-safe Explorer API for chain inspection, network supply/burn/pool statistics, and a PoW energy-spend XPI price oracle.",
+        "In Practice: Explorer and downstream apps can query exact native-XPI circulation, protocol burns, mining pool telemetry, and an energy-derived XPI reference price (with optional history) without relying on exchange spot feeds.",
+        "Under the Hood: Snapshot-pinned /v2/explorer/v1/* JSON envelopes with decimal-string u64 accounting, /stats + /stats/history (Issue #47), and /price + /price/history (AVU/kWh and USD per XPI from canonical nBits and miner subsidy).",
+    ),
 }
 
 NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
@@ -121,6 +126,7 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("message-signing.md", "Message Signing & Proofs"),
             ("psbt.md", "Native PSBT Profile"),
             ("browser-connect.md", "Browser Connect (lotus-connect/1)"),
+            ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
             ("examples/README.md", "Smart Contract Examples"),
             ("examples/evm-porting/README.md", "EVM-to-Lotus Porting Guide"),
             ("examples/evm-porting/erc20.md", "Porting ERC-20 Tokens"),
