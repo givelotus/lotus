@@ -90,7 +90,7 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
     "explorer-api.md": (
         "Why: Define one canonical, reorg-safe Explorer API for chain inspection, network supply/burn/pool statistics, and a PoW energy-spend XPI price oracle.",
         "In Practice: Explorer and downstream apps can query exact native-XPI circulation, protocol burns, mining pool telemetry, and an energy-derived XPI reference price (with optional history) without relying on exchange spot feeds.",
-        "Under the Hood: Snapshot-pinned /v2/explorer/v1/* JSON envelopes with decimal-string u64 accounting, /stats + /stats/history (Issue #47), and /price + /price/history (AVU/kWh and USD per XPI from canonical nBits and miner subsidy).",
+        "Under the Hood: Snapshot-pinned /v1/explorer/* JSON envelopes with decimal-string u64 accounting, /stats + /stats/history (Issue #47), and /price + /price/history (AVU/kWh and USD per XPI from canonical nBits and miner subsidy).",
     ),
 }
 

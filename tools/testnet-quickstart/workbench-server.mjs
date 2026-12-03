@@ -1493,7 +1493,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   }
 
   const ctx = await buildExplorerSnapshot(primary);
-  const sub = urlObj.pathname.replace(/^\/v2\/explorer\/v1/, '');
+  const sub = urlObj.pathname.replace(/^\/(?:v1\/explorer|v2\/explorer\/v1)/, '');
 
   if (sub === '/status') {
     const anchor = { block_id: ctx.snapshot.tip, height: ctx.snapshot.height };
@@ -2034,8 +2034,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // Serve `/v2/explorer/v1/*` routes for canonical explorer/v2 compatibility
-    if (pathname.startsWith('/v2/explorer/v1/')) {
+    // Serve `/v1/explorer/*` (and legacy `/v2/explorer/v1/*` alias) for canonical explorer/v2 compatibility
+    if (pathname.startsWith('/v1/explorer/') || pathname.startsWith('/v2/explorer/v1/')) {
       const bodyBuf = req.method === 'POST' ? await readRequestBody(req) : Buffer.alloc(0);
       const { status, json } = await handleCanonicalExplorerV1(req, urlObj, bodyBuf);
       sendJson(res, status, json);

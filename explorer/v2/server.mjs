@@ -11,7 +11,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' http://127.0.0.1:* http://localhost:* http://[::1]:*; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'");
  try{
  const incoming=new URL(req.url,'http://127.0.0.1');
- if(incoming.pathname.startsWith('/v2/explorer/v1/')&&api){
+ if(incoming.pathname.startsWith('/v1/explorer/')&&api){
   if(!['GET','POST'].includes(req.method)){res.writeHead(405).end();return;}
   let bytes=0;const chunks=[];const deadline=setTimeout(()=>{if(!res.headersSent)res.writeHead(503,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',error:{code:'index_unavailable',meaning:'Private proxy incoming body deadline exceeded'},snapshot:null,coverage:null}));req.destroy();},15000);deadline.unref();
   try{for await(const chunk of req){bytes+=chunk.length;if(bytes>32768){res.writeHead(413).end();return;}chunks.push(chunk);}}finally{clearTimeout(deadline);}

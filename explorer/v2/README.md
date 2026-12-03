@@ -1,6 +1,6 @@
 # Private Lotus V2 explorer
 
-This browser client implements the private `/v2/explorer/v1` contract in
+This browser client implements the private `/v1/explorer` contract in
 `docs/plans/lotus-v2-explorer-api.md`. It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts

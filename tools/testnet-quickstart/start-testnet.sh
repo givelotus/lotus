@@ -135,7 +135,7 @@ node "${REPO_ROOT}/explorer/v2/server.mjs" \
 echo $! > "${RUN_DIR}/explorer.pid"
 
 for _ in {1..40}; do
-  if curl -sf "http://127.0.0.1:${EXPLORER_PORT}/v2/explorer/v1/status" >/dev/null 2>&1; then
+  if curl -sf "http://127.0.0.1:${EXPLORER_PORT}/v1/explorer/status" >/dev/null 2>&1; then
     break
   fi
   sleep 0.2
