@@ -119,7 +119,7 @@ try {
   await button(page, 'Simulate payment').click();
   await heading(page, 'Payment simulated');
   assert.equal(await page.locator('.payment-details dd').first().textContent(), 'Practice wallet · Simulated XPI');
-  assert.equal(await page.locator('.receipt-id').textContent(), 'vase-regtest-preview-0001');
+  assert.equal(await page.locator('.receipt-id').textContent(), 'vase-practice-preview-0001');
   await button(page, 'Back to balance').click();
   assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
   await page.reload();
@@ -144,7 +144,7 @@ try {
   await button(page, 'Use example payment').click();
   await button(page, 'Review payment').click();
   await button(page, 'Simulate payment').click();
-  assert.equal(await page.locator('.receipt-id').textContent(), 'vase-regtest-preview-0001');
+  assert.equal(await page.locator('.receipt-id').textContent(), 'vase-practice-preview-0001');
   await button(page, 'Back to balance').click();
   await button(page, 'Settings').click();
   await button(page, 'Reset practice wallet').click();
@@ -291,7 +291,7 @@ try {
   popup = await openApproval();
   await decide(popup, 'Approve fixture payment');
   await page.getByText('Fixture payment approved. Broadcast was disabled.', { exact: true }).waitFor();
-  assert.equal(await page.locator('#receipt').textContent(), 'vase-regtest-preview-0001 · 1.287 XPI total');
+  assert.equal(await page.locator('#receipt').textContent(), 'vase-practice-preview-0001 · 1.287 XPI total');
   assert.equal(await page.locator('#balance').textContent(), '3.713 XPI');
 
   async function probe({ site = merchant, requestedChains = [caip2], changes = {}, response, duplicate = false }) {

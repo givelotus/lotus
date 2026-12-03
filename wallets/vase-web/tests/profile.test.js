@@ -21,7 +21,7 @@ test('pinned payment and deterministic local receipt use exact atom values', () 
   assert.equal(formatXpi(1), '0.000001 XPI');
   assert.equal(formatXpi(0), '0.00 XPI');
   assert.deepEqual(makeReceipt(payment, 1), {
-    ...payment, id: 'vase-regtest-preview-0001', profile: profile.profile,
+    ...payment, id: 'vase-practice-preview-0001', profile: profile.profile,
     network: 'regtest', status: 'simulated', broadcast: false,
   });
 });
