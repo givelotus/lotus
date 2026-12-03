@@ -1,4 +1,4 @@
-# Lotus Language Reference & Standard Contracts Cookbook
+# Lotus Language Reference
 
 Status: active development specification, tracking `tools/lotus-v2-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@lotus/v2-payment-compiler`.
 
@@ -498,11 +498,11 @@ function payout(num: Amount, den: Int) {
 
 ---
 
-## 8. Commented 95/5 Canonical Standard Contracts Cookbook
+## 8. Standard Contracts
 
-The Lotus V2 Standard Library (`tools/lotus-v2-compiler/std/`, exported via `@lotus/v2-payment-compiler/std`) provides pre-audited, pragma-pinned templates covering ~95% of real-world custody, token, NFT, and DeFi use cases. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
+The Lotus V2 Standard Library (`tools/lotus-v2-compiler/std/`, exported via `@lotus/v2-payment-compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
 
-Every listing below is complete, commented with the rationale behind each security invariant, and compile-verified in CI.
+Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.
 
 ### 8.1 Core Custody & Escrow
 
@@ -510,7 +510,7 @@ Every listing below is complete, commented with the rationale behind each securi
 Standard single-key BIP-340 Schnorr payment policy. Optimizer `v2` folds `require(checksig(sig, owner));` into a 35-byte script (`PUSH_32 <owner>; CHECKSIGVERIFY; N(1)`).
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Single-Owner BIP-340 Schnorr Wallet.
@@ -526,7 +526,7 @@ contract SingleOwnerWallet<owner: PublicKey> {
 2-of-3 threshold custody using BIP-340 **abstain** semantics: a non-signing key holder supplies 64 zero bytes (`ABSTAIN`), causing `checksig` to return `false` cleanly instead of aborting.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // 2-of-3 Threshold Multisig (supports BIP-340 abstain via 64 zero-byte signature slots).
@@ -548,7 +548,7 @@ contract Multisig2of3<pk1: PublicKey, pk2: PublicKey, pk3: PublicKey> {
 Two-leaf MAST vault: the owner spends immediately with zero time-lock overhead (revealing only the `spend` leaf), while a guardian can recover funds after `recovery_height` using `check_lock(1, recovery_height)`.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Vault with Guardian Recovery: owner spends immediately; guardian recovers after absolute lock height.
@@ -570,7 +570,7 @@ contract VaultWithRecovery<owner: PublicKey, guardian: PublicKey, recovery_heigh
 Canonical atomic swap primitive: `recipient` claims with a SHA-256 preimage, or `refund_key` reclaims after `refund_height`.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Hash Time-Locked Contract (HTLC) for non-custodial cross-chain atomic swaps.
@@ -594,7 +594,7 @@ contract HTLC<recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32,
 Three-leaf MAST escrow: cooperative buyer+seller release, arbiter+either-party dispute resolution, or buyer timeout refund.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // 2-of-3 Arbiter Escrow with timeout refund to buyer.
@@ -623,11 +623,13 @@ contract ArbiterEscrow<buyer: PublicKey, seller: PublicKey, arbiter: PublicKey, 
 
 ### 8.2 Fungible Tokens
 
+Lotus V2 separates a token's **mint contract** (`token ...`, whose MAST root *is* the 32-byte `TokenId`, executed on `flags = 0x03` mint inputs) from its **transfer-rules contract** (`contract ...`, attached as a mandatory branch on every token UTXO to govern subsequent spends). Every mint contract pairs with a transfer-rules `BranchRoot` (typically `StandardTransferRules`) and enforces that each newly minted output carries that branch alongside an owner/custody branch.
+
 #### 6. `StandardTransferRules`
 Zero-parameter, zero-freeze, zero-tax canonical transfer covenant. Every token carrying this branch shares the **universal `BranchRoot`** `985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc` (pinned to optimizer `"v1"`), allowing wallets and DEXs to recognize standard fungible tokens in $O(1)$.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v1";
 
 // Lotus V2 Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
@@ -647,19 +649,46 @@ contract StandardTransferRules {
 }
 ```
 
-#### 7. `FixedSupplyToken`
+#### 7. `IssuerMintToken`
+Minimal issuer-signed mint contract paired directly with `StandardTransferRules` (or any custom transfer-rules `BranchRoot`). Demonstrates the canonical mint + transfer-rules pairing before the specialized supply models below.
+
+```lotus
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Minimal Issuer-Signed Mint Contract: pairs with `StandardTransferRules` (or any transfer-rules
+// BranchRoot) so the issuer can authorize new supply with a BIP-340 Schnorr signature.
+token IssuerMintToken<issuer: PublicKey, transfer_rules: BranchRoot> {
+    function mint(amount: Amount, issuer_sig: Signature) {
+        // First parameter `amount` is the consensus mint delta pushed by the node.
+        require(amount > 0);
+        require(checksig(issuer_sig, issuer));
+
+        // Every newly minted output of this token (`this.root` == TokenId) must carry
+        // `transfer_rules` plus an owner/custody branch (`!exclusive_branch`).
+        for out in tx.outputs {
+            if out.token_id == this.root {
+                require(out.requires_branch(transfer_rules));
+                require(!out.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}
+```
+
+#### 8. `FixedSupplyToken`
 One-shot genesis mint bound to a unique creator seed outpoint `(seed_txid, seed_vout)`. Because UTXO consensus allows an outpoint to be spent at most once, future minting is mathematically impossible with zero ongoing state or admin keys.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Fixed-Supply Fungible Token: one-shot genesis mint bound to a unique creator seed outpoint.
 token FixedSupplyToken<
-    seed_txid: Bytes32,
+    seed_txid: TxId,
     seed_vout: Int,
     total_supply: Amount,
-    transfer_rules: ContractRootHash
+    transfer_rules: BranchRoot
 > {
     function issue(amount: Amount) {
         // First param `amount` is the consensus mint delta pushed by the node.
@@ -686,15 +715,20 @@ token FixedSupplyToken<
 }
 ```
 
-#### 8. `SupplyController` + `CappedSupplyToken`
-Two-contract pattern for capped, multi-tranche issuance with an irreversible `lock_mint` kill switch. State `(issued, locked)` lives in **branch 1** via `state_hash(...)` (separate-branch state commitment), and `tx_token_balance(token_id)` binds the exact consensus mint delta so the issuer cannot mint more than `delta` or mint during `lock_mint`.
+#### 9. `SupplyController` + `CappedSupplyToken`
+Two-contract pattern for capped, multi-tranche issuance with an irreversible `lock_mint` kill switch. State `(issued, locked)` lives in **branch 1** via declarative `state separate SupplyState`, and `tx_token_balance(token_id)` binds the exact consensus mint delta so the issuer cannot mint more than `delta` or mint during `lock_mint`.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
-// Capped-Supply Fungible Token using separate-branch STATEHASH commitment (branch 1)
-// for supply tracking + irreversible lock_mint.
+// Separate-branch STATEHASH schema (branch 1) tracking cumulative issued supply and lock flag.
+state separate SupplyState {
+    issued: Amount,
+    locked: Int,
+}
+
+// Capped-Supply Fungible Token controller with irreversible lock_mint.
 contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amount> {
     function mint(sig: Signature, prev_issued: Amount, delta: Amount) {
         require(checksig(sig, issuer));
@@ -704,8 +738,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
         require(next_issued <= max_supply);
 
         // Verify current state committed in branch 1: (prev_issued, locked = 0).
-        require(this.coin.branch_count() == 2);
-        require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+        require(SupplyState.verify(prev_issued, 0));
 
         // Bind consensus net token mint delta (tout - tin) to the authorized `delta`.
         let (tin, tout) = tx_token_balance(token_id);
@@ -724,8 +757,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
             if out.flags == this.coin.flags &&
                out.value == this.coin.value &&
                out.continues_branch(this.root) &&
-               out.branch_count() == 2 &&
-               out.branch(1) == state_hash(num2bin(next_issued, 16), num2bin(0, 16)) {
+               SupplyState.matches(out, next_issued, 0) {
                 continued += 1;
             }
         }
@@ -734,8 +766,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
 
     function lock_mint(sig: Signature, prev_issued: Amount) {
         require(checksig(sig, issuer));
-        require(this.coin.branch_count() == 2);
-        require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+        require(SupplyState.verify(prev_issued, 0));
 
         // Disallow any net new minting in the lock transaction itself.
         let (tin, tout) = tx_token_balance(token_id);
@@ -753,8 +784,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
             if out.flags == this.coin.flags &&
                out.value == this.coin.value &&
                out.continues_branch(this.root) &&
-               out.branch_count() == 2 &&
-               out.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(1, 16)) {
+               SupplyState.matches(out, prev_issued, 1) {
                 continued += 1;
             }
         }
@@ -762,7 +792,7 @@ contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amou
     }
 }
 
-token CappedSupplyToken<controller: ContractRootHash, transfer_rules: ContractRootHash> {
+token CappedSupplyToken<controller: BranchRoot, transfer_rules: BranchRoot> {
     function issue(amount: Amount) {
         require(amount > 0);
         // Minting is authorized iff exactly one spend input carries the SupplyController branch.
@@ -783,21 +813,21 @@ token CappedSupplyToken<controller: ContractRootHash, transfer_rules: ContractRo
 }
 ```
 
-#### 9. `VoucherMintToken`
+#### 10. `VoucherMintToken`
 Stateless, zero-contention voucher minting: the issuer signs `(tx.chain_id, token_id, bound_txid, bound_vout, amount)` off-chain, and users redeem vouchers in parallel without contending on a single global controller UTXO. Replay is impossible because `(bound_txid, bound_vout)` can only be spent once, and `tx.chain_id` blocks cross-network replay.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Outpoint-Bound Signed Voucher Mint Token:
 // Issuer signs (chain_id, token_id, bound_txid, bound_vout, amount) off-chain; user mints
 // directly without global state contention.
-token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
+token VoucherMintToken<issuer: PublicKey, transfer_rules: BranchRoot> {
     function mint_with_voucher(
         amount: Amount,
         voucher_sig: Signature,
-        bound_txid: Bytes32,
+        bound_txid: TxId,
         bound_vout: Int
     ) {
         require(amount > 0);
@@ -812,11 +842,12 @@ token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
         require(found == 1);
 
         // Verify issuer's off-chain BIP-340 signature (alg = 0) over the domain-separated voucher digest.
+        // Zero-cost `bytes32(...)` converts nominal tagged hashes for byte concatenation.
         require(checkdatasig(
             voucher_sig,
             blake3(cat(
-                cat(tx.chain_id, this.root),
-                cat(bound_txid, cat(num2bin(bound_vout, 16), num2bin(amount, 16)))
+                cat(bytes32(tx.chain_id), bytes32(this.root)),
+                cat(bytes32(bound_txid), cat(num2bin(bound_vout, 16), num2bin(amount, 16)))
             )),
             issuer,
             0
@@ -836,20 +867,20 @@ token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
 
 ### 8.3 NFTs & Collections
 
-#### 10. `UniqueNFT`
+#### 11. `UniqueNFT`
 1-of-1 non-fungible token: enforces `amount == 1`, a single-use creator seed outpoint, an immutable `metadata_hash` commitment, and `out.value == 1`.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Unique 1-of-1 NFT: singleton value == 1 genesis mint bound to a unique creator seed outpoint
 // and an immutable metadata commitment hash.
 token UniqueNFT<
-    seed_txid: Bytes32,
+    seed_txid: TxId,
     seed_vout: Int,
     metadata_hash: Bytes32,
-    transfer_rules: ContractRootHash
+    transfer_rules: BranchRoot
 > {
     function mint(amount: Amount, commitment: Bytes32) {
         // Singleton supply: exactly 1 indivisible atom can ever be minted.
@@ -875,15 +906,19 @@ token UniqueNFT<
 }
 ```
 
-#### 11. `NFTCollectionAuthority` + `NFTCollectionMint`
-Bounded NFT collection (e.g., 1,000 items) tracking the minted counter in separate-branch state (branch 1) and enforcing 1-item-per-mint via `tx_token_balance`.
+#### 12. `NFTCollectionAuthority` + `NFTCollectionMint`
+Bounded NFT collection (e.g., 1,000 items) tracking the minted counter in separate-branch state (branch 1) via `state separate CollectionState` and enforcing 1-item-per-mint via `tx_token_balance`.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
-// NFT Collection: bounded collection authority tracking minted serials via separate-branch
-// STATEHASH commitment (branch 1), paired with a collection token mint enforcing value == 1.
+// Separate-branch STATEHASH schema (branch 1) tracking the number of minted collection items.
+state separate CollectionState {
+    minted: Int,
+}
+
+// NFT Collection: bounded collection authority paired with a collection token mint enforcing value == 1.
 contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, max_items: Int> {
     function mint_next(sig: Signature, prev_count: Int) {
         require(checksig(sig, creator));
@@ -892,8 +927,7 @@ contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, m
         require(next_count <= max_items);
 
         // Verify current minted count in branch 1.
-        require(this.coin.branch_count() == 2);
-        require(this.coin.branch(1) == state_hash(num2bin(prev_count, 16)));
+        require(CollectionState.verify(prev_count));
 
         // Exactly 1 collection item may be minted in this transaction.
         let (tin, tout) = tx_token_balance(collection_token);
@@ -911,8 +945,7 @@ contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, m
             if out.flags == this.coin.flags &&
                out.value == this.coin.value &&
                out.continues_branch(this.root) &&
-               out.branch_count() == 2 &&
-               out.branch(1) == state_hash(num2bin(next_count, 16)) {
+               CollectionState.matches(out, next_count) {
                 continued += 1;
             }
         }
@@ -920,7 +953,7 @@ contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, m
     }
 }
 
-token NFTCollectionMint<authority: ContractRootHash, transfer_rules: ContractRootHash> {
+token NFTCollectionMint<authority: BranchRoot, transfer_rules: BranchRoot> {
     function mint_item(amount: Amount) {
         require(amount >= 1 && amount <= 1);
         auth = 0;
@@ -940,17 +973,17 @@ token NFTCollectionMint<authority: ContractRootHash, transfer_rules: ContractRoo
 }
 ```
 
-#### 12. `RoyaltyTransferRules`
+#### 13. `RoyaltyTransferRules`
 Creator-royalty transfer covenant (distinct `BranchRoot` from `StandardTransferRules` so wallets display the royalty obligation transparently). Scales the required native XPI royalty by `same_in` (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires `out.exclusive_branch(creator_wallet)` so the royalty output cannot be ransom-locked with an extra branch.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
 contract RoyaltyTransferRules<
     creator: PublicKey,
-    creator_wallet: ContractRootHash,
+    creator_wallet: BranchRoot,
     min_royalty_xpi: Amount
 > {
     function transfer_with_royalty() {
@@ -995,11 +1028,11 @@ contract RoyaltyTransferRules<
 
 ### 8.4 DeFi Primitives
 
-#### 13. `IndexedLimitOrder`
+#### 14. `IndexedLimitOrder`
 0x-style partial-fill limit order using **Pratt-indexed injective payouts**: input `i = this.input_index` reads `tx.outputs[2 * i]` (maker payout) and `tx.outputs[2 * i + 1]` (order remainder). Because the mapping $i \mapsto (2i, 2i+1)$ is strictly injective, **multiple orders can be filled atomically in a single transaction** with $O(1)$ per-order script cost and zero payout-merge vulnerability.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // 0x-Style Partial-Fill Limit Order with Pratt-indexed injective payouts:
@@ -1007,7 +1040,7 @@ pragma optimizer "v2";
 // outputs[2*i+1] = order remainder (continues_branch).
 contract IndexedLimitOrder<
     maker: PublicKey,
-    maker_payout: ContractRootHash,
+    maker_payout: BranchRoot,
     quote_token: TokenId,
     price_num: Int,
     price_den: Int,
@@ -1047,19 +1080,26 @@ contract IndexedLimitOrder<
 }
 ```
 
-#### 14. `AmmPoolV2`
-Constant-product AMM controller (3-coin Profile B architecture: 1 controller coin + 2 reserve coins) with zero admin keys. Uses separate-branch `STATEHASH` (branch 1) for `(reserve0, reserve1, total_lp)`, `sqrt` for geometric-mean LP share minting, and `mul128_wide` + `less_swap` for **exact 256-bit constant-product invariant verification**—removing any `< 2^50` reserve overflow ceiling.
+#### 15. `AmmPoolV2`
+Constant-product AMM controller (3-coin Profile B architecture: 1 controller coin + 2 reserve coins) with zero admin keys. Uses declarative `state separate PoolState` (branch 1) for `(reserve0, reserve1, total_lp)`, `sqrt` for geometric-mean LP share minting, and `mul128_wide` + `less_swap` for **exact 256-bit constant-product invariant verification**—removing any `< 2^50` reserve overflow ceiling.
 
 ```lotus
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
-// Constant-Product AMM Controller using separate-branch STATEHASH commitment (branch 1),
+// Separate-branch STATEHASH schema (branch 1) for AMM pool reserves and total LP supply.
+state separate PoolState {
+    reserve0: Amount,
+    reserve1: Amount,
+    total_lp: Amount,
+}
+
+// Constant-Product AMM Controller using declarative separate-branch state,
 // MUL128_WIDE (full 256-bit constant-product invariant), and SQRT for LP share minting.
 contract AmmPoolV2<
     token0: TokenId,
     token1: TokenId,
-    reserve_branch: ContractRootHash,
+    reserve_branch: BranchRoot,
     fee_bps: Int,
     min_liquidity: Amount
 > {
@@ -1068,8 +1108,7 @@ contract AmmPoolV2<
         require(x > 0 && y > 0);
 
         // Pool must start in the uninitialized (0, 0, 0) state committed in branch 1.
-        require(this.coin.branch_count() == 2);
-        require(this.coin.branch(1) == state_hash(num2bin(0, 16), num2bin(0, 16), num2bin(0, 16)));
+        require(PoolState.verify(0, 0, 0));
 
         // Uniswap V2 geometric-mean initial LP shares minus permanently locked min_liquidity.
         lp = sqrt(x * y) - min_liquidity;
@@ -1091,8 +1130,7 @@ contract AmmPoolV2<
             if out.flags == this.coin.flags &&
                out.value == this.coin.value &&
                out.continues_branch(this.root) &&
-               out.branch_count() == 2 &&
-               out.branch(1) == state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp + min_liquidity, 16)) {
+               PoolState.matches(out, x, y, lp + min_liquidity) {
                 continued += 1;
             }
             if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == x {
@@ -1118,8 +1156,7 @@ contract AmmPoolV2<
         require(dx > 0 && dy > 0 && dy >= min_out && dy < old_y);
 
         // Authenticate pre-swap reserves and LP supply against branch 1 STATEHASH.
-        require(this.coin.branch_count() == 2);
-        require(this.coin.branch(1) == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+        require(PoolState.verify(old_x, old_y, total_lp));
 
         next_x = old_x + dx;
         next_y = old_y - dy;
@@ -1160,8 +1197,7 @@ contract AmmPoolV2<
             if out.flags == this.coin.flags &&
                out.value == this.coin.value &&
                out.continues_branch(this.root) &&
-               out.branch_count() == 2 &&
-               out.branch(1) == state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16)) {
+               PoolState.matches(out, next_x, next_y, total_lp) {
                 continued += 1;
             }
             if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == next_x {
