@@ -67,6 +67,7 @@ const BUILTINS = new Set([
   'leaf_hash_bytes', 'node_hash', 'checkdatasig', 'sighash', 'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
   'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',
   'bit_not', 'bit_and', 'bit_or', 'bit_xor', 'bit_shl', 'merkle_root_sorted', 'merkle_root_indexed',
+  'bytes32', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot',
 ]);
 const COMMITMENT_BUILTINS = new Set(['leaf_hash', 'contract_root', 'merkle_root']);
 const MAX_WALK_ENTRIES = 4096;
@@ -536,7 +537,7 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
         const parts = text.split('.'), target = contracts.get(parts[0]!);
         if (!target || parts.length !== (leaf ? 2 : 1)) fail(`unresolved bound program reference ${text}`);
         if (leaf && !target!.methods.some(m => m.name === parts[1])) fail(`missing entry ${text}`);
-        const valid = leaf ? ['MethodLeafHash', 'Bytes32'] : target!.kind === 'token' ? ['TokenId', 'Bytes32'] : ['ContractRootHash', 'Bytes32'];
+        const valid = leaf ? ['MethodLeafHash', 'Bytes32'] : target!.kind === 'token' ? ['TokenId', 'Bytes32'] : ['ContractRootHash', 'BranchRoot', 'Bytes32'];
         if (!valid.includes(p.type)) fail(`reference type mismatch for ${name}.${p.name}: ${p.type}`);
         refs.push([p.name, { name: parts[0]!, ...(leaf ? { method: parts[1]! } : {}) }]); edges.add(parts[0]!);
       } else values[p.name] = value as BoundValue;

@@ -67,7 +67,7 @@ def encode_value(kind: str, value: Any) -> bytes:
         if type(value) is not bool: raise ValueError('Bool required')
         return ui(int(value), 16)
     if type(value) is not bytes: raise ValueError('byte value required')
-    if kind in ('PublicKey', 'Bytes32', 'TokenId', 'MethodLeafHash', 'ContractRootHash'): expected, bound = 32, None
+    if kind in ('PublicKey', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'MethodLeafHash', 'ContractRootHash'): expected, bound = 32, None
     elif kind.startswith('Bytes(') and kind.endswith(')') and kind[6:-1].isdigit(): expected, bound = None, int(kind[6:-1])
     elif kind == 'Bytes': expected, bound = None, None
     else: raise ValueError('unsupported argument type')
@@ -78,7 +78,7 @@ def encode_value(kind: str, value: Any) -> bytes:
 
 
 def valid_type(kind: str) -> bool:
-    if kind in ('PublicKey', 'Signature', 'Bytes32', 'TokenId', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'):
+    if kind in ('PublicKey', 'Signature', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'):
         return True
     match = re.fullmatch(r'Bytes\(([1-9][0-9]*)\)', kind)
     return match is not None and int(match.group(1)) <= 8192

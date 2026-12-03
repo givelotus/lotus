@@ -12,11 +12,38 @@ export type ValueType =
   | 'Int'
   | 'Amount'
   | 'TokenId'
+  | 'TxId'
+  | 'StateRoot'
+  | 'ChainId'
+  | 'SigHash'
+  | 'BranchRoot'
   | 'Bool'
   | 'MethodLeafHash'
   | 'ContractRootHash'
   | 'InputIndex'
   | 'OutputIndex';
+
+export const TAGGED_HASH_TYPES = [
+  'TxId',
+  'StateRoot',
+  'ChainId',
+  'SigHash',
+  'TokenId',
+  'BranchRoot',
+  'ContractRootHash',
+  'MethodLeafHash',
+] as const;
+
+export type TaggedHashType = (typeof TAGGED_HASH_TYPES)[number];
+
+export function isTaggedHashType(type: ValueType): type is TaggedHashType {
+  return (TAGGED_HASH_TYPES as readonly string[]).includes(type);
+}
+
+/** BranchRoot and ContractRootHash are compatible nominal aliases for a 32-byte contract branch root. */
+export function isBranchRootType(type: ValueType): boolean {
+  return type === 'BranchRoot' || type === 'ContractRootHash';
+}
 
 /** Omitted/0 preserves legacy source and artifact bytes; 1 selects explicit LC-1 entries. */
 export type LanguageVersion = 0 | 1;
@@ -212,14 +239,17 @@ export function helperReturn(body: HelperStmt[]): Extract<HelperStmt, { kind: 'r
 }
 
 /**
- * Equality operands: the same type, or a plain Bytes32 against a 32-byte hash type, so a
- * branch read (Bytes32) compares with this.root or a token ID. Distinct hash kinds
- * (ContractRootHash, MethodLeafHash, TokenId) stay incomparable with each other.
+ * Equality operands: the same type, or compatible branch roots (BranchRoot / ContractRootHash).
+ * Under edition 2026.1, a plain Bytes32 also compares with any 32-byte tagged hash type so
+ * legacy contracts continue to typecheck identically. Under edition 2026.2, raw Bytes32 and
+ * tagged hash types are distinct and require explicit bytes32(...) or constructor conversion.
+ * Distinct tagged hash kinds always stay incomparable with each other.
  */
-export function comparable(a: ValueType, b: ValueType): boolean {
+export function comparable(a: ValueType, b: ValueType, edition: CompilerEdition = '2026.1'): boolean {
   if (a === b) return true;
-  const hash = (t: ValueType) => t === 'ContractRootHash' || t === 'MethodLeafHash' || t === 'TokenId';
-  return (a === 'Bytes32' && hash(b)) || (b === 'Bytes32' && hash(a));
+  if (isBranchRootType(a) && isBranchRootType(b)) return true;
+  if (edition === '2026.2') return false;
+  return (a === 'Bytes32' && isTaggedHashType(b)) || (b === 'Bytes32' && isTaggedHashType(a));
 }
 
 export function decodedInt(data: Uint8Array): bigint {
@@ -246,7 +276,7 @@ export function literal(value: BoundValue, type: ValueType): { bytes: Uint8Array
   }
   if (typeof value !== 'string') throw new Error(`${type} binding requires lowercase hex`);
   const x = unhex(value);
-  const exact32 = ['PublicKey', 'Bytes32', 'MethodLeafHash', 'ContractRootHash', 'TokenId'].includes(type);
+  const exact32 = type === 'PublicKey' || type === 'Bytes32' || isTaggedHashType(type);
   const limit = exact32 ? 32 : type === 'Signature' ? 64 : type.startsWith('Bytes(') ? Number(type.slice(6, -1)) : 0;
   if (!limit || (exact32 ? x.length !== 32 : type === 'Signature' ? x.length !== 64 : x.length > limit)) throw new Error(`${type} binding width`);
   if (type === 'PublicKey') {

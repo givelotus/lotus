@@ -103,7 +103,7 @@ export class Parser {
       if (!/^[0-9]+$/.test(n.text) || Number(n.text) < 1 || Number(n.text) > 8192) this.fatal('E0104', 'Bytes bound 1..8192', n.span);
       return `Bytes(${Number(n.text)})`;
     }
-    if (['PublicKey', 'Signature', 'Bytes32', 'Int', 'Amount', 'TokenId', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(t.text)) {
+    if (['PublicKey', 'Signature', 'Bytes32', 'Int', 'Amount', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(t.text)) {
       return t.text as ValueType;
     }
     this.fatal('E0103', `unsupported type ${t.text}`, t.span);

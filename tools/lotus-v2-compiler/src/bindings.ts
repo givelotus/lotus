@@ -22,7 +22,21 @@ export function generatePython(a: PaymentArtifact): string {
     `    def finalize_spend(self, plan: Any, signature: bytes) -> Any:\n        if type(signature) is not bytes or len(signature) != 64:\n            raise ValueError('FULL signature must be 64 bytes')\n        return self.runtime.finalize_payment(plan, signature)\n`;
 }
 
-function tsType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'bigint' : t === 'Bool' ? 'boolean' : t === 'Signature' ? 'SigningMode | null' : 'Uint8Array'; }
+const TAGGED_HASH_TYPE_SET = new Set<ValueType>([
+  'TxId', 'StateRoot', 'ChainId', 'SigHash', 'TokenId', 'BranchRoot', 'ContractRootHash', 'MethodLeafHash',
+]);
+function usedTaggedHashTypes(a: ContractArtifact): ValueType[] {
+  const seen = new Set<ValueType>();
+  for (const m of a.methods) for (const arg of m.args) if (TAGGED_HASH_TYPE_SET.has(arg.type)) seen.add(arg.type);
+  return [...seen];
+}
+function tsType(t: ValueType): string {
+  if (t === 'Int' || t === 'Amount') return 'bigint';
+  if (t === 'Bool') return 'boolean';
+  if (t === 'Signature') return 'SigningMode | null';
+  if (TAGGED_HASH_TYPE_SET.has(t)) return t;
+  return 'Uint8Array';
+}
 function linkedRows(a: ContractArtifact): LinkedContract[] {
   const links = a.links ?? [];
   for (const link of links) {
@@ -42,6 +56,7 @@ export function generateContractTypeScript(a: ContractArtifact): string {
     `import type { ContractArtifact } from '@lotus/v2-payment-compiler/generic';`,
     `import { ${mint ? 'contractMintIntent' : 'contractSpendIntent'}, finalizeTransactionCall, planInvokes, prepareTransactionCall, type ${mint ? 'ContractMintContext' : 'ContractSpendContext'}, type SigningMode, type TransactionFinal, type TransactionPlan } from '@lotus/v2-payment-compiler/transaction-runtime';`,
   ];
+  for (const hashType of usedTaggedHashTypes(a)) lines.push(`export type ${hashType} = Uint8Array;`);
   for (const m of a.methods) {
     const name = safeName(m.name); const title = `${contract}${name[0]!.toUpperCase()}${name.slice(1)}`;
     lines.push(`export type ${title}Args = Readonly<{ ${m.args.map(x => `${safeName(x.name)}: ${tsType(x.type)};`).join(' ')} }>;`);
@@ -68,7 +83,13 @@ export function generateContractTypeScript(a: ContractArtifact): string {
   lines.push(''); return lines.join('\n');
 }
 
-function pyType(t: ValueType): string { return t === 'Int' || t === 'Amount' ? 'int' : t === 'Bool' ? 'bool' : t === 'Signature' ? 'Optional[str]' : 'bytes'; }
+function pyType(t: ValueType): string {
+  if (t === 'Int' || t === 'Amount') return 'int';
+  if (t === 'Bool') return 'bool';
+  if (t === 'Signature') return 'Optional[str]';
+  if (TAGGED_HASH_TYPE_SET.has(t)) return t;
+  return 'bytes';
+}
 export function generateContractPython(a: ContractArtifact): string {
   const contract = safeName(a.contract);
   const mint = a.kind === 'token';
@@ -86,6 +107,11 @@ export function generateContractPython(a: ContractArtifact): string {
     `)`,
     '',
   ];
+  const pyHashes = usedTaggedHashTypes(a);
+  if (pyHashes.length) {
+    for (const hashType of pyHashes) lines.push(`${hashType} = bytes`);
+    lines.push('');
+  }
   for (const m of a.methods) {
     const name = safeName(m.name), title = `${contract}${name[0]!.toUpperCase()}${name.slice(1)}`;
     lines.push(`class ${title}Args(TypedDict):`, ...(m.args.length ? m.args.map(x => `    ${safeName(x.name)}: ${pyType(x.type)}`) : ['    pass']), '');
