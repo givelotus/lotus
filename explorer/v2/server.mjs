@@ -104,8 +104,7 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
   return [path, {
     type,
     content: pinned && file === 'index.html' ? content
-      .replace('Private V2 explorer', canonicalHost ? 'Lotus V2 explorer' : deployed ? 'V2 explorer' : 'Private V2 explorer')
-      .replace('PRIVATE · NATIVE PROTOCOL V2', networkLabel)
+      .replace('LOTUS EXPLORER', networkLabel)
       .replace('data-watch-hrp=""', 'data-watch-hrp="' + (watchHrp ?? '') + '"')
       .replace('data-watch-scope=""', 'data-watch-scope="' + Object.values(binding).join(':') + '"')
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
