@@ -173,8 +173,8 @@ useSeoMeta({
             <p class="card-subtitle">Prediction markets &amp; futures</p>
           </div>
           <p class="card-body">
-            Non-custodial binary forecasts and bounded futures settled with Schnorr adaptor
-            signatures and Lotus covenants—zero operator keys and zero custody.
+            Non-custodial binary forecasts and bounded futures settled automatically by on-chain
+            spending rules—no operator keys and no middleman holding funds.
           </p>
           <a href="https://clearforecasts.com" target="_blank" rel="noopener">Visit clearforecasts.com ↗</a>
         </article>

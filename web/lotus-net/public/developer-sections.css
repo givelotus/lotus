@@ -5,12 +5,15 @@
   margin-block: .75rem 1.25rem;
   border-block-end: 1px solid #e4d7e7;
 }
-.developer-sections a {
+.developer-sections a,
+.developer-sections a:last-child {
   display: inline-flex;
   align-items: center;
   min-block-size: 44px;
   padding: .35rem .65rem;
+  border: 0;
   border-block-end: 2px solid transparent;
+  border-radius: 0;
   color: #5b4660;
   font-weight: 650;
   text-decoration: none;
@@ -18,6 +21,6 @@
 .developer-sections a:hover,
 .developer-sections a:focus-visible,
 .developer-sections a[aria-current="page"] {
-  border-color: #760080;
+  border-block-end-color: #760080;
   color: #700078;
 }

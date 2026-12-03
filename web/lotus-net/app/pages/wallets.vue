@@ -1,6 +1,7 @@
 <script setup>
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
+const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 
 useHead({
@@ -31,8 +32,7 @@ useHead({
         <template v-else>on the Lotus public testnet.</template>
       </p>
       <div class="hero-actions">
-        <a v-if="config.publicWallet" class="btn-primary" :href="config.publicWallet">Open Vase Web</a>
-        <NuxtLink v-else class="btn-primary" to="/get-started/">Get started with Vase Web</NuxtLink>
+        <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener">Open Vase Web ↗</a>
         <NuxtLink class="btn-secondary" to="/get-started/#get-xpi">Claim free test XPI</NuxtLink>
         <NuxtLink class="text-link" to="/learn/payment/">Follow a recorded payment</NuxtLink>
       </div>

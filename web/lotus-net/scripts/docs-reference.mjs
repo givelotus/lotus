@@ -19,6 +19,36 @@ const browseLabels = {
   'decisions/vm-semantics.html': 'VM semantics and stack effects',
   'header-history-tree.html': 'Header history tree',
   'snowstorm.html': 'Snowstorm pseudo-consensus',
+  'research/legacy-v1/bitcoincash/2019-05-15-schnorr.html': '2019-05-15 Schnorr signatures (Bitcoin Cash)',
+  'research/legacy-v1/bitcoincash/2019-11-15-minimaldata.html': '2019-11-15 MINIMALDATA (Bitcoin Cash)',
+  'research/legacy-v1/bitcoincash/2019-11-15-schnorrmultisig.html': '2019-11-15 Schnorr multisig (Bitcoin Cash)',
+  'research/legacy-v1/bitcoincash/2020-05-15-sigchecks.html': '2020-05-15 SigChecks (Bitcoin Cash)',
+  'research/legacy-v1/upgrades/2022-06-21-5040xpow-epoch-hash.html': '2022-06-21 5040x PoW epoch hash (Lotus Legacy)',
+  'research/legacy-v1/upgrades/2022-06-21-epoch-merkle-root.html': '2022-06-21 Epoch Merkle root (Lotus Legacy)',
+}
+
+const superscripts = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻' }
+
+function cleanLabel(text) {
+  return text
+    .replace(/<[^>]+>/g, '')
+    .replace(/\$([^$]+)\$/g, (_, math) => math
+      .replace(/\\(?:text|mathrm|operatorname)\{([^}]*)\}/g, '$1')
+      .replace(/\^\{([0-9+-]+)\}/g, (_, exp) => [...exp].map(ch => superscripts[ch] ?? ch).join(''))
+      .replace(/[{}]/g, ''))
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function chapterDisplayTitle(route, title) {
+  if (Object.hasOwn(browseLabels, route)) return browseLabels[route]
+  const cleaned = cleanLabel(title)
+  if (cleaned === 'Summary') {
+    const slug = route.replace(/\.html$/, '').split('/').pop()
+    return `Summary (${slug})`
+  }
+  return cleaned
 }
 
 const opcodeGroups = {
@@ -74,7 +104,7 @@ export function publishReference({ project, directory, dest, revision, chapters,
   chapters.push({ title: 'Lotus VM opcode index', route: 'opcodes.html',
     headings: opcodes.map(({ byte, name }) => ({ id: 'opcode-' + byte, title: name + ' · 0x' + byte })) })
 
-  const chapterLink = ({ route, title }) => `<li><a href="${directory + route}">${browseLabels[route] ?? title}</a></li>`
+  const chapterLink = ({ route, title }) => `<li><a href="${directory + route}">${chapterDisplayTitle(route, title)}</a></li>`
   const byRoute = new Map(chapters.map(chapter => [chapter.route, chapter]))
   const featured = new Set(groups.flatMap(([, routes]) => routes))
   const topicCards = groups.map(([title, routes]) => `<section><h2>${title}</h2><ul>${routes.filter(route => byRoute.has(route)).map(route => chapterLink(byRoute.get(route))).join('')}</ul></section>`).join('')
@@ -84,10 +114,13 @@ export function publishReference({ project, directory, dest, revision, chapters,
     ['Historical specifications', chapter => chapter.route.startsWith('research/legacy-v1/')],
   ].map(([label, select]) => `<details><summary>${label}</summary>
 <ul>${chapters.filter(chapter => !featured.has(chapter.route) && select(chapter)).map(chapterLink).join('')}</ul></details>`).join('')
-  const searchItems = chapters.flatMap(({ route, title, headings }) => [
-    `<li data-terms="${escape(route)}"><a href="${directory + route}">${title}</a></li>`,
-    ...headings.map(heading => `<li data-terms="${escape(route)}"><a href="${directory + route}#${escape(heading.id)}">${heading.title}</a><small>${title}</small></li>`),
-  ]).join('')
+  const searchItems = chapters.flatMap(({ route, title, headings }) => {
+    const label = chapterDisplayTitle(route, title)
+    return [
+      `<li data-terms="${escape(route)}"><a href="${directory + route}">${label}</a></li>`,
+      ...headings.map(heading => `<li data-terms="${escape(route)}"><a href="${directory + route}#${escape(heading.id)}">${cleanLabel(heading.title)}</a><small>${label}</small></li>`),
+    ]
+  }).join('')
   const landing = path.join(project, 'public/developers/docs')
   mkdirSync(landing, { recursive: true })
   writeFileSync(path.join(landing, 'index.html'), shell('Lotus protocol documentation', `<main id="content" tabindex="-1">
