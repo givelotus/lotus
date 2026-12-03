@@ -111,11 +111,17 @@ def run_offline_ibd(binary, blocks_dir, work_dir, stop_height, par, dbcache, log
     (dd / "blocks").mkdir(parents=True)
     for blk in sorted(Path(blocks_dir).glob("blk*.dat")):
         os.symlink(blk.resolve(), dd / "blocks" / blk.name)
+    extra_flags = []
+    help_out = subprocess.run([str(binary), "--help-debug"], capture_output=True, text=True).stdout
+    if "-defersnapsynctree" in help_out:
+        extra_flags.append("-defersnapsynctree=1")
+    if "-snowstorm" in help_out:
+        extra_flags.append("-snowstorm=0")
     argv = [
         str(binary), f"-datadir={dd}", "-reindex", "-stopafterblockimport",
         f"-stopatheight={stop_height}", "-assumevalid=0", "-logtimemicros=1",
         "-prune=2048", "-maxmempool=5", f"-par={par}", f"-dbcache={dbcache}",
-        "-connect=0", "-listen=0", "-server=0", "-avalanche=0",
+        "-connect=0", "-listen=0", "-server=0", "-avalanche=0", *extra_flags,
     ]
     rc, wall = run_cmd(argv, log_path, timeout=3600)
     if rc != 0:
@@ -212,23 +218,27 @@ def main():
             continue
         tc_progress(f"Benchmarking {m['label']} ({m['commit'][:10]})")
         print(f"=== {m['label']} ({m['commit'][:10]}) ===", flush=True)
-        binary, cfg_s, bld_s = build_milestone(
-            args.source, args.build, m["commit"], m.get("target", "bitcoind"),
-            args.jobs, out_dir / f"{m['id']}", m.get("compat_cherry_pick")
-        )
-        metrics = {}
-        if args.ibd_blocks:
-            ibd_stats = run_offline_ibd(
-                binary, args.ibd_blocks, out_dir / f"{m['id']}-ibd-work",
-                args.ibd_height, args.par, args.dbcache, out_dir / f"{m['id']}-ibd.log"
+        try:
+            binary, cfg_s, bld_s = build_milestone(
+                args.source, args.build, m["commit"], m.get("target", "bitcoind"),
+                args.jobs, out_dir / f"{m['id']}", m.get("compat_cherry_pick")
             )
-            metrics.update(ibd_stats)
-            if "ibd_tps" in ibd_stats:
-                tc_stat(f"{m['id']}_ibd_tps", f"{ibd_stats['ibd_tps']:.1f}")
-            if "ibd_dense_tps" in ibd_stats:
-                tc_stat(f"{m['id']}_ibd_dense_tps", f"{ibd_stats['ibd_dense_tps']:.1f}")
-            print(f"  IBD: {ibd_stats}", flush=True)
-        entry = {**m, "build_seconds": round(bld_s, 1), "configure_seconds": round(cfg_s, 1), "metrics": metrics}
+            metrics = {}
+            if args.ibd_blocks:
+                ibd_stats = run_offline_ibd(
+                    binary, args.ibd_blocks, out_dir / f"{m['id']}-ibd-work",
+                    args.ibd_height, args.par, args.dbcache, out_dir / f"{m['id']}-ibd.log"
+                )
+                metrics.update(ibd_stats)
+                if "ibd_tps" in ibd_stats:
+                    tc_stat(f"{m['id']}_ibd_tps", f"{ibd_stats['ibd_tps']:.1f}")
+                if "ibd_dense_tps" in ibd_stats:
+                    tc_stat(f"{m['id']}_ibd_dense_tps", f"{ibd_stats['ibd_dense_tps']:.1f}")
+                print(f"  IBD: {ibd_stats}", flush=True)
+            entry = {**m, "status": "ok", "build_seconds": round(bld_s, 1), "configure_seconds": round(cfg_s, 1), "metrics": metrics}
+        except Exception as exc:
+            print(f"  FAILED {m['id']}: {exc}", flush=True)
+            entry = {**m, "status": "failed", "error": str(exc), "metrics": {}}
         results.append(entry)
         write_outputs(out_dir, results, args.title)
 
