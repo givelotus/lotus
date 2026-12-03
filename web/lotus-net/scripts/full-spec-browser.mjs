@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium, webkit } from '../../../wallets/vase-web/node_modules/playwright/index.mjs'
 
 const origin = process.env.LOTUS_SITE_URL ?? 'http://127.0.0.1:4179'
-const spec = '/developers/docs/lotus-v2/'
+const spec = '/developers/docs/spec/'
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch()
   try {
@@ -27,7 +27,7 @@ for (const engine of [chromium, webkit]) {
         await page.waitForURL(origin + spec)
         assert.equal(await page.getByRole('navigation', { name: 'Developers sections' })
           .getByRole('link', { name: 'Protocol specification' }).getAttribute('aria-current'), 'page')
-        assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), 'Lotus V2 protocol specification')
+        assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), 'Lotus protocol specification')
         if (width === 320) {
           await page.locator('.spec-mobile-outline summary').click()
         }

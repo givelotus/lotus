@@ -128,7 +128,7 @@ ${developerSections('/developers/docs/')}
 <p class="revision">Protocol development · ${sourceRevision}</p>
 <h1>Lotus protocol documentation</h1>
 <p class="lead">Build a wallet, write a contract, or see what a node checks before it accepts a transaction.</p>
-<nav class="topics" aria-label="Common lookups"><a href="/developers/docs/lotus-v2/">Full Lotus specification</a><a href="${directory}addresses.html#test-vectors">Address test vectors</a><a href="${directory}opcodes.html">Opcode index</a><a href="${directory}examples/README.html">Smart contract examples</a></nav>
+<nav class="topics" aria-label="Common lookups"><a href="/developers/docs/spec/">Full Lotus specification</a><a href="${directory}addresses.html#test-vectors">Address test vectors</a><a href="${directory}opcodes.html">Opcode index</a><a href="${directory}examples/README.html">Smart contract examples</a></nav>
 <section id="search" aria-label="Search documentation" hidden>
 <form role="search"><label for="query">Search documentation</label><input type="search" id="query" placeholder="Chapter, section or opcode" autocomplete="off"></form>
 <p role="status"></p><ul id="search-results" hidden>${searchItems}</ul></section>
