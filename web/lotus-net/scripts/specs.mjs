@@ -169,8 +169,9 @@ for (const [file, route] of published) {
   const title = content.match(/^# (.+)/m)?.[1] ?? 'Lotus'
   writeFileSync(dest, isDoc ? `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · Lotus Developers</title><link rel="icon" href="/assets/lotus-icon.png"><link rel="stylesheet" href="/spec.css">
+<title>${esc(title)} · Lotus Developers</title><link rel="icon" href="/assets/lotus-icon.png">
 ${katexHead}
+<link rel="stylesheet" href="/spec.css">
 <nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/docs/">Browse full documentation</a></nav>
 <main><p class="meta">Protocol specification · <a href="${blob + file}">Source at ${shortRev}</a></p>
 ${renderMarkdown(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
@@ -186,8 +187,9 @@ for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
   mkdirSync(dir, { recursive: true })
   writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Lotus Legacy</title><link rel="stylesheet" href="/spec.css">
+<title>${title} · Lotus Legacy</title>
 ${katexHead}
+<link rel="stylesheet" href="/spec.css">
 <nav><a href="/legacy/#specifications">Lotus Legacy specifications</a></nav>
 <main><h1>${title}</h1><p class="meta">Lotus Legacy (v1) · <a href="${blob + file}">Archived source at ${shortRev}</a></p>
 ${renderMarkdown(body, { file, slugger: new GithubSlugger() })}</main></html>`)

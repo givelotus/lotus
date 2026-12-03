@@ -1,13 +1,14 @@
 :root { color-scheme: light; font-family: system-ui,sans-serif; color: #271f28; background: #fffcfa; line-height: 1.58; }
-html, body { overflow-x: hidden; width: 100%; }
+html, body { overflow-x: clip; width: 100%; }
 body { box-sizing: border-box; max-width: 54rem; margin: 0 auto; padding: 1.5rem clamp(1rem,4vw,3rem) 6rem; overflow-wrap:anywhere; }
-main, ol, ul, li { min-width: 0; max-width: 100%; box-sizing: border-box; }
+main { min-width: 0; max-width: 100%; overflow-x: clip; box-sizing: border-box; }
+ol, ul, li { min-width: 0; max-width: 100%; box-sizing: border-box; }
 nav { padding-bottom:1rem; border-bottom:1px solid #dacfd0; }
 .meta { color:#664b60; margin-top:2rem; } a { color:#861750; text-underline-offset:.16em; }
 h1,h2,h3 { line-height:1.2; } h1 { font-size:clamp(2rem,5vw,3rem); } h2 { margin-top:2rem; }
 pre,table { max-width:100%; overflow-x:auto; display:block; box-sizing:border-box; } pre { background:#f4edef; padding:1rem; }
 code { overflow-wrap:anywhere; } pre code { overflow-wrap:normal; } th code, td code { overflow-wrap:normal; white-space:nowrap; }
 .katex { display:inline-block; max-width:100%; overflow-x:auto; overflow-y:hidden; vertical-align:text-bottom; }
-.katex-display { max-width:100%; overflow-x:auto; overflow-y:hidden; padding-block:.25rem; }
-.katex-display > .katex { display:block; overflow-x:visible; }
+.katex-display { display:block; max-width:100%; overflow-x:auto; overflow-y:hidden; padding-block:.25rem; text-align:left; }
+.katex-display > .katex { display:inline-block; max-width:none; overflow:visible; }
 th,td { padding:.4rem .6rem; text-align:start; vertical-align:top; border-bottom:1px solid #ccc; overflow-wrap:break-word; } img,svg { max-width:100%; height:auto; }
