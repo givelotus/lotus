@@ -1877,7 +1877,7 @@ class Compiler {
         args: (c.kind === 'token' ? m.params.slice(1) : m.params).map(p => ({ name:p.name,type:p.type })), scriptHex: hex(compiled.script), leaf: hex(compiled.leaf),
         proof: root.proofs.get(m.name)!.map(hex), root: hex(root.root), sourceMap: compiled.map, staticResources: compiled.resources };
     });
-    return { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus-v2/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
+    return { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
       methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
       compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: this.resolvedEdition, optimizerVersion: this.resolvedOptimizerVersion } };

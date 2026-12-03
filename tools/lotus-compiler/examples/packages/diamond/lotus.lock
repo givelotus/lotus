@@ -1,5 +1,5 @@
 {
-  "schema": "lotus-v2/package-lock/1",
+  "schema": "lotus/package-lock/1",
   "root": {
     "name": "app",
     "version": "0.1.0",

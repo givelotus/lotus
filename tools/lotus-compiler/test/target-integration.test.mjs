@@ -32,7 +32,7 @@ test('default and explicit Lotus artifacts and scheduler results remain identica
  // Historical optimizer output, independent of the new routing path.
  const c=compileContract('contract C { function m(x: Int) { require(x == 1); } }',{contract:'C',bindings:{}});
  assert.equal(c.methods[0].scriptHex,'4e924e');
- assert.equal(before.schema,'lotus-v2/contract-artifact/2');
+ assert.equal(before.schema,'lotus/contract-artifact/2');
 });
 
 test('explicit source eCash artifact has correct target and no Lotus policy wrappers',()=>{

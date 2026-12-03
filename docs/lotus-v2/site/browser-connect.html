@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus V2 and multi-chain browser connect protocol (`lotus-connect/1`) — Lotus V2 Specification</title>
+  <title>Lotus and multi-chain browser connect protocol (`lotus-connect/1`) — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -303,14 +303,14 @@
           <p>In Practice: Websites can&#x27;t secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.</p>
         </div>
         <div class="lens-card lens-engineer">
-          <p>Under the Hood: Capability-scoped W3C MessageChannel (lotus-connect/1) transport with native Lotus V2 contract/branch invocation descriptors.</p>
+          <p>Under the Hood: Capability-scoped W3C MessageChannel (lotus-connect/1) transport with native Lotus contract/branch invocation descriptors.</p>
         </div>
       </div>
     </div>
 
     <article>
-      <h1 id="lotus-v2-and-multi-chain-browser-connect-protocol-lotus-connect-1">Lotus V2 and multi-chain browser connect protocol (<code>lotus-connect/1</code>)</h1>
-<p>Status: candidate browser and multi-chain wallet connection specification, provisional through pre-launch testnet. This is an application and wallet-bridge protocol, not a consensus change. It defines how web applications discover and communicate with a user's browser extension or companion wallet over a dedicated W3C <code>MessageChannel</code> (<code>MessagePort</code>), how intent-first native Lotus V2 transactions and contract calls integrate with <a href="../../tools/lotus-compiler/TRANSACTION-RUNTIME.html"><code>@lotus/v2-payment-compiler/transaction-runtime</code></a> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>, <code>lotus-v2/contract-artifact/2</code>, <code>lotus-v2/policy-artifact/1</code>) and <a href="psbt.html">Lotus V2 PSBT profile 1 (<code>0x4c560001</code>)</a>, how origin-bound personas and <a href="message-signing.html">application message signatures (<code>lotus-chain-bound-compact-ecdsa-v1</code>)</a> prevent cross-site tracking, and how the same envelope dispatches across multi-chain CAIP-2 namespaces (<code>bip122:*</code>, <code>eip155:*</code>, <code>solana:*</code>).</p>
+      <h1 id="lotus-and-multi-chain-browser-connect-protocol-lotus-connect-1">Lotus and multi-chain browser connect protocol (<code>lotus-connect/1</code>)</h1>
+<p>Status: candidate browser and multi-chain wallet connection specification, provisional through pre-launch testnet. This is an application and wallet-bridge protocol, not a consensus change. It defines how web applications discover and communicate with a user's browser extension or companion wallet over a dedicated W3C <code>MessageChannel</code> (<code>MessagePort</code>), how intent-first native Lotus transactions and contract calls integrate with <a href="../../tools/lotus-compiler/TRANSACTION-RUNTIME.html"><code>@lotus/compiler/transaction-runtime</code></a> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>, <code>lotus/contract-artifact/2</code>, <code>lotus/policy-artifact/1</code>) and <a href="psbt.html">Lotus PSBT profile 1 (<code>0x4c560001</code>)</a>, how origin-bound personas and <a href="message-signing.html">application message signatures (<code>lotus-chain-bound-compact-ecdsa-v1</code>)</a> prevent cross-site tracking, and how the same envelope dispatches across multi-chain CAIP-2 namespaces (<code>bip122:*</code>, <code>eip155:*</code>, <code>solana:*</code>).</p>
 <h2 id="why-legacy-web3-attachment-protocols-fail">Why legacy Web3 attachment protocols fail</h2>
 <p>Existing browser wallet injection standards (<code>window.ethereum</code> / EIP-1193, EIP-6963, Solana <code>@wallet-standard</code>, Bitcoin WBIP004 / <code>window.unisat</code>, and eCash Cashtab <code>window.postMessage</code> broadcasts) share four structural flaws:</p>
 <ol>
@@ -348,17 +348,17 @@ window.postMessage(
 <h3 id="transport-invariants">Transport invariants</h3>
 <ol>
 <li><strong>Private point-to-point pipe</strong>: Once <code>channel.port2</code> is transferred in the <code>MessageEvent.ports</code> array to the extension's <code>ISOLATED</code> content script, all subsequent requests, responses, and lifecycle events flow exclusively across <code>port1 &lt;-&gt; port2</code>. Third-party scripts injected into the page after the handshake cannot eavesdrop on or spoof messages on the port.</li>
-<li><strong>Native W3C Structured Clone payloads</strong>: Messages over <code>MessagePort</code> use the browser's native Structured Clone algorithm (<code>Uint8Array</code>, <code>bigint</code>, <code>Map</code>, <code>Set</code>, and nested typed records), eliminating hex/Base64 serialization overhead and <code>JSON.stringify</code> <code>BigInt</code> exceptions when transporting Lotus V2 transaction wire bytes, sparse-state <code>CoinProof</code>s, or <code>lotus-v2/contract-artifact/2</code> bundles.</li>
+<li><strong>Native W3C Structured Clone payloads</strong>: Messages over <code>MessagePort</code> use the browser's native Structured Clone algorithm (<code>Uint8Array</code>, <code>bigint</code>, <code>Map</code>, <code>Set</code>, and nested typed records), eliminating hex/Base64 serialization overhead and <code>JSON.stringify</code> <code>BigInt</code> exceptions when transporting Lotus transaction wire bytes, sparse-state <code>CoinProof</code>s, or <code>lotus/contract-artifact/2</code> bundles.</li>
 <li><strong>Unspoofable origin and frame binding</strong>: The <code>ISOLATED</code> content script MUST ignore any origin claim inside the page's payload and attach the browser-verified <code>origin: window.location.origin</code>, <code>href: window.location.href</code>, and <code>isTopFrame: window.top === window</code> to every envelope forwarded to the wallet background enclave. Cross-origin <code>&lt;iframe&gt;</code> contexts without explicit user activation MUST be rejected before reaching the signing engine.</li>
-<li><strong>Handshake response (<code>handshake-ack</code>)</strong>: The wallet replies on <code>port2</code> with <code>handshake-ack</code> containing only non-identifying protocol support metadata (<code>protocol: &quot;lotus-connect/1&quot;</code>, supported CAIP-2 chain IDs, and Lotus V2 compiler/ABI profile <code>&#x27;P01-P02-P03-candidate-2026-10-14&#x27;</code>). No account address, public key, UTXO, or persistent wallet UUID is returned during <code>handshake-init</code> / <code>handshake-ack</code>.</li>
+<li><strong>Handshake response (<code>handshake-ack</code>)</strong>: The wallet replies on <code>port2</code> with <code>handshake-ack</code> containing only non-identifying protocol support metadata (<code>protocol: &quot;lotus-connect/1&quot;</code>, supported CAIP-2 chain IDs, and Lotus compiler/ABI profile <code>&#x27;P01-P02-P03-candidate-2026-10-14&#x27;</code>). No account address, public key, UTXO, or persistent wallet UUID is returned during <code>handshake-init</code> / <code>handshake-ack</code>.</li>
 </ol>
 <h2 id="caip-2-chain-identification">CAIP-2 chain identification</h2>
-<p>Every <code>lotus-connect/1</code> request carries an explicit, non-null <a href="https://chainagnostic.org/CAIPs/caip-2">CAIP-2</a> chain identifier (<code>caip2</code>). Wallets MUST validate both the CAIP-2 identifier and the underlying consensus chain parameters (<code>ChainID[32]</code> on Lotus V2, <code>eth_chainId</code> + block checkpoint on EVM, <code>genesisHash</code> on Solana, and fork/genesis block checkpoint on Bitcoin-family chains).</p>
+<p>Every <code>lotus-connect/1</code> request carries an explicit, non-null <a href="https://chainagnostic.org/CAIPs/caip-2">CAIP-2</a> chain identifier (<code>caip2</code>). Wallets MUST validate both the CAIP-2 identifier and the underlying consensus chain parameters (<code>ChainID[32]</code> on Lotus, <code>eth_chainId</code> + block checkpoint on EVM, <code>genesisHash</code> on Solana, and fork/genesis block checkpoint on Bitcoin-family chains).</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Chain family</th>
 <th>Network</th>
 <th>Canonical <code>caip2</code> identifier</th>
-<th>Lotus V2 <code>ChainID[32]</code> / native binding</th>
+<th>Lotus <code>ChainID[32]</code> / native binding</th>
 </tr></thead><tbody>
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
@@ -437,10 +437,10 @@ window.postMessage(
     | SolanaInstructionIntentPayload
     | BitcoinUtxoIntentPayload;
 };</code></pre>
-<h3 id="lotus-v2-native-integration-with-lotus-v2-payment-compiler-transaction-runtime-and-psbt-md">Lotus V2 native integration with <code>@lotus/v2-payment-compiler/transaction-runtime</code> and <code>psbt.md</code></h3>
-<p>On Lotus V2 (<code>bip122:000000000abc0cde58ee7e919d3d4de1</code>, <code>bip122:00000000080a6c9633aae9d24b9acda1</code>, <code>bip122:b585aa892e1c53863bcb5810074a187f</code>), a dApp submits either a structured <strong>Partial <code>TransactionIntent</code></strong> compatible with <code>@lotus/v2-payment-compiler/transaction-runtime</code> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>) or a binary <strong><a href="psbt.html">Lotus V2 PSBT Profile 1 (<code>0x4c560001</code>)</a></strong> document (<code>Uint8Array</code>).</p>
+<h3 id="lotus-native-integration-with-lotus-compiler-transaction-runtime-and-psbt-md">Lotus native integration with <code>@lotus/compiler/transaction-runtime</code> and <code>psbt.md</code></h3>
+<p>On Lotus (<code>bip122:000000000abc0cde58ee7e919d3d4de1</code>, <code>bip122:00000000080a6c9633aae9d24b9acda1</code>, <code>bip122:b585aa892e1c53863bcb5810074a187f</code>), a dApp submits either a structured <strong>Partial <code>TransactionIntent</code></strong> compatible with <code>@lotus/compiler/transaction-runtime</code> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>) or a binary <strong><a href="psbt.html">Lotus PSBT Profile 1 (<code>0x4c560001</code>)</a></strong> document (<code>Uint8Array</code>).</p>
 <h4 id="mode-a-partial-transactionintent-with-symbolic-wallet-slots">Mode A: Partial <code>TransactionIntent</code> with symbolic wallet slots</h4>
-<p>When interacting with compiled Lotus V2 contracts (<code>lotus-v2/contract-artifact/2</code>) and policies (<code>lotus-v2/policy-artifact/1</code>), the dApp knows the protocol outpoints (e.g., an AMM pool UTXO, vault singleton, or orderbook covenant) and the required contract outputs, but does <strong>not</strong> know the user's funding UTXOs or destination policy. The dApp supplies a <code>LotusV2TransactionIntentPayload</code>:</p>
+<p>When interacting with compiled Lotus contracts (<code>lotus/contract-artifact/2</code>) and policies (<code>lotus/policy-artifact/1</code>), the dApp knows the protocol outpoints (e.g., an AMM pool UTXO, vault singleton, or orderbook covenant) and the required contract outputs, but does <strong>not</strong> know the user's funding UTXOs or destination policy. The dApp supplies a <code>LotusV2TransactionIntentPayload</code>:</p>
 <pre><code class="language-ts">export type WalletPolicyPlaceholder =
   | &quot;$WALLET_FRESH_RECEIVE_POLICY&quot;
   | &quot;$WALLET_PERSONA_POLICY&quot;;
@@ -452,7 +452,7 @@ export type IntentAssetOutput = {
   stateRoot?: string;   // nonzero 32-byte hex required iff flags is 4 or 5 (HAS_STATE); forbidden for flags 0..3
   branches: string[] | WalletPolicyPlaceholder;
   paths: number[][] | WalletPolicyPlaceholder;
-  policyArtifact?: PolicyArtifactV1; // optional companion lotus-v2/policy-artifact/1
+  policyArtifact?: PolicyArtifactV1; // optional companion lotus/policy-artifact/1
 };
 
 export type IntentSpendInput = {
@@ -465,7 +465,7 @@ export type IntentSpendInput = {
   coinProof?: Uint8Array;     // sparse_state Present CoinProof against UTXO_ROOT
   pathIndex: number;
   witnesses: {
-    artifact: ContractArtifact; // schema: &#x27;lotus-v2/contract-artifact/2&#x27;
+    artifact: ContractArtifact; // schema: &#x27;lotus/contract-artifact/2&#x27;
     methodName: string;
     args: Record&lt;string, Uint8Array | bigint | boolean | null | &quot;$WALLET_PUBKEY&quot; | &quot;$WALLET_SIG&quot;&gt;;
   }[];
@@ -473,7 +473,7 @@ export type IntentSpendInput = {
 
 export type IntentMintInput = {
   kind: &quot;mint&quot;;
-  artifact: ContractArtifact; // schema: &#x27;lotus-v2/contract-artifact/2&#x27;, kind: &#x27;token&#x27;
+  artifact: ContractArtifact; // schema: &#x27;lotus/contract-artifact/2&#x27;, kind: &#x27;token&#x27;
   methodName: string;
   args: Record&lt;string, Uint8Array | bigint | boolean | null | &quot;$WALLET_PUBKEY&quot; | &quot;$WALLET_SIG&quot;&gt;;
 };
@@ -485,7 +485,7 @@ export type WalletFundingRequirement = {
 };
 
 export type LotusV2TransactionIntentPayload = {
-  kind: &quot;lotus-v2-transaction-intent&quot;;
+  kind: &quot;lotus-transaction-intent&quot;;
   profile: &quot;P01-P02-P03-candidate-2026-10-14&quot;;
   chainId: string;          // 32-byte raw digest order hex
   utxoRoot?: Uint8Array;    // 32-byte header state commitment for COIN_PROOF verification
@@ -497,10 +497,10 @@ export type LotusV2TransactionIntentPayload = {
   inputs: (IntentSpendInput | IntentMintInput | WalletFundingRequirement)[];
   outputs: (IntentAssetOutput | { kind: &quot;$WALLET_CHANGE_OUTPUT&quot; })[];
 };</code></pre>
-<h4 id="mode-b-binary-lotus-v2-psbt-profile-1-0x4c560001">Mode B: Binary Lotus V2 PSBT Profile 1 (<code>0x4c560001</code>)</h4>
+<h4 id="mode-b-binary-lotus-psbt-profile-1-0x4c560001">Mode B: Binary Lotus PSBT Profile 1 (<code>0x4c560001</code>)</h4>
 <p>For partially signed multiparty workflows or hardware-wallet interchange defined in <a href="psbt.html"><code>psbt.md</code></a>, the dApp supplies a binary PSBT container directly as a <code>Uint8Array</code>:</p>
 <pre><code class="language-ts">export type LotusV2PsbtIntentPayload = {
-  kind: &quot;lotus-v2-psbt&quot;;
+  kind: &quot;lotus-psbt&quot;;
   psbtBytes: Uint8Array; // Magic 70736274ff, global VERSION 0100564c (0x4c560001), proprietary &quot;lotus-v2&quot;
   contractArtifacts?: ContractArtifact[]; // optional schema-2 artifacts for human-readable method/arg decoding
   policyArtifacts?: PolicyArtifactV1[];   // optional schema-1 policy artifacts for multi-branch verification
@@ -510,13 +510,13 @@ export type LotusV2TransactionIntentPayload = {
 <ol>
 <li><strong>Chain identity verification</strong>: Verify <code>caip2</code> and the 32-byte <code>chainId</code> (<code>CHAIN_ID</code> global proprietary key <code>01</code> in PSBT) against the wallet's active local chain configuration. Reject immediately on mismatch.</li>
 <li><strong>Sparse-state coin authentication (<code>COIN</code> + <code>COIN_PROOF</code>)</strong>: For every application-supplied <code>SpendInput</code> (or PSBT input record), verify the full canonical <code>Coin-v2</code> bytes (<code>prev_txid:32 || prev_index:u32 || Bytes(CoinOutput) || creation_height:u64 || creation_parent_mtp:u64 || coinbase:u8 || encoding_version:u8 (=2) || fee_per_output:u64 || expiration_height:u64</code>) and verify its <code>COIN_PROOF</code> (<code>bitmap:32 || CS(sibling_count) || sibling:32*</code>) against the wallet's independently obtained <code>UTXO_ROOT</code> / validated chain header commitment, as required by <a href="psbt.html#coin-authentication-and-signing"><code>psbt.md</code></a>. Never trust an attacker-supplied <code>UTXO_ROOT</code> without header/chainstate validation.</li>
-<li><strong>Contract and policy artifact verification (<code>lotus-v2/contract-artifact/2</code> &amp; <code>lotus-v2/policy-artifact/1</code>)</strong>: Run <code>assertContractArtifact(artifact)</code> from <code>@lotus/v2-payment-compiler/call-runtime</code> on every supplied contract artifact. Recompute <code>methodRoot(m.scriptHex, m.proof)</code>, verify <code>sorted-leaves-largest-power-split-v1</code> tree construction, verify that each witness method's root matches <code>coin.branches[coin.paths[pathIndex][w]]</code>, and verify any companion <code>lotus-v2/policy-artifact/1</code> branch-and-path lowering (<code>Vec(h32)||Vec(Vec(CS(index)))</code>). Unsupported bytecode without a verified policy or explicit user override MUST fail closed.</li>
+<li><strong>Contract and policy artifact verification (<code>lotus/contract-artifact/2</code> &amp; <code>lotus/policy-artifact/1</code>)</strong>: Run <code>assertContractArtifact(artifact)</code> from <code>@lotus/compiler/call-runtime</code> on every supplied contract artifact. Recompute <code>methodRoot(m.scriptHex, m.proof)</code>, verify <code>sorted-leaves-largest-power-split-v1</code> tree construction, verify that each witness method's root matches <code>coin.branches[coin.paths[pathIndex][w]]</code>, and verify any companion <code>lotus/policy-artifact/1</code> branch-and-path lowering (<code>Vec(h32)||Vec(Vec(CS(index)))</code>). Unsupported bytecode without a verified policy or explicit user override MUST fail closed.</li>
 <li><strong>Private wallet input selection and fresh policy substitution</strong>:</li>
 <li>Replace every <code>$WALLET_FRESH_RECEIVE_POLICY</code> placeholder with a freshly derived, unlinked single-key Type-1 policy (<code>DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG</code>, <code>flags = 0 | 1</code>, <code>branches = [BranchLeaf(program)]</code>, <code>paths = [[0]]</code>; see <a href="addresses.html#type-1-x-only-keyhash-template-candidate"><code>addresses.md</code></a>).</li>
 <li>Replace <code>$WALLET_PERSONA_POLICY</code> (and any <code>$WALLET_PUBKEY</code> / <code>$WALLET_SIG</code> witness placeholders) with the x-only public key and policy bound to the origin's isolated <code>account = 1&#x27;</code> Persona (<code>Persona(origin, xpi)</code>).</li>
 <li>Select uncorrelated wallet UTXOs (<code>planUtxoPersonaJitInputSelection</code>) to satisfy the transaction's native XPI deficit, token input deficits, the complete-wire byte fee floor (<code>BigInt(predicted.wire.length)</code>), the token output dust floor (<code>2n * dustLimitAtoms * BigInt(tokenOutputCount)</code>), and P05's parabolic fee-burn calculation (<code>simulateFeeAndAdjustChange</code>).</li>
 <li>Append fresh change output(s) (<code>$WALLET_CHANGE_OUTPUT</code>) locked to newly derived wallet change policies.</li>
-<li><strong>Transaction planning (<code>prepareTransactionCall</code>)</strong>: Construct the complete <code>TransactionIntent</code> and execute <code>prepareTransactionCall(completeIntent)</code> from <code>@lotus/v2-payment-compiler/transaction-runtime</code> (or <code>PrepareSigningContextChecked</code> for PSBT Profile 1). This validates canonical framing, duplicate outpoints, checked <code>u128</code> per-asset sums, <code>int128</code> mint deltas, and produces the immutable <code>TransactionPlan</code> containing <code>txid</code>, <code>unsignedWire</code>, <code>projectedFullBytes</code>, <code>feeAtoms</code>, <code>minimumFeeAtoms</code>, <code>tokenDeltas</code>, <code>tokenBurns</code>, and <code>FullSignatureRequest[]</code>.</li>
+<li><strong>Transaction planning (<code>prepareTransactionCall</code>)</strong>: Construct the complete <code>TransactionIntent</code> and execute <code>prepareTransactionCall(completeIntent)</code> from <code>@lotus/compiler/transaction-runtime</code> (or <code>PrepareSigningContextChecked</code> for PSBT Profile 1). This validates canonical framing, duplicate outpoints, checked <code>u128</code> per-asset sums, <code>int128</code> mint deltas, and produces the immutable <code>TransactionPlan</code> containing <code>txid</code>, <code>unsignedWire</code>, <code>projectedFullBytes</code>, <code>feeAtoms</code>, <code>minimumFeeAtoms</code>, <code>tokenDeltas</code>, <code>tokenBurns</code>, and <code>FullSignatureRequest[]</code>.</li>
 <li><strong>Human-readable intent approval UI</strong>: Present the verified <code>TransactionPlan</code> in the wallet's trusted UI (Chrome Side Panel, Firefox Sidebar, Safari extension sheet, or PWA modal):</li>
 <li><strong>Native XPI formatting</strong>: Display native XPI amounts and net balance changes formatted to <strong>2 decimal places (<code>1.00 XPI</code>, like dollars and cents)</strong> by default, hiding the lower 4 sub-cent decimal places (<code>0.00_0000</code>) while exposing exact 6-decimal atom counts (<code>1 XPI = 10^6 atoms</code>, e.g. <code>feeAtoms = 420 atoms = 0.000420 XPI</code>) in the expandable detail/hardware-wallet inspection view (per <a href="script-abi.html#signing-and-addresses"><code>script-abi.md</code></a>).</li>
 <li><strong>Asset deltas, mints, and burns</strong>: Display per-token net user debits/credits, positive <code>tokenDeltas</code> (minting), and <code>tokenBurns</code> (implicit input-minus-output burns plus explicit <code>flags = 2 | 3</code> burn outputs).</li>
@@ -543,7 +543,7 @@ export type LotusV2TransactionIntentPayload = {
 <tr>
 <td><code>bip122:&lt;genesisOrForkPrefix&gt;</code> (Bitcoin, BCH, eCash, Dogecoin, Litecoin)</td>
 <td><code>bitcoin-utxo-intent</code>: declarative <code>{ outputs: { addressOrScript, valueSats }[] }</code> or BIP-174 PSBT (<code>0x70736274ff</code> with <code>PSBT_GLOBAL_UNSIGNED_TX</code>)</td>
-<td>Verifies that a Bitcoin PSBT does not mix native Lotus V2 <code>0x4c560001</code> global version keys (<code>psbt.md</code>). Uses <code>planUtxoPersonaJitInputSelection</code> to fund from the origin's <code>account = 1&#x27;</code> Persona UTXOs or a 1-hop JIT funding output so the dApp never links the user's primary UTXO cluster, signs via <code>@frank/nakamoto</code> (secp256k1 ECDSA or BIP-340 Taproot Schnorr), finalizes, and returns <code>{ txid, psbtBytes, rawTxHex }</code>.</td>
+<td>Verifies that a Bitcoin PSBT does not mix native Lotus <code>0x4c560001</code> global version keys (<code>psbt.md</code>). Uses <code>planUtxoPersonaJitInputSelection</code> to fund from the origin's <code>account = 1&#x27;</code> Persona UTXOs or a 1-hop JIT funding output so the dApp never links the user's primary UTXO cluster, signs via <code>@frank/nakamoto</code> (secp256k1 ECDSA or BIP-340 Taproot Schnorr), finalizes, and returns <code>{ txid, psbtBytes, rawTxHex }</code>.</td>
 </tr>
 </tbody></table></div>
 <h2 id="core-primitive-2-wallet-requestsession-and-wallet-signmessage-origin-bound-personas-and-scoped-session-keys">Core primitive 2: <code>wallet_requestSession</code> and <code>wallet_signMessage</code> (origin-bound personas and scoped session keys)</h2>
@@ -554,8 +554,8 @@ export type LotusV2TransactionIntentPayload = {
 <li><strong>Dedicated HD account branch (<code>account = 1&#x27;</code>)</strong>: Primary holdings and privacy/stamp pools reside at <code>account = 0&#x27;</code> and are <strong>never</strong> exposed to any browser origin. All dApp personas are derived under <code>account = 1&#x27;</code> (using SLIP-0044 coin type <code>10605&#x27;</code> <code>m/44&#x27;/10605&#x27;/1&#x27;/0/k</code> for native Lotus <code>xpi</code>, and <code>899&#x27;</code> <code>m/44&#x27;/899&#x27;/1&#x27;/0/k</code> for eCash <code>xec</code> / legacy compatibility, <code>m/44&#x27;/60&#x27;/1&#x27;/0/k</code> for EVM, <code>m/44&#x27;/501&#x27;/1&#x27;/k&#x27;</code> for Solana, <code>m/84&#x27;/0&#x27;/1&#x27;/0/k</code> and <code>m/86&#x27;/0&#x27;/1&#x27;/0/k</code> for Bitcoin SegWit/Taproot, <code>m/44&#x27;/145&#x27;/1&#x27;/0/k</code> for BCH, <code>m/44&#x27;/3&#x27;/1&#x27;/0/k</code> for Dogecoin, and <code>m/84&#x27;/2&#x27;/1&#x27;/0/k</code> for Litecoin).</li>
 <li><strong>Default <code>&#x27;per-origin-burner&#x27;</code> mode</strong>: Each origin <code>https://app-a.example</code> vs <code>https://app-b.example</code> is assigned a cryptographically distinct Persona index <span class="math-inline">$k \ge 1$</span>: <span class="math-display">$$\text{Persona}(\text{origin}, \text{caip2}) \neq \text{Persona}(\text{origin}&#x27;, \text{caip2}) \quad \text{for } \text{origin} \neq \text{origin}&#x27;$$</span> Two websites cannot correlate a user by comparing returned <code>xpi1p...</code>, <code>0x...</code>, <code>bc1q...</code>, or Solana base58 addresses.</li>
 </ol>
-<h3 id="lotus-v2-application-message-signing-lotus-chain-bound-compact-ecdsa-v1">Lotus V2 application message signing (<code>lotus-chain-bound-compact-ecdsa-v1</code>)</h3>
-<p>When a web application requests <code>wallet_signMessage</code> on a Lotus V2 chain (<code>xpi</code>, <code>txpi</code>, <code>rxpi</code>), the wallet uses the exact scheme defined in <a href="message-signing.html"><code>message-signing.md</code></a> and <a href="addresses.html"><code>addresses.md</code></a>:</p>
+<h3 id="lotus-application-message-signing-lotus-chain-bound-compact-ecdsa-v1">Lotus application message signing (<code>lotus-chain-bound-compact-ecdsa-v1</code>)</h3>
+<p>When a web application requests <code>wallet_signMessage</code> on a Lotus chain (<code>xpi</code>, <code>txpi</code>, <code>rxpi</code>), the wallet uses the exact scheme defined in <a href="message-signing.html"><code>message-signing.md</code></a> and <a href="addresses.html"><code>addresses.md</code></a>:</p>
 <ol>
 <li><strong>Mandatory origin and nonce binding for web sessions</strong>: To prevent a malicious website from tricking a user into signing an off-chain challenge belonging to another origin, the wallet enforces or prepends canonical origin framing in the UTF-8 <code>message</code> body unless the user explicitly unlocks raw-text signing in an advanced warning flow: ```text &lt;domain&gt; wants you to sign in with your Lotus account: &lt;xpi1p...&gt;</li>
 </ol>
@@ -582,7 +582,7 @@ export type LotusV2TransactionIntentPayload = {
 <li>If the web page is compromised, the maximum value at risk is strictly bounded by the session UTXO's <code>maxSpendAtoms</code> (e.g., <code>5.00 XPI</code>), while the user's primary <code>account = 0&#x27;</code> vault and other origin personas remain unreachable.</li>
 </ol>
 <h2 id="legacy-compatibility-shims">Legacy compatibility shims</h2>
-<p>While native Lotus V2 and privacy-first multi-chain applications communicate directly over <code>lotus-connect/1</code> <code>MessagePort</code> channels, browser wallets MUST remain compatible with existing EVM, Solana, Bitcoin, and eCash websites. A compliant wallet architecture layers thin in-page compatibility shims on top of the exact same internal router and per-origin persona engine:</p>
+<p>While native Lotus and privacy-first multi-chain applications communicate directly over <code>lotus-connect/1</code> <code>MessagePort</code> channels, browser wallets MUST remain compatible with existing EVM, Solana, Bitcoin, and eCash websites. A compliant wallet architecture layers thin in-page compatibility shims on top of the exact same internal router and per-origin persona engine:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Legacy ecosystem surface</th>
 <th>In-page shim behavior</th>

@@ -1,5 +1,5 @@
 {
-  "schema": "lotus-v2/optimizer-equivalence-preparation/1",
+  "schema": "lotus/optimizer-equivalence-preparation/1",
   "cases": [
     {
       "name": "equalverify",

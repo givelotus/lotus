@@ -13,7 +13,7 @@ function output(x: unknown): PaymentOutput {
   return { flags: 0, value: decimal(o.valueAtoms), branches: o.branches.map(string), paths: o.paths.map(p => { if (!Array.isArray(p)) throw new Error('path array'); return p.map(number); }) };
 }
 function parse(x: unknown): PaymentFixtureInput {
-  const o = object(x); if (o.schema !== 'lotus-v2/payment-fixture-input/1') throw new Error('fixture input schema');
+  const o = object(x); if (o.schema !== 'lotus/payment-fixture-input/1') throw new Error('fixture input schema');
   const outpoint = object(o.outpoint); if (!Array.isArray(o.outputs)) throw new Error('outputs array');
   if (o.signingMode !== 0 || o.profile !== 'payment-fixture-p01-v1') throw new Error('FULL fixture profile only');
   return { source: string(o.source), owner: string(o.owner), testSecret: string(o.testSecret), chainId: string(o.chainId),

@@ -1,7 +1,7 @@
-# Mining Lotus V2 with the GPU miner
+# Mining Lotus with the GPU miner
 
 This guide covers `lotus-miner-cli` from `miner/` on branch `miner/v2-network`,
-mining against a Lotus V2 `lotusd` from `phase6-legacy`. So far it has been tested
+mining against a Lotus `lotusd` from `phase6-legacy`. So far it has been tested
 only on regtest. P04, the header and mining spec, is still a candidate, so the
 header, hash and ChainID can change before launch.
 

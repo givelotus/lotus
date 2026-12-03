@@ -10,7 +10,7 @@ export type PaymentFixtureInput = {
 };
 type JsonOutput = { valueAtoms: string; branches: string[]; paths: number[][]; flags: 0 };
 export type PaymentFixture = {
-  schema: 'lotus-v2/payment-fixture/1'; source: string; artifact: ReturnType<typeof compilePayment>;
+  schema: 'lotus/payment-fixture/1'; source: string; artifact: ReturnType<typeof compilePayment>;
   context: { chainId: string; outpoint: { txid: string; index: number }; sequence: number; lock: string; profile: 'payment-fixture-p01-v1'; signingMode: 0; coin: JsonOutput; coinWire: string; outputs: JsonOutput[] };
   valid: { wire: string; txid: string; txhash: string; message: string; signature: string; feeAtoms: string; expectedStage: 'signature'; stages: ReturnType<typeof finalizePayment>['stages'] };
   mutations: { name: string; wire: string; context: { chainId: string; owner: string; coin: JsonOutput; coinWire: string; outputs: JsonOutput[] }; expectedStage: 'signature'; expectedReason: string }[];
@@ -43,7 +43,7 @@ export function buildPaymentFixture(input: PaymentFixtureInput): PaymentFixture 
       context: { chainId: context.chainId, owner: selected.scriptHex.slice(2, 66), coin: jsonOutput(context.coin), coinWire: hex(encodeOutput(context.coin)), outputs: context.outputs.map(jsonOutput) },
       expectedStage: 'signature' as const, expectedReason: reason };
   });
-  return { schema: 'lotus-v2/payment-fixture/1', source: input.source, artifact,
+  return { schema: 'lotus/payment-fixture/1', source: input.source, artifact,
     context: { chainId: base.chainId, outpoint: { txid: base.prevTxid, index: base.prevIndex }, sequence: base.sequence, lock: base.lock!.toString(), profile: base.profile,
       signingMode: 0, coin: jsonOutput(base.coin), coinWire: hex(encodeOutput(base.coin)), outputs: base.outputs.map(jsonOutput) },
     valid: { wire: hex(valid.wire), txid: valid.txid, txhash: valid.txhash, message: valid.message, signature: valid.signature,

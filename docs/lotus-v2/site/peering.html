@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus V2 peering candidate — Lotus V2 Specification</title>
+  <title>Lotus peering candidate — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -309,7 +309,7 @@
     </div>
 
     <article>
-      <h1 id="lotus-v2-peering-candidate">Lotus V2 peering candidate</h1>
+      <h1 id="lotus-peering-candidate">Lotus peering candidate</h1>
 <p>Status: <strong>proposed protocol; review required before networking implementation</strong>. This document adds a peering design to the V2 candidate. It does not claim that <code>lotusd</code> currently speaks this protocol or that the development genesis is a usable network. Requirements below are normative within this proposal only. <a href="consensus.html">Consensus</a>, <a href="decisions.html">P01–P06</a>, and their unresolved parameters still determine validity. The implementation sequence and review gates are in <a href="research/plans/lotus-v2-peering-milestones.html">peering milestones</a>.</p>
 <p>Selected: <strong>ABC TCP peering first, QUIC second, new development network magic, P2P port 10605 and RPC port 10604</strong>. All wire allocations, limits, handshake extensions, hash choices and QUIC details below are design proposals. These port defaults are the only network values selected here; they do not freeze D10–D14 or select a production launch profile.</p>
 <h2 id="1-source-baseline-and-compatibility-findings">1. Source baseline and compatibility findings</h2>
@@ -450,7 +450,7 @@ Block  = Header || transaction_count:u32 || Bytes(Tx)[transaction_count]</code><
 <li>If no local candidate overlay matches <code>Header.tx_root</code> and <code>Header.state_root</code> (e.g., the node is in Tier 0 without a converged overlay, the miner included custom unfinalized transactions, or the node is catching up), the receiver immediately requests <strong><code>getdata(MSG_CMPCT_BLOCK, BlockID)</code></strong> (if at tip) or <strong><code>getdata(MSG_BLOCK, BlockID)</code></strong> (if behind tip).</li>
 </ol>
 <h3 id="5-2-compact-block-profile-2-fallback">5.2 Compact-block profile 2 fallback</h3>
-<p>Retain ABC's <code>sendcmpct</code> layout, <code>announce:u8 || version:u64</code>, with <code>announce</code> exactly 0 or 1. Propose <strong>version 2 within the isolated Lotus V2 network</strong>. It is not a claim of Bitcoin BIP152 witness-version-2 compatibility. Versions other than 2 are ignored without enabling compact relay. Do not emit unsolicited high-bandwidth compact blocks until the peer requests <code>sendcmpct(1,2)</code>; reuse upstream bounded peer selection/in-flight scheduling and near-tip applicability. Older history uses full blocks.</p>
+<p>Retain ABC's <code>sendcmpct</code> layout, <code>announce:u8 || version:u64</code>, with <code>announce</code> exactly 0 or 1. Propose <strong>version 2 within the isolated Lotus network</strong>. It is not a claim of Bitcoin BIP152 witness-version-2 compatibility. Versions other than 2 are ignored without enabling compact relay. Do not emit unsolicited high-bandwidth compact blocks until the peer requests <code>sendcmpct(1,2)</code>; reuse upstream bounded peer selection/in-flight scheduling and near-tip applicability. Older history uses full blocks.</p>
 <pre><code class="language-text">cmpctblock = Header || nonce:u64
              || CS(short_count) || short_id:u48[short_count]
              || CS(prefilled_count) || Prefilled[prefilled_count]

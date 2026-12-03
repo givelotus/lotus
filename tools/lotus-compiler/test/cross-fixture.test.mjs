@@ -29,7 +29,7 @@ function ops(artifact, name) {
 test('one offline schema-2 compile keeps quoted imports, linked contracts, statement helpers and checksig fusion', async () => {
   const locked = readFileSync(join(fixture, 'lotus.lock'), 'utf8');
   const lock = JSON.parse(locked);
-  assert.equal(lock.schema, 'lotus-v2/package-lock/2');
+  assert.equal(lock.schema, 'lotus/package-lock/2');
   const policy = lock.packages.find(pkg => pkg.name === 'policy');
   const std = lock.packages.find(pkg => pkg.name === 'github.com/acme/lotus-std');
   assert.deepEqual(policy.locator, { kind: 'path', path: 'packages/policy' });

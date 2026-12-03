@@ -62,7 +62,7 @@ export function encodePaymentWireUnchecked(a: PaymentArtifact, c: PaymentContext
   return wire(a, c, signature);
 }
 function assertArtifact(a: PaymentArtifact): void {
-  if (a.schema !== 'lotus-v2/payment-artifact/1' || a.target !== 'P01-P02-P03-candidate-2026-10-14' || a.methods.length !== 1 || a.methods[0]?.name !== 'spend') throw new Error('unsupported artifact');
+  if (a.schema !== 'lotus/payment-artifact/1' || a.target !== 'P01-P02-P03-candidate-2026-10-14' || a.methods.length !== 1 || a.methods[0]?.name !== 'spend') throw new Error('unsupported artifact');
   const script = unhex(a.scriptHex, 34);
   if (script[0] !== 0x20 || script[33] !== 0xbb) throw new Error('unsupported script');
   const leaf = hex(tagged('branch', concat(Uint8Array.of(0), bytes(script))));

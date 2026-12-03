@@ -1,4 +1,4 @@
-# Separate Lotus V2 development profile proposal
+# Separate Lotus development profile proposal
 
 Status: **exact proposed test profile; not selected for deployment**. This document proposes a separate development-only profile and supplies its values, canonical parameter bytes, complete genesis and a funded first-block example. It does not change the existing zero-ChainID fixtures or adopt mainnet parameters. The candidate name is `lotus-v2-devnet-20261015-absolute1`; balances are disposable test coins. Implementation and launch follow the review gates in [peering milestones](research/plans/lotus-v2-peering-milestones.md).
 

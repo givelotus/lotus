@@ -10,7 +10,7 @@ const publicTestKeys = [3, 4].map(n => schnorr.getPublicKey(unhex('00'.repeat(31
 const scripts = publicTestKeys.map(key => `20${hex(key)}bb`);
 const leaves = scripts.map(script => hex(tagged('branch', concat(Uint8Array.of(0), bytes(unhex(script))))));
 const root = methodRoot(scripts[0], [leaves[1]]);
-const artifact = { schema: 'lotus-v2/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: 'TwoKeys', constructor: [], bindings: [],
+const artifact = { schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: 'TwoKeys', constructor: [], bindings: [],
   methods: scripts.map((scriptHex, i) => ({ name: `spend${i}`, args: [{ name: 'signature', type: 'Signature' }], scriptHex,
     leaf: leaves[i], proof: [leaves[1-i]], root })),
   policy: { branches: [root], paths: [[0]], root, treeRecipe: 'sorted-leaves-largest-power-split-v1' } };

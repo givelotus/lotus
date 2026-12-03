@@ -36,7 +36,7 @@ how `-s ours` bridges work.
 
 - **"Lotus" and "XPI" always refer to the current protocol.** Write **Lotus** and **XPI** in user-facing copy, specs, headings, and new tool/package names. Do **not** prefix new tools, packages, or prose with `V2` / `v2` (e.g., name tools `lotus-compiler` rather than adding a `v2` prefix—there was never a v1 compiler).
 - **"Lotus Legacy", "Legacy Lotus", or "Lotus v1" refer to the old chain**, and should be mentioned only when historical, migration, or archival context genuinely requires it.
-- **Frozen internal identifiers:** Retain existing `lotus-v2` strings only where required for wire/schema/path compatibility (e.g., `lotus-v2/contract-artifact/2`, existing directory paths until formally renamed)—never let them bleed into user-facing prose or new names.
+- **Frozen internal identifiers:** Retain existing `lotus-v2` strings only where required for wire/path compatibility (e.g., daemon C++ PSBT proprietary key `lotus-v2`, existing directory paths until formally renamed)—never let them bleed into user-facing prose or new names. Compiler and artifact schemas use `lotus/` (e.g., `lotus/contract-artifact/2`).
 
 ## What is Lotus?
 

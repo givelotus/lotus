@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus V2 application message signing — Lotus V2 Specification</title>
+  <title>Lotus application message signing — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -297,10 +297,10 @@
     </header>
 
     <article>
-      <h1 id="lotus-v2-application-message-signing">Lotus V2 application message signing</h1>
+      <h1 id="lotus-application-message-signing">Lotus application message signing</h1>
 <h2 id="scope-and-status">Scope and status</h2>
 <p>Selected candidate; provisional through pre-launch testnet. This is an application proof of control of a recognized single-key address, not a transaction signature, authorization to transfer funds, or proof of control of arbitrary MAST policies. It changes no consensus rules. Native transactions continue to use BIP340 Schnorr.</p>
-<p>The eCash tier keeps exactly its existing Qt/daemon <code>signmessage</code>, <code>verifymessage</code>, message magic and compact signature behavior. Lotus V2 uses the same RPC names and familiar three-field verification workflow, with a distinct chain-bound message digest and native type-1 address check. The PWA calls these existing RPCs through its ChainAdapter/wallet provider; private keys remain in the node. Adapter identity comes from the node's chain configuration, never an address-prefix rename or ticker heuristic.</p>
+<p>The eCash tier keeps exactly its existing Qt/daemon <code>signmessage</code>, <code>verifymessage</code>, message magic and compact signature behavior. Lotus uses the same RPC names and familiar three-field verification workflow, with a distinct chain-bound message digest and native type-1 address check. The PWA calls these existing RPCs through its ChainAdapter/wallet provider; private keys remain in the node. Adapter identity comes from the node's chain configuration, never an address-prefix rename or ticker heuristic.</p>
 <h2 id="exact-signed-digest">Exact signed digest</h2>
 <p>Let <code>message</code> be the exact UTF-8 bytes of the RPC message string, including all spaces, newlines, tabs and embedded NULs. No trimming, Unicode normalization, case conversion or line-ending conversion is permitted.</p>
 <pre><code>preimage = CompactSize(22) || UTF8(&quot;Lotus Signed Message:\n&quot;)

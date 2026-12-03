@@ -27,7 +27,7 @@ export type PolicyMetadata = {
     provenance: Record<string, unknown>;
 };
 export type PolicyArtifact = PolicyMetadata & {
-    schema: 'lotus-v2/policy-artifact/1';
+    schema: 'lotus/policy-artifact/1';
     languageVersion: 1;
     name: string;
     branches: PolicyBranch[];
@@ -123,7 +123,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
     paths.forEach((p, i) => { if (i && compare(paths[i - 1]!.slots, p.slots) === 0)
         fail('duplicate path'); p.pathIndex = i; });
     const encoding = concat(cs(branches.length), ...branches.map(b => unhex(b.root, 32)), cs(paths.length), ...paths.map(p => concat(cs(p.slots.length), ...p.slots.map(cs))));
-    return { ...metadata, schema: 'lotus-v2/policy-artifact/1', languageVersion: 1, name: spec.name, branches, paths, policyEncoding: hex(encoding), policyDigest: hex(tagged('app/policy/1', encoding)) };
+    return { ...metadata, schema: 'lotus/policy-artifact/1', languageVersion: 1, name: spec.name, branches, paths, policyEncoding: hex(encoding), policyDigest: hex(tagged('app/policy/1', encoding)) };
 }
 export function assertPolicyArtifact(a: PolicyArtifact): void {
     if (!a || typeof a !== 'object' || !Array.isArray(a.branches) || !Array.isArray(a.paths) || a.branches.some(b => !b || typeof b !== 'object' || Array.isArray(b)) || a.paths.some(p => !p || typeof p !== 'object' || Array.isArray(p) || !Array.isArray(p.slots) || p.slots.some(i => !Number.isInteger(i))))
@@ -131,7 +131,7 @@ export function assertPolicyArtifact(a: PolicyArtifact): void {
     fields(a, [...metadataKeys, 'schema', 'languageVersion', 'name', 'branches', 'paths', 'policyEncoding', 'policyDigest']);
     for (const branch of a.branches) fields(branch, branchKeys);
     for (const path of a.paths) fields(path, ['name', 'pathIndex', 'slots']);
-    if (a.schema !== 'lotus-v2/policy-artifact/1' || a.languageVersion !== 1)
+    if (a.schema !== 'lotus/policy-artifact/1' || a.languageVersion !== 1)
         fail('unsupported policy artifact');
     const { schema: _s, languageVersion: _l, name: n, branches, paths, policyEncoding: _e, policyDigest: _d, ...metadata } = a;
     const fresh = buildPolicy({ name: n, branches, paths: paths.map(p => ({ name: p.name, branches: p.slots.map(i => branches[i]?.name ?? '') })) }, metadata);

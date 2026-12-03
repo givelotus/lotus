@@ -1,5 +1,5 @@
 {
-  "name": "@lotus/v2-payment-compiler",
+  "name": "@lotus/compiler",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -24,13 +24,7 @@
     "lotus-contract-compile": "dist/generic-cli.js",
     "lotus-package-lock": "dist/package-lock-cli.js",
     "lotus-package-fetch": "dist/package-fetch-cli.js",
-    "lotus-package-update": "dist/package-update-cli.js",
-    "lotus-v2-compile": "dist/cli.js",
-    "lotus-v2-payment-fixture": "dist/fixture-cli.js",
-    "lotus-v2-contract-compile": "dist/generic-cli.js",
-    "lotus-v2-package-lock": "dist/package-lock-cli.js",
-    "lotus-v2-package-fetch": "dist/package-fetch-cli.js",
-    "lotus-v2-package-update": "dist/package-update-cli.js"
+    "lotus-package-update": "dist/package-update-cli.js"
   },
   "scripts": {
     "build": "tsc -p .",

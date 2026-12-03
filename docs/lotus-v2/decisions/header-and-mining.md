@@ -1,6 +1,6 @@
 # Header design from Lotus v1's useful properties
 
-Decision packet P04. **Recommended candidate**, not frozen. Refines D12/D14. Design requirements: v2 need not preserve a deployed ASIC interface; the lucky-block pointer is not useful to the intended design; v1's recursive hashes exist to reveal useful header portions without Merkle-path overhead; and **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) is the candidate consensus hash for both the 134-byte recursive header and Proof-of-Work (`BlockID`), keeping BLAKE3 as the single hash primitive across the entire Lotus v2 protocol.
+Decision packet P04. **Recommended candidate**, not frozen. Refines D12/D14. Design requirements: v2 need not preserve a deployed ASIC interface; the lucky-block pointer is not useful to the intended design; v1's recursive hashes exist to reveal useful header portions without Merkle-path overhead; and **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) is the candidate consensus hash for both the 134-byte recursive header and Proof-of-Work (`BlockID`), keeping BLAKE3 as the single hash primitive across the entire Lotus protocol.
 
 ## Verified v1 source evidence
 
@@ -45,7 +45,7 @@ WorkHash = H_headerwork(Work)
 BlockID = H_blockid(prev_id:h32 || WorkHash:h32)
 ```
 
-P02's registry includes `headerbody = Lotus/v2/header/body` and `headerwork = Lotus/v2/header/work`. `BlockID` is the PoW digest as well as chain identity, using **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) so that BLAKE3 is the single consensus hash primitive across the entire Lotus v2 protocol (headers, PoW, `TxID`, `TxHash`, `UtxoRoot`, `StateRoot`, and branch MASTs). Each layer uses the P02 application hash definition (`BLAKE3(ASCII(tag) || 0x00 || payload)`); do not substitute raw, double, keyed or derive-key BLAKE3.
+P02's registry includes `headerbody = Lotus/v2/header/body` and `headerwork = Lotus/v2/header/work`. `BlockID` is the PoW digest as well as chain identity, using **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) so that BLAKE3 is the single consensus hash primitive across the entire Lotus protocol (headers, PoW, `TxID`, `TxHash`, `UtxoRoot`, `StateRoot`, and branch MASTs). Each layer uses the P02 application hash definition (`BLAKE3(ASCII(tag) || 0x00 || payload)`); do not substitute raw, double, keyed or derive-key BLAKE3.
 
 ### Why pure BLAKE3 PoW was chosen over memory-hard / GPU-specific PoW algorithms
 

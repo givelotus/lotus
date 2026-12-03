@@ -7,7 +7,7 @@ import { compileContract } from '../../dist/generic.js';
 import { hex,unhex } from '../../dist/compiler.js';
 import { encodeOutput } from '../../dist/runtime.js';
 import { finalizeContractCall,prepareContractCall,methodRoot } from '../../dist/call-runtime.js';
-export const schema='lotus-v2/differential-corpus/1';
+export const schema='lotus/differential-corpus/1';
 export const limits={timeout:5000,maxBuffer:1048576,maxCases:256};
 const ranges=[[0,0x5d],[0x60,0x66],[0x69,0x6b],[0x6d,0x6d],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]];
 export const profile={max_script_bytes:512,max_arguments:8,max_element_bytes:128,max_stack_items:16,max_altstack_items:8,max_vm_bytes:256,max_ast_depth:8,max_invocation_cost:10000000,structural_byte_cost:1,opcode_costs:Object.fromEntries(ranges.flatMap(([a,b])=>Array.from({length:b-a+1},(_,i)=>[(a+i).toString(16).padStart(2,'0'),{base:1,operand_byte:1,result_byte:1}])))};
@@ -108,7 +108,7 @@ export function runCorpus(input,o={}) {
  for(const c of input.cases) {
   if(!/^[a-zA-Z0-9_-]{1,100}$/.test(c.id)||typeof c.script!=='string'||! /^(?:[0-9a-f]{2})*$/.test(c.script)||c.script.length>16384||!Array.isArray(c.args)||c.args.length>1024||c.args.some(a=>typeof a!=='string'||! /^(?:[0-9a-f]{2})*$/.test(a)||a.length>16384))throw Error('invalid bounded case');
  }
- return {schema:'lotus-v2/differential-report/1',seed:input.seed,node:process.version,platform:process.platform,arch:process.arch,limits,cases:input.cases.map(c=>{const a=python(c,o),b=native(c,o.native);return {case:c,compiler:c.artifact?{status:'compiled',root:c.artifact.policy.root,leaf:c.artifact.methods.find(m=>m.scriptHex===c.script)?.leaf}:null,python:a,native:b,discrepancies:compare(a,b),comparison:comparison(a,b)};})};
+ return {schema:'lotus/differential-report/1',seed:input.seed,node:process.version,platform:process.platform,arch:process.arch,limits,cases:input.cases.map(c=>{const a=python(c,o),b=native(c,o.native);return {case:c,compiler:c.artifact?{status:'compiled',root:c.artifact.policy.root,leaf:c.artifact.methods.find(m=>m.scriptHex===c.script)?.leaf}:null,python:a,native:b,discrepancies:compare(a,b),comparison:comparison(a,b)};})};
 }
 export function saveReport(report,directory) {
  mkdirSync(directory,{recursive:true});writeFileSync(join(directory,'report.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});

@@ -105,12 +105,12 @@ test('recovery stops at 20 diagnostics and keeps the first', () => {
   assert.doesNotMatch(error.message, /unbound name n20/);
 });
 
-test('JSON diagnostics use schema lotus-v2/diagnostics/1 and byte offsets', () => {
+test('JSON diagnostics use schema lotus/diagnostics/1 and byte offsets', () => {
   const error = fail('contract C { function m() { require(true) } }');
   assert.ok(error instanceof CompileError);
   const doc = JSON.parse(diagnosticsJson(error.diagnostics, error.sources));
   assert.equal(doc.schema, DIAGNOSTICS_SCHEMA);
-  assert.equal(doc.schema, 'lotus-v2/diagnostics/1');
+  assert.equal(doc.schema, 'lotus/diagnostics/1');
   const d = doc.diagnostics[0];
   for (const key of ['severity', 'code', 'message', 'primary', 'labels', 'notes', 'help', 'related']) assert.ok(Object.hasOwn(d, key));
   assert.equal(d.severity, 'error');

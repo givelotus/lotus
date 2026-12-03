@@ -17,7 +17,7 @@ type Token = { text: string; span: Span };
 export type PaymentAst = { kind: 'Payment'; name: string; ownerName: string; signatureName: string; span: Span; ownerSpan: Span; checkSpan: Span };
 export type PaymentIr = { kind: 'checksig'; signature: 'Signature'; publicKey: 'PublicKey'; stackBefore: ['Signature']; stackAfter: ['Boolean']; span: Span };
 export type PaymentArtifact = {
-  schema: 'lotus-v2/payment-artifact/1'; target: 'P01-P02-P03-candidate-2026-10-14';
+  schema: 'lotus/payment-artifact/1'; target: 'P01-P02-P03-candidate-2026-10-14';
   contract: string; constructor: { name: string; type: 'PublicKey'; bytes: 32 }[];
   methods: { name: 'spend'; args: { name: string; type: 'Signature'; bytes: [64, 64] }[]; path: [0] }[];
   scriptHex: string; policy: { branches: [string]; paths: [[0]]; leaf: string };
@@ -84,7 +84,7 @@ export function compilePayment(source: string, ownerHex: string): PaymentArtifac
   const script = concat(Uint8Array.of(0x20), owner, Uint8Array.of(0xbb));
   const leaf = tagged('branch', concat(Uint8Array.of(0), bytes(script)));
   return {
-    schema: 'lotus-v2/payment-artifact/1', target: 'P01-P02-P03-candidate-2026-10-14', contract: ast.name,
+    schema: 'lotus/payment-artifact/1', target: 'P01-P02-P03-candidate-2026-10-14', contract: ast.name,
     constructor: [{ name: ast.ownerName, type: 'PublicKey', bytes: 32 }],
     methods: [{ name: 'spend', args: [{ name: ast.signatureName, type: 'Signature', bytes: [64, 64] }], path: [0] }],
     scriptHex: hex(script), policy: { branches: [hex(leaf)], paths: [[0]], leaf: hex(leaf) },

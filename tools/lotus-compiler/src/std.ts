@@ -1,5 +1,5 @@
 /**
- * 95/5 Canonical Standard Contract Library for Lotus V2 (`@lotus/v2-payment-compiler/std`).
+ * 95/5 Canonical Standard Contract Library for Lotus V2 (`@lotus/compiler/std`).
  *
  * Pre-distributed, pragma-pinned standard templates with deterministic MAST BranchRoots
  * and human-readable wallet/exchange intent metadata.

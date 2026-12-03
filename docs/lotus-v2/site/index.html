@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus V2: Programmable Digital Cash Built for Planetary Scale — Lotus V2 Specification</title>
+  <title>Lotus: Programmable Digital Cash Built for Planetary Scale — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -297,7 +297,7 @@
     </header>
 
     <article>
-      <h1 id="lotus-v2-programmable-digital-cash-built-for-planetary-scale">Lotus V2: Programmable Digital Cash Built for Planetary Scale</h1>
+      <h1 id="lotus-programmable-digital-cash-built-for-planetary-scale">Lotus: Programmable Digital Cash Built for Planetary Scale</h1>
 <p>Status: <strong>specification &amp; reference implementation suite</strong>.</p>
 <hr/>
 <h2 id="1-why-lotus-exists">1. Why Lotus Exists</h2>
@@ -309,12 +309,12 @@
 <li><strong>Bitcoin</strong> proved that scarce, self-custodied digital cash works—but stalled at ~7 transactions per second, with brittle scripts and fees that price out everyday payments.</li>
 <li><strong>Account-based smart-contract chains (Ethereum, Solana)</strong> added tokens and applications—but funneled every user into shared global state where one congested NFT mint spikes everyone's fees, front-runners sandwich trades, and a single bad token approval can drain a wallet.</li>
 </ul>
-<p><strong>Lotus V2 is built so anyone can send, save, and program sound digital cash instantly—with sub-second finality, 100,000 to 1,000,000+ transactions per second, self-custodied safety, and a monetary supply that automatically burns fees as network usage grows.</strong></p>
+<p><strong>Lotus is built so anyone can send, save, and program sound digital cash instantly—with sub-second finality, 100,000 to 1,000,000+ transactions per second, self-custodied safety, and a monetary supply that automatically burns fees as network usage grows.</strong></p>
 </div>
 <div class="lens-card lens-engineer">
 <h3 id="under-the-hood">Under the Hood</h3>
 <p>Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle trees, single-threaded mempool locks (<code>cs_main</code>), and block-dependent script opcodes that break mempool monotonicity. Account-model VMs traded away independent input parallelism for shared global storage maps (<span class="math-inline">$O(\log N)$</span> random I/O per <code>SSTORE</code> on a single serialization bottleneck).</p>
-<p><strong>Lotus V2 is a clean-slate UTXO protocol and lock-free C++20 node architecture (<code>lotusd</code>) built around one invariant: every transaction, state commitment, and VM invocation partitions horizontally across CPU cores without cross-shard coordination, while freezing a complete validity function at Genesis so disruptive hard forks are unnecessary.</strong></p>
+<p><strong>Lotus is a clean-slate UTXO protocol and lock-free C++20 node architecture (<code>lotusd</code>) built around one invariant: every transaction, state commitment, and VM invocation partitions horizontally across CPU cores without cross-shard coordination, while freezing a complete validity function at Genesis so disruptive hard forks are unnecessary.</strong></p>
 </div>
 </div>
 <hr/>
@@ -400,7 +400,7 @@
 <div class="lens-card lens-consumer">
 <h4 id="in-practice">In Practice</h4>
 <ul>
-<li><strong>No Abrupt Halving Cliffs:</strong> Instead of jarring 4-year supply shocks, Lotus V2 releases its bootstrap reserve smoothly block-by-block alongside a work-responsive tail subsidy that scales with real mining security.</li>
+<li><strong>No Abrupt Halving Cliffs:</strong> Instead of jarring 4-year supply shocks, Lotus releases its bootstrap reserve smoothly block-by-block alongside a work-responsive tail subsidy that scales with real mining security.</li>
 <li><strong>Automatic Fee Burn:</strong> At least <strong>50% of every transaction's base fee</strong> (plus 100% of token-creation burn floors and congestion surcharges) is permanently burned, making XPI deflationary under high usage.</li>
 </ul>
 </div>
@@ -420,7 +420,7 @@
 <h4 id="in-practice">In Practice</h4>
 <ul>
 <li><strong>Sub-Second Finality &amp; Instant <code>SnapBlock</code> Propagation:</strong> <strong>Snowstorm</strong> rateless fountain pre-consensus crystallizes mempool epochs before a block is even mined, so newly found blocks propagate as a <strong>compact sealed header + coinbase (<code>290 B</code> with the 134-byte V2 header, or <code>240 B</code> on legacy 84B-header benchmark frames)</strong> in <strong>under 0.1 milliseconds</strong> (<code>&gt;2,500×</code> faster than post-block recovery) while Avalanche locks in finality in under 1 second.</li>
-<li><strong>Pseudo-Consensus (Optional, Incentive-Compatible):</strong> Nodes and miners don't <em>have</em> to run Snowstorm to follow or mine valid blocks—Proof-of-Work and Lotus V2's deterministic rules remain the sole hard consensus requirement. However, participating is strongly advantageous because Snowstorm resolves double-spends deterministically before mining and eliminates post-block propagation stalls.</li>
+<li><strong>Pseudo-Consensus (Optional, Incentive-Compatible):</strong> Nodes and miners don't <em>have</em> to run Snowstorm to follow or mine valid blocks—Proof-of-Work and Lotus's deterministic rules remain the sole hard consensus requirement. However, participating is strongly advantageous because Snowstorm resolves double-spends deterministically before mining and eliminates post-block propagation stalls.</li>
 <li><strong>Aligned Incentives (Soft Avalanche Coordination Policy):</strong> While hard consensus (<code>C16</code>) places zero mandatory destination splits on the coinbase, staking nodes coordinate a soft <strong>~50% Miner / ~25% Staker / ~25% Staker-Voted Treasury</strong> block-parking policy (<code>P06</code>, <code>D11</code>) once Avalanche quorum is established.</li>
 </ul>
 </div>
@@ -500,7 +500,7 @@
 </tr>
 <tr>
 <td><strong><a href="psbt.html">PSBT Profile (<code>psbt.md</code>)</a></strong></td>
-<td>Native Lotus V2 Partially Signed Transaction interchange format and hardware-wallet signing vectors.</td>
+<td>Native Lotus Partially Signed Transaction interchange format and hardware-wallet signing vectors.</td>
 </tr>
 <tr>
 <td><strong><a href="browser-connect.html">Browser Connect (<code>browser-connect.md</code>)</a></strong></td>

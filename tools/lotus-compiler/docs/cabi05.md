@@ -9,7 +9,7 @@ LOTUS_V2_NATIVE_VM=/path/to/lotus_v2_vm_runner \
 node test/differential/run.mjs /tmp/cabi05-run 79225
 ```
 
-An optional third argument loads an existing `lotus-v2/differential-corpus/1`
+An optional third argument loads an existing `lotus/differential-corpus/1`
 JSON corpus with `seed` and `cases`. The committed `test/differential/corpus-v1.json`
 is a deterministic replay input. Cases preserve source, complete compiler artifact,
 exact script, arguments, profile and context. Independent hand bytecode remains

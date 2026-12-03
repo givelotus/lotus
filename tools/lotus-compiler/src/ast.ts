@@ -168,7 +168,7 @@ export type ArtifactSource =
 
 export type ContractArtifact = {
   languageVersion?: LanguageVersion;
-  schema: 'lotus-v2/contract-artifact/2';
+  schema: 'lotus/contract-artifact/2';
   target: 'P01-P02-P03-candidate-2026-10-14';
   contract: string;
   kind?: 'contract' | 'token';

@@ -1,6 +1,6 @@
 # Lotus VM specification
 
-Status: active development draft, summarizing and indexing the Lotus V2 virtual machine defined across [P03: VM semantics](decisions/vm-semantics.md), [P05: Resources and parameters](decisions/resources-and-parameters.md), [Script and wallet ABI](script-abi.md), and [Deferred checks (C12a)](deferred-checks.md). For the high-level contract language and compiler targeting this VM, see [Lotus language and compiler](lotus-language.md).
+Status: active development draft, summarizing and indexing the Lotus virtual machine defined across [P03: VM semantics](decisions/vm-semantics.md), [P05: Resources and parameters](decisions/resources-and-parameters.md), [Script and wallet ABI](script-abi.md), and [Deferred checks (C12a)](deferred-checks.md). For the high-level contract language and compiler targeting this VM, see [Lotus language and compiler](lotus-language.md).
 
 ## Execution model
 
@@ -60,7 +60,7 @@ The canonical byte allocation lives in [tools/opcodes.json](tools/opcodes.json) 
 
 ## Introspection, covenants, and contract state
 
-Lotus V2 provides first-class covenant and state primitives directly in the VM without requiring scripts to manually parse transaction bytes:
+Lotus provides first-class covenant and state primitives directly in the VM without requiring scripts to manually parse transaction bytes:
 
 - **Policy and branch continuation:**
   - `UTXOREQUIRESBRANCH` (`0xdd`) and `OUTPUTREQUIRESBRANCH` (`0xe8`) check in $O(1)$ bitmask operations whether a 32-byte root is mandatory on every spend path of a coin or output.

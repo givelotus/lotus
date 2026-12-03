@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus V2 partially signed transactions — Lotus V2 Specification</title>
+  <title>Lotus partially signed transactions — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -303,14 +303,14 @@
           <p>In Practice: Safely co-sign transactions across phones, browsers, and hardware keys without exposing your private keys.</p>
         </div>
         <div class="lens-card lens-engineer">
-          <p>Under the Hood: Native Lotus V2 PSBT key-value profile carrying resolved Coin records, MAST branch scripts/proofs, and O(1) Merkleized sighash witnesses.</p>
+          <p>Under the Hood: Native Lotus PSBT key-value profile carrying resolved Coin records, MAST branch scripts/proofs, and O(1) Merkleized sighash witnesses.</p>
         </div>
       </div>
     </div>
 
     <article>
-      <h1 id="lotus-v2-partially-signed-transactions">Lotus V2 partially signed transactions</h1>
-<p>Status: provisional wallet interchange profile 1, subject to testnet revision. This is an application format, not a consensus change or a threshold-signature protocol. FROST and other multiparty signing protocols are outside its scope. The authoritative specification lives with the Lotus V2 specifications in this monorepo. Daemon copies under <code>doc/standards</code> are implementation mirrors. Browser and web-application transport of binary <code>0x4c560001</code> PSBT documents over W3C <code>MessagePort</code> channels is specified in <a href="browser-connect.html">browser-connect.md</a>.</p>
+      <h1 id="lotus-partially-signed-transactions">Lotus partially signed transactions</h1>
+<p>Status: provisional wallet interchange profile 1, subject to testnet revision. This is an application format, not a consensus change or a threshold-signature protocol. FROST and other multiparty signing protocols are outside its scope. The authoritative specification lives with the Lotus specifications in this monorepo. Daemon copies under <code>doc/standards</code> are implementation mirrors. Browser and web-application transport of binary <code>0x4c560001</code> PSBT documents over W3C <code>MessagePort</code> channels is specified in <a href="browser-connect.html">browser-connect.md</a>.</p>
 <h2 id="relationship-to-bitcoin-psbt">Relationship to Bitcoin PSBT</h2>
 <p>The container uses <a href="https://bips.dev/174/">BIP174</a>'s magic <code>70736274ff</code>, CompactSize key/value records, zero-terminated global/input/output maps, proprietary keys, and creator/updater/signer/combiner/finalizer/extractor roles. Unknown fields are preserved. Bitcoin PSBT and native Lotus PSBT are distinct formats inside that container.</p>
 <p><a href="https://bips.dev/370/">BIP370</a> assigns PSBT version 2 and reconstructs Bitcoin transactions using required per-output Bitcoin amount/script fields. Lotus outputs have unsigned amounts, optional asset/state commitments, branches and paths; its transaction lock is 64 bits. Those fields cannot truthfully be represented as Bitcoin outputs. This profile therefore uses its own explicit version and native transaction template, not fabricated Bitcoin scriptPubKeys. It reuses the count field encodings where their meaning is identical.</p>

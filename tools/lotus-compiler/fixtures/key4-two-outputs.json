@@ -1,8 +1,8 @@
 {
-  "schema": "lotus-v2/payment-fixture/1",
+  "schema": "lotus/payment-fixture/1",
   "source": "contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }",
   "artifact": {
-    "schema": "lotus-v2/payment-artifact/1",
+    "schema": "lotus/payment-artifact/1",
     "target": "P01-P02-P03-candidate-2026-10-14",
     "contract": "Payment",
     "constructor": [

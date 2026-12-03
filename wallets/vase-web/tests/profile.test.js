@@ -66,7 +66,7 @@ test('extension constrains the method, network, intent and broadcasting', () => 
   for (const changes of [
     { method: 'wallet_requestSession' }, { method: 'wallet_signMessage' },
     { caip2: 'eip155:1' }, { intent: { ...request.intent, chainId: '1'.repeat(64) } },
-    { intent: { ...request.intent, kind: 'lotus-v2-psbt' } },
+    { intent: { ...request.intent, kind: 'lotus-psbt' } },
     { intent: { ...request.intent, profile: 'other' } }, { broadcast: true }, { broadcast: undefined },
     { id: '<html>' }, { id: null },
   ]) {

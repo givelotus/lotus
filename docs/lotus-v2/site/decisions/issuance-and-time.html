@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Issuance, clocks and Avalanche-controlled payouts — Lotus V2 Specification</title>
+  <title>Issuance, clocks and Avalanche-controlled payouts — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -245,7 +245,7 @@
 </head>
 <body data-lens="both">
   <aside>
-    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus V2</span> Docs</a>
+    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
       <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
     <nav class="nav-body">
     <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
@@ -328,7 +328,7 @@
 <li>Block 1 has gross entitlement <span class="math-inline">$S_0 = B_0 + T_g = 150{,}378\text{ XPI}$</span> before resource deductions. The finite bootstrap reserve does not bound cumulative tail issuance, and no consensus rule caps supply. Over any finite time, work bounds it; see <a href="#per-amount-limit-and-the-issuance-bound-c16a">the issuance bound</a> below.</li>
 </ul>
 <h2 id="additive-block-subsidy-from-block-1-s-n-b-n-t-n">Additive block subsidy from Block 1: <span class="math-inline">$S_n = B_n + T_n$</span></h2>
-<p>Lotus v2 specifies a single smooth, <strong>additive block subsidy</strong> active from Block 1, with <strong>no 4-year halving cliffs and no piecewise regime switch</strong>:</p>
+<p>Lotus specifies a single smooth, <strong>additive block subsidy</strong> active from Block 1, with <strong>no 4-year halving cliffs and no piecewise regime switch</strong>:</p>
 <div class="math-block">$$S_n = B_n + T_n$$</div>
 <p>where <span class="math-inline">$B_n$</span> (<code>u64</code> atoms) is the height-decaying bootstrap issuance drawn from the unissued bootstrap reserve <span class="math-inline">$R_n$</span>, and <span class="math-inline">$T_n$</span> (<code>u64</code> atoms) is the work-responsive adaptive tail subsidy. Both <span class="math-inline">$R_n$</span> and <span class="math-inline">$T_n$</span> are carried in the canonical 56-byte <code>MonetaryState</code> record (<code>bootstrap_reserve:u64 || tail_subsidy:u64 || prev_work:u256 || ema_block_cost:u64</code> in <a href="commitments-and-state.html">P02</a>) and known before choosing issuance step <span class="math-inline">$n$</span>'s timestamp or nonce.</p>
 <h3 id="telescoping-bootstrap-reserve-recurrence-r-n-u64-atoms">Telescoping bootstrap reserve recurrence (<span class="math-inline">$R_n$</span>, <code>u64</code> atoms)</h3>

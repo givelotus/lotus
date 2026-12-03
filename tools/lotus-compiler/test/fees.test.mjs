@@ -181,7 +181,7 @@ test("the cu share counts script work", () => {
 async function loadBinding(artifact) {
   const dir = mkdtempSync(join(here, "..", "dist", ".bindings-"));
   const source = generateContractTypeScript(artifact)
-    .replaceAll("'@lotus/v2-payment-compiler/transaction-runtime'", `'${pathToFileURL(join(here, "..", "dist", "transaction-runtime.js")).href}'`)
+    .replaceAll("'@lotus/compiler/transaction-runtime'", `'${pathToFileURL(join(here, "..", "dist", "transaction-runtime.js")).href}'`)
     .replace(/^import type .*$/m, "");
   const ts = await import("typescript");
   const js = ts.default.transpileModule(source, { compilerOptions: { module: ts.default.ModuleKind.ESNext, target: ts.default.ScriptTarget.ES2022 } }).outputText;

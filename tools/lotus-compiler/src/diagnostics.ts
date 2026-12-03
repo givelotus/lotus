@@ -421,9 +421,9 @@ function excerpt(file: SourceFile, marks: Mark[], gutter: number, paint: Paint):
 }
 
 // ---------------------------------------------------------------------------
-// JSON form (schema lotus-v2/diagnostics/1)
+// JSON form (schema lotus/diagnostics/1)
 
-export const DIAGNOSTICS_SCHEMA = 'lotus-v2/diagnostics/1';
+export const DIAGNOSTICS_SCHEMA = 'lotus/diagnostics/1';
 export type JsonLocation = { file: string; start?: number; end?: number; line?: number; column?: number; endLine?: number; endColumn?: number; module?: string };
 export type DiagnosticJson = { severity: Severity; code: string; message: string; primary: JsonLocation | null;
   labels: (JsonLocation & { message: string; primary: boolean })[]; notes: string[]; help: string | null; related: (JsonLocation & { message: string })[] };

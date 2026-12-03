@@ -85,7 +85,7 @@ function transaction(plan, final, signed) {
     tokenBurns: Object.fromEntries(Object.entries(plan.tokenBurns).map(([id,amount]) => [id,amount.toString()])),
     requests: annotated };
 }
-const fixture = { schema: 'lotus-v2/fungible-token-fixture/1', source, publicTestKey: publicKey,
+const fixture = { schema: 'lotus/fungible-token-fixture/1', source, publicTestKey: publicKey,
   // The fixture predates the artifacts' compiler and source records; it carries the
   // source once at the top instead.
   artifacts: Object.fromEntries(Object.entries({ TokenWallet: wallet, FungibleRules: rules, FungibleToken: mint })
