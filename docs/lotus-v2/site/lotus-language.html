@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus language and compiler specification — Lotus V2 Specification</title>
+  <title>Lotus Language Reference &amp; Standard Contracts Cookbook — Lotus V2 Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -308,11 +308,21 @@
     </div>
 
     <article>
-      <h1 id="lotus-language-and-compiler-specification">Lotus language and compiler specification</h1>
-<p>Status: active development draft, tracking <code>tools/lotus-v2-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. The language surface, optimizer passes, and runtime APIs are actively evolving ahead of V2 freeze.</p>
-<h2 id="overview">Overview</h2>
-<p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="lotus-vm.html">Lotus VM</a> bytecode and MAST policy trees. Compilation has no wallet, RPC, clock, or signing side effects: given identical source, pragmas/options, and constructor bindings, it produces byte-identical bytecode, method leaves, and contract roots.</p>
-<pre><code class="language-text">pragma edition &quot;2026&quot;;
+      <h1 id="lotus-language-reference-amp-standard-contracts-cookbook">Lotus Language Reference &amp; Standard Contracts Cookbook</h1>
+<p>Status: active development specification, tracking <code>tools/lotus-v2-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@lotus/v2-payment-compiler</code>.</p>
+<hr/>
+<h2 id="1-overview-amp-architecture">1. Overview &amp; Architecture</h2>
+<p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="lotus-vm.html">Lotus VM</a> (P03) bytecode and MAST policy trees.</p>
+<h3 id="mental-model">Mental model</h3>
+<ul>
+<li><strong>UTXO multi-branch MAST:</strong> Every coin commits to up to 16 independent spending <strong>branches</strong> and up to 16 <strong>paths</strong> (sets of branch indices). Spending a coin requires satisfying every branch in one chosen path. Each <code>contract</code> compiles to a single <strong>branch root</strong> (<code>BranchRoot</code> / <code>ContractRootHash</code>); each <code>token</code> compiles to a 32-byte <code>TokenId</code> governing mint authorization.</li>
+<li><strong>Monotone validity (C22a):</strong> Contracts cannot read the current block height, mempool state, or arbitrary external UTXOs. Validity is monotone—once a transaction is valid, advancing the chain can never invalidate it—preserving parallel mempool validation and pre-consensus.</li>
+<li><strong>Deterministic static <code>cu</code>:</strong> Every loop is statically bounded by consensus transaction counts (<code>&lt;= 256</code>, max nesting depth <code>2</code>), recursion is forbidden, and every helper inlines at compile time. Wallets and nodes know the exact worst-case execution cost (<code>staticInvocationCu</code>) before broadcast, eliminating out-of-gas reverts.</li>
+<li><strong>Zero-cost abstractions:</strong> Pure <code>function</code> helpers inline completely, <code>state</code> declarations lower directly to <code>STATEHASH</code> / <code>STATEVERIFY</code> / branch checks, and nominal 32-byte hash conversions (<code>bytes32(...)</code>, <code>TxId(...)</code>, etc.) emit <strong>0 VM instructions</strong> and consume <strong>0 <code>cu</code></strong>.</li>
+<li><strong>Pure, reproducible compilation:</strong> Compilation performs no wallet, RPC, clock, or signing side effects. Identical source, pragmas/options, and constructor bindings always produce byte-identical bytecode, method leaves, and MAST roots.</li>
+</ul>
+<h3 id="quick-example">Quick example</h3>
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
 
 function digest(x: Bytes32): Bytes32 {
@@ -323,366 +333,311 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
     function spend(sig: Signature) {
         require(checksig(sig, owner));
     }
+
     function reveal(data: Bytes32) {
         require(digest(data) == target);
     }
 }</code></pre>
-<h2 id="module-structure-pragmas-and-visibility">Module structure, pragmas, and visibility</h2>
-<p>A <code>.lotus</code> module is parsed top-to-bottom in strict order:</p>
-<ol>
-<li><strong>Optional version pragmas</strong> (must precede imports and declarations):</li>
-<li><code>pragma edition &quot;&lt;edition&gt;&quot;;</code> pins the compiler language edition (<code>&quot;2026.1&quot;</code> default; <code>&quot;2026.2&quot;</code> enables strict nominal typing for consensus 32-byte hash domains).</li>
-<li><code>pragma optimizer &quot;&lt;version&gt;&quot;;</code> pins the optimizer version (for example <code>&quot;v1&quot;</code> or <code>&quot;v2&quot;</code>). Because MAST roots commit to exact script bytes, pinning edition and optimizer version guarantees reproducible roots across compiler upgrades. Conflicting CLI/API options and source pragmas are rejected.</li>
-<li><strong>Optional <code>import</code> declarations</strong> (package builds only; single-file <code>compileContract</code> rejects <code>import</code>):</li>
-<li><code>import ALIAS::path::to::module::{name, other as local};</code></li>
-<li><code>import ALIAS::path::to::module as m;</code> (referenced as <code>m::name(...)</code>, <code>m::Contract</code>, or <code>m::Contract.method</code>)</li>
-<li><code>ALIAS</code> is a dependency alias from <code>lotus.toml</code>, the keyword <code>package</code> (same package), or a quoted module selector (<code>&quot;host/owner/repo@vX.Y.Z&quot;</code>).</li>
-<li><strong>Declarations</strong> with optional visibility (<code>private</code> by default, <code>package</code>, or <code>export</code>):</li>
-<li><strong>Pure helpers:</strong> <code>function name(p1: T1, ...): ReturnType { ... }</code></li>
-<li><strong>Contract trees:</strong> <code>contract Name&lt;c1: T1, ...&gt; { function method(...) { ... } ... }</code> — its MAST root is a spending branch root.</li>
-<li><strong>Token trees:</strong> <code>token Name&lt;c1: T1, ...&gt; { function mint(amount: Amount, ...) { ... } ... }</code> — its MAST root is the 32-byte <code>TokenId</code>. The first parameter of a token method must be <code>Amount</code>; it is pushed by the node (positive mint delta) and omitted from witness <code>method.args</code>.</li>
-</ol>
-<p>Source spans in Artifact v2 use <strong>UTF-8 byte offsets</strong>. Identifiers must be valid in both TypeScript and Python namespaces; reserved keywords and case-folded method collisions are rejected before binding generation.</p>
-<h2 id="type-system">Type system</h2>
+<hr/>
+<h2 id="2-lexical-structure-grammar-amp-operator-precedence">2. Lexical Structure, Grammar &amp; Operator Precedence</h2>
+<h3 id="2-1-lexical-rules">2.1 Lexical rules</h3>
 <div class="table-wrap"><table><thead><tr>
-<th>Type</th>
-<th>Wire / VM representation</th>
-<th>Notes</th>
+<th>Element</th>
+<th>Syntax &amp; Rules</th>
 </tr></thead><tbody>
 <tr>
-<td><code>PublicKey</code></td>
-<td>32-byte x-only BIP340 point</td>
-<td>Validated at bind time; lowercase hex in JSON bindings.</td>
+<td>Source limit</td>
+<td>Maximum <strong>65,536 UTF-8 bytes</strong> (<code>E0002</code>). All Artifact v2 source spans use <strong>UTF-8 byte offsets</strong>.</td>
 </tr>
 <tr>
-<td><code>Signature</code></td>
-<td>64-byte (<code>FULL</code>) or 65-byte (partial mode) BIP340 signature</td>
-<td>Witness argument; runtime supports <code>FULL</code>, <code>OWN_INPUT_ALL_OUTPUTS</code>, <code>OWN_INPUT_ONE_OUTPUT</code>, and <code>ABSTAIN</code>.</td>
+<td>Whitespace</td>
+<td>Spaces, tabs, carriage returns, and newlines separate tokens.</td>
 </tr>
 <tr>
-<td><code>Bytes32</code></td>
-<td>Exact 32-byte string</td>
-<td>General-purpose 32-byte values (<code>sha256</code>, <code>blake3</code>, hashlocks, salts). In <code>&quot;2026.1&quot;</code> compares directly with <code>ContractRootHash</code>, <code>MethodLeafHash</code>, and <code>TokenId</code> via <code>==</code> / <code>!=</code>; in <code>&quot;2026.2&quot;</code> convert explicitly via <code>bytes32(x)</code> or a tagged hash constructor.</td>
+<td>Comments</td>
+<td>Line comments <code>// ...</code> to end of line; non-nested block comments <code>/* ... */</code> (<code>E0003</code> if unterminated).</td>
 </tr>
 <tr>
-<td><code>Bytes(N)</code></td>
-<td>Byte string up to <code>N</code> bytes (<code>1 &lt;= N &lt;= 8192</code>)</td>
-<td>Bounded byte slice.</td>
+<td>Identifiers</td>
+<td><code>[A-Za-z_][A-Za-z_0-9]*</code>. Must be valid in both TypeScript and Python namespaces; reserved keywords are rejected (<code>E0115</code>). Method names within a contract/token must be unique case-insensitively (<code>E0203</code>).</td>
 </tr>
 <tr>
-<td><code>Int</code></td>
-<td>16-byte signed little-endian <code>int128</code> (<code>-2^127 .. 2^127 - 1</code>)</td>
-<td>Decimal string or <code>bigint</code> in constructor bindings.</td>
+<td>Integer literals</td>
+<td>Unsigned decimal digits <code>[0-9]+</code> (with optional unary <code>-</code> for negative constants) in signed 128-bit range <code>[-2^127, 2^127 - 1]</code> (<code>E0413</code>). Hex literals and <code>_</code> digit separators are <strong>not</strong> part of <code>.lotus</code> source; fixed-width byte/hash constants are passed via typed constructor bindings.</td>
 </tr>
 <tr>
-<td><code>Amount</code></td>
-<td>Checked 128-bit signed integer (<code>MoneyRange</code> <code>0..2^62</code> on wire)</td>
-<td>Coin, output, and mint quantities in atoms.</td>
+<td>Boolean literals</td>
+<td><code>true</code>, <code>false</code> (encoded as canonical 16-byte <code>N(1)</code> / <code>N(0)</code>).</td>
 </tr>
 <tr>
-<td><code>TokenId</code></td>
-<td>Exact 32-byte token root</td>
-<td>Nominal tagged hash (<code>TokenId(b)</code> from <code>Bytes32</code>); distinct from plain <code>Bytes32</code> and other hash domains.</td>
-</tr>
-<tr>
-<td><code>Bool</code></td>
-<td>Canonical 16-byte <code>N(0)</code> or <code>N(1)</code></td>
-<td>JSON <code>true</code>/<code>false</code> in constructor bindings.</td>
-</tr>
-<tr>
-<td><code>MethodLeafHash</code></td>
-<td>32-byte P02 method leaf hash</td>
-<td>Produced by <code>leaf_hash(Contract.method)</code>.</td>
-</tr>
-<tr>
-<td><code>ContractRootHash</code> / <code>BranchRoot</code></td>
-<td>32-byte P02 contract MAST root</td>
-<td><code>BranchRoot</code> is the canonical 32-byte MAST branch root (alongside <code>ContractRootHash</code>), produced by <code>contract_root(Contract)</code> and <code>this.root</code>, and accepted by <code>requires_branch</code>, <code>continues_branch</code>, and <code>exclusive_branch</code>.</td>
-</tr>
-<tr>
-<td><code>TxId</code></td>
-<td>32-byte transaction identifier</td>
-<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>tx.id</code>, <code>this.coin.txid</code>, and <code>inp.txid</code>.</td>
-</tr>
-<tr>
-<td><code>StateRoot</code></td>
-<td>32-byte canonical state commitment</td>
-<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>inp.state_root</code>, <code>out.state_root</code>, <code>state_hash(...)</code>, and <code>StateName.hash(...)</code>; required by <code>state_verify(...)</code>.</td>
-</tr>
-<tr>
-<td><code>ChainId</code></td>
-<td>32-byte chain identifier</td>
-<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>tx.chain_id</code>.</td>
-</tr>
-<tr>
-<td><code>SigHash</code></td>
-<td>32-byte transaction sighash digest</td>
-<td>Edition <code>&quot;2026.2&quot;</code> nominal hash produced by <code>sighash(...)</code>.</td>
+<td>String literals</td>
+<td><code>&quot;...&quot;</code> without escapes or newlines (<code>E0004</code>). Used <strong>only</strong> in <code>pragma</code> directives and quoted <code>import</code> module selectors, never as runtime values.</td>
 </tr>
 </tbody></table></div>
-<h2 id="statements-expressions-and-builtins">Statements, expressions, and builtins</h2>
-<h3 id="statements">Statements</h3>
-<ul>
-<li><code>require(expr);</code> — evaluates <code>expr: Bool</code> and aborts if false. Top-level <code>require(a &amp;&amp; b)</code> is split into sequential requirements so checks fuse cleanly with <code>VERIFY</code>.</li>
-<li><code>if (expr) { ... } [else { ... }]</code> — bounded conditional (<code>IF</code> / <code>ELSE</code> / <code>ENDIF</code>).</li>
-<li><code>for input in tx.inputs { ... }</code> and <code>for output in tx.outputs { ... }</code> — lowers to <code>TXINPUTCOUNT ENUMERATE</code> / <code>TXOUTPUTCOUNT ENUMERATE</code> with at most <strong>two nested loops</strong>.</li>
-<li>Local bindings and numeric updates: <code>let x: T = expr;</code> (in helpers), <code>x = expr;</code>, <code>x += expr;</code>, <code>x -= expr;</code>.</li>
-<li>Helper bodies allow <code>let</code>, <code>require</code>, <code>if</code>/<code>else</code>, and a final <code>return expr;</code> (no <code>for</code> loops inside helpers). Helpers inline at call sites (call-by-name for parameters; <code>let</code> evaluates once); the VM never sees a function call.</li>
-</ul>
-<h3 id="expressions-and-vm-builtins">Expressions and VM builtins</h3>
-<p>Expressions are parsed with a Pratt (<code>nud</code>/<code>led</code>) parser supporting precedence, grouping, unary <code>!</code>/<code>-</code>, short-circuit <code>&amp;&amp;</code>/<code>||</code>, and indexed member/method access such as <code>tx.inputs[k]</code> and <code>tx.outputs[k]</code>.</p>
+<h3 id="2-2-top-level-module-structure">2.2 Top-level module structure</h3>
+<p>A <code>.lotus</code> module is parsed top-to-bottom in strict order (<code>E0135</code> / <code>E0113</code> if out of order):</p>
+<ol>
+<li><strong>Optional version pragmas</strong> (must precede imports and declarations; duplicates rejected with <code>E0136</code>):</li>
+<li><code>pragma edition &quot;2026.1&quot;;</code> (default) or <code>pragma edition &quot;2026.2&quot;;</code> (strict nominal 32-byte hash typing).</li>
+<li><code>pragma optimizer &quot;v1&quot;;</code> (default, frozen), <code>pragma optimizer &quot;v2&quot;;</code>, or <code>pragma optimizer &quot;none&quot;;</code>.</li>
+<li>Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with <code>CompileOptions</code> or <code>lotus.toml</code> fails closed (<code>E0133</code> / <code>E0134</code>).</li>
+<li><strong>Optional <code>import</code> declarations</strong> (package builds via <code>compilePackage</code> only; single-file <code>compileContract</code> rejects <code>import</code> with <code>E0121</code>):</li>
+<li><code>import ALIAS::path::to::module::{name, other as local};</code></li>
+<li><code>import ALIAS::path::to::module as m;</code> (referenced via <code>m::name(...)</code>, <code>m::Contract</code>, or <code>m::Contract.method</code>)</li>
+<li><code>ALIAS</code> is a dependency alias from <code>lotus.toml</code>, the keyword <code>package</code> (same package), or a quoted module selector (<code>&quot;host/owner/repo@vX.Y.Z&quot;</code>).</li>
+<li><strong>Declarations</strong> with optional visibility modifier (<code>private</code> by default; <code>package</code> for same-package access; <code>export</code> for cross-package access; explicit <code>private</code> keyword requires <code>languageVersion: 1</code>):</li>
+<li><strong>State schema:</strong> <code>state [separate | inline] Name { field1: T1, ... }</code> (1..64 fields; defaults to <code>separate</code>).</li>
+<li><strong>Pure helper:</strong> <code>function name(p1: T1, ...): ReturnType { ... }</code> (inlined at call sites; never emitted as a VM call).</li>
+<li><strong>Contract tree:</strong> <code>contract Name&lt;c1: T1, ...&gt; { function method(...) { ... } ... }</code> (constructor list <code>&lt;...&gt;</code> is optional; methods execute in <code>spend</code> invocation context; LC-1 <code>languageVersion: 1</code> uses <code>entry</code> instead of <code>function</code>).</li>
+<li><strong>Token tree:</strong> <code>token Name&lt;c1: T1, ...&gt; { function mint(amount: Amount, ...) { ... } ... }</code> (MAST root is the 32-byte <code>TokenId</code>; the <strong>first parameter must be <code>Amount</code></strong> (<code>E0118</code>), pushed by the node as the positive mint delta and omitted from witness <code>method.args</code>; LC-1 uses <code>mint</code> instead of <code>function</code>).</li>
+</ol>
+<h3 id="2-3-structural-amp-compiler-limits">2.3 Structural &amp; compiler limits</h3>
 <div class="table-wrap"><table><thead><tr>
-<th>Category</th>
-<th>Builtins and properties</th>
+<th>Limit</th>
+<th>Cap</th>
+<th>Diagnostic</th>
 </tr></thead><tbody>
 <tr>
-<td>Arithmetic</td>
-<td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>, <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>abs</code>, <code>min</code>, <code>max</code>, <code>sqrt</code>, <code>log</code>, <code>mulpow2</code>, <code>within</code></td>
+<td>Source size</td>
+<td>65,536 UTF-8 bytes</td>
+<td><code>E0002</code></td>
+</tr>
+<tr>
+<td>Methods per <code>contract</code> or <code>token</code></td>
+<td>16</td>
+<td><code>E0117</code></td>
+</tr>
+<tr>
+<td>State fields per <code>state</code> declaration</td>
+<td>1..64</td>
+<td><code>E0107</code></td>
+</tr>
+<tr>
+<td>Statements per block</td>
+<td>256</td>
+<td><code>E0107</code></td>
+</tr>
+<tr>
+<td>Expression nesting depth</td>
+<td>64 (1,024 Pratt steps)</td>
+<td><code>E0105</code></td>
+</tr>
+<tr>
+<td>Control nesting depth (<code>if</code> / <code>for</code>)</td>
+<td>16</td>
+<td><code>E0106</code></td>
+</tr>
+<tr>
+<td><code>for</code> loop nesting depth</td>
+<td>2</td>
+<td><code>E0108</code></td>
+</tr>
+<tr>
+<td>Helper expansion count / call depth</td>
+<td>256 expansions / depth 16</td>
+<td><code>E0703</code> / <code>E0503</code> / <code>E0706</code></td>
+</tr>
+<tr>
+<td>Compiled method script size</td>
+<td>8,192 bytes</td>
+<td><code>E0701</code></td>
+</tr>
+<tr>
+<td>Compiled method opcode count</td>
+<td>4,096 opcodes</td>
+<td><code>E0702</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="2-4-pratt-operator-precedence-amp-associativity">2.4 Pratt operator precedence &amp; associativity</h3>
+<p>Expressions are parsed by a Pratt (<code>nud</code> / <code>led</code>) parser (<code>src/parser.ts</code>). Higher binding power (BP) binds more tightly. Parentheses <code>(...)</code> override precedence.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>BP</th>
+<th>Category</th>
+<th>Operators</th>
+<th>Associativity</th>
+<th>Operand &amp; Result Types</th>
+</tr></thead><tbody>
+<tr>
+<td><code>80</code></td>
+<td>Postfix</td>
+<td><code>a[i]</code>, <code>a.field</code>, <code>a.method(...)</code></td>
+<td>Left</td>
+<td><code>tx.inputs[Int]</code> → <code>InputIndex</code>; <code>tx.outputs[Int]</code> → <code>OutputIndex</code>; member/method access</td>
+</tr>
+<tr>
+<td><code>70</code></td>
+<td>Unary prefix</td>
+<td><code>-x</code>, <code>!x</code></td>
+<td>Right</td>
+<td><code>-Int → Int</code>; <code>!Bool → Bool</code></td>
+</tr>
+<tr>
+<td><code>60</code></td>
+<td>Multiplicative</td>
+<td><code>*</code>, <code>/</code>, <code>%</code></td>
+<td>Left</td>
+<td><code>Int</code>/<code>Amount</code> → <code>Amount</code> (if either is <code>Amount</code>) else <code>Int</code></td>
+</tr>
+<tr>
+<td><code>50</code></td>
+<td>Additive</td>
+<td><code>+</code>, <code>-</code></td>
+<td>Left</td>
+<td><code>Int</code>/<code>Amount</code> → <code>Amount</code> (if either is <code>Amount</code>) else <code>Int</code></td>
+</tr>
+<tr>
+<td><code>40</code></td>
+<td>Relational</td>
+<td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td>
+<td>Left</td>
+<td><code>Int</code>/<code>Amount</code> → <code>Bool</code></td>
+</tr>
+<tr>
+<td><code>30</code></td>
+<td>Equality</td>
+<td><code>==</code>, <code>!=</code></td>
+<td>Left</td>
+<td>Comparable types (see §3.2) → <code>Bool</code></td>
+</tr>
+<tr>
+<td><code>20</code></td>
+<td>Logical AND</td>
+<td><code>&amp;&amp;</code></td>
+<td>Left</td>
+<td><code>Bool</code>, <code>Bool</code> → <code>Bool</code> (short-circuit <code>IF/ELSE/ENDIF</code>; split at top level of <code>require(...)</code>)</td>
+</tr>
+<tr>
+<td><code>10</code></td>
+<td>Logical OR</td>
+<td><code>||</code></td>
+<td>Left</td>
+<td><code>Bool</code>, <code>Bool</code> → <code>Bool</code> (short-circuit <code>NOT IF/ELSE/ENDIF</code>)</td>
+</tr>
+</tbody></table></div>
+<blockquote><p><strong>Note on bitwise operations:</strong> Lotus does <strong>not</strong> have infix bitwise operators (<code>~</code>, <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>). Byte-level bitwise operations are explicit builtin calls: <code>bit_not(x)</code>, <code>bit_and(a, b)</code>, <code>bit_or(a, b)</code>, <code>bit_xor(a, b)</code>, and <code>bit_shl(x, shift)</code>.</p></blockquote>
+<hr/>
+<h2 id="3-type-system-amp-zero-cost-conversions">3. Type System &amp; Zero-Cost Conversions</h2>
+<h3 id="3-1-value-types">3.1 Value types</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Category</th>
+<th>Type</th>
+<th>Wire / VM Representation</th>
+<th>Binding Format &amp; Notes</th>
+</tr></thead><tbody>
+<tr>
+<td>Scalar</td>
+<td><code>Int</code></td>
+<td>16-byte signed LE <code>int128</code> (<code>-2^127 .. 2^127 - 1</code>)</td>
+<td>Canonical decimal string or <code>bigint</code> in constructor bindings.</td>
+</tr>
+<tr>
+<td>Scalar</td>
+<td><code>Amount</code></td>
+<td>16-byte signed LE <code>int128</code> (consensus <code>MoneyRange</code> <code>0 .. 2^62</code> on wire)</td>
+<td>Coin, output, and mint quantities in atoms. Interoperates with <code>Int</code> in arithmetic and comparisons (result widens to <code>Amount</code> in <code>+ - * / %</code>).</td>
+</tr>
+<tr>
+<td>Scalar</td>
+<td><code>Bool</code></td>
+<td>Canonical 16-byte <code>N(0)</code> or <code>N(1)</code></td>
+<td>JSON <code>true</code> / <code>false</code> in constructor bindings.</td>
 </tr>
 <tr>
 <td>Bytes</td>
-<td><code>cat</code>, <code>size</code>, <code>num2bin</code>, <code>bin2num</code>, <code>bytes32</code>, tagged constructors (<code>TxId</code>, <code>StateRoot</code>, <code>ChainId</code>, <code>SigHash</code>, <code>TokenId</code>, <code>BranchRoot</code>)</td>
-</tr>
-<tr>
-<td>Crypto and commitments</td>
-<td><code>checksig</code>, <code>checkdatasig</code>, <code>sighash</code>, <code>sha256</code>, <code>hash256</code>, <code>blake3</code>, <code>leaf_hash</code>, <code>node_hash</code>, <code>contract_root</code>, <code>merkle_root</code>, <code>state_hash</code></td>
-</tr>
-<tr>
-<td>Transaction and locks</td>
-<td><code>tx.inputs</code>, <code>tx.outputs</code>, <code>tx.inputs[k]</code>, <code>tx.outputs[k]</code>, <code>tx.id</code>, <code>tx.chain_id</code>, <code>tx.mint_count</code>, <code>tx.token_balance(asset_id)</code>, <code>check_lock(kind, bound)</code>, <code>check_sequence(kind, bound)</code></td>
-</tr>
-<tr>
-<td>Active invocation</td>
-<td><code>this.root</code>, <code>this.coin</code> (spend methods only; mint methods must guard <code>input.coin</code> reads with <code>input.is_spend</code>)</td>
-</tr>
-<tr>
-<td>Input / output &amp; state</td>
-<td><code>input.is_spend</code>, <code>input.flags</code>, <code>input.outpoint_txid</code>, <code>input.outpoint_index</code>, <code>input.coin.{value, token_id, flags, state_root, branch(k), requires_branch(root)}</code>, <code>output.{value, token_id, flags, state_root, branch(k), requires_branch(root), exclusive_branch(root), continues_branch(new_root)}</code>, <code>state_verify(expected_state)</code>, <code>enforce_output(...)</code></td>
-</tr>
-</tbody></table></div>
-<h3 id="time-lock-compile-time-checks">Time lock compile-time checks</h3>
-<p><code>check_lock(kind, bound)</code> (kind <code>1</code> = block height, kind <code>2</code> = MTP seconds) and <code>check_sequence(kind, bound)</code> (kind <code>1</code> = blocks, kind <code>2</code> = 512-second units; spend-only) validate constant arguments at compile time: non-constant kind (<code>E0415</code>), invalid kind (<code>E0416</code>), unsatisfiable constant bound (<code>E0417</code>), or <code>check_sequence</code> in a token mint (<code>E0418</code>).</p>
-<h2 id="compilation-pipeline-and-optimization">Compilation pipeline and optimization</h2>
-<ol>
-<li><strong>Parse:</strong> Lexer + Pratt parser (<code>src/parser.ts</code>, <code>src/ast.ts</code>) enforcing source limits (64 KiB source, 16 methods per tree, expression/control nesting caps).</li>
-<li><strong>Dependency scheduling:</strong> <code>compileContractAsync</code> schedules method leaves and cross-contract <code>contract_root</code> / <code>leaf_hash</code> dependencies via memoized dependency jobs, rejecting self/mutual cycles with declaration spans.</li>
-<li><strong>Forth-like stack IR:</strong> AST lowering emits structured <code>ForthNode</code> instructions (<code>src/forth-ir.ts</code>: <code>op</code>, <code>number</code>, <code>push</code>, <code>control</code>) tracking stack height, source spans, and inline call frames.</li>
-<li><strong>Versioned symbolic optimizer:</strong> <code>ForthEmitter.finish()</code> runs the bounded fixed-point pass (<code>src/optimizer.ts</code>):</li>
-<li><strong>Peephole fusion:</strong> <code>CHECKSIG; VERIFY</code> → <code>CHECKSIGVERIFY</code>, <code>EQUAL; VERIFY</code> → <code>EQUALVERIFY</code>, <code>ZERO; PICK</code> → <code>DUP</code>, single-argument straight-line direct consumption (e.g., <code>require(checksig(sig, owner))</code> → <code>PUSH_32 owner; CHECKSIGVERIFY; ONE</code>, 35 bytes).</li>
-<li><strong>Constant folding:</strong> Checked <code>int128</code> arithmetic, canonical Booleans, equality, and hashing over adjacent known literals (constructor bindings and cross-contract hashes stay opaque so roots remain bound).</li>
-<li><strong>Symbolic stack &amp; branch facts:</strong> Tracks argument identities and proven <code>IF</code>/<code>VERIFY</code> facts across branches while resetting mutable state at loop boundaries.</li>
-<li><strong>Version freezing:</strong> Optimizer <code>&quot;v1&quot;</code> is frozen for backward-compatible MAST roots; <code>&quot;v2&quot;</code> extends constant folding and symbolic stack modeling to the full P03 opcode set. Pass <code>optimize: false</code> for unoptimized differential testing.</li>
-<li><strong>MAST construction &amp; serialization:</strong> Each method script is hashed with P02 <code>Leaf(script)</code>. Distinct method leaves are sorted as unsigned little-endian hashes and combined via largest-power-of-two splitting (<code>sorted-leaves-largest-power-split-v1</code>) into a single branch root (<code>policy.paths = [[0]]</code>).</li>
-</ol>
-<h2 id="packages-locks-and-shared-libraries-cabi-07-cabi-08">Packages, locks, and shared libraries (CABI-07 / CABI-08)</h2>
-<p>Multi-file projects use <code>lotus.toml</code> (strict TOML subset with <code>[package]</code>, <code>[dependencies]</code>, <code>[sources]</code>, <code>[replace]</code>) and a canonical JSON lockfile <code>lotus.lock</code> (<code>lotus-v2/package-lock/1</code> for path-only graphs, <code>lotus-v2/package-lock/2</code> when module paths or <code>[replace]</code> are used).</p>
-<ul>
-<li><strong>Offline-by-default compilation:</strong> Only <code>lotus-v2-package-fetch</code> touches the network (cloning pinned git tags/commits into <code>.lotus/deps</code> or <code>vendor/</code> with hooks disabled and <code>.git</code> stripped). <code>compilePackage</code> and <code>lotus-v2-package-lock</code> read only declared local files and fail with <code>lock-mismatch</code> if any byte drifts.</li>
-<li><strong>Shared library contracts (CABI-08):</strong> Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via <code>contract_root</code> / <code>leaf_hash</code> and records the dependency in <code>artifact.links</code>.</li>
-</ul>
-<h2 id="artifact-v2-schema-and-provenance">Artifact v2 schema and provenance</h2>
-<p>Compiled contracts emit JSON conforming to <code>lotus-v2/contract-artifact/2</code> (<code>tools/lotus-v2-compiler/artifact-v2.schema.json</code>):</p>
-<div class="table-wrap"><table><thead><tr>
-<th>Top-level field</th>
-<th>Purpose</th>
-</tr></thead><tbody>
-<tr>
-<td><code>schema</code>, <code>target</code></td>
-<td><code>&quot;lotus-v2/contract-artifact/2&quot;</code> and target id (<code>&quot;P01-P02-P03-candidate-2026-10-14&quot;</code>).</td>
-</tr>
-<tr>
-<td><code>contract</code>, <code>kind</code></td>
-<td>Selected tree name and <code>&quot;contract&quot;</code> or <code>&quot;token&quot;</code>.</td>
-</tr>
-<tr>
-<td><code>constructor</code>, <code>bindings</code></td>
-<td>Ordered constructor parameter schema and bound values.</td>
-</tr>
-<tr>
-<td><code>methods[]</code></td>
-<td>Ordered <code>args</code>, <code>invocation</code>, optional <code>mintAmountParam</code>, <code>scriptHex</code>, <code>leaf</code>, <code>proof</code>, <code>root</code>, UTF-8 <code>sourceMap</code> (with <code>expandedFrom</code> / <code>optimizedFrom</code>), and <code>staticResources</code> (<code>scriptBytes</code>, <code>opcodes</code>, <code>maxStackItems</code>, <code>helperExpansions</code>, <code>dynamicSignatureChecks</code>).</td>
-</tr>
-<tr>
-<td><code>policy</code></td>
-<td><code>{ branches: [root], paths: [[0]], root, treeRecipe }</code>.</td>
-</tr>
-<tr>
-<td><code>compiler</code></td>
-<td><code>{ name, version, edition, optimizerVersion }</code>.</td>
-</tr>
-<tr>
-<td><code>source</code></td>
-<td>Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field before planning a call.</td>
-</tr>
-<tr>
-<td><code>links</code>, <code>build</code></td>
-<td>Optional CABI-08 linked library contracts and CABI-07 <code>lotus-v2/build-graph/1</code> metadata.</td>
-</tr>
-</tbody></table></div>
-<h2 id="compiler-cli-and-javascript-typescript-api">Compiler CLI and JavaScript / TypeScript API</h2>
-<p>Package: <code>@lotus/v2-payment-compiler</code> (<code>tools/lotus-v2-compiler/</code>).</p>
-<h3 id="cli-commands">CLI commands</h3>
-<div class="table-wrap"><table><thead><tr>
-<th>Command</th>
-<th>Purpose</th>
-</tr></thead><tbody>
-<tr>
-<td><code>lotus-v2-contract-compile &lt;file.lotus&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
-<td>Compile a single-file contract and emit <code>artifact.json</code>, TypeScript/Python bindings, and optional <code>scheduler-trace.json</code>.</td>
-</tr>
-<tr>
-<td><code>lotus-v2-contract-compile --package &lt;dir&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
-<td>Compile a locked package workspace.</td>
-</tr>
-<tr>
-<td><code>lotus-v2-package-lock &lt;dir&gt; [--check]</code></td>
-<td>Regenerate or verify <code>lotus.lock</code> from local files only.</td>
-</tr>
-<tr>
-<td><code>lotus-v2-package-fetch &lt;dir&gt; [--vendor]</code></td>
-<td>Fetch pinned git dependencies into <code>.lotus/deps</code> or <code>vendor/</code> and update <code>lotus.lock</code>.</td>
-</tr>
-<tr>
-<td><code>lotus-v2-package-update &lt;dir&gt; &lt;alias&gt;@&lt;selector&gt;</code></td>
-<td>Resolve a semver range or branch to an exact tag/commit in <code>lotus.toml</code> and fetch.</td>
-</tr>
-</tbody></table></div>
-<h3 id="module-exports">Module exports</h3>
-<div class="table-wrap"><table><thead><tr>
-<th>Entrypoint</th>
-<th>Key exports</th>
-</tr></thead><tbody>
-<tr>
-<td><code>@lotus/v2-payment-compiler/generic</code></td>
-<td><code>compileContract</code>, <code>compileContractAsync</code>, <code>compileContractWithTrace</code>, <code>lintContract</code>, <code>generateContractTypeScript</code>, <code>generateContractPython</code></td>
-</tr>
-<tr>
-<td><code>@lotus/v2-payment-compiler/packages</code></td>
-<td><code>compilePackage</code>, <code>generateLock</code>, <code>updateLock</code>, <code>resolveWorkspace</code>, <code>createSpendBundle</code>, <code>verifySpendBundleReproducibility</code></td>
-</tr>
-<tr>
-<td><code>@lotus/v2-payment-compiler/transaction-runtime</code></td>
-<td><code>prepareTransactionCall</code>, <code>finalizeTransactionCall</code>, <code>estimateTransactionCuAndFee</code>, <code>simulateFeeAndAdjustChange</code>, <code>contractSpendIntent</code>, <code>contractMintIntent</code>, <code>planInvokes</code>, <code>encodeAssetOutput</code></td>
-</tr>
-<tr>
-<td><code>@lotus/v2-payment-compiler/target-compiler</code></td>
-<td><code>compileTargetContract</code> (explicit target selection beyond default <code>&quot;lotus-v2&quot;</code>)</td>
-</tr>
-<tr>
-<td><code>@lotus/v2-payment-compiler/call-runtime</code></td>
-<td>Single-input byte-level fixture primitive (no fee policy)</td>
-</tr>
-</tbody></table></div>
-<h3 id="advisory-lints-lintcontract">Advisory lints (<code>lintContract</code>)</h3>
-<ul>
-<li><strong><code>W0701</code>:</strong> Output value compared against <code>this.coin.value</code> without an input loop referencing <code>this.root</code> (multi-input payout-binding hazard).</li>
-<li><strong><code>W0702</code>:</strong> Method provably succeeds for any well-formed arguments (unrestricted spend/mint).</li>
-<li><strong><code>W0703</code>:</strong> Declared <code>Signature</code> argument is never read.</li>
-</ul>
-<h2 id="transaction-runtime-signing-modes-and-fees">Transaction runtime, signing modes, and fees</h2>
-<p><code>@lotus/v2-payment-compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
-<ol>
-<li><strong><code>prepareTransactionCall(intent)</code></strong> verifies artifact provenance (recompiling <code>source</code> in TypeScript), validates canonical framing, proof roots, asset accounting (<code>MoneyRange</code> <code>0..2^62</code>), stateful outputs (<code>flags</code> <code>4</code> native+state or <code>5</code> token+state with 32-byte <code>stateRoot</code>), and fee floors, returning a <code>TransactionPlan</code> with <code>signatureRequests</code> keyed by <code>inputIndex:witnessIndex:argumentName</code>.</li>
-<li><strong>Signing modes:</strong> Each <code>Signature</code> argument specifies <code>null</code>/<code>&quot;FULL&quot;</code> (mode <code>00</code>, 64B), <code>&quot;OWN_INPUT_ALL_OUTPUTS&quot;</code> (mode <code>01</code>, 65B, spend-only), <code>&quot;OWN_INPUT_ONE_OUTPUT&quot;</code> (mode <code>02</code>, 65B, spend-only), or <code>&quot;ABSTAIN&quot;</code> (64 zero bytes, no signature request, for <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> counting).</li>
-<li><strong>Fee calculation &amp; change:</strong> Enforces C14b byte fees, C14a token-output burn (<code>2 * DUST_LIMIT</code>), and P05 <code>cu-share</code> (default) or <code>consensus</code> rules using <code>FeeParameters</code> (<code>SPEC_FEE_PARAMETERS</code> at calibration). Passing <code>intent.change = { output, index? }</code> sizes change automatically and drops sub-dust change into fees; <code>estimateTransactionCuAndFee</code> and <code>simulateFeeAndAdjustChange</code> expose the same model.</li>
-<li><strong><code>finalizeTransactionCall(plan, signatures)</code></strong> attaches 64-byte BIP340 signatures (appending mode bytes for <code>01</code>/<code>02</code>) and emits final serialized transaction bytes, <code>txid</code>, and <code>txhash</code>.</li>
-<li><strong>Generated bindings:</strong> <code>generateContractTypeScript</code> and <code>generateContractPython</code> emit typed <code>prepare&lt;Method&gt;(context, args)</code> and <code>finalize&lt;Method&gt;(plan, signatures)</code> helpers backed by <code>ContractSpendContext</code> / <code>ContractMintContext</code>.</li>
-</ol>
-<h2 id="6-version-pinning-extended-p03-builtins-cli-amp-standard-library">6. Version Pinning, Extended P03 Builtins, CLI &amp; Standard Library</h2>
-<h3 id="6-1-source-level-version-pragmas">6.1 Source-Level Version Pragmas</h3>
-<p>Any <code>.lotus</code> module may pin its compiler edition and optimizer version at the top of the file (before imports and declarations):</p>
-<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;; // or &quot;2026.1&quot; (default)
-pragma optimizer &quot;v2&quot;;</code></pre>
-<p>When present, the pragma pins <code>artifact.compiler.edition</code> and <code>artifact.compiler.optimizerVersion</code> across single-file builds, multi-module package builds, and <code>SpendBundle</code> verification. Any conflicting <code>CompileOptions</code>, <code>lotus.toml</code> field, or eCash target (<code>E1203</code>) fails closed (<code>E0133</code>/<code>E0134</code>) so compiler upgrades never silently alter MAST <code>BranchRoot</code>s. Edition <code>&quot;2026.1&quot;</code> remains the default for backwards compatibility and frozen <code>BranchRoot</code>s; edition <code>&quot;2026.2&quot;</code> enables strict nominal typing for consensus 32-byte hash domains (see Section 6.7). Optimizer <code>v1</code> remains frozen as the default; <code>v2</code> adds constant folding for <code>DIV</code>, <code>MOD</code> (guarding <code>INT_MIN % -1</code> and <code>/ 0</code>), <code>ABS</code>, <code>SQRT</code>, <code>MIN</code>, <code>MAX</code>, <code>CAT</code> (emitting <code>0x4c</code> <code>PUSHDATA</code> for <code>&gt; 75</code> or <code>0</code> bytes), <code>NUMEQUALVERIFY</code> fusion, and symbolic stack modeling over the extended P03 opcode table.</p>
-<h3 id="6-2-pratt-expression-grammar-amp-indexed-transaction-i-o">6.2 Pratt Expression Grammar &amp; Indexed Transaction I/O</h3>
-<p><code>src/parser.ts</code> uses a <code>nud</code>/<code>led</code> Pratt expression parser supporting postfix indexing and chained member/method access with exact UTF-8 source spans:</p>
-<ul>
-<li><code>tx.inputs[k]</code> (<code>InputIndex</code>) and <code>tx.outputs[k]</code> (<code>OutputIndex</code>) for <code>k: Int</code>, supporting <code>.value</code>, <code>.token_id</code>, <code>.flags</code>, <code>.state_root</code>, <code>.txid</code>, <code>.vout</code>, <code>.path_index</code>, <code>.is_spend</code>, <code>.coin.*</code>, <code>.branch(j)</code>, <code>.branch_count()</code>, <code>.path(j)</code>, <code>.path_count()</code>, <code>.requires_branch(root)</code>, <code>.exclusive_branch(root)</code>, and <code>.continues_branch(root)</code>.</li>
-<li>Arithmetic operators <code>/</code> (<code>DIV</code>) and <code>%</code> (<code>MOD</code>), plus <code>abs</code>, <code>sqrt</code>, <code>log</code>, <code>min</code>, <code>max</code>, <code>mulpow2</code>, <code>within</code>.</li>
-<li>Bytes, bitwise, crypto, and Merkle builtins: <code>cat</code>, <code>size</code>, <code>num2bin</code>, <code>bin2num</code>, <code>bit_not</code>, <code>bit_and</code>, <code>bit_or</code>, <code>bit_xor</code>, <code>bit_shl</code>, <code>leaf_hash_bytes</code>, <code>node_hash</code>, <code>merkle_root_sorted</code>, <code>merkle_root_indexed</code>, <code>checkdatasig</code>, <code>sighash</code>.</li>
-<li>Transaction &amp; invocation introspection: <code>tx.id</code>, <code>tx.chain_id</code>, <code>tx.mint_count</code>, <code>this.input_index</code>, <code>this.active_branch_index</code>, <code>this.coin.txid</code>, <code>this.coin.vout</code>, <code>this.coin.path_index</code>, <code>this.coin.flags</code>, <code>this.coin.state_root</code>, <code>state_hash(...)</code>, <code>state_verify(root)</code>, <code>enforce_output(tpl, claim)</code>, <code>tx_token_in(asset)</code>, <code>tx_token_out(asset)</code>, and <code>break;</code> inside <code>for</code> loops.</li>
-</ul>
-<h3 id="6-3-multi-return-tuple-destructuring">6.3 Multi-Return Tuple Destructuring</h3>
-<p>Two-value P03 opcodes bind directly via <code>let (a, b) = &lt;builtin&gt;(...);</code> in methods, nested blocks, and helpers:</p>
-<ul>
-<li><code>let (hi, lo) = mul128_wide(a, b);</code> (<code>MUL128_WIDE</code> <code>0xb2</code>)</li>
-<li><code>let (sum, carry) = add_carry(a, b, carry_in);</code> (<code>ADDCARRY</code> <code>0xb0</code>)</li>
-<li><code>let (diff, borrow) = sub_carry(a, b, borrow_in);</code> (<code>SUBCARRY</code> <code>0xb1</code>)</li>
-<li><code>let (left, right) = split(raw, offset);</code> (<code>SPLIT</code> <code>0x89</code>)</li>
-<li><code>let (smaller, larger) = less_swap(a, b);</code> (<code>LESSSWAP</code> <code>0x93</code>)</li>
-<li><code>let (total_in, total_out) = tx_token_balance(asset);</code> (<code>TXTOKENBALANCE</code> <code>0xec</code>)</li>
-</ul>
-<h3 id="6-4-declarative-state-sugar-state-separate-state-inline">6.4 Declarative <code>state</code> Sugar (<code>state separate</code> / <code>state inline</code>)</h3>
-<p>Top-level <code>state</code> declarations define typed canonical <code>STATEHASH</code> schemas (1..64 fields; defaults to <code>separate</code>):</p>
-<pre><code class="language-lotus">state separate SupplyState {
-  issued: Amount,
-  locked: Bool,
-}
-state inline VaultState {
-  nonce: Int,
-  owner_tag: Bytes32,
-}</code></pre>
-<p>Every <code>state S</code> exposes three typechecked built-in methods (automatically encoding <code>Int</code>/<code>Amount</code>/<code>Bool</code> fields as 16-byte canonical signed integers via <code>NUM2BIN 16</code>):</p>
-<ul>
-<li><code>S.hash(v1, ..., vk)</code> → <code>StateRoot</code> (<code>Bytes32</code> in <code>&quot;2026.1&quot;</code>): computes canonical <code>STATEHASH</code>.</li>
-<li><code>S.verify(v1, ..., vk)</code> → <code>Bool</code>: for <code>inline</code>, emits <code>STATEVERIFY</code> against <code>this.coin</code>'s <code>HAS_STATE</code> root; for <code>separate</code>, short-circuits <code>this.coin.branch_count() == 2 &amp;&amp; this.coin.branch(1) == S.hash(...)</code>.</li>
-<li><code>S.matches(io, v1, ..., vk)</code> → <code>Bool</code>: verifies an <code>OutputIndex</code> or <code>InputIndex</code> (including Pratt-indexed <code>tx.outputs[k]</code>) against <code>S.hash(...)</code> via <code>OUTPUTSTATEROOT</code>/<code>UTXOSTATEROOT</code> (<code>inline</code>) or short-circuit <code>branch_count() == 2 &amp;&amp; branch(1) == ...</code> (<code>separate</code>).</li>
-</ul>
-<h3 id="6-5-cli-ergonomics-amp-lints">6.5 CLI Ergonomics &amp; Lints</h3>
-<p><code>lotus-v2-contract-compile</code> supports <code>--explain &lt;CODE&gt;</code>, <code>--check</code> (compile + lint without writing output files), <code>--emit-ir</code> (Forth-IR disassembly with <code>optimizedFrom</code> provenance), and <code>--cost</code> (static bytes, ops, max stack, signatures, and <code>staticInvocationCu</code>). Advisory lints include <code>W0701</code> (covering both <code>for</code> loops and indexed <code>tx.outputs[k].value</code>) and <code>W0704</code> (branch-scoped unguarded dynamic <code>DIV</code>/<code>MOD</code> divisor warning).</p>
-<h3 id="6-6-95-5-canonical-standard-contract-library-lotus-v2-payment-compiler-std">6.6 95/5 Canonical Standard Contract Library (<code>@lotus/v2-payment-compiler/std</code>)</h3>
-<p>Pre-distributed, pragma-pinned templates live under <code>tools/lotus-v2-compiler/std/</code> and are exported via <code>@lotus/v2-payment-compiler/std</code> with wallet verification badges and plain-English signing action descriptions:</p>
-<ul>
-<li><strong>Tokens:</strong> <code>StandardTransferRules</code> (universal <code>BranchRoot</code> <code>985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc</code>), <code>FixedSupplyToken</code>, <code>SupplyController</code> + <code>CappedSupplyToken</code>, <code>VoucherMintToken</code>.</li>
-<li><strong>NFTs:</strong> <code>UniqueNFT</code>, <code>NFTCollectionAuthority</code> + <code>NFTCollectionMint</code>, <code>RoyaltyTransferRules</code>.</li>
-<li><strong>Custody &amp; Escrow:</strong> <code>SingleOwnerWallet</code>, <code>Multisig2of3</code>, <code>VaultWithRecovery</code>, <code>HTLC</code>, <code>ArbiterEscrow</code>.</li>
-<li><strong>DeFi:</strong> <code>IndexedLimitOrder</code>, <code>AmmPoolV2</code> (full 256-bit <code>MUL128_WIDE</code> + <code>SQRT</code> constant-product invariant).</li>
-</ul>
-<h3 id="6-7-nominal-32-byte-tagged-hash-types-edition-quot-2026-2-quot">6.7 Nominal 32-Byte Tagged Hash Types (Edition <code>&quot;2026.2&quot;</code>)</h3>
-<p>Edition <code>&quot;2026.1&quot;</code> remains the default so existing contracts keep backwards compatibility and frozen <code>BranchRoot</code>s. Opting in with <code>pragma edition &quot;2026.2&quot;;</code> enables strict nominal typing across all consensus 32-byte hash domains so distinct 32-byte commitments cannot be silently mixed at compile time:</p>
-<div class="table-wrap"><table><thead><tr>
-<th>Type</th>
-<th>Consensus domain and producers / consumers</th>
-</tr></thead><tbody>
-<tr>
-<td><code>TxId</code></td>
-<td>Transaction identifiers from <code>tx.id</code>, <code>this.coin.txid</code>, and <code>inp.txid</code>.</td>
-</tr>
-<tr>
-<td><code>StateRoot</code></td>
-<td>Canonical state commitments from <code>inp.state_root</code>, <code>out.state_root</code>, <code>state_hash(...)</code>, and <code>StateName.hash(...)</code>; required by <code>state_verify(...)</code>.</td>
-</tr>
-<tr>
-<td><code>ChainId</code></td>
-<td>Chain identifier from <code>tx.chain_id</code>.</td>
-</tr>
-<tr>
-<td><code>SigHash</code></td>
-<td>Transaction sighash digest from <code>sighash(...)</code>.</td>
-</tr>
-<tr>
-<td><code>BranchRoot</code></td>
-<td>Canonical 32-byte MAST branch root (alongside <code>ContractRootHash</code>); produced by <code>contract_root(...)</code> and <code>this.root</code>, and accepted by <code>requires_branch</code>, <code>continues_branch</code>, and <code>exclusive_branch</code>.</td>
-</tr>
-<tr>
-<td><code>TokenId</code></td>
-<td>32-byte token root (existing nominal asset identifier).</td>
-</tr>
-<tr>
-<td><code>MethodLeafHash</code></td>
-<td>32-byte P02 method leaf hash from <code>leaf_hash(...)</code>.</td>
-</tr>
-<tr>
 <td><code>Bytes32</code></td>
-<td>General-purpose raw 32-byte values (<code>sha256</code>, <code>blake3</code>, hashlocks, salts).</td>
+<td>Exact 32-byte string</td>
+<td>64-char lowercase hex. Raw 32-byte values (<code>sha256</code>, <code>hash256</code>, <code>blake3</code>, hashlocks, salts).</td>
+</tr>
+<tr>
+<td>Bytes</td>
+<td><code>Bytes(N)</code></td>
+<td>Byte string of length <code>0 .. N</code> (<code>1 &lt;= N &lt;= 8192</code>)</td>
+<td>Even-length lowercase hex up to <code>N</code> bytes.</td>
+</tr>
+<tr>
+<td>Crypto</td>
+<td><code>PublicKey</code></td>
+<td>32-byte x-only BIP-340 secp256k1 point</td>
+<td>Validated on curve via <code>lift_x</code> at bind time; 64-char lowercase hex.</td>
+</tr>
+<tr>
+<td>Crypto</td>
+<td><code>Signature</code></td>
+<td>64-byte (<code>FULL</code> / <code>ABSTAIN</code>) or 65-byte (partial mode) BIP-340 signature</td>
+<td>Witness argument; runtime supports <code>FULL</code>, <code>OWN_INPUT_ALL_OUTPUTS</code>, <code>OWN_INPUT_ONE_OUTPUT</code>, and <code>ABSTAIN</code> (64 zero bytes).</td>
+</tr>
+<tr>
+<td>Handle</td>
+<td><code>InputIndex</code></td>
+<td>Stack <code>Int</code> index into <code>tx.inputs</code></td>
+<td>Produced by <code>for inp in tx.inputs</code> or <code>tx.inputs[k]</code>. Cannot be a parameter type.</td>
+</tr>
+<tr>
+<td>Handle</td>
+<td><code>OutputIndex</code></td>
+<td>Stack <code>Int</code> index into <code>tx.outputs</code></td>
+<td>Produced by <code>for out in tx.outputs</code> or <code>tx.outputs[k]</code>. Cannot be a parameter type.</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>TxId</code></td>
+<td>Exact 32-byte transaction ID</td>
+<td>Produced by <code>tx.id</code>, <code>this.coin.txid</code>, <code>inp.txid</code> (in <code>&quot;2026.2&quot;</code>).</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>StateRoot</code></td>
+<td>Exact 32-byte canonical state commitment</td>
+<td>Produced by <code>inp.state_root</code>, <code>out.state_root</code>, <code>state_hash(...)</code>, <code>StateName.hash(...)</code> (in <code>&quot;2026.2&quot;</code>).</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>ChainId</code></td>
+<td>Exact 32-byte chain identifier</td>
+<td>Produced by <code>tx.chain_id</code> (in <code>&quot;2026.2&quot;</code>).</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>SigHash</code></td>
+<td>Exact 32-byte transaction sighash digest</td>
+<td>Produced by <code>sighash(mode)</code> (in <code>&quot;2026.2&quot;</code>).</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>TokenId</code></td>
+<td>Exact 32-byte token MAST root</td>
+<td>Produced by <code>this.root</code> (in a <code>token</code>), <code>contract_root(Tok)</code>, <code>*.token_id</code>.</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>BranchRoot</code></td>
+<td>Exact 32-byte MAST branch root</td>
+<td>Nominal alias of <code>ContractRootHash</code>; produced by <code>contract_root(C)</code> and <code>this.root</code> (in a <code>contract</code>); accepted by <code>requires_branch</code>, <code>exclusive_branch</code>, <code>continues_branch</code>.</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>ContractRootHash</code></td>
+<td>Exact 32-byte MAST branch root</td>
+<td>Interchangeable with <code>BranchRoot</code> in all editions.</td>
+</tr>
+<tr>
+<td>Tagged Hash</td>
+<td><code>MethodLeafHash</code></td>
+<td>Exact 32-byte P02 method leaf hash</td>
+<td>Produced by <code>leaf_hash(Contract.method)</code>.</td>
 </tr>
 </tbody></table></div>
-<h4 id="zero-cost-byte-conversions-0-vm-instructions-0-cu">Zero-cost byte conversions (0 VM instructions, 0 <code>cu</code>)</h4>
+<h3 id="3-2-edition-quot-2026-1-quot-vs-quot-2026-2-quot-amp-zero-cost-conversions">3.2 Edition <code>&quot;2026.1&quot;</code> vs <code>&quot;2026.2&quot;</code> &amp; zero-cost conversions</h3>
+<ul>
+<li><strong>Edition <code>&quot;2026.1&quot;</code> (default):</strong> Preserves backwards compatibility and frozen <code>BranchRoot</code>s. <code>tx.id</code>, <code>tx.chain_id</code>, <code>*.state_root</code>, <code>state_hash(...)</code>, and <code>sighash(...)</code> infer as <code>Bytes32</code>. Raw <code>Bytes32</code> compares directly with any tagged hash type via <code>==</code> / <code>!=</code>, and is accepted wherever <code>BranchRoot</code>, <code>TokenId</code>, <code>StateRoot</code>, or raw bytes are expected. Distinct tagged hash types (e.g. <code>TokenId</code> vs <code>BranchRoot</code>) are still incomparable.</li>
+<li><strong>Edition <code>&quot;2026.2&quot;</code> (strict nominal hashing):</strong> Enables strict nominal separation across all 32-byte consensus hash domains. Raw <code>Bytes32</code> and tagged hash types <strong>cannot</strong> be implicitly compared or passed across domain boundaries—preventing accidental substitution of a <code>TxId</code> for a <code>StateRoot</code> or a <code>BranchRoot</code> for a <code>TokenId</code>.</li>
+</ul>
 <p>All conversions between tagged hash types and <code>Bytes32</code> are purely compile-time type checks that emit <strong>0 VM instructions</strong> and consume <strong>0 <code>cu</code></strong>:</p>
 <ul>
-<li><strong>Downcast to raw bytes:</strong> <code>bytes32(x)</code> converts any 32-byte tagged hash into <code>Bytes32</code> for byte-level builtins such as <code>cat(...)</code>, <code>blake3(...)</code>, <code>sha256(...)</code>, or <code>checkdatasig(...)</code>.</li>
-<li><strong>Explicit constructors at trust boundaries:</strong> <code>TxId(b)</code>, <code>StateRoot(b)</code>, <code>ChainId(b)</code>, <code>SigHash(b)</code>, <code>TokenId(b)</code>, and <code>BranchRoot(b)</code> promote a raw <code>Bytes32</code> into the corresponding tagged hash type. Silent cross-type mixing is rejected at compile time (for example, <code>TxId(out.state_root)</code> is a type error).</li>
+<li><strong>Downcast to raw bytes:</strong> <code>bytes32(x)</code> converts any tagged hash (or <code>Bytes32</code>) into <code>Bytes32</code> for byte-level builtins (<code>cat</code>, <code>sha256</code>, <code>blake3</code>, <code>checkdatasig</code>, <code>state_hash</code>, <code>node_hash</code>).</li>
+<li><strong>Promote at trust boundaries:</strong> <code>TxId(b)</code>, <code>StateRoot(b)</code>, <code>ChainId(b)</code>, <code>SigHash(b)</code>, <code>TokenId(b)</code>, and <code>BranchRoot(b)</code> wrap a <code>Bytes32</code> into the corresponding tagged hash type. Cross-casting directly (e.g., <code>TxId(out.state_root)</code>) is a compile-time error (<code>E0405</code>); to intentionally reinterpret bytes, write <code>TxId(bytes32(out.state_root))</code>.</li>
 </ul>
+<p>Nominal hash types are preserved in <code>artifact-v2</code> ABI metadata and generated TypeScript/Python bindings so wallets and explorers can format <code>TxId</code>s, resolve <code>TokenId</code> symbols, recognize <code>std/</code> <code>BranchRoot</code>s, and verify <code>ChainId</code>s before signing.</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
 
@@ -715,8 +670,1521 @@ contract OutpointVoucher&lt;
         require(VoucherState.matches(tx.outputs[0], next_nonce));
     }
 }</code></pre>
-<h4 id="abi-and-wallet-benefits">ABI and wallet benefits</h4>
-<p>Nominal hash types are preserved in <code>artifact-v2</code> ABI metadata (<code>constructor</code> and <code>methods[].args</code> schemas) and in generated TypeScript/Python bindings. Without emitting any extra runtime bytecode, wallets and explorers can format and validate <code>TxId</code> values, resolve <code>TokenId</code> symbols and metadata, recognize canonical <code>BranchRoot</code> templates from <code>std/</code>, and verify <code>ChainId</code> bindings before signing.</p>
+<hr/>
+<h2 id="4-statements-amp-control-flow">4. Statements &amp; Control Flow</h2>
+<h3 id="4-1-method-statements-contract-token-bodies">4.1 Method statements (<code>contract</code> / <code>token</code> bodies)</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Statement</th>
+<th>Syntax</th>
+<th>Semantics &amp; Lowering</th>
+</tr></thead><tbody>
+<tr>
+<td>Requirement</td>
+<td><code>require(expr);</code></td>
+<td>Evaluates <code>expr: Bool</code> and aborts if false (<code>VERIFY</code>). Top-level <code>require(a &amp;&amp; b)</code> is split into sequential requirements so <code>CHECKSIG</code>/<code>EQUAL</code>/<code>NUMEQUAL</code> fuse cleanly into <code>*VERIFY</code> opcodes.</td>
+</tr>
+<tr>
+<td>Conditional</td>
+<td><code>if expr { ... } [else { ... }]</code></td>
+<td><code>expr</code> must be <code>Bool</code> (<code>E0404</code>). Lowers to <code>IF ... ELSE ... ENDIF</code>. Parentheses around <code>expr</code> are optional.</td>
+</tr>
+<tr>
+<td>Bounded loop</td>
+<td><code>for inp in tx.inputs { ... }</code> / <code>for out in tx.outputs { ... }</code></td>
+<td>Lowers to <code>TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE</code> or <code>TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE</code>. Maximum <strong>2 nested loops</strong> (<code>E0108</code>), bounded by consensus C06 (<code>&lt;= 256</code> inputs/outputs). Loop variable has type <code>InputIndex</code> or <code>OutputIndex</code> and cannot shadow an existing binding (<code>E0206</code>).</td>
+</tr>
+<tr>
+<td>Early loop exit</td>
+<td><code>break;</code></td>
+<td>Allowed only inside a <code>for</code> loop (<code>E0124</code>) as the final statement of its block. Drops block-local stack items and emits <code>N(1) N(1) BREAK</code>.</td>
+</tr>
+<tr>
+<td>Multi-return binding</td>
+<td><code>let (a, b) = builtin(...);</code></td>
+<td>Binds the two stack outputs of <code>mul128_wide</code>, <code>add_carry</code>, <code>sub_carry</code>, <code>split</code>, <code>less_swap</code>, or <code>tx_token_balance</code> (<code>E0125</code>). Cannot shadow an existing binding (<code>E0208</code>).</td>
+</tr>
+<tr>
+<td>Numeric local init/update</td>
+<td><code>x = expr;</code>, <code>x += expr;</code>, <code>x -= expr;</code></td>
+<td><code>x</code> must be <code>Int</code> or <code>Amount</code> (<code>E0408</code>). A new local <strong>must be initialized at method top level</strong> with <code>=</code> (<code>E0410</code>) so its stack slot exists across branches and loops; updates inside <code>if</code>/<code>for</code> mutate that slot via <code>PICK</code>/<code>ADD</code>/<code>SUB</code>/<code>ROLL</code>.</td>
+</tr>
+</tbody></table></div>
+<h3 id="4-2-helper-statements-function-name-t">4.2 Helper statements (<code>function name(...): T</code>)</h3>
+<p>Pure helpers inline completely at call sites (parameters use hygienic call-by-name substitution; <code>let</code> evaluates once and binds a stack slot). The VM never executes a function call.</p>
+<ul>
+<li>Allowed statements:</li>
+<li><code>let name: Type = expr;</code> — typed immutable local (cannot shadow, <code>E0208</code>).</li>
+<li><code>let (a, b) = multi_return(...);</code> — 2-tuple destructuring.</li>
+<li><code>require(expr);</code> — inline precondition check.</li>
+<li><code>if expr { ... } [else { ... }]</code> — bounded conditional (cannot contain <code>return</code>).</li>
+<li><code>return expr;</code> — <strong>required as the final top-level statement</strong> of the helper (<code>E0123</code>).</li>
+<li>Disallowed inside helpers: <code>for</code> loops (<code>E0122</code>, so inlining cannot silently exceed the depth-2 loop cap), mutable assignments (<code>=</code>, <code>+=</code>, <code>-=</code>), and direct/mutual recursion (<code>E0503</code>).</li>
+</ul>
+<hr/>
+<h2 id="5-builtins-introspection-amp-vm-opcode-reference">5. Builtins, Introspection &amp; VM Opcode Reference</h2>
+<h3 id="5-1-transaction-amp-invocation-introspection">5.1 Transaction &amp; invocation introspection</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Builtin / Member</th>
+<th>Receiver / Args</th>
+<th>Return Type(s)</th>
+<th>Emitted P03 Opcode(s)</th>
+<th>Notes / Safety Guards</th>
+</tr></thead><tbody>
+<tr>
+<td><code>tx.id</code></td>
+<td>—</td>
+<td><code>TxId</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>TXID</code> (<code>0xce</code>)</td>
+<td>Current transaction ID.</td>
+</tr>
+<tr>
+<td><code>tx.chain_id</code></td>
+<td>—</td>
+<td><code>ChainId</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>CHAINID</code> (<code>0xcf</code>)</td>
+<td>32-byte network/chain domain separator; bind in off-chain vouchers to block cross-network replay.</td>
+</tr>
+<tr>
+<td><code>tx.mint_count</code></td>
+<td>—</td>
+<td><code>Int</code></td>
+<td><code>TXMINTCOUNT</code> (<code>0xcb</code>)</td>
+<td>Number of mint inputs in the transaction.</td>
+</tr>
+<tr>
+<td><code>tx.inputs[k]</code></td>
+<td><code>k: Int</code></td>
+<td><code>InputIndex</code></td>
+<td><em>(pushes index <code>k</code>)</em></td>
+<td>Pratt-indexed input handle; <code>k</code> checked against bounds by downstream opcodes.</td>
+</tr>
+<tr>
+<td><code>tx.outputs[k]</code></td>
+<td><code>k: Int</code></td>
+<td><code>OutputIndex</code></td>
+<td><em>(pushes index <code>k</code>)</em></td>
+<td>Pratt-indexed output handle; ideal for injective O(1) payout layouts (<code>tx.outputs[2 * this.input_index]</code>).</td>
+</tr>
+<tr>
+<td><code>tx_token_balance(asset)</code></td>
+<td><code>asset: TokenId</code></td>
+<td><code>(Amount, Amount)</code></td>
+<td><code>TXTOKENBALANCE</code> (<code>0xec</code>)</td>
+<td>Multi-return <code>let (total_in, total_out) = tx_token_balance(asset);</code>. Net minted delta is <code>total_out - total_in</code>.</td>
+</tr>
+<tr>
+<td><code>tx_token_in(asset)</code></td>
+<td><code>asset: TokenId</code></td>
+<td><code>Amount</code></td>
+<td><code>TXTOKENBALANCE; DROP</code></td>
+<td>Sum of input coin values for <code>asset</code>.</td>
+</tr>
+<tr>
+<td><code>tx_token_out(asset)</code></td>
+<td><code>asset: TokenId</code></td>
+<td><code>Amount</code></td>
+<td><code>TXTOKENBALANCE; NIP</code></td>
+<td>Sum of output coin values for <code>asset</code>.</td>
+</tr>
+<tr>
+<td><code>this.root</code></td>
+<td>—</td>
+<td><code>ContractRootHash</code> (contract) / <code>TokenId</code> (token)</td>
+<td><code>BRANCHROOT</code> (<code>0xf2</code>)</td>
+<td>Active branch root (in <code>contract</code>) or active token ID (in <code>token</code>).</td>
+</tr>
+<tr>
+<td><code>this.input_index</code></td>
+<td>—</td>
+<td><code>Int</code></td>
+<td><code>INPUTINDEX</code> (<code>0xd0</code>)</td>
+<td>0-based index of the currently executing input.</td>
+</tr>
+<tr>
+<td><code>this.active_branch_index</code></td>
+<td>—</td>
+<td><code>Int</code></td>
+<td><code>ACTIVEBRANCHINDEX</code> (<code>0xf5</code>)</td>
+<td>0-based index of the active branch within the spending coin's policy.</td>
+</tr>
+<tr>
+<td><code>this.coin.value</code></td>
+<td>spend only</td>
+<td><code>Amount</code></td>
+<td><code>INPUTINDEX; UTXOVALUE</code> (<code>0xd6</code>)</td>
+<td>Rejected in <code>token</code> mint methods (<code>E0411</code>).</td>
+</tr>
+<tr>
+<td><code>this.coin.token_id</code></td>
+<td>spend only</td>
+<td><code>TokenId</code></td>
+<td><code>INPUTINDEX; UTXOTOKENID</code> (<code>0xd7</code>)</td>
+<td>All-zero 32 bytes for native XPI. Rejected in mints (<code>E0411</code>).</td>
+</tr>
+<tr>
+<td><code>this.coin.txid</code></td>
+<td>spend only</td>
+<td><code>TxId</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>INPUTINDEX; OUTPOINTTXID</code> (<code>0xd2</code>)</td>
+<td>Outpoint transaction ID of the coin being spent.</td>
+</tr>
+<tr>
+<td><code>this.coin.vout</code></td>
+<td>spend only</td>
+<td><code>Int</code></td>
+<td><code>INPUTINDEX; OUTPOINTINDEX</code> (<code>0xd3</code>)</td>
+<td>Outpoint output index of the coin being spent.</td>
+</tr>
+<tr>
+<td><code>this.coin.path_index</code></td>
+<td>spend only</td>
+<td><code>Int</code></td>
+<td><code>INPUTINDEX; INPUTPATHINDEX</code> (<code>0xd5</code>)</td>
+<td>Chosen MAST path index for this input.</td>
+</tr>
+<tr>
+<td><code>this.coin.flags</code></td>
+<td>spend only</td>
+<td><code>Int</code></td>
+<td><code>INPUTINDEX; UTXOFLAGS</code> (<code>0xde</code>)</td>
+<td>Spent coin output flags (<code>0</code> native, <code>1</code> token, <code>4</code> native+state, <code>5</code> token+state).</td>
+</tr>
+<tr>
+<td><code>this.coin.state_root</code></td>
+<td>spend only</td>
+<td><code>StateRoot</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>INPUTINDEX; UTXOSTATEROOT</code> (<code>0xee</code>)</td>
+<td>Inline <code>HAS_STATE</code> 32-byte commitment on the spent coin.</td>
+</tr>
+<tr>
+<td><code>this.coin.branch(k)</code> / <code>branch_count()</code></td>
+<td><code>k: Int</code> / —</td>
+<td><code>Bytes32</code> / <code>Int</code></td>
+<td><code>INPUTINDEX; UTXOBRANCH</code> (<code>0xd9</code>) / <code>UTXOBRANCHCOUNT</code> (<code>0xd8</code>)</td>
+<td>Reads branch root <code>k</code> or total branch count of the spent coin.</td>
+</tr>
+<tr>
+<td><code>this.coin.path(k)</code> / <code>path_count()</code></td>
+<td><code>k: Int</code> / —</td>
+<td><code>Bytes(8192)</code> / <code>Int</code></td>
+<td><code>INPUTINDEX; UTXOPATH</code> (<code>0xdb</code>) / <code>UTXOPATHCOUNT</code> (<code>0xda</code>)</td>
+<td>Reads path <code>k</code> or total path count of the spent coin.</td>
+</tr>
+<tr>
+<td><code>inp.is_spend</code></td>
+<td><code>inp: InputIndex</code></td>
+<td><code>Bool</code></td>
+<td><code>INPUTFLAGS; N(1); NUMEQUAL</code></td>
+<td><strong>Always guard <code>inp.coin.*</code>, <code>inp.txid</code>, <code>inp.vout</code>, <code>inp.requires_branch(...)</code> with <code>inp.is_spend</code></strong> because mint inputs have no spent UTXO.</td>
+</tr>
+<tr>
+<td><code>inp.txid</code> / <code>inp.vout</code> / <code>inp.path_index</code></td>
+<td><code>inp: InputIndex</code></td>
+<td><code>TxId</code> / <code>Int</code> / <code>Int</code></td>
+<td><code>OUTPOINTTXID</code> / <code>OUTPOINTINDEX</code> / <code>INPUTPATHINDEX</code></td>
+<td>Also accessible via <code>inp.coin.*</code>. Guard with <code>inp.is_spend</code>.</td>
+</tr>
+<tr>
+<td><code>inp.value</code> / <code>inp.token_id</code> / <code>inp.flags</code> / <code>inp.state_root</code></td>
+<td><code>inp: InputIndex</code></td>
+<td><code>Amount</code> / <code>TokenId</code> / <code>Int</code> / <code>StateRoot</code></td>
+<td><code>UTXOVALUE</code> / <code>UTXOTOKENID</code> / <code>UTXOFLAGS</code> / <code>UTXOSTATEROOT</code></td>
+<td>Also accessible via <code>inp.coin.*</code>. Guard with <code>inp.is_spend</code>.</td>
+</tr>
+<tr>
+<td><code>inp.branch(k)</code> / <code>branch_count()</code> / <code>path(k)</code> / <code>path_count()</code></td>
+<td><code>inp: InputIndex</code></td>
+<td><code>Bytes32</code> / <code>Int</code> / <code>Bytes(8192)</code> / <code>Int</code></td>
+<td><code>UTXOBRANCH</code> / <code>UTXOBRANCHCOUNT</code> / <code>UTXOPATH</code> / <code>UTXOPATHCOUNT</code></td>
+<td>Also accessible via <code>inp.coin.*</code>. Guard with <code>inp.is_spend</code>.</td>
+</tr>
+<tr>
+<td><code>inp.requires_branch(root)</code></td>
+<td><code>inp: InputIndex</code>, <code>root: BranchRoot</code></td>
+<td><code>Bool</code></td>
+<td><code>UTXOREQUIRESBRANCH</code> (<code>0xdd</code>)</td>
+<td>True iff every spending path of <code>inp</code>'s coin requires <code>root</code>. Guard with <code>inp.is_spend</code>.</td>
+</tr>
+<tr>
+<td><code>out.value</code> / <code>out.token_id</code> / <code>out.flags</code> / <code>out.state_root</code></td>
+<td><code>out: OutputIndex</code></td>
+<td><code>Amount</code> / <code>TokenId</code> / <code>Int</code> / <code>StateRoot</code></td>
+<td><code>OUTPUTVALUE</code> (<code>0xe1</code>) / <code>OUTPUTTOKENID</code> (<code>0xe2</code>) / <code>OUTPUTFLAGS</code> (<code>0xe0</code>) / <code>OUTPUTSTATEROOT</code> (<code>0xef</code>)</td>
+<td>Inspects transaction output <code>out</code>.</td>
+</tr>
+<tr>
+<td><code>out.branch(k)</code> / <code>branch_count()</code> / <code>path(k)</code> / <code>path_count()</code></td>
+<td><code>out: OutputIndex</code></td>
+<td><code>Bytes32</code> / <code>Int</code> / <code>Bytes(8192)</code> / <code>Int</code></td>
+<td><code>OUTPUTBRANCH</code> (<code>0xe4</code>) / <code>OUTPUTBRANCHCOUNT</code> (<code>0xe3</code>) / <code>OUTPUTPATH</code> (<code>0xe6</code>) / <code>OUTPUTPATHCOUNT</code> (<code>0xe5</code>)</td>
+<td>Inspects output MAST policy structure.</td>
+</tr>
+<tr>
+<td><code>out.requires_branch(root)</code></td>
+<td><code>out: OutputIndex</code>, <code>root: BranchRoot</code></td>
+<td><code>Bool</code></td>
+<td><code>OUTPUTREQUIRESBRANCH</code> (<code>0xe8</code>)</td>
+<td>True iff every spending path of <code>out</code> requires <code>root</code> (covenant propagation).</td>
+</tr>
+<tr>
+<td><code>out.exclusive_branch(root)</code></td>
+<td><code>out: OutputIndex</code>, <code>root: BranchRoot</code></td>
+<td><code>Bool</code></td>
+<td><code>OUTPUTEXCLUSIVEBRANCH</code> (<code>0xe9</code>)</td>
+<td>True iff <code>out</code> has <code>root</code> as its <strong>sole</strong> branch (<code>branches == [root], paths == [[0]]</code>). Prevents ransom-locking payouts with extra unspendable branches.</td>
+</tr>
+<tr>
+<td><code>out.continues_branch(root)</code></td>
+<td><code>out: OutputIndex</code>, <code>root: BranchRoot</code></td>
+<td><code>Bool</code></td>
+<td><code>OUTPUTCONTINUESBRANCH</code> (<code>0xea</code>)</td>
+<td>True iff <code>out</code> preserves the policy structure of <code>this.coin</code> with the active branch replaced by <code>root</code> (and all other paths/branches intact).</td>
+</tr>
+</tbody></table></div>
+<blockquote><p><strong>Lowered transaction opcodes:</strong> <code>TXINPUTCOUNT</code> (<code>0xc9</code>) and <code>TXOUTPUTCOUNT</code> (<code>0xca</code>) are emitted automatically by <code>for inp in tx.inputs</code> and <code>for out in tx.outputs</code>. Lock-time bounds are enforced via <code>check_lock</code> (<code>CHECKLOCKTIMEVERIFY</code>) and <code>check_sequence</code> (<code>CHECKSEQUENCEVERIFY</code>).</p></blockquote>
+<h3 id="5-2-arithmetic-comparisons-amp-wide-math">5.2 Arithmetic, comparisons &amp; wide math</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Builtin / Operator</th>
+<th>Signature</th>
+<th>Return Type(s)</th>
+<th>Emitted P03 Opcode(s)</th>
+<th>Notes / Safety Guards</th>
+</tr></thead><tbody>
+<tr>
+<td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code></td>
+<td><code>(Num, Num)</code></td>
+<td><code>Amount</code> or <code>Int</code></td>
+<td><code>ADD</code> (<code>0x9e</code>), <code>SUB</code> (<code>0x9f</code>), <code>MUL</code> (<code>0xa0</code>), <code>DIV</code> (<code>0xa1</code>), <code>MOD</code> (<code>0xa2</code>)</td>
+<td>Checked <code>int128</code> arithmetic (overflow/div-by-zero aborts). Guard dynamic <code>/</code> and <code>%</code> divisors to avoid <code>W0704</code>.</td>
+</tr>
+<tr>
+<td>Unary <code>-</code></td>
+<td><code>(Int)</code></td>
+<td><code>Int</code></td>
+<td><code>NEGATE</code> (<code>0x9a</code>)</td>
+<td>Checked negation (<code>-INT_MIN</code> aborts).</td>
+</tr>
+<tr>
+<td><code>==</code>, <code>!=</code></td>
+<td><code>(T, T)</code></td>
+<td><code>Bool</code></td>
+<td><code>EQUAL</code> (<code>0x91</code>), <code>EQUAL; NOT</code></td>
+<td><code>EQUAL; VERIFY</code> fuses to <code>EQUALVERIFY</code> (<code>0x92</code>).</td>
+</tr>
+<tr>
+<td><code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code></td>
+<td><code>(Num, Num)</code></td>
+<td><code>Bool</code></td>
+<td><code>LESSTHAN</code> (<code>0xa9</code>), <code>GREATERTHAN</code> (<code>0xaa</code>), <code>LESSTHANOREQUAL</code> (<code>0xab</code>), <code>GREATERTHANOREQUAL</code> (<code>0xac</code>)</td>
+<td>Signed <code>int128</code> comparisons.</td>
+</tr>
+<tr>
+<td><code>!</code>, <code>&amp;&amp;</code>, <code>||</code></td>
+<td><code>(Bool)</code> / <code>(Bool, Bool)</code></td>
+<td><code>Bool</code></td>
+<td><code>NOT</code> (<code>0x9c</code>), short-circuit <code>IF/ELSE/ENDIF</code></td>
+<td>Short-circuiting prevents executing right-hand side on failure (e.g., <code>inp.is_spend &amp;&amp; inp.requires_branch(...)</code>).</td>
+</tr>
+<tr>
+<td><code>abs(x)</code></td>
+<td><code>(T: Int | Amount)</code></td>
+<td><code>T</code></td>
+<td><code>ABS</code> (<code>0x9b</code>)</td>
+<td>Checked absolute value.</td>
+</tr>
+<tr>
+<td><code>min(a, b)</code> / <code>max(a, b)</code></td>
+<td><code>(Num, Num)</code></td>
+<td><code>Amount</code> or <code>Int</code></td>
+<td><code>MIN</code> (<code>0xad</code>) / <code>MAX</code> (<code>0xae</code>)</td>
+<td>Signed minimum / maximum.</td>
+</tr>
+<tr>
+<td><code>within(x, lo, hi)</code></td>
+<td><code>(Num, Num, Num)</code></td>
+<td><code>Bool</code></td>
+<td><code>WITHIN</code> (<code>0xaf</code>)</td>
+<td>Half-open range check <code>lo &lt;= x &amp;&amp; x &lt; hi</code>.</td>
+</tr>
+<tr>
+<td><code>sqrt(x)</code></td>
+<td><code>(Num)</code></td>
+<td><code>Int</code></td>
+<td><code>SQRT</code> (<code>0xb4</code>)</td>
+<td>Exact integer floor square root (<code>x &gt;= 0</code>; negative aborts).</td>
+</tr>
+<tr>
+<td><code>log(x)</code></td>
+<td><code>(Num)</code></td>
+<td><code>Int</code></td>
+<td><code>LOG</code> (<code>0xb3</code>)</td>
+<td>Integer floor base-2 logarithm (<code>x &gt; 0</code>; non-positive aborts).</td>
+</tr>
+<tr>
+<td><code>mulpow2(x, k)</code></td>
+<td><code>(T: Num, k: Int)</code></td>
+<td><code>T</code></td>
+<td><code>MULPOW2</code> (<code>0xa3</code>)</td>
+<td>Checked <code>x * 2^k</code> (arithmetic right shift for negative <code>k</code>).</td>
+</tr>
+<tr>
+<td><code>mul128_wide(a, b)</code></td>
+<td><code>(Num | Bytes, Num | Bytes)</code></td>
+<td><code>(Bytes(8192), Bytes(8192))</code></td>
+<td><code>MUL128_WIDE</code> (<code>0xb2</code>)</td>
+<td><strong>2-tuple:</strong> <code>let (hi, lo) = mul128_wide(a, b);</code>. Exact 256-bit product as two 16-byte limbs—eliminates overflow in AMM constant-product math.</td>
+</tr>
+<tr>
+<td><code>add_carry(a, b, cin)</code></td>
+<td><code>(Num | Bytes, Num | Bytes, Int)</code></td>
+<td><code>(Bytes(8192), Int)</code></td>
+<td><code>ADDCARRY</code> (<code>0xb0</code>)</td>
+<td><strong>2-tuple:</strong> <code>let (sum, carry_out) = add_carry(a, b, cin);</code>. Multi-limb addition.</td>
+</tr>
+<tr>
+<td><code>sub_carry(a, b, bin)</code></td>
+<td><code>(Num | Bytes, Num | Bytes, Int)</code></td>
+<td><code>(Bytes(8192), Int)</code></td>
+<td><code>SUBCARRY</code> (<code>0xb1</code>)</td>
+<td><strong>2-tuple:</strong> <code>let (diff, borrow_out) = sub_carry(a, b, bin);</code>. Multi-limb subtraction.</td>
+</tr>
+<tr>
+<td><code>less_swap(a, b)</code></td>
+<td><code>(Bytes, Bytes)</code></td>
+<td><code>(Bytes, Bytes)</code></td>
+<td><code>LESSSWAP</code> (<code>0x93</code>)</td>
+<td><strong>2-tuple:</strong> <code>let (smaller, larger) = less_swap(a, b);</code>. Unsigned lexicographic byte ordering (used for 256-bit limb comparison &amp; sorted Merkle pairs).</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-3-bytes-bitwise-amp-conversions">5.3 Bytes, bitwise &amp; conversions</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Builtin</th>
+<th>Signature</th>
+<th>Return Type(s)</th>
+<th>Emitted P03 Opcode(s)</th>
+<th>Notes</th>
+</tr></thead><tbody>
+<tr>
+<td><code>cat(a, b)</code></td>
+<td><code>(Bytes, Bytes)</code></td>
+<td><code>Bytes(8192)</code></td>
+<td><code>CAT</code> (<code>0x88</code>)</td>
+<td>Concatenates two byte strings (aborts if result exceeds 8,192 bytes).</td>
+</tr>
+<tr>
+<td><code>split(raw, offset)</code></td>
+<td><code>(Bytes, Int)</code></td>
+<td><code>(Bytes(8192), Bytes(8192))</code></td>
+<td><code>SPLIT</code> (<code>0x89</code>)</td>
+<td><strong>2-tuple:</strong> <code>let (left, right) = split(raw, offset);</code>. Splits at byte index <code>offset</code>.</td>
+</tr>
+<tr>
+<td><code>size(b)</code></td>
+<td><code>(Bytes)</code></td>
+<td><code>Int</code></td>
+<td><code>SIZE; NIP</code> (<code>0x8c</code>, <code>0x7b</code>)</td>
+<td>Byte length of <code>b</code>.</td>
+</tr>
+<tr>
+<td><code>num2bin(x, width)</code></td>
+<td><code>(Num, Int)</code></td>
+<td><code>Bytes(8192)</code></td>
+<td><code>NUM2BIN</code> (<code>0x8a</code>)</td>
+<td>Encodes signed integer <code>x</code> into <code>width</code> little-endian bytes (e.g., <code>16</code> for canonical <code>int128</code>).</td>
+</tr>
+<tr>
+<td><code>bin2num(b)</code></td>
+<td><code>(Bytes)</code></td>
+<td><code>Int</code></td>
+<td><code>BIN2NUM</code> (<code>0x8b</code>)</td>
+<td>Decodes little-endian signed integer bytes to <code>Int</code>.</td>
+</tr>
+<tr>
+<td><code>num_bytes(x)</code></td>
+<td><code>(Int)</code></td>
+<td><code>Bytes(16)</code></td>
+<td><code>ZERO; ADD</code></td>
+<td>Validates <code>x</code> as canonical 16-byte P03 integer and exposes it as <code>Bytes(16)</code>.</td>
+</tr>
+<tr>
+<td><code>bit_not(b)</code></td>
+<td><code>(Bytes)</code></td>
+<td><code>Bytes(8192)</code></td>
+<td><code>INVERT</code> (<code>0x8d</code>)</td>
+<td>Bitwise NOT over every byte.</td>
+</tr>
+<tr>
+<td><code>bit_and(a, b)</code> / <code>bit_or(a, b)</code> / <code>bit_xor(a, b)</code></td>
+<td><code>(Bytes, Bytes)</code></td>
+<td><code>Bytes(8192)</code></td>
+<td><code>AND</code> (<code>0x8e</code>) / <code>OR</code> (<code>0x8f</code>) / <code>XOR</code> (<code>0x90</code>)</td>
+<td>Bitwise AND / OR / XOR on equal-length byte strings.</td>
+</tr>
+<tr>
+<td><code>bit_shl(b, shift)</code></td>
+<td><code>(Bytes, Int)</code></td>
+<td><code>Bytes(8192)</code></td>
+<td><code>RAWLEFTBITSHIFT</code> (<code>0x94</code>)</td>
+<td>Logical left bit shift on raw bytes.</td>
+</tr>
+<tr>
+<td><code>bytes32(x)</code></td>
+<td><code>(Bytes32 | TaggedHash)</code></td>
+<td><code>Bytes32</code></td>
+<td><em>(none — 0 bytes, 0 <code>cu</code>)</em></td>
+<td>Zero-cost downcast from any 32-byte tagged hash to raw <code>Bytes32</code>.</td>
+</tr>
+<tr>
+<td><code>TxId(b)</code>, <code>StateRoot(b)</code>, <code>ChainId(b)</code>, <code>SigHash(b)</code>, <code>TokenId(b)</code>, <code>BranchRoot(b)</code></td>
+<td><code>(Bytes32)</code></td>
+<td>Corresponding tagged hash</td>
+<td><em>(none — 0 bytes, 0 <code>cu</code>)</em></td>
+<td>Zero-cost promotion from <code>Bytes32</code> at explicit trust boundaries.</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-4-cryptography-commitments-amp-signatures">5.4 Cryptography, commitments &amp; signatures</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Builtin</th>
+<th>Signature</th>
+<th>Return Type</th>
+<th>Emitted P03 Opcode(s)</th>
+<th>Notes</th>
+</tr></thead><tbody>
+<tr>
+<td><code>checksig(sig, pk)</code></td>
+<td><code>(Signature, PublicKey)</code></td>
+<td><code>Bool</code></td>
+<td><code>CHECKSIG</code> (<code>0xbb</code>)</td>
+<td>BIP-340 Schnorr transaction signature verification. Fuses with <code>VERIFY</code> → <code>CHECKSIGVERIFY</code> (<code>0xbc</code>). 64 zero bytes (<code>ABSTAIN</code>) returns <code>false</code> without aborting.</td>
+</tr>
+<tr>
+<td><code>checkdatasig(sig, msg, pk, alg)</code></td>
+<td><code>(Bytes, Bytes, Bytes, Int)</code></td>
+<td><code>Bool</code></td>
+<td><code>CHECKDATASIG</code> (<code>0xbd</code>)</td>
+<td>Verifies signature over arbitrary data (<code>alg = 0</code> for BIP-340 Schnorr). Used for oracle attestations and off-chain mint vouchers.</td>
+</tr>
+<tr>
+<td><code>sighash(mode)</code></td>
+<td><code>(Int)</code></td>
+<td><code>SigHash</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>SIGHASH</code> (<code>0xc2</code>)</td>
+<td>Computes the active input's transaction sighash digest for <code>mode</code> (<code>0</code> = <code>FULL</code>, <code>1</code> = <code>OWN_INPUT_ALL_OUTPUTS</code>, <code>2</code> = <code>OWN_INPUT_ONE_OUTPUT</code>).</td>
+</tr>
+<tr>
+<td><code>sha256(b)</code> / <code>hash256(b)</code> / <code>blake3(b)</code></td>
+<td><code>(Bytes)</code></td>
+<td><code>Bytes32</code></td>
+<td><code>SHA256</code> (<code>0xb8</code>) / <code>HASH256</code> (<code>0xb9</code>) / <code>BLAKE3</code> (<code>0xba</code>)</td>
+<td>Standard cryptographic digests (<code>hash256</code> = double SHA-256).</td>
+</tr>
+<tr>
+<td><code>leaf_hash(Contract.method)</code></td>
+<td>Compile-time symbol</td>
+<td><code>MethodLeafHash</code></td>
+<td><code>PUSH_32 &lt;hash&gt;</code></td>
+<td>Compile-time P02 method leaf hash of <code>Contract.method</code>; schedules dependency compilation.</td>
+</tr>
+<tr>
+<td><code>leaf_hash_bytes(script)</code></td>
+<td><code>(Bytes)</code></td>
+<td><code>Bytes32</code></td>
+<td><code>LEAFHASH</code> (<code>0xbe</code>)</td>
+<td>Runtime P02 tagged branch leaf hash over arbitrary script bytes.</td>
+</tr>
+<tr>
+<td><code>node_hash(a, b)</code></td>
+<td><code>(Bytes32, Bytes32)</code></td>
+<td><code>Bytes32</code></td>
+<td><code>NODEHASH</code> (<code>0xbf</code>)</td>
+<td>Runtime P02 tagged sorted Merkle interior node hash.</td>
+</tr>
+<tr>
+<td><code>merkle_root_sorted(leaf, proof, sel)</code></td>
+<td><code>(Bytes32, Bytes, Int)</code></td>
+<td><code>Bytes32</code></td>
+<td><code>MERKLEROOT_SORTED</code> (<code>0xc0</code>)</td>
+<td>Computes sorted Merkle root from <code>leaf</code>, concatenated 32-byte sibling <code>proof</code>, and domain <code>sel</code>.</td>
+</tr>
+<tr>
+<td><code>merkle_root_indexed(leaf, key, proof, sel)</code></td>
+<td><code>(Bytes32, Bytes, Bytes, Int)</code></td>
+<td><code>Bytes32</code></td>
+<td><code>MERKLEROOT_INDEXED</code> (<code>0xc1</code>)</td>
+<td>Computes indexed/keyed Merkle root from <code>leaf</code>, <code>key</code>, <code>proof</code>, and domain <code>sel</code>.</td>
+</tr>
+<tr>
+<td><code>contract_root(Tree)</code> / <code>merkle_root(Tree)</code></td>
+<td>Compile-time symbol</td>
+<td><code>ContractRootHash</code> / <code>TokenId</code></td>
+<td><code>PUSH_32 &lt;root&gt;</code></td>
+<td>Compile-time MAST root of <code>contract</code> or <code>token</code> <code>Tree</code>.</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-5-time-locks">5.5 Time locks</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Builtin</th>
+<th>Signature</th>
+<th>Return Type</th>
+<th>Emitted P03 Opcode(s)</th>
+<th>Compile-Time Validation</th>
+</tr></thead><tbody>
+<tr>
+<td><code>check_lock(kind, bound)</code></td>
+<td><code>(Int, Int)</code></td>
+<td><code>Bool</code></td>
+<td><code>CHECKLOCKTIMEVERIFY; N(1)</code> (<code>0xf3</code>)</td>
+<td>Absolute lock: <code>kind</code> <strong>must</strong> be compile-time constant (<code>E0415</code>) <code>1</code> (block height, <code>0 .. 2^32-1</code>) or <code>2</code> (median time past seconds, <code>0 .. 2^56-1</code>) (<code>E0416</code>/<code>E0417</code>).</td>
+</tr>
+<tr>
+<td><code>check_sequence(kind, bound)</code></td>
+<td><code>(Int, Int)</code></td>
+<td><code>Bool</code></td>
+<td><code>CHECKSEQUENCEVERIFY; N(1)</code> (<code>0xf4</code>)</td>
+<td>Relative lock (<strong>spend methods only</strong>, <code>E0418</code> in mints): <code>kind</code> must be constant <code>1</code> (blocks) or <code>2</code> (512-second units), constant <code>bound</code> in <code>0 .. 65535</code> (<code>E0415</code>–<code>E0417</code>).</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-6-state-amp-output-enforcement">5.6 State &amp; output enforcement</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Builtin / Sugar</th>
+<th>Signature</th>
+<th>Return Type</th>
+<th>Emitted P03 Opcode(s)</th>
+<th>Notes</th>
+</tr></thead><tbody>
+<tr>
+<td><code>state_hash(b1, ..., bk)</code></td>
+<td><code>0..64</code> <code>Bytes</code> args</td>
+<td><code>StateRoot</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>N(k); STATEHASH</code> (<code>0xc3</code>)</td>
+<td>Canonical tagged BLAKE3 state commitment over <code>k</code> byte items.</td>
+</tr>
+<tr>
+<td><code>state_verify(root)</code></td>
+<td><code>(StateRoot)</code> (spend only)</td>
+<td><code>Bool</code></td>
+<td><code>STATEVERIFY; N(1)</code> (<code>0xed</code>)</td>
+<td>Verifies <code>this.coin</code>'s inline <code>HAS_STATE</code> root equals <code>root</code> (aborts on mismatch; <code>E0411</code> in mints).</td>
+</tr>
+<tr>
+<td><code>enforce_output(tpl, claim)</code></td>
+<td><code>(Bytes, Int)</code></td>
+<td><code>Bool</code></td>
+<td><code>ENFORCEOUTPUT; N(1)</code> (<code>0xeb</code>)</td>
+<td>Enforces an output matching serialized template <code>tpl</code> with claim mode <code>claim</code> (aborts if unsatisfied).</td>
+</tr>
+<tr>
+<td><code>S.hash(v1, ..., vk)</code></td>
+<td>Typed fields of <code>state S</code></td>
+<td><code>StateRoot</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>NUM2BIN 16</code> (for <code>Int</code>/<code>Amount</code>/<code>Bool</code>) + <code>N(k); STATEHASH</code></td>
+<td>Declarative <code>state</code> sugar: automatically encodes scalar fields as 16-byte canonical LE integers.</td>
+</tr>
+<tr>
+<td><code>S.verify(v1, ..., vk)</code></td>
+<td>Typed fields of <code>state S</code> (spend only)</td>
+<td><code>Bool</code></td>
+<td><code>inline</code>: <code>STATEHASH; STATEVERIFY; N(1)</code>&lt;br&gt;<code>separate</code>: <code>INPUTINDEX; UTXOBRANCHCOUNT; N(2); NUMEQUAL; IF INPUTINDEX; N(1); UTXOBRANCH; ...; EQUAL ELSE ZERO ENDIF</code></td>
+<td>Verifies <code>this.coin</code>'s current state matches <code>(v1, ..., vk)</code>.</td>
+</tr>
+<tr>
+<td><code>S.matches(io, v1, ..., vk)</code></td>
+<td><code>io: InputIndex | OutputIndex</code> + fields</td>
+<td><code>Bool</code></td>
+<td><code>inline</code>: <code>OUTPUTSTATEROOT</code>/<code>UTXOSTATEROOT</code> + <code>STATEHASH; EQUAL</code>&lt;br&gt;<code>separate</code>: short-circuit <code>branch_count() == 2 &amp;&amp; branch(1) == S.hash(...)</code></td>
+<td>Verifies an input or output (including Pratt-indexed <code>tx.outputs[k]</code>) carries state <code>(v1, ..., vk)</code>.</td>
+</tr>
+</tbody></table></div>
+<p>Declarative <code>state</code> syntax:</p>
+<pre><code class="language-lotus-fragment">state separate SupplyState {
+    issued: Amount,
+    locked: Bool,
+}
+
+state inline VaultState {
+    nonce: Int,
+    owner_tag: Bytes32,
+}</code></pre>
+<hr/>
+<h2 id="6-compilation-pipeline-packages-artifact-v2-cli-amp-runtime">6. Compilation Pipeline, Packages, Artifact v2, CLI &amp; Runtime</h2>
+<h3 id="6-1-compilation-pipeline-amp-optimizer-editions">6.1 Compilation pipeline &amp; optimizer editions</h3>
+<ol>
+<li><strong>Parse (<code>src/parser.ts</code>, <code>src/ast.ts</code>):</strong> Lexer + Pratt parser enforcing source/nesting limits and portable identifier rules.</li>
+<li><strong>Dependency scheduling (<code>src/scheduler.ts</code>):</strong> <code>compileContractAsync</code> schedules method leaves and cross-contract <code>contract_root</code> / <code>leaf_hash</code> dependencies via memoized jobs, rejecting self/mutual cycles (<code>E0801</code>) with declaration spans.</li>
+<li><strong>Forth-like stack IR (<code>src/forth-ir.ts</code>):</strong> AST lowering emits structured <code>ForthNode</code> instructions (<code>op</code>, <code>number</code>, <code>push</code>, <code>control</code>) tracking stack height, UTF-8 source spans, and inline helper frames.</li>
+<li><strong>Versioned bounded symbolic optimizer (<code>src/optimizer.ts</code>):</strong></li>
+<li><strong>Peephole fusion:</strong> <code>CHECKSIG; VERIFY</code> → <code>CHECKSIGVERIFY</code>, <code>EQUAL; VERIFY</code> → <code>EQUALVERIFY</code>, <code>NUMEQUAL; VERIFY</code> → <code>NUMEQUALVERIFY</code> (<code>v2</code>), <code>ZERO; PICK</code> → <code>DUP</code>, and single-argument straight-line direct consumption (e.g., <code>require(checksig(sig, owner))</code> → <code>PUSH_32 owner; CHECKSIGVERIFY; N(1)</code>, 35 bytes).</li>
+<li><strong>Constant folding:</strong> Checked <code>int128</code> arithmetic, canonical Booleans, equality, and hashing over adjacent known literals (constructor bindings and cross-contract hashes stay opaque so MAST roots remain bound).</li>
+<li><strong>Symbolic stack &amp; branch facts:</strong> Tracks argument identities and proven <code>IF</code> / <code>VERIFY</code> facts across branches while resetting mutable state at loop boundaries.</li>
+<li><strong>Version freezing:</strong> <code>&quot;v1&quot;</code> (default) is frozen for backwards-compatible MAST roots; <code>&quot;v2&quot;</code> adds constant folding for <code>DIV</code>, <code>MOD</code> (guarding <code>INT_MIN % -1</code> and <code>/ 0</code>), <code>ABS</code>, <code>SQRT</code>, <code>MIN</code>, <code>MAX</code>, <code>CAT</code> (emitting <code>0x4c</code> <code>PUSHDATA</code> for <code>&gt; 75</code> or <code>0</code> bytes), <code>NUMEQUALVERIFY</code> fusion, and symbolic stack modeling over the full P03 opcode table. <code>&quot;none&quot;</code> (or <code>optimize: false</code>) disables optimization for differential testing.</li>
+<li><strong>MAST construction &amp; serialization:</strong> Each method script is hashed with P02 <code>Leaf(script)</code>. Distinct method leaves (<code>E0207</code> on collision) are sorted as unsigned little-endian 32-byte hashes and combined via largest-power-of-two splitting (<code>sorted-leaves-largest-power-split-v1</code>) into a single branch root (<code>policy.paths = [[0]]</code>).</li>
+</ol>
+<h3 id="6-2-packages-locks-amp-shared-libraries-cabi-07-cabi-08">6.2 Packages, locks &amp; shared libraries (CABI-07 / CABI-08)</h3>
+<p>Multi-file projects use <code>lotus.toml</code> (strict TOML subset with <code>[package]</code>, <code>[dependencies]</code>, <code>[sources]</code>, <code>[replace]</code>) and a canonical JSON lockfile <code>lotus.lock</code> (<code>lotus-v2/package-lock/1</code> for path-only graphs, <code>lotus-v2/package-lock/2</code> when module paths or <code>[replace]</code> are used).</p>
+<ul>
+<li><strong>Offline-by-default compilation:</strong> Only <code>lotus-v2-package-fetch</code> touches the network (cloning pinned git tags/commits into <code>.lotus/deps</code> or <code>vendor/</code> with hooks disabled and <code>.git</code> stripped). <code>compilePackage</code> and <code>lotus-v2-package-lock</code> read only declared local files and fail with <code>E0908</code> if any byte drifts.</li>
+<li><strong>Shared library contracts (CABI-08):</strong> Importing an exported contract or token from a library package bakes its consensus root or method leaf into the caller via <code>contract_root</code> / <code>leaf_hash</code> and records the dependency in <code>artifact.links</code>.</li>
+</ul>
+<h3 id="6-3-artifact-v2-schema-amp-provenance">6.3 Artifact v2 schema &amp; provenance</h3>
+<p>Compiled contracts emit JSON conforming to <code>lotus-v2/contract-artifact/2</code> (<code>tools/lotus-v2-compiler/artifact-v2.schema.json</code>):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Top-level field</th>
+<th>Purpose</th>
+</tr></thead><tbody>
+<tr>
+<td><code>schema</code>, <code>target</code></td>
+<td><code>&quot;lotus-v2/contract-artifact/2&quot;</code> and target id (<code>&quot;P01-P02-P03-candidate-2026-10-14&quot;</code>).</td>
+</tr>
+<tr>
+<td><code>contract</code>, <code>kind</code></td>
+<td>Selected tree name and <code>&quot;contract&quot;</code> or <code>&quot;token&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>constructor</code>, <code>bindings</code></td>
+<td>Ordered constructor parameter schema and bound values.</td>
+</tr>
+<tr>
+<td><code>methods[]</code></td>
+<td>Ordered <code>args</code>, <code>invocation</code>, optional <code>mintAmountParam</code>, <code>scriptHex</code>, <code>leaf</code>, <code>proof</code>, <code>root</code>, UTF-8 <code>sourceMap</code> (with <code>expandedFrom</code> / <code>optimizedFrom</code>), and <code>staticResources</code> (<code>scriptBytes</code>, <code>opcodes</code>, <code>maxStackItems</code>, <code>helperExpansions</code>, <code>dynamicSignatureChecks</code>).</td>
+</tr>
+<tr>
+<td><code>policy</code></td>
+<td><code>{ branches: [root], paths: [[0]], root, treeRecipe }</code>.</td>
+</tr>
+<tr>
+<td><code>compiler</code></td>
+<td><code>{ name, version, edition, optimizerVersion }</code>.</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field (<code>verifyArtifactSource</code>) before planning a call.</td>
+</tr>
+<tr>
+<td><code>links</code>, <code>build</code></td>
+<td>Optional CABI-08 linked library contracts and CABI-07 <code>lotus-v2/build-graph/1</code> metadata.</td>
+</tr>
+</tbody></table></div>
+<h3 id="6-4-compiler-cli-amp-javascript-typescript-api">6.4 Compiler CLI &amp; JavaScript / TypeScript API</h3>
+<p>Package: <code>@lotus/v2-payment-compiler</code> (<code>tools/lotus-v2-compiler/</code>).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>CLI Command</th>
+<th>Purpose</th>
+</tr></thead><tbody>
+<tr>
+<td><code>lotus-v2-contract-compile &lt;file.lotus&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
+<td>Compile a single-file contract and emit <code>artifact.json</code>, TypeScript/Python bindings, and optional <code>scheduler-trace.json</code>.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-contract-compile --check &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
+<td>Compile + run advisory lints without writing output files.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-contract-compile --emit-ir &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
+<td>Print Forth-IR disassembly with <code>optimizedFrom</code> provenance.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-contract-compile --cost &lt;file.lotus&gt; &lt;options.json&gt;</code></td>
+<td>Print static script bytes, opcodes, max stack items, signature checks, and <code>staticInvocationCu</code>.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-contract-compile --explain &lt;CODE&gt;</code></td>
+<td>Print detailed explanation for a diagnostic code (e.g., <code>W0701</code>, <code>E0415</code>).</td>
+</tr>
+<tr>
+<td><code>lotus-v2-contract-compile --package &lt;dir&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
+<td>Compile a locked package workspace.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-package-lock &lt;dir&gt; [--check]</code></td>
+<td>Regenerate or verify <code>lotus.lock</code> from local files only.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-package-fetch &lt;dir&gt; [--vendor]</code></td>
+<td>Fetch pinned git dependencies into <code>.lotus/deps</code> or <code>vendor/</code> and update <code>lotus.lock</code>.</td>
+</tr>
+<tr>
+<td><code>lotus-v2-package-update &lt;dir&gt; &lt;alias&gt;@&lt;selector&gt;</code></td>
+<td>Resolve a semver range or branch to an exact tag/commit in <code>lotus.toml</code> and fetch.</td>
+</tr>
+</tbody></table></div>
+<div class="table-wrap"><table><thead><tr>
+<th>Module Entrypoint</th>
+<th>Key Exports</th>
+</tr></thead><tbody>
+<tr>
+<td><code>@lotus/v2-payment-compiler/generic</code></td>
+<td><code>compileContract</code>, <code>compileContractAsync</code>, <code>compileContractWithTrace</code>, <code>verifyArtifactSource</code>, <code>lintContract</code>, <code>generateContractTypeScript</code>, <code>generateContractPython</code></td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/std</code></td>
+<td><code>STANDARD_CONTRACTS</code>, <code>UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT</code>, <code>compileStandardContract</code>, <code>identifyStandardTemplate</code>, <code>readStandardContractSource</code></td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/packages</code></td>
+<td><code>compilePackage</code>, <code>generateLock</code>, <code>updateLock</code>, <code>resolveWorkspace</code>, <code>createSpendBundle</code>, <code>verifySpendBundleReproducibility</code></td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/transaction-runtime</code></td>
+<td><code>prepareTransactionCall</code>, <code>finalizeTransactionCall</code>, <code>estimateTransactionCuAndFee</code>, <code>simulateFeeAndAdjustChange</code>, <code>contractSpendIntent</code>, <code>contractMintIntent</code>, <code>planInvokes</code>, <code>encodeAssetOutput</code></td>
+</tr>
+<tr>
+<td><code>@lotus/v2-payment-compiler/target-compiler</code></td>
+<td><code>compileTargetContract</code> (explicit target selection beyond default <code>&quot;lotus-v2&quot;</code>)</td>
+</tr>
+</tbody></table></div>
+<h3 id="6-5-transaction-runtime-signing-modes-amp-fees">6.5 Transaction runtime, signing modes &amp; fees</h3>
+<p><code>@lotus/v2-payment-compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
+<ol>
+<li><strong><code>prepareTransactionCall(intent)</code></strong> verifies artifact provenance (recompiling <code>source</code>), validates canonical framing, proof roots, asset accounting (<code>MoneyRange</code> <code>0 .. 2^62</code>), stateful outputs (<code>flags</code> <code>4</code> native+state or <code>5</code> token+state with 32-byte <code>stateRoot</code>), and fee floors, returning a <code>TransactionPlan</code> with <code>signatureRequests</code> keyed by <code>inputIndex:witnessIndex:argumentName</code>.</li>
+<li><strong>Signing modes:</strong> Each <code>Signature</code> argument specifies <code>null</code>/<code>&quot;FULL&quot;</code> (mode <code>00</code>, 64B), <code>&quot;OWN_INPUT_ALL_OUTPUTS&quot;</code> (mode <code>01</code>, 65B, spend-only), <code>&quot;OWN_INPUT_ONE_OUTPUT&quot;</code> (mode <code>02</code>, 65B, spend-only), or <code>&quot;ABSTAIN&quot;</code> (64 zero bytes, no signature request, for <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> counting).</li>
+<li><strong>Fee calculation &amp; change:</strong> Enforces C14b byte fees, C14a token-output burn (<code>2 * DUST_LIMIT</code>), and P05 <code>cu-share</code> (default) or <code>consensus</code> rules using <code>FeeParameters</code>. Passing <code>intent.change = { output, index? }</code> sizes change automatically and drops sub-dust change into fees.</li>
+<li><strong><code>finalizeTransactionCall(plan, signatures)</code></strong> attaches 64-byte BIP-340 signatures (appending mode bytes for <code>01</code>/<code>02</code>) and emits final serialized transaction bytes, <code>txid</code>, and <code>txhash</code>.</li>
+</ol>
+<hr/>
+<h2 id="7-diagnostics-amp-advisory-lints-catalog">7. Diagnostics &amp; Advisory Lints Catalog</h2>
+<h3 id="7-1-diagnostic-code-ranges">7.1 Diagnostic code ranges</h3>
+<p>Every compiler error (<code>E</code>) and advisory lint warning (<code>W</code>) has a stable 5-character code (<code>src/diagnostics.ts</code>). Up to 20 diagnostics are collected per compile before recovery halts.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Range</th>
+<th>Phase / Subsystem</th>
+<th>Representative Codes</th>
+</tr></thead><tbody>
+<tr>
+<td><code>E0000</code>–<code>E0004</code></td>
+<td>CLI &amp; Lexer</td>
+<td><code>E0001</code> unsupported character, <code>E0002</code> source &gt; 64 KiB, <code>E0003</code> unterminated block comment, <code>E0004</code> unterminated string</td>
+</tr>
+<tr>
+<td><code>E0101</code>–<code>E0136</code></td>
+<td>Parser, Pragmas &amp; Structural Rules</td>
+<td><code>E0101</code> unexpected token, <code>E0103</code> unsupported type, <code>E0105</code>–<code>E0108</code> nesting/budget limits, <code>E0115</code> invalid binding name, <code>E0117</code> &gt; 16 methods, <code>E0118</code> token first param must be <code>Amount</code>, <code>E0121</code> import requires package build, <code>E0122</code> <code>for</code> in helper, <code>E0124</code> <code>break</code> outside loop, <code>E0125</code> invalid tuple destructuring, <code>E0130</code>–<code>E0136</code> language version, edition, optimizer, and pragma errors</td>
+</tr>
+<tr>
+<td><code>E0201</code>–<code>E0209</code></td>
+<td>Duplicates &amp; Shadowing</td>
+<td><code>E0201</code>–<code>E0204</code> duplicate param/helper/method/contract, <code>E0205</code>–<code>E0208</code> shadowing (<code>constructor</code>, loop var, <code>let</code>), <code>E0207</code> duplicate method leaf (identical scripts), <code>E0209</code> duplicate <code>state</code></td>
+</tr>
+<tr>
+<td><code>E0301</code>–<code>E0305</code></td>
+<td>Name Resolution</td>
+<td><code>E0301</code> unbound name, <code>E0302</code> unknown function, <code>E0303</code> unknown contract, <code>E0304</code> unknown method, <code>E0305</code> unbound/invalid record</td>
+</tr>
+<tr>
+<td><code>E0401</code>–<code>E0418</code></td>
+<td>Typechecking, Semantics &amp; Time Locks</td>
+<td><code>E0401</code>–<code>E0407</code> operand/condition/call/return type mismatches, <code>E0408</code>–<code>E0410</code> numeric local rules, <code>E0411</code> mint has no coin, <code>E0412</code> introspection misuse, <code>E0413</code> <code>Int</code> out of 128-bit range, <code>E0415</code>–<code>E0418</code> compile-time <code>check_lock</code>/<code>check_sequence</code> kind/bound/context checks</td>
+</tr>
+<tr>
+<td><code>E0501</code>–<code>E0503</code></td>
+<td>Arity &amp; Recursion</td>
+<td><code>E0501</code> helper arity mismatch, <code>E0502</code> builtin arity/form mismatch, <code>E0503</code> recursive helper</td>
+</tr>
+<tr>
+<td><code>E0601</code>–<code>E0605</code></td>
+<td>Compile Options &amp; Bindings</td>
+<td><code>E0601</code> missing contract/bindings, <code>E0602</code>–<code>E0604</code> missing/unexpected/invalid constructor binding, <code>E0605</code> unknown selected contract</td>
+</tr>
+<tr>
+<td><code>E0701</code>–<code>E0708</code></td>
+<td>Static Resource &amp; Optimizer Budgets</td>
+<td><code>E0701</code> <code>MAX_SCRIPT_BYTES</code> (&gt; 8192), <code>E0702</code> opcode budget (&gt; 4096), <code>E0703</code> helper expansions (&gt; 256), <code>E0704</code>–<code>E0706</code> inference/dependency budgets, <code>E0707</code> <code>MAX_ELEMENT_BYTES</code>, <code>E0708</code> optimizer fuel exhausted</td>
+</tr>
+<tr>
+<td><code>E0801</code>–<code>E0802</code></td>
+<td>Dependency Scheduler</td>
+<td><code>E0801</code> <code>leaf_hash</code> / <code>contract_root</code> dependency cycle, <code>E0802</code> scheduler limit exceeded</td>
+</tr>
+<tr>
+<td><code>E0901</code>–<code>E0931</code></td>
+<td>Packages, Locks &amp; Program Instances</td>
+<td><code>E0901</code> manifest error, <code>E0907</code>–<code>E0909</code> <code>lotus.lock</code> missing/mismatch/stale, <code>E0911</code>/<code>E0918</code> dependency/import cycles, <code>E0914</code>–<code>E0916</code> visibility errors, <code>E0922</code> offline cache miss, <code>E0930</code>–<code>E0931</code> instance binding/cycle errors</td>
+</tr>
+<tr>
+<td><code>E1200</code>–<code>E1210</code></td>
+<td>Multi-Target Compilation</td>
+<td><code>E1200</code> unknown target, <code>E1201</code>–<code>E1204</code> unsupported target capability/feature, <code>E1210</code> target resource limit</td>
+</tr>
+<tr>
+<td><code>E9001</code></td>
+<td>Internal Invariant</td>
+<td><code>E9001</code> internal compiler/stack invariant failed (compiler bug)</td>
+</tr>
+<tr>
+<td><code>W0701</code>–<code>W0704</code></td>
+<td>Advisory Lints</td>
+<td>Security and correctness warnings (<code>lintContract</code>); never alter compiled bytecode</td>
+</tr>
+</tbody></table></div>
+<h3 id="7-2-advisory-lints-lintcontract">7.2 Advisory lints (<code>lintContract</code>)</h3>
+<h4 id="w0701-multi-input-payout-merge-hazard-payoutmerge"><code>W0701</code> — Multi-input payout merge hazard (<code>payoutMerge</code>)</h4>
+<p>Triggers when a method compares an output value (<code>out.value</code> or <code>tx.outputs[k].value</code>) against <code>this.coin.value</code> without an input loop that references <code>this.root</code>. Because each input under the same policy runs independently against its own <code>this.coin.value</code>, two such inputs can share a single payout output and leak the second coin's value to miner fees.</p>
+<pre><code class="language-lotus-fragment">// BAD (triggers W0701): two order UTXOs can both satisfy the same output!
+function fill() {
+    paid = 0;
+    for out in tx.outputs {
+        if out.exclusive_branch(maker) &amp;&amp; out.value &gt;= this.coin.value {
+            paid += 1;
+        }
+    }
+    require(paid == 1);
+}
+
+// GOOD: count inputs carrying this.root and require exactly one (or sum their values).
+function fill() {
+    same_in = 0;
+    for inp in tx.inputs {
+        if inp.is_spend &amp;&amp; inp.requires_branch(this.root) { same_in += 1; }
+    }
+    require(same_in == 1);
+    // ... verify payout against this.coin.value ...
+}</code></pre>
+<h4 id="w0702-always-succeeds-method-alwayssucceeds"><code>W0702</code> — Always-succeeds method (<code>alwaysSucceeds</code>)</h4>
+<p>Triggers when a method's requirements are provably tautological (e.g., <code>require(true);</code>) or optimize down to <code>DROP* N(1)</code>, allowing anyone to spend the coin or mint the token unconditionally.</p>
+<pre><code class="language-lotus-fragment">// BAD (triggers W0702): anyone can spend this coin.
+function spend(sig: Signature) {
+    require(true);
+}
+
+// GOOD: enforce a signature, preimage, or covenant condition.
+function spend(sig: Signature) {
+    require(checksig(sig, owner));
+}</code></pre>
+<h4 id="w0703-unused-signature-argument-unusedsignatures"><code>W0703</code> — Unused <code>Signature</code> argument (<code>unusedSignatures</code>)</h4>
+<p>Triggers when a method declares a <code>Signature</code> parameter that is never read in the body—the spender must still supply 64 bytes, but nothing verifies it.</p>
+<pre><code class="language-lotus-fragment">// BAD (triggers W0703): `admin_sig` is never checked.
+function cancel(owner_sig: Signature, admin_sig: Signature) {
+    require(checksig(owner_sig, owner));
+}
+
+// GOOD: verify every declared signature or remove the unused parameter.
+function cancel(owner_sig: Signature) {
+    require(checksig(owner_sig, owner));
+}</code></pre>
+<h4 id="w0704-unguarded-dynamic-divisor-unguardeddivisors"><code>W0704</code> — Unguarded dynamic divisor (<code>unguardedDivisors</code>)</h4>
+<p>Triggers when <code>/</code> or <code>%</code> divides by a dynamic identifier without a dominating branch-scoped non-zero guard (<code>require(d &gt; 0);</code>, <code>require(d &gt;= 1);</code>, <code>require(d != 0);</code>, or <code>if d &gt; 0 { ... }</code>). Division or modulo by zero aborts VM execution at runtime.</p>
+<pre><code class="language-lotus-fragment">// BAD (triggers W0704): `den` could be 0 at runtime.
+function payout(num: Amount, den: Int) {
+    require(tx.outputs[0].value &gt;= num / den);
+}
+
+// GOOD: dominate the division with a non-zero check.
+function payout(num: Amount, den: Int) {
+    require(den &gt; 0);
+    require(tx.outputs[0].value &gt;= num / den);
+}</code></pre>
+<hr/>
+<h2 id="8-commented-95-5-canonical-standard-contracts-cookbook">8. Commented 95/5 Canonical Standard Contracts Cookbook</h2>
+<p>The Lotus V2 Standard Library (<code>tools/lotus-v2-compiler/std/</code>, exported via <code>@lotus/v2-payment-compiler/std</code>) provides pre-audited, pragma-pinned templates covering ~95% of real-world custody, token, NFT, and DeFi use cases. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
+<p>Every listing below is complete, commented with the rationale behind each security invariant, and compile-verified in CI.</p>
+<h3 id="8-1-core-custody-amp-escrow">8.1 Core Custody &amp; Escrow</h3>
+<h4 id="1-singleownerwallet">1. <code>SingleOwnerWallet</code></h4>
+<p>Standard single-key BIP-340 Schnorr payment policy. Optimizer <code>v2</code> folds <code>require(checksig(sig, owner));</code> into a 35-byte script (<code>PUSH_32 &lt;owner&gt;; CHECKSIGVERIFY; N(1)</code>).</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Single-Owner BIP-340 Schnorr Wallet.
+contract SingleOwnerWallet&lt;owner: PublicKey&gt; {
+    function spend(sig: Signature) {
+        // Direct BIP-340 Schnorr verification against the bound x-only public key.
+        require(checksig(sig, owner));
+    }
+}</code></pre>
+<h4 id="2-multisig2of3">2. <code>Multisig2of3</code></h4>
+<p>2-of-3 threshold custody using BIP-340 <strong>abstain</strong> semantics: a non-signing key holder supplies 64 zero bytes (<code>ABSTAIN</code>), causing <code>checksig</code> to return <code>false</code> cleanly instead of aborting.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// 2-of-3 Threshold Multisig (supports BIP-340 abstain via 64 zero-byte signature slots).
+contract Multisig2of3&lt;pk1: PublicKey, pk2: PublicKey, pk3: PublicKey&gt; {
+    function spend(sig1: Signature, sig2: Signature, sig3: Signature) {
+        // Initialize numeric accumulator at method top level so it is visible across all branches.
+        valid = 0;
+        // Each slot either verifies a valid BIP-340 signature (+1) or abstains with 64 zero bytes (+0).
+        if checksig(sig1, pk1) { valid += 1; }
+        if checksig(sig2, pk2) { valid += 1; }
+        if checksig(sig3, pk3) { valid += 1; }
+        // At least 2 distinct bound keys must sign.
+        require(valid &gt;= 2);
+    }
+}</code></pre>
+<h4 id="3-vaultwithrecovery">3. <code>VaultWithRecovery</code></h4>
+<p>Two-leaf MAST vault: the owner spends immediately with zero time-lock overhead (revealing only the <code>spend</code> leaf), while a guardian can recover funds after <code>recovery_height</code> using <code>check_lock(1, recovery_height)</code>.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Vault with Guardian Recovery: owner spends immediately; guardian recovers after absolute lock height.
+contract VaultWithRecovery&lt;owner: PublicKey, guardian: PublicKey, recovery_height: Int&gt; {
+    function spend(owner_sig: Signature) {
+        // Fast path: owner spends at any time without revealing the guardian recovery leaf.
+        require(checksig(owner_sig, owner));
+    }
+
+    function recover(guardian_sig: Signature) {
+        // Lock kind 1 = absolute block height (validated at compile time: E0415-E0417).
+        require(check_lock(1, recovery_height));
+        require(checksig(guardian_sig, guardian));
+    }
+}</code></pre>
+<h4 id="4-htlc-hash-time-locked-contract">4. <code>HTLC</code> (Hash Time-Locked Contract)</h4>
+<p>Canonical atomic swap primitive: <code>recipient</code> claims with a SHA-256 preimage, or <code>refund_key</code> reclaims after <code>refund_height</code>.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Hash Time-Locked Contract (HTLC) for non-custodial cross-chain atomic swaps.
+contract HTLC&lt;recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32, refund_height: Int&gt; {
+    function claim(sig: Signature, preimage: Bytes(64)) {
+        // Bound preimage width (&lt;= 64 bytes) prevents oversized witness griefing.
+        require(sha256(preimage) == secret_hash);
+        // Signature binds the claim to the intended recipient (prevents front-running in mempool).
+        require(checksig(sig, recipient));
+    }
+
+    function refund(sig: Signature) {
+        // Absolute block-height lock ensures refund cannot race before swap timeout.
+        require(check_lock(1, refund_height));
+        require(checksig(sig, refund_key));
+    }
+}</code></pre>
+<h4 id="5-arbiterescrow">5. <code>ArbiterEscrow</code></h4>
+<p>Three-leaf MAST escrow: cooperative buyer+seller release, arbiter+either-party dispute resolution, or buyer timeout refund.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// 2-of-3 Arbiter Escrow with timeout refund to buyer.
+contract ArbiterEscrow&lt;buyer: PublicKey, seller: PublicKey, arbiter: PublicKey, timeout_height: Int&gt; {
+    function release(buyer_sig: Signature, seller_sig: Signature) {
+        // Happy path: buyer and seller agree; arbiter is never involved or revealed.
+        require(checksig(buyer_sig, buyer));
+        require(checksig(seller_sig, seller));
+    }
+
+    function arbitrate(arbiter_sig: Signature, party_sig: Signature) {
+        // Dispute path: arbiter cannot unilaterally steal funds—must co-sign with buyer OR seller.
+        require(checksig(arbiter_sig, arbiter));
+        require(checksig(party_sig, buyer) || checksig(party_sig, seller));
+    }
+
+    function timeout_refund(buyer_sig: Signature) {
+        // Liveness backstop: buyer recovers funds if seller and arbiter both disappear.
+        require(check_lock(1, timeout_height));
+        require(checksig(buyer_sig, buyer));
+    }
+}</code></pre>
+<hr/>
+<h3 id="8-2-fungible-tokens">8.2 Fungible Tokens</h3>
+<h4 id="6-standardtransferrules">6. <code>StandardTransferRules</code></h4>
+<p>Zero-parameter, zero-freeze, zero-tax canonical transfer covenant. Every token carrying this branch shares the <strong>universal <code>BranchRoot</code></strong> <code>985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc</code> (pinned to optimizer <code>&quot;v1&quot;</code>), allowing wallets and DEXs to recognize standard fungible tokens in <span class="math-inline">$O(1)$</span>.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v1&quot;;
+
+// Lotus V2 Canonical Standard Transfer Rules (zero-parameter, zero-freeze, zero-tax).
+// Universal BranchRoot: 985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc
+contract StandardTransferRules {
+    function transfer() {
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                // Every output of this token must continue to enforce this exact transfer branch.
+                require(output.requires_branch(this.root));
+                // Must NOT be exclusive: the output must also carry an owner/custody branch,
+                // otherwise the tokens would be permanently anyone-can-spend / unowned.
+                require(!output.exclusive_branch(this.root));
+            }
+        }
+    }
+}</code></pre>
+<h4 id="7-fixedsupplytoken">7. <code>FixedSupplyToken</code></h4>
+<p>One-shot genesis mint bound to a unique creator seed outpoint <code>(seed_txid, seed_vout)</code>. Because UTXO consensus allows an outpoint to be spent at most once, future minting is mathematically impossible with zero ongoing state or admin keys.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Fixed-Supply Fungible Token: one-shot genesis mint bound to a unique creator seed outpoint.
+token FixedSupplyToken&lt;
+    seed_txid: Bytes32,
+    seed_vout: Int,
+    total_supply: Amount,
+    transfer_rules: ContractRootHash
+&gt; {
+    function issue(amount: Amount) {
+        // First param `amount` is the consensus mint delta pushed by the node.
+        require(amount == total_supply);
+
+        // Prove the unique genesis seed UTXO is consumed in this exact transaction.
+        seed_spent = 0;
+        for inp in tx.inputs {
+            // Always guard `inp.txid` / `inp.vout` with `inp.is_spend` (mint inputs have no outpoint).
+            if inp.is_spend &amp;&amp; inp.txid == seed_txid &amp;&amp; inp.vout == seed_vout {
+                seed_spent += 1;
+            }
+        }
+        require(seed_spent == 1);
+
+        // Every newly minted token output must carry the canonical transfer rules + an owner branch.
+        for out in tx.outputs {
+            if out.token_id == this.root {
+                require(out.requires_branch(transfer_rules));
+                require(!out.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}</code></pre>
+<h4 id="8-supplycontroller-cappedsupplytoken">8. <code>SupplyController</code> + <code>CappedSupplyToken</code></h4>
+<p>Two-contract pattern for capped, multi-tranche issuance with an irreversible <code>lock_mint</code> kill switch. State <code>(issued, locked)</code> lives in <strong>branch 1</strong> via <code>state_hash(...)</code> (separate-branch state commitment), and <code>tx_token_balance(token_id)</code> binds the exact consensus mint delta so the issuer cannot mint more than <code>delta</code> or mint during <code>lock_mint</code>.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Capped-Supply Fungible Token using separate-branch STATEHASH commitment (branch 1)
+// for supply tracking + irreversible lock_mint.
+contract SupplyController&lt;issuer: PublicKey, token_id: TokenId, max_supply: Amount&gt; {
+    function mint(sig: Signature, prev_issued: Amount, delta: Amount) {
+        require(checksig(sig, issuer));
+        require(delta &gt; 0);
+        require(prev_issued &gt;= 0);
+        next_issued = prev_issued + delta;
+        require(next_issued &lt;= max_supply);
+
+        // Verify current state committed in branch 1: (prev_issued, locked = 0).
+        require(this.coin.branch_count() == 2);
+        require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+
+        // Bind consensus net token mint delta (tout - tin) to the authorized `delta`.
+        let (tin, tout) = tx_token_balance(token_id);
+        require(tout - tin == delta);
+
+        // Singleton input guard: prevent two controller coins from being merged or double-counted.
+        seen_in = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.requires_branch(this.root) { seen_in += 1; }
+        }
+        require(seen_in == 1);
+
+        // Continue the exact controller coin with updated state (next_issued, locked = 0).
+        continued = 0;
+        for out in tx.outputs {
+            if out.flags == this.coin.flags &amp;&amp;
+               out.value == this.coin.value &amp;&amp;
+               out.continues_branch(this.root) &amp;&amp;
+               out.branch_count() == 2 &amp;&amp;
+               out.branch(1) == state_hash(num2bin(next_issued, 16), num2bin(0, 16)) {
+                continued += 1;
+            }
+        }
+        require(continued == 1);
+    }
+
+    function lock_mint(sig: Signature, prev_issued: Amount) {
+        require(checksig(sig, issuer));
+        require(this.coin.branch_count() == 2);
+        require(this.coin.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+
+        // Disallow any net new minting in the lock transaction itself.
+        let (tin, tout) = tx_token_balance(token_id);
+        require(tout &lt;= tin);
+
+        seen_in = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.requires_branch(this.root) { seen_in += 1; }
+        }
+        require(seen_in == 1);
+
+        // Transition locked flag 0 -&gt; 1; no method accepts locked == 1, so minting is permanently sealed.
+        continued = 0;
+        for out in tx.outputs {
+            if out.flags == this.coin.flags &amp;&amp;
+               out.value == this.coin.value &amp;&amp;
+               out.continues_branch(this.root) &amp;&amp;
+               out.branch_count() == 2 &amp;&amp;
+               out.branch(1) == state_hash(num2bin(prev_issued, 16), num2bin(1, 16)) {
+                continued += 1;
+            }
+        }
+        require(continued == 1);
+    }
+}
+
+token CappedSupplyToken&lt;controller: ContractRootHash, transfer_rules: ContractRootHash&gt; {
+    function issue(amount: Amount) {
+        require(amount &gt; 0);
+        // Minting is authorized iff exactly one spend input carries the SupplyController branch.
+        auth = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.requires_branch(controller) { auth += 1; }
+        }
+        require(auth == 1);
+
+        // Propagate transfer rules to all minted outputs.
+        for out in tx.outputs {
+            if out.token_id == this.root {
+                require(out.requires_branch(transfer_rules));
+                require(!out.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}</code></pre>
+<h4 id="9-voucherminttoken">9. <code>VoucherMintToken</code></h4>
+<p>Stateless, zero-contention voucher minting: the issuer signs <code>(tx.chain_id, token_id, bound_txid, bound_vout, amount)</code> off-chain, and users redeem vouchers in parallel without contending on a single global controller UTXO. Replay is impossible because <code>(bound_txid, bound_vout)</code> can only be spent once, and <code>tx.chain_id</code> blocks cross-network replay.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Outpoint-Bound Signed Voucher Mint Token:
+// Issuer signs (chain_id, token_id, bound_txid, bound_vout, amount) off-chain; user mints
+// directly without global state contention.
+token VoucherMintToken&lt;issuer: PublicKey, transfer_rules: ContractRootHash&gt; {
+    function mint_with_voucher(
+        amount: Amount,
+        voucher_sig: Signature,
+        bound_txid: Bytes32,
+        bound_vout: Int
+    ) {
+        require(amount &gt; 0);
+
+        // Single-use replay protection: the user&#x27;s bound UTXO must be spent in this transaction.
+        found = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.txid == bound_txid &amp;&amp; inp.vout == bound_vout {
+                found += 1;
+            }
+        }
+        require(found == 1);
+
+        // Verify issuer&#x27;s off-chain BIP-340 signature (alg = 0) over the domain-separated voucher digest.
+        require(checkdatasig(
+            voucher_sig,
+            blake3(cat(
+                cat(tx.chain_id, this.root),
+                cat(bound_txid, cat(num2bin(bound_vout, 16), num2bin(amount, 16)))
+            )),
+            issuer,
+            0
+        ));
+
+        for out in tx.outputs {
+            if out.token_id == this.root {
+                require(out.requires_branch(transfer_rules));
+                require(!out.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}</code></pre>
+<hr/>
+<h3 id="8-3-nfts-amp-collections">8.3 NFTs &amp; Collections</h3>
+<h4 id="10-uniquenft">10. <code>UniqueNFT</code></h4>
+<p>1-of-1 non-fungible token: enforces <code>amount == 1</code>, a single-use creator seed outpoint, an immutable <code>metadata_hash</code> commitment, and <code>out.value == 1</code>.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Unique 1-of-1 NFT: singleton value == 1 genesis mint bound to a unique creator seed outpoint
+// and an immutable metadata commitment hash.
+token UniqueNFT&lt;
+    seed_txid: Bytes32,
+    seed_vout: Int,
+    metadata_hash: Bytes32,
+    transfer_rules: ContractRootHash
+&gt; {
+    function mint(amount: Amount, commitment: Bytes32) {
+        // Singleton supply: exactly 1 indivisible atom can ever be minted.
+        require(amount &gt;= 1 &amp;&amp; amount &lt;= 1);
+        require(commitment == metadata_hash);
+
+        seed_spent = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.txid == seed_txid &amp;&amp; inp.vout == seed_vout {
+                seed_spent += 1;
+            }
+        }
+        require(seed_spent == 1);
+
+        for out in tx.outputs {
+            if out.token_id == this.root {
+                require(out.value &gt;= 1 &amp;&amp; out.value &lt;= 1);
+                require(out.requires_branch(transfer_rules));
+                require(!out.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}</code></pre>
+<h4 id="11-nftcollectionauthority-nftcollectionmint">11. <code>NFTCollectionAuthority</code> + <code>NFTCollectionMint</code></h4>
+<p>Bounded NFT collection (e.g., 1,000 items) tracking the minted counter in separate-branch state (branch 1) and enforcing 1-item-per-mint via <code>tx_token_balance</code>.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// NFT Collection: bounded collection authority tracking minted serials via separate-branch
+// STATEHASH commitment (branch 1), paired with a collection token mint enforcing value == 1.
+contract NFTCollectionAuthority&lt;creator: PublicKey, collection_token: TokenId, max_items: Int&gt; {
+    function mint_next(sig: Signature, prev_count: Int) {
+        require(checksig(sig, creator));
+        require(prev_count &gt;= 0);
+        next_count = prev_count + 1;
+        require(next_count &lt;= max_items);
+
+        // Verify current minted count in branch 1.
+        require(this.coin.branch_count() == 2);
+        require(this.coin.branch(1) == state_hash(num2bin(prev_count, 16)));
+
+        // Exactly 1 collection item may be minted in this transaction.
+        let (tin, tout) = tx_token_balance(collection_token);
+        require(tout - tin &gt;= 1 &amp;&amp; tout - tin &lt;= 1);
+
+        seen_in = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.requires_branch(this.root) { seen_in += 1; }
+        }
+        require(seen_in == 1);
+
+        // Advance the authority coin to next_count = prev_count + 1.
+        continued = 0;
+        for out in tx.outputs {
+            if out.flags == this.coin.flags &amp;&amp;
+               out.value == this.coin.value &amp;&amp;
+               out.continues_branch(this.root) &amp;&amp;
+               out.branch_count() == 2 &amp;&amp;
+               out.branch(1) == state_hash(num2bin(next_count, 16)) {
+                continued += 1;
+            }
+        }
+        require(continued == 1);
+    }
+}
+
+token NFTCollectionMint&lt;authority: ContractRootHash, transfer_rules: ContractRootHash&gt; {
+    function mint_item(amount: Amount) {
+        require(amount &gt;= 1 &amp;&amp; amount &lt;= 1);
+        auth = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.requires_branch(authority) { auth += 1; }
+        }
+        require(auth == 1);
+
+        for out in tx.outputs {
+            if out.token_id == this.root {
+                require(out.value &gt;= 1 &amp;&amp; out.value &lt;= 1);
+                require(out.requires_branch(transfer_rules));
+                require(!out.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}</code></pre>
+<h4 id="12-royaltytransferrules">12. <code>RoyaltyTransferRules</code></h4>
+<p>Creator-royalty transfer covenant (distinct <code>BranchRoot</code> from <code>StandardTransferRules</code> so wallets display the royalty obligation transparently). Scales the required native XPI royalty by <code>same_in</code> (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires <code>out.exclusive_branch(creator_wallet)</code> so the royalty output cannot be ransom-locked with an extra branch.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
+contract RoyaltyTransferRules&lt;
+    creator: PublicKey,
+    creator_wallet: ContractRootHash,
+    min_royalty_xpi: Amount
+&gt; {
+    function transfer_with_royalty() {
+        // Count every spend input carrying this token &amp; royalty branch so batching N items
+        // cannot bypass paying N * min_royalty_xpi (also satisfies lint W0701).
+        same_in = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.coin.token_id == this.coin.token_id &amp;&amp; inp.requires_branch(this.root) {
+                same_in += 1;
+            }
+        }
+        require(same_in &gt;= 1);
+
+        royalty_paid = 0;
+        for out in tx.outputs {
+            if out.token_id == this.coin.token_id {
+                require(out.requires_branch(this.root));
+                require(!out.exclusive_branch(this.root));
+            }
+            // Native XPI (flags == 0) paid exclusively to creator_wallet (no ransom-lock branches).
+            if out.flags == 0 &amp;&amp; out.exclusive_branch(creator_wallet) {
+                royalty_paid += out.value;
+            }
+        }
+        require(royalty_paid &gt;= same_in * min_royalty_xpi);
+    }
+
+    function creator_exempt_transfer(creator_sig: Signature) {
+        // Optional creator-signed exemption (e.g., primary distribution or migration).
+        require(checksig(creator_sig, creator));
+        for out in tx.outputs {
+            if out.token_id == this.coin.token_id {
+                require(out.requires_branch(this.root));
+                require(!out.exclusive_branch(this.root));
+            }
+        }
+    }
+}</code></pre>
+<hr/>
+<h3 id="8-4-defi-primitives">8.4 DeFi Primitives</h3>
+<h4 id="13-indexedlimitorder">13. <code>IndexedLimitOrder</code></h4>
+<p>0x-style partial-fill limit order using <strong>Pratt-indexed injective payouts</strong>: input <code>i = this.input_index</code> reads <code>tx.outputs[2 * i]</code> (maker payout) and <code>tx.outputs[2 * i + 1]</code> (order remainder). Because the mapping <span class="math-inline">$i \mapsto (2i, 2i+1)$</span> is strictly injective, <strong>multiple orders can be filled atomically in a single transaction</strong> with <span class="math-inline">$O(1)$</span> per-order script cost and zero payout-merge vulnerability.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// 0x-Style Partial-Fill Limit Order with Pratt-indexed injective payouts:
+// For order input at index i: outputs[2*i] = maker payout (exclusive_branch),
+// outputs[2*i+1] = order remainder (continues_branch).
+contract IndexedLimitOrder&lt;
+    maker: PublicKey,
+    maker_payout: ContractRootHash,
+    quote_token: TokenId,
+    price_num: Int,
+    price_den: Int,
+    min_fill: Amount
+&gt; {
+    function fill(fill_amount: Amount, payout_idx: Int, remainder_idx: Int) {
+        require(price_num &gt; 0 &amp;&amp; price_den &gt; 0);
+        // Anti-dust atomic remainder rule: partial fills must meet min_fill and either
+        // exhaust the order completely (rem == 0) or leave at least min_fill remaining.
+        require(fill_amount &gt; 0 &amp;&amp; fill_amount &gt;= min_fill);
+        require(fill_amount &lt;= this.coin.value);
+        rem = this.coin.value - fill_amount;
+        require(rem &lt;= 0 || rem &gt;= min_fill);
+
+        // Injective output slot binding eliminates multi-order payout collisions in O(1).
+        require(payout_idx == 2 * this.input_index);
+        require(remainder_idx == 2 * this.input_index + 1);
+
+        // Verify maker receives at least fill_amount * (price_num / price_den) in quote_token,
+        // locked exclusively to maker_payout so takers cannot attach hostile branches.
+        require(tx.outputs[payout_idx].token_id == quote_token);
+        require(tx.outputs[payout_idx].exclusive_branch(maker_payout));
+        require(tx.outputs[payout_idx].value * price_den &gt;= fill_amount * price_num);
+
+        // If partially filled, recreate the exact order covenant for the remaining base tokens.
+        if rem &gt; 0 {
+            require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
+            require(tx.outputs[remainder_idx].value == rem);
+            require(tx.outputs[remainder_idx].continues_branch(this.root));
+        }
+    }
+
+    function cancel(maker_sig: Signature) {
+        // Maker can cancel and reclaim remaining tokens at any time.
+        require(checksig(maker_sig, maker));
+    }
+}</code></pre>
+<h4 id="14-ammpoolv2">14. <code>AmmPoolV2</code></h4>
+<p>Constant-product AMM controller (3-coin Profile B architecture: 1 controller coin + 2 reserve coins) with zero admin keys. Uses separate-branch <code>STATEHASH</code> (branch 1) for <code>(reserve0, reserve1, total_lp)</code>, <code>sqrt</code> for geometric-mean LP share minting, and <code>mul128_wide</code> + <code>less_swap</code> for <strong>exact 256-bit constant-product invariant verification</strong>—removing any <code>&lt; 2^50</code> reserve overflow ceiling.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.1&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// Constant-Product AMM Controller using separate-branch STATEHASH commitment (branch 1),
+// MUL128_WIDE (full 256-bit constant-product invariant), and SQRT for LP share minting.
+contract AmmPoolV2&lt;
+    token0: TokenId,
+    token1: TokenId,
+    reserve_branch: ContractRootHash,
+    fee_bps: Int,
+    min_liquidity: Amount
+&gt; {
+    function first_deposit(x: Amount, y: Amount) {
+        require(fee_bps &gt;= 0 &amp;&amp; fee_bps &lt; 10000);
+        require(x &gt; 0 &amp;&amp; y &gt; 0);
+
+        // Pool must start in the uninitialized (0, 0, 0) state committed in branch 1.
+        require(this.coin.branch_count() == 2);
+        require(this.coin.branch(1) == state_hash(num2bin(0, 16), num2bin(0, 16), num2bin(0, 16)));
+
+        // Uniswap V2 geometric-mean initial LP shares minus permanently locked min_liquidity.
+        lp = sqrt(x * y) - min_liquidity;
+        require(lp &gt; 0);
+
+        // Singleton controller input guard.
+        seen_in = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.requires_branch(this.root) { seen_in += 1; }
+        }
+        require(seen_in == 1);
+
+        // Recreate controller with (x, y, lp + min_liquidity) and lock both initial reserves
+        // exclusively under `reserve_branch`.
+        continued = 0;
+        r0_out = 0;
+        r1_out = 0;
+        for out in tx.outputs {
+            if out.flags == this.coin.flags &amp;&amp;
+               out.value == this.coin.value &amp;&amp;
+               out.continues_branch(this.root) &amp;&amp;
+               out.branch_count() == 2 &amp;&amp;
+               out.branch(1) == state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp + min_liquidity, 16)) {
+                continued += 1;
+            }
+            if out.token_id == token0 &amp;&amp; out.exclusive_branch(reserve_branch) &amp;&amp; out.value == x {
+                r0_out += 1;
+            }
+            if out.token_id == token1 &amp;&amp; out.exclusive_branch(reserve_branch) &amp;&amp; out.value == y {
+                r1_out += 1;
+            }
+        }
+        require(continued == 1 &amp;&amp; r0_out == 1 &amp;&amp; r1_out == 1);
+    }
+
+    function swap_0_for_1(
+        old_x: Amount,
+        old_y: Amount,
+        total_lp: Amount,
+        dx: Amount,
+        dy: Amount,
+        min_out: Amount
+    ) {
+        require(fee_bps &gt;= 0 &amp;&amp; fee_bps &lt; 10000);
+        require(old_x &gt; 0 &amp;&amp; old_y &gt; 0 &amp;&amp; total_lp &gt; 0);
+        require(dx &gt; 0 &amp;&amp; dy &gt; 0 &amp;&amp; dy &gt;= min_out &amp;&amp; dy &lt; old_y);
+
+        // Authenticate pre-swap reserves and LP supply against branch 1 STATEHASH.
+        require(this.coin.branch_count() == 2);
+        require(this.coin.branch(1) == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+
+        next_x = old_x + dx;
+        next_y = old_y - dy;
+
+        // Exact 256-bit constant-product invariant with fee:
+        //   (next_x * 10000 - dx * fee_bps) * (next_y * 10000) &gt;= (old_x * 10000) * (old_y * 10000)
+        // Computed via MUL128_WIDE (128x128 -&gt; 256-bit) and compared limb-by-limb via LESSSWAP.
+        let (lhs_hi, lhs_lo) = mul128_wide(next_x * 10000 - dx * fee_bps, next_y * 10000);
+        let (rhs_hi, rhs_lo) = mul128_wide(old_x * 10000, old_y * 10000);
+        let (min_hi, max_hi) = less_swap(lhs_hi, rhs_hi);
+        let (min_lo, max_lo) = less_swap(lhs_lo, rhs_lo);
+        require(
+            (lhs_hi != rhs_hi &amp;&amp; max_hi == lhs_hi) ||
+            (lhs_hi == rhs_hi &amp;&amp; (lhs_lo == rhs_lo || max_lo == lhs_lo))
+        );
+        require(size(min_hi) == 16 &amp;&amp; size(min_lo) == 16);
+
+        // Verify all 3 pool coins (controller + token0 reserve + token1 reserve) are consumed once.
+        seen_in = 0;
+        r0_in = 0;
+        r1_in = 0;
+        for inp in tx.inputs {
+            if inp.is_spend &amp;&amp; inp.requires_branch(this.root) { seen_in += 1; }
+            if inp.is_spend &amp;&amp; inp.coin.token_id == token0 &amp;&amp; inp.requires_branch(reserve_branch) &amp;&amp; inp.coin.value == old_x {
+                r0_in += 1;
+            }
+            if inp.is_spend &amp;&amp; inp.coin.token_id == token1 &amp;&amp; inp.requires_branch(reserve_branch) &amp;&amp; inp.coin.value == old_y {
+                r1_in += 1;
+            }
+        }
+        require(seen_in == 1 &amp;&amp; r0_in == 1 &amp;&amp; r1_in == 1);
+
+        // Verify all 3 pool coins are recreated with updated reserves and state commitment.
+        continued = 0;
+        r0_out = 0;
+        r1_out = 0;
+        for out in tx.outputs {
+            if out.flags == this.coin.flags &amp;&amp;
+               out.value == this.coin.value &amp;&amp;
+               out.continues_branch(this.root) &amp;&amp;
+               out.branch_count() == 2 &amp;&amp;
+               out.branch(1) == state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16)) {
+                continued += 1;
+            }
+            if out.token_id == token0 &amp;&amp; out.exclusive_branch(reserve_branch) &amp;&amp; out.value == next_x {
+                r0_out += 1;
+            }
+            if out.token_id == token1 &amp;&amp; out.exclusive_branch(reserve_branch) &amp;&amp; out.value == next_y {
+                r1_out += 1;
+            }
+        }
+        require(continued == 1 &amp;&amp; r0_out == 1 &amp;&amp; r1_out == 1);
+    }
+}</code></pre>
     </article>
   </main>
   <script>
