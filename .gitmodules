@@ -15,4 +15,4 @@
 	url = git@github.com:givelotus/bitcoind.git
 [submodule "daemon/ecashd"]
 	path = daemon/ecashd
-	url = git@github.com:givelotus/bitcoin-abc.git
+	url = git@github.com:givelotus/ecashd.git

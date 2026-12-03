@@ -4,7 +4,7 @@
   "stages": {
     "ecash": {
       "destination": "daemon/ecashd",
-      "repository": "git@github.com:givelotus/bitcoin-abc.git",
+      "repository": "git@github.com:givelotus/ecashd.git",
       "upstream_base": "1fb7db17c176cdea8a2c60d887891589382ee4e3",
       "depends_on": null,
       "historical_manifest": "daemon/patches/ecash/series",
@@ -13,7 +13,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "published reviewed history; build gates PASS, complete tree identity preserved",
       "input_commit": "1fb7db17c176cdea8a2c60d887891589382ee4e3",
-      "reviewed_reference_tip": "bcbe32b29ce225bc804d659971b4f00d428da5e4",
+      "reviewed_reference_tip": "4712ed345cfa976160e1ab2d42e1a96da6e22291",
       "reviewed_reference_tree": "2c6b9bc763382dd3236952d5c8c66efe77f10241",
       "commits": [
         {
@@ -6205,6 +6205,15 @@
           ],
           "subject": "chore(ecash): bridge historical pin 578f015bdf84 via -s ours",
           "bridge_ours": true
+        },
+        {
+          "commit": "4712ed345cfa976160e1ab2d42e1a96da6e22291",
+          "parents": [
+            "bcbe32b29ce225bc804d659971b4f00d428da5e4",
+            "eaaaf7d723b02877589b9e7436838e76cff57418"
+          ],
+          "subject": "chore(ecashd): publish v0.34.6-preview.1 (bridge previous ecashd main via -s ours)",
+          "bridge_ours": true
         }
       ],
       "review_note": "378 shared Git owners retained. Count-only RPC fix at3; original snapshot producer30 and reader31 form new31. Prerequisite include/test ownership repaired; every original owner accounted for. Template expressions44\u219288 and six measured HTTP repair lines in86 remain. Complete shared/native trees match the first published repair exactly. Historical mailbox exports remain archival; ledgers and verified recovery bundles are under daemon/patch-intake/20261023.",
@@ -6221,1046 +6230,1046 @@
       "historical_manifest_sha256": "a7e8d1a646bbd9a78dba13b7987700884345f601307acd34006a71d5cda53a25",
       "application_status": "exact-source-pinned",
       "review_status": "published reviewed history; build gates PASS, complete tree identity preserved",
-      "input_commit": "bcbe32b29ce225bc804d659971b4f00d428da5e4",
-      "reviewed_reference_tip": "d4c71ad9a9c65dcfbb30c2e154b149db11a062e1",
+      "input_commit": "4712ed345cfa976160e1ab2d42e1a96da6e22291",
+      "reviewed_reference_tip": "cd5321edd93e2c58d31bd323ca5282172fce8f72",
       "reviewed_reference_tree": "a576cd04fc505e68069809d0bc00ec8ed96b4955",
       "commits": [
         {
-          "commit": "faa58814504d7ea12813778e2a159dfd96e06b23",
+          "commit": "74f69bb8c970b15146e00e7c6ea40a7de8013834",
           "parents": [
-            "bcbe32b29ce225bc804d659971b4f00d428da5e4"
+            "4712ed345cfa976160e1ab2d42e1a96da6e22291"
           ],
           "subject": "net(v2): add sealed-header announcements and transaction body push"
         },
         {
-          "commit": "101aae48778495f37bc61be05b7c821f0fc8e805",
+          "commit": "10bae7c401392333110985c0e2d3fe76527dc9e9",
           "parents": [
-            "faa58814504d7ea12813778e2a159dfd96e06b23"
+            "74f69bb8c970b15146e00e7c6ea40a7de8013834"
           ],
           "subject": "consensus: enforce base consensus rules from genesis and remove eCash activations"
         },
         {
-          "commit": "33a9c65f42696fc50a48158f0232387762e93d54",
+          "commit": "790562294d05d7da9efcf786a7a6dec9b85d052f",
           "parents": [
-            "101aae48778495f37bc61be05b7c821f0fc8e805"
+            "10bae7c401392333110985c0e2d3fe76527dc9e9"
           ],
           "subject": "consensus: remove legacy DAA/EDA/Grasberg and set 120s target block time"
         },
         {
-          "commit": "d79dd4a7dfc1f488bf565b0c5168bbb65c169120",
+          "commit": "bf47ae29987a32da62a289f84ba573ccfc935dc1",
           "parents": [
-            "33a9c65f42696fc50a48158f0232387762e93d54"
+            "790562294d05d7da9efcf786a7a6dec9b85d052f"
           ],
           "subject": "chain: brand daemon and RPC client targets as Lotus"
         },
         {
-          "commit": "a5633f99245c9b0b8ef9e22ba032ca7b43602759",
+          "commit": "d4a74939484b0c6f77b08d112bfbf40370d39aae",
           "parents": [
-            "d79dd4a7dfc1f488bf565b0c5168bbb65c169120"
+            "bf47ae29987a32da62a289f84ba573ccfc935dc1"
           ],
           "subject": "test: adapt miner unit tests to from-genesis consensus rules"
         },
         {
-          "commit": "5fb6275d8732594b565644bac98f6334039b18df",
+          "commit": "423cdfd45b8ba175a91ef1f848551dcaa1ecb9aa",
           "parents": [
-            "a5633f99245c9b0b8ef9e22ba032ca7b43602759"
+            "d4a74939484b0c6f77b08d112bfbf40370d39aae"
           ],
           "subject": "vendor: add upstream BLAKE3 C library"
         },
         {
-          "commit": "e44752abfa439eb203ac6c55c03ab04392063316",
+          "commit": "fcc5759d11291f5e367f2d1e05e0b8025fd05dea",
           "parents": [
-            "5fb6275d8732594b565644bac98f6334039b18df"
+            "423cdfd45b8ba175a91ef1f848551dcaa1ecb9aa"
           ],
           "subject": "v2: swap tagged hashes and commitments from CSHA256 to BLAKE3"
         },
         {
-          "commit": "c0ae549a8cfb23f6b72558d108bc1e7f77f8ebe6",
+          "commit": "2ff3e4175a352ef0525ebb3f71d23a4b63b56511",
           "parents": [
-            "e44752abfa439eb203ac6c55c03ab04392063316"
+            "fcc5759d11291f5e367f2d1e05e0b8025fd05dea"
           ],
           "subject": "v2: add Sparse Merkle Tree and incremental UTXO state machinery"
         },
         {
-          "commit": "256005929393f20d903f6bb3938a65cc3846bbb5",
+          "commit": "5d50a6a1017fe921e4edfce78def6b09c57d6c70",
           "parents": [
-            "c0ae549a8cfb23f6b72558d108bc1e7f77f8ebe6"
+            "2ff3e4175a352ef0525ebb3f71d23a4b63b56511"
           ],
           "subject": "v2: define 134-byte header serialization and boundary checks"
         },
         {
-          "commit": "5cc0a981d4a1294b172e10e5228a082c3ce36c79",
+          "commit": "759e4d90676894c30f9a4061a1caf1c363b72596",
           "parents": [
-            "256005929393f20d903f6bb3938a65cc3846bbb5"
+            "5d50a6a1017fe921e4edfce78def6b09c57d6c70"
           ],
           "subject": "v2: define monetary transitions and block resource costs"
         },
         {
-          "commit": "fc16dff48c4ac823f8026fe64b43a5d9ea30a978",
+          "commit": "3b4457cf5e45f25efdf58d4fed8750dedc3c562f",
           "parents": [
-            "5cc0a981d4a1294b172e10e5228a082c3ce36c79"
+            "759e4d90676894c30f9a4061a1caf1c363b72596"
           ],
           "subject": "v2: implement ASERT candidate primitives"
         },
         {
-          "commit": "68bdf273fa032be782670c29ffc883b6eb4457a0",
+          "commit": "d5422bbd32eeae851f15afbc5f721de8a90c0df7",
           "parents": [
-            "fc16dff48c4ac823f8026fe64b43a5d9ea30a978"
+            "3b4457cf5e45f25efdf58d4fed8750dedc3c562f"
           ],
           "subject": "v2: validate header admission and contextual commitments"
         },
         {
-          "commit": "269ec7a9b860a52b567f309d68b22c99677bc2d7",
+          "commit": "f2202d9c579bf31fbd0ce9d73e130c39c36ffa9e",
           "parents": [
-            "68bdf273fa032be782670c29ffc883b6eb4457a0"
+            "d5422bbd32eeae851f15afbc5f721de8a90c0df7"
           ],
           "subject": "v2: define v7 transaction serialization and output corpus"
         },
         {
-          "commit": "5eb813d004c3c4c345ac9380812b9ae741aa5163",
+          "commit": "09a5e24a05b635cb60d9a2e4f28f6665c6d5260c",
           "parents": [
-            "269ec7a9b860a52b567f309d68b22c99677bc2d7"
+            "f2202d9c579bf31fbd0ce9d73e130c39c36ffa9e"
           ],
           "subject": "v2: implement signing identities and Schnorr signing tests"
         },
         {
-          "commit": "524bc7467a20ca82d9fc7adad39349d26d1ff02d",
+          "commit": "37b4ce5297a5bcde577a4764f477443f24e40bbc",
           "parents": [
-            "5eb813d004c3c4c345ac9380812b9ae741aa5163"
+            "09a5e24a05b635cb60d9a2e4f28f6665c6d5260c"
           ],
           "subject": "v2: implement the capability VM and cost model with differential tests"
         },
         {
-          "commit": "581f21f77cde122f5ce59464726b5018b95915f5",
+          "commit": "85b3e01759fb0597643571ae588e6d5b8e4a6871",
           "parents": [
-            "524bc7467a20ca82d9fc7adad39349d26d1ff02d"
+            "37b4ce5297a5bcde577a4764f477443f24e40bbc"
           ],
           "subject": "v2: validate ordinary transactions against VM and state rules"
         },
         {
-          "commit": "ef8334d7a64606aa5a7e568a237bc3845e8cc6fa",
+          "commit": "98c80adf0645bab86db7948f3c6b6ef1daa754f9",
           "parents": [
-            "581f21f77cde122f5ce59464726b5018b95915f5"
+            "85b3e01759fb0597643571ae588e6d5b8e4a6871"
           ],
           "subject": "v2: implement MDBX state, flat-file block and body storage"
         },
         {
-          "commit": "67aa77293a655732ee0a321a2e5bb79279b1c9b3",
+          "commit": "271c3a6cf8397cbe29027d0ceaa397809c2f970a",
           "parents": [
-            "ef8334d7a64606aa5a7e568a237bc3845e8cc6fa"
+            "98c80adf0645bab86db7948f3c6b6ef1daa754f9"
           ],
           "subject": "v2: implement block wire, transition and template assembly"
         },
         {
-          "commit": "5bee2e34a89693bb409c7ad5e3085bd963a5de01",
+          "commit": "51004660e767098a9785c4043a206720d40e91ba",
           "parents": [
-            "67aa77293a655732ee0a321a2e5bb79279b1c9b3"
+            "271c3a6cf8397cbe29027d0ceaa397809c2f970a"
           ],
           "subject": "v2: add candidate stores, chain index and selection"
         },
         {
-          "commit": "000cd67992fae41fea7af826ab497eb3207995e6",
+          "commit": "4a570b38c9f52b1589808e4f39e231397a9ee97c",
           "parents": [
-            "5bee2e34a89693bb409c7ad5e3085bd963a5de01"
+            "51004660e767098a9785c4043a206720d40e91ba"
           ],
           "subject": "v2: add proof, peer, quorum and poll runtime facades"
         },
         {
-          "commit": "9dc8a9f59865481776d8f895a29730b1a5e1d87f",
+          "commit": "e3a14473145e413527fe360c9370a64b9fa034c3",
           "parents": [
-            "000cd67992fae41fea7af826ab497eb3207995e6"
+            "4a570b38c9f52b1589808e4f39e231397a9ee97c"
           ],
           "subject": "v2: add node-integrated disk state and native validation plumbing"
         },
         {
-          "commit": "6cb61c1bb3d3a6fdb0e0a92b44bc67f83e672190",
+          "commit": "811a8be863f91a22e218d0e646d5cdd1cf9e510b",
           "parents": [
-            "9dc8a9f59865481776d8f895a29730b1a5e1d87f"
+            "e3a14473145e413527fe360c9370a64b9fa034c3"
           ],
           "subject": "v2: provide Chronik synchronization and explorer adapters"
         },
         {
-          "commit": "b6fdf9606fc9430d2eaf8617c59341f4b51b12e5",
+          "commit": "b24381068dfb2f188a6a1f81d9d714ce1f2741cb",
           "parents": [
-            "6cb61c1bb3d3a6fdb0e0a92b44bc67f83e672190"
+            "811a8be863f91a22e218d0e646d5cdd1cf9e510b"
           ],
           "subject": "v2: recover chain state and storage across reorganizations"
         },
         {
-          "commit": "e281b7c82dfe848f90bb26e5c8b3a037b1a6ca82",
+          "commit": "0433d0e037a4755b972857e1660a9095619c9994",
           "parents": [
-            "b6fdf9606fc9430d2eaf8617c59341f4b51b12e5"
+            "b24381068dfb2f188a6a1f81d9d714ce1f2741cb"
           ],
           "subject": "v2: provide development genesis, chain, runtime and command interfaces"
         },
         {
-          "commit": "5cef31eb8ccfda6c3599f49abdc26bc5068dd848",
+          "commit": "99313132e6a5ee7797c447df5777e7be8aaa3a77",
           "parents": [
-            "e281b7c82dfe848f90bb26e5c8b3a037b1a6ca82"
+            "0433d0e037a4755b972857e1660a9095619c9994"
           ],
           "subject": "build(v2): register standalone storage and runtime libraries"
         },
         {
-          "commit": "700fc65a3bffbc4f40553b4280b792c4ec53981f",
+          "commit": "c49a6f55ed2ea3753b41cbf6d5615eb857598d3e",
           "parents": [
-            "5cef31eb8ccfda6c3599f49abdc26bc5068dd848"
+            "99313132e6a5ee7797c447df5777e7be8aaa3a77"
           ],
           "subject": "chronik(v2): define native transaction and output models"
         },
         {
-          "commit": "bdb78e675ca391250b181387944ed5d7ce4f970b",
+          "commit": "f9c4ff60e6321aaa0fccec9eafd14965f3b0d990",
           "parents": [
-            "700fc65a3bffbc4f40553b4280b792c4ec53981f"
+            "c49a6f55ed2ea3753b41cbf6d5615eb857598d3e"
           ],
           "subject": "chronik(v2): isolate MDBX access and persist branch, asset and explorer indexes"
         },
         {
-          "commit": "9fc48e16036c6d6245624e38a60534bd2bdbcdc2",
+          "commit": "42310a7325bb53be4b1e141f435dea01ac59620f",
           "parents": [
-            "bdb78e675ca391250b181387944ed5d7ce4f970b"
+            "f9c4ff60e6321aaa0fccec9eafd14965f3b0d990"
           ],
           "subject": "chronik(v2): ingest native blocks and expose typed index queries"
         },
         {
-          "commit": "72483420d552a081d38a892701d1097d3449016c",
+          "commit": "ebdaa70eea9e6e5fd1c86ba0e486192cb3c40850",
           "parents": [
-            "9fc48e16036c6d6245624e38a60534bd2bdbcdc2"
+            "42310a7325bb53be4b1e141f435dea01ac59620f"
           ],
           "subject": "chronik(v2): expose native HTTP, Electrum and WebSocket views"
         },
         {
-          "commit": "9aa3b44e628a4fcbb1022f6e78c9a097fe37c26a",
+          "commit": "f876a3186c5e0f89001ce0b38854b6a17a71b925",
           "parents": [
-            "72483420d552a081d38a892701d1097d3449016c"
+            "ebdaa70eea9e6e5fd1c86ba0e486192cb3c40850"
           ],
           "subject": "chronik(v2): wire native server and FFI entry points"
         },
         {
-          "commit": "e229a9ed1cd4ed06416e0e950ab1462b584347c7",
+          "commit": "ac4a72e225c1010e8ed3270a1cdccfe1e1aae632",
           "parents": [
-            "9aa3b44e628a4fcbb1022f6e78c9a097fe37c26a"
+            "f876a3186c5e0f89001ce0b38854b6a17a71b925"
           ],
           "subject": "v2: switch the node to the Lotus V2 chain format"
         },
         {
-          "commit": "ca279304ffa932ae39a996926cfdb291a5a9ae95",
+          "commit": "be99ce794f7ee5e5b4c5aba158f92be547e2beaf",
           "parents": [
-            "e229a9ed1cd4ed06416e0e950ab1462b584347c7"
+            "ac4a72e225c1010e8ed3270a1cdccfe1e1aae632"
           ],
           "subject": "disk_state: defer digests and cache nodes within write transactions"
         },
         {
-          "commit": "088a282dd1cb24d74c29cd4801752d452e6dbd60",
+          "commit": "bbc3f65bf849692f1cfe81ca19cf1aff4f1f7c4a",
           "parents": [
-            "ca279304ffa932ae39a996926cfdb291a5a9ae95"
+            "be99ce794f7ee5e5b4c5aba158f92be547e2beaf"
           ],
           "subject": "disk_state: prepare finalized overlay keys and leaves in parallel"
         },
         {
-          "commit": "0d5d67cda7e037ed3ce6566e11563e2dd9c0198a",
+          "commit": "e656b1165e767b31e5e1cc10d5b954bd9d9d64a0",
           "parents": [
-            "088a282dd1cb24d74c29cd4801752d452e6dbd60"
+            "bbc3f65bf849692f1cfe81ca19cf1aff4f1f7c4a"
           ],
           "subject": "disk_state: pack 4-level 16-ary JMT subtrees into single MDBX smt_nodes records"
         },
         {
-          "commit": "c067475d707fbf25301edb0fb854ee1fc1e0ddef",
+          "commit": "55a9c6a78b6a2ffe071dd0ef6c50649f14c4f932",
           "parents": [
-            "0d5d67cda7e037ed3ce6566e11563e2dd9c0198a"
+            "e656b1165e767b31e5e1cc10d5b954bd9d9d64a0"
           ],
           "subject": "sync(v2): implement reverse disk-window peeling and pruning configuration"
         },
         {
-          "commit": "b369b33d2a6b24732e1c47f4b6bd54244d8c6bbd",
+          "commit": "e968a3c715e2770e14f88854a92023fd7699768f",
           "parents": [
-            "c067475d707fbf25301edb0fb854ee1fc1e0ddef"
+            "55a9c6a78b6a2ffe071dd0ef6c50649f14c4f932"
           ],
           "subject": "feat(v2): add deterministic fee-backed UTXO expiry and cleaning"
         },
         {
-          "commit": "0d67593e9f5df4d385c2e87948d544f6a6c95adb",
+          "commit": "c83785840f391491033186880213cc987c4fc180",
           "parents": [
-            "b369b33d2a6b24732e1c47f4b6bd54244d8c6bbd"
+            "e968a3c715e2770e14f88854a92023fd7699768f"
           ],
           "subject": "feat(v2): add built-in lotusd decentralized share-pool coordinator and P2P sharerelay"
         },
         {
-          "commit": "e81b0ae009ef1e4dc4a682ec99b56da16206aa23",
+          "commit": "c546391fb68b4b40ea8cac48fbb6246663a14469",
           "parents": [
-            "0d67593e9f5df4d385c2e87948d544f6a6c95adb"
+            "c83785840f391491033186880213cc987c4fc180"
           ],
           "subject": "net: remove I2P support"
         },
         {
-          "commit": "4fa45a7ee9c705fcac15511087232ce426e5aae5",
+          "commit": "4533b86c2537634d3ea0a4ea8f980535eec83265",
           "parents": [
-            "e81b0ae009ef1e4dc4a682ec99b56da16206aa23"
+            "c546391fb68b4b40ea8cac48fbb6246663a14469"
           ],
           "subject": "net: P2P over WebSocket only, on the P2P port"
         },
         {
-          "commit": "5017f7c884eb66534b6eca0d117f2aa88d640ac4",
+          "commit": "89c65e690fbe5816be0f595cbfdf8e846ef1aff0",
           "parents": [
-            "4fa45a7ee9c705fcac15511087232ce426e5aae5"
+            "4533b86c2537634d3ea0a4ea8f980535eec83265"
           ],
           "subject": "net: p2p-v2 WebSocket framing"
         },
         {
-          "commit": "5b10edb9d9628c725fbc264d2a186233773d86ce",
+          "commit": "69fdd3731c7550523aad68516e09d5c0f5f892fe",
           "parents": [
-            "5017f7c884eb66534b6eca0d117f2aa88d640ac4"
+            "89c65e690fbe5816be0f595cbfdf8e846ef1aff0"
           ],
           "subject": "chain: give Lotus V2 its own data directory, ports and network identity"
         },
         {
-          "commit": "00281f071e29ff0faf7c38c1a6ceaa35df2a0c1b",
+          "commit": "98c6229533fab0cf3d0a71330a3de1ac271bcd75",
           "parents": [
-            "5b10edb9d9628c725fbc264d2a186233773d86ce"
+            "69fdd3731c7550523aad68516e09d5c0f5f892fe"
           ],
           "subject": "chain: add a placeholder Lotus V2 genesis for mainnet and testnet"
         },
         {
-          "commit": "a7461f45a6474f5bbc44b453ab090b0261c9b0ba",
+          "commit": "38256ea4684ed3d6eb34f76e3db87b0e9b391c2f",
           "parents": [
-            "00281f071e29ff0faf7c38c1a6ceaa35df2a0c1b"
+            "98c6229533fab0cf3d0a71330a3de1ac271bcd75"
           ],
           "subject": "v2: add the xpi1 address format (encoder, decoder, spec, vectors)"
         },
         {
-          "commit": "7b4ce2b0e21faeb3c65ddf52c04e8b8d50e4e261",
+          "commit": "dd0acea80c6afa0ecf15719c8f2d3e55bf71f68c",
           "parents": [
-            "a7461f45a6474f5bbc44b453ab090b0261c9b0ba"
+            "38256ea4684ed3d6eb34f76e3db87b0e9b391c2f"
           ],
           "subject": "address(v2): add the canonical x-only keyhash template"
         },
         {
-          "commit": "3f6676caf70b96bdba261f4dcc3dc6999334549f",
+          "commit": "86cf782a7452af7f50ae8495f3eee03ba1a13c16",
           "parents": [
-            "7b4ce2b0e21faeb3c65ddf52c04e8b8d50e4e261"
+            "dd0acea80c6afa0ecf15719c8f2d3e55bf71f68c"
           ],
           "subject": "v2: drop the ZeroMQ functional test and its framework helpers"
         },
         {
-          "commit": "15f5ea7f56b5198f4a4a4b5de38ae6a0f0e02d5d",
+          "commit": "d877ae7a26cacd24007b675f911f6cb34edab190",
           "parents": [
-            "3f6676caf70b96bdba261f4dcc3dc6999334549f"
+            "86cf782a7452af7f50ae8495f3eee03ba1a13c16"
           ],
           "subject": "v2: remove the ZeroMQ notification interface"
         },
         {
-          "commit": "81561e3481d1029ac3d05990d45b5aff128741f2",
+          "commit": "6dcb5541cf10bc8f5645b9845d0120a89febb32b",
           "parents": [
-            "15f5ea7f56b5198f4a4a4b5de38ae6a0f0e02d5d"
+            "d877ae7a26cacd24007b675f911f6cb34edab190"
           ],
           "subject": "v2: remove the ZeroMQ depends package"
         },
         {
-          "commit": "979c91bfaf5dc2b12605d4fd327bc071ac20f599",
+          "commit": "04dc0f37831d308a37ad03ed2fa95e2530ccd84c",
           "parents": [
-            "81561e3481d1029ac3d05990d45b5aff128741f2"
+            "6dcb5541cf10bc8f5645b9845d0120a89febb32b"
           ],
           "subject": "v2: remove ZeroMQ from documentation and packaging"
         },
         {
-          "commit": "060361f3edf299c5885068cb468695b9adcc4460",
+          "commit": "4f545edb775e50d54fd57fa3e7bdb9d0759f2a2f",
           "parents": [
-            "979c91bfaf5dc2b12605d4fd327bc071ac20f599"
+            "04dc0f37831d308a37ad03ed2fa95e2530ccd84c"
           ],
           "subject": "v2: remove bitcoin-qt"
         },
         {
-          "commit": "bc870c6115f01df44771cd1a26f01bac72b61f9b",
+          "commit": "f1efeb7731aac6a088331d7e1583e5e4ae9e67c8",
           "parents": [
-            "060361f3edf299c5885068cb468695b9adcc4460"
+            "4f545edb775e50d54fd57fa3e7bdb9d0759f2a2f"
           ],
           "subject": "v2: add EXT2 two-byte opcode framing and a 16-bit opcode IR"
         },
         {
-          "commit": "5a303040283172bfd8a592cf0892a5921a466e60",
+          "commit": "c5a83fa624a7a8ce87ae603c035ad767ee896f68",
           "parents": [
-            "bc870c6115f01df44771cd1a26f01bac72b61f9b"
+            "f1efeb7731aac6a088331d7e1583e5e4ae9e67c8"
           ],
           "subject": "v2: sync the VM opcode allocation with the opcode specification registry"
         },
         {
-          "commit": "67e3890ce61814ff8c611ac1c7b7a450d5b11e83",
+          "commit": "7da38d72162baf74c50375d2b28bf288c81af4ce",
           "parents": [
-            "5a303040283172bfd8a592cf0892a5921a466e60"
+            "c5a83fa624a7a8ce87ae603c035ad767ee896f68"
           ],
           "subject": "v2: cap V2 transactions at 256 inputs and 256 outputs"
         },
         {
-          "commit": "f547ff7e3099e527f3f2c1c485e3130e68a2c9ab",
+          "commit": "bda182caa7c0ffc98839e820383c1631b4ffe2f2",
           "parents": [
-            "67e3890ce61814ff8c611ac1c7b7a450d5b11e83"
+            "7da38d72162baf74c50375d2b28bf288c81af4ce"
           ],
           "subject": "v2: bound TXINPUTCOUNT/TXOUTPUTCOUNT ENUMERATE by the actual count"
         },
         {
-          "commit": "59f84dae8f8ffaa845f0de5887b5592fb67517e1",
+          "commit": "d971d1aa949c032b64512cb2b4260437997e5729",
           "parents": [
-            "f547ff7e3099e527f3f2c1c485e3130e68a2c9ab"
+            "bda182caa7c0ffc98839e820383c1631b4ffe2f2"
           ],
           "subject": "v2: make BREAK conditional (Boolean(cond) N(depth) BREAK)"
         },
         {
-          "commit": "2d988aaa807d3fbfd24af22f18a5f16558a7c175",
+          "commit": "25d3d501a8140e83cf77886265cc527e8c24f279",
           "parents": [
-            "59f84dae8f8ffaa845f0de5887b5592fb67517e1"
+            "d971d1aa949c032b64512cb2b4260437997e5729"
           ],
           "subject": "v2: add HAS_STATE outputs with a 32-byte state root"
         },
         {
-          "commit": "e73460816132f93c52ec604835b0bddce87b08ff",
+          "commit": "768b062f95536679d734469ed1d53a5c8a41af3e",
           "parents": [
-            "2d988aaa807d3fbfd24af22f18a5f16558a7c175"
+            "25d3d501a8140e83cf77886265cc527e8c24f279"
           ],
           "subject": "v2: implement UTXOFLAGS, UTXOSTATEROOT, OUTPUTSTATEROOT and active indexes"
         },
         {
-          "commit": "b2cf8a825c2d6f20f95ade3509487529a135693b",
+          "commit": "e9a57836c134f8892c8b901b31f5cbb44bc20bcb",
           "parents": [
-            "e73460816132f93c52ec604835b0bddce87b08ff"
+            "768b062f95536679d734469ed1d53a5c8a41af3e"
           ],
           "subject": "v2: implement TXTOKENBALANCE over prepared per-asset totals"
         },
         {
-          "commit": "6a3cedc715e5da10abf3e2c0818b788f0ca31917",
+          "commit": "4b2bfb2e720793a02a95f1ddf62c81fc08f79d6d",
           "parents": [
-            "b2cf8a825c2d6f20f95ade3509487529a135693b"
+            "e9a57836c134f8892c8b901b31f5cbb44bc20bcb"
           ],
           "subject": "v2: implement INPUTWITNESSARG for any input's witness arguments"
         },
         {
-          "commit": "80592dae2eb1d97a4e78864a8fc76772912dc840",
+          "commit": "e0f2b7547ce7a025b748de40c3fc1e88f6a2b4ba",
           "parents": [
-            "6a3cedc715e5da10abf3e2c0818b788f0ca31917"
+            "4b2bfb2e720793a02a95f1ddf62c81fc08f79d6d"
           ],
           "subject": "v2: implement STATEHASH and STATEVERIFY with a contractstate tag"
         },
         {
-          "commit": "77e481bb4d3246fcab0d54fa85dc4406a0831327",
+          "commit": "99fdf6574ac3becd29b1dc95c230847dab680993",
           "parents": [
-            "80592dae2eb1d97a4e78864a8fc76772912dc840"
+            "e0f2b7547ce7a025b748de40c3fc1e88f6a2b4ba"
           ],
           "subject": "v2: add transaction-scoped VM effects and a per-transaction post-check"
         },
         {
-          "commit": "696cba3272611b6fcc37d31ee4b0d5f994070b6e",
+          "commit": "65dd8714f567c8780ddab88f493beb2d4c80dd92",
           "parents": [
-            "77e481bb4d3246fcab0d54fa85dc4406a0831327"
+            "99fdf6574ac3becd29b1dc95c230847dab680993"
           ],
           "subject": "v2: implement ENFORCEOUTPUT with order-free output claims"
         },
         {
-          "commit": "861a6c583cbee1652520075f8ff84059ddd9300a",
+          "commit": "96cdf5588d232fb1e7fb6faf92f724c97a2222b6",
           "parents": [
-            "696cba3272611b6fcc37d31ee4b0d5f994070b6e"
+            "65dd8714f567c8780ddab88f493beb2d4c80dd92"
           ],
           "subject": "v2: add a non-consensus simulation evaluator"
         },
         {
-          "commit": "0f8f15312cb6b9401b36f3721d3599dba1dbc555",
+          "commit": "f04533f914fdd49925b4c3c8dc6c68b52e44bfea",
           "parents": [
-            "861a6c583cbee1652520075f8ff84059ddd9300a"
+            "96cdf5588d232fb1e7fb6faf92f724c97a2222b6"
           ],
           "subject": "v2: reject HAS_STATE outputs in non-v7 transactions"
         },
         {
-          "commit": "01639573a950402b89f312a1e274e1184d682822",
+          "commit": "4a036c74721120d07a480214606a91c6aa5cf4d2",
           "parents": [
-            "0f8f15312cb6b9401b36f3721d3599dba1dbc555"
+            "f04533f914fdd49925b4c3c8dc6c68b52e44bfea"
           ],
           "subject": "v2: add V2 VM profile, test and simulate RPCs"
         },
         {
-          "commit": "7717407ba7988ff9b1dd20dfc01691f614fdbe2c",
+          "commit": "af3545534a204b8d49a81ba02800dff97ab66da6",
           "parents": [
-            "01639573a950402b89f312a1e274e1184d682822"
+            "4a036c74721120d07a480214606a91c6aa5cf4d2"
           ],
           "subject": "v2: fuzz state roots, output templates and the simulation evaluator"
         },
         {
-          "commit": "7cfa92b347b340d1850eb8921660565331a82702",
+          "commit": "9eb3cb634ef6f82c37634d395c9aa3c74fa55e2a",
           "parents": [
-            "7717407ba7988ff9b1dd20dfc01691f614fdbe2c"
+            "af3545534a204b8d49a81ba02800dff97ab66da6"
           ],
           "subject": "v2: expose HAS_STATE state roots in Chronik"
         },
         {
-          "commit": "61837c687517508dbbdbd4efd1efb331d6b3975e",
+          "commit": "2f3bd6bd23e14b8810514b0ba3f2bc32beae4a6b",
           "parents": [
-            "7cfa92b347b340d1850eb8921660565331a82702"
+            "9eb3cb634ef6f82c37634d395c9aa3c74fa55e2a"
           ],
           "subject": "v2: name non-structural transactions by their complete serialization"
         },
         {
-          "commit": "0d7b9aac4231d870ae88e32015176bde0e235295",
+          "commit": "a0a731136a0eec83938365580eba1e0615e3b2a1",
           "parents": [
-            "61837c687517508dbbdbd4efd1efb331d6b3975e"
+            "2f3bd6bd23e14b8810514b0ba3f2bc32beae4a6b"
           ],
           "subject": "v2: add a generic registry of deferred (two-phase) transaction checks"
         },
         {
-          "commit": "ee970a8a2bdd318b7eedf66aa95f546a1d00dba8",
+          "commit": "e72db32a18d19883c37f60ba04904e326850f8bb",
           "parents": [
-            "0d7b9aac4231d870ae88e32015176bde0e235295"
+            "a0a731136a0eec83938365580eba1e0615e3b2a1"
           ],
           "subject": "v2: move native and token conservation into deferred check kinds"
         },
         {
-          "commit": "f750b6ba9a054b2858323c1392f06aafd70af40b",
+          "commit": "76d22b8940bfc7e78241644256b33d8b0fb4c2dd",
           "parents": [
-            "ee970a8a2bdd318b7eedf66aa95f546a1d00dba8"
+            "e72db32a18d19883c37f60ba04904e326850f8bb"
           ],
           "subject": "v2: assign ENFORCEOUTPUT claims by maximum flow; push no output index"
         },
         {
-          "commit": "dc0863d504bd5d444d3aad135577c960a9225a98",
+          "commit": "b341e02e92777da0a79880bc08fb2ccf50e4d5db",
           "parents": [
-            "f750b6ba9a054b2858323c1392f06aafd70af40b"
+            "76d22b8940bfc7e78241644256b33d8b0fb4c2dd"
           ],
           "subject": "v2: run V2 input invocations on the script check queue"
         },
         {
-          "commit": "54a3af19034f22433aaa41345d411a416662d30e",
+          "commit": "3111b8854b545d435d274a8fd125c1812fb590f2",
           "parents": [
-            "dc0863d504bd5d444d3aad135577c960a9225a98"
+            "b341e02e92777da0a79880bc08fb2ccf50e4d5db"
           ],
           "subject": "v2: charge ENFORCEOUTPUT a flat cost per output; cap claim pairs per tx"
         },
         {
-          "commit": "0985fce323c1091bd7f42b68ff0a2cf764ebb83b",
+          "commit": "9128935efd57d2e55c44db7edc36933f0fa80dbf",
           "parents": [
-            "54a3af19034f22433aaa41345d411a416662d30e"
+            "3111b8854b545d435d274a8fd125c1812fb590f2"
           ],
           "subject": "net: train raw zstd dictionary on native p2p-v2 traffic"
         },
         {
-          "commit": "5bc5e1bc3bea5de98934fe09d92303a92b16d4fd",
+          "commit": "4b4e7ea6fad0845721b86c76bbe0144e3f25b83e",
           "parents": [
-            "0985fce323c1091bd7f42b68ff0a2cf764ebb83b"
+            "9128935efd57d2e55c44db7edc36933f0fa80dbf"
           ],
           "subject": "net: cache dictionary-versioned independent compressed block frames"
         },
         {
-          "commit": "f4b326f2470f3a0640edf7c2e60d43b824d212f2",
+          "commit": "e1fe856761f06df70ce9ca1785c13d946c07b89b",
           "parents": [
-            "5bc5e1bc3bea5de98934fe09d92303a92b16d4fd"
+            "4b4e7ea6fad0845721b86c76bbe0144e3f25b83e"
           ],
           "subject": "bench: add production transport load client and native block corpus"
         },
         {
-          "commit": "c12c6d0347fa38c961a8b81d1922cc7adc07bbaa",
+          "commit": "f0f8b250a27e15e02f9448c6caab099615b64915",
           "parents": [
-            "f4b326f2470f3a0640edf7c2e60d43b824d212f2"
+            "e1fe856761f06df70ce9ca1785c13d946c07b89b"
           ],
           "subject": "bench: interleave fixed-input native compression controls"
         },
         {
-          "commit": "488a6b82cc3767fb6cefbe58c197e190ddf83920",
+          "commit": "4e1faffbb3bdaf1713e31cfa46e8ef25393b4e4f",
           "parents": [
-            "c12c6d0347fa38c961a8b81d1922cc7adc07bbaa"
+            "f0f8b250a27e15e02f9448c6caab099615b64915"
           ],
           "subject": "chronik: native Lotus V2 extension skeleton and native output types"
         },
         {
-          "commit": "eac92191988a7598a8401cac20f7b6b5afa7a728",
+          "commit": "17af4edf2ca26bb624f4f8eea01ff8c2006449ee",
           "parents": [
-            "488a6b82cc3767fb6cefbe58c197e190ddf83920"
+            "4e1faffbb3bdaf1713e31cfa46e8ef25393b4e4f"
           ],
           "subject": "chronik: native V2 host adapter for native outputs, V2 inputs and identities"
         },
         {
-          "commit": "e1476fc027889ee82482dc733e8ac00f69be8d69",
+          "commit": "34d2a386d8faf1a2afc07e5fdd059ad7995de99f",
           "parents": [
-            "eac92191988a7598a8401cac20f7b6b5afa7a728"
+            "17af4edf2ca26bb624f4f8eea01ff8c2006449ee"
           ],
           "subject": "chronik: native V2 branch and asset groups of the legacy index"
         },
         {
-          "commit": "d23b11eb46e0ff7e71ac03df315271eecd09b54e",
+          "commit": "cd03fd0c9717dc615f68a92f5a23ddc70f780e1f",
           "parents": [
-            "e1476fc027889ee82482dc733e8ac00f69be8d69"
+            "34d2a386d8faf1a2afc07e5fdd059ad7995de99f"
           ],
           "subject": "chronik: V2 legacy-index parity tooling"
         },
         {
-          "commit": "337229aa2e02f4406fec2a5fac1562d7960e376f",
+          "commit": "c52aa7650197f6662cbe4fd01648181984a539c6",
           "parents": [
-            "d23b11eb46e0ff7e71ac03df315271eecd09b54e"
+            "cd03fd0c9717dc615f68a92f5a23ddc70f780e1f"
           ],
           "subject": "chronik: native V2 v2_index env and branch, explorer and asset DB"
         },
         {
-          "commit": "51f16070673f30b6af9c0c70c678fa15e1209e84",
+          "commit": "74b14dbd25e61d01f5d13786d77624d0ae9ff881",
           "parents": [
-            "337229aa2e02f4406fec2a5fac1562d7960e376f"
+            "c52aa7650197f6662cbe4fd01648181984a539c6"
           ],
           "subject": "chronik: native V2 bounded branch, explorer and asset queries"
         },
         {
-          "commit": "1183a74cd8d8d617aa0cec1e8fa28efd3d09979a",
+          "commit": "22c02b3fe13c26111d28e4024a318fb862468d3b",
           "parents": [
-            "51f16070673f30b6af9c0c70c678fa15e1209e84"
+            "74b14dbd25e61d01f5d13786d77624d0ae9ff881"
           ],
           "subject": "chronik: native V2 service and authority"
         },
         {
-          "commit": "5b2f935b53dc5c1b8de01d6346b5d183c6a9a2d9",
+          "commit": "f5513fd996656680e82a15089dc6b6761092d3f5",
           "parents": [
-            "1183a74cd8d8d617aa0cec1e8fa28efd3d09979a"
+            "22c02b3fe13c26111d28e4024a318fb862468d3b"
           ],
           "subject": "chronik: native V2 service host wiring"
         },
         {
-          "commit": "f8925e69e5413f865c0202f07ccf0c8bc081f93e",
+          "commit": "f349c0ff25e014a8d0d12d8e7a07a91761aab207",
           "parents": [
-            "5b2f935b53dc5c1b8de01d6346b5d183c6a9a2d9"
+            "f5513fd996656680e82a15089dc6b6761092d3f5"
           ],
           "subject": "chronik: dump the V2 service env in the V2 parity tool"
         },
         {
-          "commit": "c0e30e243e81156043d23e85ccb5bb6b4a13eb13",
+          "commit": "f3192067a5944106b0baa682eaad5869b431e029",
           "parents": [
-            "f8925e69e5413f865c0202f07ccf0c8bc081f93e"
+            "f349c0ff25e014a8d0d12d8e7a07a91761aab207"
           ],
           "subject": "chronik: V2 service routes in the parity corpus"
         },
         {
-          "commit": "77c8dca046925746aef568bded49c42d8d6908cc",
+          "commit": "86a587dedc83b187841c230a31c067ebc2156094",
           "parents": [
-            "c0e30e243e81156043d23e85ccb5bb6b4a13eb13"
+            "f3192067a5944106b0baa682eaad5869b431e029"
           ],
           "subject": "chronik: native V2 /v2 and explorer HTTP routes"
         },
         {
-          "commit": "e901334fda597ee2436cb11b4df514a3721ec5c1",
+          "commit": "9ea365368718c58dac014585f5e4c438a4176670",
           "parents": [
-            "77c8dca046925746aef568bded49c42d8d6908cc"
+            "86a587dedc83b187841c230a31c067ebc2156094"
           ],
           "subject": "chronik: native V2 index of blocks whose children precede their parents"
         },
         {
-          "commit": "376ebc42fbfe301db53e908c7ae0fe0380a8e921",
+          "commit": "25c9373b33a89490cb8cbd4c25a305914378d9fa",
           "parents": [
-            "e901334fda597ee2436cb11b4df514a3721ec5c1"
+            "9ea365368718c58dac014585f5e4c438a4176670"
           ],
           "subject": "chronik: native validate-tx decodes raw V2 txs with the node"
         },
         {
-          "commit": "ced624355b61de05576c4c56cce0c6c5f0d0b274",
+          "commit": "73b5eb18a8ebbc5bb0cef3ca07282c419231e5c9",
           "parents": [
-            "376ebc42fbfe301db53e908c7ae0fe0380a8e921"
+            "25c9373b33a89490cb8cbd4c25a305914378d9fa"
           ],
           "subject": "chronik: V2 parity requires the V2 service ready at the tip"
         },
         {
-          "commit": "ef3a6cb447211810bef46cd2d7912d614e8b089d",
+          "commit": "d651159f649ef3b8a969a6047647bc0585b8df16",
           "parents": [
-            "ced624355b61de05576c4c56cce0c6c5f0d0b274"
+            "73b5eb18a8ebbc5bb0cef3ca07282c419231e5c9"
           ],
           "subject": "chronik: native V2 index bounds follow the consensus block-size limit"
         },
         {
-          "commit": "56d559580ae781433473175628e93dca0c4c7ef2",
+          "commit": "6eaa8fe5d33ff7c3df9e5a26e85c2afbb18b2a92",
           "parents": [
-            "ef3a6cb447211810bef46cd2d7912d614e8b089d"
+            "d651159f649ef3b8a969a6047647bc0585b8df16"
           ],
           "subject": "chronik: parity mines a block over the former V2 staging bound"
         },
         {
-          "commit": "01e116a4de54e13be831f9bd93f1c0a56829c780",
+          "commit": "70c32f8396afab3363e67f1eee1d6a634b1056a4",
           "parents": [
-            "56d559580ae781433473175628e93dca0c4c7ef2"
+            "6eaa8fe5d33ff7c3df9e5a26e85c2afbb18b2a92"
           ],
           "subject": "chronik: native V2 index points into the node's block files"
         },
         {
-          "commit": "4f66e96ba2e8faffcdda9b531b4c98a3da51f96b",
+          "commit": "5cdd54e823f88340c0bdb2dbadf2b096ff07d93c",
           "parents": [
-            "01e116a4de54e13be831f9bd93f1c0a56829c780"
+            "70c32f8396afab3363e67f1eee1d6a634b1056a4"
           ],
           "subject": "chronik: native -chroniktokenindex=1 is an init error on Lotus V2 nodes"
         },
         {
-          "commit": "126091a4dfe2d444579143ce47d8507bec07091f",
+          "commit": "8bf68768bf0ccaa07bb22ce38e36acf2d788bfd9",
           "parents": [
-            "4f66e96ba2e8faffcdda9b531b4c98a3da51f96b"
+            "5cdd54e823f88340c0bdb2dbadf2b096ff07d93c"
           ],
           "subject": "chronik: native V2 HAS_STATE outputs and state roots"
         },
         {
-          "commit": "1f0ce81b825bf2503a98e66a3b316bf359839e61",
+          "commit": "d6e6bfafe7a5ba2c6f3a2792c4f908fa4ad6362f",
           "parents": [
-            "126091a4dfe2d444579143ce47d8507bec07091f"
+            "8bf68768bf0ccaa07bb22ce38e36acf2d788bfd9"
           ],
           "subject": "test(v2): pin transaction identities, genesis and coin encodings before the bridge"
         },
         {
-          "commit": "c81ad0b6ad3d54d69e5ccd3a25db993586746e08",
+          "commit": "1fa34d7132c5a08897ca84654b3363e63dceb3dc",
           "parents": [
-            "1f0ce81b825bf2503a98e66a3b316bf359839e61"
+            "d6e6bfafe7a5ba2c6f3a2792c4f908fa4ad6362f"
           ],
           "subject": "mining(v2): select the coinbase version, legacy coinbases on regtest only"
         },
         {
-          "commit": "3666f2ac209601501259d32f493aee73ffb935fc",
+          "commit": "7bf211a59f4c2302937e0a65999c772db64fb020",
           "parents": [
-            "c81ad0b6ad3d54d69e5ccd3a25db993586746e08"
+            "1fa34d7132c5a08897ca84654b3363e63dceb3dc"
           ],
           "subject": "primitives(v2): version-tagged transactions without hybrid fields"
         },
         {
-          "commit": "19bb69476a4ecc2cde10d7aa23b966923909fd08",
+          "commit": "4278df0251e11c15212b07831f3baac94fca6dce",
           "parents": [
-            "3666f2ac209601501259d32f493aee73ffb935fc"
+            "7bf211a59f4c2302937e0a65999c772db64fb020"
           ],
           "subject": "coins(v2): record whether a coin was created by a legacy transaction"
         },
         {
-          "commit": "0fd8f05675e729e18a7c44dde1d4d7f68e55307b",
+          "commit": "5f96d9ab56f6a9a7c5a6051c84c0236688af076c",
           "parents": [
-            "19bb69476a4ecc2cde10d7aa23b966923909fd08"
+            "4278df0251e11c15212b07831f3baac94fca6dce"
           ],
           "subject": "consensus(v2): legacy transactions spend and create only legacy coins"
         },
         {
-          "commit": "b67f88c726b45f0a9d4439198acc61d57162b941",
+          "commit": "9ac355aa5f507503aff2456e51ee73c1353c1e63",
           "parents": [
-            "0fd8f05675e729e18a7c44dde1d4d7f68e55307b"
+            "5f96d9ab56f6a9a7c5a6051c84c0236688af076c"
           ],
           "subject": "consensus(v2): let v7 spend legacy P2PKH coins with a V2 signature"
         },
         {
-          "commit": "74bbbcfad65cb440a24af56056d16696008cc7e6",
+          "commit": "2aa1663ca6c199f9303ab4a8e85effa8b416438c",
           "parents": [
-            "b67f88c726b45f0a9d4439198acc61d57162b941"
+            "9ac355aa5f507503aff2456e51ee73c1353c1e63"
           ],
           "subject": "consensus(v2): let v7 spend legacy P2SH coins on the legacy interpreter"
         },
         {
-          "commit": "7095b1f7099ce68eba30c6783707e4bfac1a7517",
+          "commit": "130221184cafb6504076e99a018c1108f872ba1d",
           "parents": [
-            "74bbbcfad65cb440a24af56056d16696008cc7e6"
+            "2aa1663ca6c199f9303ab4a8e85effa8b416438c"
           ],
           "subject": "policy(v2): relay and accept legacy and v7 transactions"
         },
         {
-          "commit": "29c26829f0fafc639d0a81628fa1719669d4fdcd",
+          "commit": "fb842dcebcec7d451ebfbc816b24ff447ad363fd",
           "parents": [
-            "7095b1f7099ce68eba30c6783707e4bfac1a7517"
+            "130221184cafb6504076e99a018c1108f872ba1d"
           ],
           "subject": "wallet(v2): build legacy version 2 transactions explicitly"
         },
         {
-          "commit": "eb12e6992e509426a679f1fba72b86c37ac7ac19",
+          "commit": "a516a739434cbe8fe865b41dedbb6995f7cf9f49",
           "parents": [
-            "29c26829f0fafc639d0a81628fa1719669d4fdcd"
+            "fb842dcebcec7d451ebfbc816b24ff447ad363fd"
           ],
           "subject": "test(v2): version 7 helpers, bridge signers and shared signing vectors"
         },
         {
-          "commit": "85032ecd5a756ea1d338e5b0959f6b07b80cd47f",
+          "commit": "d890bf88abff01875b845f06532b63f32db120ae",
           "parents": [
-            "eb12e6992e509426a679f1fba72b86c37ac7ac19"
+            "a516a739434cbe8fe865b41dedbb6995f7cf9f49"
           ],
           "subject": "test(v2): functional coverage of the legacy bridge and chained legacy transactions"
         },
         {
-          "commit": "0bd743ddaa3a6102265d206ca0e6421a3e590f90",
+          "commit": "5983518c9de93f570588658962f30bf9d27cb2fc",
           "parents": [
-            "85032ecd5a756ea1d338e5b0959f6b07b80cd47f"
+            "d890bf88abff01875b845f06532b63f32db120ae"
           ],
           "subject": "lint(v2): forbid the removed hybrid transaction forms"
         },
         {
-          "commit": "7ebbd98e89a6c39e454757815d5d1dc7c37cdf79",
+          "commit": "0d761066a34abf243be2b0210f74c53086387f4c",
           "parents": [
-            "0bd743ddaa3a6102265d206ca0e6421a3e590f90"
+            "5983518c9de93f570588658962f30bf9d27cb2fc"
           ],
           "subject": "state(v2): decode the legacy coin wire in every coin codec"
         },
         {
-          "commit": "8d34c720c4840b7700cdf6c14849555d25f14e01",
+          "commit": "610974120a5a9c271d3b3be478b5aa0f33d25db3",
           "parents": [
-            "7ebbd98e89a6c39e454757815d5d1dc7c37cdf79"
+            "0d761066a34abf243be2b0210f74c53086387f4c"
           ],
           "subject": "chronik(v2): retain legacy identities and coins in both indexes"
         },
         {
-          "commit": "ce3d3c57d5ed869b375b13d6648100934bc97847",
+          "commit": "1b6bee7e99b070e597105e470c2d88c1d1f92cb8",
           "parents": [
-            "8d34c720c4840b7700cdf6c14849555d25f14e01"
+            "610974120a5a9c271d3b3be478b5aa0f33d25db3"
           ],
           "subject": "test(v2): regenerate chain fixtures for the legacy-coinbase regtest chain"
         },
         {
-          "commit": "31380fedef0073b57e2df29cc0dd9b177890045e",
+          "commit": "c18bd3820ef3970fba19a4f43608e79b7a9db25a",
           "parents": [
-            "ce3d3c57d5ed869b375b13d6648100934bc97847"
+            "1b6bee7e99b070e597105e470c2d88c1d1f92cb8"
           ],
           "subject": "node: own the mining pool through the RPC service lifecycle"
         },
         {
-          "commit": "0ed5acaaeb84e7cdb950f72cef7c7b385a3f5767",
+          "commit": "6e011371f47e1f3821ab4c7832bf32948f7ce135",
           "parents": [
-            "31380fedef0073b57e2df29cc0dd9b177890045e"
+            "c18bd3820ef3970fba19a4f43608e79b7a9db25a"
           ],
           "subject": "mining pool: require explicit native payout policies"
         },
         {
-          "commit": "b4efda46e7f0dcfb6eba99930e1c039520d951cd",
+          "commit": "dc6516b5e86e9a9d40bf5d2f193b9a01c1831680",
           "parents": [
-            "0ed5acaaeb84e7cdb950f72cef7c7b385a3f5767"
+            "6e011371f47e1f3821ab4c7832bf32948f7ce135"
           ],
           "subject": "mining pool: add exact configurable operator commission"
         },
         {
-          "commit": "3228f8dbddf120119e072f9d2f620acb16efc7d0",
+          "commit": "c6e73a1d64be005501ff7f577dc06c5414c754bd",
           "parents": [
-            "b4efda46e7f0dcfb6eba99930e1c039520d951cd"
+            "dc6516b5e86e9a9d40bf5d2f193b9a01c1831680"
           ],
           "subject": "rpc(v2): adapt chain discovery to native BlockId mining and identity"
         },
         {
-          "commit": "1095058c8d771e2bab806e01ed29e44015bc0e1c",
+          "commit": "f61de6c0104c62bf1c8abaf0daed9973dc9f22da",
           "parents": [
-            "3228f8dbddf120119e072f9d2f620acb16efc7d0"
+            "c6e73a1d64be005501ff7f577dc06c5414c754bd"
           ],
           "subject": "wallet(v2): add bounded native PSBT interchange codec"
         },
         {
-          "commit": "cc0c3455ed08408da796e5dfec08b817ddc111b8",
+          "commit": "e052e1462d5e27958647d9d59acc500e04ab8efa",
           "parents": [
-            "1095058c8d771e2bab806e01ed29e44015bc0e1c"
+            "f61de6c0104c62bf1c8abaf0daed9973dc9f22da"
           ],
           "subject": "wallet(v2): authenticate and sign native PSBT slots"
         },
         {
-          "commit": "4b128d679eb3793ee95345cc72bf023d96673ad8",
+          "commit": "24e6d3e37889ae2c6940cbc7ae0980c092c1c169",
           "parents": [
-            "cc0c3455ed08408da796e5dfec08b817ddc111b8"
+            "e052e1462d5e27958647d9d59acc500e04ab8efa"
           ],
           "subject": "rpc(v2): process native PSBTs through explicit version dispatch"
         },
         {
-          "commit": "351abf2fdfc3f5a9f1365b31f437808a3205d061",
+          "commit": "50646d7081c3fd049c27e2cdd1e02243983b5e77",
           "parents": [
-            "4b128d679eb3793ee95345cc72bf023d96673ad8"
+            "24e6d3e37889ae2c6940cbc7ae0980c092c1c169"
           ],
           "subject": "wallet(v2): sign chain-bound keyhash messages with compact ECDSA"
         },
         {
-          "commit": "3310a4f391f2d3f7b1408ce77253904f143477af",
+          "commit": "ce243c8011515a7fb8c4ea694ea84a5849de72b6",
           "parents": [
-            "351abf2fdfc3f5a9f1365b31f437808a3205d061"
+            "50646d7081c3fd049c27e2cdd1e02243983b5e77"
           ],
           "subject": "rpc(v2): advertise the native application message proof scheme"
         },
         {
-          "commit": "6ae009db2229eb54ed1d26dc0bf9f72b7c31e03e",
+          "commit": "736a6fa2389a14f560e04b0141993a1fefffece2",
           "parents": [
-            "3310a4f391f2d3f7b1408ce77253904f143477af"
+            "ce243c8011515a7fb8c4ea694ea84a5849de72b6"
           ],
           "subject": "wallet(v2): receive explicit native keyhash payments with truthful ownership"
         },
         {
-          "commit": "94f9c502ec81857ffd5546d4673eb09541bf21ff",
+          "commit": "75d4076b4c183f9fe231a19944b84a40065eb52c",
           "parents": [
-            "6ae009db2229eb54ed1d26dc0bf9f72b7c31e03e"
+            "736a6fa2389a14f560e04b0141993a1fefffece2"
           ],
           "subject": "rpc(v2): advertise the explicit native receiving provider"
         },
         {
-          "commit": "92a3126c83a888bf2246d9ac0ef634131b3167c4",
+          "commit": "5146b94f2fa3b6738d877d29e7add49506fa1fa1",
           "parents": [
-            "94f9c502ec81857ffd5546d4673eb09541bf21ff"
+            "75d4076b4c183f9fe231a19944b84a40065eb52c"
           ],
           "subject": "validation(v2): memoize exact BIP340 verification through the host signature cache"
         },
         {
-          "commit": "f54b98dfad6d8c683fbc00ee639a72ff1aa1cd70",
+          "commit": "8644a617f146f53989560a631ff7c579c46584f5",
           "parents": [
-            "92a3126c83a888bf2246d9ac0ef634131b3167c4"
+            "5146b94f2fa3b6738d877d29e7add49506fa1fa1"
           ],
           "subject": "vm(v2): transfer native transaction projections into prepared contexts"
         },
         {
-          "commit": "9543692339db60166c66f3ecd21aaea9e5f883dc",
+          "commit": "696f105ab6f5328713950dcf59d6256e6b2d0c85",
           "parents": [
-            "f54b98dfad6d8c683fbc00ee639a72ff1aa1cd70"
+            "8644a617f146f53989560a631ff7c579c46584f5"
           ],
           "subject": "vm(v2): reuse prepared snapshots across equivalent resolved wrappers"
         },
         {
-          "commit": "df541308d147bb3a43a0797ce379057a3df04db4",
+          "commit": "c5e4dba322654674af5b59ca46fad5457ca73b82",
           "parents": [
-            "9543692339db60166c66f3ecd21aaea9e5f883dc"
+            "696f105ab6f5328713950dcf59d6256e6b2d0c85"
           ],
           "subject": "validation(v2): warm native signature cache before commit"
         },
         {
-          "commit": "0b10bba838928639b17ce0a6db74e5025b510e15",
+          "commit": "1fde9a4e819c929afd6d004b9fdc46dfe08b84d5",
           "parents": [
-            "df541308d147bb3a43a0797ce379057a3df04db4"
+            "c5e4dba322654674af5b59ca46fad5457ca73b82"
           ],
           "subject": "validation(v2): prepare advisory native crypto from immutable snapshots"
         },
         {
-          "commit": "7a2a7bb3a5fe4f5e31e43c6294ed6bfe0e7ca4f4",
+          "commit": "7a60c2e2dd373fcc5dff3d8bdfa06c1ae5137df0",
           "parents": [
-            "0b10bba838928639b17ce0a6db74e5025b510e15"
+            "1fde9a4e819c929afd6d004b9fdc46dfe08b84d5"
           ],
           "subject": "validation: reuse complete native staged script successes"
         },
         {
-          "commit": "c1c481291bdc47af961f6cf8a360496b2e5dfc97",
+          "commit": "699f6d748a080f828f8e6782f2c21a58e653fad3",
           "parents": [
-            "7a2a7bb3a5fe4f5e31e43c6294ed6bfe0e7ca4f4"
+            "7a60c2e2dd373fcc5dff3d8bdfa06c1ae5137df0"
           ],
           "subject": "validation(v2): verify native signatures in batches during staged admission"
         },
         {
-          "commit": "78f41f31ecfa482cc4c008cb3f0f94cd3a9599fc",
+          "commit": "f288c8a57e749a195c325869079baabfe42e8530",
           "parents": [
-            "c1c481291bdc47af961f6cf8a360496b2e5dfc97"
+            "699f6d748a080f828f8e6782f2c21a58e653fad3"
           ],
           "subject": "validation(v2): take modes 1 and 2 on the native signature fast path"
         },
         {
-          "commit": "4b6194659ad037628366b23c6727ab294dd14ee7",
+          "commit": "401ea2b2589c452a1c8d2f9bcb7331b5a338ef55",
           "parents": [
-            "78f41f31ecfa482cc4c008cb3f0f94cd3a9599fc"
+            "f288c8a57e749a195c325869079baabfe42e8530"
           ],
           "subject": "validation(v2): verify raw batch signatures before taking cs_main"
         },
         {
-          "commit": "f2871021736acb957d659d2a2e21c93ca199af9f",
+          "commit": "7a8f4a2fba8a254f503818c4179135901700799f",
           "parents": [
-            "4b6194659ad037628366b23c6727ab294dd14ee7"
+            "401ea2b2589c452a1c8d2f9bcb7331b5a338ef55"
           ],
           "subject": "Consolidate native overlay and signing workers on the common executor"
         },
         {
-          "commit": "5ea38a971d52f6d190f0358eb3d09af039889f6e",
+          "commit": "fcbd76370b755e8209bc4f6abe8aad4ad9976cac",
           "parents": [
-            "f2871021736acb957d659d2a2e21c93ca199af9f"
+            "7a8f4a2fba8a254f503818c4179135901700799f"
           ],
           "subject": "lotus: borrow SMT descendants under one pinned root"
         },
         {
-          "commit": "5c2c881d647bf691fe1dc5df7913e86b4f43754f",
+          "commit": "cc2358ecad3aecf9faf3d64eca3c8dc11584c5b2",
           "parents": [
-            "5ea38a971d52f6d190f0358eb3d09af039889f6e"
+            "fcbd76370b755e8209bc4f6abe8aad4ad9976cac"
           ],
           "subject": "lotus: read tip coins by borrowing the snapshot's SMT nodes"
         },
         {
-          "commit": "acdea5b2df7e95a6dc0cfadf5b037770fb3cadab",
+          "commit": "60b3799f44988236097939c31dd9341e4623cdba",
           "parents": [
-            "5c2c881d647bf691fe1dc5df7913e86b4f43754f"
+            "cc2358ecad3aecf9faf3d64eca3c8dc11584c5b2"
           ],
           "subject": "test(v2): native transactions retain their exact wire bytes"
         },
         {
-          "commit": "97b91b0f22e0d3109c08dca886df20c892b12862",
+          "commit": "944d5c72fb246146c432a90f83ec14bc5c0d1ce7",
           "parents": [
-            "acdea5b2df7e95a6dc0cfadf5b037770fb3cadab"
+            "60b3799f44988236097939c31dd9341e4623cdba"
           ],
           "subject": "net(v2): a bad witness doesn't block its transaction"
         },
         {
-          "commit": "f41a8e4750297e363414d95fd35a0ffe83c8bc12",
+          "commit": "afc5a57acce74fb59b4c287cf1275581fa734bdd",
           "parents": [
-            "97b91b0f22e0d3109c08dca886df20c892b12862"
+            "944d5c72fb246146c432a90f83ec14bc5c0d1ce7"
           ],
           "subject": "validation(v2): look up the mempool without refcounts in batch prechecks"
         },
         {
-          "commit": "e55f08c0b2b34154bbb81273e7c66a596f114829",
+          "commit": "ede2f6aad2851a08ffd819d605b46092d6cb8a51",
           "parents": [
-            "f41a8e4750297e363414d95fd35a0ffe83c8bc12"
+            "afc5a57acce74fb59b4c287cf1275581fa734bdd"
           ],
           "subject": "mempool(v2): don't let the UTXO fast filter decide conflicts"
         },
         {
-          "commit": "5a3c3e58b1ddd938f988efddbdc20ae619ff09f5",
+          "commit": "df86e2227a0f7a310b1ed0fec7e97d2f17b0629c",
           "parents": [
-            "e55f08c0b2b34154bbb81273e7c66a596f114829"
+            "ede2f6aad2851a08ffd819d605b46092d6cb8a51"
           ],
           "subject": "lotus_v2: ask the deferred kinds whether a run can be skipped"
         },
         {
-          "commit": "aea33b1ec060cc9808ca405838ce18307b2f80f4",
+          "commit": "302805d9a64e42d601487fa0378604ff8f7a28d8",
           "parents": [
-            "5a3c3e58b1ddd938f988efddbdc20ae619ff09f5"
+            "df86e2227a0f7a310b1ed0fec7e97d2f17b0629c"
           ],
           "subject": "net(v2): take cs_main in SendMessages only for a new V2 known block"
         },
         {
-          "commit": "0488e3973662417dd13d8e8fa536fdb41bdd5433",
+          "commit": "0801e158add9e46d7435ea43b930359bc6c6e374",
           "parents": [
-            "aea33b1ec060cc9808ca405838ce18307b2f80f4"
+            "302805d9a64e42d601487fa0378604ff8f7a28d8"
           ],
           "subject": "lotus_v2: add the header history tree and its frontier"
         },
         {
-          "commit": "ad6b631b52d4cae8ae87bfb2247873907eee039a",
+          "commit": "270e656f10a8e56f8a7592959b1026df9676bfc8",
           "parents": [
-            "0488e3973662417dd13d8e8fa536fdb41bdd5433"
+            "0801e158add9e46d7435ea43b930359bc6c6e374"
           ],
           "subject": "lotus_v2: add history_root to the committed monetary state"
         },
         {
-          "commit": "805a355346ed9eb05808bb2bf956ec57bf94b624",
+          "commit": "9b6c7e8107bfe6b84d40668fd9f28a5b1572ea44",
           "parents": [
-            "ad6b631b52d4cae8ae87bfb2247873907eee039a"
+            "270e656f10a8e56f8a7592959b1026df9676bfc8"
           ],
           "subject": "validation: keep a header history tree on each Chainstate"
         },
         {
-          "commit": "f989dd89915e0661f22dabeee4f4ecde5719c891",
+          "commit": "c6eacb0131583e80a9662790d847a2319a6eeb2b",
           "parents": [
-            "805a355346ed9eb05808bb2bf956ec57bf94b624"
+            "9b6c7e8107bfe6b84d40668fd9f28a5b1572ea44"
           ],
           "subject": "lotus_v2: commit each block's history root in its state root"
         },
         {
-          "commit": "604ae28dfbd921cbc4a3008407b04cf5a9c7f9d2",
+          "commit": "b5046444f900643a811d6c1211b5f6cba57722d3",
           "parents": [
-            "f989dd89915e0661f22dabeee4f4ecde5719c891"
+            "c6eacb0131583e80a9662790d847a2319a6eeb2b"
           ],
           "subject": "test: cover the header history tree and its commitment"
         },
         {
-          "commit": "9ee5cecd907805a8eb2a7e44b579f038cf7ac9fd",
+          "commit": "a9a4d77996d67aada35d7d65e50e2ba37099bb50",
           "parents": [
-            "604ae28dfbd921cbc4a3008407b04cf5a9c7f9d2"
+            "b5046444f900643a811d6c1211b5f6cba57722d3"
           ],
           "subject": "net(v2): read peer block knowledge before iterating nodes"
         },
         {
-          "commit": "459c19b9d078a79fa412d8d1fc09430d4f6cd8b2",
+          "commit": "4419b7a1f5d7e61603c9189fc7fece0987a5f89c",
           "parents": [
-            "9ee5cecd907805a8eb2a7e44b579f038cf7ac9fd"
+            "a9a4d77996d67aada35d7d65e50e2ba37099bb50"
           ],
           "subject": "v2: adapt to Bitcoin ABC v0.34.6 and ecashd IBD optimizations"
         },
         {
-          "commit": "8dfe7fd2db648fceb946c63acebef2f10fa68b02",
+          "commit": "ba99f73d9187573d393460a71f1d1fda01526f0b",
           "parents": [
-            "459c19b9d078a79fa412d8d1fc09430d4f6cd8b2"
+            "4419b7a1f5d7e61603c9189fc7fece0987a5f89c"
           ],
           "subject": "lotusd: bump version to 20.0.0"
         },
         {
-          "commit": "d4c71ad9a9c65dcfbb30c2e154b149db11a062e1",
+          "commit": "cd5321edd93e2c58d31bd323ca5282172fce8f72",
           "parents": [
-            "8dfe7fd2db648fceb946c63acebef2f10fa68b02",
-            "666033be0e222e84e845ec129e22f1597f7d3b75"
+            "ba99f73d9187573d393460a71f1d1fda01526f0b",
+            "d4c71ad9a9c65dcfbb30c2e154b149db11a062e1"
           ],
-          "subject": "chore(v2): bridge historical pin 666033be0e22 via -s ours",
+          "subject": "chore(v2): bridge historical pin d4c71ad9a9c6 via -s ours",
           "bridge_ours": true
         }
       ],

@@ -9,7 +9,7 @@ writes both, so don't hand-edit them.
 
 | Tier | Checkout | Repository | Branch | Builds on |
 |---|---|---|---|---|
-| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/bitcoin-abc` | `ecashd` | Bitcoin ABC (`upstream` remote) |
+| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/ecashd` | `main` | Bitcoin ABC (`upstream` remote) |
 | Lotus V2 | `daemon/lotusd` | `givelotus/lotusd` | `main` | The `ecashd` tip |
 | Lotus V1 | `daemon/lotusv1` | `givelotus/lotusd` | `lotusv1` | Its own ABC pin, independent of V2 |
 | Doged, Core, BCHN | `daemon/doged`, `bitcoind`, `bitcoincashd` | `givelotus/<name>` | `master` | Upstream pins |

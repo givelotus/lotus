@@ -2,24 +2,24 @@
   "schema": 1,
   "phase": "promoted",
   "stack_review": "daemon/stack-review.json",
-  "stack_review_sha256": "697e9469b818c7ff3490335bf633ffc2bc1aa2de52d29ab78a8752bc6bf93bab",
+  "stack_review_sha256": "6fa41c8a3cfc14dc489eeda0b7502774603ba5d2ad55a0d602260a6692794e74",
   "sources": {
     "ecash": {
       "path": "daemon/ecashd",
-      "url": "git@github.com:givelotus/bitcoin-abc.git",
-      "pin": "bcbe32b29ce225bc804d659971b4f00d428da5e4",
+      "url": "git@github.com:givelotus/ecashd.git",
+      "pin": "4712ed345cfa976160e1ab2d42e1a96da6e22291",
       "base_pin_file": "daemon/bitcoin-abc-version",
       "tree": "939d81b4c99e52d371b2dfafc1858b79e78d7ade",
       "state": "stacked",
       "parent_series": null,
       "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",
       "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
-      "branch": "ecashd"
+      "branch": "main"
     },
     "v2": {
       "path": "daemon/lotusd",
       "url": "git@github.com:givelotus/lotusd.git",
-      "pin": "d4c71ad9a9c65dcfbb30c2e154b149db11a062e1",
+      "pin": "cd5321edd93e2c58d31bd323ca5282172fce8f72",
       "base_pin_file": "daemon/bitcoin-abc-version",
       "tree": "596838d9694a4d33d18903f73627eeb4c04b373c",
       "state": "stacked",

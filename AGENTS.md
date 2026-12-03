@@ -7,7 +7,7 @@ belongs in the registered `daemon/` submodules, with exact pins in
 - Use `make -C daemon setup SERIES=all`, `source-verify`, and `source-plan`.
   Setup initializes exact submodule commits; it never replays mailboxes or
   overwrites a changed checkout. Builds use `daemon/.build/<series>`.
-- Shared engine changes belong in `daemon/ecashd` (`givelotus/bitcoin-abc`).
+- Shared engine changes belong in `daemon/ecashd` (`givelotus/ecashd`).
   Lotus-specific changes belong in `daemon/lotusd` (`givelotus/lotusd`). V1 uses
   the separate `daemon/lotusv1` checkout of that repository. Doged, Core and BCHN
   use `daemon/doged`, `daemon/bitcoind` and `daemon/bitcoincashd`.
