@@ -206,3 +206,154 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     details('All output fields', raw));
   return card;
 }
+
+const labelAcronyms: Readonly<Record<string, string>> = {
+  api: 'API',
+  avu: 'AVU',
+  bps: 'bps',
+  gh: 'GH',
+  hs: 'H/s',
+  id: 'ID',
+  kb: 'kB',
+  kwh: 'kWh',
+  pct: '%',
+  secs: 'seconds',
+  tx: 'Tx',
+  txhash: 'Wire hash',
+  txid: 'TxID',
+  usd: 'USD',
+  utxos: 'UTXOs',
+  xpi: 'XPI',
+};
+
+export function formatFieldLabel(key: string): string {
+  const words = key.split('_').filter(Boolean);
+  if (!words.length) return key;
+  return words.map((word, index) => {
+    const lower = word.toLowerCase();
+    const acronym = Object.hasOwn(labelAcronyms, lower) ? labelAcronyms[lower] : undefined;
+    if (acronym !== undefined) return acronym;
+    return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+  }).join(' ');
+}
+
+export function assetList(data: ObjectValue): HTMLElement[] {
+  const items = (data.items as Json[]).map(object);
+  if (items.length === 0) return [node('p', 'No tokens or assets indexed yet.')];
+
+  const count = items.length === 1 ? '1 asset shown' : items.length + ' assets shown';
+  const summary = node('p', data.exhausted === true ? count : count + ' · More pages available');
+  const list = node('ul');
+  list.className = 'asset-list';
+  for (const item of items) {
+    const row = node('li');
+    const id = String(item.token_id);
+    const firstSeen = object(item.first_seen);
+    const events = String(item.event_count);
+    const outputs = String(item.output_count);
+    const seen = node('span');
+    seen.append('First seen in ', link('/blocks/' + String(firstSeen.block_id), 'Block ' + String(firstSeen.height)));
+    row.append(
+      wireIdentity('Asset', id, '/assets/'),
+      seen,
+      node('span', events + (events === '1' ? ' event' : ' events')),
+      node('span', outputs + (outputs === '1' ? ' output' : ' outputs')),
+    );
+    list.append(row);
+  }
+  return [summary, list];
+}
+
+const statusReasonLabels: Readonly<Record<string, string>> = {
+  ready: 'Ready',
+  initializing: 'Initializing',
+  catching_up: 'Catching up',
+  authority_unknown: 'Authority unknown',
+  recovery: 'Recovery',
+  busy: 'Busy',
+  schema_incomplete: 'Schema incomplete',
+  index_error: 'Index error',
+};
+
+const capabilityLabels: Readonly<Record<string, string>> = {
+  blocks: 'Blocks',
+  transactions: 'Transactions',
+  transaction_wire: 'Transaction wire',
+  outputs: 'Outputs',
+  assets: 'Assets',
+  asset_events: 'Asset events',
+  branches: 'Branches',
+  accepted_pool: 'Accepted pool',
+  detached_history: 'Detached history',
+  finality: 'Finality',
+  stats: 'Network stats',
+  pool_telemetry: 'Pool telemetry',
+  price_oracle: 'Price oracle',
+};
+
+function formatAnchor(value: Json | undefined, format: Intl.NumberFormat): string | HTMLElement {
+  if (value === null || value === undefined) return 'Unknown / not applicable';
+  const anchor = object(value);
+  const id = String(anchor.block_id);
+  const wrap = node('span');
+  wrap.append(link('/blocks/' + id, 'Block ' + format.format(BigInt(String(anchor.height)))), ' · ', node('code', id));
+  return wrap;
+}
+
+export function indexStatusView(status: ObjectValue): HTMLElement[] {
+  const format = new Intl.NumberFormat();
+  const formatCount = (value: Json | undefined, unit?: string) => {
+    const formatted = format.format(BigInt(String(value)));
+    return unit ? formatted + ' ' + unit : formatted;
+  };
+  const card = (heading: string, rows: [string, string | HTMLElement][]) => {
+    const s = node('section');
+    s.append(node('h3', heading), fields(rows));
+    return s;
+  };
+
+  const reason = String(status.reason);
+  const reasonLabel = (Object.hasOwn(statusReasonLabels, reason) ? statusReasonLabels[reason] : undefined) ?? formatFieldLabel(reason);
+  const readiness = card('Service readiness', [
+    ['Status', status.ready === true ? 'Ready' : 'Unavailable'],
+    ['Reason', reasonLabel],
+    ['API version', String(status.api_version)],
+    ['Service epoch', node('code', String(status.service_epoch))],
+    ['Generation', status.generation === null ? 'Unknown / not applicable' : formatCount(status.generation)],
+  ]);
+
+  const cov = status.coverage === null ? null : object(status.coverage);
+  const anchors = card('Chain anchors & coverage', [
+    ['Indexed anchor', formatAnchor(status.indexed_anchor, format)],
+    ['Authoritative anchor', formatAnchor(status.authoritative_anchor, format)],
+    ['Coverage range', cov ? 'Blocks ' + formatCount(cov.from_height) + '–' + formatCount(cov.through_height) : 'Unknown / not applicable'],
+    ['Coverage status', cov ? (cov.complete === true ? 'Complete' : 'Incomplete') + ' (' + formatFieldLabel(String(cov.scope)).toLowerCase() + ')' : 'Unknown / not applicable'],
+  ]);
+
+  const bind = object(status.binding);
+  const bindingCard = card('Network binding', [
+    ['Chain ID', node('code', String(bind.chain_id))],
+    ['Genesis block', wireIdentity('Genesis block', bind.genesis, '/blocks/')],
+    ['Index profile ID', node('code', String(bind.profile_id))],
+  ]);
+
+  const caps = object(status.capabilities);
+  const capRows: [string, string | HTMLElement][] = Object.entries(caps).map(([key, enabled]) => [
+    (Object.hasOwn(capabilityLabels, key) ? capabilityLabels[key] : undefined) ?? formatFieldLabel(key),
+    enabled === true ? 'Enabled' : 'Disabled',
+  ]);
+  const capabilitiesCard = card('Capabilities', capRows);
+
+  const limits = object(status.limits);
+  const limitsCard = card('Service limits', [
+    ['Max request size', formatCount(limits.request_bytes, 'bytes')],
+    ['Max response size', formatCount(limits.response_bytes, 'bytes')],
+    ['Max page size', formatCount(limits.page_size, 'records')],
+    ['Max cursor size', formatCount(limits.cursor_bytes, 'bytes')],
+    ['Max wire chunk', formatCount(limits.wire_chunk_bytes, 'bytes')],
+    ['Max examined records', formatCount(limits.examined_records)],
+    ['Max key reads', formatCount(limits.key_reads)],
+  ]);
+
+  return [readiness, anchors, bindingCard, capabilitiesCard, limitsCard];
+}

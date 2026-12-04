@@ -1,6 +1,6 @@
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { recentBlockActivity, networkOverview, blockSummary, blockTransactions, inputCard, link, node, outputCard, transactionSummary } from './records.js';
+import { assetList, blockSummary, blockTransactions, formatFieldLabel, indexStatusView, inputCard, link, networkOverview, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
 import { nativeAddress } from './address-codec.js';
@@ -64,7 +64,7 @@ function button(label:string,fn:()=>void){const b=node('button',label) as HTMLBu
 function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  if(value===null)return node('span','Unknown / not applicable');
  if(Array.isArray(value)){const list=node('ol');if(!value.length)list.append(node('li','No records on this page.'));for(const v of value){const li=node('li');li.append(render(v));list.append(li);}return list;}
- if(typeof value==='object'){const dl=node('dl');for(const [k,v] of Object.entries(value)){const dd=node('dd');dd.append(render(v,k,value));dl.append(node('dt',k.replaceAll('_',' ')),dd);}return dl;}
+ if(typeof value==='object'){const dl=node('dl');for(const [k,v] of Object.entries(value)){const dd=node('dd');dd.append(render(v,k,value));dl.append(node('dt',formatFieldLabel(k)),dd);}return dl;}
  let prefix=key==='prev_txid'&&parent?.kind==='mint'?'/assets/':key==='txid'||key==='prev_txid'&&parent?.kind==='spend'?'/transactions/by-id/':key==='txhash'?'/transactions/by-hash/':key==='block_id'||key==='prev_id'?'/blocks/':key==='token_id'&&parent?.has_token!==false?'/assets/':null;
  if(prefix&&typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)&&!(prefix==='/blocks/'&&/^0{64}$/.test(value))){const a=node('a',value) as HTMLAnchorElement;a.href='#'+prefix+value;return a;}
  return node(key.includes('wire')||key.includes('hex')?'code':'span',String(value));
@@ -135,6 +135,7 @@ async function showMinerMessage(transactions: Envelope, pinned: PinnedView, targ
  target.append(card);
 }
 async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>{
+ clearSearchError();
  controller.abort();
  controller=new AbortController();
  const own=controller, pinned=new PinnedView(client,own.signal);
@@ -199,7 +200,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   }
   else if(route==='/status'){
    const status=await client.status(own.signal);
-   pending.append(node('h2','Index status'),render(status));
+   pending.append(node('h2','Index status'),...indexStatusView(status));
   }
   else if(route==='/stats'||route.startsWith('/stats?')){
    pending.append(node('h2','Network statistics'),node('p','Canonical difficulty, hashrate, native-XPI supply, protocol burns, rewards, and read-only pool telemetry. Unavailable sources are labeled Unknown / not applicable, never zero.'));
@@ -245,6 +246,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(/^\/assets\/[^/?]+$/.test(route)){pending.append(node('h2','Native asset'),node('p','Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.'));const env=await load('Registry detail',route),id=hash(env.data.token_id);await load('Events','/assets/'+id+'/events');await load('Output history including burns','/assets/'+id+'/outputs?view=history');await load('Unspent outputs','/assets/'+id+'/outputs?view=unspent');}
   else if(route==='/blocks'){pending.append(node('h2','Canonical blocks'));await load('Latest blocks',route+'?page_size=12',undefined,data=>recentBlockActivity((data.items as Json[]).map(object)));}
   else if(route.startsWith('/outputs/')){pending.append(node('h2','Historical output'));await load('Output',route,undefined,data=>[outputCard(data,render(data))]);}
+  else if(route==='/assets'||route.startsWith('/assets?')){pending.append(node('h2','Native assets'));await load('Indexed assets',route,undefined,assetList);}
   else{pending.append(node('h2','Native assets'));await load('Records',route);}
   own.signal.throwIfAborted();
   const moveFocus=results.contains(document.activeElement) && document.activeElement!==results;
@@ -370,6 +372,7 @@ let keyboardRoute = '';
 document.addEventListener('click', event => {
  const target = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#/"]') : null;
  if (!target || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+ clearSearchError();
  keyboardRoute = event.detail === 0 && target.hash !== location.hash ? target.hash.slice(1) : '';
 });
 function setHashSilently(route: string) {
@@ -482,6 +485,7 @@ window.addEventListener('hashchange', async () => {
   suppressHash = '';
   return;
  }
+ clearSearchError();
  const route = location.hash.slice(1) || '/network';
  const generation = ++routeGeneration;
  const moveHeadingFocus = route === keyboardRoute;

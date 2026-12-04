@@ -106,7 +106,10 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
     const status = async path => (await fetch(url + path)).status;
     const index = await fetch(url);
     assert.match(index.headers.get('content-security-policy'), /connect-src 'self';/);
-    assert.match(await index.text(), /<form id="connect" hidden>/);
+    const html = await index.text();
+    assert.match(html, /<form id="connect" hidden>/);
+    assert.match(html, /PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY/);
+    assert.doesNotMatch(html, /lotus v2/i);
     assert.equal(await status('/readyz'), 200);
     assert.equal(await status('/v1/explorer/blocks'), 200);
     reported = checkpoint;

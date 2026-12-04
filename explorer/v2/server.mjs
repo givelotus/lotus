@@ -63,9 +63,9 @@ if (pinned) {
         checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
-  networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS V2 · TEST FUNDS ONLY'
-    : canonicalHost ? 'TESTNET · LOTUS V2 · TEST FUNDS ONLY'
-    : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS V2 · TEST FUNDS ONLY' : 'LOTUS V2';
+  networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
+    : canonicalHost ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
+    : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
   if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
@@ -277,6 +277,6 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(Number(port), deployed ? '0.0.0.0' : '127.0.0.1', () => {
   const address = server.address();
-  console.log(`Lotus V2 explorer: http://${address.address}:${address.port}/`);
+  console.log(`Lotus Explorer: http://${address.address}:${address.port}/`);
 });
 process.on('SIGTERM', () => server.close());

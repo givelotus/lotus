@@ -164,8 +164,12 @@ async function checkPublicReads(t, deployed) {
   const port = Number(String(output).match(deployed ? /0\.0\.0\.0:(\d+)/ : /127\.0\.0\.1:(\d+)/)[1]);
   const index = await staticAsset(port, '/');
   assert.equal(index.status, 200);
-  assert.match(index.body.toString(), /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
-  assert.match(index.body.toString(), /<a class="return-button" href="https:\/\/lotus\.net\/">/);
+  const indexHtml = index.body.toString();
+  assert.match(indexHtml, /<title>Lotus · Explorer<\/title>/);
+  assert.match(indexHtml, /TESTNET · LOTUS · TEST FUNDS ONLY/);
+  assert.doesNotMatch(indexHtml, /lotus v2/i);
+  assert.match(indexHtml, /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
+  assert.match(indexHtml, /<a class="return-button" href="https:\/\/lotus\.net\/">/);
   const icon = await staticAsset(port, '/favicon.png');
   assert.equal(icon.status, 200);
   assert.equal(icon.type, 'image/png');
