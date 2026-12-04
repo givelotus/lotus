@@ -19,8 +19,10 @@ class WalletBalance {
 }
 
 class PendingPaymentException implements Exception {
-  const PendingPaymentException({this.located = false});
-  final bool located;
+  const PendingPaymentException({this.recoveredTxid});
+
+  final String? recoveredTxid;
+  bool get located => recoveredTxid != null;
 }
 
 typedef BalanceUpdateHandler = void Function(WalletBalance result);
@@ -353,10 +355,10 @@ class Wallet {
   /// Each broadcast is preceded by a durable TxID when secure storage is
   /// configured. If its response is lost, only a positive lookup of that
   /// same transaction releases the fence. A 404 may race an accepted send.
-  Future<void> _reconcileUncertain(ChronikV2Client client) async {
+  Future<String?> _reconcileUncertain(ChronikV2Client client) async {
     final stored =
         _uncertainTxid ?? await _paymentStorage?.read(key: _journalKey);
-    if (stored == null) return;
+    if (stored == null) return null;
     try {
       final txid = Uint8List.fromList(HEX.decode(stored));
       if (txid.length != 32) throw const FormatException();
@@ -368,12 +370,23 @@ class Wallet {
         await _acceptIndexedTransaction(txid, transaction);
       }
       await _forgetUncertain();
+      return txidToRpcHex(txid);
     } catch (_) {
       throw const PendingPaymentException();
     }
-    // The payer asked about the same uncertain operation. Do not turn
-    // successful reconciliation into a fresh payment.
-    throw const PendingPaymentException(located: true);
+  }
+
+  /// Looks up an earlier payment without constructing or broadcasting one.
+  Future<String?> checkPendingPayment() async {
+    if (_sending || _closed) throw const PendingPaymentException();
+    _sending = true;
+    try {
+      final client = _requireChronik();
+      await client.verifyIdentity();
+      return await _reconcileUncertain(client);
+    } finally {
+      _sending = false;
+    }
   }
 
   Future<void> _forgetUncertain() async {
@@ -394,7 +407,9 @@ class Wallet {
     try {
       final client = _requireChronik();
       await client.verifyIdentity();
-      await _reconcileUncertain(client);
+      if (await _reconcileUncertain(client) case final recovered?) {
+        throw PendingPaymentException(recoveredTxid: recovered);
+      }
       final built = constructTransaction([V2Recipient(recipient, amount)]);
       final txidHex = HEX.encode(built.txid);
       await _paymentStorage?.write(key: _journalKey, value: txidHex);

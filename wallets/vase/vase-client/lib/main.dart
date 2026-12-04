@@ -133,7 +133,7 @@ class _VaseAppState extends State<VaseApp> {
         return;
       }
       draft.setPayment(payment.address, payment.amount);
-      final location = _router.routerDelegate.currentConfiguration.uri.path;
+      final location = _router.state.uri.path;
       if (location != '/send' && !_openingSend) {
         _openingSend = true;
         unawaited(

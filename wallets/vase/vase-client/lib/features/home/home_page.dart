@@ -44,9 +44,14 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  bool get _scannerActive =>
+      widget.active &&
+      !_detailsOpen &&
+      (ModalRoute.isCurrentOf(context) ?? true);
+
   void _onScan(String? result) {
-    if (!widget.active ||
-        _detailsOpen ||
+    if (!mounted ||
+        !_scannerActive ||
         result == null ||
         result.trim().isEmpty) {
       return;
@@ -79,7 +84,7 @@ class _HomePageState extends State<HomePage> {
         onVerticalDragStart: (_) => _verticalDrag = 0,
         onVerticalDragUpdate: (details) => _verticalDrag += details.delta.dy,
         onVerticalDragEnd: (_) {
-          if (widget.active && !_detailsOpen && _verticalDrag >= 64) {
+          if (_scannerActive && _verticalDrag >= 64) {
             _openPage('/settings');
           }
           _verticalDrag = 0;
@@ -88,7 +93,7 @@ class _HomePageState extends State<HomePage> {
           fit: StackFit.expand,
           children: [
             // Unmount the camera while another page is open, then resume on return.
-            if (widget.active && !_detailsOpen)
+            if (_scannerActive)
               widget.scannerBuilder?.call(_onScan) ??
                   QRView(onScanResult: _onScan)
             else

@@ -119,13 +119,134 @@ void main() {
       );
       expect(find.text('Transaction sent!'), findsOneWidget);
 
-      await tester.tap(find.text('Done'));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(send.address, isEmpty);
+      expect(send.amount, BigInt.zero);
       expect(chronik.broadcasts, hasLength(1));
       await tester.tap(find.byIcon(Icons.navigate_before));
       await tester.pumpAndSettle();
       expect(find.text('Send'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'warm link updates the only send route and unmounts the covered scanner',
+    (tester) async {
+      final model = WalletModel(null, initialize: false)
+        ..initialized = true
+        ..balance = WalletBalance(balance: BigInt.from(5000000));
+      final send = SendModel();
+      final links = StreamController<String>();
+      addTearDown(model.dispose);
+      addTearDown(send.dispose);
+      addTearDown(links.close);
+      late ValueChanged<String?> cameraCallback;
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: model),
+            ChangeNotifierProvider.value(value: send),
+          ],
+          child: VaseApp(
+            paymentLinks: links.stream,
+            scannerBuilder: (callback) {
+              cameraCallback = callback;
+              return const ColoredBox(
+                key: ValueKey('camera'),
+                color: Colors.black,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+      links.add(fixtureUri(1000001));
+      await tester.pumpAndSettle();
+      expect(send.address, fixtureAddress);
+      expect(find.byTooltip('Review payment'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.navigate_before));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Review payment'), findsNothing);
+      expect(find.byKey(const ValueKey('camera')), findsOneWidget);
+
+      final coveredCamera = cameraCallback;
+      links.add(fixtureUri(2000000));
+      await tester.pumpAndSettle();
+      expect(send.amount, BigInt.from(2000000));
+      expect(
+        find.byKey(const ValueKey('camera'), skipOffstage: false),
+        findsNothing,
+      );
+      final unrelated = fixtureKey(4).address(V2Network.regtest).encode();
+      coveredCamera('lotus:$unrelated?amount=1');
+      await tester.pumpAndSettle();
+      expect(send.address, fixtureAddress);
+      expect(send.amount, BigInt.from(2000000));
+      await tester.tap(find.byIcon(Icons.navigate_before));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('camera')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a lost acknowledgment closes the original review without broadcasting again',
+    (tester) async {
+      final keys = fixtureKeys();
+      final chronik = FakeChronik()
+        ..loseBroadcastResponse = true
+        ..confirmed.add(
+          FakeCoin(
+            Uint8List(32)..[0] = 1,
+            0,
+            V2Output.payment(BigInt.from(10000000), keys.receiveKey.branchRoot),
+            10,
+            1,
+          ),
+        );
+      final wallet = Wallet(keys, chronik: chronik.client);
+      await tester.runAsync(wallet.updateUtxosChronik);
+      wallet.refreshBalanceLocal();
+      final model = WalletModel(null, initialize: false)
+        ..wallet = wallet
+        ..initialized = true
+        ..balance = WalletBalance(balance: wallet.balanceSatoshis());
+      final send = SendModel();
+      addTearDown(model.dispose);
+      addTearDown(send.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: model),
+            ChangeNotifierProvider.value(value: send),
+          ],
+          child: VaseApp(initialPaymentLink: fixtureUri(1000001)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Review payment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm & send'));
+      await tester.pumpAndSettle();
+      expect(chronik.broadcasts, hasLength(1));
+      expect(find.text('Confirm & send'), findsNothing);
+
+      chronik.loseBroadcastResponse = false;
+      await tester.tap(find.text('Check payment status'));
+      await tester.pumpAndSettle();
+      expect(chronik.broadcasts, hasLength(1));
+      expect(find.text('Earlier transaction found'), findsOneWidget);
+      expect(find.text('Check payment status'), findsNothing);
+      expect(find.text('Confirm & send'), findsNothing);
+      expect(send.address, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(send.amount, BigInt.zero);
+      expect(chronik.broadcasts, hasLength(1));
       expect(tester.takeException(), isNull);
     },
   );

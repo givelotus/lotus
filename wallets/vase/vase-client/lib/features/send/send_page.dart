@@ -187,15 +187,23 @@ class SendPage extends HookWidget {
                 final amount = sendModel.amount;
                 sendModel.reviewOpen = true;
                 try {
-                  final sent = await showModalBottomSheet<bool>(
+                  await showModalBottomSheet<void>(
                     context: context,
                     isDismissible: false,
                     enableDrag: false,
                     isScrollControlled: true,
-                    builder: (_) =>
-                        TransactionModal(address: address, amount: amount),
+                    builder: (_) => TransactionModal(
+                      address: address,
+                      amount: amount,
+                      onConsumed: () {
+                        if (context.mounted &&
+                            sendModel.address == address &&
+                            sendModel.amount == amount) {
+                          sendModel.clear();
+                        }
+                      },
+                    ),
                   );
-                  if (sent == true && context.mounted) sendModel.clear();
                 } finally {
                   sendModel.reviewOpen = false;
                 }
@@ -212,41 +220,64 @@ class TransactionModal extends HookWidget {
     super.key,
     required this.address,
     required this.amount,
+    required this.onConsumed,
   });
 
   final String address;
   final BigInt amount;
+  final VoidCallback onConsumed;
 
   @override
   Widget build(BuildContext context) {
     final loading = useState(false);
     final transactionId = useState<String?>(null);
     final failure = useState<String?>(null);
+    final checking = useState(false);
+    final recovered = useState(false);
+    final closed = useState(false);
     final txid = transactionId.value;
     final wallet = context.watch<WalletModel>().wallet;
 
+    void consume(String? paymentId, {bool earlier = false}) {
+      if (!context.mounted) return;
+      closed.value = true;
+      recovered.value = earlier;
+      transactionId.value = paymentId;
+      onConsumed();
+    }
+
     Future<void> confirm() async {
-      if (loading.value || transactionId.value != null || wallet == null)
-        return;
+      if (loading.value || closed.value || wallet == null) return;
       loading.value = true;
       failure.value = null;
       try {
+        if (checking.value) {
+          final previous = await wallet.checkPendingPayment();
+          consume(previous, earlier: true);
+          if (previous == null && context.mounted) {
+            failure.value =
+                'No pending payment record was found. Check your wallet before opening a new payment.';
+          }
+          return;
+        }
         final transaction = await wallet.sendTransaction(
           parseRecipient(address),
           amount,
         );
-        if (context.mounted) {
-          transactionId.value = txidToRpcHex(transaction.txid);
-        }
+        consume(txidToRpcHex(transaction.txid));
       } on V2PaymentException catch (e) {
         if (context.mounted) failure.value = e.reason;
       } on V2AddressException {
         if (context.mounted) failure.value = 'Invalid Lotus address.';
       } on PendingPaymentException catch (error) {
         if (context.mounted) {
-          failure.value = error.located
-              ? 'The previous transaction was found. This payment was not sent.'
-              : 'Payment status is unknown. Check before paying again.';
+          if (error.recoveredTxid case final previous?) {
+            consume(previous, earlier: true);
+          } else {
+            checking.value = true;
+            failure.value =
+                'Payment status is unknown. Check its status before opening another payment.';
+          }
         }
       } on ChronikV2Exception {
         if (context.mounted) {
@@ -269,12 +300,18 @@ class TransactionModal extends HookWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                txid == null ? 'Review payment' : 'Transaction sent!',
+                recovered.value
+                    ? (txid == null
+                          ? 'Payment status'
+                          : 'Earlier transaction found')
+                    : (txid == null ? 'Review payment' : 'Transaction sent!'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              Text(formatAmount(amount: amount)),
-              SelectableText(address),
+              if (!recovered.value) ...[
+                Text(formatAmount(amount: amount)),
+                SelectableText(address),
+              ],
               const Text('Lotus regtest · Test funds'),
               if (txid != null) ...[
                 const SizedBox(height: 12),
@@ -293,19 +330,23 @@ class TransactionModal extends HookWidget {
                     liveRegion: true,
                     child: Text(failure.value ?? 'Wallet unavailable'),
                   ),
-                if (wallet != null) ...[
+                if (wallet != null && !closed.value) ...[
                   const SizedBox(height: 12),
                   FilledButton(
                     onPressed: confirm,
-                    child: const Text('Confirm & send'),
+                    child: Text(
+                      checking.value
+                          ? 'Check payment status'
+                          : 'Confirm & send',
+                    ),
                   ),
                 ],
               ],
               TextButton(
                 onPressed: loading.value
                     ? null
-                    : () => Navigator.of(context).pop(txid != null),
-                child: Text(txid == null ? 'Cancel' : 'Done'),
+                    : () => Navigator.of(context).pop(),
+                child: Text(closed.value ? 'Done' : 'Cancel'),
               ),
             ],
           ),
