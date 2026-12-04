@@ -18,10 +18,12 @@ for line in lines:
     if line.startswith('code=code.replace(') and '-txreconfull=1' in line:
         result.extend([
             "has_txreconfull = any('txreconfull' in f.read_text(errors='replace') for f in (a.source/'src').glob('*.cpp'))",
+            "has_hbtx = any('highbandwidthtx' in f.read_text(errors='replace') for f in (a.source/'src').glob('*.cpp'))",
             "if a.series == 'v2' and has_txreconfull:",
             '    '+line,
             'else:',
-            '    code=code.replace(\'"-server=1",\', \'"-server=1", "-avalanche=0",\')',
+            '    extra = \'"-server=1", "-avalanche=0",\' + (\' "-highbandwidthtx=1",\' if (a.series == \'l1\' and has_hbtx) else \'\')',
+            '    code=code.replace(\'"-server=1",\', extra)',
         ])
         changed+=1
     elif line.startswith('adaptations.append(') and 'Explicit current527' in line:
