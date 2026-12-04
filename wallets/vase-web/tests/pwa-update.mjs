@@ -233,7 +233,7 @@ async function fundWallet(page) {
   await page.getByLabel('Recipient address').fill(recipient);
   await page.getByLabel('Amount in XPI').fill('1.234567');
   await press(page, 'Review payment');
-  await press(page, 'Send payment');
+  await page.getByRole('button', { name: /^(?:Send payment|Pay .+ XPI)$/ }).and(page.locator(':enabled')).press('Enter');
   await page.getByRole('status').filter({ hasText: 'Sent · Waiting for confirmation' }).waitFor();
   const txid = await page.getByLabel('Transaction ID').inputValue();
   assert.match(txid, /^[0-9a-f]{64}$/);

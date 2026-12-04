@@ -147,7 +147,7 @@ final class SafariLauncherTests: XCTestCase {
         if keyboardDone.exists { keyboardDone.firstMatch.tap() }
         safari.webViews.buttons["Review payment"].tap()
         XCTAssertTrue(safari.staticTexts["Total debit"].waitForExistence(timeout: 12))
-        safari.webViews.buttons["Send payment"].tap()
+        safari.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pay '")).firstMatch.tap()
         XCTAssertTrue(safari.staticTexts["Sent · Waiting for confirmation"].waitForExistence(timeout: 20))
         let txid = try XCTUnwrap(safari.webViews.textViews["Transaction ID"].value as? String)
         XCTAssertNotNil(txid.range(of: "^[a-f0-9]{64}$", options: .regularExpression))

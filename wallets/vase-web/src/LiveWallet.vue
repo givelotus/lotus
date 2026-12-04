@@ -8,6 +8,9 @@ import ReceiveAddress from './ReceiveAddress.vue';
 import AmountCalculator from './AmountCalculator.vue';
 import ActivityList from './ActivityList.vue';
 import { readActivity } from './activity.js';
+import {
+  CONTACT_LABEL_MAX_LENGTH, getContactLabel, getContactsMap, listContacts, removeContact, saveContact,
+} from './contacts.js';
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { formatXpi } from './profile.js';
@@ -17,6 +20,7 @@ import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wal
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
+  checkpoint: { type: String, default: '' },
   paymentRequest: { type: Object, default: null },
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
@@ -40,6 +44,11 @@ const receiptIdField = ref(null);
 const receiptUrl = computed(() => receipt.value?.status === 'confirmed'
   ? explorerOrigin + '/#/transactions/by-id/' + receipt.value.txid : '');
 const copyStatus = ref('');
+const contactStatus = ref('');
+const savedContacts = ref([]);
+const contactsByAddress = ref({});
+const contactNickname = ref('');
+const receiptNickname = ref('');
 const unresolved = ref('');
 const externalRequest = ref(false);
 const insufficientBalanceHint = ref(false);
@@ -48,6 +57,45 @@ const error = ref('');
 let wallet;
 let mounted = true;
 let paymentRequestConsumed = false;
+
+const normalizedRecipient = computed(() => recipient.value.trim().toLowerCase());
+const reviewContactLabel = computed(() => {
+  const address = payment.value?.recipient?.toLowerCase();
+  return address ? (contactsByAddress.value[address] ?? '') : '';
+});
+const receiptContactLabel = computed(() => {
+  const address = receipt.value?.payment?.recipient?.toLowerCase();
+  return address ? (contactsByAddress.value[address] ?? '') : '';
+});
+
+function refreshContacts() {
+  savedContacts.value = listContacts(props.checkpoint);
+  contactsByAddress.value = getContactsMap(props.checkpoint);
+}
+
+function selectContact(contact) {
+  recipient.value = contact.address;
+  contactNickname.value = contact.label;
+  error.value = '';
+}
+
+function saveReceiptContact() {
+  const address = receipt.value?.payment?.recipient;
+  if (!address) return;
+  const saved = saveContact(props.checkpoint, address, receiptNickname.value);
+  refreshContacts();
+  receiptNickname.value = saved;
+  contactStatus.value = saved ? 'Contact nickname saved in this browser.' : 'Contact nickname removed.';
+}
+
+function clearReceiptContact() {
+  const address = receipt.value?.payment?.recipient;
+  if (!address) return;
+  removeContact(props.checkpoint, address);
+  refreshContacts();
+  receiptNickname.value = '';
+  contactStatus.value = 'Contact nickname removed.';
+}
 
 const screenTitle = computed(() => ({
   receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
@@ -75,6 +123,7 @@ async function show(next) {
   if (screen.value === 'settings') emit('leave-settings');
   error.value = '';
   copyStatus.value = '';
+  contactStatus.value = '';
   screen.value = next;
   await nextTick();
   title.value?.focus();
@@ -125,6 +174,7 @@ async function applyPaymentRequest(request) {
     return;
   }
   recipient.value = validRecipient;
+  contactNickname.value = getContactLabel(props.checkpoint, validRecipient);
   externalRequest.value = true;
   insufficientBalanceHint.value = false;
   payment.value = undefined;
@@ -206,6 +256,7 @@ async function receive() {
 function compose(address = '') {
   if (!wallet || busy.value || unresolved.value) return;
   recipient.value = address;
+  contactNickname.value = address ? getContactLabel(props.checkpoint, address) : '';
   amount.value = '';
   payment.value = undefined;
   externalRequest.value = false;
@@ -216,6 +267,7 @@ function compose(address = '') {
 function home() {
   if (busy.value) return;
   recipient.value = '';
+  contactNickname.value = '';
   amount.value = '';
   payment.value = undefined;
   receiveAddress.value = '';
@@ -257,6 +309,10 @@ async function review() {
     const amountAtoms = parseLiveAmount(amount.value);
     const fee = await wallet.estimateFee(requestFor({ recipient: address, amountAtoms }));
     if (!mounted) return;
+    if (contactNickname.value.trim()) {
+      contactNickname.value = saveContact(props.checkpoint, address, contactNickname.value);
+      refreshContacts();
+    }
     payment.value = paymentDetails(address, amountAtoms, fee);
     await show('review');
   });
@@ -269,13 +325,21 @@ async function readReceipt(txid) {
   if (status === 'unknown') unresolved.value = txid;
   await updateHistory();
   const record = history.value?.find((item) => item.txid === txid);
-  if (record) receipt.value = { ...receipt.value, record, payment: record.direction === 'sent' ? receiptDetails(record) : undefined };
+  if (record) {
+    const details = record.direction === 'sent' ? receiptDetails(record) : undefined;
+    receipt.value = { ...receipt.value, record, payment: details };
+    if (details?.recipient && !receiptNickname.value) {
+      receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
+    }
+  }
 }
 
 async function openReceipt(txid) {
   if (busy.value) return;
   const record = history.value?.find((item) => item.txid === txid);
-  receipt.value = { txid, status: 'checking', record, payment: record?.direction === 'sent' ? receiptDetails(record) : undefined };
+  const details = record?.direction === 'sent' ? receiptDetails(record) : undefined;
+  receipt.value = { txid, status: 'checking', record, payment: details };
+  receiptNickname.value = details?.recipient ? getContactLabel(props.checkpoint, details.recipient) : '';
   await show('receipt');
   await update(() => readReceipt(txid));
 }
@@ -351,6 +415,7 @@ async function refreshReceipt() {
 }
 
 onMounted(() => {
+  refreshContacts();
   if (screen.value === 'history') title.value?.focus();
   sync();
 });
@@ -401,7 +466,7 @@ onBeforeUnmount(() => {
         </header>
         <p v-if="historyStatus" role="status" class="small muted">{{ historyStatus }}</p>
         <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
-          :unresolved-payment="unresolved" @open="openReceipt" />
+          :unresolved-payment="unresolved" :contacts="contactsByAddress" @open="openReceipt" />
       </section>
       <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
     </section>
@@ -431,9 +496,22 @@ onBeforeUnmount(() => {
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
           autocomplete="off" placeholder="0.00" :disabled="busy" required @input="insufficientBalanceHint = false">
         <AmountCalculator v-if="mobile" v-model="amount" />
+        <div v-if="savedContacts.length" class="saved-contacts" role="region" aria-label="Saved contacts">
+          <p class="saved-contacts-label">Saved contacts</p>
+          <div class="contact-chips">
+            <button v-for="contact in savedContacts" :key="contact.address" type="button"
+              class="contact-chip" :class="{ 'contact-chip--active': normalizedRecipient === contact.address }"
+              :disabled="busy" @click="selectContact(contact)">
+              {{ contact.label }}
+            </button>
+          </div>
+        </div>
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
           autocapitalize="off" maxlength="90" placeholder="txpi1…" :disabled="busy" required></textarea>
+        <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
+        <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
+          autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
         <div class="actions">
           <button type="submit" :disabled="busy || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
@@ -444,9 +522,10 @@ onBeforeUnmount(() => {
         <p v-if="externalRequest" role="note" class="external-request-banner">
           External payment request — verify the recipient and amount carefully
         </p>
-        <PaymentDetails :payment="payment" :network="networkName" />
+        <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address />
+        <p class="review-reassurance">One-time payment. The fee is locked before you sign. Confirmed payments cannot be reversed.</p>
         <div class="actions">
-          <button type="button" :disabled="busy" @click="send">Send payment</button>
+          <button type="button" :disabled="busy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
           <button type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
         </div>
@@ -468,7 +547,7 @@ onBeforeUnmount(() => {
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
         <ActivityList v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
-          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" @open="openReceipt" />
+          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" :contacts="contactsByAddress" @open="openReceipt" />
       </template>
 
       <slot v-else-if="screen === 'settings'" name="settings" />
@@ -479,7 +558,17 @@ onBeforeUnmount(() => {
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
         <button type="button" class="text-button copy-btn" @click="copyTransactionId">Copy transaction ID</button>
         <p role="status" class="inline-status small muted">{{ copyStatus }}</p>
-        <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" />
+        <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" :contact-label="receiptContactLabel" allow-full-address />
+        <form v-if="receipt.payment?.recipient" class="receipt-contact-form" @submit.prevent="saveReceiptContact">
+          <label for="receipt-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
+          <div class="receipt-contact-row">
+            <input id="receipt-contact-nickname" v-model="receiptNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
+              autocomplete="off" placeholder="e.g. Mom, Coffee Shop" :disabled="busy">
+            <button type="submit" class="secondary" :disabled="busy">{{ receiptContactLabel ? 'Update' : 'Save' }}</button>
+            <button v-if="receiptContactLabel" type="button" class="text-button" :disabled="busy" @click="clearReceiptContact">Remove</button>
+          </div>
+          <p v-if="contactStatus" role="status" class="inline-status small muted">{{ contactStatus }}</p>
+        </form>
         <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
           <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
           <p class="small muted">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
@@ -715,6 +804,78 @@ onBeforeUnmount(() => {
 .send-form > textarea { resize: none; }
 .send-form > .actions { margin-top: .75rem; }
 .send-form :disabled { opacity: .68; }
+.saved-contacts {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+  margin-top: .35rem;
+}
+.saved-contacts-label {
+  margin: 0;
+  font-size: .82rem;
+  font-weight: 500;
+  color: var(--text-label);
+}
+.contact-chips {
+  display: flex;
+  gap: .45rem;
+  overflow-x: auto;
+  padding: .1rem 0 .25rem;
+  scrollbar-width: thin;
+}
+.contact-chip {
+  flex: 0 0 auto;
+  min-height: 36px;
+  min-width: 0;
+  padding: .3rem .8rem;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-label);
+  border: 1px solid var(--border-subtle);
+  font-size: .86rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+.contact-chip:hover:not(:disabled) {
+  background: var(--bg-secondary-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+.contact-chip--active {
+  background: rgba(232, 93, 153, 0.18);
+  border-color: rgba(244, 114, 182, 0.52);
+  color: #fbcfe8;
+}
+.review-reassurance {
+  margin: .35rem 0 .1rem;
+  padding: .65rem .85rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  font-size: .86rem;
+  color: var(--text-secondary);
+}
+.receipt-contact-form {
+  display: grid;
+  gap: .45rem;
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.receipt-contact-form label { margin: 0; }
+.receipt-contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.receipt-contact-row input {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.receipt-contact-row button {
+  flex: 0 0 auto;
+}
 .receipt-status {
   display: inline-block;
   margin: .25rem 0 .5rem;
