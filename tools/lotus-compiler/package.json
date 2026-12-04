@@ -1,8 +1,35 @@
 {
-  "name": "@lotus/compiler",
+  "name": "@givelotus/compiler",
   "version": "0.1.0",
-  "private": true,
+  "description": "Lotus (XPI) smart-contract compiler featuring a Pratt parser, Forth IR, nominal hash types, static compute-unit (cu) bounds, and the Edition 2026.2 std/ library.",
+  "license": "MIT",
+  "homepage": "https://lotus.net/developers/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/givelotus/lotus.git",
+    "directory": "tools/lotus-compiler"
+  },
+  "bugs": {
+    "url": "https://github.com/givelotus/lotus/issues"
+  },
+  "keywords": [
+    "lotus",
+    "xpi",
+    "compiler",
+    "covenants",
+    "smart-contracts",
+    "utxo"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
+  "files": [
+    "dist/",
+    "std/",
+    "*.schema.json",
+    "README.md"
+  ],
   "exports": {
     ".": "./dist/compiler.js",
     "./runtime": "./dist/runtime.js",
@@ -29,6 +56,7 @@
   "scripts": {
     "build": "tsc -p .",
     "test": "npm run build && node --test test/*.test.mjs",
+    "prepublishOnly": "npm test",
     "demo:pipeline": "npm run build && node examples/compiler-pipeline/run.mjs"
   },
   "dependencies": {
