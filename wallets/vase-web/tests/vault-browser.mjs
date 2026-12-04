@@ -143,7 +143,7 @@ try {
   await codeElement.waitFor({ state: 'detached' });
   await fillPassword(first, 'incorrect wallet password');
   await button(first, 'Unlock wallet').click();
-  await first.getByRole('alert').filter({ hasText: 'Could not open' }).waitFor();
+  await first.getByRole('alert').filter({ hasText: 'Incorrect password' }).waitFor();
 
   execFileSync(process.execPath, ['scripts/fund-live.mjs', firstAddress], { stdio: 'pipe' });
   await fillPassword(first);

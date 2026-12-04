@@ -10,9 +10,12 @@ const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const hosted = import.meta.env.VITE_VASE_HOSTED_TESTNET === '1';
 const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
 const profile = selectVaseTestnetProfile(profileId, hosted, checkpoint);
-const statusOrigin = hosted ? 'https://wallet.lotus.net' : liveConnectOrigin;
+const statusOrigin = hosted
+  ? (import.meta.env.VITE_VASE_WALLET_ORIGIN || 'https://wallet.lotus.net')
+  : liveConnectOrigin;
 const { updateReady, applying, online, updateError, updated, applyUpdate, retryUpdateCheck } = useTestnetAppUpdate(props.registration, statusOrigin);
-const explorer = hosted ? 'https://explorer.lotus.net/'
+const explorer = hosted
+  ? (import.meta.env.VITE_VASE_EXPLORER_ORIGIN ? `${import.meta.env.VITE_VASE_EXPLORER_ORIGIN.replace(/\/$/, '')}/` : 'https://explorer.lotus.net/')
   : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/`;
 const connected = ref(null);
 const busy = ref(true);
@@ -125,7 +128,7 @@ onBeforeUnmount(() => {
     <p v-else>This private preview checks the network and opens the explorer. Wallet setup and payments require separate approval.</p>
     <p role="status">{{ busy
       ? connected ? 'Checking again. The explorer link opens the last verified block.' : 'Checking the node and explorer index…'
-      : connected ? (hosted ? 'Connected to the Lotus V2 testnet.' : 'Connected to the private Lotus V2 testnet.') : '' }}</p>
+      : connected ? (hosted ? 'Connected to the Lotus testnet.' : 'Connected to the private Lotus testnet.') : '' }}</p>
     <p role="alert">{{ error }}</p>
     <div :class="{ 'app-update': updateReady || applying || updateError || updated }">
       <p role="status">{{ applying ? 'Updating Vase…' : updateReady
@@ -171,12 +174,21 @@ dd { margin: 0 0 .7rem; overflow-wrap: anywhere; }
   place-items: center;
   min-block-size: 44px;
   max-inline-size: 100%;
-  padding: .4rem .8rem;
-  border-radius: 14px;
-  background: white;
-  color: #540094;
+  padding: .5rem 1.05rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #f8fafc;
+  color: #0b0e14;
   font-weight: 650;
   text-align: center;
+  text-decoration: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.explorer-link:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 16px rgba(0, 0, 0, 0.36);
 }
 details { margin: 1rem 0; }
 </style>

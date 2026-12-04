@@ -146,12 +146,12 @@ onBeforeUnmount(() => {
           <h2 id="wallet-backup">Back up this wallet</h2>
           <p>Keep the encrypted file and the password you use to unlock this wallet. You’ll need both to restore it.</p>
           <button type="button" @click="download">Download encrypted backup</button>
-          <p v-if="backupError" role="alert">{{ backupError }}</p>
+          <p v-if="backupError" role="alert" class="error">{{ backupError }}</p>
 
           <details class="recovery-options" @toggle="!$event.target.open && (recoveryCode = '')">
             <summary>Recovery code</summary>
             <p>This single Codex32 code restores your wallet without its old password. Anyone with the code can spend your funds. Keep it private.</p>
-            <button type="button" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
+            <button type="button" class="secondary" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
               aria-controls="wallet-recovery-code" @click="toggleRecoveryCode">
               {{ recoveryCode ? 'Hide recovery code' : 'Show recovery code' }}
             </button>
@@ -178,15 +178,18 @@ onBeforeUnmount(() => {
     </LiveWallet>
   </div>
   <main v-else class="wallet panel wallet-access">
-    <p class="fixture">{{ networkLabel }}</p>
+    <header class="access-header">
+      <p class="access-brand">Vase</p>
+      <p class="network-pill">{{ networkLabel }}</p>
+    </header>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
     <form v-if="mode" method="post" autocomplete="on" @submit.prevent="submit">
-      <p v-if="mode === 'restore'">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
-      <p v-else-if="mode === 'recover'">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>
-      <p v-else-if="mode === 'create' || mode === 'migrate'">Choose a password to unlock this wallet on this device. Citizens uses your email to sign in.</p>
-      <p v-if="['restore', 'recover'].includes(mode)">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
+      <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
+      <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>
+      <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
+      <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
-      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
+      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="3" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases…"></textarea></label>
       <input id="vase-username" class="sr-only" name="username" type="text" readonly tabindex="-1"
         aria-hidden="true" :value="walletIdentifier" autocomplete="username">
       <label for="vase-password">Wallet password</label>
@@ -198,31 +201,69 @@ onBeforeUnmount(() => {
           type="password" required autocomplete="new-password">
       </template>
       <div class="actions"><button :disabled="busy || applying">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
-      <button v-if="['create','restore','recover'].includes(mode)" type="button" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
-      <button v-if="mode === 'create'" type="button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
+      <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
+      <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
-    <p role="alert">{{ error }}</p>
+    <p role="alert" class="error">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>
+    <details v-if="mode === 'unlock'" class="unlock-help">
+      <summary>Need to restore a different wallet?</summary>
+      <p class="small muted">Open this Vase address in a fresh browser profile or on another device, then choose <strong>Use a backup</strong> or <strong>Use a recovery code</strong> on the setup screen.</p>
+    </details>
   </main>
 </template>
 <style scoped>
-.update-notice { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.5rem; padding:.5rem 1rem; }
-.update-notice p { margin:0; }
+.update-notice {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .6rem 1rem;
+  background: var(--bg-surface-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.update-notice p { margin: 0; font-size: .9rem; color: var(--text-label); }
+.access-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding-bottom: .85rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.access-brand {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  color: var(--text-primary);
+}
 .wallet-setting { padding: 1rem 0; overflow-wrap: anywhere; }
-.wallet-setting + .wallet-setting { border-top: 1px solid #ffffff63; }
+.wallet-setting + .wallet-setting { border-top: 1px solid var(--border-subtle); }
 .wallet-setting h2 { margin: 0 0 .55rem; font-size: 1.12rem; }
 .recovery-options { margin-top: .75rem; }
 .recovery-code textarea { resize: none; }
+.unlock-help {
+  margin-top: 1.1rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.unlock-help summary { font-size: .88rem; color: var(--text-secondary); }
 @media (min-width: 52rem) {
   .wallet-access {
-    min-height: 0; max-width: 30rem; margin: 2.5rem auto;
-    border: 1px solid #d4abff35; border-radius: .95rem;
-    background: #241634; padding: 1.55rem 1.65rem;
+    min-height: 0;
+    max-width: 30rem;
+    margin: 2.5rem auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-card);
+    padding: 1.65rem 1.75rem;
   }
   .wallet-access .actions { display: flex; flex-wrap: wrap; }
-  .wallet-access input {
-    background: #170f22; border: 1px solid #d4abff69; border-radius: .55rem; padding: .55rem .7rem;
-  }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 </style>

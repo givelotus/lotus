@@ -15,11 +15,11 @@ final class SafariLauncherTests: XCTestCase {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         safari.activate()
         XCTAssertTrue(safari.staticTexts["Send and receive Lotus"].waitForExistence(timeout: 12))
-        XCTAssertFalse(safari.staticTexts["Connected to the private Lotus V2 testnet."].exists)
+        XCTAssertFalse(safari.staticTexts["Connected to the private Lotus testnet."].exists)
         openLauncher(safari, name: "Vase · Testnet status", action: "Open Vase testnet status",
                      copy: "Private testnet · Read-only status")
 
-        XCTAssertTrue(safari.staticTexts["Connected to the private Lotus V2 testnet."].waitForExistence(timeout: 12))
+        XCTAssertTrue(safari.staticTexts["Connected to the private Lotus testnet."].waitForExistence(timeout: 12))
         XCTAssertTrue(safari.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Wallet setup and payments require separate approval.")).firstMatch.exists)
         let details = safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Network details")).firstMatch
         XCTAssertTrue(details.exists)
@@ -148,7 +148,7 @@ final class SafariLauncherTests: XCTestCase {
         safari.webViews.buttons["Review payment"].tap()
         XCTAssertTrue(safari.staticTexts["Total debit"].waitForExistence(timeout: 12))
         safari.webViews.buttons["Send payment"].tap()
-        XCTAssertTrue(safari.staticTexts["Accepted in mempool"].waitForExistence(timeout: 20))
+        XCTAssertTrue(safari.staticTexts["Pending confirmation"].waitForExistence(timeout: 20))
         let txid = try XCTUnwrap(safari.webViews.textViews["Transaction ID"].value as? String)
         XCTAssertNotNil(txid.range(of: "^[a-f0-9]{64}$", options: .regularExpression))
         func reverse(_ id: String) -> String {
@@ -174,7 +174,7 @@ final class SafariLauncherTests: XCTestCase {
         let script = try XCTUnwrap(validated["scriptPubKey"] as? String)
         XCTAssertEqual(paid["branches"] as? [String], [String(script.dropFirst(20).prefix(64))])
         safari.webViews.buttons["Refresh receipt"].tap()
-        XCTAssertTrue(safari.staticTexts["Mined"].waitForExistence(timeout: 12))
+        XCTAssertTrue(safari.staticTexts["Confirmed"].waitForExistence(timeout: 12))
         save("Vase confirmed test payment")
         safari.links["Open in private explorer"].tap()
         XCTAssertTrue(safari.staticTexts[txid].waitForExistence(timeout: 12))

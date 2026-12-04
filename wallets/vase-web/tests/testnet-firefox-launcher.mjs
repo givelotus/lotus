@@ -118,7 +118,7 @@ async function checkRegtestWallet() {
   await press('Review payment');
   await waitText('Total debit');
   await press('Send payment');
-  await waitText('Accepted in mempool');
+  await waitText('Pending confirmation');
   const txid = await execute('return document.querySelector("#live-txid")?.value');
   assert.match(txid, /^[a-f0-9]{64}$/);
   const reverse = (id) => Buffer.from(id, 'hex').reverse().toString('hex');
@@ -127,7 +127,7 @@ async function checkRegtestWallet() {
   const [mined] = await node.rpc('generatetoaddress', [1, recipient]);
   assert.ok((await node.rpc('getblock', [mined])).tx.includes(rpcId));
   await press('Refresh receipt');
-  await waitText('Mined');
+  await waitText('Confirmed');
   const native = await fetch(node.chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid).then(response => response.json());
   assert.equal(native.data.location.block_id, reverse(mined));
   const indexed = await fetch(node.chronikUrl + '/v2/explorer/v1/outputs/' + txid + '/0').then(response => response.json());
@@ -203,7 +203,7 @@ try {
     console.log(JSON.stringify({ firefox: capabilities.browserVersion, addonId, url: vase.href,
       extensionAction: 'native-toolbar-popup', payment }));
   } else {
-    await until(async () => (await execute('return document.body?.innerText ?? ""')).includes('Connected to the private Lotus V2 testnet.'),
+    await until(async () => (await execute('return document.body?.innerText ?? ""')).includes('Connected to the private Lotus testnet.'),
       'Vase must verify the private testnet.');
     assert.match(await execute('return document.body.innerText'), /Wallet setup and payments require separate approval/);
     assert.equal(await execute('return document.querySelectorAll("input[type=password]").length'), 0);

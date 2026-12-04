@@ -6,10 +6,13 @@ export const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 export const expectedCheckpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
 const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true, expectedCheckpoint) : null;
 
-export const walletOrigin = hostedPayments ? 'https://wallet.lotus.net' : liveConnectOrigin;
-export const explorerOrigin = hostedPayments ? 'https://explorer.lotus.net'
+export const walletOrigin = hostedPayments
+  ? (import.meta.env.VITE_VASE_WALLET_ORIGIN || 'https://wallet.lotus.net')
+  : liveConnectOrigin;
+export const explorerOrigin = hostedPayments
+  ? (import.meta.env.VITE_VASE_EXPLORER_ORIGIN || 'https://explorer.lotus.net')
   : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}`;
-export const networkName = profile ? 'Lotus testnet' : 'Private Lotus V2 regtest';
+export const networkName = profile ? 'Lotus testnet' : 'Local Lotus network';
 export const networkLabel = networkName + ' · Test funds only';
 
 export async function walletCheckpoint() {
