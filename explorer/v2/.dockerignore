@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !tsconfig.json
+!bundle-address.mjs
 !src/
 !src/**
 !index.html
