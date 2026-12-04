@@ -103,6 +103,7 @@ try {
   await button('Create wallet').click();
   await page.getByText('0.00 XPI', { exact: true }).waitFor({ timeout: 30_000 });
   await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => navigator.serviceWorker.controller != null);
   await button('Receive').click();
   await button('Show full address').click();
   const fundingAddress = await page.getByLabel('Full receiving address').inputValue();
@@ -203,6 +204,20 @@ try {
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), txid);
   assert.equal(broadcasts, 2);
   assert.deepEqual(browserErrors, []);
+  await rpc('generatetoaddress', [1, fundingAddress]);
+
+  // A fresh or interrupted shell install must retain the local receipt after acceptance.
+  await openCheckout();
+  await page.evaluate(async () => {
+    for (const key of await caches.keys()) await caches.delete(key);
+  });
+  await page.getByRole('button', { name: /^Pay .+ XPI$/ }).click();
+  await heading('Payment receipt');
+  const manualReturn = page.getByRole('link', { name: 'Open checkout receipt' });
+  await manualReturn.waitFor();
+  assert.equal(await manualReturn.getAttribute('href'), shopReceipt);
+  assert.equal(new URL(page.url()).origin, vase.origin);
+  assert.equal(broadcasts, 3);
   await rpc('generatetoaddress', [1, fundingAddress]);
   console.log('Payment intent confirmed on isolated regtest, with exact output and private receipt handoff.');
 } finally {
