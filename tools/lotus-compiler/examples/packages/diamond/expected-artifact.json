@@ -836,7 +836,7 @@
     "treeRecipe": "sorted-leaves-largest-power-split-v1"
   },
   "compiler": {
-    "name": "@lotus/compiler",
+    "name": "@givelotus/compiler",
     "version": "0.1.0",
     "edition": "2026.1",
     "optimizerVersion": "v1"
@@ -844,7 +844,7 @@
   "build": {
     "schema": "lotus/build-graph/1",
     "compiler": {
-      "name": "@lotus/compiler",
+      "name": "@givelotus/compiler",
       "version": "0.1.0",
       "profile": "optimized"
     },
@@ -995,7 +995,7 @@
         ]
       }
     ],
-    "digest": "8b12bf3352e73c1713751eb9e10edc75445b061d2cf4496a264eef6548ebd847"
+    "digest": "500ee196b333effdf631d5f28db1cd19a82f26a931ba7bcf638aae9559be9c46"
   },
   "source": {
     "program": {

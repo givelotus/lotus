@@ -100,7 +100,7 @@
       "treeRecipe": "sorted-leaves-largest-power-split-v1"
     },
     "compiler": {
-      "name": "@lotus/compiler",
+      "name": "@givelotus/compiler",
       "version": "0.1.0",
       "edition": "2026.1",
       "optimizerVersion": "v1"

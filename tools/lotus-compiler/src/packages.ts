@@ -53,9 +53,8 @@ import { assertGitLocator, classifyRequirement, isGitLocator, isModulePath, reso
 import { PromiseScheduler } from './scheduler.js';
 import { parseTomlSubset, type TomlValue } from './toml-subset.js';
 
-export const COMPILER_NAME = '@lotus/compiler';
-export { COMPILER_VERSION } from './version.js';
-import { COMPILER_VERSION } from './version.js';
+export { COMPILER_NAME, COMPILER_VERSION } from './version.js';
+import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
 export const MANIFEST_FILE = 'lotus.toml';
 export const LOCK_FILE = 'lotus.lock';
 export const LOCK_SCHEMA = 'lotus/package-lock/1';

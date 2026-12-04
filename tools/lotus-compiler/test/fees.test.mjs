@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { schnorr } from "@noble/curves/secp256k1";
@@ -180,14 +180,18 @@ test("the cu share counts script work", () => {
 
 async function loadBinding(artifact) {
   const dir = mkdtempSync(join(here, "..", "dist", ".bindings-"));
-  const source = generateContractTypeScript(artifact)
-    .replaceAll("'@lotus/compiler/transaction-runtime'", `'${pathToFileURL(join(here, "..", "dist", "transaction-runtime.js")).href}'`)
-    .replace(/^import type .*$/m, "");
-  const ts = await import("typescript");
-  const js = ts.default.transpileModule(source, { compilerOptions: { module: ts.default.ModuleKind.ESNext, target: ts.default.ScriptTarget.ES2022 } }).outputText;
-  const file = join(dir, "binding.mjs");
-  writeFileSync(file, js);
-  return import(pathToFileURL(file).href);
+  try {
+    const source = generateContractTypeScript(artifact)
+      .replaceAll("'@givelotus/compiler/transaction-runtime'", `'${pathToFileURL(join(here, "..", "dist", "transaction-runtime.js")).href}'`)
+      .replace(/^import type .*$/m, "");
+    const ts = await import("typescript");
+    const js = ts.default.transpileModule(source, { compilerOptions: { module: ts.default.ModuleKind.ESNext, target: ts.default.ScriptTarget.ES2022 } }).outputText;
+    const file = join(dir, "binding.mjs");
+    writeFileSync(file, js);
+    return await import(pathToFileURL(file).href);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 test("generated TypeScript bindings plan through the transaction planner, with other inputs", async () => {
@@ -219,8 +223,9 @@ test("generated Python bindings plan through the Python transaction planner", (t
   const text = generateContractPython(htlc);
   assert.match(text, /prepare_transaction_call/);
   const dir = mkdtempSync(join(here, "..", "dist", ".bindings-"));
-  writeFileSync(join(dir, "htlc_binding.py"), text);
-  const script = `
+  try {
+    writeFileSync(join(dir, "htlc_binding.py"), text);
+    const script = `
 import json, sys
 sys.path.insert(0, ${JSON.stringify(join(here, "..", "python"))}); sys.path.insert(0, ${JSON.stringify(dir)})
 from htlc_binding import Htlc
@@ -239,11 +244,14 @@ try:
 except ValueError as e:
     print(str(e))
 `;
-  const run = spawnSync(python, ["-c", script], { input: JSON.stringify([htlc, wallet]), encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
-  const [keys, error] = run.stdout.trim().split("\n");
-  assert.deepEqual(JSON.parse(keys), ["0:0:signature", "1:0:signature"]);
-  assert.match(error, /below the required/);
+    const run = spawnSync(python, ["-c", script], { input: JSON.stringify([htlc, wallet]), encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    const [keys, error] = run.stdout.trim().split("\n");
+    assert.deepEqual(JSON.parse(keys), ["0:0:signature", "1:0:signature"]);
+    assert.match(error, /below the required/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("TypeScript and Python planners compute the same fee requirement", (t) => {
