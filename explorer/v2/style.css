@@ -233,12 +233,13 @@ code { font-size: .84em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .flow-card { padding: .7rem; border: 1px solid var(--line); border-radius: .55rem; margin: .55rem 0; }
 .flow-card details, section > details { margin-block: .55rem 0; padding: .55rem .65rem; background: #faf6fb; }
 .flow-card button, section > button { margin-block-start: .55rem; }
-.block-list, .block-transactions { padding: 0; margin: 0; list-style: none; }
+.block-list, .block-transactions, .asset-list { padding: 0; margin: 0; list-style: none; }
 .block-list li { display: grid; grid-template-columns: 5.7rem 6.2rem 9.2rem minmax(0, 1fr); gap: .55rem; align-items: baseline; }
-.block-list li:last-child, .block-transactions li:last-child { border: 0; }
+.block-list li:last-child, .block-transactions li:last-child, .asset-list li:last-child { border: 0; }
 .block-list li > a { font-weight: 700; }
 .block-list code { min-inline-size: 0; }
-.block-transactions li { display: flex; flex-wrap: wrap; gap: .25rem .85rem; align-items: baseline; }
+.block-transactions li, .asset-list li { display: flex; flex-wrap: wrap; gap: .25rem .85rem; align-items: baseline; }
+.asset-list li > a:first-child { font-family: monospace; font-size: .84em; overflow-wrap: anywhere; }
 .miner-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mining-cost-form { max-inline-size: 36rem; }
 .mining-cost-form label { margin-block: .75rem; }
@@ -261,20 +262,32 @@ footer p { margin: 0; }
   .workspace-content { overflow: visible; }
   .app-rail {
     position: static;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    gap: .05rem .9rem;
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
     min-block-size: auto;
-    padding: .3rem 1rem .45rem;
+    padding: .35rem 1rem .4rem;
     border-inline-end: 0;
     border-block-end: 1px solid var(--line);
   }
-  .brand { grid-column: 1 / -1; padding-inline: 0; min-block-size: 38px; }
+  .brand { padding-inline: 0; min-block-size: 36px; }
   .brand img { inline-size: 1.55rem; block-size: 1.55rem; }
-  .primary-nav { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .15rem .25rem; }
-  .primary-nav a { padding-inline: .48rem; }
-  .rail-links { display: none; }
-  .app-header { min-block-size: auto; }
+  .primary-nav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    gap: .25rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-block-end: .1rem;
+  }
+  .primary-nav a { flex: 0 0 auto; white-space: nowrap; padding-inline: .55rem; }
+  .rail-links { display: none; border-block-start: 0; padding-block-start: 0; }
+  .app-header { min-block-size: auto; padding-block: .45rem; gap: .4rem .75rem; }
+  .header-actions { inline-size: 100%; justify-content: space-between; }
+  .return-button { padding: .4rem .7rem; font-size: .88rem; }
   main { padding-block-start: .55rem; }
   .footer-links { display: flex; flex-wrap: wrap; gap: 0 .7rem; }
   .footer-links a { padding-inline: 0; min-block-size: 44px; }

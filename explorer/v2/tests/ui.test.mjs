@@ -222,6 +222,52 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.ok(noticeEl.classList.contains('error'));
  assert.equal(content.querySelector('h2')?.textContent,'Index status');
 
+ // Issue #100 regressions: clear stale search error on tab navigation, polished Assets and Index status views
+ fail=0;stale=0;
+ await go('/network');
+ win.document.querySelector('#kind').value='auto';
+ query.value='not-a-valid-search';
+ submit();
+ assert.equal(win.document.querySelector('#query-error').hidden,false);
+ assert.equal(query.getAttribute('aria-invalid'),'true');
+ await go('/blocks');
+ assert.equal(win.document.querySelector('#query-error').hidden,true,'Search validation error must clear on route change');
+ assert.equal(win.document.querySelector('#query-error').textContent,'');
+ assert.equal(query.hasAttribute('aria-invalid'),false);
+ assert.equal(query.getAttribute('aria-describedby'),'query-format');
+
+ await go('/assets');
+ assert.match(content.textContent,/Native assets/);
+ assert.match(content.textContent,/1 asset shown/);
+ assert.match(content.textContent,/First seen in Block 0/);
+ assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));
+ assert.doesNotMatch(content.textContent,/exhausted|next cursor/i);
+
+ await go('/status');
+ assert.equal(content.querySelector('h2')?.textContent,'Index status');
+ assert.deepEqual([...content.querySelectorAll('h3')].map(heading=>heading.textContent),
+  ['Service readiness','Chain anchors & coverage','Network binding','Capabilities','Service limits']);
+ const statusLabels=[...content.querySelectorAll('dt')].map(dt=>dt.textContent);
+ assert.ok(statusLabels.includes('API version'));
+ assert.ok(statusLabels.includes('Service epoch'));
+ assert.ok(statusLabels.includes('Indexed anchor'));
+ assert.ok(statusLabels.includes('Transaction wire'));
+ assert.ok(statusLabels.includes('Max request size'));
+ assert.doesNotMatch(content.textContent,/api version|request bytes|wire chunk bytes/);
+
+ win.happyDOM.abort();
+});
+
+test('assetList renders clean empty state without raw pagination fields',async()=>{
+ const win=new Window({url:'http://127.0.0.1:9000/'});
+ globalThis.document=win.document;
+ const {assetList,formatFieldLabel}=await import('../dist/records.js');
+ const emptyNodes=assetList({items:[],next_cursor:null,exhausted:true});
+ const text=emptyNodes.map(n=>n.textContent).join(' ');
+ assert.equal(text,'No tokens or assets indexed yet.');
+ assert.doesNotMatch(text,/exhausted|next cursor|No records on this page/i);
+ assert.equal(formatFieldLabel('api_version'),'API version');
+ assert.equal(formatFieldLabel('wire_chunk_bytes'),'Wire chunk bytes');
  win.happyDOM.abort();
 });
 
