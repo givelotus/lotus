@@ -2,98 +2,50 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
 	"vase.givelotus.org/server/initializers"
+	"vase.givelotus.org/server/server"
 	"vase.givelotus.org/server/storage"
 )
 
-type UserInfo = storage.UserInfo
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	body, err := json.Marshal(value)
-	if err != nil {
-		http.Error(w, "Unable to encode response", http.StatusInternalServerError)
-		return
+func openStore(ctx context.Context) (storage.HandleStore, func(), error) {
+	if os.Getenv("STORAGE_BACKEND") == "memory" {
+		return storage.NewMemoryStore(), func() {}, nil
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
-}
-
-func newRouter(save func(context.Context, UserInfo) error) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
-		// Gin's previous default returned 404 rather than 405 for other methods.
-		if r.Method != http.MethodPost {
-			http.NotFound(w, r)
-			return
-		}
-		defer func() {
-			if recover() != nil {
-				log.Print("request handler failed")
-				w.WriteHeader(http.StatusInternalServerError)
-			}
-		}()
-		var info UserInfo
-		// Preserve ShouldBindJSON behavior: unknown fields, missing Content-Type,
-		// and data following the first JSON object are accepted as before.
-		if err := json.NewDecoder(r.Body).Decode(&info); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid user information"})
-			return
-		}
-		if strings.TrimSpace(info.PushToken) == "" || strings.TrimSpace(info.Address) == "" ||
-			info.Longitude == nil || info.Latitude == nil ||
-			*info.Longitude < -180 || *info.Longitude > 180 ||
-			*info.Latitude < -90 || *info.Latitude > 90 {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "PushToken, Address, and valid coordinates are required"})
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
-		if err := save(ctx, info); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Unable to save user information"})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]UserInfo{"info": info})
-	})
-	mux.HandleFunc("/userinfo/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == "/userinfo/" {
-			http.Redirect(w, r, "/userinfo", http.StatusTemporaryRedirect)
-			return
-		}
-		http.NotFound(w, r)
-	})
-	return mux
+	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	pool, err := initializers.ConnectToDB(startup)
+	if err != nil {
+		return nil, nil, err
+	}
+	return storage.NewPostgresStore(pool), pool.Close, nil
 }
 
 func run(ctx context.Context) error {
 	if err := initializers.LoadEnvVariables(); err != nil {
 		return err
 	}
-	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
-	pool, err := initializers.ConnectToDB(startup)
-	cancel()
+	store, closeStore, err := openStore(ctx)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	defer closeStore()
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
-	server := &http.Server{
+	httpServer := &http.Server{
 		Addr: ":" + port,
-		Handler: newRouter(func(ctx context.Context, info UserInfo) error {
-			return storage.SaveUserInfo(ctx, pool, info)
+		Handler: server.NewRouter(server.Config{
+			Store: store,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -107,15 +59,15 @@ func run(ctx context.Context) error {
 		case <-ctx.Done():
 			grace, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			shutdown <- server.Shutdown(grace)
+			shutdown <- httpServer.Shutdown(grace)
 		case <-finished:
 		}
 	}()
-	err = server.ListenAndServe()
+	err = httpServer.ListenAndServe()
 	close(finished)
 	if errors.Is(err, http.ErrServerClosed) {
 		if err := <-shutdown; err != nil {
-			_ = server.Close()
+			_ = httpServer.Close()
 			return errors.New("HTTP shutdown failed")
 		}
 		return nil
