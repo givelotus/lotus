@@ -3,7 +3,8 @@ import { defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } 
 import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 import { encodeRecoveryCode } from './recovery-code.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
-import { backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
+import { extractPaymentRequestHash } from './pay-request.js';
+import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 
 const loadWallet = () => import('./LiveWallet.vue');
 const LiveWallet = defineAsyncComponent({
@@ -27,6 +28,8 @@ const password = ref('');
 const confirmation = ref('');
 const file = ref();
 const recoveryCode = ref('');
+const eraseConfirm = ref('');
+const pendingPaymentRequest = ref(null);
 const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
@@ -56,6 +59,7 @@ function lock() {
   release = undefined;
   if (checkpoint.value) mode.value = vaultStatus(checkpoint.value);
   password.value = confirmation.value = '';
+  eraseConfirm.value = '';
   file.value = undefined;
   clearSettings();
 }
@@ -118,10 +122,30 @@ function download() {
     backupError.value = 'Vase couldn’t download the backup. Check browser storage and try again.';
   }
 }
+function resetActiveWallet() {
+  if (busy.value || eraseConfirm.value !== 'ERASE') return;
+  error.value = '';
+  backupError.value = '';
+  try {
+    archiveVault(checkpoint.value);
+    mode.value = vaultStatus(checkpoint.value);
+    password.value = confirmation.value = '';
+    file.value = undefined;
+    recoveryCode.value = '';
+    eraseConfirm.value = '';
+  } catch (failure) {
+    error.value = failure.message;
+  }
+}
 function onVisible() {
   if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value) lock();
 }
 onMounted(() => {
+  const payRequest = extractPaymentRequestHash(window.location.hash);
+  if (payRequest) {
+    pendingPaymentRequest.value = payRequest;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
   window.addEventListener('pagehide', lock);
   document.addEventListener('visibilitychange', onVisible);
   init();
@@ -140,7 +164,8 @@ onBeforeUnmount(() => {
       @click="updateWhenLocked">Update Vase</button>
   </aside>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
-    <LiveWallet :seed="seed" @busy-change="walletBusy = $event" @leave-settings="clearSettings">
+    <LiveWallet :seed="seed" :payment-request="pendingPaymentRequest" @busy-change="walletBusy = $event"
+      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null">
       <template #settings>
         <section class="wallet-setting" aria-labelledby="wallet-backup">
           <h2 id="wallet-backup">Back up this wallet</h2>
@@ -200,15 +225,26 @@ onBeforeUnmount(() => {
         <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
           type="password" required autocomplete="new-password">
       </template>
-      <div class="actions"><button :disabled="busy || applying">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+      <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
       <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
     <p role="alert" class="error">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>
-    <details v-if="mode === 'unlock'" class="unlock-help">
-      <summary>Need to restore a different wallet?</summary>
-      <p class="small muted">Open this Vase address in a fresh browser profile or on another device, then choose <strong>Use a backup</strong> or <strong>Use a recovery code</strong> on the setup screen.</p>
+    <details v-if="mode === 'unlock'" class="unlock-help" @toggle="!$event.target.open && (eraseConfirm = '', backupError = '')">
+      <summary>Switch or reset wallet in this browser</summary>
+      <div class="unlock-help-body">
+        <p class="small muted">Vase cannot reset or recover a forgotten password.</p>
+        <p class="small muted">Forgot your password? Only your Codex32 recovery code restores without the old password. An encrypted backup file still requires your old password.</p>
+        <p class="small muted">Download your locked encrypted backup first. Resetting archives this wallet out of the active slot and lets you create or restore another wallet in this browser.</p>
+        <button type="button" class="secondary unlock-backup-btn" :disabled="busy" @click="download">Download locked encrypted backup</button>
+        <p v-if="backupError" role="alert" class="error">{{ backupError }}</p>
+        <div class="unlock-reset">
+          <label for="vase-erase-confirm">Type ERASE to confirm</label>
+          <input id="vase-erase-confirm" v-model="eraseConfirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ERASE" :disabled="busy">
+          <button type="button" class="danger" :disabled="busy || eraseConfirm !== 'ERASE'" @click="resetActiveWallet">Reset active wallet</button>
+        </div>
+      </div>
     </details>
   </main>
 </template>
@@ -252,6 +288,31 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--border-subtle);
 }
 .unlock-help summary { font-size: .88rem; color: var(--text-secondary); }
+.unlock-help-body { display: grid; gap: .6rem; padding-top: .4rem; }
+.unlock-help-body p { margin: 0; }
+.unlock-backup-btn { width: 100%; }
+.unlock-reset {
+  display: grid;
+  gap: .55rem;
+  margin-top: .35rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.unlock-reset label { margin: 0; }
+.danger {
+  width: 100%;
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  box-shadow: none;
+}
+.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.28);
+  color: #ffffff;
+  border-color: rgba(248, 113, 113, 0.65);
+  box-shadow: none;
+}
+.wallet-access .actions.unlock-actions button { width: 100%; }
 @media (min-width: 52rem) {
   .wallet-access {
     min-height: 0;
@@ -264,6 +325,7 @@ onBeforeUnmount(() => {
     padding: 1.65rem 1.75rem;
   }
   .wallet-access .actions { display: flex; flex-wrap: wrap; }
+  .wallet-access .actions.unlock-actions button { width: 100%; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 </style>

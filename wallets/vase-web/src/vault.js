@@ -33,6 +33,24 @@ export function backup(checkpoint) {
   return sealed;
 }
 
+export function archiveVault(checkpoint) {
+  const activeKey = recordKey(checkpoint);
+  const sealed = localStorage.getItem(activeKey);
+  if (sealed === null) return null;
+  let timestamp = Date.now();
+  let archiveKey = `vase-vault-archived:1:${checkpoint}:${timestamp}`;
+  while (localStorage.getItem(archiveKey) !== null) {
+    timestamp += 1;
+    archiveKey = `vase-vault-archived:1:${checkpoint}:${timestamp}`;
+  }
+  localStorage.setItem(archiveKey, sealed);
+  if (localStorage.getItem(archiveKey) !== sealed) {
+    throw new Error('Could not archive the encrypted wallet.');
+  }
+  localStorage.removeItem(activeKey);
+  return archiveKey;
+}
+
 async function readSeed(sealed, password, checkpoint, mode) {
   if (typeof sealed !== 'string' || sealed.length > 8192) throw new Error('Invalid Vase backup.');
   let seed;

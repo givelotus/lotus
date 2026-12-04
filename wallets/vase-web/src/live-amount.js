@@ -9,3 +9,11 @@ export function parseLiveAmount(raw) {
   if (amount === 0n || amount > maxPaymentAtoms) throw new Error('Enter a positive amount within the Lotus limit.');
   return amount;
 }
+
+export function formatAtomsInput(atoms) {
+  const value = BigInt(atoms);
+  if (value < 0n) throw new Error('Amount must be non-negative.');
+  const whole = value / 1_000_000n;
+  const fraction = (value % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}` : `${whole}`;
+}

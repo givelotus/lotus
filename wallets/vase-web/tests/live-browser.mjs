@@ -152,7 +152,7 @@ try {
     assert.equal(await page.getByRole('definition').nth(1).textContent(), destination.address);
     const quotedFee = await page.getByRole('definition').nth(3).textContent();
     await button('Send payment').click();
-    await waitText('[role="status"]', 'Pending confirmation');
+    await waitText('[role="status"]', 'Sent · Waiting for confirmation');
     const txid = await page.getByLabel('Transaction ID').inputValue();
     assert.match(txid, /^[0-9a-f]{64}$/);
     const rpcTxid = bytesToHex(hexToBytes(txid).reverse());
