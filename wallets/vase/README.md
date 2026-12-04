@@ -15,9 +15,9 @@ flutter analyze --no-fatal-infos --no-fatal-warnings
 flutter build web --no-wasm-dry-run
 ```
 
-Set `--dart-define=CHRONIK_URL=https://your-chronik-host` when running or building to choose a backend; the existing public endpoint remains the default. Backend availability and real payments are not exercised by the local tests.
+The preview uses the admitted current Lotus regtest profile and a loopback Chronik instance with an explicit block-one checkpoint. Receive requests use `lotus:<address>?amount=<decimal XPI>`. Android and iOS handoffs prefill the payment. Tap **Review payment** and **Confirm & send** to authorize the displayed address and amount. The wallet verifies the configured chain identity before sending and reconciles an uncertain outcome by transaction ID.
 
-The wallet uses the current SDK Chronik protobufs for UTXOs, single-transaction broadcast, and WebSocket notifications. The embedded client still contains unused historical block/history/token/batch APIs; those have not been migrated or verified.
+The Dart SDK uses the native Chronik index for wallet outputs and the protobuf and WebSocket routes for broadcast and notifications. The SDK primitives and protocol fixtures came from the native current-Lotus review snapshot at `bd31620d56553496a5b555da65eb9eab4ba2d21a`. The existing wallet seed remains available through its secure storage. New imports use a separate current wallet record. Balances come from the verified current chain. Historical keys and balances stay in their original records.
 
 The application and its primitive tests import `sdk/dart` through the `lotus_dart` path dependency. The historical `lib/lotus` source copy remains for reference, but is not the implementation used by the wallet or these tests.
 
@@ -74,7 +74,7 @@ Dependencies were refreshed against official stable package releases on 2026-10-
 | test 1.31.1 | Installed Flutter pins test_api 0.7.12; later test releases require newer test_api. |
 | build_runner 2.16.1 | Later versions require analyzer 14 or build 5, incompatible with the Flutter test stack/current JSON generator. |
 
-Other remaining transitive updates are bounded by Flutter or upstream package constraints; the inventory lists them explicitly. No overrides force incompatible versions. The latest published slide_to_confirm remains 1.1.0; it still compiles and its confirmation UI is retained.
+Other remaining transitive updates are bounded by Flutter or upstream package constraints; the inventory lists them explicitly. No overrides force incompatible versions.
 
 Secure storage retains the original namespaces and keychain settings, enables backup migration and Windows legacy compatibility, and disables key deletion on storage errors. Failed reads leave the wallet unavailable instead of creating replacement keys. This upgrade must pass native tests with a known dummy wallet installed through the old signed application, upgraded without uninstalling, and checked for identical wallet identity after migration/restart. Android legacy cipher, Apple keychain and Windows legacy storage paths require separate checks. Mock tests cannot establish native migration correctness; downgrading the dependency does not reverse a completed storage-format migration. The [agent notes](AGENTS.md) describe the checks.
 
@@ -95,7 +95,7 @@ show an error instead of silently rounding a payment.
 
 Closing the editor discards its draft. Done commits the amount once; reopening
 starts from that amount. Receive requests can exceed your current balance and
-remain separate from Send. QR codes and copied requests carry base-unit amounts.
+remain separate from Send. QR codes and copied requests carry exact decimal XPI.
 
 ### iOS simulator development
 
@@ -128,12 +128,15 @@ local Lotus node (the simulator shares the Mac's loopback network):
 
 ```sh
 tool/with_xcode.sh flutter build ios --simulator --debug --no-pub \
-  --dart-define=CHRONIK_URL=http://127.0.0.1:19331
+  --dart-define=CHRONIK_URL=http://127.0.0.1:42458 \
+  --dart-define=LOTUS_REGTEST_BLOCK_ONE="$lotus_regtest_checkpoint"
 ```
 
-Use the port of your own isolated node. This changes the preview build only;
-it does not provide an automatic fallback or change release defaults. A backend
-balance error is displayed separately from failure to open wallet storage.
+Take the checkpoint from `getblockhash 1` on the isolated Compose regtest node.
+For the funded Dart end-to-end test, pass `LOTUS_CLI` (the isolated Compose CLI wrapper),
+`CHRONIK_URL` and `LOTUS_REGTEST_BLOCK_ONE` as environment variables to
+`flutter test test/e2e`. The test checks RPC and Chronik identity before funding.
+The preview displays a backend balance error separately from a storage error.
 The iOS simulator has no physical camera, so scanner availability must be tested
 on an actual device.
 

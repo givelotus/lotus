@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lotus_dart/utils/parse_uri.dart';
+import 'package:vase/utils/payment.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/features/send/qr_view.dart';
 import 'package:vase/features/send/send_model.dart';
@@ -52,10 +52,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     try {
-      final payment = parseSendURI(result);
-      if (payment.address.isEmpty || payment.amount < BigInt.zero) {
-        throw const FormatException('Invalid payment');
-      }
+      final payment = parsePayment(result);
       final send = context.read<SendModel>();
       send.setPayment(payment.address, payment.amount);
       _openPage('/send');

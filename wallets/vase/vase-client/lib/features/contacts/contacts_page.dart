@@ -595,7 +595,7 @@ class _ContactEditorState extends State<_ContactEditor> {
             enableSuggestions: false,
             decoration: const InputDecoration(
               labelText: 'Lotus address',
-              hintText: 'lotus_…',
+              hintText: 'xpi1…',
               border: OutlineInputBorder(),
               isDense: true,
             ),

@@ -1,9 +1,13 @@
 import 'package:collection/collection.dart';
 import 'package:intl/intl.dart';
+import 'package:lotus_dart/v2.dart' show atomsPerXpi, xpiDecimals;
 
-const satsPerLotus = 1000000;
-const lotusFractionDigits = 6;
-final _unit = BigInt.from(satsPerLotus);
+/// Atom digits after the decimal point; the single source is the SDK.
+const lotusFractionDigits = xpiDecimals;
+
+/// Atoms in one XPI.
+final lotusUnit = atomsPerXpi;
+final _unit = lotusUnit;
 
 /// Canonical editing text is ASCII decimal; localized strings are display only.
 /// Ambiguous grouping, exponents, signs, and fractions of a base unit are rejected.
@@ -55,7 +59,9 @@ String formatAmount({
   if (minimumFractionDigits < 0 ||
       maximumFractionDigits > lotusFractionDigits ||
       minimumFractionDigits > maximumFractionDigits) {
-    throw ArgumentError('Fraction digits must satisfy 0 <= min <= max <= 6');
+    throw ArgumentError(
+      'Fraction digits must satisfy 0 <= min <= max <= $lotusFractionDigits',
+    );
   }
   final factor = BigInt.from(
     10,
