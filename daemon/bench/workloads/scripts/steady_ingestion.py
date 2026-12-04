@@ -69,6 +69,111 @@ def _run_reader_subprocess(host, port, auth_header):
         conn.close()
 
 
+def _run_writer_subprocess(fixture_path, idx_path, warm_start, warm_count,
+                           timed_start, timed_count, mode, batch_size,
+                           host, port, auth_header, seconds, pilot_flag):
+    """Run one writer worker in its own Python process (no GIL contention)."""
+    headers = {'Authorization': auth_header, 'Content-Type': 'application/json'}
+    conn = http.client.HTTPConnection(host, int(port), timeout=180)
+    pilot = bool(int(pilot_flag))
+    batch_size = int(batch_size)
+    warm_start = int(warm_start)
+    warm_count = int(warm_count)
+    timed_start = int(timed_start)
+    timed_count = int(timed_count)
+    seconds = float(seconds)
+
+    offsets = array.array('Q')
+    offsets.frombytes(Path(idx_path).read_bytes())
+    f = open(fixture_path, 'rb')
+    mapping = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+
+    def read_rows(pos, n):
+        t0 = time.perf_counter()
+        rows = []
+        for idx in range(pos, pos + n):
+            off = offsets[idx]
+            length = struct.unpack_from('<I', mapping, off)[0]
+            rows.append(mapping[off + 4:off + 4 + length].decode('ascii'))
+        return rows, time.perf_counter() - t0
+
+    def rpc_request(payload):
+        conn.request('POST', '/', json.dumps(payload), headers)
+        reply = json.loads(conn.getresponse().read())
+        for item in reply if isinstance(reply, list) else [reply]:
+            if item.get('error'):
+                raise RuntimeError(str(item['error']))
+        return reply
+
+    def submit_rows(rows):
+        if mode == 'individual':
+            if len(rows) != 1:
+                raise ValueError('Individual mode accepts one transaction per request')
+            return rpc_request({'jsonrpc': '2.0', 'id': 1,
+                                'method': 'sendrawtransaction', 'params': [rows[0]]})
+        if mode == 'json_array':
+            return rpc_request([{'jsonrpc': '2.0', 'id': i,
+                                 'method': 'sendrawtransaction', 'params': [raw]}
+                                for i, raw in enumerate(rows)])
+        if mode == 'dedicated_batch':
+            reply = rpc_request({'jsonrpc': '2.0', 'id': 1,
+                                 'method': 'submitrawtxbatch', 'params': [rows]})['result']
+            if not reply.get('accepted'):
+                raise RuntimeError('Dedicated batch rejected: ' + json.dumps(reply))
+            results, txids = reply.get('results', []), reply.get('txids', [])
+            if (len(results) != len(rows) or len(txids) != len(rows)
+                    or len(set(txids)) != len(rows)
+                    or any(item.get('allowed') is not True for item in results)
+                    or [item.get('txid') for item in results] != txids):
+                raise RuntimeError('Dedicated batch reply does not prove every requested transaction accepted')
+            return reply
+        raise ValueError('Unknown ingestion mode')
+
+    try:
+        rpc_request({'jsonrpc': '2.0', 'id': 1, 'method': 'getblockchaininfo', 'params': []})
+        pos = warm_start
+        warm_end = warm_start + warm_count
+        while pos < warm_end:
+            n = min(batch_size, warm_end - pos)
+            rows, _ = read_rows(pos, n)
+            submit_rows(rows)
+            pos += n
+        sys.stdout.write('READY\n')
+        sys.stdout.flush()
+        line = sys.stdin.readline()
+        if not line or line.strip() != 'GO':
+            return
+
+        start = time.perf_counter()
+        deadline = start + seconds
+        pos = timed_start
+        timed_end = timed_start + timed_count
+        count = 0
+        requests = 0
+        read_seconds = 0.0
+        while time.perf_counter() < deadline:
+            if pos + batch_size > timed_end:
+                if pilot:
+                    break
+                raise FixtureExhausted('Prepared transaction fixture exhausted')
+            rows, dt = read_rows(pos, batch_size)
+            read_seconds += dt
+            pos += batch_size
+            submit_rows(rows)
+            count += len(rows)
+            requests += 1
+        finished = time.perf_counter()
+        sys.stdout.write(json.dumps({
+            'count': count, 'requests': requests,
+            'elapsed': finished - start, 'read_seconds': read_seconds,
+        }) + '\n')
+        sys.stdout.flush()
+    finally:
+        conn.close()
+        mapping.close()
+        f.close()
+
+
 class FixtureExhausted(RuntimeError):
     pass
 
@@ -166,12 +271,147 @@ def submit(client, mode, rows):
 def measure(fixture, client_factory, mode, batch_size, seconds=5.0, workers=8,
             reader_workers=0, warmup_batches=2, clock=time.perf_counter, pilot=False,
             on_started=None, progress_every=0, before_started=None,
-            reader_endpoint=None):
+            reader_endpoint=None, writer_endpoints=None):
     if seconds < 5 and not pilot:
         raise ValueError('Throughput measurement must last at least five seconds')
     if not isinstance(progress_every, int) or progress_every < 0:
         raise ValueError('Progress interval must be a nonnegative transaction count')
     use_mp_readers = bool(reader_workers and reader_endpoint is not None)
+    use_mp_writers = bool(writer_endpoints is not None and not progress_every)
+    if use_mp_writers:
+        if len(writer_endpoints) != workers:
+            raise ValueError('writer_endpoints length must match workers')
+        idx_path = fixture.path.with_suffix('.idx')
+        idx_path.write_bytes(fixture.offsets.tobytes())
+        total_txs = len(fixture.offsets)
+        warm_per_worker = warmup_batches * batch_size
+        total_warm = warm_per_worker * workers
+        if total_warm > total_txs:
+            raise FixtureExhausted('Prepared transaction fixture exhausted during warmup')
+        rem = total_txs - total_warm
+        # Give every worker an equal multiple of batch_size from the remaining fixture.
+        total_batches = rem // batch_size
+        base_batches = total_batches // workers
+        extra_batches = total_batches % workers
+        script_path = str(Path(__file__).resolve())
+        writer_procs = []
+        w_pos = total_warm
+        for i in range(workers):
+            host, port, auth_header, node_idx = writer_endpoints[i]
+            w_batches = base_batches + (1 if i < extra_batches else 0)
+            w_count = w_batches * batch_size
+            p = subprocess.Popen(
+                [sys.executable, script_path, '--writer-worker',
+                 str(fixture.path), str(idx_path),
+                 str(i * warm_per_worker), str(warm_per_worker),
+                 str(w_pos), str(w_count),
+                 mode, str(batch_size), host, str(port), auth_header,
+                 repr(seconds), '1' if pilot else '0'],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            writer_procs.append((p, node_idx))
+            w_pos += w_count
+        mp_procs = []
+        if use_mp_readers:
+            r_host, r_port, r_auth = reader_endpoint
+            for _ in range(reader_workers):
+                p = subprocess.Popen(
+                    [sys.executable, script_path, '--reader-worker', r_host, str(r_port), r_auth],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                )
+                mp_procs.append(p)
+        try:
+            for p, _ in writer_procs:
+                ready = p.stdout.readline().strip()
+                if ready != 'READY':
+                    err = p.stderr.read()
+                    raise RuntimeError(f'Writer worker failed during warmup: {ready!r} {err}')
+            for p in mp_procs:
+                ready = p.stdout.readline().strip()
+                if ready != 'READY':
+                    err = p.stderr.read()
+                    raise RuntimeError(f'Reader worker failed during warmup: {ready!r} {err}')
+            if before_started is not None:
+                before_started()
+            host_before = {'utc_ns': time.time_ns(), 'load_average': os.getloadavg()}
+            cpu_before = time.process_time()
+            start_mono = clock()
+            for p in mp_procs:
+                p.stdin.write('GO\n')
+                p.stdin.flush()
+            for p, _ in writer_procs:
+                p.stdin.write('GO\n')
+                p.stdin.flush()
+            if on_started is not None:
+                on_started(start_mono, host_before['utc_ns'], total_warm)
+            w_results = []
+            for p, node_idx in writer_procs:
+                line = p.stdout.readline()
+                p.wait(timeout=180)
+                if not line:
+                    err = p.stderr.read()
+                    raise RuntimeError(f'Writer worker exited without result: {err}')
+                payload = json.loads(line)
+                w_results.append((payload['count'], payload['requests'], payload['elapsed'],
+                                  payload['read_seconds'], node_idx))
+            end_mono = clock()
+        finally:
+            for p in mp_procs:
+                try:
+                    p.stdin.write('STOP\n')
+                    p.stdin.flush()
+                except Exception:
+                    pass
+            for p, _ in writer_procs:
+                if p.poll() is None:
+                    p.terminate()
+            try:
+                idx_path.unlink()
+            except OSError:
+                pass
+        reader_values = []
+        for p in mp_procs:
+            line = p.stdout.readline()
+            p.wait(timeout=30)
+            if not line:
+                err = p.stderr.read()
+                raise RuntimeError(f'Reader worker exited without result: {err}')
+            payload = json.loads(line)
+            reader_values.append((payload['pairs'], payload['bins']))
+        elapsed = end_mono - start_mono
+        if elapsed < seconds and not pilot:
+            raise RuntimeError('Measured ingestion interval is shorter than requested')
+        count = sum(v[0] for v in w_results)
+        result = {'schema_version': 2, 'measurement': 'untimed-sizing-pilot' if pilot else 'steady-state-v2',
+                  'mode': mode, 'batch_size': batch_size, 'workers': workers,
+                  'warmup_fixture_count': total_warm,
+                  'tx_count': count, 'request_count': sum(v[1] for v in w_results),
+                  'per_writer': [{'accepted_count': v[0], 'request_count': v[1],
+                                  'node_index': v[4]} for v in w_results],
+                  'seconds': elapsed, 'target_seconds': seconds, 'tps': count / elapsed,
+                  'started_monotonic': start_mono, 'finished_monotonic': end_mono,
+                  'warmup_batches_per_worker': warmup_batches,
+                  'fixture_count': len(fixture.offsets),
+                  'completion_progress': [],
+                  'completion_progress_interval': progress_every,
+                  'fixture_sha256': fixture.digest.hexdigest(),
+                  'fixture_index_bytes': len(fixture.offsets) * fixture.offsets.itemsize,
+                  'fixture_mapped_bytes': len(fixture.mapping),
+                  'fixture_read_worker_seconds': sum(v[3] for v in w_results),
+                  'client_cpu_seconds': time.process_time() - cpu_before,
+                  'host_before': host_before,
+                  'host_after': {'utc_ns': time.time_ns(), 'load_average': os.getloadavg()},
+                  'client_scope': 'multiprocess RPC plus client JSON, bounded mmap reads; no Python GIL contention'}
+        if reader_workers:
+            pairs = sum(v[0] for v in reader_values)
+            bins = [sum(v[1][i] for v in reader_values) for i in range(10002)]
+            result['loaded_read'] = {'workers': reader_workers, 'pairs': pairs,
+                                     'rpc_calls': pairs * 2, 'writer_window_seconds': elapsed,
+                                     'rpc_per_second': pairs * 2 / elapsed,
+                                     'latency_unit': 'two sequential RPCs',
+                                     'histogram_bin_ms': 0.01, 'histogram_overflow_ms': 100.01,
+                                     'histogram': bins, **histogram_percentiles(bins)}
+        return result
     progress_lock = threading.Lock()
     progress_count = [0]
     progress_rows = []
@@ -442,3 +682,5 @@ def measure_reads(client_factory, seconds=5.0, workers=12, reader_endpoint=None)
 
 if __name__ == '__main__' and len(sys.argv) == 5 and sys.argv[1] == '--reader-worker':
     _run_reader_subprocess(sys.argv[2], sys.argv[3], sys.argv[4])
+elif __name__ == '__main__' and len(sys.argv) == 15 and sys.argv[1] == '--writer-worker':
+    _run_writer_subprocess(*sys.argv[2:])

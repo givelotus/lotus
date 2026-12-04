@@ -519,6 +519,15 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
                 ('127.0.0.1', context['NODES_CFG'][0]['rpc_port'], context['AUTH_HEADER'])
                 if readers else None
             )
+            writer_endpoints = [
+                ('127.0.0.1',
+                 context['NODES_CFG'][(i % len(clients)) if distributed_injection else 0]['rpc_port'],
+                 context['AUTH_HEADER'],
+                 (i % len(clients)) if distributed_injection else 0)
+                for i in range(8)
+            ]
+            if distributed_injection:
+                client_assignments[:] = [ep[3] for ep in writer_endpoints]
             try:
                 value = measure(prepared, ingestion_client if distributed_injection else Client,
                                 mode, size, reader_workers=readers,
@@ -527,7 +536,8 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
                                 on_started=ingestion_started if network_observe or sample_node0_output else None,
                                 progress_every=progress_every,
                                 before_started=before_network_started if network_observe else None,
-                                reader_endpoint=reader_endpoint)
+                                reader_endpoint=reader_endpoint,
+                                writer_endpoints=writer_endpoints)
             except BaseException:
                 if network is not None:
                     network.close()
