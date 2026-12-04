@@ -67,7 +67,7 @@ test('formatAtomsInput formats atoms cleanly and round-trips with parseLiveAmoun
 });
 
 const checkoutRecipient = makeAddress(LOTUS_V2_REGTEST, 17);
-const checkoutToken = 'rR01RUlKTDp9-u33YnY0MP7zb15Rp59S';
+const checkoutToken = Buffer.alloc(32, 200).toString('base64url');
 const shopReceipt = 'https://shop.example/r/' + checkoutToken;
 const localReceipt = 'http://localhost:4173/r/' + checkoutToken;
 const allowed = paymentReturnOrigins('https://shop.example, http://localhost:4173');
@@ -105,7 +105,9 @@ test('checkout rejects lookalike origins, executable or ambiguous receipt URLs',
     'https://shop.example/else/../r/' + checkoutToken, 'https://shop.example/%72/' + checkoutToken,
     shopReceipt + '/', shopReceipt + '?return=bad', shopReceipt + '#fragment', `${shopReceipt} `,
     'http://127.0.0.1:4173' + path, 'http://localHost:4173' + path, 'http://localhost:9999' + path,
-    'https://shop.example/r/short', 'https://shop.example/r/' + 't'.repeat(129),
+    'https://shop.example/r/short', 'https://shop.example/r/' + 't'.repeat(129), shopReceipt + '=',
+    'https://shop.example/r/' + checkoutToken.slice(0, 42),
+    'https://shop.example/r/' + checkoutToken.slice(0, 42) + 'B',
   ]) {
     assert.throws(() => parseSendPaymentIntent(query(`&return=${encodeURIComponent(malicious)}`), false, allowed), /receipt site/);
   }
@@ -120,9 +122,10 @@ test('paste and scan accept a Lotus payment URI with an exact decimal amount', (
     recipient: checkoutRecipient, amount: '1.020001',
   });
   assert.deepEqual(parseLotusPaymentUri(`LOTUS:${checkoutRecipient}?amount=1`), { recipient: checkoutRecipient, amount: '1' });
+  assert.deepEqual(parseLotusPaymentUri(`lotus:${checkoutRecipient}`), { recipient: checkoutRecipient, amount: '' });
   assert.equal(parseLotusPaymentUri(checkoutRecipient), null);
   for (const bad of [
-    `lotus:${checkoutRecipient}`, `lotus://${checkoutRecipient}?amount=1`,
+    `lotus:${checkoutRecipient}?`, `lotus://${checkoutRecipient}?amount=1`,
     `lotus:${checkoutRecipient}?amount=1&amount=2`, `lotus:${checkoutRecipient}?amount=1&return=evil`,
     `lotus:${checkoutRecipient}?amount=1#`, `lotus:${checkoutRecipient}?amount=1e6`,
   ]) {

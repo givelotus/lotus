@@ -13,7 +13,8 @@ await checkIdentity();
 const vase = new URL(`http://127.0.0.1:${Number(process.env.VITE_VASE_LIVE_PORT ?? 4181)}`);
 const shopPort = Number(process.env.VASE_INTENT_RETURN_PORT ?? 4187);
 const shop = new URL(`http://localhost:${shopPort}`);
-const shopReceipt = new URL('/r/test-qpWWvLP-pN3wwPHPdZo9spLbB36R', shop).href;
+const shopReceipt = new URL('/r/' + Buffer.alloc(32, 19).toString('base64url'), shop).href;
+const unavailableReceipt = new URL('/r/' + Buffer.alloc(32, 52).toString('base64url'), shop).href;
 const password = 'Disposable wallet intent browser password';
 const secret = new Uint8Array(32);
 secret[31] = 51;
@@ -26,11 +27,15 @@ const toRequest = (to = recipient, amount = '1.234567', returnTo = shopReceipt) 
 const receipts = [];
 const checkout = createServer((request, response) => {
   response.setHeader('content-type', 'text/html; charset=utf-8');
-  if (request.url === '/checkout') {
-    response.end(`<a href="${toRequest().replaceAll('&', '&amp;')}">Pay in Web Vase</a>`);
+  if (request.url === '/checkout' || request.url === '/checkout-unavailable') {
+    const receipt = request.url === '/checkout' ? shopReceipt : unavailableReceipt;
+    response.end(`<a href="${toRequest(recipient, '1.234567', receipt).replaceAll('&', '&amp;')}">Pay in Web Vase</a>`);
   } else if (request.url === new URL(shopReceipt).pathname) {
     receipts.push(request.headers.referer);
     response.end('<h1>Checkout receipt</h1>');
+  } else if (request.url === new URL(unavailableReceipt).pathname) {
+    receipts.push(request.headers.referer);
+    response.writeHead(503).end('<h1>Checkout temporarily unavailable</h1>');
   } else {
     response.writeHead(404).end();
   }
@@ -57,8 +62,8 @@ try {
     await passwordField().fill(password);
     await button('Unlock wallet').click();
   }
-  async function openCheckout() {
-    await page.goto(new URL('/checkout', shop).href);
+  async function openCheckout(pagePath = '/checkout', receipt = shopReceipt) {
+    await page.goto(new URL(pagePath, shop).href);
     const [response] = await Promise.all([
       page.waitForResponse(response => new URL(response.url()).pathname === '/send'),
       page.getByRole('link', { name: 'Pay in Web Vase' }).click(),
@@ -81,7 +86,15 @@ try {
       .map(async key => (await (await caches.open(key)).keys()).map(request => request.url)))).flat());
     assert.ok(!keys.some(url => new URL(url).pathname === '/send'));
     assert.ok(await page.evaluate(token => !Object.values(localStorage).concat(Object.values(sessionStorage))
-      .some(value => value.includes(token)), new URL(shopReceipt).pathname.split('/').at(-1)));
+      .some(value => value.includes(token)), new URL(receipt).pathname.split('/').at(-1)));
+  }
+
+  async function paste(uri) {
+    await page.getByLabel('Recipient address').evaluate((element, text) => {
+      const clipboard = new DataTransfer();
+      clipboard.setData('text/plain', text);
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, cancelable: true }));
+    }, uri);
   }
 
   await page.goto(new URL('/live.html', vase).href);
@@ -110,13 +123,14 @@ try {
   assert.deepEqual(await rpc('getrawmempool'), baseline);
 
   await button('Send').click();
-  await page.getByLabel('Recipient address').evaluate((element, uri) => {
-    const clipboard = new DataTransfer();
-    clipboard.setData('text/plain', uri);
-    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, cancelable: true }));
-  }, `lotus:${recipient}?amount=2.345678`);
+  await paste(`lotus:${recipient}?amount=2.345678`);
   assert.equal(await page.getByLabel('Recipient address').inputValue(), recipient);
   assert.equal(await page.getByLabel('Amount in XPI').inputValue(), '2.345678');
+  await paste(`lotus:${recipient}`);
+  assert.equal(await page.getByLabel('Recipient address').inputValue(), recipient);
+  assert.equal(await page.getByLabel('Amount in XPI').inputValue(), '');
+  assert.equal(await button('Review payment').isEnabled(), false);
+  await paste(`lotus:${recipient}?amount=2.345678`);
   await button('Review payment').click();
   await heading('Review payment');
   await button('Cancel').click();
@@ -157,6 +171,30 @@ try {
   await page.goto(new URL('/send', vase).href);
   await heading('Payment link unavailable');
   assert.equal(broadcasts, 1);
+  await rpc('generatetoaddress', [1, fundingAddress]);
+
+  const beforeFailure = await rpc('getrawmempool');
+  await openCheckout('/checkout-unavailable', unavailableReceipt);
+  const [failure] = await Promise.all([
+    page.waitForResponse(response => response.url() === unavailableReceipt),
+    page.getByRole('button', { name: /^Pay .+ XPI$/ }).click(),
+  ]);
+  assert.equal(failure.status(), 503);
+  await heading('Checkout temporarily unavailable');
+  assert.equal(broadcasts, 2);
+  assert.equal(receipts.at(-1), undefined);
+  const afterFailure = (await rpc('getrawmempool')).filter(txid => !beforeFailure.includes(txid));
+  assert.equal(afterFailure.length, 1);
+  const txid = Buffer.from(afterFailure[0], 'hex').reverse().toString('hex');
+
+  await page.goBack();
+  assert.equal(page.url(), new URL(`/live.html#payments=${txid}`, vase).href);
+  await unlock();
+  await heading('Payments');
+  await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
+  await heading('Payment receipt');
+  assert.equal(await page.getByLabel('Transaction ID').inputValue(), txid);
+  assert.equal(broadcasts, 2);
   assert.deepEqual(browserErrors, []);
   await rpc('generatetoaddress', [1, fundingAddress]);
   console.log('Payment intent confirmed on isolated regtest, with exact output and private receipt handoff.');

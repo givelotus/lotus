@@ -1,6 +1,7 @@
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
 
-const receiptPath = /^\/r\/[A-Za-z0-9_-]{22,128}$/;
+// A 32-byte, unpadded base64url token uses four data bits in its final character.
+const receiptPath = /^\/r\/[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const addressText = /^[A-Za-z0-9]{1,90}$/;
 const amountText = /^\d{1,13}(?:\.\d{1,6})?$/;
 
@@ -70,7 +71,8 @@ export function parseSendPaymentIntent(search, hasFragment, origins) {
 export function parseLotusPaymentUri(raw) {
   const uri = raw.trim();
   if (!/^lotus:/i.test(uri)) return null;
-  const match = /^lotus:([A-Za-z0-9]{1,90})\?([^#]+)$/i.exec(uri);
-  if (!match) throw new Error('Paste a Lotus payment link with an address and an amount.');
+  const match = /^lotus:([A-Za-z0-9]{1,90})(?:\?([^#]+))?$/i.exec(uri);
+  if (!match) throw new Error('Paste a valid Lotus address or payment link.');
+  if (!match[2]) return { recipient: match[1], amount: '' };
   return readPayment(match[1], readFields(match[2], ['amount']).get('amount'));
 }

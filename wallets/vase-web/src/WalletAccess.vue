@@ -142,7 +142,7 @@ function onVisible() {
   if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value) lock();
 }
 function onPageHide() {
-  if (props.paymentEntry?.request) {
+  if (props.paymentEntry?.request && location.pathname === '/send') {
     pendingPaymentRequest.value = null;
     paymentLinkError.value = 'Open the payment link again from checkout.';
   }

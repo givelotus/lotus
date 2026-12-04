@@ -273,7 +273,10 @@ const checkRecipient = raw => parseLiveRecipient(raw, paymentChain);
 function decodeScannedPayment(raw) {
   const request = parseLotusPaymentUri(raw);
   if (!request) return { recipient: checkRecipient(raw), amount: '' };
-  return { recipient: checkRecipient(request.recipient), amount: formatAtomsInput(checkIntentAmount(request.amount)) };
+  return {
+    recipient: checkRecipient(request.recipient),
+    amount: request.amount ? formatAtomsInput(checkIntentAmount(request.amount)) : '',
+  };
 }
 
 function pastePaymentUri(event) {
@@ -285,7 +288,7 @@ function pastePaymentUri(event) {
     recipient.value = request.recipient;
     amount.value = request.amount;
     contactNickname.value = getContactLabel(props.checkpoint, request.recipient);
-    externalRequest.value = true;
+    externalRequest.value = Boolean(request.amount);
     insufficientBalanceHint.value = false;
     error.value = '';
   } catch (failure) {
@@ -427,9 +430,14 @@ async function send(event) {
       if (!mounted) return;
       if (returnTo) {
         receipt.value = { txid: result.txHash, status: 'pending', payment: quoted };
-        // sendNative resolves after the node accepted the signed transaction. No URL is
-        // passed to wallet, Chronik, browser storage or the transaction journal.
-        try { location.replace(returnTo.href); } catch { /* The local receipt remains available. */ }
+        // Keep the accepted payment reachable with Back even if the checkout receipt fails to load.
+        // Only the transaction ID stays in the wallet history entry.
+        if (/^[0-9a-f]{64}$/.test(result.txHash)) {
+          try {
+            history.replaceState(null, '', `/live.html#payments=${result.txHash}`);
+            location.assign(returnTo.href);
+          } catch { /* The local receipt remains available. */ }
+        }
         return;
       }
       await readReceipt(result.txHash);
