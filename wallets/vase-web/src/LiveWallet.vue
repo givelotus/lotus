@@ -509,7 +509,9 @@ onBeforeUnmount(() => {
         <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p v-if="error || (screen === 'send' && syncError)" role="alert" class="error">
+        {{ error || syncError }}
+      </p>
 
       <template v-if="screen === 'receive'">
         <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Receiving address"

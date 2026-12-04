@@ -57,6 +57,7 @@ const server = createServer(async (request, response) => {
         branches: [root], paths: [['0']], creation: { height: '1', block_id: blockOne, tx_index: '1' },
       },
     }] : [];
+    if (control.failed) return response.writeHead(400).end();
     const next = items.length && !cursor ? 'continued' : null;
     return json(response, { ...observation, data: { exhausted: !next, next_cursor: next, items } });
   }
@@ -117,6 +118,22 @@ try {
       assert.equal(await button('Review payment').isEnabled(), true);
       await button('Review payment').click();
       await heading('Review payment').waitFor();
+      assert.equal(fixture.broadcasts, 0);
+      assert.deepEqual(fixture.unexpected, []);
+      await button('Cancel').click();
+      await heading('Spendable balance').waitFor();
+      fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
+      fixture.coins.failed = true;
+      await button('Refresh balance').click();
+      await button('Send').click();
+      await page.getByLabel('Amount in XPI').fill(manual);
+      await page.getByLabel('Recipient address').fill(incomingAddress);
+      await fixture.coins.started.promise;
+      fixture.coins.release.resolve();
+      const failure = page.getByRole('alert');
+      await failure.waitFor();
+      assert.match(await failure.textContent(), /HTTP 400/);
+      assert.equal(await page.getByLabel('Amount in XPI').inputValue(), manual);
       assert.equal(fixture.broadcasts, 0);
       assert.deepEqual(fixture.unexpected, []);
       assert.deepEqual(errors, []);
