@@ -22,6 +22,8 @@ const sponsorshipDestination = computed(() => route.hash === sponsorshipHash)
 const firstFundsHash = '#distribution-heading'
 const miningHash = '#member-mining-heading'
 const walletAddressHash = '#vase-address'
+const miningDestination = computed(() => route.hash === miningHash)
+const walletAddressDestination = computed(() => route.hash === walletAddressHash)
 const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
 const accountDestination = computed(() => firstFundsDestination.value ? firstFundsHash
   : [walletAddressHash, miningHash].includes(route.hash) ? route.hash
@@ -388,7 +390,7 @@ watch([member, () => publicCitizens ? '' : accountDestination.value, loading], (
   const destination = accountDestination.value
   if (pending || !destination || stripeReturn || document.activeElement !== document.body) return
   if (account) focusAccountDestination()
-  else if (destination === firstFundsHash) authHeading.value?.focus()
+  else if ([firstFundsHash, miningHash, walletAddressHash].includes(destination)) authHeading.value?.focus()
 }, { flush: 'post' })
 
 function clearMeetup() {
@@ -813,6 +815,8 @@ async function changeSponsorRecognition(event) {
         signup: 'Create an account', signin: 'Sign in', enroll: 'Choose your password',
       })[mode] }}</h2>
       <p v-if="emailDestination">Sign in to change your email preferences.</p>
+      <p v-if="miningDestination">Create an account or sign in to connect your Vase address and start mining test XPI.</p>
+      <p v-if="walletAddressDestination">Create an account or sign in to save your Vase receiving address.</p>
       <p v-if="firstFundsDestination">Verify your email and sign in to request test XPI for Vase.</p>
       <p v-if="sponsorshipDestination">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
       <template v-if="tradeCode">

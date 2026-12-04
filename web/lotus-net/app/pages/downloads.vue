@@ -231,8 +231,10 @@ const compilerBuild = [
 }
 
 .testnet-command {
+  max-width: 100%;
   max-inline-size: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .note {

@@ -129,36 +129,36 @@ useHead({
         <table class="compare-table">
           <thead>
             <tr>
-              <th>Everyday question</th>
-              <th>Banks &amp; Fiat</th>
-              <th>First-Gen Crypto</th>
-              <th>Lotus (XPI)</th>
+              <th scope="col">Everyday question</th>
+              <th scope="col">Banks &amp; Fiat</th>
+              <th scope="col">First-Gen Crypto</th>
+              <th scope="col">Lotus (XPI)</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <th>Who controls the supply?</th>
-              <td>Central banks &amp; commercial credit</td>
-              <td>Fixed schedule (Bitcoin) or committees/stakers</td>
-              <td>Open rule anchored to verifiable mining work + fee burn</td>
+              <th scope="row">Who controls the supply?</th>
+              <td data-label="Banks &amp; Fiat">Central banks &amp; commercial credit</td>
+              <td data-label="First-Gen Crypto">Fixed schedule (Bitcoin) or committees/stakers</td>
+              <td data-label="Lotus (XPI)">Open rule anchored to verifiable mining work + fee burn</td>
             </tr>
             <tr>
-              <th>Can one bad click drain my wallet?</th>
-              <td>Fraud can be reversed, but accounts can be frozen</td>
-              <td>Yes—blind approvals &amp; shifting contract state</td>
-              <td>No—exact coins, outputs &amp; max fee verified before signing</td>
+              <th scope="row">Can one bad click drain my wallet?</th>
+              <td data-label="Banks &amp; Fiat">Fraud can be reversed, but accounts can be frozen</td>
+              <td data-label="First-Gen Crypto">Yes—blind approvals &amp; shifting contract state</td>
+              <td data-label="Lotus (XPI)">No—exact coins, outputs &amp; max fee verified before signing</td>
             </tr>
             <tr>
-              <th>What happens when a transaction fails?</th>
-              <td>Declined cleanly</td>
-              <td>You still lose your gas fee on many chains</td>
-              <td>Static cost bounds—never pay gas for a half-executed revert</td>
+              <th scope="row">What happens when a transaction fails?</th>
+              <td data-label="Banks &amp; Fiat">Declined cleanly</td>
+              <td data-label="First-Gen Crypto">You still lose your gas fee on many chains</td>
+              <td data-label="Lotus (XPI)">Static cost bounds—never pay gas for a half-executed revert</td>
             </tr>
             <tr>
-              <th>Can it scale to everyday checkout?</th>
-              <td>Yes, through intermediaries taking 2–3%</td>
-              <td>Slow blocks or shared-state fee spikes</td>
-              <td>Parallel UTXO verification + fast finality polling</td>
+              <th scope="row">Can it scale to everyday checkout?</th>
+              <td data-label="Banks &amp; Fiat">Yes, through intermediaries taking 2–3%</td>
+              <td data-label="First-Gen Crypto">Slow blocks or shared-state fee spikes</td>
+              <td data-label="Lotus (XPI)">Parallel UTXO verification + fast finality polling</td>
             </tr>
           </tbody>
         </table>
@@ -420,6 +420,7 @@ useHead({
 }
 .compare-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   margin: 1.25rem 0 2rem;
 }
 .compare-table {
@@ -447,6 +448,59 @@ useHead({
 .compare-table tbody th {
   font-weight: 700;
   min-width: 11rem;
+}
+@media (max-width: 48rem) {
+  .compare-wrap {
+    overflow-x: visible;
+  }
+  .compare-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .compare-table,
+  .compare-table tbody {
+    display: grid;
+    gap: 1rem;
+  }
+  .compare-table tbody tr {
+    display: grid;
+    border: 1px solid var(--line);
+    border-radius: 0.9rem;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  .compare-table tbody th {
+    display: block;
+    min-width: 0;
+    padding: 0.85rem 1rem;
+    background: #faf6fb;
+    border-bottom: 1px solid var(--line);
+    font-size: 1rem;
+    color: var(--ink);
+  }
+  .compare-table tbody td {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .compare-table tbody td:last-child {
+    border-bottom: 0;
+  }
+  .compare-table tbody td::before {
+    content: attr(data-label);
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5b4660;
+  }
+  .compare-table tbody td:last-child::before {
+    color: var(--purple);
+  }
 }
 .cta-band {
   margin: 2.5rem 0;
