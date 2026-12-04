@@ -2,6 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
+import { retryNativeIndexRead } from './loopback-node-fetch.mjs';
 import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
 
 const host = '127.0.0.1';
@@ -176,13 +177,16 @@ async function gateway(request, response, next) {
   }
   try {
     if (broadcast) await checkIdentity();
-    const upstream = await fetchChronik(path, {
+    const signal = AbortSignal.timeout(10_000);
+    const fetchFromNode = () => fetchChronik(path, {
       method: request.method,
       body,
       headers: read ? undefined : { 'content-type': contentType },
       redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+      signal,
     });
+    const nativeIndexRead = (read && path.startsWith('/v2/explorer/v1/')) || (query && nativeBranch);
+    const upstream = nativeIndexRead ? await retryNativeIndexRead(fetchFromNode, signal) : await fetchFromNode();
     const payload = Buffer.from(await upstream.arrayBuffer());
     response.writeHead(upstream.status, {
       'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
