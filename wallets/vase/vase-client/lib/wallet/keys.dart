@@ -61,8 +61,8 @@ List<KeyInfo> constructChildKeys({
 }
 
 // Seed stretching (PBKDF2) is slow, so keys are derived in a worker isolate.
-Keys _constructKeys((String, String?) credentials) {
-  final (seed, password) = credentials;
+Keys _constructKeys((String, String?, V2Network) credentials) {
+  final (seed, password, network) = credentials;
   final seedHex = Mnemonic().toSeedHex(seed, password ?? '');
   final rootKey = HDPrivateKey.fromSeed(seedHex, NetworkType.MAIN);
   return Keys(
@@ -72,7 +72,9 @@ Keys _constructKeys((String, String?) credentials) {
     constructChildKeys(
       rootKey: rootKey,
       childKeyCount: constants.defaultNumberOfChildKeys,
+      network: network,
     ),
+    network: network,
   );
 }
 
@@ -111,8 +113,15 @@ class Keys {
 
   List<Uint8List> get branchRoots => [for (final k in keys) k.branchRoot];
 
-  static Future<Keys> construct(String? seed, [String? password = '']) {
+  static Future<Keys> construct(String? seed, [String? password = '']) =>
+      constructForNetwork(seed, password, constants.v2Network);
+
+  static Future<Keys> constructForNetwork(
+    String? seed,
+    String? password,
+    V2Network network,
+  ) {
     if (seed == null) throw StateError('Key derivation failed');
-    return compute(_constructKeys, (seed, password));
+    return compute(_constructKeys, (seed, password, network));
   }
 }

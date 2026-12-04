@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/v2.dart';
+import 'package:lotus_dart/src/v2/public_testnet.dart';
 import 'package:lotus_dart/src/v2/regtest.g.dart';
 import 'package:test/test.dart';
 
@@ -22,9 +23,34 @@ void main() {
         HEX.encode(V2Network.regtest.chainId),
         profile['signing_chain_id_hex'],
       );
-      for (final network in [V2Network.mainnet, V2Network.testnet]) {
-        expect(() => network.chainId, throwsUnsupportedError);
-      }
+      expect(() => V2Network.mainnet.chainId, throwsUnsupportedError);
+    },
+  );
+  test(
+    'public testnet pins and signing domain track the canonical profile',
+    () {
+      final testnet =
+          registry['profiles'][registry['active_profiles']['testnet']];
+      expect(testnet['owner_approved'], true);
+      expect(testnet['release_eligible'], true);
+      expect(testnet['rpc_genesis_byte_order'], 'native');
+      expect(testnet['genesis_chronik_hex'], publicTestnetGenesis);
+      expect(testnet['chronik_index_profile_id'], publicTestnetIndexProfile);
+      expect(testnet['block_1_rpc_hex'], publicTestnetBlockOne);
+      expect(
+        testnet['signing_chain_id_hex'],
+        HEX.encode(V2Network.testnet.chainId),
+      );
+      expect(
+        V2Network.testnet.matchesNetwork(
+          rpcGenesis: testnet['genesis_rpc_hex'],
+          chronikGenesis: testnet['genesis_chronik_hex'],
+          rpcDomain: testnet['signing_chain_id_hex'],
+          chronikDomain: testnet['signing_chain_id_hex'],
+          caip2: testnet['caip2'],
+        ),
+        isTrue,
+      );
     },
   );
   test('wallet binding tracks the active registry', () {

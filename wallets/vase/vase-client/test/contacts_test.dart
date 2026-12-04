@@ -74,6 +74,29 @@ class _SyncDeviceContacts extends DeviceContacts {
 }
 
 void main() {
+  test(
+    'testnet contacts do not open or rewrite the regtest address book',
+    () async {
+      final storage = _Storage({contactsStorageKey: 'previous address book'});
+      final model = ContactsModel(storage: storage, network: V2Network.testnet);
+      await model.load();
+      expect(model.loaded, true);
+      expect(model.contacts, isEmpty);
+      final address = fixtureKey(1).address(V2Network.testnet).encode();
+      await model.save(name: 'Testnet contact', address: address);
+      expect(storage.values[contactsStorageKey], 'previous address book');
+      expect(storage.writes, ['vase_contacts_v2_public_testnet']);
+      final reopened = ContactsModel(
+        storage: storage,
+        network: V2Network.testnet,
+      );
+      await reopened.load();
+      expect(reopened.contacts.single.address, address);
+      reopened.dispose();
+      model.dispose();
+    },
+  );
+
   final address = fixtureAddress;
   late _Storage storage;
   late ContactsModel model;

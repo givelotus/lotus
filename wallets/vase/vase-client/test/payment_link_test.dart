@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:provider/provider.dart';
+import 'package:vase/config/constants.dart' as config;
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/main.dart';
@@ -34,6 +35,47 @@ void main() {
       );
     }
   });
+
+  test(
+    'public testnet handoff preserves exact amount and rejects other networks',
+    () {
+      final address = V2Address.root(V2Network.testnet, Uint8List(32));
+      final request = parseLotusAppLink(
+        'lotus:$address?amount=1.000001',
+        network: V2Network.testnet,
+      );
+      expect(request.address, address.encode());
+      expect(request.amount, BigInt.from(1000001));
+      expect(
+        () =>
+            parseLotusAppLink(fixtureUri(1000001), network: V2Network.testnet),
+        throwsA(isA<Exception>()),
+      );
+    },
+  );
+
+  testWidgets('public testnet build opens a cold txpi checkout link', (
+    tester,
+  ) async {
+    final send = SendModel();
+    final model = WalletModel(null, initialize: false);
+    final address = fixtureKey(1).address(V2Network.testnet).encode();
+    addTearDown(model.dispose);
+    addTearDown(send.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: model),
+          ChangeNotifierProvider.value(value: send),
+        ],
+        child: VaseApp(initialPaymentLink: 'lotus:$address?amount=1.234567'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(send.address, address);
+    expect(send.amount, BigInt.from(1234567));
+    expect(find.text('Confirm & send'), findsNothing);
+  }, skip: config.v2Network != V2Network.testnet);
 
   testWidgets(
     'cold and warm links prefill and only explicit confirmation pays',

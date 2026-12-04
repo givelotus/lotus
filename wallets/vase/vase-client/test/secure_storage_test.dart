@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/v2.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
 import 'package:vase/wallet/wallet.dart';
@@ -70,6 +71,43 @@ void main() {
         walletSecureStorage.wOptions.toMap()['useBackwardCompatibility'],
         'true',
       );
+    },
+  );
+
+  test(
+    'testnet never reads or overwrites a regtest or historical seed',
+    () async {
+      final storage = MemoryStorage({
+        currentWalletStorageKey: 'regtest record',
+        STORAGE_SEED_KEY: 'historical seed',
+      });
+      final model = WalletModel(
+        null,
+        network: V2Network.testnet,
+        storage: storage,
+        initialize: false,
+      );
+      await model.initializeModel();
+      expect(model.initialized, true);
+      expect(
+        model.wallet?.keys.receiveKey.address.encode(),
+        startsWith('txpi1'),
+      );
+      final seed = model.seed;
+      expect(seed, isNot('historical seed'));
+      expect(storage.values[currentWalletStorageKey], 'regtest record');
+      expect(storage.values[STORAGE_SEED_KEY], 'historical seed');
+      expect(storage.writes, ['vase_lotus_wallet_1_public_testnet']);
+      model.dispose();
+      final reopened = WalletModel(
+        null,
+        network: V2Network.testnet,
+        storage: storage,
+        initialize: false,
+      );
+      await reopened.initializeModel();
+      expect(reopened.seed, seed);
+      reopened.dispose();
     },
   );
 

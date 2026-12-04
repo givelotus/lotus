@@ -32,11 +32,14 @@ V2Address parseRecipient(
 
 /// OS intent entry point. A handoff must use `lotus:` and supply a payable
 /// amount. A scanner or clipboard can still supply an amount-free address.
-ParsedPayment parseLotusAppLink(String link) {
+ParsedPayment parseLotusAppLink(
+  String link, {
+  V2Network network = constants.v2Network,
+}) {
   if (link.length > 2048 || !link.toLowerCase().startsWith('lotus:')) {
     throw const FormatException('Expected a Lotus payment link');
   }
-  final payment = parsePayment(link);
+  final payment = parsePayment(link, network: network);
   if (payment.amount == BigInt.zero) {
     throw const FormatException('Payment link has no amount');
   }

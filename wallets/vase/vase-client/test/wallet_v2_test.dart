@@ -42,10 +42,21 @@ void main() {
   final payee = fixtureKey(3).address(V2Network.regtest);
   final xpi = atomsPerXpi;
 
-  test('only the admitted regtest selector can open the native preview', () {
+  test('only admitted test networks can open the native preview', () {
     expect(config.v2Network, V2Network.regtest);
     config.checkV2NetworkSelector('regtest');
-    for (final selector in ['mainnet', 'testnet', 'devnet', '', 'typo']) {
+    config.checkV2NetworkSelector('testnet');
+    final chronik = config.configuredChronik(network: V2Network.testnet)!;
+    expect(chronik.isPublicTestnet, isTrue);
+    chronik.close();
+    expect(
+      () => config.configuredChronik(
+        network: V2Network.testnet,
+        url: 'https://other.example',
+      ),
+      throwsUnsupportedError,
+    );
+    for (final selector in ['mainnet', 'devnet', '', 'typo']) {
       expect(
         () => config.checkV2NetworkSelector(selector),
         throwsUnsupportedError,
