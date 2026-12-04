@@ -8,8 +8,5 @@
 !wallets/vase-web/scripts/private-node-relay.mjs
 !wallets/vase-web/src/connect-check.js
 !wallets/vase-web/src/testnet-review-profile.js
-!wallets/vase-web/src/payment-intent.js
-!wallets/vase-web/src/live-amount.js
-!wallets/vase-web/vite.live.config.js
 !docs/lotus-v2/network-profiles/v1.json
 !docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json
