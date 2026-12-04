@@ -1,0 +1,420 @@
+const DEFAULT_SITE_ORIGIN = 'https://lotus.net'
+const SESSION_COOKIE_NAME = '__Host-lotus.citizens_session'
+const EDGE_SECRET_HEADER = 'X-Lotus-Citizens-Edge'
+const CLIENT_IP_HEADER = 'X-Lotus-Client-Ip'
+
+const EDGE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/
+const HOSTNAME_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const IPV4_PATTERN = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
+const IPV6_PATTERN = /^[0-9a-f:]{2,45}$/i
+
+const ALLOWED_NO_QUERY_ROUTES = new Set([
+  // Auth & mailbox enrollment
+  'POST /api/auth/start-enrollment',
+  'POST /api/auth/enrollment-details',
+  'POST /api/auth/complete-enrollment',
+  'POST /api/auth/sign-up/email',
+  'POST /api/auth/send-verification-email',
+  'POST /api/auth/sign-in/email',
+  'POST /api/auth/request-password-reset',
+  'POST /api/auth/reset-password',
+  'POST /api/auth/sign-out',
+
+  // Member profile, wallet link, test funds & distribution
+  'GET /api/member',
+  'PUT /api/member',
+  'GET /api/member/wallet-address',
+  'PUT /api/member/wallet-address',
+  'GET /api/member/test-funds',
+  'POST /api/member/test-funds',
+  'GET /api/member/distribution-address',
+  'PUT /api/member/distribution-address',
+  'POST /api/member/distribution-address',
+
+  // Mining
+  'GET /api/member/mining',
+  'PUT /api/member/mining',
+  'GET /api/member/mining/pool',
+  'POST /api/member/mining/pool',
+
+  // Sponsorship
+  'POST /api/member/sponsorship/checkout',
+  'POST /api/member/sponsorship/portal',
+  'POST /api/member/sponsorship/refresh',
+  'POST /api/member/sponsorship/title',
+])
+
+const SCOPE_HEADER_BY_ROUTE = new Map([
+  ['PUT /api/member', 'x-lotus-updates-session'],
+  ['GET /api/member/distribution-address', 'x-lotus-distribution-session'],
+  ['PUT /api/member/distribution-address', 'x-lotus-distribution-session'],
+  ['POST /api/member/distribution-address', 'x-lotus-distribution-session'],
+  ['GET /api/member/mining', 'x-lotus-mining-session'],
+  ['PUT /api/member/mining', 'x-lotus-mining-session'],
+  ['GET /api/member/mining/pool', 'x-lotus-mining-session'],
+  ['POST /api/member/mining/pool', 'x-lotus-mining-session'],
+  ['GET /api/member/mining/payouts', 'x-lotus-mining-session'],
+  ['POST /api/member/sponsorship/checkout', 'x-lotus-sponsorship-session'],
+  ['POST /api/member/sponsorship/portal', 'x-lotus-sponsorship-session'],
+  ['POST /api/member/sponsorship/refresh', 'x-lotus-sponsorship-session'],
+  ['POST /api/member/sponsorship/title', 'x-lotus-sponsorship-session'],
+])
+
+function isValidHostname(host) {
+  if (!host || host.length > 253 || host !== host.toLowerCase() || !host.includes('.')) {
+    return false
+  }
+  if (IPV4_PATTERN.test(host)) return false
+  return host.split('.').every(label => HOSTNAME_LABEL_PATTERN.test(label))
+}
+
+function parseExactHttpsOrigin(value) {
+  if (typeof value !== 'string' || !value) return null
+  try {
+    const parsed = new URL(value)
+    if (
+      parsed.protocol !== 'https:'
+      || parsed.port !== ''
+      || parsed.username !== ''
+      || parsed.password !== ''
+      || value !== `https://${parsed.hostname}`
+      || !isValidHostname(parsed.hostname)
+    ) {
+      return null
+    }
+    return parsed.origin
+  } catch {
+    return null
+  }
+}
+
+function isValidClientIp(value) {
+  if (typeof value !== 'string' || value.length < 2 || value.length > 45) return false
+  if (value.includes('%') || value.includes(',') || /\s/.test(value)) return false
+  if (IPV4_PATTERN.test(value)) return true
+  return value.includes(':') && IPV6_PATTERN.test(value)
+}
+
+function mediaType(contentType) {
+  return contentType?.split(';', 1)[0].trim().toLowerCase() ?? ''
+}
+
+function apiHeaders() {
+  return new Headers({
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+    'x-content-type-options': 'nosniff',
+  })
+}
+
+function jsonError(status, message) {
+  return Response.json({ error: message }, { status, headers: apiHeaders() })
+}
+
+function extractSessionCookie(cookieHeader) {
+  if (!cookieHeader) return null
+  const prefix = `${SESSION_COOKIE_NAME}=`
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim()
+    if (trimmed.startsWith(prefix) && trimmed.length > prefix.length) {
+      return trimmed
+    }
+  }
+  return null
+}
+
+function isValidSessionSetCookie(headerValue) {
+  const prefix = `${SESSION_COOKIE_NAME}=`
+  if (!headerValue.startsWith(prefix)) return false
+  if (!/;\s*Secure(?:;|$)/i.test(headerValue)) return false
+  if (!/;\s*HttpOnly(?:;|$)/i.test(headerValue)) return false
+  if (!/;\s*Path=\/(?:;|$)/i.test(headerValue)) return false
+  if (/;\s*Domain\s*=/i.test(headerValue)) return false
+  return true
+}
+
+function getSetCookies(headers) {
+  if (typeof headers.getSetCookie === 'function') {
+    return headers.getSetCookie()
+  }
+  if (typeof headers.getAll === 'function') {
+    return headers.getAll('Set-Cookie')
+  }
+  const single = headers.get('set-cookie')
+  return single ? [single] : []
+}
+
+function matchAllowedRoute(url, method, env) {
+  const route = `${method} ${url.pathname}`
+
+  if (route === 'GET /api/auth/verify-email') {
+    return { kind: 'browser', route }
+  }
+
+  if (route === 'GET /api/member/mining/payouts') {
+    if (!url.search) return { kind: 'browser', route }
+    const entries = Array.from(url.searchParams)
+    if (
+      entries.length === 1
+      && entries[0][0] === 'cursor'
+      && entries[0][1].length > 0
+      && entries[0][1].length <= 2048
+    ) {
+      return { kind: 'browser', route }
+    }
+    return null
+  }
+
+  if (url.search) return null
+
+  if (ALLOWED_NO_QUERY_ROUTES.has(route)) {
+    return { kind: 'browser', route }
+  }
+
+  if (
+    env.LOTUS_MEMBER_RESEND_WEBHOOK_ENABLED === '1'
+    && route === 'POST /api/member/webhooks/resend'
+  ) {
+    return { kind: 'resend-webhook', route }
+  }
+
+  if (
+    env.LOTUS_MEMBER_SPONSORSHIP_WEBHOOK_ENABLED === '1'
+    && route === 'POST /api/member/sponsorship/webhook'
+  ) {
+    return { kind: 'stripe-webhook', route }
+  }
+
+  return null
+}
+
+function buildUpstreamHeaders(request, env, matched, clientIp) {
+  // Construct a fresh allowlisted header map so client-spoofed forwarding headers
+  // (X-Lotus-Client-Ip, X-Forwarded-For, Forwarded, X-Real-IP, etc.) are never forwarded.
+  const headers = new Headers()
+  headers.set(EDGE_SECRET_HEADER, env.LOTUS_CITIZENS_EDGE_SECRET)
+  headers.set(CLIENT_IP_HEADER, clientIp)
+
+  if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
+    headers.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID)
+    headers.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET)
+  }
+
+  if (matched.kind === 'resend-webhook') {
+    headers.set('content-type', request.headers.get('content-type'))
+    for (const name of ['svix-id', 'svix-timestamp', 'svix-signature']) {
+      const value = request.headers.get(name)
+      if (value) headers.set(name, value)
+    }
+    return headers
+  }
+
+  if (matched.kind === 'stripe-webhook') {
+    headers.set('content-type', request.headers.get('content-type'))
+    const signature = request.headers.get('stripe-signature')
+    if (signature) headers.set('stripe-signature', signature)
+    return headers
+  }
+
+  for (const name of ['accept', 'origin', 'content-type', 'user-agent']) {
+    const value = request.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+
+  const sessionCookie = extractSessionCookie(request.headers.get('cookie'))
+  if (sessionCookie) {
+    headers.set('cookie', sessionCookie)
+  }
+
+  const scopeHeader = SCOPE_HEADER_BY_ROUTE.get(matched.route)
+  if (scopeHeader) {
+    const scopeValue = request.headers.get(scopeHeader)
+    if (scopeValue) headers.set(scopeHeader, scopeValue)
+  }
+
+  return headers
+}
+
+function buildApiResponse(upstream, requestUrl, siteOrigin, matched) {
+  const headers = apiHeaders()
+
+  if (upstream.headers.has('location')) {
+    let target
+    try {
+      target = new URL(upstream.headers.get('location'), requestUrl)
+    } catch {
+      return jsonError(502, 'The account service returned an invalid redirect.')
+    }
+    if (target.origin !== siteOrigin || target.username || target.password) {
+      return jsonError(502, 'The account service returned an invalid redirect.')
+    }
+    headers.set('location', target.href)
+  } else if (upstream.status !== 204) {
+    const contentType = upstream.headers.get('content-type')
+    const type = mediaType(contentType)
+    if (matched.kind === 'resend-webhook') {
+      if (upstream.status === 200 && !contentType) {
+        // Go's serveResendNewsletterWebhook returns 200 with an empty body and no Content-Type.
+      } else if (type === 'text/plain' || type === 'application/json') {
+        headers.set('content-type', contentType)
+      } else {
+        return jsonError(502, 'The account service is temporarily unavailable.')
+      }
+    } else if (type !== 'application/json') {
+      return jsonError(502, 'The account service is temporarily unavailable.')
+    } else {
+      headers.set('content-type', contentType)
+    }
+  }
+
+  if (upstream.status === 429) {
+    const retryAfter = upstream.headers.get('retry-after') ?? upstream.headers.get('x-retry-after')
+    if (/^\d{1,4}$/.test(retryAfter ?? '')) {
+      headers.set('retry-after', retryAfter)
+    }
+  }
+
+  if (matched.kind === 'browser') {
+    for (const cookie of getSetCookies(upstream.headers)) {
+      if (isValidSessionSetCookie(cookie)) {
+        headers.append('set-cookie', cookie)
+      }
+    }
+  }
+
+  return new Response(upstream.body, { status: upstream.status, headers })
+}
+
+export function injectGuestAttribute(html) {
+  return html.replace(/<html\b([^>]*)>/i, (tag, attrs) =>
+    /\bdata-citizens-guest(?:\s*=|[\s>]|$)/i.test(attrs)
+      ? tag
+      : `<html${attrs} data-citizens-guest="">`,
+  )
+}
+
+export function stripGuestAttribute(html) {
+  return html.replace(/<html\b([^>]*)>/i, (_tag, attrs) =>
+    `<html${attrs.replace(/\s+data-citizens-guest(?:=(?:"[^"]*"|'[^']*'|[^\s>]*))?/gi, '')}>`,
+  )
+}
+
+async function handleCitizensPage(request, env, url) {
+  const asset = await env.ASSETS.fetch(request)
+  if (env.LOTUS_MEMBER_EDGE_ENABLED !== '1') {
+    return asset
+  }
+  if (
+    (url.pathname !== '/citizens' && url.pathname !== '/citizens/')
+    || (request.method !== 'GET' && request.method !== 'HEAD')
+    || asset.status !== 200
+    || mediaType(asset.headers.get('content-type')) !== 'text/html'
+  ) {
+    return asset
+  }
+
+  const hasSession = extractSessionCookie(request.headers.get('cookie')) !== null
+  const headers = new Headers(asset.headers)
+  headers.set('cache-control', 'private, no-store')
+  const existingVary = headers.get('vary')
+  if (!existingVary) {
+    headers.set('vary', 'Cookie')
+  } else if (!existingVary.split(',').some(value => value.trim().toLowerCase() === 'cookie')) {
+    headers.set('vary', `${existingVary}, Cookie`)
+  }
+  headers.delete('content-length')
+  headers.delete('etag')
+
+  if (request.method === 'HEAD') {
+    return new Response(null, { status: asset.status, headers })
+  }
+
+  const html = await asset.text()
+  const rewritten = hasSession ? stripGuestAttribute(html) : injectGuestAttribute(html)
+  return new Response(rewritten, { status: asset.status, headers })
+}
+
+export default {
+  async fetch(request, env = {}) {
+    const url = new URL(request.url)
+
+    if (url.pathname === '/citizens' || url.pathname.startsWith('/citizens/')) {
+      return handleCitizensPage(request, env, url)
+    }
+
+    if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) {
+      return env.ASSETS.fetch(request)
+    }
+
+    const siteOrigin = parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN)
+    if (!siteOrigin || url.origin !== siteOrigin) {
+      return jsonError(404, 'Account route unavailable.')
+    }
+
+    const matched = matchAllowedRoute(url, request.method, env)
+    if (!matched) {
+      return jsonError(404, 'Account route unavailable.')
+    }
+
+    const citizensOrigin = parseExactHttpsOrigin(env.LOTUS_CITIZENS_ORIGIN)
+    const edgeSecret = env.LOTUS_CITIZENS_EDGE_SECRET
+    if (
+      env.LOTUS_MEMBER_EDGE_ENABLED !== '1'
+      || !citizensOrigin
+      || citizensOrigin === siteOrigin
+      || !EDGE_SECRET_PATTERN.test(edgeSecret ?? '')
+    ) {
+      return jsonError(503, 'The account service is temporarily unavailable.')
+    }
+
+    if (matched.kind === 'browser') {
+      const origin = request.headers.get('origin')
+      if (request.method !== 'GET') {
+        if (origin !== siteOrigin || mediaType(request.headers.get('content-type')) !== 'application/json') {
+          return jsonError(403, 'Use lotus.net to make this change.')
+        }
+      } else if (origin !== null && origin !== siteOrigin) {
+        return jsonError(403, 'Use lotus.net to make this change.')
+      }
+    } else if (matched.kind === 'resend-webhook') {
+      if (
+        mediaType(request.headers.get('content-type')) !== 'application/json'
+        || !request.headers.get('svix-id')
+        || !request.headers.get('svix-timestamp')
+        || !request.headers.get('svix-signature')
+      ) {
+        return jsonError(400, 'An authenticated Resend webhook event is required.')
+      }
+    } else if (matched.kind === 'stripe-webhook') {
+      const signature = request.headers.get('stripe-signature')
+      if (
+        !signature
+        || signature.length > 2048
+        || mediaType(request.headers.get('content-type')) !== 'application/json'
+      ) {
+        return jsonError(400, 'An authenticated Stripe webhook event is required.')
+      }
+    }
+
+    const clientIp = request.headers.get('cf-connecting-ip')?.trim() ?? ''
+    if (!isValidClientIp(clientIp)) {
+      return jsonError(503, 'The account service is temporarily unavailable.')
+    }
+
+    const target = new URL(citizensOrigin)
+    target.pathname = url.pathname
+    target.search = url.search
+
+    try {
+      const upstream = await fetch(target, {
+        method: request.method,
+        headers: buildUpstreamHeaders(request, env, matched, clientIp),
+        redirect: 'manual',
+        body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+      })
+      return buildApiResponse(upstream, url, siteOrigin, matched)
+    } catch {
+      return jsonError(502, 'The account service is temporarily unavailable.')
+    }
+  },
+}
