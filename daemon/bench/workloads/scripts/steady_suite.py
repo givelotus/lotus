@@ -435,7 +435,10 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
             if empty_pool['size'] != 0:
                 raise RuntimeError('C1 unloaded reads require an empty pool before ingestion')
             results['read_unloaded_mempool'] = empty_pool
-            results['read_unloaded_steady'] = measure_reads(Client)
+            results['read_unloaded_steady'] = measure_reads(
+                Client,
+                reader_endpoint=('127.0.0.1', context['NODES_CFG'][0]['rpc_port'], context['AUTH_HEADER']),
+            )
         needed = (fixed_diagnostic_budget(exact_fixture_count, size, max_transactions)
                   if diagnostic_fixed_work else
                   fixture_budget(count, duration, size, max_transactions, exact_fixture_count, minimum_supply_seconds))
@@ -512,6 +515,10 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
                     network.begin(*arguments)
                 if sample_node0_output:
                     launch_sample(*arguments)
+            reader_endpoint = (
+                ('127.0.0.1', context['NODES_CFG'][0]['rpc_port'], context['AUTH_HEADER'])
+                if readers else None
+            )
             try:
                 value = measure(prepared, ingestion_client if distributed_injection else Client,
                                 mode, size, reader_workers=readers,
@@ -519,7 +526,8 @@ def run_suite(context, series, max_transactions=1200000, fixture_smoke=False,
                                 pilot=diagnostic_fixed_work,
                                 on_started=ingestion_started if network_observe or sample_node0_output else None,
                                 progress_every=progress_every,
-                                before_started=before_network_started if network_observe else None)
+                                before_started=before_network_started if network_observe else None,
+                                reader_endpoint=reader_endpoint)
             except BaseException:
                 if network is not None:
                     network.close()

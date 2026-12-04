@@ -7,13 +7,66 @@ reported; an exhausted fixture is an error, never a shorter measurement.
 import array
 import concurrent.futures
 import hashlib
+import http.client
 import json
 import mmap
 import os
 from pathlib import Path
 import struct
+import subprocess
+import sys
 import threading
 import time
+
+
+_MP_GETMEMPOOLINFO = b'{"jsonrpc":"2.0","id":1,"method":"getmempoolinfo","params":[]}'
+_MP_GETBLOCKCHAININFO = b'{"jsonrpc":"2.0","id":1,"method":"getblockchaininfo","params":[]}'
+
+
+def _run_reader_subprocess(host, port, auth_header):
+    """Run one reader worker in its own Python process (no GIL contention)."""
+    headers = {'Authorization': auth_header, 'Content-Type': 'application/json'}
+    conn = http.client.HTTPConnection(host, int(port), timeout=180)
+    stop_ev = threading.Event()
+
+    def call_raw(body):
+        conn.request('POST', '/', body, headers)
+        reply = json.loads(conn.getresponse().read())
+        if reply.get('error'):
+            raise RuntimeError(str(reply['error']))
+        return reply['result']
+
+    try:
+        call_raw(_MP_GETMEMPOOLINFO)
+        call_raw(_MP_GETBLOCKCHAININFO)
+        sys.stdout.write('READY\n')
+        sys.stdout.flush()
+        line = sys.stdin.readline()
+        if not line or line.strip() != 'GO':
+            return
+
+        def watch_stop():
+            sys.stdin.readline()
+            stop_ev.set()
+
+        watcher = threading.Thread(target=watch_stop, daemon=True)
+        watcher.start()
+
+        bins = [0] * 10002
+        pairs = 0
+        while not stop_ev.is_set():
+            started = time.perf_counter()
+            call_raw(_MP_GETMEMPOOLINFO)
+            call_raw(_MP_GETBLOCKCHAININFO)
+            elapsed = time.perf_counter() - started
+            if stop_ev.is_set():
+                break
+            bins[min(10001, int(elapsed * 100000))] += 1
+            pairs += 1
+        sys.stdout.write(json.dumps({'pairs': pairs, 'bins': bins}) + '\n')
+        sys.stdout.flush()
+    finally:
+        conn.close()
 
 
 class FixtureExhausted(RuntimeError):
@@ -112,15 +165,17 @@ def submit(client, mode, rows):
 
 def measure(fixture, client_factory, mode, batch_size, seconds=5.0, workers=8,
             reader_workers=0, warmup_batches=2, clock=time.perf_counter, pilot=False,
-            on_started=None, progress_every=0, before_started=None):
+            on_started=None, progress_every=0, before_started=None,
+            reader_endpoint=None):
     if seconds < 5 and not pilot:
         raise ValueError('Throughput measurement must last at least five seconds')
     if not isinstance(progress_every, int) or progress_every < 0:
         raise ValueError('Progress interval must be a nonnegative transaction count')
+    use_mp_readers = bool(reader_workers and reader_endpoint is not None)
     progress_lock = threading.Lock()
     progress_count = [0]
     progress_rows = []
-    barrier = threading.Barrier(workers + reader_workers + 1)
+    barrier = threading.Barrier(workers + (0 if use_mp_readers else reader_workers) + 1)
     go = threading.Event()
     stop = threading.Event()
     timing = {}
@@ -192,11 +247,30 @@ def measure(fixture, client_factory, mode, batch_size, seconds=5.0, workers=8,
             go.set()
             raise
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers + reader_workers) as pool:
+    mp_procs = []
+    if use_mp_readers:
+        host, port, auth_header = reader_endpoint
+        script_path = str(Path(__file__).resolve())
+        for _ in range(reader_workers):
+            p = subprocess.Popen(
+                [sys.executable, script_path, '--reader-worker', host, str(port), auth_header],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            mp_procs.append(p)
+
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=workers + (0 if use_mp_readers else reader_workers)
+    ) as pool:
         writers = [pool.submit(writer, i) for i in range(workers)]
-        readers = [pool.submit(reader, i) for i in range(reader_workers)]
+        readers = [] if use_mp_readers else [pool.submit(reader, i) for i in range(reader_workers)]
         try:
             barrier.wait()
+            if use_mp_readers:
+                for p in mp_procs:
+                    ready = p.stdout.readline().strip()
+                    if ready != 'READY':
+                        err = p.stderr.read()
+                        raise RuntimeError(f'Reader worker failed during warmup: {ready!r} {err}')
             if before_started is not None:
                 before_started()
             host_before = {'utc_ns': time.time_ns(), 'load_average': os.getloadavg()}
@@ -205,6 +279,10 @@ def measure(fixture, client_factory, mode, batch_size, seconds=5.0, workers=8,
             warmup_fixture_count = getattr(fixture, 'index', None)
             timing['start'] = clock()
             timing['deadline'] = timing['start'] + seconds
+            if use_mp_readers:
+                for p in mp_procs:
+                    p.stdin.write('GO\n')
+                    p.stdin.flush()
             go.set()
             if on_started is not None:
                 on_started(timing['start'], host_before['utc_ns'], warmup_fixture_count)
@@ -212,7 +290,25 @@ def measure(fixture, client_factory, mode, batch_size, seconds=5.0, workers=8,
         finally:
             stop.set()
             go.set()
-        reader_values = [future.result() for future in readers]
+            if use_mp_readers:
+                for p in mp_procs:
+                    try:
+                        p.stdin.write('STOP\n')
+                        p.stdin.flush()
+                    except Exception:
+                        pass
+        if use_mp_readers:
+            reader_values = []
+            for p in mp_procs:
+                line = p.stdout.readline()
+                p.wait(timeout=30)
+                if not line:
+                    err = p.stderr.read()
+                    raise RuntimeError(f'Reader worker exited without result: {err}')
+                payload = json.loads(line)
+                reader_values.append((payload['pairs'], payload['bins']))
+        else:
+            reader_values = [future.result() for future in readers]
     end = max(value[2] for value in values)
     client_cpu_seconds = time.process_time() - cpu_before
     elapsed = end - timing['start']
@@ -239,7 +335,7 @@ def measure(fixture, client_factory, mode, batch_size, seconds=5.0, workers=8,
               'host_before': host_before,
               'host_after': {'utc_ns': time.time_ns(), 'load_average': os.getloadavg()},
               'client_scope': 'RPC plus client JSON, bounded mmap reads and scheduling; no signing/funding/thread or connection startup'}
-    if readers:
+    if reader_workers:
         pairs = sum(value[0] for value in reader_values)
         bins = [sum(value[1][i] for value in reader_values) for i in range(10002)]
         result['loaded_read'] = {'workers': reader_workers, 'pairs': pairs,
@@ -251,9 +347,55 @@ def measure(fixture, client_factory, mode, batch_size, seconds=5.0, workers=8,
     return result
 
 
-def measure_reads(client_factory, seconds=5.0, workers=12):
+def measure_reads(client_factory, seconds=5.0, workers=12, reader_endpoint=None):
     if seconds < 5:
         raise ValueError('Read measurement must last at least five seconds')
+    if reader_endpoint is not None:
+        host, port, auth_header = reader_endpoint
+        script_path = str(Path(__file__).resolve())
+        mp_procs = [
+            subprocess.Popen(
+                [sys.executable, script_path, '--reader-worker', host, str(port), auth_header],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            for _ in range(workers)
+        ]
+        try:
+            for p in mp_procs:
+                ready = p.stdout.readline().strip()
+                if ready != 'READY':
+                    err = p.stderr.read()
+                    raise RuntimeError(f'Reader worker failed during warmup: {ready!r} {err}')
+            host_before = {'utc_ns': time.time_ns(), 'load_average': os.getloadavg()}
+            start = time.perf_counter()
+            for p in mp_procs:
+                p.stdin.write('GO\n')
+                p.stdin.flush()
+            time.sleep(seconds)
+            elapsed = time.perf_counter() - start
+        finally:
+            for p in mp_procs:
+                try:
+                    p.stdin.write('STOP\n')
+                    p.stdin.flush()
+                except Exception:
+                    pass
+        values = []
+        for p in mp_procs:
+            line = p.stdout.readline()
+            p.wait(timeout=30)
+            if not line:
+                err = p.stderr.read()
+                raise RuntimeError(f'Reader worker exited without result: {err}')
+            payload = json.loads(line)
+            values.append((payload['pairs'], payload['bins']))
+        count = sum(v[0] for v in values)
+        bins = [sum(v[1][i] for v in values) for i in range(10002)]
+        return {'seconds': elapsed, 'workers': workers, 'pairs': count, 'rpc_calls': 2 * count,
+                'rpc_per_second': 2 * count / elapsed, 'latency_unit': 'two sequential RPCs',
+                'histogram_bin_ms': 0.01, 'histogram_overflow_ms': 100.01,
+                'histogram': bins, **histogram_percentiles(bins), 'host_before': host_before,
+                'host_after': {'utc_ns': time.time_ns(), 'load_average': os.getloadavg()}}
     barrier = threading.Barrier(workers + 1)
     go = threading.Event()
     timing = {}
@@ -296,3 +438,7 @@ def measure_reads(client_factory, seconds=5.0, workers=12):
             'histogram_bin_ms': 0.01, 'histogram_overflow_ms': 100.01,
             'histogram': bins, **histogram_percentiles(bins), 'host_before': host_before,
             'host_after': {'utc_ns': time.time_ns(), 'load_average': os.getloadavg()}}
+
+
+if __name__ == '__main__' and len(sys.argv) == 5 and sys.argv[1] == '--reader-worker':
+    _run_reader_subprocess(sys.argv[2], sys.argv[3], sys.argv[4])

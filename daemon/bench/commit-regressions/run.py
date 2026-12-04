@@ -10,7 +10,7 @@ TOOLS = ROOT/'daemon/bench/workloads'
 FLAGS = ['-DCMAKE_BUILD_TYPE=Release','-DBUILD_WALLET=OFF','-DBUILD_QT=OFF',
          '-DBUILD_ZMQ=OFF','-DBUILD_CLI=ON','-DBUILD_TX=OFF','-DBUILD_CHRONIK=OFF',
          '-DBUILD_SEEDER=OFF','-DENABLE_UPNP=OFF','-DENABLE_NATPMP=OFF',
-         '-DUSE_JEMALLOC=OFF','-DENABLE_HTTP2=OFF','-DENABLE_WEBTRANSPORT=OFF']
+         '-DENABLE_HTTP2=OFF','-DENABLE_WEBTRANSPORT=OFF']
 def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def sha(path):
     with Path(path).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
