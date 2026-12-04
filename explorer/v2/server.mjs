@@ -73,8 +73,13 @@ if (pinned) {
   checkpointWire = (profile.rpc_genesis_byte_order === 'reverse-native' ? bytes.reverse() : bytes).toString('hex');
 }
 
-const apiPrefix = '/v1/explorer';
-const branchQueries = new Set([apiPrefix + '/branches/outputs', apiPrefix + '/branches/utxos']);
+const apiPrefixes = ['/v1/explorer', '/v2/explorer/v1'];
+const configuredApiPrefix = process.env.CHRONIK_API_PREFIX;
+if (configuredApiPrefix !== undefined && !apiPrefixes.includes(configuredApiPrefix)) {
+  throw new Error('CHRONIK_API_PREFIX must be /v1/explorer or /v2/explorer/v1.');
+}
+let activeUpstreamPrefix = configuredApiPrefix ?? apiPrefixes[0];
+const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
 const explorerReads = [
   /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|blocks|assets|branches\/(?:outputs|utxos))$/,
   /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64}(?:\/transactions)?)$/,
@@ -141,11 +146,28 @@ async function readUpstream(path, options) {
   return {status: remote.status, bytes: Buffer.concat(parts)};
 }
 
+async function readStatusWithPrefix(signal) {
+  const candidates = configuredApiPrefix
+    ? [configuredApiPrefix]
+    : [activeUpstreamPrefix, ...apiPrefixes.filter(prefix => prefix !== activeUpstreamPrefix)];
+  let last = {prefix: candidates[0], status: {status: 404, bytes: Buffer.alloc(0)}};
+  for (const prefix of candidates) {
+    const status = await readUpstream(prefix + '/status', {signal});
+    if (status.status !== 404) {
+      activeUpstreamPrefix = prefix;
+      return {prefix, status};
+    }
+    last = {prefix, status};
+  }
+  return last;
+}
+
 async function ready() {
   const signal = AbortSignal.timeout(1500);
-  const status = await readUpstream(apiPrefix + '/status', {signal});
-  const block = await readUpstream(apiPrefix + '/blocks/by-height/1', {signal});
-  if (status.status !== 200 || block.status !== 200) return false;
+  const {prefix, status} = await readStatusWithPrefix(signal);
+  if (status.status !== 200) return false;
+  const block = await readUpstream(prefix + '/blocks/by-height/1', {signal});
+  if (block.status !== 200) return false;
   const state = JSON.parse(status.bytes);
   const anchor = JSON.parse(block.bytes);
   const valid = state.api_version === '1' && state.ready === true && anchor.api_version === '1' &&
@@ -159,7 +181,7 @@ async function ready() {
       state.authoritative_anchor?.block_id === anchor.snapshot?.tip &&
       state.authoritative_anchor?.height === anchor.snapshot?.height &&
       /^[0-9a-f]{64}$/.test(anchor.snapshot?.tip ?? '') && /^[0-9]+$/.test(anchor.snapshot?.height ?? ''))) return null;
-  return valid ? state : null;
+  return valid ? {state, prefix} : null;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -191,20 +213,23 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     }
-    if (incoming.pathname.startsWith(apiPrefix + '/') && api) {
-      if (req.method !== 'GET' && (req.method !== 'POST' || !branchQueries.has(incoming.pathname))) {
+    const matchedPrefix = apiPrefixes.find(prefix => incoming.pathname.startsWith(prefix + '/'));
+    if (matchedPrefix && api) {
+      const routePath = incoming.pathname.slice(matchedPrefix.length);
+      if (req.method !== 'GET' && (req.method !== 'POST' || !branchQueries.has(routePath))) {
         res.writeHead(405).end();
         return;
       }
-      if (canonicalHost && !explorerReads.some(pattern => pattern.test(incoming.pathname.slice(apiPrefix.length)))) {
+      if (canonicalHost && !explorerReads.some(pattern => pattern.test(routePath))) {
         res.writeHead(404).end();
         return;
       }
-      const verified = pinned && await ready();
-      if (pinned && !verified) {
+      const readyResult = pinned ? await ready() : null;
+      if (pinned && !readyResult) {
         unavailable(res, 'Chronik network or instance checkpoint unavailable');
         return;
       }
+      const verified = readyResult?.state;
       const chunks = [];
       let bytes = 0;
       const deadline = setTimeout(() => {
@@ -228,16 +253,24 @@ const server = http.createServer(async (req, res) => {
 
       const abort = new AbortController();
       res.on('close', () => abort.abort());
-      const remote = await readUpstream(incoming.pathname + incoming.search, {
+      const upstreamOptions = {
         method: req.method,
         headers: {'Content-Type': 'application/json'},
         body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
-      });
+      };
+      const upstreamPrefix = readyResult?.prefix ?? activeUpstreamPrefix;
+      let remote = await readUpstream(upstreamPrefix + routePath + incoming.search, upstreamOptions);
+      if (!pinned && !configuredApiPrefix && remote.status === 404) {
+        const resolved = await readStatusWithPrefix(upstreamOptions.signal);
+        if (resolved.status.status === 200 && resolved.prefix !== upstreamPrefix) {
+          remote = await readUpstream(resolved.prefix + routePath + incoming.search, upstreamOptions);
+        }
+      }
       // Native 404s claim absence from a particular covered chain snapshot.
       if (pinned && (remote.status === 200 || (canonicalHost && remote.status === 404))) {
         const result = JSON.parse(remote.bytes);
-        const statusRoute = incoming.pathname === apiPrefix + '/status';
+        const statusRoute = routePath === '/status';
         const snapshot = statusRoute ? result : result.snapshot;
         const actualBinding = statusRoute ? result.binding : snapshot;
         if ((statusRoute && result.ready !== true) || snapshot?.service_epoch !== verified.service_epoch ||
