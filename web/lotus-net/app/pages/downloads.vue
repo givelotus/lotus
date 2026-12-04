@@ -38,6 +38,28 @@ const buildFromSource = [
   'cmake --build build --target lotusd lotus-cli',
 ].join('\n')
 
+const compilerRepo = 'https://github.com/givelotus/lotus/releases'
+const compilerVersion = 'lotus-compiler-v0.1.0'
+const compilerRelease = compilerRepo + '/tag/' + compilerVersion
+const compilerAssets = compilerRepo + '/download/' + compilerVersion
+const compilerArchiveName = compilerVersion + '.tar.gz'
+const compilerArchive = compilerAssets + '/' + compilerArchiveName
+
+const compilerNpmInstall = [
+  'npm install -g @givelotus/compiler',
+  'lotus-contract-compile --help',
+  '',
+  '# Or run directly with npx:',
+  'npx @givelotus/compiler --help',
+].join('\n')
+
+const compilerTarballVerify = [
+  'curl -fsSLO ' + compilerArchive,
+  'curl -fsSLO ' + compilerAssets + '/SHA256SUMS',
+  'sha256sum --ignore-missing --check SHA256SUMS',
+  'tar -xzf ' + compilerArchiveName,
+].join('\n')
+
 const compilerBuild = [
   'git clone https://github.com/givelotus/lotus.git',
   'cd lotus/tools/lotus-compiler',
@@ -67,16 +89,19 @@ const compilerBuild = [
       </article>
 
       <article class="dl-card">
-        <p class="dl-tag">Compiler · edition &quot;2026.2&quot;</p>
-        <h2>Lotus Compiler (<code>tools/lotus-compiler</code>)</h2>
+        <p class="dl-tag">Compiler · v0.1.0 · edition &quot;2026.2&quot;</p>
+        <h2>Lotus Compiler (<code>@givelotus/compiler</code>)</h2>
         <p>Compiles Lotus Language contracts and token policies to Lotus VM P03 bytecode, MAST trees, and typed ABI bindings with static <code>cu</code> bounds.</p>
         <div class="dl-actions">
-          <a class="button-secondary" href="https://github.com/givelotus/lotus/tree/main/tools/lotus-compiler">Browse source</a>
-          <a href="#compiler-build">Build commands</a>
+          <a class="button" href="#compiler">Install via npm</a>
+          <a :href="compilerArchive">Tarball (.tar.gz)</a>
+          <a :href="compilerAssets + '/SHA256SUMS'">SHA256SUMS</a>
+          <a :href="compilerRelease">Release notes</a>
         </div>
         <p class="dl-footnote">
+          <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener">npm package ↗</a> ·
           <a href="/developers/specs/lotus-language/">Language spec</a> ·
-          <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener">Contract tutorial &amp; gallery ↗</a>
+          <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener">Contract gallery ↗</a>
         </p>
       </article>
 
@@ -118,6 +143,18 @@ const compilerBuild = [
       Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik,
       see <NuxtLink to="/developers/#testnet-api">the developer API guide</NuxtLink>.
     </p>
+
+    <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h2>
+    <p>
+      Install the published <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener"><code>@givelotus/compiler</code></a>
+      CLI from npm (Node.js 20+), which provides <code>lotus-contract-compile</code>, <code>lotus-compile</code>, and the Edition 2026.2 <code>std/</code> contract library:
+    </p>
+    <pre class="testnet-command" tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>{{ compilerNpmInstall }}</code></pre>
+    <p>
+      Or download the standalone <a :href="compilerRelease" target="_blank" rel="noopener"><code>{{ compilerVersion }}</code></a>
+      tarball from GitHub Releases and verify its checksum against <code>SHA256SUMS</code>:
+    </p>
+    <pre class="testnet-command" tabindex="0" aria-label="Download and verify the Lotus Compiler release tarball"><code>{{ compilerTarballVerify }}</code></pre>
 
     <h2 id="build-from-source">Build from source (macOS / ARM64 / Linux)</h2>
     <p>

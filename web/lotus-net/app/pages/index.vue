@@ -119,11 +119,11 @@ useSeoMeta({
         <article>
           <div class="card-head">
             <h3><a :href="vaseUrl" target="_blank" rel="noopener">Vase ↗</a></h3>
-            <p class="card-subtitle">Pay and get paid</p>
+            <p class="card-subtitle">Everyday payments</p>
           </div>
           <p class="card-body">
-            The official browser wallet for Lotus. It verifies exactly what leaves your wallet and what
-            arrives before you click Send.
+            Cash App-level simplicity for everyday consumer payments without bank gatekeepers or public
+            social feeds—verifying exactly what leaves your wallet before you click Send.
           </p>
           <a v-if="config.publicWallet" :href="config.publicWallet">Open Vase Web</a>
           <NuxtLink v-else to="/wallets/#vase">Open Vase Web</NuxtLink>
@@ -131,9 +131,9 @@ useSeoMeta({
         <article>
           <div class="card-head">
             <h3><a href="https://rapture.im/" target="_blank" rel="noopener">Rapture ↗</a></h3>
-            <p class="card-subtitle">Chat and forums</p>
+            <p class="card-subtitle">Private chat &amp; money</p>
           </div>
-          <p class="card-body">Private encrypted conversations and community forums with built-in Lotus payments.</p>
+          <p class="card-body">Private encrypted messaging and forums with native XPI payments and anti-spam stamps.</p>
           <NuxtLink to="/rapture/">Explore Rapture</NuxtLink>
         </article>
         <article>
@@ -161,44 +161,44 @@ useSeoMeta({
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>PadmaSwap</h3>
-            <p class="card-subtitle">Tokens &amp; spot exchange</p>
+            <p class="card-subtitle">Tokens &amp; spot · Staging</p>
           </div>
           <p class="card-body">
             Launch native Lotus tokens and trade on non-custodial constant-product pools and limit
             orders—enforced directly by Lotus covenants with zero wrapper contracts.
           </p>
-          <a href="https://padmaswap.com" target="_blank" rel="noopener">Visit padmaswap.com ↗</a>
+          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener">Open staging preview ↗</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>ClearForecasts</h3>
-            <p class="card-subtitle">Prediction markets &amp; futures</p>
+            <p class="card-subtitle">Prediction markets · Staging</p>
           </div>
           <p class="card-body">
             Non-custodial binary forecasts and bounded futures settled automatically by on-chain
             spending rules—no operator keys and no middleman holding funds.
           </p>
-          <a href="https://clearforecasts.com" target="_blank" rel="noopener">Visit clearforecasts.com ↗</a>
+          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener">Open staging preview ↗</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>BidEnvelope</h3>
-            <p class="card-subtitle">Sealed-bid auctions</p>
+            <p class="card-subtitle">Sealed-bid auctions · Staging</p>
           </div>
           <p class="card-body">
             Snipe-free, shill-proof sealed-bid online auctions where nobody—not even the host—can
             peek at bids before the clock hits zero.
           </p>
-          <a href="https://bidenvelope.com" target="_blank" rel="noopener">Visit bidenvelope.com ↗</a>
+          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener">Open staging preview ↗</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>Rapture</h3>
-            <p class="card-subtitle">Messaging &amp; forums</p>
+            <p class="card-subtitle">Private messaging &amp; money</p>
           </div>
           <p class="card-body">
-            Encrypted messaging and community forums where strangers attach a tiny XPI stamp to reach
-            you—eliminating spam without ads or algorithms.
+            Signal/Telegram-style private encrypted messaging and community forums with native XPI
+            payments and anti-spam stamps—eliminating spam without ads or algorithms.
           </p>
           <NuxtLink to="/rapture/">Explore Rapture →</NuxtLink>
         </article>
