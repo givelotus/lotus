@@ -407,6 +407,19 @@ async function openReceipt(txid) {
   await update(() => readReceipt(txid));
 }
 
+async function hasOfflineReceiptShell() {
+  if (!navigator.serviceWorker?.controller) return false;
+  try {
+    const module = document.querySelector('script[type="module"][src]');
+    if (!module) return false;
+    const entry = new URL(module.src).pathname;
+    const shell = await caches.match('/live.html');
+    return Boolean(shell && (await shell.text()).includes(entry) && await caches.match(entry));
+  } catch {
+    return false;
+  }
+}
+
 async function send(event) {
   if (paymentIntent.value && !event?.isTrusted) return;
   await update(async () => {
@@ -434,7 +447,8 @@ async function send(event) {
         receipt.value = { txid: result.txHash, status: 'pending', payment: quoted };
         // The checkout capability stays in memory. Keep only the acknowledged public
         // transaction ID available to the wallet shell when Back opens it offline.
-        if (rememberSubmittedReceipt(result.txHash)) {
+        if (rememberSubmittedReceipt(result.txHash) && await hasOfflineReceiptShell()) {
+          if (!mounted) return;
           try {
             history.replaceState(null, '', `/live.html#payments=${result.txHash}`);
             location.assign(returnTo.href);
