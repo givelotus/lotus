@@ -8,6 +8,7 @@ const props = defineProps({
   network: { type: String, required: true },
   contactLabel: { type: String, default: '' },
   allowFullAddress: { type: Boolean, default: false },
+  alwaysShowAddress: { type: Boolean, default: false },
 });
 
 const showFull = ref(false);
@@ -23,10 +24,10 @@ watch(() => props.payment?.recipient, () => {
       <dt>Recipient</dt>
       <dd>
         <span v-if="contactLabel" class="contact-label">{{ contactLabel }}</span>
-        <CompactAddress v-if="!showFull" :address="payment.recipient" />
+        <CompactAddress v-if="!showFull && !alwaysShowAddress" :address="payment.recipient" />
         <code v-else class="full-address">{{ payment.recipient }}</code>
       </dd>
-      <button v-if="allowFullAddress" type="button" class="text-button address-toggle"
+      <button v-if="allowFullAddress && !alwaysShowAddress" type="button" class="text-button address-toggle"
         :aria-expanded="showFull" @click="showFull = !showFull">
         {{ showFull ? 'Show shortened address' : 'Show full address' }}
       </button>
