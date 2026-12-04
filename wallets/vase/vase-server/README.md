@@ -1,6 +1,6 @@
 # Vase Server
 
-Vase Server provides a hardened, self-authenticating `@handle -> payment_code`
+Vase Server provides a hardened, self-authenticating `@handle` directory
 directory API for Vase wallets. HTTP routing uses Go's standard `net/http`
 package, and persistence uses an abstract `storage.HandleStore` interface with
 both PostgreSQL (`pgx/v5`) and in-memory backends.
@@ -38,10 +38,37 @@ Validation & security rules:
 - **Ownership & anti-replay:** If `handle` already exists, `pubkey_hex` must match the existing owner (`403 Forbidden` otherwise) and `seq` must be strictly greater than the stored `seq` (`409 Conflict` otherwise).
 - **Clock skew:** `timestamp` (Unix seconds) must be within `±5m` of server time.
 - **Rate limiting:** Per-IP token-bucket rate limiter (`429 Too Many Requests` with `Retry-After`).
+- **Version 1:** Existing records sign a reusable `payment_code` (for example, a BIP47-style `PM8T…` code). Vase Web does not implement BIP47 address derivation, so it cannot pay these records directly.
+
+### Version 2 Lotus address record
+
+Version 2 keeps the reusable `payment_code` intact and adds a separate Lotus
+`payment_address`. The owner signs both values, so a directory cannot substitute
+the address independently:
+
+```json
+{
+  "version": 2,
+  "handle": "alice",
+  "payment_code": "PM8T...",
+  "payment_address": "rxpi1p...",
+  "pubkey_hex": "02...",
+  "seq": 2,
+  "timestamp": 1733300000,
+  "signature_hex": "..."
+}
+```
+
+The signature message is
+`vase-handle/2\n<handle>\n<payment_code>\n<payment_address>\n<seq>\n<timestamp>`.
+Clients verify it locally and validate `payment_address` against their active
+Lotus network before paying. Version 1 records and signatures remain supported.
 
 ### `GET /v1/handles/{handle}`
 Returns the stored signed `HandleRecord` JSON so clients can verify the
-secp256k1 signature locally without trusting the server.
+secp256k1 signature locally without trusting the server. This public, read-only
+endpoint allows credential-free cross-origin GET requests (`Access-Control-Allow-Origin: *`)
+so hosted Vase clients can use a separately hosted handle directory.
 
 ## Development & Verification
 
