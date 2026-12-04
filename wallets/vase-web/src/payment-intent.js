@@ -76,3 +76,29 @@ export function parseLotusPaymentUri(raw) {
   if (!match[2]) return { recipient: match[1], amount: '' };
   return readPayment(match[1], readFields(match[2], ['amount']).get('amount'));
 }
+
+
+const submittedReceiptKey = 'vase:last-submitted-checkout';
+const transactionId = /^[0-9a-f]{64}$/;
+
+export function rememberSubmittedReceipt(txid, storage) {
+  if (!transactionId.test(txid)) return false;
+  try {
+    (storage ?? sessionStorage).setItem(submittedReceiptKey, txid);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function submittedReceipt(hash, storage) {
+  const prefix = '#payments=';
+  if (!hash.startsWith(prefix)) return null;
+  const txid = hash.slice(prefix.length);
+  if (!transactionId.test(txid)) return null;
+  try {
+    return (storage ?? sessionStorage).getItem(submittedReceiptKey) === txid ? txid : null;
+  } catch {
+    return null;
+  }
+}

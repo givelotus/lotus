@@ -6,7 +6,9 @@ import {
 import { schnorr } from '@noble/curves/secp256k1';
 import { extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';
-import { parseLotusPaymentUri, parseSendPaymentIntent, paymentReturnOrigins } from '../src/payment-intent.js';
+import {
+  parseLotusPaymentUri, parseSendPaymentIntent, paymentReturnOrigins, rememberSubmittedReceipt, submittedReceipt,
+} from '../src/payment-intent.js';
 
 function makeAddress(chain, scalar) {
   const key = new Uint8Array(32);
@@ -131,4 +133,20 @@ test('paste and scan accept a Lotus payment URI with an exact decimal amount', (
   ]) {
     assert.throws(() => parseLotusPaymentUri(bad));
   }
+});
+
+test('offline fallback accepts only a locally acknowledged transaction ID', () => {
+  const records = new Map();
+  const storage = {
+    setItem: (key, value) => records.set(key, value),
+    getItem: key => records.get(key),
+  };
+  const txid = 'a1'.repeat(32);
+  const forged = 'b2'.repeat(32);
+  assert.equal(submittedReceipt(`#payments=${txid}`, storage), null);
+  assert.equal(rememberSubmittedReceipt(txid, storage), true);
+  assert.deepEqual([...records.values()], [txid]);
+  assert.equal(submittedReceipt(`#payments=${txid}`, storage), txid);
+  assert.equal(submittedReceipt(`#payments=${forged}`, storage), null);
+  assert.equal(rememberSubmittedReceipt(txid, { setItem() { throw new Error('denied'); } }), false);
 });

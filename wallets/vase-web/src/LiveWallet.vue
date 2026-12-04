@@ -13,7 +13,7 @@ import {
 } from './contacts.js';
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
-import { parseLotusPaymentUri } from './payment-intent.js';
+import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
@@ -53,6 +53,7 @@ const receiptNickname = ref('');
 const unresolved = ref('');
 const externalRequest = ref(false);
 const paymentIntent = ref(null);
+const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
 const busy = ref(false);
 const error = ref('');
@@ -333,6 +334,7 @@ function home() {
   receiveAddress.value = '';
   externalRequest.value = false;
   paymentIntent.value = null;
+  manualCheckoutReturn.value = null;
   insufficientBalanceHint.value = false;
   show('home');
 }
@@ -430,14 +432,16 @@ async function send(event) {
       if (!mounted) return;
       if (returnTo) {
         receipt.value = { txid: result.txHash, status: 'pending', payment: quoted };
-        // Keep the accepted payment reachable with Back even if the checkout receipt fails to load.
-        // Only the transaction ID stays in the wallet history entry.
-        if (/^[0-9a-f]{64}$/.test(result.txHash)) {
+        // The checkout capability stays in memory. Keep only the acknowledged public
+        // transaction ID available to the wallet shell when Back opens it offline.
+        if (rememberSubmittedReceipt(result.txHash)) {
           try {
             history.replaceState(null, '', `/live.html#payments=${result.txHash}`);
             location.assign(returnTo.href);
+            return;
           } catch { /* The local receipt remains available. */ }
         }
+        manualCheckoutReturn.value = returnTo.href;
         return;
       }
       await readReceipt(result.txHash);
@@ -645,6 +649,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="screen === 'receipt'">
         <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">{{ statusText[receipt.status] }}</p>
+        <a v-if="manualCheckoutReturn" :href="manualCheckoutReturn" target="_blank" rel="noopener noreferrer">Open checkout receipt</a>
         <label for="live-txid">Transaction ID</label>
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
         <button type="button" class="text-button copy-btn" @click="copyTransactionId">Copy transaction ID</button>

@@ -4,6 +4,7 @@ import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin } from './
 import { encodeRecoveryCode } from './recovery-code.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
+import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 
 const loadWallet = () => import('./LiveWallet.vue');
@@ -31,6 +32,7 @@ const recoveryCode = ref('');
 const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
 const paymentLinkError = ref(props.paymentEntry?.error ?? '');
+const submittedId = ref(submittedReceipt(location.hash));
 const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
@@ -142,6 +144,7 @@ function onVisible() {
   if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value) lock();
 }
 function onPageHide() {
+  submittedId.value = submittedReceipt(location.hash);
   if (props.paymentEntry?.request && location.pathname === '/send') {
     pendingPaymentRequest.value = null;
     paymentLinkError.value = 'Open the payment link again from checkout.';
@@ -217,6 +220,12 @@ onBeforeUnmount(() => {
     </LiveWallet>
   </div>
   <main v-else class="wallet panel wallet-access">
+    <section v-if="submittedId" aria-labelledby="submitted-payment">
+      <h2 id="submitted-payment">Payment submitted</h2>
+      <p>Vase received the network’s acceptance. Confirm delivery on your checkout receipt.</p>
+      <label for="submitted-txid">Submitted transaction ID</label>
+      <textarea id="submitted-txid" readonly rows="2" :value="submittedId"></textarea>
+    </section>
     <header class="access-header">
       <p class="access-brand">Vase</p>
       <p class="network-pill">{{ networkLabel }}</p>

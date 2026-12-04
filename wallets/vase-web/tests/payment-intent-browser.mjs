@@ -189,6 +189,13 @@ try {
 
   await page.goBack();
   assert.equal(page.url(), new URL(`/live.html#payments=${txid}`, vase).href);
+  await page.route('**/node-profile', route => route.abort());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: 'Payment submitted' }).waitFor();
+  assert.equal(await page.getByLabel('Submitted transaction ID').inputValue(), txid);
+  assert.equal(broadcasts, 2);
+  await page.unroute('**/node-profile');
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await unlock();
   await heading('Payments');
   await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
