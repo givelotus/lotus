@@ -1,0 +1,16 @@
+[package]
+name = "lotus-chronik"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Async HTTP client for the Lotus Explorer (/v1/explorer) API."
+
+[dependencies]
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
