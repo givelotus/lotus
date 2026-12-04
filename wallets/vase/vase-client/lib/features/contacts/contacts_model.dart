@@ -4,24 +4,26 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:lotus_dart/nakamoto.dart' as chain;
+import 'package:lotus_dart/v2.dart';
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/storage/secure_storage.dart';
 
-const contactsStorageKey = 'vase_contacts_v1';
+/// Current Lotus contacts. Earlier contacts remain in their original store.
+const contactsStorageKey = 'vase_contacts_v2';
 
-String contactAddress(String text) {
+/// A current Lotus contact address or an amount-free payment URI.
+String contactAddress(String text, {V2Network network = constants.v2Network}) {
   final value = text.trim();
-  // Store destinations only, never an amount carried by an imported payment URI.
-  final uri = Uri.tryParse(value);
-  if (uri == null || uri.hasQuery || uri.hasFragment) {
+  if (value.contains('?')) {
     throw const FormatException(
-      'Enter a Lotus mainnet address without an amount',
+      'Expected a contact address without parameters',
     );
   }
-  return chain.Address.parse(
-    value,
-    chain: chain.getChain('xpi-mainnet'),
-  ).encode();
+  try {
+    return parseV2PaymentUri(value, network: network).address.encode();
+  } on V2AddressException {
+    throw const FormatException('Expected a valid Lotus contact address');
+  }
 }
 
 class WalletContact {
