@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, resolve } from 'node:path';
+import { LOTUS_V2_REGTEST, decodeLotusV2Address } from '@frank/nakamoto/lotus-v2';
+import { chromium, webkit } from 'playwright';
+import { fixtureIdentity } from './connect-fixture.js';
+
+const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
+const origin = `http://127.0.0.1:${port}`;
+const output = resolve(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live');
+const identity = fixtureIdentity();
+const blockOne = Buffer.from(identity.checkpoint.hash, 'hex').reverse().toString('hex');
+const view = { ...identity.explorer.binding, generation: '1', service_epoch: 'responsive',
+  height: '2', tip: identity.snapshot.snapshot.tip };
+const observation = { api_version: '1', snapshot_token: 'responsive-view', snapshot: view,
+  coverage: { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: view.height } };
+const incomingAddress = 'rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v';
+const password = 'Disposable responsive wallet fixture';
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.webmanifest': 'application/manifest+json', '.otf': 'font/otf', '.svg': 'image/svg+xml' };
+let fixture;
+
+const json = (response, value) =>
+  response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+const server = createServer(async (request, response) => {
+  const { pathname } = new URL(request.url, origin);
+  if (/^\/(?:live\.html|sw\.js|(?:assets|icons)\/[\w.-]+|[\w-]+\.webmanifest)$/.test(pathname)) {
+    const file = await readFile(resolve(output, '.' + pathname)).catch(() => null);
+    if (!file) return response.writeHead(404).end();
+    return response.writeHead(200, { 'content-type': types[extname(pathname)] ?? 'application/octet-stream' }).end(file);
+  }
+  if (pathname === '/node-profile') return json(response, identity);
+  if (pathname === '/chronik/v2/explorer/v1/blocks/by-height/1') {
+    return json(response, { ...observation, data: { height: '1', block_id: blockOne, status: 'confirmed' } });
+  }
+  if (pathname === '/chronik/broadcast-tx') {
+    fixture.broadcasts += 1;
+    return response.writeHead(405).end();
+  }
+  if (/^\/chronik\/v2\/explorer\/v1\/branches\/(utxos|outputs)$/.test(pathname)) {
+    let text = '';
+    for await (const chunk of request) text += chunk;
+    const { any_branch: [root], page_size: pageSize, cursor } = JSON.parse(text);
+    if (pageSize === '1') {
+      return json(response, { ...observation, data: { exhausted: true, items: [], next_cursor: null } });
+    }
+    const control = pathname.endsWith('/utxos') ? fixture.coins : fixture.history;
+    if (!fixture.root) fixture.root = root;
+    control.started.resolve();
+    await control.release.promise;
+    const items = fixture.root === root ? [{
+      record: {
+        txid: (cursor ? '35' : '24').repeat(32), out_idx: '0', value: '3000000', flags: '0',
+        token_id: '0'.repeat(64), has_token: false, has_state: false, is_burn: false, spend: null,
+        branches: [root], paths: [['0']], creation: { height: '1', block_id: blockOne, tx_index: '1' },
+      },
+    }] : [];
+    const next = items.length && !cursor ? 'continued' : null;
+    return json(response, { ...observation, data: { exhausted: !next, next_cursor: next, items } });
+  }
+  fixture.unexpected.push(pathname);
+  response.writeHead(404).end();
+}).listen(port, '127.0.0.1');
+await once(server, 'listening');
+
+try {
+  for (const engine of [webkit, chromium]) {
+    const browser = await engine.launch();
+    const phase = () => ({ started: Promise.withResolvers(), release: Promise.withResolvers() });
+    fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+      const errors = [];
+      page.on('pageerror', failure => errors.push(failure.message));
+      const button = name => page.getByRole('button', { name, exact: true });
+      const heading = name => page.getByRole('heading', { name, exact: true });
+      const manual = '1.234567';
+      await page.goto(`${origin}/live.html#pay=${incomingAddress}&amount=2.5`);
+      await page.getByLabel('Wallet password', { exact: true }).fill(password);
+      await page.getByLabel('Confirm password', { exact: true }).fill(password);
+      await button('Create wallet').click();
+      await heading('Spendable balance').waitFor();
+      await Promise.race([
+        fixture.coins.started.promise,
+        page.waitForTimeout(4_000).then(() => assert.fail('The wallet never reached the held UTXO request.')),
+      ]);
+      assert.equal(await button('Send').isEnabled(), true, 'Send is available while the UTXO response is held');
+      assert.equal(await button('Receive').isEnabled(), true, 'Receive is available while the UTXO response is held');
+      await button('Receive').click();
+      await heading('Receive').waitFor();
+      await page.getByRole('img', { name: 'QR code for the regtest receive address' }).waitFor();
+      await button('Show full address').click();
+      const address = await page.getByLabel('Full receiving address').inputValue();
+      const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, address);
+      assert.ok(decoded.ok);
+      assert.equal(Buffer.from(decoded.value.root).toString('hex'), fixture.root);
+      await button('Back to balance').click();
+      await button('Send').click();
+      await heading('Send').waitFor();
+      await page.getByLabel('Amount in XPI').fill(manual);
+      await page.getByLabel('Recipient address').fill(incomingAddress);
+      assert.equal(await button('Review payment').isEnabled(), false);
+      const waiting = page.getByText('Checking balance and payments…', { exact: true });
+      await waiting.waitFor();
+      fixture.coins.release.resolve();
+      await Promise.race([
+        fixture.history.started.promise,
+        page.waitForTimeout(4_000).then(() => assert.fail('The wallet never reached the held history request.')),
+      ]);
+      assert.equal(await button('Review payment').isEnabled(), false);
+      fixture.history.release.resolve();
+      await waiting.waitFor({ state: 'hidden' });
+      assert.equal(await page.getByLabel('Amount in XPI').inputValue(), manual, 'Refresh cannot overwrite the manual draft');
+      assert.equal(await page.getByLabel('Recipient address').inputValue(), incomingAddress);
+      assert.equal(await button('Review payment').isEnabled(), true);
+      await button('Review payment').click();
+      await heading('Review payment').waitFor();
+      assert.equal(fixture.broadcasts, 0);
+      assert.deepEqual(fixture.unexpected, []);
+      assert.deepEqual(errors, []);
+      console.log(`${engine.name()}: Send and Receive open before UTXO/history finish, exact draft survives, explicit review and zero broadcast.`);
+    } finally {
+      fixture.coins.release.resolve();
+      fixture.history.release.resolve();
+      await browser.close();
+    }
+  }
+} finally {
+  server.closeAllConnections();
+  server.close();
+}
