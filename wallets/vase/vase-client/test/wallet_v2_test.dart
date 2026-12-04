@@ -14,6 +14,24 @@ import 'support/v2_fixture.dart';
 
 Uint8List _txid(int n) => Uint8List(32)..[0] = n;
 
+class _UnavailablePaymentStorage extends FlutterSecureStorage {
+  var readAvailable = false;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AndroidOptions? aOptions,
+    AppleOptions? iOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (!readAvailable) throw StateError('Secure storage unavailable');
+    return super.read(key: key);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Keys keys;
@@ -220,6 +238,120 @@ void main() {
       );
       expect(chronik.broadcasts, hasLength(1));
       expect(after.balanceSatoshis(), lessThan(xpi * BigInt.from(4)));
+
+      final reconciledBalance = after.balanceSatoshis();
+      await after.close();
+      final reopened = open();
+      addTearDown(reopened.close);
+      await reopened.updateUtxosChronik();
+      reopened.refreshBalanceLocal();
+      expect(reopened.balanceSatoshis(), reconciledBalance);
+      expect(await reopened.checkPendingPayment(), isNull);
+    },
+  );
+
+  test(
+    'acknowledged change survives repeated reopen before confirmation',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      Future<void> load(Wallet wallet) async {
+        addTearDown(wallet.close);
+        await wallet.updateUtxosChronik();
+        wallet.refreshBalanceLocal();
+      }
+
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+      final firstWallet = open();
+      await load(firstWallet);
+      final first = await firstWallet.sendTransaction(payee, xpi);
+      await firstWallet.close();
+
+      final secondWallet = open();
+      await load(secondWallet);
+      expect(secondWallet.spendableCoins.single.txid, first.txid);
+      expect(secondWallet.balanceSatoshis(), xpi * BigInt.from(4) - first.fee);
+      final second = await secondWallet.sendTransaction(payee, xpi);
+      expect(second.spent.single.txid, first.txid);
+      await secondWallet.close();
+
+      final reopened = open();
+      await load(reopened);
+      final expected = xpi * BigInt.from(3) - first.fee - second.fee;
+      expect(reopened.spendableCoins.single.txid, second.txid);
+      expect(reopened.balanceSatoshis(), expected);
+      chronik.mineMempool();
+      await reopened.updateUtxosChronik();
+      reopened.refreshBalanceLocal();
+      expect(reopened.balanceSatoshis(), expected);
+    },
+  );
+
+  test(
+    'a missing accepted transaction retains inputs and hides change',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+      final firstWallet = open();
+      addTearDown(firstWallet.close);
+      await firstWallet.updateUtxosChronik();
+      final first = await firstWallet.sendTransaction(payee, xpi);
+      final ref = txidToRpcHex(first.txid);
+      final indexed = chronik.mempool.remove(ref)!;
+      await firstWallet.close();
+
+      final reopened = open();
+      addTearDown(reopened.close);
+      await reopened.updateUtxosChronik();
+      expect(reopened.spendableCoins, isEmpty);
+      await expectLater(
+        reopened.sendTransaction(payee, xpi),
+        throwsA(isA<V2PaymentException>()),
+      );
+      expect(chronik.broadcasts, hasLength(1));
+
+      chronik.mempool[ref] = indexed;
+      await reopened.updateUtxosChronik();
+      expect(reopened.spendableCoins.single.txid, first.txid);
+    },
+  );
+
+  test(
+    'wallet can retry an unreadable journal without losing reservations',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+      final original = Wallet(
+        keys,
+        chronik: chronik.client,
+        paymentStorage: storage,
+      );
+      addTearDown(original.close);
+      await original.updateUtxosChronik();
+      final payment = await original.sendTransaction(payee, xpi);
+      await original.close();
+
+      final storageWithFault = _UnavailablePaymentStorage();
+      final reopened = Wallet(
+        keys,
+        chronik: chronik.client,
+        paymentStorage: storageWithFault,
+      );
+      addTearDown(reopened.close);
+      await expectLater(reopened.updateUtxosChronik(), throwsStateError);
+      expect(reopened.spendableCoins, isEmpty);
+      await expectLater(reopened.sendTransaction(payee, xpi), throwsStateError);
+      expect(chronik.broadcasts, hasLength(1));
+
+      storageWithFault.readAvailable = true;
+      await reopened.updateUtxosChronik();
+      expect(reopened.spendableCoins.single.txid, payment.txid);
     },
   );
 
