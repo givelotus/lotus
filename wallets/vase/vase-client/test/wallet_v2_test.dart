@@ -211,6 +211,39 @@ void main() {
   });
 
   test(
+    'testnet receipts use native order and reconcile the reversed protobuf lookup',
+    () async {
+      final testKeys = fixtureKeys(network: V2Network.testnet);
+      final testChronik = FakeChronik(network: V2Network.testnet);
+      final testWallet = Wallet(
+        testKeys,
+        chronik: testChronik.client,
+        auxRand: () => Uint8List(32),
+      );
+      addTearDown(testWallet.close);
+      final asymmetrical = Uint8List(32)..[0] = 0x01;
+      asymmetrical[31] = 0xfe;
+      expect(testWallet.receiptTransactionId(asymmetrical), '01${'00' * 30}fe');
+      expect(wallet.receiptTransactionId(asymmetrical), 'fe${'00' * 30}01');
+      testChronik.confirmed.add(
+        coinTo(testKeys.receiveKey, xpi * BigInt.from(5)),
+      );
+      await testWallet.updateUtxosChronik();
+      testChronik.loseBroadcastResponse = true;
+      final recipient = fixtureKey(3).address(V2Network.testnet);
+      await expectLater(
+        testWallet.sendTransaction(recipient, xpi),
+        throwsA(isA<PendingPaymentException>()),
+      );
+      final indexed = testChronik.mempool.values.single;
+      final displayId = HEX.encode(indexed.txid);
+      expect(displayId, isNot(testChronik.mempool.keys.single));
+      expect(await testWallet.checkPendingPayment(), displayId);
+      expect(testChronik.broadcasts, hasLength(1));
+    },
+  );
+
+  test(
     'a lost response survives reopening and reconciles the original TxID',
     () async {
       FlutterSecureStorage.setMockInitialValues({});

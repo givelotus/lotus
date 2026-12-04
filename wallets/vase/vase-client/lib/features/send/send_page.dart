@@ -266,7 +266,7 @@ class TransactionModal extends HookWidget {
           parseRecipient(address),
           amount,
         );
-        consume(txidToRpcHex(transaction.txid));
+        consume(wallet.receiptTransactionId(transaction.txid));
       } on V2PaymentException catch (e) {
         if (context.mounted) failure.value = e.reason;
       } on V2AddressException {

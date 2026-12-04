@@ -208,6 +208,10 @@ class Wallet {
 
   V2Network get network => keys.network;
 
+  /// Format for this network's explorer, independent of the protobuf lookup path.
+  String receiptTransactionId(List<int> txid) =>
+      network == V2Network.testnet ? HEX.encode(txid) : txidToRpcHex(txid);
+
   final Map<String, V2SpendableCoin> _confirmed = {};
   final Map<String, _Pending> _pending = {};
   int _tipHeight = 0;
@@ -562,7 +566,7 @@ class Wallet {
         uncertain.key: _PaymentReservation(pending.spent, accepted: true),
       });
       refreshBalanceLocal();
-      return txidToRpcHex(txid);
+      return receiptTransactionId(txid);
     } catch (_) {
       throw const PendingPaymentException();
     }
