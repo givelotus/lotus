@@ -6,6 +6,7 @@ import {
 import { schnorr } from '@noble/curves/secp256k1';
 import { extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';
+import { parseLotusPaymentUri, parseSendPaymentIntent, paymentReturnOrigins } from '../src/payment-intent.js';
 
 function makeAddress(chain, scalar) {
   const key = new Uint8Array(32);
@@ -63,4 +64,68 @@ test('formatAtomsInput formats atoms cleanly and round-trips with parseLiveAmoun
   }
   assert.equal(formatAtomsInput(0n), '0');
   assert.throws(() => formatAtomsInput(-1n), /non-negative/);
+});
+
+const checkoutRecipient = makeAddress(LOTUS_V2_REGTEST, 17);
+const checkoutToken = 'rR01RUlKTDp9-u33YnY0MP7zb15Rp59S';
+const shopReceipt = 'https://shop.example/r/' + checkoutToken;
+const localReceipt = 'http://localhost:4173/r/' + checkoutToken;
+const allowed = paymentReturnOrigins('https://shop.example, http://localhost:4173');
+const query = (extra = '') => `?to=${checkoutRecipient}&amount=1.234567${extra}`;
+
+test('checkout intent accepts an exact decimal and only a canonical configured receipt', () => {
+  for (const [href, origin] of [[shopReceipt, 'https://shop.example'], [localReceipt, 'http://localhost:4173']]) {
+    const request = parseSendPaymentIntent(query(`&return=${encodeURIComponent(href)}`), false, allowed);
+    assert.deepEqual(request, { recipient: checkoutRecipient, amount: '1.234567', returnTo: { href, origin }, source: 'intent' });
+    assert.ok(Object.isFrozen(request) && Object.isFrozen(request.returnTo));
+  }
+  const request = parseSendPaymentIntent(query(), false, allowed);
+  assert.equal(request.returnTo, undefined);
+  assert.throws(() => parseSendPaymentIntent(query(), true, allowed), /Open the payment link again/);
+  assert.throws(() => parseSendPaymentIntent('', false, allowed), /Open the payment link again/);
+});
+
+test('checkout rejects duplicate, unknown or malformed fields and invalid exact amounts', () => {
+  for (const extra of [`&to=${checkoutRecipient}`, '&amount=1', '&return=a&return=b', '&memo=Urgent', '&%74o=x', '&&', '&']) {
+    assert.throws(() => parseSendPaymentIntent(query(extra), false, allowed), /Invalid payment link fields/);
+  }
+  assert.throws(() => parseSendPaymentIntent(query('&return=%E0'), false, allowed), /Invalid payment link encoding/);
+  for (const amount of ['', '-1', 'NaN', 'Infinity', '1e3', '1.0000001', '0.000000', '1%0A', '1+', '4611686018427.387905']) {
+    assert.throws(() => parseSendPaymentIntent(`?to=${checkoutRecipient}&amount=${amount}`, false, allowed), /amount/);
+  }
+});
+
+test('checkout rejects lookalike origins, executable or ambiguous receipt URLs', () => {
+  const path = `/r/${checkoutToken}`;
+  for (const malicious of [
+    'javascript:alert(1)', 'data:text/html,hello', '//shop.example' + path, '/r/' + checkoutToken,
+    'https://shop.example.evil.example' + path, 'https://evil.example' + path,
+    'https://user:pass@shop.example' + path, 'https://shop.example:444' + path,
+    'https://shop.example.' + path, 'https://shop.example:443' + path, 'https://shop.example\\' + path,
+    'https://shop.example/else/../r/' + checkoutToken, 'https://shop.example/%72/' + checkoutToken,
+    shopReceipt + '/', shopReceipt + '?return=bad', shopReceipt + '#fragment', `${shopReceipt} `,
+    'http://127.0.0.1:4173' + path, 'http://localHost:4173' + path, 'http://localhost:9999' + path,
+    'https://shop.example/r/short', 'https://shop.example/r/' + 't'.repeat(129),
+  ]) {
+    assert.throws(() => parseSendPaymentIntent(query(`&return=${encodeURIComponent(malicious)}`), false, allowed), /receipt site/);
+  }
+  assert.throws(() => parseSendPaymentIntent(query(`&return=${encodeURIComponent(shopReceipt)}`), false, paymentReturnOrigins()), /receipt site/);
+  assert.throws(() => paymentReturnOrigins('http://shop.example'), /exact HTTPS/);
+  assert.throws(() => paymentReturnOrigins('http://127.0.0.1:4173'), /literal localhost/);
+  assert.throws(() => paymentReturnOrigins('https://shop.example/'), /exact HTTPS/);
+});
+
+test('paste and scan accept a Lotus payment URI with an exact decimal amount', () => {
+  assert.deepEqual(parseLotusPaymentUri(`\nlotus:${checkoutRecipient}?amount=1.020001\n`), {
+    recipient: checkoutRecipient, amount: '1.020001',
+  });
+  assert.deepEqual(parseLotusPaymentUri(`LOTUS:${checkoutRecipient}?amount=1`), { recipient: checkoutRecipient, amount: '1' });
+  assert.equal(parseLotusPaymentUri(checkoutRecipient), null);
+  for (const bad of [
+    `lotus:${checkoutRecipient}`, `lotus://${checkoutRecipient}?amount=1`,
+    `lotus:${checkoutRecipient}?amount=1&amount=2`, `lotus:${checkoutRecipient}?amount=1&return=evil`,
+    `lotus:${checkoutRecipient}?amount=1#`, `lotus:${checkoutRecipient}?amount=1e6`,
+  ]) {
+    assert.throws(() => parseLotusPaymentUri(bad));
+  }
 });

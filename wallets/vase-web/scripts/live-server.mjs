@@ -64,9 +64,16 @@ async function gateway(request, response, next) {
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
+  const paymentEntry = request.url.split('?', 1)[0] === '/send';
+  if (paymentEntry) {
+    response.setHeader('cache-control', 'no-store');
+    response.setHeader('referrer-policy', 'no-referrer');
+    response.setHeader('x-robots-tag', 'noindex');
+  }
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
-  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html' || request.url === launcherEntry)
+  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html'
+      || request.url === launcherEntry || paymentEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
   if (request.headers.host !== originHost || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
@@ -74,6 +81,22 @@ async function gateway(request, response, next) {
   }
   if (request.method === 'GET' && request.url === '/') {
     response.writeHead(302, { location: '/live.html' }).end();
+    return;
+  }
+  if (paymentEntry) {
+    if (testnetProfileId && !paymentMarker) {
+      send(response, 404, { error: 'This testnet preview serves network status only.' });
+      return;
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.setHeader('allow', 'GET, HEAD');
+      send(response, 405, { error: 'Open the payment link in Vase.' });
+      return;
+    }
+    // Serve the live shell directly. The handoff query is never reflected or forwarded.
+    const html = await readFile(resolve(output, 'live.html'));
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
+    response.end(request.method === 'GET' ? html : undefined);
     return;
   }
   if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {

@@ -16,6 +16,7 @@
     "build:starter-funds": "npm run sdk:prepare -- --live && vite build --config vite.starter-funds.config.js",
     "preview:live": "node scripts/live-server.mjs",
     "test:live": "node tests/live-browser.mjs",
+    "test:intent": "node tests/payment-intent-browser.mjs",
     "fund:live": "node scripts/fund-live.mjs",
     "build:site-demo": "npm run sdk:prepare && vite build --mode site-demo --outDir dist-practice --emptyOutDir && node scripts/package.mjs --site-demo",
     "test:recovery": "npm run sdk:prepare -- --live && node tests/recovery-code.mjs"

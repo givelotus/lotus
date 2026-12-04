@@ -17,7 +17,7 @@ const LiveWallet = defineAsyncComponent({
   ]),
 });
 
-const props = defineProps({ registration: Promise });
+const props = defineProps({ registration: Promise, paymentEntry: Object });
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
 
@@ -29,7 +29,8 @@ const confirmation = ref('');
 const file = ref();
 const recoveryCode = ref('');
 const eraseConfirm = ref('');
-const pendingPaymentRequest = ref(null);
+const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
+const paymentLinkError = ref(props.paymentEntry?.error ?? '');
 const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
@@ -140,18 +141,26 @@ function resetActiveWallet() {
 function onVisible() {
   if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value) lock();
 }
+function onPageHide() {
+  if (props.paymentEntry?.request) {
+    pendingPaymentRequest.value = null;
+    paymentLinkError.value = 'Open the payment link again from checkout.';
+  }
+  lock();
+}
 onMounted(() => {
-  const payRequest = extractPaymentRequestHash(window.location.hash);
+  if (paymentLinkError.value) return;
+  const payRequest = !props.paymentEntry && extractPaymentRequestHash(window.location.hash);
   if (payRequest) {
     pendingPaymentRequest.value = payRequest;
     history.replaceState(null, '', window.location.pathname + window.location.search);
   }
-  window.addEventListener('pagehide', lock);
+  window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisible);
   init();
 });
 onBeforeUnmount(() => {
-  window.removeEventListener('pagehide', lock);
+  window.removeEventListener('pagehide', onPageHide);
   document.removeEventListener('visibilitychange', onVisible);
   lock();
 });
@@ -163,7 +172,12 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || Boolean(seed)"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
-  <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
+  <main v-if="paymentLinkError" class="wallet panel wallet-access">
+    <h1>Payment link unavailable</h1>
+    <p role="alert" class="error">{{ paymentLinkError }}</p>
+    <a href="/live.html">Open Vase wallet</a>
+  </main>
+  <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" @busy-change="walletBusy = $event"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null">
       <template #settings>
@@ -208,6 +222,7 @@ onBeforeUnmount(() => {
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
+    <p v-if="pendingPaymentRequest?.source === 'intent'" class="muted">Open your wallet to review this payment.</p>
     <form v-if="mode" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>

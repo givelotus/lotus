@@ -1,8 +1,10 @@
 import { resolve } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
+import { paymentReturnOrigins } from './src/payment-intent.js';
 import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
 
+paymentReturnOrigins(process.env.VITE_VASE_PAYMENT_RETURN_ORIGINS);
 const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const testnetReview = Boolean(profileId);
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
