@@ -124,6 +124,9 @@ const tradeCode = ref('')
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
+const serviceUnavailable = ref(false)
+const vaseWebUrl = 'https://wallet.lotus.net/live.html'
+const explorerUrl = 'https://explorer.lotus.net/'
 const meetupCode = ref('')
 const meetupKey = 'lotus.pending-meetup.v1'
 const listingCode = /^listing-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -196,6 +199,7 @@ function showMember(value) {
     customSponsorship.value = ''
   }
   member.value = value
+  if (value) serviceUnavailable.value = false
   subscribed.value = value?.subscribed ?? false
 }
 
@@ -298,7 +302,10 @@ onNuxtReady(async () => {
     if (!knownGuest) showMember(await $fetch('/api/member', { retry: 0 }))
     if (fromEnrollmentLink && !member.value) await resolveEnrollmentEmail()
   } catch (failure) {
-    if (failure.status !== 401 && failure.statusCode !== 401) error.value = 'The member service is unavailable.'
+    if (failure.status !== 401 && failure.statusCode !== 401) {
+      if (publicCitizens) serviceUnavailable.value = true
+      else error.value = 'The member service is unavailable.'
+    }
   } finally {
     loading.value = false
     if (publicCitizens) {
@@ -493,7 +500,9 @@ async function submit(event) {
       }
     }
   } catch (failure) {
-    if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
+    if (publicCitizens && (!failure.statusCode || failure.statusCode === 404 || failure.statusCode >= 500)) {
+      serviceUnavailable.value = true
+    } else if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
     else if (mode.value === 'enroll' && failure.data?.code === 'INVALID_ENROLLMENT_TOKEN') {
       await switchMode('signup')
       error.value = 'This account link is invalid or has expired. Request a new link.'
@@ -504,6 +513,24 @@ async function submit(event) {
     else if (mode.value === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
     else if (mode.value === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
     else error.value = mode.value === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function retryService() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    showMember(await $fetch('/api/member', { retry: 0 }))
+    serviceUnavailable.value = false
+  } catch (failure) {
+    if (failure.status === 401 || failure.statusCode === 401) {
+      serviceUnavailable.value = false
+    } else {
+      serviceUnavailable.value = true
+    }
   } finally {
     busy.value = false
   }
@@ -637,7 +664,10 @@ async function changeSponsorRecognition(event) {
 <template>
   <main id="content" tabindex="-1" class="article" :class="{ 'citizens-console': publicCitizens }">
     <h1>{{ publicCitizens ? 'Lotusia Citizens' : 'Your Lotus account' }}</h1>
-    <p v-if="publicCitizens && !member">Your place to take part in the Kingdom of Lotus.</p>
+    <template v-if="publicCitizens && !member">
+      <p class="citizens-subtitle">Mine free test XPI, link your Vase wallet, and try Lotus apps in one account.</p>
+      <p class="citizens-trust-note">Your keys stay in Vase on your device. Citizens never holds your funds, and test XPI has no cash value.</p>
+    </template>
     <p v-else-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else-if="!publicCitizens">Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
     <p v-if="message" role="status">{{ message }}</p>
@@ -654,7 +684,7 @@ async function changeSponsorRecognition(event) {
         <NuxtLink v-for="[panel, target, label] in sections"
           :key="panel" :to="target" :aria-current="activePanel === panel ? 'page' : undefined"
           @click="focusAccountLink($event, target)">{{ label }}</NuxtLink>
-        <a href="https://explorer.lotus.net/" target="_blank" rel="noopener" aria-label="Explorer (opens in a new tab)">Explorer</a>
+        <a :href="explorerUrl" target="_blank" rel="noopener noreferrer" aria-label="Explorer (opens in a new tab)">Explorer</a>
         <button class="rail-action" type="button" :disabled="busy" @click="signOut">Sign out</button>
       </nav>
       <div v-if="!showPanel('mining') && (miningActive || stoppedFromShell)" class="citizens-mining-status">
@@ -676,28 +706,93 @@ async function changeSponsorRecognition(event) {
         <p v-else-if="meetupCode" ref="meetupReturn"><NuxtLink class="button" :to="{ path: '/review/meetups/', hash: '#invite=' + meetupCode }" @click="clearMeetup">Return to your meetup invitation</NuxtLink></p>
       </template>
       <p v-else-if="meetupCode" role="status">Shared meetups are temporarily unavailable. Keep your meetup link to try again later.</p>
-      <section v-if="publicCitizens" ref="firstSteps" class="citizen-tasks" aria-labelledby="testnet-heading">
-        <h2 id="testnet-heading">Your Citizens account</h2>
-        <div class="citizen-task-list">
-          <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash" class="citizen-task"
-            @click="focusAccountLink($event, walletAddressHash)">
-            <strong>Vase receiving address</strong>
-            <span>Save your Vase address to receive test XPI.</span>
-          </NuxtLink>
-          <NuxtLink :to="miningHash" class="citizen-task" @click="focusAccountLink($event, miningHash)">
-            <strong>Mining Pool</strong>
-            <span>Start mining test XPI in your browser and see your payouts.</span>
-          </NuxtLink>
-          <NuxtLink to="#email-preferences" class="citizen-task" @click="focusAccountLink($event, '#email-preferences')">
-            <strong>Lotus Updates</strong>
-            <span>Choose whether to receive release notes and news by email.</span>
-          </NuxtLink>
-          <NuxtLink to="#membership" class="citizen-task" @click="focusAccountLink($event, '#membership')">
-            <strong>Membership</strong>
-            <span>View your member card and see how to support Lotus development.</span>
-          </NuxtLink>
-        </div>
-      </section>
+      <template v-if="publicCitizens">
+        <section ref="firstSteps" class="citizens-home-hero" aria-labelledby="testnet-mining-hero-heading">
+          <p class="citizens-eyebrow">Public testnet · Practice XPI</p>
+          <h2 id="testnet-mining-hero-heading">Testnet Mining &amp; Payouts</h2>
+          <p>Mine free test XPI in your browser to test the network. Save your Vase receiving address so payouts land in your wallet.</p>
+          <div class="citizens-hero-actions">
+            <NuxtLink :to="miningHash" class="citizens-btn-primary" @click="focusAccountLink($event, miningHash)">Open Mining Pool</NuxtLink>
+            <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash" class="citizens-btn-secondary"
+              @click="focusAccountLink($event, walletAddressHash)">Save Vase address</NuxtLink>
+            <a class="citizens-btn-secondary" :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
+          </div>
+        </section>
+
+        <section class="citizens-card citizens-first-three" aria-labelledby="first-three-heading">
+          <h2 id="first-three-heading">First 3 things to try</h2>
+          <ol class="citizens-try-list">
+            <li><strong>Send 1 XPI in Vase:</strong> Make a self-custodial payment with no public social feed and track it through confirmation.</li>
+            <li><strong>Back an outcome on ClearForecasts:</strong> Try live testnet markets using practice XPI.</li>
+            <li><strong>Trade on PadmaSwap or bid on BidEnvelope:</strong> Preview the exact amount, network fee, and outcome before you sign.</li>
+          </ol>
+        </section>
+
+        <section class="citizens-card citizens-launchpad" aria-labelledby="launchpad-heading">
+          <h2 id="launchpad-heading">Ecosystem Launchpad</h2>
+          <div class="launchpad-group">
+            <h3>Live Now</h3>
+            <div class="launchpad-grid">
+              <a class="launchpad-item" :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">
+                <strong>Vase Web ↗</strong>
+                <span>Zero-install browser wallet for sending and receiving test XPI.</span>
+              </a>
+              <a class="launchpad-item" :href="explorerUrl" target="_blank" rel="noopener noreferrer">
+                <strong>Lotus Explorer ↗</strong>
+                <span>Inspect live transactions, blocks, and confirmations.</span>
+              </a>
+              <a class="launchpad-item" href="https://rapture.im/" target="_blank" rel="noopener noreferrer">
+                <strong>Rapture ↗</strong>
+                <span>Private encrypted messaging and forums with built-in Lotus payments.</span>
+              </a>
+            </div>
+          </div>
+          <div class="launchpad-group">
+            <h3>Testnet Previews <span class="launchpad-note">(wallet connect coming soon)</span></h3>
+            <div class="launchpad-grid">
+              <a class="launchpad-item launchpad-preview" href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">
+                <strong>PadmaSwap ↗</strong>
+                <span>Non-custodial token swaps and partial-fill limit orders.</span>
+              </a>
+              <a class="launchpad-item launchpad-preview" href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">
+                <strong>ClearForecasts ↗</strong>
+                <span>Non-custodial testnet prediction markets and bounded futures.</span>
+              </a>
+              <a class="launchpad-item launchpad-preview" href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">
+                <strong>BidEnvelope ↗</strong>
+                <span>Snipe-free, sealed-bid online auctions.</span>
+              </a>
+              <a class="launchpad-item launchpad-preview" href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">
+                <strong>FairClassifieds ↗</strong>
+                <span>Direct local and community marketplace preview.</span>
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <section class="citizen-tasks" aria-labelledby="testnet-heading">
+          <h2 id="testnet-heading">Your Citizens account</h2>
+          <div class="citizen-task-list">
+            <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash" class="citizen-task"
+              @click="focusAccountLink($event, walletAddressHash)">
+              <strong>Vase receiving address</strong>
+              <span>Save your Vase address to receive test XPI.</span>
+            </NuxtLink>
+            <NuxtLink :to="miningHash" class="citizen-task" @click="focusAccountLink($event, miningHash)">
+              <strong>Mining Pool</strong>
+              <span>Start mining test XPI in your browser and see your payouts.</span>
+            </NuxtLink>
+            <NuxtLink to="#email-preferences" class="citizen-task" @click="focusAccountLink($event, '#email-preferences')">
+              <strong>Lotus Updates</strong>
+              <span>Choose whether to receive release notes and news by email.</span>
+            </NuxtLink>
+            <NuxtLink to="#membership" class="citizen-task" @click="focusAccountLink($event, '#membership')">
+              <strong>Membership</strong>
+              <span>View your member card and see how to support Lotus development.</span>
+            </NuxtLink>
+          </div>
+        </section>
+      </template>
       <section v-else ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
         <NuxtLink v-if="miningTarget" :to="miningTarget"
@@ -801,6 +896,15 @@ async function changeSponsorRecognition(event) {
       <p v-if="!publicCitizens"><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
       </div>
     </div>
+    <section v-else-if="publicCitizens && serviceUnavailable" class="member-form auth-form citizens-fallback" role="alert" aria-labelledby="citizens-unavailable-heading">
+      <h2 id="citizens-unavailable-heading" ref="authHeading" tabindex="-1">Citizens sign-in is temporarily unavailable</h2>
+      <p>The Citizens account service could not be reached right now. You can still use Vase Web and explore the Lotus testnet while sign-in recovers.</p>
+      <div class="citizens-hero-actions">
+        <a class="citizens-btn-primary" :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
+        <a class="citizens-btn-secondary" :href="explorerUrl" target="_blank" rel="noopener noreferrer">Open Explorer ↗</a>
+        <button class="secondary-action" type="button" :disabled="busy" @click="retryService">Try again</button>
+      </div>
+    </section>
     <section v-else-if="mode === 'inbox'" class="member-form auth-form" aria-labelledby="inbox-heading">
       <h2 id="inbox-heading" ref="authHeading" tabindex="-1">Check your inbox</h2>
       <p>If this address can create an account, a link is on its way to <strong>{{ requestedEmail }}</strong>.</p>
@@ -870,14 +974,37 @@ async function changeSponsorRecognition(event) {
 .session-status { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .auth-pending { visibility: hidden; }
 :global(html[data-citizens-guest]:not([data-citizens-deep-link]) .auth-pending) { visibility: visible; }
-.citizens-console { min-block-size: 80svh; margin-block-start: 1rem; }
+.citizens-console { min-block-size: 80svh; margin-block-start: 1.25rem; }
+.citizens-console > h1 {
+  margin: 0 0 .5rem;
+  font-size: clamp(2rem, 4.5vw, 3rem);
+  color: #3b1644;
+}
+.citizens-subtitle {
+  margin: 0 0 .5rem;
+  max-inline-size: 56ch;
+  font-size: clamp(1.04rem, 1.4vw, 1.18rem);
+  line-height: 1.55;
+  color: #2b222e;
+}
+.citizens-trust-note {
+  margin: 0 0 1.25rem;
+  max-inline-size: 58ch;
+  padding: .65rem .9rem;
+  border-inline-start: 3px solid #884a8b;
+  border-radius: .35rem;
+  background: #f6edf8;
+  font-size: .92rem;
+  line-height: 1.48;
+  color: #413644;
+}
 .citizens-console:has(.citizens-dashboard) {
   container: citizens-workspace / inline-size;
   min-block-size: 0;
   width: auto;
   margin: 0;
 }
-.citizens-console > h1 {
+.citizens-console:has(.citizens-dashboard) > h1 {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -937,7 +1064,129 @@ async function changeSponsorRecognition(event) {
   font-size: .875rem;
 }
 .citizens-identity { margin: 0 0 1.35rem; font-size: .875rem; color: #5d4b61; }
-.citizen-tasks h2 { margin: 0 0 .95rem; padding: 0; border: 0; font-size: clamp(1.5rem, 3vw, 2.25rem); }
+.citizens-home-hero,
+.citizens-card {
+  margin: 0 0 1.35rem;
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  border: 1px solid #e3d3e8;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 .55rem 1rem -.75rem #54244e38;
+}
+.citizens-home-hero {
+  border-color: #d9c0e0;
+  background: linear-gradient(150deg, #faf4fc, #f3e6f7);
+}
+.citizens-eyebrow {
+  margin: 0 0 .35rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-size: .78rem;
+  font-weight: 800;
+  color: var(--purple);
+}
+.citizens-home-hero h2,
+.citizens-card h2 {
+  margin: 0 0 .55rem;
+  padding: 0;
+  border: 0;
+  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+  color: #3b1644;
+}
+.citizens-home-hero > p:not(.citizens-eyebrow) {
+  margin: 0;
+  max-inline-size: 62ch;
+  line-height: 1.55;
+  color: #2b222e;
+}
+.citizens-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem .85rem;
+  margin-top: 1.05rem;
+}
+.citizens-btn-primary,
+.citizens-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding: .55rem 1.15rem;
+  border-radius: 2rem;
+  font-weight: 700;
+  text-decoration: none;
+  line-height: 1.2;
+}
+.citizens-btn-primary {
+  background: #54244e;
+  color: #fff;
+  border: 1px solid #54244e;
+}
+.citizens-btn-primary:hover { filter: brightness(1.12); }
+.citizens-btn-secondary {
+  background: #fff;
+  color: #54244e;
+  border: 1px solid #54244e;
+}
+.citizens-btn-secondary:hover { background: #faf4fc; }
+.citizens-try-list {
+  display: grid;
+  gap: .65rem;
+  margin: .35rem 0 0;
+  padding-inline-start: 1.3rem;
+  line-height: 1.55;
+  color: #2b222e;
+}
+.launchpad-group + .launchpad-group {
+  margin-top: 1.25rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid #ece2ef;
+}
+.launchpad-group h3 {
+  margin: 0 0 .65rem;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #3b1644;
+}
+.launchpad-note {
+  font-weight: 600;
+  font-size: .88rem;
+  color: #5d4b61;
+}
+.launchpad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .75rem;
+}
+.launchpad-item {
+  display: grid;
+  align-content: start;
+  gap: .3rem;
+  min-inline-size: 0;
+  padding: .85rem 1rem;
+  border: 1px solid #e3d3e8;
+  border-radius: .75rem;
+  background: linear-gradient(#fff 45%, #faf6fb);
+  color: #54244e;
+  text-decoration: none;
+}
+.launchpad-item:is(:hover, :focus-visible) {
+  border-color: #884a8b;
+  background: #f1e5f2;
+}
+.launchpad-item span {
+  color: #413644;
+  font-size: .9rem;
+  line-height: 1.42;
+}
+.launchpad-preview {
+  border-style: dashed;
+}
+.citizens-fallback {
+  max-inline-size: 38rem;
+}
+.citizen-tasks h2 { margin: 0 0 .95rem; padding: 0; border: 0; font-size: clamp(1.35rem, 2.4vw, 1.85rem); color: #3b1644; }
 .citizen-task-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .85rem; }
 .citizen-task {
   display: grid;

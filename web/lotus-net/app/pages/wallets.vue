@@ -1,7 +1,7 @@
 <script setup>
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
-const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
+const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 
 useHead({
@@ -23,18 +23,27 @@ useHead({
     </p>
 
     <section id="vase" class="vase-hero" aria-labelledby="vase-heading">
-      <p class="eyebrow">Recommended · Zero install</p>
+      <p class="eyebrow">Recommended · Zero install · Works as an app</p>
       <h2 id="vase-heading">Use Vase Web right now</h2>
       <p>
-        Vase Web is the official browser wallet for Lotus. It works in any modern desktop or mobile
-        browser with nothing to download—open it, back up your recovery code, and send or receive
+        Vase Web is the official browser wallet for Lotus. It runs directly in any modern desktop or
+        mobile browser with nothing to download or sideload—open it, back up your recovery code, and
+        send or receive
         <template v-if="config.publicWallet || (config.hostedReview && canTryPayment)">test XPI in seconds.</template>
         <template v-else>on the Lotus public testnet.</template>
       </p>
       <div class="hero-actions">
-        <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener">Open Vase Web ↗</a>
+        <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
         <NuxtLink class="btn-secondary" to="/get-started/#get-xpi">Claim free test XPI</NuxtLink>
         <NuxtLink class="text-link" to="/learn/payment/">Follow a recorded payment</NuxtLink>
+      </div>
+      <div class="pwa-tip">
+        <p class="pwa-tip-title">Want an app icon on your phone or desktop?</p>
+        <p class="pwa-tip-body">
+          Open Vase Web and choose <strong>Add to Home Screen</strong> (iOS Safari Share menu or
+          Android Chrome menu) or <strong>Install app</strong> in your desktop browser’s address bar.
+          Your keys stay locally on your device.
+        </p>
       </div>
       <p v-if="localReview && config.reviewGcpWallet" class="preview-link">
         <a :href="config.reviewGcpWallet">Open Vase Web cloud preview</a>
@@ -42,29 +51,6 @@ useHead({
       <p v-else-if="localReview && config.reviewWallet" class="preview-link">
         <a :href="config.reviewWallet">Open Vase Web local preview</a>
       </p>
-
-      <details v-if="config.publicWallet" id="vase-launchers" class="launcher-details">
-        <summary>Developer preview: browser toolbar launcher</summary>
-        <div class="launcher-body">
-          <p>
-            Prefer a toolbar shortcut? These lightweight launchers open Vase Web in its own tab where
-            your keys stay isolated and every transaction is signed locally.
-          </p>
-          <ul>
-            <li>
-              <a href="/downloads/vase/vase-chromium-hosted-launcher.zip" download>Chrome or Brave launcher (ZIP)</a>
-              — unzip, enable <strong>Developer mode</strong> on your browser’s Extensions page, and choose <strong>Load unpacked</strong>.
-            </li>
-            <li>
-              <a href="/downloads/vase/vase-firefox-hosted-launcher.zip" download>Firefox temporary launcher (ZIP)</a>
-              — open <code>about:debugging#/runtime/this-firefox</code>, choose <strong>Load Temporary Add-on</strong>, and select the ZIP (Firefox unloads temporary add-ons on restart).
-            </li>
-          </ul>
-          <p class="checksum-note">
-            Verify your download with <a href="/downloads/vase/SHA256SUMS" download>SHA256SUMS</a>.
-          </p>
-        </div>
-      </details>
     </section>
 
     <PrivateTestnetLinks />
@@ -79,7 +65,7 @@ useHead({
           of App Store and Google Play release.
         </p>
         <p class="card-links">
-          <a href="https://github.com/givelotus/lotus">Follow progress on GitHub →</a>
+          <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">Follow progress on GitHub →</a>
         </p>
       </article>
 
@@ -92,7 +78,7 @@ useHead({
         </p>
         <p class="card-links">
           <NuxtLink to="/rapture/">Explore Rapture</NuxtLink> ·
-          <a href="https://rapture.im/">Visit Rapture.im</a>
+          <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Visit Rapture.im</a>
         </p>
       </article>
     </section>
@@ -181,30 +167,25 @@ useHead({
   font-size: 0.94rem;
 }
 
-.launcher-details {
-  margin-top: 1.5rem;
-  padding-top: 1.1rem;
-  border-top: 1px solid #d9c0e0;
+.pwa-tip {
+  margin-top: 1.4rem;
+  padding: 0.95rem 1.15rem;
+  border: 1px solid #d9c0e0;
+  border-radius: 0.75rem;
+  background: #fff;
 }
 
-.launcher-details summary {
-  cursor: pointer;
-  font-weight: 700;
+.pwa-tip-title {
+  margin: 0 0 0.3rem;
+  font-weight: 800;
+  font-size: 0.96rem;
   color: var(--purple);
 }
 
-.launcher-body {
-  margin-top: 0.85rem;
-  font-size: 0.95rem;
-}
-
-.launcher-body ul {
-  padding-inline-start: 1.25rem;
-}
-
-.checksum-note {
-  margin-bottom: 0;
-  font-size: 0.9rem;
+.pwa-tip-body {
+  margin: 0;
+  font-size: 0.93rem;
+  line-height: 1.5;
 }
 
 .other-wallets {
