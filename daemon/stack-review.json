@@ -6243,7 +6243,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "published reviewed history; build gates PASS, complete tree identity preserved",
       "input_commit": "fd5a7d756467e08a60370f14a316c1ea840a7532",
-      "reviewed_reference_tip": "f15d02c259df1523eea312a3f05dc0724184e312",
+      "reviewed_reference_tip": "c97719f717987e5a80a3fd26a95c9b9c4ecf7626",
       "reviewed_reference_tree": "a576cd04fc505e68069809d0bc00ec8ed96b4955",
       "commits": [
         {
@@ -7290,21 +7290,19 @@
           "subject": "net(v2): retire P2P v2 message IDs 47-49 after removing mempool Merklix sync"
         },
         {
-          "commit": "27bb63a5aca0a743e4a6143eba2df08eaa4dd50a",
+          "commit": "a3bc21b2b24a02f531c31eb9a3fe0907cc604d38",
           "parents": [
-            "87b705bae28f1991f722d539c56f800dda900e38",
-            "31b034771af5d69917972bc04dfad98261560868"
+            "87b705bae28f1991f722d539c56f800dda900e38"
           ],
-          "subject": "chore(v2): bridge historical pin 31b034771af5 via -s ours",
-          "bridge_ours": true
+          "subject": "net(v2): search Snowstorm frozen overlays on SEALEDHEADER and enable by default"
         },
         {
-          "commit": "f15d02c259df1523eea312a3f05dc0724184e312",
+          "commit": "c97719f717987e5a80a3fd26a95c9b9c4ecf7626",
           "parents": [
-            "27bb63a5aca0a743e4a6143eba2df08eaa4dd50a",
-            "059a587e296904c676c9b4b62886862e8c662426"
+            "a3bc21b2b24a02f531c31eb9a3fe0907cc604d38",
+            "cd50b7313d4d6849b809c2cf580a3dcdc3890e39"
           ],
-          "subject": "chore(v2): bridge historical pin 059a587e2969 via -s ours",
+          "subject": "chore(v2): bridge historical pin cd50b7313d4d via -s ours",
           "bridge_ours": true
         }
       ],
