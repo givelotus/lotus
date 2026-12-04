@@ -24,14 +24,15 @@ useHead({
         <article class="eco-card">
           <div class="card-head">
             <h3>Vase</h3>
-            <p class="card-subtitle">Official browser &amp; mobile wallet</p>
+            <p class="card-subtitle">Everyday payments · Browser &amp; mobile wallet</p>
           </div>
           <p class="card-body">
-            Non-custodial wallet that verifies exact inputs, outputs, and maximum fees before you sign—zero
-            install required on Vase Web.
+            Cash App-level simplicity for everyday consumer payments without bank gatekeepers or public
+            social feeds. Non-custodial, verifying exact inputs, outputs, and maximum fees before you
+            sign—zero install required on Vase Web.
           </p>
           <div class="card-links">
-            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener">Open wallet.lotus.net ↗</a>
+            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener noreferrer">Open wallet.lotus.net ↗</a>
             <NuxtLink class="secondary-link" to="/wallets/#vase">Install plugin</NuxtLink>
           </div>
         </article>
@@ -44,19 +45,19 @@ useHead({
             Inspect live payments, MAST spending paths, native token transfers, and block confirmations
             backed by Chronik.
           </p>
-          <a href="https://explorer.lotus.net/" target="_blank" rel="noopener">Open explorer.lotus.net ↗</a>
+          <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">Open explorer.lotus.net ↗</a>
         </article>
         <article class="eco-card">
           <div class="card-head">
             <h3>Lotus Compiler</h3>
-            <p class="card-subtitle">Language, VM &amp; standard contracts</p>
+            <p class="card-subtitle">@givelotus/compiler v0.1.0 · Language &amp; VM</p>
           </div>
           <p class="card-body">
             Compile edition 2026.2 covenants with nominal hash types, declarative state, static compute
             bounds, and audited standard templates.
           </p>
           <div class="card-links">
-            <a href="https://github.com/givelotus/lotus/tree/main/tools/lotus-compiler" target="_blank" rel="noopener">View on GitHub ↗</a>
+            <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">Install on npm ↗</a>
             <a class="secondary-link" href="/developers/specs/lotus-language/">Language reference</a>
           </div>
         </article>
@@ -69,24 +70,24 @@ useHead({
         <article class="eco-card">
           <div class="card-head">
             <h3>PadmaSwap</h3>
-            <p class="card-subtitle">Tokens &amp; spot exchange</p>
+            <p class="card-subtitle">Tokens &amp; spot exchange · Staging preview</p>
           </div>
           <p class="card-body">
             Launch native Lotus tokens and trade on non-custodial constant-product pools and partial-fill
             limit orders enforced directly by Lotus covenants.
           </p>
-          <a href="https://padmaswap.com" target="_blank" rel="noopener">Visit padmaswap.com ↗</a>
+          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">Open staging.padmaswap.com ↗</a>
         </article>
         <article class="eco-card">
           <div class="card-head">
             <h3>ClearForecasts</h3>
-            <p class="card-subtitle">Prediction markets &amp; futures</p>
+            <p class="card-subtitle">Prediction markets &amp; futures · Staging preview</p>
           </div>
           <p class="card-body">
             Open-source, non-custodial binary forecasts and bounded futures settled with Schnorr adaptor
             signatures and Lotus covenants—zero operator keys and zero custody.
           </p>
-          <a href="https://clearforecasts.com" target="_blank" rel="noopener">Visit clearforecasts.com ↗</a>
+          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">Open staging.clearforecasts.com ↗</a>
         </article>
       </div>
     </section>
@@ -97,24 +98,24 @@ useHead({
         <article class="eco-card">
           <div class="card-head">
             <h3>BidEnvelope</h3>
-            <p class="card-subtitle">Sealed-bid online auctions</p>
+            <p class="card-subtitle">Sealed-bid online auctions · Staging preview</p>
           </div>
           <p class="card-body">
             Snipe-free, shill-proof sealed-bid auctions where nobody—not the seller, not snipers, and not
             the host—can peek before the clock hits zero.
           </p>
-          <a href="https://bidenvelope.com" target="_blank" rel="noopener">Visit bidenvelope.com ↗</a>
+          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">Open staging.bidenvelope.com ↗</a>
         </article>
         <article class="eco-card">
           <div class="card-head">
             <h3>FairClassifieds</h3>
-            <p class="card-subtitle">Local &amp; community marketplace</p>
+            <p class="card-subtitle">Local &amp; community marketplace · Staging preview</p>
           </div>
           <p class="card-body">
             Sister platform to BidEnvelope built for direct local buying, selling, and community trade
             with built-in wallet connection and reputation.
           </p>
-          <a href="https://fairclassifieds.com" target="_blank" rel="noopener">Visit fairclassifieds.com ↗</a>
+          <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">Open staging.fairclassifieds.com ↗</a>
         </article>
       </div>
     </section>
@@ -125,14 +126,14 @@ useHead({
         <article class="eco-card">
           <div class="card-head">
             <h3>Rapture</h3>
-            <p class="card-subtitle">Zero-spam chat &amp; forums</p>
+            <p class="card-subtitle">Private messaging with built-in money</p>
           </div>
           <p class="card-body">
-            Private encrypted messaging and community forums where strangers attach a tiny XPI stamp to
-            reach you—keeping your inbox clean without ads or algorithms.
+            Signal/Telegram-style private encrypted messaging and community forums with native XPI
+            payments and anti-spam stamps—keeping your inbox clean without ads or algorithms.
           </p>
           <div class="card-links">
-            <a href="https://rapture.im/" target="_blank" rel="noopener">Visit rapture.im ↗</a>
+            <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Visit rapture.im ↗</a>
             <NuxtLink class="secondary-link" to="/rapture/">How it works</NuxtLink>
           </div>
         </article>
@@ -145,7 +146,7 @@ useHead({
             Modern pragmatic dating (“Find your complement”) built for fast, direct connections—adding
             native Lotus payments.
           </p>
-          <a href="https://pairamour.com" target="_blank" rel="noopener">Visit pairamour.com ↗</a>
+          <a href="https://pairamour.com" target="_blank" rel="noopener noreferrer">Visit pairamour.com ↗</a>
         </article>
       </div>
     </section>

@@ -49,8 +49,8 @@ contract RateLimitedVault<owner: PublicKey, cap: Amount> {
 const stack = [
   {
     title: 'Lotus Compiler & Standard Contracts',
-    meta: 'tools/lotus-compiler · edition "2026.2"',
-    body: 'Statically typed contract language compiling to P03 bytecode, MAST policy trees, and typed ABI bindings. Includes audited std/ templates with compile-time staticInvocationCu bounds.',
+    meta: '@givelotus/compiler v0.1.0 · edition "2026.2"',
+    body: 'Statically typed contract language compiling to P03 bytecode, MAST policy trees, and typed ABI bindings. Install via npm or standalone tarball, including audited std/ templates with compile-time staticInvocationCu bounds.',
     href: '/developers/specs/lotus-language/',
     linkLabel: 'Language reference',
   },
@@ -123,18 +123,29 @@ const stack = [
     </section>
 
     <h2 id="quickstart">Quickstart</h2>
-    <p>Go from a fresh clone to compiled contracts, static cost inspection, and live Chronik queries in minutes.</p>
+    <p>Install the published Lotus Compiler in seconds, inspect deterministic <code>cu</code> costs, and query Chronik locally.</p>
 
-    <h3>1. Compile &amp; verify a Lotus contract in 30 seconds</h3>
-    <p>Clone the repository and run the <code>Lotus Compiler</code> suite in <code>tools/lotus-compiler</code>. Every contract compiles deterministically to P03 bytecode and MAST roots.</p>
-    <pre tabindex="0" aria-label="Clone and test the Lotus Compiler"><code>git clone https://github.com/givelotus/lotus.git
-cd lotus/tools/lotus-compiler
-npm ci
-npm test</code></pre>
+    <h3>1. Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h3>
+    <p>
+      Install <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
+      globally from npm (Node.js 20+), or run it directly with <code>npx</code>. Prefer a checksum-verified offline tarball?
+      Grab <a href="https://github.com/givelotus/lotus/releases/tag/lotus-compiler-v0.1.0" target="_blank" rel="noopener noreferrer"><code>lotus-compiler-v0.1.0</code></a>
+      and its <code>SHA256SUMS</code> on <NuxtLink to="/downloads/#compiler">Downloads</NuxtLink>.
+    </p>
+    <pre tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>npm install -g @givelotus/compiler
+lotus-contract-compile --explain W0701
+
+# Or run without a global install:
+npx -p @givelotus/compiler lotus-contract-compile --explain W0701</code></pre>
 
     <h3>2. Inspect Standard Contracts &amp; static <code>cu</code> costs</h3>
-    <p>Build the compiler CLI and inspect the <code>std/</code> contract library to review generated MAST roots, ABI schemas, and exact worst-case <code>staticInvocationCu</code> before deploying.</p>
-    <pre tabindex="0" aria-label="Build the Lotus Compiler and inspect standard contracts"><code>npm run build
+    <p>
+      Every contract compiles deterministically to P03 bytecode, MAST roots, and typed ABI schemas with exact worst-case
+      <code>staticInvocationCu</code> bounds. Clone the repo to run the full test suite and inspect the audited <code>std/</code> contract library:
+    </p>
+    <pre tabindex="0" aria-label="Clone, test, and inspect standard contracts"><code>git clone https://github.com/givelotus/lotus.git
+cd lotus/tools/lotus-compiler
+npm ci &amp;&amp; npm test
 ls std/</code></pre>
 
     <h3 id="testnet-api" tabindex="-1">3. Query Chronik &amp; daemon RPC</h3>
