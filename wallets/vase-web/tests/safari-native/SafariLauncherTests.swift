@@ -148,7 +148,7 @@ final class SafariLauncherTests: XCTestCase {
         safari.webViews.buttons["Review payment"].tap()
         XCTAssertTrue(safari.staticTexts["Total debit"].waitForExistence(timeout: 12))
         safari.webViews.buttons["Send payment"].tap()
-        XCTAssertTrue(safari.staticTexts["Pending confirmation"].waitForExistence(timeout: 20))
+        XCTAssertTrue(safari.staticTexts["Sent · Waiting for confirmation"].waitForExistence(timeout: 20))
         let txid = try XCTUnwrap(safari.webViews.textViews["Transaction ID"].value as? String)
         XCTAssertNotNil(txid.range(of: "^[a-f0-9]{64}$", options: .regularExpression))
         func reverse(_ id: String) -> String {

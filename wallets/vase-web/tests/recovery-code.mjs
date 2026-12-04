@@ -12,7 +12,7 @@ globalThis.localStorage = {
 };
 try {
   const { encodeRecoveryCode, decodeRecoveryCode } = await server.ssrLoadModule('/src/recovery-code.js');
-  const { openVault, vaultStatus } = await server.ssrLoadModule('/src/vault.js');
+  const { archiveVault, backup, openVault, vaultStatus } = await server.ssrLoadModule('/src/vault.js');
   const seed = new Uint8Array(32).fill(42);
   const checkpoint = '23'.repeat(32);
   const code = encodeRecoveryCode(seed, checkpoint);
@@ -26,7 +26,32 @@ try {
   assert.ok([...storage.values()].every(value => !value.includes(code) && !value.includes('2a'.repeat(32))));
   await assert.rejects(openVault(checkpoint, password, 'recover', code), /Wallet storage changed/);
   assert.deepEqual(await openVault(checkpoint, password, 'unlock'), seed);
-  console.log('Codex32 round trip, checkpoint and checksum rejection, encrypted restore and overwrite rejection passed');
+
+  // Locked backup reads the encrypted ciphertext without unlocking.
+  const lockedCiphertext = backup(checkpoint);
+  assert.equal(lockedCiphertext, storage.get(`vase-vault:1:${checkpoint}`));
+  assert.ok(!lockedCiphertext.includes('2a'.repeat(32)));
+
+  // archiveVault preserves encrypted ciphertext under vase-vault-archived:1:... and resets active slot to 'create'.
+  const archivedKey = archiveVault(checkpoint);
+  assert.match(archivedKey, new RegExp(`^vase-vault-archived:1:${checkpoint}:\\d+$`));
+  assert.equal(storage.get(archivedKey), lockedCiphertext);
+  assert.equal(storage.get(`vase-vault:1:${checkpoint}`), undefined);
+  assert.equal(vaultStatus(checkpoint), 'create');
+  // Calling archiveVault when no active vault exists is a safe no-op.
+  assert.equal(archiveVault(checkpoint), null);
+  // Creating a fresh wallet after archiving succeeds and does not overwrite the archived ciphertext.
+  const secondSeed = await openVault(checkpoint, 'Another strong test password', 'create');
+  assert.equal(secondSeed.length, 32);
+  assert.equal(vaultStatus(checkpoint), 'unlock');
+  assert.equal(storage.get(archivedKey), lockedCiphertext);
+  // Restoring from the archived ciphertext with the original password still recovers the original seed.
+  const secondArchiveKey = archiveVault(checkpoint);
+  assert.notEqual(secondArchiveKey, archivedKey);
+  assert.equal(vaultStatus(checkpoint), 'create');
+  assert.deepEqual(await openVault(checkpoint, password, 'restore', storage.get(archivedKey)), seed);
+
+  console.log('Codex32 round trip, checkpoint and checksum rejection, encrypted restore, overwrite rejection and non-destructive archiveVault passed');
 } finally {
   await server.close();
 }

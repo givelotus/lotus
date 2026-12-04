@@ -97,7 +97,7 @@ export async function openTradePaymentProof() {
     assert.equal(await definitions.nth(2).textContent(), formatXpi(amountAtoms));
     const quotedFee = await definitions.nth(3).textContent();
     await button(page, 'Send payment').click();
-    await status(page, 'Pending confirmation').waitFor();
+    await status(page, 'Sent · Waiting for confirmation').waitFor();
     const txid = await page.getByLabel('Transaction ID').inputValue();
     assert.match(txid, /^[a-f0-9]{64}$/);
     return { txid, quotedFee };

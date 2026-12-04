@@ -1,7 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
-import { LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
+import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
+import { LOTUS_V2_DUST_ATOMS, LOTUS_V2_FEE_PER_BYTE, LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import AmountCalculator from './AmountCalculator.vue';
@@ -10,12 +11,16 @@ import { readActivity } from './activity.js';
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { formatXpi } from './profile.js';
-import { parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
+import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wallet-profile.js';
 
-const props = defineProps({ seed: { type: Uint8Array, required: true } });
-const emit = defineEmits(['busy-change', 'leave-settings']);
+const props = defineProps({
+  seed: { type: Uint8Array, required: true },
+  paymentRequest: { type: Object, default: null },
+});
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
+const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
 const title = ref(null);
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
@@ -36,10 +41,13 @@ const receiptUrl = computed(() => receipt.value?.status === 'confirmed'
   ? explorerOrigin + '/#/transactions/by-id/' + receipt.value.txid : '');
 const copyStatus = ref('');
 const unresolved = ref('');
+const externalRequest = ref(false);
+const insufficientBalanceHint = ref(false);
 const busy = ref(false);
 const error = ref('');
 let wallet;
 let mounted = true;
+let paymentRequestConsumed = false;
 
 const screenTitle = computed(() => ({
   receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
@@ -57,7 +65,9 @@ const historyStatus = computed(() => {
   return history.value.length ? 'Showing the last loaded payments.' : 'Couldn’t refresh. The last check found no payments.';
 });
 const statusText = {
-  pending: 'Pending confirmation', confirmed: 'Confirmed', unknown: 'Submission outcome unknown',
+  pending: 'Sent · Waiting for confirmation',
+  confirmed: 'Confirmed',
+  unknown: 'Sending to network… (outcome unverified)',
   checking: 'Checking payment…',
 };
 
@@ -97,7 +107,71 @@ async function sync() {
     wallet = client;
     balance.value = await client.getBalance();
     await updateHistory();
+    if (!paymentRequestConsumed && props.paymentRequest) {
+      await applyPaymentRequest(props.paymentRequest);
+    }
   });
+}
+
+async function applyPaymentRequest(request) {
+  paymentRequestConsumed = true;
+  emit('consume-payment-request');
+  if (unresolved.value) return;
+  let validRecipient;
+  try {
+    validRecipient = checkRecipient(request.recipient ?? '');
+  } catch (failure) {
+    error.value = failure.message;
+    return;
+  }
+  recipient.value = validRecipient;
+  externalRequest.value = true;
+  insufficientBalanceHint.value = false;
+  payment.value = undefined;
+
+  const rawAmount = typeof request.amount === 'string' ? request.amount.trim() : '';
+  if (!rawAmount) {
+    amount.value = '';
+    if (balance.value === 0n) insufficientBalanceHint.value = true;
+    await show('send');
+    return;
+  }
+
+  let amountAtoms;
+  try {
+    amountAtoms = parseLiveAmount(rawAmount);
+  } catch (failure) {
+    amount.value = '';
+    await show('send');
+    error.value = failure.message;
+    return;
+  }
+
+  amount.value = formatAtomsInput(amountAtoms);
+  if (balance.value === undefined) {
+    await show('send');
+    return;
+  }
+  if (balance.value === 0n || balance.value < amountAtoms) {
+    insufficientBalanceHint.value = true;
+    await show('send');
+    return;
+  }
+
+  try {
+    const fee = await wallet.estimateFee(requestFor({ recipient: validRecipient, amountAtoms }));
+    if (!mounted) return;
+    payment.value = paymentDetails(validRecipient, amountAtoms, fee);
+    await show('review');
+  } catch (failure) {
+    if (!mounted) return;
+    await show('send');
+    if (/insufficient/i.test(failure.message)) {
+      insufficientBalanceHint.value = true;
+    } else {
+      error.value = failure.message;
+    }
+  }
 }
 
 async function updateHistory() {
@@ -134,6 +208,8 @@ function compose(address = '') {
   recipient.value = address;
   amount.value = '';
   payment.value = undefined;
+  externalRequest.value = false;
+  insufficientBalanceHint.value = false;
   show('send');
 }
 
@@ -143,7 +219,31 @@ function home() {
   amount.value = '';
   payment.value = undefined;
   receiveAddress.value = '';
+  externalRequest.value = false;
+  insufficientBalanceHint.value = false;
   show('home');
+}
+
+function fillMaxAmount() {
+  if (!wallet || busy.value || balance.value === undefined || balance.value <= 0n) return;
+  error.value = '';
+  insufficientBalanceHint.value = false;
+  const candidates = wallet.coins()
+    .filter((coin) => coin.state === 'unspent')
+    .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
+  let total = 0n;
+  let best = 0n;
+  for (let i = 0; i < candidates.length; i++) {
+    total += candidates[i].value;
+    const fee = BigInt(keyhashPaymentSize(i + 1, 1)) * LOTUS_V2_FEE_PER_BYTE;
+    const net = total - fee;
+    if (net >= LOTUS_V2_DUST_ATOMS && net > best) best = net;
+  }
+  if (best <= 0n) {
+    error.value = 'Balance is too small to cover the network fee.';
+    return;
+  }
+  amount.value = formatAtomsInput(best);
 }
 
 function requestFor({ recipient: address, amountAtoms }) {
@@ -285,6 +385,14 @@ onBeforeUnmount(() => {
           <button v-if="unresolved" type="button" class="text-button" :disabled="busy" @click="openReceipt(unresolved)">Check payment</button>
           <button type="button" class="text-button" :disabled="busy" @click="show('settings')">Settings</button>
         </div>
+        <aside v-if="balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
+          <h2 id="empty-onboarding-heading">No XPI yet</h2>
+          <p class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
+          <div class="empty-onboarding-actions">
+            <a class="citizens-cta" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get test XPI in Citizens ↗</a>
+            <button type="button" class="secondary" :disabled="!wallet || busy" @click="receive">Show receiving address</button>
+          </div>
+        </aside>
       </div>
       <section class="recent-payments" aria-labelledby="recent-payments">
         <header>
@@ -312,9 +420,16 @@ onBeforeUnmount(() => {
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
         <p v-if="balance !== undefined" class="send-balance">Spendable balance: <strong>{{ formatXpi(balance) }}</strong></p>
-        <label for="live-amount">Amount in XPI</label>
+        <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
+          Insufficient balance.
+          <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
+        </p>
+        <div class="amount-header">
+          <label for="live-amount">Amount in XPI</label>
+          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="busy" @click="fillMaxAmount">Max</button>
+        </div>
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
-          autocomplete="off" placeholder="0.00" :disabled="busy" required>
+          autocomplete="off" placeholder="0.00" :disabled="busy" required @input="insufficientBalanceHint = false">
         <AmountCalculator v-if="mobile" v-model="amount" />
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
@@ -326,6 +441,9 @@ onBeforeUnmount(() => {
       </form>
 
       <template v-else-if="screen === 'review'">
+        <p v-if="externalRequest" role="note" class="external-request-banner">
+          External payment request — verify the recipient and amount carefully
+        </p>
         <PaymentDetails :payment="payment" :network="networkName" />
         <div class="actions">
           <button type="button" :disabled="busy" @click="send">Send payment</button>
@@ -356,7 +474,7 @@ onBeforeUnmount(() => {
       <slot v-else-if="screen === 'settings'" name="settings" />
 
       <template v-else-if="screen === 'receipt'">
-        <p role="status" class="receipt-status">{{ statusText[receipt.status] }}</p>
+        <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">{{ statusText[receipt.status] }}</p>
         <label for="live-txid">Transaction ID</label>
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
         <button type="button" class="text-button copy-btn" @click="copyTransactionId">Copy transaction ID</button>
@@ -462,6 +580,47 @@ onBeforeUnmount(() => {
 }
 .recent-payments h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
 .home-links button { font-size: .85rem; padding: .4rem .8rem; min-height: 44px; }
+.empty-onboarding {
+  margin-top: 1rem;
+  padding: .95rem 1rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+.empty-onboarding h2 {
+  margin: 0 0 .35rem;
+  font-size: .98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.empty-onboarding p { margin: 0 0 .75rem; }
+.empty-onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+}
+.citizens-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .45rem .9rem;
+  border-radius: 12px;
+  background: rgba(232, 93, 153, 0.16);
+  border: 1px solid rgba(244, 114, 182, 0.36);
+  color: #fbcfe8;
+  font-size: .9rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.citizens-cta:hover {
+  background: rgba(232, 93, 153, 0.25);
+  border-color: rgba(244, 114, 182, 0.55);
+  color: #ffffff;
+}
+.empty-onboarding-actions button { font-size: .88rem; padding: .45rem .85rem; }
 
 .live-wallet .panel {
   min-height: calc(100svh - 3.6rem);
@@ -518,6 +677,39 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
 }
 .send-balance strong { color: var(--text-primary); font-weight: 700; }
+.amount-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-top: .35rem;
+}
+.amount-header label { margin: 0; }
+.max-btn {
+  min-height: 36px;
+  min-width: 44px;
+  padding: .25rem .7rem;
+  font-size: .82rem;
+  font-weight: 650;
+  border-radius: 999px;
+}
+.insufficient-callout, .external-request-banner {
+  margin: .1rem 0 .4rem;
+  padding: .65rem .85rem;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+  font-size: .9rem;
+  font-weight: 500;
+}
+.insufficient-callout a {
+  color: #fbcfe8;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.insufficient-callout a:hover { text-decoration: underline; }
 .send-form { display: grid; gap: .5rem; }
 .send-form > label { margin: .35rem 0 0; }
 .send-form > textarea { resize: none; }
@@ -528,11 +720,26 @@ onBeforeUnmount(() => {
   margin: .25rem 0 .5rem;
   padding: .3rem .75rem;
   border-radius: 999px;
-  background: rgba(52, 211, 153, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  color: #a7f3d0;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: var(--text-label);
   font-size: .88rem;
   font-weight: 600;
+}
+.receipt-status--confirmed {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.3);
+  color: #a7f3d0;
+}
+.receipt-status--pending {
+  background: rgba(96, 165, 250, 0.14);
+  border-color: rgba(96, 165, 250, 0.32);
+  color: #bfdbfe;
+}
+.receipt-status--unknown {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.36);
+  color: #fde68a;
 }
 .copy-btn { margin-top: .5rem; }
 .inline-status:empty { margin: 0; }
