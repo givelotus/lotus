@@ -47,10 +47,10 @@ const compilerArchive = compilerAssets + '/' + compilerArchiveName
 
 const compilerNpmInstall = [
   'npm install -g @givelotus/compiler',
-  'lotus-contract-compile --help',
+  'lotus-contract-compile --explain W0701',
   '',
-  '# Or run directly with npx:',
-  'npx @givelotus/compiler --help',
+  '# Or run without a global install:',
+  'npx -p @givelotus/compiler lotus-contract-compile --explain W0701',
 ].join('\n')
 
 const compilerTarballVerify = [
@@ -99,9 +99,9 @@ const compilerBuild = [
           <a :href="compilerRelease">Release notes</a>
         </div>
         <p class="dl-footnote">
-          <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener">npm package ↗</a> ·
+          <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">npm package ↗</a> ·
           <a href="/developers/specs/lotus-language/">Language spec</a> ·
-          <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener">Contract gallery ↗</a>
+          <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">Contract gallery ↗</a>
         </p>
       </article>
 
@@ -146,12 +146,12 @@ const compilerBuild = [
 
     <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h2>
     <p>
-      Install the published <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener"><code>@givelotus/compiler</code></a>
+      Install the published <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
       CLI from npm (Node.js 20+), which provides <code>lotus-contract-compile</code>, <code>lotus-compile</code>, and the Edition 2026.2 <code>std/</code> contract library:
     </p>
     <pre class="testnet-command" tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>{{ compilerNpmInstall }}</code></pre>
     <p>
-      Or download the standalone <a :href="compilerRelease" target="_blank" rel="noopener"><code>{{ compilerVersion }}</code></a>
+      Or download the standalone <a :href="compilerRelease" target="_blank" rel="noopener noreferrer"><code>{{ compilerVersion }}</code></a>
       tarball from GitHub Releases and verify its checksum against <code>SHA256SUMS</code>:
     </p>
     <pre class="testnet-command" tabindex="0" aria-label="Download and verify the Lotus Compiler release tarball"><code>{{ compilerTarballVerify }}</code></pre>

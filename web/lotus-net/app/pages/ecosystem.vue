@@ -32,7 +32,7 @@ useHead({
             sign—zero install required on Vase Web.
           </p>
           <div class="card-links">
-            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener">Open wallet.lotus.net ↗</a>
+            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener noreferrer">Open wallet.lotus.net ↗</a>
             <NuxtLink class="secondary-link" to="/wallets/#vase">Install plugin</NuxtLink>
           </div>
         </article>
@@ -45,7 +45,7 @@ useHead({
             Inspect live payments, MAST spending paths, native token transfers, and block confirmations
             backed by Chronik.
           </p>
-          <a href="https://explorer.lotus.net/" target="_blank" rel="noopener">Open explorer.lotus.net ↗</a>
+          <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">Open explorer.lotus.net ↗</a>
         </article>
         <article class="eco-card">
           <div class="card-head">
@@ -57,7 +57,7 @@ useHead({
             bounds, and audited standard templates.
           </p>
           <div class="card-links">
-            <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener">Install on npm ↗</a>
+            <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">Install on npm ↗</a>
             <a class="secondary-link" href="/developers/specs/lotus-language/">Language reference</a>
           </div>
         </article>
@@ -76,7 +76,7 @@ useHead({
             Launch native Lotus tokens and trade on non-custodial constant-product pools and partial-fill
             limit orders enforced directly by Lotus covenants.
           </p>
-          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener">Open staging.padmaswap.com ↗</a>
+          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">Open staging.padmaswap.com ↗</a>
         </article>
         <article class="eco-card">
           <div class="card-head">
@@ -87,7 +87,7 @@ useHead({
             Open-source, non-custodial binary forecasts and bounded futures settled with Schnorr adaptor
             signatures and Lotus covenants—zero operator keys and zero custody.
           </p>
-          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener">Open staging.clearforecasts.com ↗</a>
+          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">Open staging.clearforecasts.com ↗</a>
         </article>
       </div>
     </section>
@@ -104,7 +104,7 @@ useHead({
             Snipe-free, shill-proof sealed-bid auctions where nobody—not the seller, not snipers, and not
             the host—can peek before the clock hits zero.
           </p>
-          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener">Open staging.bidenvelope.com ↗</a>
+          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">Open staging.bidenvelope.com ↗</a>
         </article>
         <article class="eco-card">
           <div class="card-head">
@@ -115,7 +115,7 @@ useHead({
             Sister platform to BidEnvelope built for direct local buying, selling, and community trade
             with built-in wallet connection and reputation.
           </p>
-          <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener">Open staging.fairclassifieds.com ↗</a>
+          <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">Open staging.fairclassifieds.com ↗</a>
         </article>
       </div>
     </section>
@@ -133,7 +133,7 @@ useHead({
             payments and anti-spam stamps—keeping your inbox clean without ads or algorithms.
           </p>
           <div class="card-links">
-            <a href="https://rapture.im/" target="_blank" rel="noopener">Visit rapture.im ↗</a>
+            <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Visit rapture.im ↗</a>
             <NuxtLink class="secondary-link" to="/rapture/">How it works</NuxtLink>
           </div>
         </article>
@@ -146,7 +146,7 @@ useHead({
             Modern pragmatic dating (“Find your complement”) built for fast, direct connections—adding
             native Lotus payments.
           </p>
-          <a href="https://pairamour.com" target="_blank" rel="noopener">Visit pairamour.com ↗</a>
+          <a href="https://pairamour.com" target="_blank" rel="noopener noreferrer">Visit pairamour.com ↗</a>
         </article>
       </div>
     </section>

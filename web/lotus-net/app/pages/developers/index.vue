@@ -127,16 +127,16 @@ const stack = [
 
     <h3>1. Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h3>
     <p>
-      Install <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener"><code>@givelotus/compiler</code></a>
+      Install <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
       globally from npm (Node.js 20+), or run it directly with <code>npx</code>. Prefer a checksum-verified offline tarball?
-      Grab <a href="https://github.com/givelotus/lotus/releases/tag/lotus-compiler-v0.1.0" target="_blank" rel="noopener"><code>lotus-compiler-v0.1.0</code></a>
+      Grab <a href="https://github.com/givelotus/lotus/releases/tag/lotus-compiler-v0.1.0" target="_blank" rel="noopener noreferrer"><code>lotus-compiler-v0.1.0</code></a>
       and its <code>SHA256SUMS</code> on <NuxtLink to="/downloads/#compiler">Downloads</NuxtLink>.
     </p>
     <pre tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>npm install -g @givelotus/compiler
-lotus-contract-compile --help
+lotus-contract-compile --explain W0701
 
 # Or run without a global install:
-npx @givelotus/compiler --help</code></pre>
+npx -p @givelotus/compiler lotus-contract-compile --explain W0701</code></pre>
 
     <h3>2. Inspect Standard Contracts &amp; static <code>cu</code> costs</h3>
     <p>

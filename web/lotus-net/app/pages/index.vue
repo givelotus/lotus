@@ -118,7 +118,7 @@ useSeoMeta({
       <div class="product-links">
         <article>
           <div class="card-head">
-            <h3><a :href="vaseUrl" target="_blank" rel="noopener">Vase ↗</a></h3>
+            <h3><a :href="vaseUrl" target="_blank" rel="noopener noreferrer">Vase ↗</a></h3>
             <p class="card-subtitle">Everyday payments</p>
           </div>
           <p class="card-body">
@@ -130,7 +130,7 @@ useSeoMeta({
         </article>
         <article>
           <div class="card-head">
-            <h3><a href="https://rapture.im/" target="_blank" rel="noopener">Rapture ↗</a></h3>
+            <h3><a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Rapture ↗</a></h3>
             <p class="card-subtitle">Private chat &amp; money</p>
           </div>
           <p class="card-body">Private encrypted messaging and forums with native XPI payments and anti-spam stamps.</p>
@@ -138,7 +138,7 @@ useSeoMeta({
         </article>
         <article>
           <div class="card-head">
-            <h3><a :href="explorerUrl" target="_blank" rel="noopener">Explorer ↗</a></h3>
+            <h3><a :href="explorerUrl" target="_blank" rel="noopener noreferrer">Explorer ↗</a></h3>
             <p class="card-subtitle">Follow a payment</p>
           </div>
           <p class="card-body">Inspect live testnet payments—check the exact amount, fee, and block confirmation.</p>
@@ -167,7 +167,7 @@ useSeoMeta({
             Launch native Lotus tokens and trade on non-custodial constant-product pools and limit
             orders—enforced directly by Lotus covenants with zero wrapper contracts.
           </p>
-          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener">Open staging preview ↗</a>
+          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">Open staging preview ↗</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
@@ -178,7 +178,7 @@ useSeoMeta({
             Non-custodial binary forecasts and bounded futures settled automatically by on-chain
             spending rules—no operator keys and no middleman holding funds.
           </p>
-          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener">Open staging preview ↗</a>
+          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">Open staging preview ↗</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
@@ -189,7 +189,7 @@ useSeoMeta({
             Snipe-free, shill-proof sealed-bid online auctions where nobody—not even the host—can
             peek at bids before the clock hits zero.
           </p>
-          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener">Open staging preview ↗</a>
+          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">Open staging preview ↗</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
@@ -211,7 +211,7 @@ useSeoMeta({
             Modern pragmatic dating (“Find your complement”) built for fast, direct connections—adding
             native Lotus payments.
           </p>
-          <a href="https://pairamour.com" target="_blank" rel="noopener">Visit pairamour.com ↗</a>
+          <a href="https://pairamour.com" target="_blank" rel="noopener noreferrer">Visit pairamour.com ↗</a>
         </article>
       </div>
     </section>
