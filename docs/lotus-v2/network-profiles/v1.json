@@ -1,0 +1,59 @@
+{
+  "schema": "lotus-v2/network-profiles/1",
+  "caip2_derivation": "bip122:first-32-lowercase-hex-of-rpc-getblockhash-0",
+  "active_profiles": {
+    "regtest": "lotus-v2-regtest-0464de78",
+    "devnet": "lotus-v2-devnet-20261015-absolute1",
+    "testnet": "lotus-v2-public-testnet-2"
+  },
+  "profiles": {
+    "lotus-v2-regtest-0464de78": {
+      "status": "implemented-regtest",
+      "source_commit": "0464de78596d78db30c769b09f7241ad15a99eb5",
+      "rpc_network": "regtest",
+      "signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "native_address_hrp": "rxpi",
+      "source_tree": "a304ef76fb0082c41de5e3339a88879aa14f823e",
+      "native_transaction_version": 7,
+      "genesis_rpc_hex": "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe",
+      "genesis_chronik_hex": "fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419",
+      "caip2": "bip122:1974af31d01f0a6fdc73ce1d3cd26074",
+      "rpc_genesis_byte_order": "reverse-native",
+      "extension_signing_enabled": false,
+      "chronik_index_profile_id": "79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96"
+    },
+    "lotus-v2-devnet-20261015-absolute1": {
+      "status": "draft-owner-ratification-required",
+      "source_commit": null,
+      "rpc_network": null,
+      "genesis_rpc_hex": "b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15",
+      "genesis_chronik_hex": "b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15",
+      "signing_chain_id_hex": "00fee6074719a08dda1bfca8e1d3c9831338af36f493626348ff935551466b80",
+      "caip2": "bip122:b585aa892e1c53863bcb5810074a187f",
+      "rpc_genesis_byte_order": "native",
+      "extension_signing_enabled": false,
+      "native_address_hrp": null,
+      "development_profile_digest_hex": "d90a3df83a680f2f9446439cc63108222da6a96ed63fe65041746a62af316de9",
+      "native_transaction_version": 7
+    },
+    "lotus-v2-public-testnet-2": {
+      "status": "implemented-testnet",
+      "owner_approved": true,
+      "release_eligible": true,
+      "rpc_network": "test",
+      "native_address_hrp": "txpi",
+      "native_transaction_version": 7,
+      "genesis_rpc_hex": "73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000",
+      "genesis_chronik_hex": "73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000",
+      "signing_chain_id_hex": "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b",
+      "caip2": "bip122:73385671f9a3af0b0f7d2d31b8756ab5",
+      "rpc_genesis_byte_order": "native",
+      "extension_signing_enabled": false,
+      "source_commit": "81854d7c802842f165da86273480f8d73f8021cd",
+      "source_tree": "eba045e638193568d440d5645696b4254cf35d59",
+      "daemon_sha256": "85249eb722540ca518b9663ceb96253a86f41c2a70949d7f9cfe8097896849e5",
+      "chronik_index_profile_id": "7cd89c95aec29cd3bbcf9beda31c959a5442e1f7a52c5457fd608a8ec0e592f4",
+      "block_1_rpc_hex": "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"
+    }
+  }
+}
