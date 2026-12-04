@@ -15,9 +15,13 @@ flutter analyze --no-fatal-infos --no-fatal-warnings
 flutter build web --no-wasm-dry-run
 ```
 
-The preview uses the admitted current Lotus regtest profile and a loopback Chronik instance with an explicit block-one checkpoint. Receive requests use `lotus:<address>?amount=<decimal XPI>`. Android and iOS handoffs prefill the payment. Tap **Review payment** and **Confirm & send** to authorize the displayed address and amount. The wallet verifies the configured chain identity before sending and reconciles an uncertain outcome by transaction ID.
+The default preview uses the current Lotus regtest profile and a loopback Chronik instance with an explicit block-one checkpoint. Receive requests use `lotus:<address>?amount=<decimal XPI>`. Android and iOS handoffs prefill the payment. Tap **Review payment** and **Confirm & send** to authorize the displayed address and amount. The wallet verifies the configured chain identity before sending and reconciles an uncertain outcome by transaction ID.
 
 The Dart SDK uses the native Chronik index for wallet outputs and the protobuf and WebSocket routes for broadcast and notifications. The SDK primitives and protocol fixtures came from the native current-Lotus review snapshot at `bd31620d56553496a5b555da65eb9eab4ba2d21a`. The existing wallet seed remains available through its secure storage. New imports use a separate current wallet record. Balances come from the verified current chain. Historical keys and balances stay in their original records.
+
+### Public testnet handset build
+
+Set `--dart-define=LOTUS_NETWORK=testnet` when building the Android or iOS app. This build accepts only `txpi1…` payment links. It uses its own seed and contacts in secure storage and shows **Lotus testnet · Test funds** when reviewing a payment. The build verifies the public testnet genesis, signing domain, index profile and block-one checkpoint against the pinned Vase Chronik gateway at `https://wallet.lotus.net`. It reads confirmed balances on a timer because that gateway does not provide WebSocket notifications. Use the regtest build for isolated funded tests.
 
 The application and its primitive tests import `sdk/dart` through the `lotus_dart` path dependency. The historical `lib/lotus` source copy remains for reference, but is not the implementation used by the wallet or these tests.
 

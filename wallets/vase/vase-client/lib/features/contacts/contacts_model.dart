@@ -11,6 +11,10 @@ import 'package:vase/wallet/storage/secure_storage.dart';
 /// Current Lotus contacts. Earlier contacts remain in their original store.
 const contactsStorageKey = 'vase_contacts_v2';
 
+// The earlier schema used this label for regtest. Preserve its stored records.
+String _recordNetwork(V2Network network) =>
+    network == V2Network.testnet ? 'testnet' : 'mainnet';
+
 /// A current Lotus contact address or an amount-free payment URI.
 String contactAddress(String text, {V2Network network = constants.v2Network}) {
   final value = text.trim();
@@ -36,16 +40,19 @@ class WalletContact {
   final String id, name, address;
   final String? deviceContactId;
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({V2Network network = constants.v2Network}) => {
     'id': id,
     'name': name,
     'addresses': [
-      {'chain': 'XPI', 'network': 'mainnet', 'address': address},
+      {'chain': 'XPI', 'network': _recordNetwork(network), 'address': address},
     ],
     if (deviceContactId != null) 'deviceContactId': deviceContactId,
   };
 
-  factory WalletContact.fromJson(Object? value) {
+  factory WalletContact.fromJson(
+    Object? value, {
+    V2Network network = constants.v2Network,
+  }) {
     if (value is! Map<String, dynamic> ||
         value['id'] is! String ||
         value['name'] is! String ||
@@ -58,7 +65,7 @@ class WalletContact {
     if (addresses.length != 1 ||
         addresses.first is! Map ||
         addresses.first['chain'] != 'XPI' ||
-        addresses.first['network'] != 'mainnet') {
+        addresses.first['network'] != _recordNetwork(network)) {
       throw const FormatException('Unsupported contact address');
     }
     final id = value['id'] as String, name = value['name'] as String;
@@ -68,7 +75,10 @@ class WalletContact {
     return WalletContact(
       id: id,
       name: name,
-      address: contactAddress(addresses.first['address'] as String),
+      address: contactAddress(
+        addresses.first['address'] as String,
+        network: network,
+      ),
       deviceContactId: value['deviceContactId'] as String?,
     );
   }
@@ -76,9 +86,15 @@ class WalletContact {
 
 /// App-owned identities; phone links are optional, never wallet/key identifiers.
 class ContactsModel extends ChangeNotifier {
-  ContactsModel({FlutterSecureStorage storage = walletSecureStorage})
-    : _storage = storage; // Public injection preserves the shared namespace.
+  ContactsModel({
+    FlutterSecureStorage storage = walletSecureStorage,
+    this.network = constants.v2Network,
+  }) : _storage = storage;
   final FlutterSecureStorage _storage;
+  final V2Network network;
+  String get _storageKey => network == V2Network.testnet
+      ? '${contactsStorageKey}_public_testnet'
+      : contactsStorageKey;
   List<WalletContact> _contacts = [];
   List<WalletContact> get contacts => List.unmodifiable(_contacts);
   bool loaded = false, unavailable = false, busy = false;
@@ -92,7 +108,7 @@ class ContactsModel extends ChangeNotifier {
   Future<void> load() => _loading ??= _load();
   Future<void> _load() async {
     try {
-      final raw = await _storage.read(key: contactsStorageKey);
+      final raw = await _storage.read(key: _storageKey);
       final parsed = raw == null ? <WalletContact>[] : _decode(raw);
       _contacts = parsed;
       unavailable = false;
@@ -116,7 +132,7 @@ class ContactsModel extends ChangeNotifier {
       throw const FormatException('Invalid contacts');
     }
     final records = (value['contacts'] as List)
-        .map(WalletContact.fromJson)
+        .map((record) => WalletContact.fromJson(record, network: network))
         .toList();
     if (records.map((c) => c.id).toSet().length != records.length) {
       throw const FormatException('Duplicate contact identity');
@@ -134,7 +150,7 @@ class ContactsModel extends ChangeNotifier {
     if (cleanName.isEmpty || cleanName.length > 120) {
       throw const FormatException('Enter a name of up to 120 characters');
     }
-    final cleanAddress = contactAddress(address);
+    final cleanAddress = contactAddress(address, network: network);
     final random = Random.secure();
     final contactId =
         id ??
@@ -168,10 +184,10 @@ class ContactsModel extends ChangeNotifier {
         (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
       );
       await _storage.write(
-        key: contactsStorageKey,
+        key: _storageKey,
         value: jsonEncode({
           'version': 1,
-          'contacts': records.map((c) => c.toJson()).toList(),
+          'contacts': records.map((c) => c.toJson(network: network)).toList(),
         }),
       );
       _contacts = records;

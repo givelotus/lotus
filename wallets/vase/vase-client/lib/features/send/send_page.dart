@@ -4,6 +4,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/colors.dart';
+import 'package:vase/config/constants.dart' show walletNetworkLabel;
+
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/features/send/send_model.dart';
@@ -312,7 +314,7 @@ class TransactionModal extends HookWidget {
                 Text(formatAmount(amount: amount)),
                 SelectableText(address),
               ],
-              const Text('Lotus regtest · Test funds'),
+              const Text(walletNetworkLabel),
               if (txid != null) ...[
                 const SizedBox(height: 12),
                 const Text('Transaction ID'),

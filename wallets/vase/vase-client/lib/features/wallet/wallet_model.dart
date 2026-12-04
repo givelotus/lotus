@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/lotus.dart' show Mnemonic;
+import 'package:lotus_dart/v2.dart';
+import 'package:vase/config/constants.dart' as config;
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
 import 'package:vase/wallet/wallet.dart';
@@ -29,10 +31,16 @@ class WalletModel with ChangeNotifier {
   WalletBalance? balance = WalletBalance();
   final FlutterSecureStorage _storage;
   final ChronikV2Client? chronik;
+  final V2Network network;
+
+  String get _seedStorageKey => network == V2Network.testnet
+      ? '${currentWalletStorageKey}_public_testnet'
+      : currentWalletStorageKey;
   final Future<Wallet> Function(String?, String?)? _walletFactory;
 
   WalletModel(
     this.chronik, {
+    this.network = config.v2Network,
     FlutterSecureStorage? storage,
     Future<Wallet> Function(String?, String?)? walletFactory,
     bool initialize = true,
@@ -45,9 +53,12 @@ class WalletModel with ChangeNotifier {
     final factory = _walletFactory;
     if (factory != null) return factory(seed, password);
     return Wallet(
-      await Keys.construct(seed, password),
+      await Keys.constructForNetwork(seed, password, network),
       chronik: chronik,
       paymentStorage: _storage,
+      policy: network == V2Network.testnet
+          ? const V2FeePolicy(feePerKb: 1000)
+          : V2FeePolicy.recommended,
     );
   }
 
@@ -55,7 +66,7 @@ class WalletModel with ChangeNotifier {
     if (_opening || _initialized || _disposed) return;
     _opening = true;
     try {
-      final current = await _storage.read(key: currentWalletStorageKey);
+      final current = await _storage.read(key: _seedStorageKey);
       String? seed;
       String? password;
       if (current != null) {
@@ -68,6 +79,8 @@ class WalletModel with ChangeNotifier {
         }
         seed = record['seed'] as String;
         password = record['password'] as String?;
+      } else if (network == V2Network.testnet) {
+        seed = Mnemonic().generateMnemonic();
       } else {
         final currentBalanceMarker = await _storage.read(
           key: storageBalanceKey,
@@ -106,7 +119,7 @@ class WalletModel with ChangeNotifier {
   }
 
   Future<void> _storeCurrent(String seed, String? password) => _storage.write(
-    key: currentWalletStorageKey,
+    key: _seedStorageKey,
     value: jsonEncode({'seed': seed, 'password': password}),
   );
 

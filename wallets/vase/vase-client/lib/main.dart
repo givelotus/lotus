@@ -18,9 +18,7 @@ import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/utils/payment.dart';
 
 Future<void> main() async {
-  checkV2NetworkSelector(
-    const String.fromEnvironment('LOTUS_NETWORK', defaultValue: 'regtest'),
-  );
+  checkV2NetworkSelector(walletNetworkSelector);
   WidgetsFlutterBinding.ensureInitialized();
   GoRouter.optionURLReflectsImperativeAPIs = true;
 

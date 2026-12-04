@@ -120,7 +120,7 @@ class Wallet {
   bool _sending = false;
 
   String get _journalKey =>
-      'vase_lotus_payment_1:${chronik?.regtestCheckpointRpc}:'
+      'vase_lotus_payment_1:${chronik?.checkpoint}:'
       '${keys.receiveKey.address.encode()}';
 
   Future<T> _withWalletState<T>(Future<T> Function() run) async {
@@ -226,7 +226,7 @@ class Wallet {
   int get tipHeight => _tipHeight;
 
   ChronikV2Client _requireChronik() =>
-      chronik ?? (throw StateError('No Lotus regtest index is configured'));
+      chronik ?? (throw StateError('No Lotus index is configured'));
 
   static String _key(List<int> txid, int index) => '${HEX.encode(txid)}:$index';
 
@@ -238,16 +238,21 @@ class Wallet {
   void initialize() {
     if (chronik == null) {
       updateBalance(
-        WalletBalance(
-          error: StateError('No Lotus regtest index is configured'),
-        ),
+        WalletBalance(error: StateError('No Lotus index is configured')),
       );
       return;
     }
     if (_closed) return;
     if (!_started) {
       _started = true;
-      unawaited(_connect());
+      if (chronik!.isPublicTestnet) {
+        // The public gateway exposes confirmed reads without WebSockets.
+        _reconnect = Timer.periodic(const Duration(seconds: 30), (_) {
+          unawaited(_refreshFromNotification());
+        });
+      } else {
+        unawaited(_connect());
+      }
     }
     unawaited(_refreshFromNotification());
   }
@@ -388,7 +393,7 @@ class Wallet {
 
   Future<void> _updateUtxosChronik() async {
     final chronik = _requireChronik();
-    await chronik.verifyIdentity();
+    if (!chronik.isPublicTestnet) await chronik.verifyIdentity();
     await _loadReservations();
     final page = await chronik.branchUtxos(keys.branchRoots);
     final next = <String, V2SpendableCoin>{};
