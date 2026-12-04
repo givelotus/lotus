@@ -1,24 +1,32 @@
 import 'package:flutter/material.dart';
-import 'package:lotus_dart/networks.dart';
+import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/v2.dart' show V2Network;
 
-const network = NetworkType.MAIN;
+/// Native private review builds use the registry-backed regtest descriptor.
+const v2Network = V2Network.regtest;
 
-final networkMainUrls = ['https://fulcrum.cashweb.io'];
+/// Reject an unexpected build selector before accessing any wallet storage.
+void checkV2NetworkSelector(String selector) {
+  if (selector != v2Network.name) {
+    throw UnsupportedError('No admitted native wallet profile for $selector');
+  }
+}
 
-final networkTestUrls = ['https://tfulcrum.cashweb.io'];
+/// The native preview only connects to an explicitly configured regtest.
+ChronikV2Client? configuredChronik({
+  String url = const String.fromEnvironment('CHRONIK_URL'),
+  String checkpoint = const String.fromEnvironment('LOTUS_REGTEST_BLOCK_ONE'),
+}) {
+  if (url.isEmpty || checkpoint.isEmpty) return null;
+  try {
+    return ChronikV2Client(url, regtestCheckpointRpc: checkpoint);
+  } on ArgumentError {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
 
-// Wallet constants
-final electrumUrlMap = <NetworkType, List<String>>{
-  NetworkType.MAIN: networkMainUrls,
-  NetworkType.TEST: networkTestUrls,
-  NetworkType.REGTEST: [],
-  NetworkType.SCALINGTEST: [],
-};
-
-final electrumUrls = electrumUrlMap[network] ?? networkMainUrls;
-const inputSize = 148;
-const outputSize = 34;
-const defaultFeePerByte = 10;
 const defaultNumberOfChildKeys = 10;
 
 // UI constants

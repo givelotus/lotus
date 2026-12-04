@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:lotus_dart/lotus.dart';
 import 'package:vase/wallet/keys.dart';
-import 'package:vase/chronik-client/client.dart';
+
+import 'support/v2_fixture.dart';
+import 'package:lotus_dart/chronik_v2.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
@@ -22,19 +23,14 @@ class _NoPhoneContacts extends DeviceContacts {
 
 class _FixtureWallet implements Wallet {
   @override
-  final Keys keys = Keys(
-    null,
-    null,
-    HDPrivateKey.fromSeed('000102030405060708090a0b0c0d0e0f', NetworkType.MAIN),
-    [KeyInfo(key: BCHPrivateKey.fromBigInt(BigInt.one), keyIndex: 0)],
-  );
+  final Keys keys = fixtureKeys();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _WalletModel extends WalletModel {
   _WalletModel()
-    : super(ChronikClient('http://unused.invalid'), initialize: false);
+    : super(ChronikV2Client('http://unused.invalid'), initialize: false);
   final _fixture = _FixtureWallet();
   @override
   Wallet get wallet => _fixture;
@@ -117,7 +113,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(location(), '/contacts');
     expect(find.byKey(const ValueKey('scanner')), findsNothing);
-    oldScan('15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=12345');
+    oldScan(fixtureUri(1012345));
     await tester.pumpAndSettle();
     expect(location(), '/contacts');
     expect(send.amount, BigInt.zero);
@@ -291,11 +287,11 @@ void main() {
   ) async {
     await launch(tester);
     final callback = scan;
-    callback('15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=12345');
-    callback('15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=67890');
+    callback(fixtureUri(1012345));
+    callback(fixtureUri(1067890));
     await tester.pumpAndSettle();
     expect(find.text('Payment details'), findsOneWidget);
-    expect(send.amount, BigInt.from(12345));
+    expect(send.amount, BigInt.from(1012345));
     expect(find.byKey(const ValueKey('scanner')), findsNothing);
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();

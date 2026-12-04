@@ -1,0 +1,419 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:hex/hex.dart';
+import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/v2.dart';
+import 'package:vase/config/constants.dart' as config;
+import 'package:vase/wallet/keys.dart';
+import 'package:vase/wallet/wallet.dart';
+
+import 'support/fake_chronik.dart';
+import 'support/v2_fixture.dart';
+
+Uint8List _txid(int n) => Uint8List(32)..[0] = n;
+
+class _UnavailablePaymentStorage extends FlutterSecureStorage {
+  var readAvailable = false;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AndroidOptions? aOptions,
+    AppleOptions? iOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (!readAvailable) throw StateError('Secure storage unavailable');
+    return super.read(key: key);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Keys keys;
+  late FakeChronik chronik;
+  late FakeSocket socket;
+  late Wallet wallet;
+  late List<WalletBalance> updates;
+  final payee = fixtureKey(3).address(V2Network.regtest);
+  final xpi = atomsPerXpi;
+
+  test('only the admitted regtest selector can open the native preview', () {
+    expect(config.v2Network, V2Network.regtest);
+    config.checkV2NetworkSelector('regtest');
+    for (final selector in ['mainnet', 'testnet', 'devnet', '', 'typo']) {
+      expect(
+        () => config.checkV2NetworkSelector(selector),
+        throwsUnsupportedError,
+      );
+    }
+  });
+
+  FakeCoin coinTo(KeyInfo key, BigInt value, {int n = 1, int height = 10}) =>
+      FakeCoin(_txid(n), 0, V2Output.payment(value, key.branchRoot), height, 1);
+
+  setUp(() {
+    keys = fixtureKeys();
+    chronik = FakeChronik();
+    socket = FakeSocket();
+    updates = [];
+    wallet = Wallet(
+      keys,
+      chronik: chronik.client,
+      socketFactory: (_) async => socket,
+      auxRand: () => Uint8List(32),
+      balanceUpdateHandler: updates.add,
+    );
+  });
+
+  Future<void> refresh() async {
+    await wallet.updateUtxosChronik();
+    wallet.refreshBalanceLocal();
+  }
+
+  test('queries and subscribes to every key branch root', () async {
+    wallet.initialize();
+    await pumpEventQueue();
+    final roots = {for (final k in keys.keys) HEX.encode(k.branchRoot)};
+    expect(chronik.requestedRoots.last, roots);
+    final subs = [for (final m in socket.sent) WsSub.fromBuffer(m)];
+    expect({
+      for (final s in subs)
+        if (s.hasScript()) HEX.encode(s.script.payload),
+    }, roots);
+    expect(subs.where((s) => s.script.scriptType == 'v2-branch').length, 2);
+    expect(subs.any((s) => s.hasBlocks()), isTrue);
+    await wallet.close();
+  });
+
+  test('confirmed coins set the balance; failed refresh keeps them', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+    await refresh();
+    expect(wallet.balanceSatoshis(), xpi * BigInt.two);
+    chronik.failUtxos = true;
+    await expectLater(
+      wallet.updateUtxosChronik(),
+      throwsA(isA<ChronikV2Exception>()),
+    );
+    wallet.refreshBalanceLocal();
+    expect(wallet.balanceSatoshis(), xpi * BigInt.two);
+  });
+
+  test('outputs to other branch roots are ignored', () async {
+    chronik.confirmed.add(
+      FakeCoin(_txid(1), 0, V2Output.payment(xpi, payee.branchRoot), 10, 1),
+    );
+    await refresh();
+    expect(wallet.balanceSatoshis(), BigInt.zero);
+  });
+
+  test('a mempool receive counts once, before and after it confirms', () async {
+    final incoming = _txid(9);
+    chronik.mempool[txidToRpcHex(incoming)] = FakeChronik.pbTx(
+      incoming,
+      [V2Output.payment(xpi, keys.receiveKey.branchRoot)],
+      [V2Outpoint(_txid(8), 0)],
+    );
+    await wallet.handleSocketMessage(
+      txMsg(TxMsgType.TX_ADDED_TO_MEMPOOL, incoming),
+    );
+    expect(wallet.balanceSatoshis(), xpi);
+    chronik.mineMempool();
+    await wallet.handleSocketMessage(txMsg(TxMsgType.TX_CONFIRMED, incoming));
+    expect(wallet.balanceSatoshis(), xpi);
+    expect(wallet.spendableCoins.single.height, chronik.tipHeight);
+  });
+
+  test('a mempool receive that is removed stops counting', () async {
+    final incoming = _txid(9);
+    chronik.mempool[txidToRpcHex(incoming)] = FakeChronik.pbTx(
+      incoming,
+      [V2Output.payment(xpi, keys.receiveKey.branchRoot)],
+      [V2Outpoint(_txid(8), 0)],
+    );
+    await wallet.handleSocketMessage(
+      txMsg(TxMsgType.TX_ADDED_TO_MEMPOOL, incoming),
+    );
+    chronik.mempool.clear();
+    await wallet.handleSocketMessage(
+      txMsg(TxMsgType.TX_REMOVED_FROM_MEMPOOL, incoming),
+    );
+    expect(wallet.balanceSatoshis(), BigInt.zero);
+  });
+
+  test('send signs, broadcasts and leaves only pending change', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+    await refresh();
+    final built = await wallet.sendTransaction(payee, xpi);
+    expect(chronik.broadcasts.single, built.wire);
+    final tx = V2Transaction.decode(built.wire);
+    expect(tx.outputs.first.value, xpi);
+    expect(tx.outputs.first.branches.single, payee.branchRoot);
+    expect(tx.outputs.last.branches.single, keys.changeKey(0).branchRoot);
+    expect(
+      built.fee,
+      V2FeePolicy.recommended.requiredFee(built.wire.length, 1),
+    );
+    final change = xpi - built.fee;
+    expect(wallet.balanceSatoshis(), change);
+    // The pending change stays counted once it confirms.
+    chronik.mineMempool();
+    await refresh();
+    expect(wallet.balanceSatoshis(), change);
+    expect(wallet.spendableCoins.single.txid, built.txid);
+  });
+
+  test('a rejected broadcast leaves coins spendable for a retry', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+    await refresh();
+    chronik.rejectBroadcast = 'insufficient priority';
+    await expectLater(
+      wallet.sendTransaction(payee, xpi),
+      throwsA(
+        isA<ChronikV2Exception>().having(
+          (e) => e.message,
+          'message',
+          'insufficient priority',
+        ),
+      ),
+    );
+    expect(wallet.balanceSatoshis(), xpi * BigInt.two);
+    chronik.rejectBroadcast = null;
+    await wallet.sendTransaction(payee, xpi);
+    expect(chronik.broadcasts, hasLength(2));
+  });
+
+  test('simultaneous confirmations cannot create two broadcasts', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+    await refresh();
+    final first = wallet.sendTransaction(payee, xpi);
+    await expectLater(
+      wallet.sendTransaction(payee, xpi),
+      throwsA(isA<PendingPaymentException>()),
+    );
+    await first;
+    expect(chronik.broadcasts, hasLength(1));
+  });
+
+  test(
+    'a lost response survives reopening and reconciles the original TxID',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      Wallet open() => Wallet(
+        keys,
+        chronik: chronik.client,
+        paymentStorage: storage,
+        auxRand: () => Uint8List(32),
+      );
+
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+      final before = open();
+      addTearDown(before.close);
+      await before.updateUtxosChronik();
+      chronik.loseBroadcastResponse = true;
+      await expectLater(
+        before.sendTransaction(payee, xpi),
+        throwsA(isA<PendingPaymentException>()),
+      );
+      expect(chronik.broadcasts, hasLength(1));
+
+      final after = open();
+      addTearDown(after.close);
+      chronik.loseBroadcastResponse = false;
+      await after.updateUtxosChronik();
+      await expectLater(
+        after.sendTransaction(payee, xpi),
+        throwsA(
+          isA<PendingPaymentException>().having(
+            (error) => error.located,
+            'original transaction located',
+            isTrue,
+          ),
+        ),
+      );
+      expect(chronik.broadcasts, hasLength(1));
+      expect(after.balanceSatoshis(), lessThan(xpi * BigInt.from(4)));
+
+      final reconciledBalance = after.balanceSatoshis();
+      await after.close();
+      final reopened = open();
+      addTearDown(reopened.close);
+      await reopened.updateUtxosChronik();
+      reopened.refreshBalanceLocal();
+      expect(reopened.balanceSatoshis(), reconciledBalance);
+      expect(await reopened.checkPendingPayment(), isNull);
+    },
+  );
+
+  test(
+    'acknowledged change survives repeated reopen before confirmation',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      Future<void> load(Wallet wallet) async {
+        addTearDown(wallet.close);
+        await wallet.updateUtxosChronik();
+        wallet.refreshBalanceLocal();
+      }
+
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+      final firstWallet = open();
+      await load(firstWallet);
+      final first = await firstWallet.sendTransaction(payee, xpi);
+      await firstWallet.close();
+
+      final secondWallet = open();
+      await load(secondWallet);
+      expect(secondWallet.spendableCoins.single.txid, first.txid);
+      expect(secondWallet.balanceSatoshis(), xpi * BigInt.from(4) - first.fee);
+      final second = await secondWallet.sendTransaction(payee, xpi);
+      expect(second.spent.single.txid, first.txid);
+      await secondWallet.close();
+
+      final reopened = open();
+      await load(reopened);
+      final expected = xpi * BigInt.from(3) - first.fee - second.fee;
+      expect(reopened.spendableCoins.single.txid, second.txid);
+      expect(reopened.balanceSatoshis(), expected);
+      chronik.mineMempool();
+      await reopened.updateUtxosChronik();
+      reopened.refreshBalanceLocal();
+      expect(reopened.balanceSatoshis(), expected);
+    },
+  );
+
+  test(
+    'a missing accepted transaction retains inputs and hides change',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+      final firstWallet = open();
+      addTearDown(firstWallet.close);
+      await firstWallet.updateUtxosChronik();
+      final first = await firstWallet.sendTransaction(payee, xpi);
+      final ref = txidToRpcHex(first.txid);
+      final indexed = chronik.mempool.remove(ref)!;
+      await firstWallet.close();
+
+      final reopened = open();
+      addTearDown(reopened.close);
+      await reopened.updateUtxosChronik();
+      expect(reopened.spendableCoins, isEmpty);
+      await expectLater(
+        reopened.sendTransaction(payee, xpi),
+        throwsA(isA<V2PaymentException>()),
+      );
+      expect(chronik.broadcasts, hasLength(1));
+
+      chronik.mempool[ref] = indexed;
+      await reopened.updateUtxosChronik();
+      expect(reopened.spendableCoins.single.txid, first.txid);
+    },
+  );
+
+  test(
+    'wallet can retry an unreadable journal without losing reservations',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+      final original = Wallet(
+        keys,
+        chronik: chronik.client,
+        paymentStorage: storage,
+      );
+      addTearDown(original.close);
+      await original.updateUtxosChronik();
+      final payment = await original.sendTransaction(payee, xpi);
+      await original.close();
+
+      final storageWithFault = _UnavailablePaymentStorage();
+      final reopened = Wallet(
+        keys,
+        chronik: chronik.client,
+        paymentStorage: storageWithFault,
+      );
+      addTearDown(reopened.close);
+      await expectLater(reopened.updateUtxosChronik(), throwsStateError);
+      expect(reopened.spendableCoins, isEmpty);
+      await expectLater(reopened.sendTransaction(payee, xpi), throwsStateError);
+      expect(chronik.broadcasts, hasLength(1));
+
+      storageWithFault.readAvailable = true;
+      await reopened.updateUtxosChronik();
+      expect(reopened.spendableCoins.single.txid, payment.txid);
+    },
+  );
+
+  test('insufficient funds and bad amounts change nothing', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi));
+    await refresh();
+    await expectLater(
+      wallet.sendTransaction(payee, xpi),
+      throwsA(isA<V2PaymentException>()),
+    );
+    await expectLater(
+      wallet.sendTransaction(payee, BigInt.zero),
+      throwsArgumentError,
+    );
+    expect(chronik.broadcasts, isEmpty);
+    expect(wallet.balanceSatoshis(), xpi);
+  });
+
+  test('an address for another network is refused before signing', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+    await refresh();
+    await expectLater(
+      wallet.sendTransaction(
+        fixtureKey(3).address(V2Network.testnet),
+        BigInt.one,
+      ),
+      throwsArgumentError,
+    );
+    expect(chronik.broadcasts, isEmpty);
+  });
+
+  test('immature coinbase counts in the balance but cannot be spent', () async {
+    chronik.tipHeight = 105;
+    chronik.confirmed.add(
+      FakeCoin(
+        _txid(1),
+        0,
+        V2Output.payment(xpi * BigInt.from(50), keys.receiveKey.branchRoot),
+        10,
+        0,
+      ),
+    );
+    await refresh();
+    expect(wallet.balanceSatoshis(), xpi * BigInt.from(50));
+    await expectLater(
+      wallet.sendTransaction(payee, xpi),
+      throwsA(isA<V2PaymentException>()),
+    );
+    chronik.tipHeight = 109;
+    await refresh();
+    await wallet.sendTransaction(payee, xpi);
+    expect(chronik.broadcasts, hasLength(1));
+  });
+
+  test('without a Chronik URL the wallet fails closed', () async {
+    final offline = Wallet(keys, balanceUpdateHandler: updates.add);
+    offline.initialize();
+    expect(updates.single.error, isA<StateError>());
+    expect(updates.single.balance, isNull);
+    await expectLater(
+      offline.sendTransaction(payee, BigInt.one),
+      throwsA(anything),
+    );
+  });
+}

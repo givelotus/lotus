@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:vase/chronik-client/client.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -14,7 +13,7 @@ import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/wallet.dart';
 
 class PreviewWallet extends WalletModel {
-  PreviewWallet() : super(ChronikClient('http://127.0.0.1:1')) {
+  PreviewWallet() : super(null) {
     balance = WalletBalance(balance: BigInt.from(123000000));
   }
 

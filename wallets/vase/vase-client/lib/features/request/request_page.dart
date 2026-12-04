@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:lotus_dart/v2.dart'
+    show atomsToXpi, maxNativePaymentAtoms, V2FeePolicy, v2PaymentUri;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/config/colors.dart';
@@ -15,32 +17,19 @@ class RequestPage extends HookWidget {
     : super(key: key);
 
   final BigInt? initialAmount;
-  String _createAddressUri(String address, String amount) {
-    // Can't mutate the URI, so need a way to add query strings.
-    final parsedAddress = Uri.parse(address);
-    final amountSats = lotusToSats(amount);
-    return Uri(
-      scheme: parsedAddress.scheme,
-      path: parsedAddress.path,
-      queryParameters: {'amount': '$amountSats'},
-    ).toString();
-  }
 
   final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
-    final keys = context.watch<WalletModel>().wallet?.keys.keys?.sublist(0);
+    final receive = context.watch<WalletModel>().wallet?.keys.receiveKey;
     final requestAmount = useState(initialAmount ?? BigInt.zero);
     final amount = satsToLotus(requestAmount.value);
     final hideAmount = useState(requestAmount.value == BigInt.zero);
     final amountController = useTextEditingController(text: '$amount XPI');
     amountController.text = '$amount XPI';
 
-    final keyInfo = keys?.firstWhere(
-      (keyInfo) => keyInfo.isChange == false && keyInfo.isDeprecated == false,
-    );
-    final address = keyInfo?.address?.toXAddress() ?? '';
+    final address = receive?.address.encode() ?? '';
     final addressController = useTextEditingController(text: address);
     addressController.text = address;
     return Scaffold(
@@ -64,9 +53,13 @@ class RequestPage extends HookWidget {
                     Container(
                       color: Colors.white,
                       child: QrImageView(
-                        data: _createAddressUri(
-                          address,
-                          hideAmount.value ? '0' : amount,
+                        data: v2PaymentUri(
+                          receive!.address,
+                          amount:
+                              hideAmount.value ||
+                                  requestAmount.value == BigInt.zero
+                              ? null
+                              : requestAmount.value,
                         ),
                         version: QrVersions.auto,
                         size: 300,
@@ -80,10 +73,21 @@ class RequestPage extends HookWidget {
                           initialAmount: requestAmount.value,
                           requireBalance: false,
                         );
-                        if (context.mounted && result != null) {
-                          requestAmount.value = result;
-                          hideAmount.value = false;
+                        if (!context.mounted || result == null) return;
+                        final minimum = V2FeePolicy.recommended.dustLimit;
+                        if (result < minimum ||
+                            result > maxNativePaymentAtoms) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Enter a payable amount of at least ${atomsToXpi(minimum)} XPI.',
+                              ),
+                            ),
+                          );
+                          return;
                         }
+                        requestAmount.value = result;
+                        hideAmount.value = false;
                       },
                       child: const Text('Set request amount'),
                     ),
@@ -143,9 +147,13 @@ class RequestPage extends HookWidget {
                           onPressed: () {
                             Clipboard.setData(
                               ClipboardData(
-                                text: _createAddressUri(
-                                  address,
-                                  hideAmount.value ? '0' : amount,
+                                text: v2PaymentUri(
+                                  receive.address,
+                                  amount:
+                                      hideAmount.value ||
+                                          requestAmount.value == BigInt.zero
+                                      ? null
+                                      : requestAmount.value,
                                 ),
                               ),
                             );
