@@ -26,7 +26,8 @@ useHead({
 
     <div class="hero-actions">
       <NuxtLink class="btn-primary" to="/wallets/#vase">Try Vase Web (free test XPI)</NuxtLink>
-      <a class="btn-secondary" href="#under-the-hood">Skip to how it works</a>
+      <a class="btn-secondary" href="#why-not-bitcoin">Why not Bitcoin?</a>
+      <a class="text-link" href="#chain-matrix">Compare chains</a>
       <NuxtLink class="text-link" to="/history/">Read the story from Bitcoin to Lotus</NuxtLink>
     </div>
 
@@ -286,6 +287,248 @@ useHead({
         discouraging spam.
       </p>
     </section>
+
+    <hr class="section-divider" />
+
+    <section aria-labelledby="why-not-bitcoin" class="why-not-bitcoin">
+      <p class="eyebrow">Protocol engineering</p>
+      <h2 id="why-not-bitcoin">Why not Bitcoin?</h2>
+      <p>
+        Bitcoin proved that peer-to-peer electronic cash works without a central bank. Lotus keeps
+        Bitcoin’s strongest foundations—permissionless Proof-of-Work and UTXO accounting—while making
+        clean-slate fixes to the structural limits Bitcoin cannot change without breaking backwards
+        compatibility:
+      </p>
+
+      <ol class="protocol-changes">
+        <li class="change-card">
+          <h3>1. Prefix-compressed UTXO state tree (<code>UtxoRoot</code> — Merklix / Patricia / Jellyfish SMT)</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Bitcoin block headers commit only to transactions,
+            not to the live set of unspent coins. A node must either replay every block since 2009 or
+            trust an unverified snapshot. Lotus commits the entire live UTXO set into every 134-byte
+            header via a 16-ary prefix-compressed Sparse Merkle / Patricia (Jellyfish) tree, enabling
+            compact stateless coin proofs, faster sync, and safe reverse pruning.
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://www.cs.umd.edu/~mwh/papers/gpads.pdf" target="_blank" rel="noopener">Miller et al., Authenticated Data Structures (2012)</a> ·
+            <a href="https://eprint.iacr.org/2016/683" target="_blank" rel="noopener">Dahlberg et al., Sparse Merkle Trees (2016)</a> ·
+            <a href="https://developers.diem.com/papers/jellyfish-merkle-tree/2021-01-14.pdf" target="_blank" rel="noopener">Gao et al., Jellyfish Merkle Tree (2020)</a> ·
+            <a href="https://eprint.iacr.org/2019/611" target="_blank" rel="noopener">Dryja, Utreexo (2019)</a> ·
+            <a href="https://github.com/tomasvdw/merklix" target="_blank" rel="noopener">Merklix Tree</a> ·
+            <a href="/developers/specs/decisions/commitments-and-state/">Lotus Commitments &amp; State spec</a>
+          </p>
+        </li>
+
+        <li class="change-card">
+          <h3>2. Fixing quadratic sighash hashing &amp; malleability (<code>CoreTxId</code> + BLAKE3 <code>SigMessage</code>)</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Bitcoin’s legacy sighash algorithm re-hashed the
+            transaction once per input—O(n²) hashing that allowed pathological blocks to stall
+            validation for tens of seconds—while embedding witness signatures inside the TxID caused
+            transaction malleability. BIP 143 repaired SegWit sighash to O(n) using SHA-256d; Lotus
+            replaces the entire transaction format from genesis so <code>CoreTxId</code> strips witness
+            bytes completely, <code>SigMessage</code> commits once via BLAKE3 Merkle roots
+            (<code>CoinsRoot</code>, <code>OutputsRoot</code>), and BIP-340 Schnorr signatures
+            batch-verify in parallel in O(n).
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki" target="_blank" rel="noopener">BIP 143 (Lau &amp; Wuille, 2016)</a> ·
+            <a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki" target="_blank" rel="noopener">BIP 340 Schnorr (Wuille et al., 2020)</a> ·
+            <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf" target="_blank" rel="noopener">O’Connor et al., BLAKE3 (2020)</a> ·
+            <a href="/developers/specs/decisions/encoding-and-signatures/">Lotus Encoding &amp; Signatures spec</a>
+          </p>
+        </li>
+
+        <li class="change-card">
+          <h3>3. Multi-branch MAST covenants &amp; static Compute-Unit (<code>cu</code>) VM</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Bitcoin Script lacks native transaction
+            introspection and covenants, making vaults, escrows, and token rules require brittle
+            pre-signed transactions or external layers. Lotus gives every output 1–16 composable
+            MAST branches (AND/OR spending paths with branch privacy) executed by a capability-bounded
+            VM with deterministic <code>cu</code> cost bounds—so wallets verify exact outputs and
+            maximum fees before signing.
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://github.com/bitcoin/bips/blob/master/bip-0114.mediawiki" target="_blank" rel="noopener">BIP 114</a> /
+            <a href="https://github.com/bitcoin/bips/blob/master/bip-0117.mediawiki" target="_blank" rel="noopener">BIP 117 (MAST)</a> ·
+            <a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki" target="_blank" rel="noopener">BIP 341 (Taproot)</a> ·
+            <a href="/developers/specs/lotus-vm/">Lotus VM spec</a> ·
+            <a href="/developers/specs/lotus-language/">Lotus Language Reference</a>
+          </p>
+        </li>
+
+        <li class="change-card">
+          <h3>4. Pre-consensus &amp; post-consensus finality (Snowstorm / Avalanche over PoW)</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Pure PoW requires waiting 10–60 minutes for strong
+            settlement certainty and provides no reliable defense against zero-confirmation
+            double-spends at a checkout counter. Lotus layers <strong>Snowstorm</strong> metastable
+            polling on top of PoW for sub-second pre-consensus conflict resolution and rapid
+            post-consensus reorg resistance, while keeping PoW as the permissionless sybil anchor.
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://arxiv.org/abs/1906.08936" target="_blank" rel="noopener">Team Rocket et al., Snowflake to Avalanche (2019)</a> ·
+            <a href="https://e.cash/upgrade" target="_blank" rel="noopener">eCash Avalanche Post-Consensus</a> ·
+            <a href="/developers/specs/snowstorm/">Lotus Snowstorm spec</a>
+          </p>
+        </li>
+
+        <li class="change-card">
+          <h3>5. Difficulty-governed monetary policy &amp; fee burning (no halving security cliff)</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Bitcoin’s fixed four-year halvings drive block
+            subsidies to zero regardless of network demand, exposing the chain to fee-sniping and
+            long-run security instability once fees dominate rewards. Lotus anchors tail issuance to
+            adversarially-revealed PoW work (√work) and burns 50% of base fees plus parabolic
+            <code>cu</code> congestion charges—aligning miner incentives with verification costs
+            without any central committee or price oracle.
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://www.cs.princeton.edu/~arvindn/publications/mining_CCS.pdf" target="_blank" rel="noopener">Carlsten et al., On the Instability of Bitcoin Without the Block Reward (ACM CCS 2016)</a> ·
+            <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design / EIP-1559 (2020)</a> ·
+            <a href="/research/papers/consensus-energy-en.pdf">Chancellor, Consensus &amp; Energy</a> ·
+            <a href="/developers/specs/decisions/issuance-and-time/">Lotus Issuance &amp; Time spec</a>
+          </p>
+        </li>
+
+        <li class="change-card">
+          <h3>6. Header history tree (<code>history_root</code>) &amp; fee-backed UTXO expiry</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Bitcoin light clients must download all headers
+            linearly or trust hardcoded checkpoints, and abandoned dust outputs stay in the UTXO set
+            forever. Lotus commits an incremental Merkle Mountain Range (<code>history_root</code>)
+            into every 134-byte header for logarithmic light-client proofs, and attaches a deterministic
+            fee-backed lifespan to every UTXO so dead dust expires cleanly without affecting active coins.
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://eprint.iacr.org/2019/226" target="_blank" rel="noopener">Bünz et al., FlyClient (IEEE S&amp;P 2020)</a> ·
+            <a href="/developers/specs/header-history-tree/">Lotus Header History Tree spec</a> ·
+            <a href="/developers/specs/decisions/resources-and-parameters/">Resources &amp; Parameters spec</a>
+          </p>
+        </li>
+
+        <li class="change-card">
+          <h3>7. First-class native tokens &amp; parallel UTXO verification</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Bitcoin has no consensus-enforced token layer,
+            forcing users onto fragile off-chain indexer protocols (BRC-20, Runes) where miners cannot
+            enforce conservation. Lotus enforces native token balances directly in consensus
+            (<code>TXTOKENBALANCE</code>) alongside XPI while verifying independent UTXO transactions
+            in parallel across CPU cores with no global state lock.
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://cashtokens.org/docs/spec/chip/" target="_blank" rel="noopener">Dreyzehner, CashTokens (CHIP-2022-02)</a> ·
+            <a href="/developers/specs/consensus/">Lotus Consensus spec</a>
+          </p>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="chain-matrix" class="chain-matrix">
+      <h2 id="chain-matrix">How Lotus compares to other chains</h2>
+      <p>
+        Every blockchain makes real engineering tradeoffs. Here is how Lotus compares factually
+        against Bitcoin, Ethereum, Solana, and Bitcoin Cash / eCash across the properties that matter
+        for everyday payments, wallets, and smart contracts:
+      </p>
+      <div class="compare-wrap">
+        <table class="compare-table chain-matrix-table">
+          <thead>
+            <tr>
+              <th scope="col">Dimension</th>
+              <th scope="col">Bitcoin (BTC)</th>
+              <th scope="col">Ethereum (ETH)</th>
+              <th scope="col">Solana (SOL)</th>
+              <th scope="col">Bitcoin Cash / eCash</th>
+              <th scope="col">Lotus (XPI)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Consensus &amp; sybil anchor</th>
+              <td data-label="Bitcoin (BTC)">PoW (SHA-256d)</td>
+              <td data-label="Ethereum (ETH)">Proof-of-Stake (Gasper)</td>
+              <td data-label="Solana (SOL)">PoS + Proof-of-History</td>
+              <td data-label="Bitcoin Cash / eCash">PoW (SHA-256d); eCash adds Avalanche staking</td>
+              <td data-label="Lotus (XPI)">PoW (BLAKE3) + Snowstorm finality polling</td>
+            </tr>
+            <tr>
+              <th scope="row">Finality &amp; checkout speed</th>
+              <td data-label="Bitcoin (BTC)">~10 min blocks; ~60 min economic finality</td>
+              <td data-label="Ethereum (ETH)">12s slots; ~13 min finality</td>
+              <td data-label="Solana (SOL)">~400 ms slots; ~12s finalized</td>
+              <td data-label="Bitcoin Cash / eCash">~10 min blocks; eCash ~2–3s Avalanche finality</td>
+              <td data-label="Lotus (XPI)">Sub-second Snowstorm pre-consensus + 2 min PoW blocks</td>
+            </tr>
+            <tr>
+              <th scope="row">Execution &amp; parallelism</th>
+              <td data-label="Bitcoin (BTC)">UTXO; parallel sig checks, limited script</td>
+              <td data-label="Ethereum (ETH)">Account / shared global state (sequential per block)</td>
+              <td data-label="Solana (SOL)">Account / declared read-write locks (Sealevel)</td>
+              <td data-label="Bitcoin Cash / eCash">UTXO; parallel verification across disjoint coins</td>
+              <td data-label="Lotus (XPI)">UTXO; parallel verification across cores, zero global state locks</td>
+            </tr>
+            <tr>
+              <th scope="row">Smart contracts &amp; wallet safety</th>
+              <td data-label="Bitcoin (BTC)">Minimal stack script; no native covenants</td>
+              <td data-label="Ethereum (ETH)">Turing-complete EVM; blind approvals &amp; revert gas loss</td>
+              <td data-label="Solana (SOL)">BPF/SBF programs; simulation can drift before inclusion</td>
+              <td data-label="Bitcoin Cash / eCash">UTXO covenants (BCH CashScript); no static <code>cu</code> cap</td>
+              <td data-label="Lotus (XPI)">Multi-branch MAST covenants + static <code>cu</code> VM; zero blind signing or revert gas loss</td>
+            </tr>
+            <tr>
+              <th scope="row">UTXO / state commitment</th>
+              <td data-label="Bitcoin (BTC)">None in header (external Utreexo optional)</td>
+              <td data-label="Ethereum (ETH)">Merkle Patricia Trie in header</td>
+              <td data-label="Solana (SOL)">Accounts Lattice Hash (bank snapshots)</td>
+              <td data-label="Bitcoin Cash / eCash">None in header</td>
+              <td data-label="Lotus (XPI)">Prefix-compressed 16-ary UTXO SMT (<code>UtxoRoot</code>) in every 134B header</td>
+            </tr>
+            <tr>
+              <th scope="row">Native tokens</th>
+              <td data-label="Bitcoin (BTC)">Indexer overlays only (BRC-20, Runes)</td>
+              <td data-label="Ethereum (ETH)">Contract-level (ERC-20 / ERC-721)</td>
+              <td data-label="Solana (SOL)">SPL Token program accounts</td>
+              <td data-label="Bitcoin Cash / eCash">CashTokens (BCH) / ALP &amp; SLP (eCash)</td>
+              <td data-label="Lotus (XPI)">Consensus-enforced native tokens + mandatory transfer rules</td>
+            </tr>
+            <tr>
+              <th scope="row">Monetary policy &amp; security budget</th>
+              <td data-label="Bitcoin (BTC)">Fixed 21M cap; halvings drop subsidy to 0</td>
+              <td data-label="Ethereum (ETH)">Staking issuance + EIP-1559 base-fee burn</td>
+              <td data-label="Solana (SOL)">Disinflationary staking schedule + 50% fee burn</td>
+              <td data-label="Bitcoin Cash / eCash">Fixed 21M cap (halvings)</td>
+              <td data-label="Lotus (XPI)">Difficulty-governed PoW tail (√work) + 50% base-fee &amp; congestion burn</td>
+            </tr>
+            <tr>
+              <th scope="row">Fee &amp; state-bloat model</th>
+              <td data-label="Bitcoin (BTC)">Weight-unit auction; UTXOs live forever</td>
+              <td data-label="Ethereum (ETH)">Gas + EIP-1559 base fee; state grows indefinitely</td>
+              <td data-label="Solana (SOL)">Compute units + rent-exempt account deposits</td>
+              <td data-label="Bitcoin Cash / eCash">Byte fee; UTXOs live forever</td>
+              <td data-label="Lotus (XPI)">Unified <code>cu</code> parabolic pricing + fee-backed UTXO expiry sweep</td>
+            </tr>
+            <tr>
+              <th scope="row">Light-client history proofs</th>
+              <td data-label="Bitcoin (BTC)">Linear header chain (SPV)</td>
+              <td data-label="Ethereum (ETH)">Sync committee BLS light client</td>
+              <td data-label="Solana (SOL)">Trusted RPC / validator checkpoints</td>
+              <td data-label="Bitcoin Cash / eCash">Linear header chain (SPV)</td>
+              <td data-label="Lotus (XPI)">Logarithmic MMR <code>history_root</code> in every header</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -533,5 +776,49 @@ useHead({
   margin-top: 2rem;
   margin-bottom: 0.55rem;
   font-size: 1.25rem;
+}
+.why-not-bitcoin {
+  margin: 2.5rem 0;
+}
+.protocol-changes {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0 2.5rem;
+  display: grid;
+  gap: 1.1rem;
+}
+.change-card {
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: #fcf9fd;
+}
+.change-card h3 {
+  margin: 0 0 0.55rem;
+  font-size: 1.12rem;
+  color: var(--purple);
+  line-height: 1.3;
+}
+.change-card p {
+  margin: 0 0 0.65rem;
+  font-size: 0.96rem;
+  line-height: 1.56;
+}
+.change-card .citations {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: #5b4660;
+}
+.chain-matrix {
+  margin: 2.5rem 0 1.5rem;
+}
+.chain-matrix-table th,
+.chain-matrix-table td {
+  font-size: 0.88rem;
+  padding: 0.65rem 0.7rem;
+}
+.chain-matrix-table tbody th {
+  min-width: 9.5rem;
 }
 </style>
