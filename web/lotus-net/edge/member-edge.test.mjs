@@ -333,3 +333,177 @@ test('anonymous /citizens/ HTML gets data-citizens-guest=""; authenticated /citi
   assert.equal(manifestRes.status, 200)
   assert.equal(manifestRes.headers.get('content-type'), 'application/manifest+json')
 })
+
+test('Resend webhook route requires flag, forwards Svix headers, and accepts empty 200 and text/plain errors', async () => {
+  const disabledRes = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/api/member/webhooks/resend`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'cf-connecting-ip': '203.0.113.20',
+        'svix-id': 'msg_123',
+        'svix-timestamp': '1700000000',
+        'svix-signature': 'v1,abc',
+      },
+      body: '{"type":"contact.updated"}',
+    }),
+    enabledEnv(),
+  )
+  assert.equal(disabledRes.status, 404)
+
+  const env = enabledEnv({ LOTUS_MEMBER_RESEND_WEBHOOK_ENABLED: '1' })
+
+  const missingHeadersRes = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/api/member/webhooks/resend`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'cf-connecting-ip': '203.0.113.20',
+      },
+      body: '{"type":"contact.updated"}',
+    }),
+    env,
+  )
+  assert.equal(missingHeadersRes.status, 400)
+  assert.equal(missingHeadersRes.headers.get('cache-control'), 'no-store')
+
+  let capturedHeaders = null
+  await withMockFetch(async (_url, init) => {
+    capturedHeaders = init.headers
+    return new Response(null, { status: 200 })
+  }, async () => {
+    const okRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/member/webhooks/resend`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '203.0.113.20',
+          'svix-id': 'msg_123',
+          'svix-timestamp': '1700000000',
+          'svix-signature': 'v1,abc',
+          cookie: '__Host-lotus.citizens_session=should_not_forward',
+        },
+        body: '{"type":"contact.updated"}',
+      }),
+      env,
+    )
+    assert.equal(okRes.status, 200)
+    assert.equal(okRes.headers.get('cache-control'), 'no-store')
+    assert.equal(await okRes.text(), '')
+    assert.equal(capturedHeaders.get('svix-id'), 'msg_123')
+    assert.equal(capturedHeaders.get('svix-timestamp'), '1700000000')
+    assert.equal(capturedHeaders.get('svix-signature'), 'v1,abc')
+    assert.equal(capturedHeaders.get('x-lotus-citizens-edge'), VALID_SECRET)
+    assert.equal(capturedHeaders.get('x-lotus-client-ip'), '203.0.113.20')
+    assert.equal(capturedHeaders.get('cookie'), null)
+  })
+
+  await withMockFetch(async () => {
+    return new Response('Invalid webhook\n', {
+      status: 400,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    })
+  }, async () => {
+    const errRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/member/webhooks/resend`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '203.0.113.20',
+          'svix-id': 'msg_123',
+          'svix-timestamp': '1700000000',
+          'svix-signature': 'v1,bad',
+        },
+        body: '{}',
+      }),
+      env,
+    )
+    assert.equal(errRes.status, 400)
+    assert.equal(errRes.headers.get('cache-control'), 'no-store')
+    assert.equal(errRes.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(await errRes.text(), 'Invalid webhook\n')
+  })
+
+  await withMockFetch(async () => {
+    return new Response('<html>Access Denied</html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+    })
+  }, async () => {
+    const htmlRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/member/webhooks/resend`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '203.0.113.20',
+          'svix-id': 'msg_123',
+          'svix-timestamp': '1700000000',
+          'svix-signature': 'v1,abc',
+        },
+        body: '{}',
+      }),
+      env,
+    )
+    assert.equal(htmlRes.status, 502)
+    assert.equal(htmlRes.headers.get('cache-control'), 'no-store')
+  })
+})
+
+test('Sponsorship Stripe webhook route requires flag, forwards Stripe-Signature, and returns JSON no-store', async () => {
+  const disabledRes = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/api/member/sponsorship/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'cf-connecting-ip': '203.0.113.21',
+        'stripe-signature': 't=1700000000,v1=sig',
+      },
+      body: '{"id":"evt_1"}',
+    }),
+    enabledEnv(),
+  )
+  assert.equal(disabledRes.status, 404)
+
+  const env = enabledEnv({ LOTUS_MEMBER_SPONSORSHIP_WEBHOOK_ENABLED: '1' })
+
+  const missingSigRes = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/api/member/sponsorship/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'cf-connecting-ip': '203.0.113.21',
+      },
+      body: '{"id":"evt_1"}',
+    }),
+    env,
+  )
+  assert.equal(missingSigRes.status, 400)
+  assert.equal(missingSigRes.headers.get('cache-control'), 'no-store')
+
+  let capturedHeaders = null
+  await withMockFetch(async (_url, init) => {
+    capturedHeaders = init.headers
+    return Response.json({ received: true })
+  }, async () => {
+    const okRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/member/sponsorship/webhook`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '203.0.113.21',
+          'stripe-signature': 't=1700000000,v1=sig',
+          cookie: '__Host-lotus.citizens_session=should_not_forward',
+        },
+        body: '{"id":"evt_1"}',
+      }),
+      env,
+    )
+    assert.equal(okRes.status, 200)
+    assert.equal(okRes.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await okRes.json(), { received: true })
+    assert.equal(capturedHeaders.get('stripe-signature'), 't=1700000000,v1=sig')
+    assert.equal(capturedHeaders.get('x-lotus-citizens-edge'), VALID_SECRET)
+    assert.equal(capturedHeaders.get('x-lotus-client-ip'), '203.0.113.21')
+    assert.equal(capturedHeaders.get('cookie'), null)
+  })
+})

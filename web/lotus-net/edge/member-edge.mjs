@@ -235,7 +235,7 @@ function buildUpstreamHeaders(request, env, matched, clientIp) {
   return headers
 }
 
-function buildApiResponse(upstream, requestUrl, siteOrigin) {
+function buildApiResponse(upstream, requestUrl, siteOrigin, matched) {
   const headers = apiHeaders()
 
   if (upstream.headers.has('location')) {
@@ -251,10 +251,20 @@ function buildApiResponse(upstream, requestUrl, siteOrigin) {
     headers.set('location', target.href)
   } else if (upstream.status !== 204) {
     const contentType = upstream.headers.get('content-type')
-    if (mediaType(contentType) !== 'application/json') {
+    const type = mediaType(contentType)
+    if (matched.kind === 'resend-webhook') {
+      if (upstream.status === 200 && !contentType) {
+        // Go's serveResendNewsletterWebhook returns 200 with an empty body and no Content-Type.
+      } else if (type === 'text/plain' || type === 'application/json') {
+        headers.set('content-type', contentType)
+      } else {
+        return jsonError(502, 'The account service is temporarily unavailable.')
+      }
+    } else if (type !== 'application/json') {
       return jsonError(502, 'The account service is temporarily unavailable.')
+    } else {
+      headers.set('content-type', contentType)
     }
-    headers.set('content-type', contentType)
   }
 
   if (upstream.status === 429) {
@@ -264,9 +274,11 @@ function buildApiResponse(upstream, requestUrl, siteOrigin) {
     }
   }
 
-  for (const cookie of getSetCookies(upstream.headers)) {
-    if (isValidSessionSetCookie(cookie)) {
-      headers.append('set-cookie', cookie)
+  if (matched.kind === 'browser') {
+    for (const cookie of getSetCookies(upstream.headers)) {
+      if (isValidSessionSetCookie(cookie)) {
+        headers.append('set-cookie', cookie)
+      }
     }
   }
 
@@ -400,7 +412,7 @@ export default {
         redirect: 'manual',
         body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
       })
-      return buildApiResponse(upstream, url, siteOrigin)
+      return buildApiResponse(upstream, url, siteOrigin, matched)
     } catch {
       return jsonError(502, 'The account service is temporarily unavailable.')
     }
