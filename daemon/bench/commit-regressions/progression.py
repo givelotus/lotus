@@ -27,6 +27,7 @@ def main():
     parser.add_argument('--cases', default='single_tx_steady,json_rpc_batch50_steady,single_tx_loaded_steady')
     parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--build-missing', action='store_true')
+    parser.add_argument('--skip-units', action='store_true')
     parser.add_argument('--override-ref', action='append', default=[], metavar='POINT=REF')
     parser.add_argument('--point-variant', action='append', default=[], metavar='POINT=VARIANT')
     args = parser.parse_args()
@@ -59,6 +60,8 @@ def main():
             bdir.mkdir(parents=True, exist_ok=True)
             bcmd = [sys.executable, str(Path(audit.__file__)), '--build-only', '--points', str(point),
                     '--variant', var, '--plan', str(args.plan), '--data', str(bdir), *common_args]
+            if args.skip_units:
+                bcmd.append('--skip-units')
             if point in overrides:
                 bcmd += ['--override-ref', f'{point}={overrides[point]}']
             print('BUILD_POINT', point, flush=True)

@@ -106,7 +106,7 @@ def main():
     ap.add_argument('--build', type=Path, required=True)
     ap.add_argument('--data', type=Path, required=True, help='Results directory outside the source checkout')
     ap.add_argument('--cache-dir', type=Path, help='Frozen binary cache directory (default: ~/repos/archive/builds/lotus-bench/commit-regressions)')
-    ap.add_argument('--jobs',type=int,default=min(os.cpu_count() or 8, 16));ap.add_argument('--build-only',action='store_true');ap.add_argument('--skip-build',action='store_true')
+    ap.add_argument('--jobs',type=int,default=min(os.cpu_count() or 8, 16));ap.add_argument('--build-only',action='store_true');ap.add_argument('--skip-build',action='store_true');ap.add_argument('--skip-units',action='store_true')
     ap.add_argument('--fixture-smoke',action='store_true')
     ap.add_argument('--plan',type=Path,default=ROOT/'daemon/stack-review.json')
     ap.add_argument('--variant',default='reference')
@@ -161,14 +161,17 @@ def main():
             tc_progress(f'Building point {n} ({commit[:10]})')
             configure=run(['cmake','-GNinja','-S',SOURCE,'-B',BUILD,*cmake_flags],data/f'point-{n:03}-configure.log')
             target='lotusd' if n>len(plan['ecash']['commits']) else 'bitcoind'
-            elapsed=run(['ninja','-C',BUILD,'-j',args.jobs,'-k','0',target,'test_bitcoin'],data/f'point-{n:03}-build.log')
-            test=BUILD/'src/test/test_bitcoin';listing=subprocess.run([str(test),'--list_content'],capture_output=True,text=True,check=True);suites=['mempool_tests','rpc_tests','miner_tests']
-            for optional in ['mempool_admission_tests','txrelay_tests','mempool_overlay_tests','snapshot_rcu_tests','v2_protocol_handler_tests','validationinterface_tests']:
-                if re.search(r'^'+optional+r'\*?$',listing.stdout+listing.stderr,re.M):suites.append(optional)
-            unit_dir=archive/f'point-{n:03}-unit-work';unit_dir.mkdir(exist_ok=True)
-            run([test,'--run_test='+','.join(suites),'--log_level=test_suite'],data/f'point-{n:03}-units.log',cwd=unit_dir)
+            ninja_targets=[target] if args.skip_units else [target,'test_bitcoin']
+            elapsed=run(['ninja','-C',BUILD,'-j',args.jobs,'-k','0',*ninja_targets],data/f'point-{n:03}-build.log')
+            suites=[]
+            if not args.skip_units:
+                test=BUILD/'src/test/test_bitcoin';listing=subprocess.run([str(test),'--list_content'],capture_output=True,text=True,check=True);suites=['mempool_tests','rpc_tests','miner_tests']
+                for optional in ['mempool_admission_tests','txrelay_tests','mempool_overlay_tests','snapshot_rcu_tests','v2_protocol_handler_tests','validationinterface_tests']:
+                    if re.search(r'^'+optional+r'\*?$',listing.stdout+listing.stderr,re.M):suites.append(optional)
+                unit_dir=archive/f'point-{n:03}-unit-work';unit_dir.mkdir(exist_ok=True)
+                run([test,'--run_test='+','.join(suites),'--log_level=test_suite'],data/f'point-{n:03}-units.log',cwd=unit_dir)
             binary=dest/target;shutil.copy2(BUILD/'src'/target,binary);shutil.copy2(BUILD/'CMakeCache.txt',dest/'CMakeCache.txt')
-            write(receipt,{'point':n,'commit':commit,'tree':tree,'binary':str(binary),'binary_sha256':sha(binary),'cache_sha256':sha(dest/'CMakeCache.txt'),'flags':FLAGS,'suites':suites,'build_seconds':elapsed,'configure_seconds':configure})
+            write(receipt,{'point':n,'commit':commit,'tree':tree,'binary':str(binary),'binary_sha256':sha(binary),'cache_sha256':sha(dest/'CMakeCache.txt'),'flags':FLAGS,'suites':suites,'units_skipped':args.skip_units,'build_seconds':elapsed,'configure_seconds':configure})
         r=json.loads(receipt.read_text());assert r['commit']==commit and r['tree']==tree and r['flags']==FLAGS and sha(r['binary'])==r['binary_sha256'];binaries[n]=r
     if args.build_only:return
     temp=archive/'runtime';temp.mkdir(exist_ok=True);env=dict(os.environ,TMPDIR=str(temp));results=[]
