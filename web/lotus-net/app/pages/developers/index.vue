@@ -313,7 +313,11 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
 
 .code-showcase pre {
   margin: 0;
+  max-width: 100%;
   border-left: 0;
+  border-radius: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   background: #221c25;
   color: #f8f2fa;
   padding: 1.15rem 1.25rem;

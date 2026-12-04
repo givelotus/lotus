@@ -76,7 +76,7 @@ useSeoMeta({
           <div aria-live="polite" aria-atomic="true">
             <blockquote>“{{ founderQuote.text }}”</blockquote>
             <p class="founder-credit">Shammah Chancellor <span>Founder of Lotus</span></p>
-            <NuxtLink v-if="founderQuote.source" :to="founderQuote.source">{{ founderQuote.title }}</NuxtLink>
+            <NuxtLink v-if="founderQuote.source" class="founder-source" :to="founderQuote.source">{{ founderQuote.title }}</NuxtLink>
           </div>
           <button type="button" class="next-quote" @click="nextQuote">Next quote</button>
         </div>
@@ -371,10 +371,21 @@ useSeoMeta({
   flex-basis: clamp(2.6rem, 5vw, 3.75rem);
 }
 
-.founder-copy { min-inline-size: 0; }
+.founder-copy {
+  min-inline-size: 0;
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.founder-source {
+  display: inline-block;
+  margin-top: 0.4rem;
+}
 
 .next-quote {
   min-block-size: 2.75rem;
+  margin-top: 0.15rem;
   padding: .45rem 0;
   border: 0;
   background: transparent;
@@ -532,17 +543,26 @@ useSeoMeta({
 
 .ecosystem-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 1.1rem;
 }
 
 .ecosystem-card {
+  grid-column: span 2;
   display: flex;
   flex-direction: column;
   padding: 1.3rem 1.4rem;
   border: 1px solid var(--line);
   border-radius: 0.9rem;
   background: #fcf9fd;
+}
+
+.ecosystem-card:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
+.ecosystem-card:nth-child(5) {
+  grid-column: 4 / span 2;
 }
 
 .ecosystem-card .eyebrow {
@@ -569,9 +589,22 @@ useSeoMeta({
   align-self: flex-start;
 }
 
+@container lotus-home (max-width: 56rem) {
+  .ecosystem-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ecosystem-card,
+  .ecosystem-card:nth-child(4),
+  .ecosystem-card:nth-child(5) {
+    grid-column: auto;
+  }
+}
+
 @container lotus-home (max-width: 46rem) {
   .hero-stage,
-  .product-links {
+  .product-links,
+  .ecosystem-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

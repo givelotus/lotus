@@ -20,7 +20,7 @@ useHead({
 
     <section aria-labelledby="cat-core" class="eco-section">
       <h2 id="cat-core">Wallets &amp; Core Tools</h2>
-      <div class="eco-grid">
+      <div class="eco-grid eco-grid-three">
         <article class="eco-card">
           <div class="card-head">
             <h3>Vase</h3>
@@ -165,6 +165,10 @@ useHead({
 </template>
 
 <style scoped>
+.ecosystem-page {
+  width: min(88%, 58rem);
+}
+
 .ecosystem-page .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -190,8 +194,18 @@ useHead({
 
 .eco-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr));
   gap: 1.15rem;
+}
+
+.eco-grid-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 52rem) {
+  .eco-grid-three {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  }
 }
 
 .eco-card {
