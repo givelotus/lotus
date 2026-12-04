@@ -6,6 +6,7 @@ import { formatXpi } from './profile.js';
 const props = defineProps({
   payment: { type: Object, required: true },
   network: { type: String, required: true },
+  contactLabel: { type: String, default: '' },
   allowFullAddress: { type: Boolean, default: false },
 });
 
@@ -21,6 +22,7 @@ watch(() => props.payment?.recipient, () => {
     <div class="recipient">
       <dt>Recipient</dt>
       <dd>
+        <span v-if="contactLabel" class="contact-label">{{ contactLabel }}</span>
         <CompactAddress v-if="!showFull" :address="payment.recipient" />
         <code v-else class="full-address">{{ payment.recipient }}</code>
       </dd>
@@ -29,13 +31,20 @@ watch(() => props.payment?.recipient, () => {
         {{ showFull ? 'Show shortened address' : 'Show full address' }}
       </button>
     </div>
-    <div><dt>Amount</dt><dd>{{ formatXpi(payment.amountAtoms) }}</dd></div>
-    <div><dt>Fee</dt><dd>{{ formatXpi(payment.feeAtoms) }}</dd></div>
+    <div><dt>You send</dt><dd>{{ formatXpi(payment.amountAtoms) }}</dd></div>
+    <div><dt>Network fee (fixed)</dt><dd>{{ formatXpi(payment.feeAtoms) }}</dd></div>
     <div class="total"><dt>Total debit</dt><dd>{{ formatXpi(payment.totalAtoms) }}</dd></div>
   </dl>
 </template>
 
 <style scoped>
+.contact-label {
+  display: block;
+  margin-bottom: .15rem;
+  font-size: .98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
 .full-address {
   display: block;
   direction: ltr;

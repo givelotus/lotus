@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
       @click="updateWhenLocked">Update Vase</button>
   </aside>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
-    <LiveWallet :seed="seed" :payment-request="pendingPaymentRequest" @busy-change="walletBusy = $event"
+    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" @busy-change="walletBusy = $event"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null">
       <template #settings>
         <section class="wallet-setting" aria-labelledby="wallet-backup">

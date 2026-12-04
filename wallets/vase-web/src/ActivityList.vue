@@ -1,9 +1,18 @@
 <script setup>
 import CompactAddress from './CompactAddress.vue';
 import { formatXpi } from './profile.js';
-defineProps({ records: { type: Array, required: true }, disabled: Boolean, unresolvedPayment: String });
+const props = defineProps({
+  records: { type: Array, required: true },
+  disabled: Boolean,
+  unresolvedPayment: String,
+  contacts: { type: Object, default: () => ({}) },
+});
 defineEmits(['open']);
 const statuses = { pending: 'Pending', confirmed: 'Confirmed', simulated: 'Practice' };
+function contactFor(address) {
+  if (!address || !props.contacts) return '';
+  return props.contacts[address.toLowerCase()] ?? '';
+}
 </script>
 
 <template>
@@ -14,6 +23,7 @@ const statuses = { pending: 'Pending', confirmed: 'Confirmed', simulated: 'Pract
         <strong>{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
           {{ formatXpi(record.value) }}</strong>
         <span>{{ record.txid === unresolvedPayment ? 'Submission unverified' : statuses[record.state] }}</span>
+        <span v-if="contactFor(record.recipient)" class="contact-name">{{ contactFor(record.recipient) }}</span>
         <CompactAddress v-if="record.recipient" :address="record.recipient" />
       </button>
     </li>
@@ -38,4 +48,5 @@ const statuses = { pending: 'Pending', confirmed: 'Confirmed', simulated: 'Pract
   border-color: var(--border-strong);
 }
 .payment-history span { font-size: .84rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.payment-history .contact-name { font-size: .9rem; font-weight: 650; color: var(--text-primary); }
 </style>

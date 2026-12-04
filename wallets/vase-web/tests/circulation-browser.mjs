@@ -77,7 +77,7 @@ async function pay(sender, recipient, value, minerAddress, label) {
   await button(page, 'Review payment').click();
   await page.getByRole('heading', { name: 'Review payment' }).waitFor();
   const feeQuote = await page.getByRole('definition').nth(3).textContent();
-  await button(page, 'Send payment').click();
+  await page.getByRole('button', { name: /^Pay .+ XPI$/ }).click();
   await waitText(page, '[role="status"]', 'Sent · Waiting for confirmation');
   const txid = await page.getByLabel('Transaction ID').inputValue();
   assert.match(txid, /^[0-9a-f]{64}$/);

@@ -117,7 +117,8 @@ async function checkRegtestWallet() {
   await fill('Amount in XPI', '1.234567');
   await press('Review payment');
   await waitText('Total debit');
-  await press('Send payment');
+  const payButton = await until(() => locate('xpath', '//button[starts-with(normalize-space(.), "Pay ") and not(@disabled)]').catch(() => null), 'Missing enabled Pay button');
+  await click(payButton);
   await waitText('Sent · Waiting for confirmation');
   const txid = await execute('return document.querySelector("#live-txid")?.value');
   assert.match(txid, /^[a-f0-9]{64}$/);

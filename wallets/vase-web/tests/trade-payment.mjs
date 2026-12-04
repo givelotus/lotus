@@ -96,7 +96,7 @@ export async function openTradePaymentProof() {
     const definitions = page.getByRole('definition');
     assert.equal(await definitions.nth(2).textContent(), formatXpi(amountAtoms));
     const quotedFee = await definitions.nth(3).textContent();
-    await button(page, 'Send payment').click();
+    await page.getByRole('button', { name: /^Pay .+ XPI$/ }).click();
     await status(page, 'Sent · Waiting for confirmation').waitFor();
     const txid = await page.getByLabel('Transaction ID').inputValue();
     assert.match(txid, /^[a-f0-9]{64}$/);
