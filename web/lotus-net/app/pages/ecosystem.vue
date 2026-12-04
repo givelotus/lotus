@@ -32,8 +32,8 @@ useHead({
             sign—zero install required on Vase Web.
           </p>
           <div class="card-links">
-            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener noreferrer">Open wallet.lotus.net ↗</a>
-            <NuxtLink class="secondary-link" to="/wallets/#vase">Install plugin</NuxtLink>
+            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
+            <NuxtLink class="secondary-link" to="/wallets/">Compare wallets →</NuxtLink>
           </div>
         </article>
         <article class="eco-card">
