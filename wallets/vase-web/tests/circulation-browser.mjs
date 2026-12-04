@@ -64,7 +64,7 @@ async function received(wallet, payment, screenshot) {
   await waitText(wallet.page, '#live-balance', formatXpi(BigInt(payment.amount_atoms)));
   await button(wallet.page, 'Payments').click();
   await wallet.page.getByRole('button', { name: new RegExp(`^Received ${formatXpi(BigInt(payment.amount_atoms))}`) }).click();
-  await waitText(wallet.page, '[role="status"]', /^Mined$/);
+  await waitText(wallet.page, '[role="status"]', /^Confirmed$/);
   assert.equal(await wallet.page.getByLabel('Transaction ID').inputValue(), payment.txid);
   await wallet.page.screenshot({ path: join(evidence, screenshot), fullPage: true });
 }
@@ -78,7 +78,7 @@ async function pay(sender, recipient, value, minerAddress, label) {
   await page.getByRole('heading', { name: 'Review payment' }).waitFor();
   const feeQuote = await page.getByRole('definition').nth(3).textContent();
   await button(page, 'Send payment').click();
-  await waitText(page, '[role="status"]', 'Accepted in mempool');
+  await waitText(page, '[role="status"]', 'Pending confirmation');
   const txid = await page.getByLabel('Transaction ID').inputValue();
   assert.match(txid, /^[0-9a-f]{64}$/);
   const rpcId = rpcOrder(txid);
@@ -101,7 +101,7 @@ async function pay(sender, recipient, value, minerAddress, label) {
 
   const [minedBlock] = await rpc('generatetoaddress', [1, minerAddress]);
   await button(page, 'Refresh receipt').click();
-  await waitText(page, '[role="status"]', /^Mined$/);
+  await waitText(page, '[role="status"]', /^Confirmed$/);
   assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
     `${explorerOrigin}/#/transactions/by-id/${txid}`);
   const indexed = await chronik.tx(rpcId);

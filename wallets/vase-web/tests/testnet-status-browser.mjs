@@ -13,7 +13,7 @@ assert.match(checkpoint ?? '', /^[0-9a-f]{64}$/);
 assert.match(tip ?? '', /^[0-9a-f]{64}$/);
 const wireTip = Buffer.from(tip, 'hex').reverse().toString('hex');
 const profileUrl = new URL('/node-profile', vase).href;
-const connected = (page) => page.getByText('Connected to the private Lotus V2 testnet.', { exact: true });
+const connected = (page) => page.getByText('Connected to the private Lotus testnet.', { exact: true });
 const offline = 'You’re offline. Vase will check the testnet when your connection returns.';
 
 async function checkOfflineRecovery(page) {
@@ -52,7 +52,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(rpcAfter.bestblockhash, tip);
     if (engine === chromium) await page.clock.install();
     await page.goto(vase.href);
-    await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
+    await page.getByText('Connected to the private Lotus testnet.').waitFor();
     await page.getByText('Wallet setup and payments require separate approval.', { exact: false }).waitFor();
     assert.equal(await page.getByLabel('Wallet password', { exact: true }).count(), 0);
     const link = page.getByRole('link', { name: 'View this block in the explorer' });
@@ -168,7 +168,7 @@ if (process.env.VASE_TESTNET_LAUNCHER_DIR) {
       context.waitForEvent('page'), popup.getByRole('link', { name: 'Open Vase testnet status' }).click(),
     ]);
     await page.waitForURL(vase.href);
-    await page.getByText('Connected to the private Lotus V2 testnet.').waitFor();
+    await page.getByText('Connected to the private Lotus testnet.').waitFor();
     console.log('Chromium extension launched the same read-only checkpoint with no host permissions');
   } finally {
     await context.close();

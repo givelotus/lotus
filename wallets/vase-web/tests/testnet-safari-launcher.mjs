@@ -46,7 +46,7 @@ try {
   const observed = await (await profileResponse).json();
   assert.equal(observed.profileId, profile);
   assert.equal(observed.checkpoint.hash, checkpoint);
-  await status.getByText('Connected to the private Lotus V2 testnet.').waitFor();
+  await status.getByText('Connected to the private Lotus testnet.').waitFor();
   await status.getByText('Wallet setup and payments require separate approval.', { exact: false }).waitFor();
   assert.equal(await status.locator('input[type=password]').count(), 0);
   const block = status.getByRole('link', { name: 'View this block in the explorer' });

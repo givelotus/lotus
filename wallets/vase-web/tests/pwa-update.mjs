@@ -152,7 +152,7 @@ const app = `http://127.0.0.1:${server.address().port}/live.html`;
 const profile = await mkdtemp(join(tmpdir(), 'vase-pwa-install-'));
 
 async function assertPeerView(page, build, explorer = explorerOrigin) {
-  await page.getByText('Connected to the private Lotus V2 testnet.', { exact: true }).waitFor();
+  await page.getByText('Connected to the private Lotus testnet.', { exact: true }).waitFor();
   const loaded = await page.evaluate(() => ({
     entry: new URL(document.querySelector('script[type="module"][src]').src).pathname,
     status: performance.getEntriesByType('resource').map(resource => new URL(resource.name).pathname)
@@ -205,7 +205,7 @@ async function assertWalletPayment(page, txid, label = /^Sent 1\.23/, debit) {
   await page.getByLabel('Find by transaction ID').fill(txid);
   await page.getByText('One matching payment.', { exact: true }).waitFor();
   await page.getByRole('button', { name: label }).press('Enter');
-  await page.getByRole('status').filter({ hasText: 'Mined' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Confirmed' }).waitFor();
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), txid);
   if (debit !== undefined) {
     await page.getByText('Left this wallet ' + formatXpi(debit), { exact: true }).waitFor();
@@ -234,7 +234,7 @@ async function fundWallet(page) {
   await page.getByLabel('Amount in XPI').fill('1.234567');
   await press(page, 'Review payment');
   await press(page, 'Send payment');
-  await page.getByRole('status').filter({ hasText: 'Accepted in mempool' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Pending confirmation' }).waitFor();
   const txid = await page.getByLabel('Transaction ID').inputValue();
   assert.match(txid, /^[0-9a-f]{64}$/);
   const rpcId = Buffer.from(txid, 'hex').reverse().toString('hex');
@@ -410,7 +410,7 @@ try {
     pinnedLauncher.searchParams.set('profile', process.env.VITE_VASE_TESTNET_REVIEW_PROFILE);
     pinnedLauncher.searchParams.set('checkpoint', process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT);
     await launcherPage.goto(pinnedLauncher.href);
-    await launcherPage.getByText('Connected to the private Lotus V2 testnet.', { exact: true }).waitFor();
+    await launcherPage.getByText('Connected to the private Lotus testnet.', { exact: true }).waitFor();
     assert.equal(await launcherPage.getByRole('button', { name: 'Update Vase', exact: true }).count(), 0);
     const launcherCanReadRelease = await launcherPage.evaluate(async () => {
       const worker = (await navigator.serviceWorker.ready).active;

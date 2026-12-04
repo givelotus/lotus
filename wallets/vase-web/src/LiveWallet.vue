@@ -42,7 +42,7 @@ let wallet;
 let mounted = true;
 
 const screenTitle = computed(() => ({
-  receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Chronik receipt',
+  receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
 })[screen.value]);
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
 const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
@@ -57,7 +57,7 @@ const historyStatus = computed(() => {
   return history.value.length ? 'Showing the last loaded payments.' : 'Couldn’t refresh. The last check found no payments.';
 });
 const statusText = {
-  pending: 'Accepted in mempool', confirmed: 'Mined', unknown: 'Submission outcome unknown',
+  pending: 'Pending confirmation', confirmed: 'Confirmed', unknown: 'Submission outcome unknown',
   checking: 'Checking payment…',
 };
 
@@ -265,18 +265,17 @@ onBeforeUnmount(() => {
   <main class="wallet live-wallet">
     <header class="desktop-wallet-header">
       <p class="wallet-brand">Vase</p>
-      <p class="wallet-network">{{ networkLabel }}</p>
+      <p class="wallet-network network-pill">{{ networkLabel }}</p>
     </header>
     <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
       <div class="overview-card">
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-          <p v-else role="status">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
-          <p class="fixture">{{ networkLabel }}</p>
+          <p v-else role="status" class="muted">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         </div>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <p v-if="unresolved" role="status">Check the previous payment before starting another.</p>
+        <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="wallet-actions">
           <button type="button" :disabled="!wallet || busy || !!unresolved" @click="compose()">Send</button>
           <button type="button" class="secondary" :disabled="!wallet || busy" @click="receive">Receive</button>
@@ -292,7 +291,7 @@ onBeforeUnmount(() => {
           <h2 id="recent-payments">Recent payments</h2>
           <button type="button" class="text-button" :disabled="busy && !history" @click="show('history')">Payments</button>
         </header>
-        <p v-if="historyStatus" role="status">{{ historyStatus }}</p>
+        <p v-if="historyStatus" role="status" class="small muted">{{ historyStatus }}</p>
         <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
           :unresolved-payment="unresolved" @open="openReceipt" />
       </section>
@@ -304,7 +303,6 @@ onBeforeUnmount(() => {
         <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
-      <p class="fixture">{{ networkLabel }}</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
 
       <template v-if="screen === 'receive'">
@@ -313,15 +311,16 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
+        <p v-if="balance !== undefined" class="send-balance">Spendable balance: <strong>{{ formatXpi(balance) }}</strong></p>
         <label for="live-amount">Amount in XPI</label>
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
-          autocomplete="off" :disabled="busy" required>
+          autocomplete="off" placeholder="0.00" :disabled="busy" required>
         <AmountCalculator v-if="mobile" v-model="amount" />
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
-          autocapitalize="off" maxlength="90" :disabled="busy" required></textarea>
+          autocapitalize="off" maxlength="90" placeholder="txpi1…" :disabled="busy" required></textarea>
         <div class="actions">
-          <button type="submit" :disabled="busy || !amount.trim() || !recipient.trim()">Review payment</button>
+          <button type="submit" :disabled="busy || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
@@ -336,13 +335,13 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else-if="screen === 'history'">
-        <p>Incoming payments appear here after the network confirms them.</p>
+        <p class="small muted">Incoming payments appear here after the network confirms them.</p>
         <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
-        <p role="status">{{ historyStatus || 'Payment history is up to date.' }}</p>
+        <p role="status" class="small muted">{{ historyStatus || 'Payment history is up to date.' }}</p>
         <label for="payment-id-filter">Find by transaction ID</label>
         <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
-          autocomplete="off" autocapitalize="off" @input="hasFilteredPayments = true">
-        <p role="status" class="inline-status">
+          autocomplete="off" autocapitalize="off" placeholder="Paste 64-character transaction ID…" @input="hasFilteredPayments = true">
+        <p role="status" class="inline-status small muted">
           <template v-if="normalizedPaymentId">
             <template v-if="!validPaymentId">Enter all 64 characters of the transaction ID.</template>
             <template v-else-if="visiblePayments?.length">One matching payment.</template>
@@ -357,18 +356,18 @@ onBeforeUnmount(() => {
       <slot v-else-if="screen === 'settings'" name="settings" />
 
       <template v-else-if="screen === 'receipt'">
-        <p role="status">{{ statusText[receipt.status] }}</p>
+        <p role="status" class="receipt-status">{{ statusText[receipt.status] }}</p>
         <label for="live-txid">Transaction ID</label>
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
-        <button type="button" class="text-button" @click="copyTransactionId">Copy transaction ID</button>
-        <p role="status" class="inline-status">{{ copyStatus }}</p>
+        <button type="button" class="text-button copy-btn" @click="copyTransactionId">Copy transaction ID</button>
+        <p role="status" class="inline-status small muted">{{ copyStatus }}</p>
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" />
         <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
           <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
-          <p>This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
+          <p class="small muted">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
         </template>
         <p v-else-if="receipt.record?.direction === 'received'">Received {{ formatXpi(receipt.record.value) }}</p>
-        <p v-else>Actual fee unavailable. Refresh to check the payment.</p>
+        <p v-else class="small muted">Actual fee unavailable. Refresh to check the payment.</p>
         <div v-if="receiptUrl" class="receipt-links">
           <a class="explorer-link" :href="receiptUrl" target="_blank" rel="noopener noreferrer">{{ hostedPayments ? 'Open in explorer' : 'Open in private explorer' }}</a>
           <button type="button" class="text-button" @click="copyExplorerLink">Copy explorer link</button>
@@ -383,50 +382,122 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.live-wallet button:disabled { opacity: .55; cursor: default; }
-.wallet-overview { display: grid; gap: 1rem; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
-.overview-card, .recent-payments { min-width: 0; padding: 1rem; background: #241430; border: 1px solid #573a69; border-radius: 1rem; overflow-wrap: anywhere; }
-.overview-card .fixture { text-align: left; }
-.wallet-overview .wallet-actions, .home-links { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: .5rem; margin-top: .7rem; }
-.wallet-overview .wallet-actions button { display: block; min-width: 0; background: white; color: #540094; }
-.wallet-overview .wallet-actions button.secondary { background: #ffffff24; color: white; }
-.recent-payments > header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .35rem; }
-.recent-payments h2 { margin: 0; font-size: 1.05rem; }
-.home-links button { font-size: .85rem; }
-.desktop-wallet-header { display: none; }
+.desktop-wallet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+  padding: max(.85rem, env(safe-area-inset-top)) 1rem .75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.wallet-brand {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  color: var(--text-primary);
+}
+.wallet-network { margin: 0; }
+
+.wallet-overview {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 1rem max(1.25rem, env(safe-area-inset-bottom));
+}
+.overview-card, .recent-payments {
+  min-width: 0;
+  padding: 1.25rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+.overview-card {
+  background: linear-gradient(155deg, #1b2232 0%, #121722 72%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.wallet-overview .wallet-actions, .home-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: .55rem;
+  margin-top: .85rem;
+}
+.wallet-overview .wallet-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 5.5rem;
+}
+.wallet-overview .wallet-actions button:not(.secondary) {
+  background: #f8fafc;
+  color: #0b0e14;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+.wallet-overview .wallet-actions button:not(.secondary):hover:not(:disabled) {
+  background: #ffffff;
+  color: #0b0e14;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 16px rgba(0, 0, 0, 0.36);
+}
+.wallet-overview .wallet-actions button.secondary {
+  background: var(--bg-secondary);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+.wallet-overview .wallet-actions button.secondary:hover:not(:disabled) {
+  background: var(--bg-secondary-hover);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.recent-payments > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .35rem;
+}
+.recent-payments h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.home-links button { font-size: .85rem; padding: .4rem .8rem; min-height: 44px; }
+
+.live-wallet .panel {
+  min-height: calc(100svh - 3.6rem);
+  background: var(--bg-surface);
+  padding: 1rem clamp(1rem, 4vw, 1.5rem) max(1.5rem, env(safe-area-inset-bottom));
+}
+
 @media (min-width: 52rem) {
   .live-wallet { max-width: 64rem; padding: 1.5rem; }
-  .desktop-wallet-header {
-    display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-    padding: 0 .1rem 1rem; border-bottom: 1px solid #ffffff27;
-  }
-  .wallet-brand { margin: 0; font-size: 1.45rem; font-weight: 800; }
-  .wallet-network { margin: 0; color: #decbf4; font-size: .85rem; }
+  .desktop-wallet-header { padding: 0 .1rem 1rem; }
+  .wallet-brand { font-size: 1.45rem; }
   .wallet-overview {
     grid-template-columns: minmax(15rem, 2fr) minmax(0, 3fr);
-    align-items: start; gap: 1.15rem; padding: 1.45rem 0 .7rem;
+    align-items: start;
+    gap: 1.25rem;
+    padding: 1.45rem 0 .75rem;
   }
-  .overview-card, .recent-payments {
-    padding: 1.45rem; border-color: #d4abff35; background: #20142e;
-  }
-  .overview-card { background: linear-gradient(155deg, #3c1d57, #231531 72%); }
+  .overview-card, .recent-payments { padding: 1.5rem; }
   .live-wallet .balance { font-size: 2.5rem; line-height: 1.15; margin: .15rem 0 .4rem; }
-  .live-wallet .fixture { display: none; }
   .live-wallet .panel {
-    min-height: 0; max-width: 41rem; margin: 1.45rem auto 0;
-    border: 1px solid #d4abff35; border-radius: .95rem; background: #241634;
-    padding: 1.25rem 1.65rem 1.65rem;
+    min-height: 0;
+    max-width: 41rem;
+    margin: 1.45rem auto 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-card);
+    padding: 1.35rem 1.75rem 1.75rem;
   }
   .live-wallet .receive-panel { max-width: 48rem; }
   .live-wallet .toolbar { margin-bottom: .8rem; }
-  .live-wallet .toolbar h1 { font-size: 1.6rem; }
+  .live-wallet .toolbar h1 { font-size: 1.55rem; }
   .live-wallet .send-form { max-width: 32rem; margin: 0 auto; }
-  .live-wallet .panel :is(input,textarea) {
-    border: 1px solid #d4abff69; border-radius: .55rem; background: #170f22; padding: .55rem .7rem;
-  }
-  .live-wallet .panel :is(input,textarea):focus-visible { outline-offset: 2px; }
   .live-wallet .panel .actions { display: flex; flex-wrap: wrap; }
 }
+
 .live-wallet .toolbar {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: .35rem;
@@ -437,13 +508,42 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 .live-wallet .toolbar h1 { text-align: center; overflow-wrap: anywhere; }
+.send-balance {
+  margin: 0 0 .35rem;
+  padding: .6rem .85rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  font-size: .9rem;
+  color: var(--text-secondary);
+}
+.send-balance strong { color: var(--text-primary); font-weight: 700; }
 .send-form { display: grid; gap: .5rem; }
 .send-form > label { margin: .35rem 0 0; }
 .send-form > textarea { resize: none; }
-.send-form > .actions { margin-top: .65rem; }
+.send-form > .actions { margin-top: .75rem; }
 .send-form :disabled { opacity: .68; }
-.send-form button:disabled { cursor: default; }
+.receipt-status {
+  display: inline-block;
+  margin: .25rem 0 .5rem;
+  padding: .3rem .75rem;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  color: #a7f3d0;
+  font-size: .88rem;
+  font-weight: 600;
+}
+.copy-btn { margin-top: .5rem; }
 .inline-status:empty { margin: 0; }
-.receipt-links { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-.explorer-link { display: inline-flex; min-height: 44px; align-items: center; color: white; }
+.receipt-links { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .5rem; }
+.explorer-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--accent-soft);
+  font-weight: 600;
+  text-decoration: none;
+}
+.explorer-link:hover { text-decoration: underline; }
 </style>

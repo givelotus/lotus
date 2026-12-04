@@ -3,7 +3,7 @@ import CompactAddress from './CompactAddress.vue';
 import { formatXpi } from './profile.js';
 defineProps({ records: { type: Array, required: true }, disabled: Boolean, unresolvedPayment: String });
 defineEmits(['open']);
-const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice' };
+const statuses = { pending: 'Pending', confirmed: 'Confirmed', simulated: 'Practice' };
 </script>
 
 <template>
@@ -23,6 +23,19 @@ const statuses = { pending: 'Pending', confirmed: 'Mined', simulated: 'Practice'
 <style scoped>
 .payment-history { padding: 0; list-style: none; }
 .payment-history li { margin-bottom: .6rem; }
-.payment-history button { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; width: 100%; text-align: left; }
-.payment-history span { font-size: .85rem; overflow-wrap: anywhere; }
+.payment-history button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .25rem;
+  width: 100%;
+  padding: .75rem .9rem;
+  text-align: left;
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+}
+.payment-history button:hover:not(:disabled) {
+  background: var(--bg-secondary-hover);
+  border-color: var(--border-strong);
+}
+.payment-history span { font-size: .84rem; color: var(--text-secondary); overflow-wrap: anywhere; }
 </style>

@@ -148,11 +148,11 @@ try {
     await page.getByLabel('Amount in XPI').fill(amountXpi);
     await button('Review payment').click();
     await page.getByRole('heading', { name: 'Review payment' }).waitFor();
-    assert.equal(await page.getByRole('definition').first().textContent(), 'Private Lotus V2 regtest');
+    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus network');
     assert.equal(await page.getByRole('definition').nth(1).textContent(), destination.address);
     const quotedFee = await page.getByRole('definition').nth(3).textContent();
     await button('Send payment').click();
-    await waitText('[role="status"]', 'Accepted in mempool');
+    await waitText('[role="status"]', 'Pending confirmation');
     const txid = await page.getByLabel('Transaction ID').inputValue();
     assert.match(txid, /^[0-9a-f]{64}$/);
     const rpcTxid = bytesToHex(hexToBytes(txid).reverse());
@@ -173,8 +173,8 @@ try {
 
     await rpc('generatetoaddress', [1, address]);
     await button('Refresh receipt').click();
-    await waitText('[role="status"]', 'Mined');
-    assert.equal(await page.getByRole('definition').first().textContent(), 'Private Lotus V2 regtest');
+    await waitText('[role="status"]', 'Confirmed');
+    assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus network');
     assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
       `http://127.0.0.1:${Number(process.env.VITE_VASE_EXPLORER_PORT ?? 4182)}/#/transactions/by-id/${txid}`);
     await button('Copy explorer link').click();
@@ -198,7 +198,7 @@ try {
   await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
   await button('Payments').click();
   await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
-  await waitText('[role="status"]', 'Mined');
+  await waitText('[role="status"]', 'Confirmed');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), receiptOne.txid);
   assert.equal(await page.getByRole('definition').nth(1).textContent(), first.address);
   assert.equal(await page.getByRole('definition').nth(2).textContent(), '1.234567 XPI');

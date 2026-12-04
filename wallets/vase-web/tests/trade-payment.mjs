@@ -97,7 +97,7 @@ export async function openTradePaymentProof() {
     assert.equal(await definitions.nth(2).textContent(), formatXpi(amountAtoms));
     const quotedFee = await definitions.nth(3).textContent();
     await button(page, 'Send payment').click();
-    await status(page, 'Accepted in mempool').waitFor();
+    await status(page, 'Pending confirmation').waitFor();
     const txid = await page.getByLabel('Transaction ID').inputValue();
     assert.match(txid, /^[a-f0-9]{64}$/);
     return { txid, quotedFee };
@@ -160,7 +160,7 @@ export async function openTradePaymentProof() {
     assert.ok(confirmed.confirmations >= 1);
     assert.deepEqual(await rpc('getrawmempool'), []);
     await button(buyerPage, 'Refresh receipt').click();
-    await status(buyerPage, /^Mined$/).waitFor();
+    await status(buyerPage, /^Confirmed$/).waitFor();
     await buyerPage.screenshot({ path: join(evidence, 'buyer-mined.png'), fullPage: true });
 
     const refresh = button(sellerPage, 'Refresh payments');
@@ -192,7 +192,7 @@ export async function openTradePaymentProof() {
     await status(sellerPage, 'Payment history is up to date.').waitFor();
     assert.ok(await refresh.evaluate(element => element === document.activeElement));
     await incoming.click();
-    await status(sellerPage, /^Mined$/).waitFor();
+    await status(sellerPage, /^Confirmed$/).waitFor();
     assert.equal(await sellerPage.getByLabel('Transaction ID').inputValue(), txid);
     await sellerPage.screenshot({ path: join(evidence, 'seller-received.png'), fullPage: true });
 
@@ -294,7 +294,7 @@ export async function openTradePaymentProof() {
     await sellerPage.screenshot({ path: join(evidence, 'exact-payment.png'), fullPage: true });
     await incoming.focus();
     await sellerPage.keyboard.press('Enter');
-    await status(sellerPage, /^Mined$/).waitFor();
+    await status(sellerPage, /^Confirmed$/).waitFor();
     assert.equal(await sellerPage.getByLabel('Transaction ID', { exact: true }).inputValue(), suppliedId);
     await button(sellerPage, 'Back to balance').click();
     await button(sellerPage, 'Payments').click();
@@ -303,7 +303,7 @@ export async function openTradePaymentProof() {
     assert.equal(await incoming.count(), 2);
     await filter.fill(otherTxid);
     await incoming.click();
-    await status(sellerPage, /^Mined$/).waitFor();
+    await status(sellerPage, /^Confirmed$/).waitFor();
     assert.equal(await sellerPage.getByLabel('Transaction ID', { exact: true }).inputValue(), otherTxid);
 
     const receipt = {

@@ -33,7 +33,7 @@ export function backup(checkpoint) {
   return sealed;
 }
 
-async function readSeed(sealed, password, checkpoint) {
+async function readSeed(sealed, password, checkpoint, mode) {
   if (typeof sealed !== 'string' || sealed.length > 8192) throw new Error('Invalid Vase backup.');
   let seed;
   try {
@@ -46,7 +46,8 @@ async function readSeed(sealed, password, checkpoint) {
     seed = hexToBytes(payload.seed);
   } catch (error) {
     if (error.message === 'checkpoint') throw new Error('This backup belongs to a different Lotus test network.');
-    throw new Error('Could not open the wallet. Check the password and backup.');
+    if (mode === 'unlock') throw new Error('Incorrect password. Try again.');
+    throw new Error('Could not open the backup. Check your password and backup file.');
   }
   return seed;
 }
@@ -72,7 +73,7 @@ export async function openVault(checkpoint, password, mode, file) {
     sealed = mode === 'restore' ? file : backup(checkpoint);
   }
 
-  const seed = await readSeed(sealed, password, checkpoint);
+  const seed = await readSeed(sealed, password, checkpoint, mode);
   try {
     if (legacy !== null && bytesToHex(seed) !== legacy) throw new Error('Existing key differs from the backup.');
     if (mode !== 'unlock') {
