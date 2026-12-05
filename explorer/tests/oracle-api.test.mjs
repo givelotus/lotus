@@ -143,6 +143,7 @@ test('durable history validates identity, revision, bounded dates and same-snaps
   assert.equal((await get('/price/history',continuation)).status,409);
   assert.equal((await get('/price/history','from=2025-01-01&to=2026-12-05')).status,400);
   assert.equal((await get('/price/history','from=1969-12-31&to=1970-01-01')).status,400);
+  assert.equal((await get('/price/history','to=1970-01-02')).status,400);
   assert.equal((await get('/price/history','from=2200-12-31&to=2201-01-01')).status,400);
   assert.equal((await get('/price/history','from=2026-12-03T01:00:00Z&to=2026-12-05')).status,400);
   assert.equal((await get('/price','strict=true')).status,503);
