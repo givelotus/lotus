@@ -1,0 +1,90 @@
+// Read-only live acceptance against the staged candidate or exact-digest prod.
+// Run in a pinned Playwright environment; a loopback Host-header adapter is
+// used only for the CI port-forward, never for an arbitrary remote host.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {pathToFileURL} from 'node:url';
+const origin=new URL(process.env.LOTUS_EXPLORER_URL??'https://explorer.lotus.net');
+if (origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash||
+  !((origin.protocol==='https:'&&origin.hostname==='explorer.lotus.net')||
+    (origin.protocol==='http:'&&origin.hostname==='127.0.0.1'))) throw new Error('Use the approved public Explorer or a local candidate port-forward');
+const entry=process.env.PLAYWRIGHT_ENTRY;
+const {chromium,webkit}=await import(entry?pathToFileURL(entry).href:new URL('../../wallets/vase-web/node_modules/playwright/index.mjs',import.meta.url));
+let proxy,base=origin.origin;
+if(origin.hostname==='127.0.0.1'){
+  proxy=http.createServer(async(req,res)=>{
+    if(req.method!=='GET'||!req.url.startsWith('/')||req.url.startsWith('//')){res.writeHead(405).end();return;}
+    try {
+      const url=new URL(req.url,origin);
+      if(url.origin!==origin.origin){res.writeHead(400).end();return;}
+      const upstream=await fetch(url,{headers:{Host:'explorer.lotus.net'},redirect:'error',signal:AbortSignal.timeout(20000)});
+      const body=await upstream.arrayBuffer();
+      if(body.byteLength>2_097_152)throw new Error('Response exceeds live smoke bound');
+      const headers={};
+      for(const key of ['content-type','cache-control','content-security-policy','x-content-type-options'])if(upstream.headers.has(key))headers[key]=upstream.headers.get(key);
+      res.writeHead(upstream.status,headers).end(Buffer.from(body));
+    }catch{res.writeHead(502).end();}
+  });
+  await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
+  base='http://127.0.0.1:'+proxy.address().port;
+}
+const viewports=[[1440,900],[768,900],[390,844],[320,568]];
+try{
+  for(const engine of [chromium,webkit]){
+    const browser=await engine.launch();
+    try{
+      const context=await browser.newContext();
+      const page=await context.newPage();
+      const errors=[],bad=[],requests=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+      page.on('response',response=>{
+        if(response.status()>=400)bad.push(response.status()+' '+response.url());
+        if(response.url().includes('/v1/explorer/'))requests.push(response.url());
+      });
+      page.setDefaultTimeout(40000);
+      await page.setViewportSize({width:1440,height:900});
+      await page.goto(base);
+      const card=page.locator('.analytics-card[href="#/price?metric=usd&range=7d"]');
+      await card.waitFor();
+      await page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]').waitFor();
+      assert.ok(!(await card.textContent()).includes('Unknown'),'Price card must show a real qualified reference');
+      await page.getByText(/Lotus testnet.*Reference only.*No real-money use/).waitFor();
+      async function checkWidths(label){
+        for(const [width,height] of viewports){
+          await page.setViewportSize({width,height});
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' document overflow '+width);
+          assert.equal(await page.locator('.workspace-content').evaluate(el=>el.scrollWidth<=el.clientWidth),true,label+' workspace overflow '+width);
+        }
+      }
+      await checkWidths('overview');
+      // Navigate via the actual shareable card link, then inspect the chart's
+      // exact text alternative. A missing-history panel is not a pass.
+      await page.setViewportSize({width:1440,height:900});
+      await card.click();
+      await page.locator('.analytics-chart').waitFor();
+      const slider=page.getByRole('slider',{name:'Inspect chart point'});
+      await slider.waitFor();
+      await slider.focus();
+      await page.keyboard.press('End');
+      await page.getByText(/View exact data table/).click();
+      await page.getByRole('table',{name:/USD energy-spend reference/}).waitFor();
+      await checkWidths('price chart');
+      await page.setViewportSize({width:1440,height:900});
+      await page.getByRole('link',{name:'Network',exact:true}).click();
+      const stat=page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]');
+      await stat.waitFor();
+      await stat.click();
+      await page.locator('.analytics-chart').waitFor();
+      await page.getByText(/View exact data table/).click();
+      await page.getByRole('table').waitFor();
+      await checkWidths('network chart');
+      assert.ok(requests.some(url=>url.includes('/price/history?')));
+      assert.ok(requests.some(url=>url.includes('/stats/history?')));
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(bad,[]);
+      console.log(engine.name(),origin.origin,'overview and both history charts pass at all four viewports');
+      await context.close();
+    }finally{await browser.close();}
+  }
+}finally{if(proxy)await new Promise(resolve=>proxy.close(resolve));}

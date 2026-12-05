@@ -150,8 +150,14 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
       dataset=validated.sourceData;
       historyRevision=raw.revision;
       items=durableItems(raw,dataset,route,testnetReference,asKnownAt);
-      historyCoverage={scope:'canonical_timestamp_buckets',from:range.from,to:range.to,complete:true,
-        reason:'Canonical height coverage, not a guarantee of timestamp completeness; nonempty native timestamp buckets only.',
+      const step=interval==='1h'?3600000:day;
+      const earliest=Math.floor(Number(raw.timestamp_from)*1000/step)*step;
+      const latest=Math.floor(Number(raw.timestamp_through)*1000/step)*step;
+      const rangeObserved=Date.parse(range.from)>=earliest&&Date.parse(range.to)<=latest;
+      historyCoverage={scope:'canonical_timestamp_buckets',from:range.from,to:range.to,
+        complete:rangeObserved,chain_complete:true,
+        reason:rangeObserved?'Canonical nonempty native timestamp buckets; future blocks may carry earlier timestamps.'
+          :'Requested dates extend beyond observed complete timestamp buckets; canonical heights are covered, gaps are not zero values.',
         timestamp_from:raw.timestamp_from,timestamp_through:raw.timestamp_through};
     }else if(route==='/stats'){
       data=computeNetworkStatsSnapshot(metricsFrom(observation.blocksAsc),{windowBlocks,observedAt});

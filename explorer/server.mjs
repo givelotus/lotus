@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
+import {durableSeries} from './durable-history.mjs';
 import {historyPath, validDailyRange} from './dist/history.js';
 
 const args = process.argv.slice(2);
@@ -248,6 +249,27 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (req.method === 'GET' && pinned) {
+      // Startup-only gate for economic sidecars. Regular readiness remains
+      // the native chain gate so short reconciliation lag does not flap the
+      // service's underlying block and transaction availability.
+      if (incoming.pathname === '/economic-readyz') {
+        if (!statsOrigin) { unavailable(res, 'Durable economic history not configured'); return; }
+        const live = await ready();
+        if (!live) { unavailable(res, 'Native chain is unready'); return; }
+        const end = Math.floor(Date.now()/86400000)*86400000+86400000;
+        const iso = n => new Date(n).toISOString().replace('.000Z','Z');
+        const range = {from:iso(end-86400000),to:iso(end),interval:'1d',limit:1};
+        try {
+          const remote = await readResponse('/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),
+            {signal:AbortSignal.timeout(2500)},statsOrigin,2_097_152);
+          if (remote.status!==200) throw new Error('Economic history unavailable');
+          const validated = durableSeries(JSON.parse(remote.bytes),statsBinding,
+            {tip:live.state.indexed_anchor.block_id,height:live.state.indexed_anchor.height},range);
+          if (!validated.sourceData.electricity.length || !validated.sourceData.efficiency.length) throw new Error('Source baseline unavailable');
+          res.writeHead(200).end('economic ready');
+        } catch { unavailable(res,'Durable economic history has not reached the qualified native anchor'); }
+        return;
+      }
       if (incoming.pathname === '/healthz') {
         res.writeHead(200).end('ok');
         return;

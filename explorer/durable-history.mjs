@@ -30,6 +30,8 @@ export function durableSeries(series, identity, snapshot, range) {
     for (const k of ['expected_work','gross_coinbase_payout_atoms','explicit_burn_atoms','sum_difficulty_micros']) unknownInteger(b[k]);
     integer(b.first_time); integer(b.last_time); integer(b.non_coinbase_tx_count);
   }
+  const earliest=integer(series.timestamp_from), latest=integer(series.timestamp_through);
+  if(earliest>latest||latest>281474976710655n)throw new Error('Invalid durable timestamp coverage');
   const sourceData = datasets(series.sources?.electricity,series.sources?.efficiency);
   return {series,sourceData};
 }
@@ -41,8 +43,9 @@ export function durableItems(series, sourceData, route, testnet, asKnownAt) {
     const work = unknownInteger(b.expected_work);
     const payout = unknownInteger(b.gross_coinbase_payout_atoms);
     const elapsed=integer(b.last_time)-integer(b.first_time);
-    const interval = elapsed > 0n && count>1n ? fixed(elapsed,count-1n) : null;
-    const hashrate = elapsed>0n && count>1n && work!==null && priced===count ? (work*(count-1n)/(count*elapsed)).toString() : null;
+    const contiguous = integer(b.last_height)-integer(b.first_height)+1n===count;
+    const interval = contiguous && elapsed > 0n && count>1n ? fixed(elapsed,count-1n) : null;
+    const hashrate = interval!==null && work!==null && priced===count ? (work*(count-1n)/(count*elapsed)).toString() : null;
     const common = {bucket_start:b.bucket_start, from_height:b.first_height, through_height:b.last_height,
       block_count:b.block_count,provisional:b.provisional,avg_difficulty:difficulty===null?null:fixed(difficulty,count*1_000_000n),
       hashrate_hs:hashrate,avg_block_interval_secs:interval,
