@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	maxNativeOutputs = 256
-	outputPageSize   = 32
+	difficultyScale  int64 = 1_000_000_000_000_000_000
+	maxNativeOutputs       = 256
+	outputPageSize         = 32
 	// Explicit-burn coverage is separate from gross coinbase payout. Do not
 	// let unusually busy blocks hold up all chain history: leave explicit burn
 	// unknown unless every output in a safely bounded traversal was verified.
@@ -27,7 +28,7 @@ const (
 // All values are exact decimal integers; nil means not known, not zero.
 // Price-work/reward intentionally exclude genesis together.
 type economicFact struct {
-	work, difficultyMicros, payout, explicitBurn *string
+	work, difficultyScaled, payout, explicitBurn *string
 	bits                                         *int64
 }
 
@@ -74,7 +75,7 @@ func targetFacts(bits uint32) (*big.Int, *big.Int, error) {
 	}
 	diffOne, _ := compactTarget(0x1d00ffff)
 	work := new(big.Int).Quo(new(big.Int).Lsh(big.NewInt(1), 256), new(big.Int).Add(target, big.NewInt(1)))
-	difficulty := new(big.Int).Quo(new(big.Int).Mul(diffOne, big.NewInt(1_000_000)), target)
+	difficulty := new(big.Int).Quo(new(big.Int).Mul(diffOne, big.NewInt(difficultyScale)), target)
 	return work, difficulty, nil
 }
 
@@ -336,7 +337,7 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 	}
 	bitsInt := int64(bits)
 	fact.bits = &bitsInt
-	fact.difficultyMicros = decimal(difficulty)
+	fact.difficultyScaled = decimal(difficulty)
 	if b.height > 0 {
 		fact.work = decimal(work)
 	}
