@@ -92,7 +92,7 @@
     "ecosystem": {
       "heading": "Itinayo sa Lotus",
       "more": "Tingnan ang buong ecosystem →",
-      "intro": "Mga totoong aplikasyon na itinatayo na sa mga pagbabayad, native token, at covenant ng Lotus—mula sa mga non-custodial exchange at sealed-bid auction hanggang sa mga messaging at social app na walang spam.",
+      "intro": "Mga totoong app na itinatayo sa mga bayad, native token, at covenant ng Lotus—mula sa non-custodial na palitan at prediction market hanggang sa pag-aaral, mobile top-up, at pribadong pagmemensahe.",
       "padmaswap": {
         "subtitle": "Mga token at spot · Staging",
         "body": "Maglunsad ng mga native Lotus token at makipagkalakalan sa mga non-custodial constant-product pool at limit order—direktang ipinatutupad ng mga covenant ng Lotus nang walang wrapper contract.",
@@ -103,20 +103,20 @@
         "body": "Mga non-custodial na binary forecast at bounded futures na awtomatikong nase-settle ng mga on-chain spending rule—walang operator key at walang tagapamagitan na humahawak ng pondo.",
         "cta": "Buksan ang staging preview ↗"
       },
-      "bidenvelope": {
-        "subtitle": "Mga sealed-bid auction · Staging",
-        "body": "Mga online sealed-bid auction na ligtas sa sniping at shill bidding, kung saan walang sinuman—kahit ang host—ang makakasilip sa mga bid bago maubos ang oras.",
-        "cta": "Buksan ang staging preview ↗"
+      "learngains": {
+        "subtitle": "Matuto at kumita ng XPI",
+        "body": "Libreng adaptive na pag-aaral na may spaced repetition at procedural math—may opsyonal na Earn XPI mode na direktang nagbibigay ng Lotus habang nag-aaral ka.",
+        "cta": "Bisitahin ang learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Pribadong pagmemensahe at pera",
         "body": "Pribadong naka-encrypt na pagmemensahe at mga forum ng komunidad na parang Signal/Telegram na may native XPI na pagbabayad at anti-spam stamp—tinatanggal ang spam nang walang mga ad o algorithm.",
         "cta": "Tuklasin ang Rapture →"
       },
-      "pairamour": {
-        "subtitle": "Dating · Malapit nang dumating sa Lotus",
-        "body": "Moderno at praktikal na dating (“Hanapin ang kapareha mo”) na ginawa para sa mabilis at direktang koneksyon—nagdaragdag na ng native na pagbabayad gamit ang Lotus.",
-        "cta": "Bisitahin ang pairamour.com ↗"
+      "topup": {
+        "subtitle": "Load, data at gift card · Malapit na",
+        "body": "Tindahang walang account para sa prepaid mobile load, data, utilities, travel eSIM, at gift card—direktang binabayaran gamit ang XPI sa Vase.",
+        "cta": "Malapit na"
       }
     },
     "bridge": {

@@ -92,7 +92,7 @@
     "ecosystem": {
       "heading": "Built on Lotus",
       "more": "View full ecosystem →",
-      "intro": "Real applications already building on Lotus payments, native tokens, and covenants—from non-custodial exchanges and sealed-bid auctions to spam-free messaging and social apps.",
+      "intro": "Real applications already building on Lotus payments, native tokens, and covenants—from non-custodial exchanges and prediction markets to learning, mobile top-ups, and private messaging.",
       "padmaswap": {
         "subtitle": "Tokens & spot · Staging",
         "body": "Launch native Lotus tokens and trade on non-custodial constant-product pools and limit orders—enforced directly by Lotus covenants with zero wrapper contracts.",
@@ -103,20 +103,20 @@
         "body": "Non-custodial binary forecasts and bounded futures settled automatically by on-chain spending rules—no operator keys and no middleman holding funds.",
         "cta": "Open staging preview ↗"
       },
-      "bidenvelope": {
-        "subtitle": "Sealed-bid auctions · Staging",
-        "body": "Snipe-free, shill-proof sealed-bid online auctions where nobody—not even the host—can peek at bids before the clock hits zero.",
-        "cta": "Open staging preview ↗"
+      "learngains": {
+        "subtitle": "Learn & earn XPI",
+        "body": "Free adaptive learning powered by spaced repetition and procedural math—with an optional Earn XPI mode that rewards learners directly in Lotus as they study.",
+        "cta": "Visit learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Private messaging & money",
         "body": "Signal/Telegram-style private encrypted messaging and community forums with native XPI payments and anti-spam stamps—eliminating spam without ads or algorithms.",
         "cta": "Explore Rapture →"
       },
-      "pairamour": {
-        "subtitle": "Dating · Lotus coming soon",
-        "body": "Modern pragmatic dating (“Find your complement”) built for fast, direct connections—adding native Lotus payments.",
-        "cta": "Visit pairamour.com ↗"
+      "topup": {
+        "subtitle": "Airtime, data & gift cards · Coming soon",
+        "body": "Account-free storefront for prepaid mobile airtime, data, utilities, travel eSIMs, and closed-loop gift cards—paid directly in XPI via Vase.",
+        "cta": "Coming soon"
       }
     },
     "bridge": {

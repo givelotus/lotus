@@ -77,6 +77,8 @@ export function SendView({ app, state }) {
   const [errors, setErrors] = useState({});
   const [confirm, setConfirm] = useState(null);
   const [result, setResult] = useState(null);
+  const [reviewError, setReviewError] = useState(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const p = state.profile;
   if (state.wallet === null) return html`<${NoWallet} state=${state} />`;
 
@@ -87,27 +89,56 @@ export function SendView({ app, state }) {
 
   const review = async (e) => {
     e.preventDefault();
-    // Addresses still inside the validation debounce are checked now.
+    if (reviewBusy) return;
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+    // Revalidate the captured address strings at review time. The debounced
+    // UI verdict can lag a recent edit; it must never authorize a prior address.
+    const reviewed = {};
     for (const r of recipients) {
-      const v = validations.current[r.id];
-      if (r.address.trim() && v?.status !== 'valid' && v?.status !== 'invalid') {
-        try {
-          const res = await app.rpc.call('validateaddress', [r.address.trim()]);
-          validations.current[r.id] = res.isvalid
-            ? { status: 'valid', message: '', normalized: res.address }
-            : { status: 'invalid', message: 'not a valid address for this node' };
-        } catch {
-          // leave it unchecked; checkRecipients reports it
-        }
+      const address = r.address.trim();
+      if (!address) continue;
+      try {
+        const res = await app.rpc.call('validateaddress', [address]);
+        reviewed[r.id] = res.isvalid
+          ? { status: 'valid', message: '', normalized: res.address }
+          : { status: 'invalid', message: 'not a valid address for this node' };
+      } catch {
+        reviewed[r.id] = { status: 'unknown', message: 'unable to verify address' };
       }
     }
-    const { errors: errs, outputs } = checkRecipients(recipients, validations.current, p.decimals);
+    const { errors: errs, outputs } = checkRecipients(recipients, reviewed, p.decimals);
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    // Fee preview only; the real fee is read back after sending.
+    const native = p.network.kind === 'lotus-v2';
+    if (native && !p.wallet.nativeSending) throw new Error('This node does not advertise native wallet sending. Upgrade Lotusd before sending native funds.');
+    // The native path reviews a funded PSBT and signs that exact document.
+    // Legacy fee preview is best-effort and keeps the existing sendmany path.
     let fee = null;
     let feeError = null;
-    try {
+    let psbt = null;
+    if (native) {
+      const funded = await app.walletCall('walletcreatefundednativepsbt', [
+        outputs.map((o) => ({ [o.address]: toRpc(o.units, p.decimals) })),
+        outputs.flatMap((o, i) => (o.subtractFee ? [i] : [])),
+      ]);
+      if (typeof funded.psbt !== 'string' || !funded.psbt) throw new Error('Node did not return a funded native PSBT.');
+      if (funded.fee === null || funded.fee === undefined) throw new Error('Node did not return the reviewed fee.');
+      fee = fromRpc(funded.fee, p.decimals);
+      if (fee < 0n) throw new Error('Node returned an invalid network fee.');
+      if (!Array.isArray(funded.recipient_amounts) || funded.recipient_amounts.length !== outputs.length) throw new Error('Node did not return the reviewed recipient amounts.');
+      let deducted = 0n;
+      for (let i = 0; i < outputs.length; i++) {
+        const output = outputs[i];
+        const net = fromRpc(funded.recipient_amounts[i], p.decimals);
+        if (net <= 0n || net > output.units || (!output.subtractFee && net !== output.units)) throw new Error('Node returned an invalid reviewed recipient amount.');
+        output.netUnits = net;
+        deducted += output.units - net;
+      }
+      if (deducted !== (outputs.some((o) => o.subtractFee) ? fee : 0n)) throw new Error('Reviewed amounts do not match the network fee.');
+      psbt = funded.psbt;
+    } else try {
       const funded = await app.walletCall('walletcreatefundedpsbt', [
         [],
         outputs.map((o) => ({ [o.address]: toRpc(o.units, p.decimals) })),
@@ -119,7 +150,9 @@ export function SendView({ app, state }) {
       feeError = describeError(err);
     }
     const wi = state.walletInfo;
-    setConfirm({ outputs, fee, feeError, needsUnlock: wi?.unlocked_until !== undefined && Number(wi.unlocked_until) === 0 });
+    setConfirm({ outputs, fee, feeError, psbt, needsUnlock: wi?.unlocked_until !== undefined && Number(wi.unlocked_until) === 0 });
+    } catch (err) { setReviewError(err); }
+    finally { setReviewBusy(false); }
   };
 
   return html`
@@ -135,12 +168,14 @@ export function SendView({ app, state }) {
       ${recipients.map((r, i) => html`
         <${Recipient} key=${r.id} app=${app} profile=${p} r=${r} index=${i} count=${recipients.length}
           onChange=${update(i)} onRemove=${remove(i)} onValidation=${onValidation} errors=${errors[r.id]} />`)}
+      ${p.wallet.nativeSending ? html`<p class="muted">Native payments use confirmed funds. Wait for pending payments and change to confirm before spending them.</p>` : null}
+      <${ErrorText} error=${reviewError} />
       <div class="actions">
         <button type="button" class="secondary" onClick=${() => setRecipients((rs) => [...rs, blank()])}>Add recipient</button>
         <button type="button" class="secondary" onClick=${clear}>Clear all</button>
         <span class="spacer"></span>
-        <span class="muted">Available: <${Amount} value=${state.balances?.mine?.trusted} profile=${p} /></span>
-        <button type="submit">Review</button>
+        <span class="muted">${p.wallet.nativeSending ? 'Wallet balance:' : 'Available:'} <${Amount} value=${state.balances?.mine?.trusted} profile=${p} /></span>
+        <button type="submit" disabled=${reviewBusy}>${reviewBusy ? 'Preparing…' : 'Review'}</button>
       </div>
       ${confirm ? html`<${ConfirmSend} app=${app} state=${state} confirm=${confirm}
           onClose=${() => setConfirm(null)}
@@ -155,6 +190,11 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
   const [error, setError] = useState(null);
   const total = confirm.outputs.reduce((s, o) => s + o.units, 0n);
   const anySubtract = confirm.outputs.some((o) => o.subtractFee);
+  // Bind every native wallet call (including the eventual lock) to the wallet
+  // whose transaction was reviewed, even if the selected wallet changes.
+  const callWallet = confirm.psbt
+    ? (method, params = []) => app.rpc.call(method, params, { wallet: state.wallet })
+    : (method, params = []) => app.walletCall(method, params);
 
   const send = async () => {
     setBusy(true);
@@ -162,19 +202,28 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
     let unlocked = false;
     try {
       if (confirm.needsUnlock) {
-        await app.walletCall('walletpassphrase', [passphrase, 60]);
+        await callWallet('walletpassphrase', [passphrase, 60]);
         unlocked = true;
       }
       const amounts = {};
       for (const o of confirm.outputs) Object.defineProperty(amounts, o.address, { value: toRpc(o.units, p.decimals), enumerable: true });
       const subtract = confirm.outputs.filter((o) => o.subtractFee).map((o) => o.address);
-      const txid = await app.walletCall('sendmany', ['', amounts, null, null, subtract]);
-      for (const o of confirm.outputs) {
-        if (o.label) await app.walletCall('setlabel', [o.address, o.label]).catch(() => {});
+      let txid;
+      if (confirm.psbt) {
+        const processed = await callWallet('walletprocesspsbt', [confirm.psbt, true, 'DEFAULT']);
+        if (!processed.complete) throw new Error('The wallet could not fully sign the reviewed native payment.');
+        const final = await app.rpc.call('finalizepsbt', [processed.psbt]);
+        if (!final.complete || typeof final.hex !== 'string' || !final.hex) throw new Error('The reviewed native payment could not be finalized.');
+        txid = await app.rpc.call('sendrawtransaction', [final.hex]);
+      } else {
+        txid = await callWallet('sendmany', ['', amounts, null, null, subtract]);
       }
-      let fee = null;
-      try {
-        const tx = await app.walletCall('gettransaction', [txid]);
+      for (const o of confirm.outputs) {
+        if (o.label) await callWallet('setlabel', [o.address, o.label]).catch(() => {});
+      }
+      let fee = confirm.psbt ? confirm.fee : null;
+      if (!confirm.psbt) try {
+        const tx = await callWallet('gettransaction', [txid]);
         fee = -fromRpc(tx.fee, p.decimals);
       } catch {
         // the fee display is best effort
@@ -183,7 +232,7 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
     } catch (e) {
       setError(e instanceof RpcError && e.code === RPC_WALLET_PASSPHRASE_INCORRECT ? new Error('The passphrase is incorrect.') : e);
     } finally {
-      if (unlocked) await app.walletCall('walletlock').catch(() => {});
+      if (unlocked) await callWallet('walletlock').catch(() => {});
       setPassphrase('');
       setBusy(false);
     }
@@ -195,7 +244,7 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
         <tbody>
           ${confirm.outputs.map((o) => html`
             <tr><td class="mono wrap">${o.address}${o.label ? html`<div class="muted">${o.label}</div>` : null}</td>
-                <td class="num"><${Amount} units=${o.units} profile=${p} />${o.subtractFee ? html`<div class="muted">minus fee</div>` : null}</td></tr>`)}
+                <td class="num"><${Amount} units=${o.netUnits ?? o.units} profile=${p} />${o.subtractFee ? html`<div class="muted">${o.netUnits !== undefined ? 'after fee' : 'minus fee'}</div>` : null}</td></tr>`)}
         </tbody>
         <tfoot>
           <tr><th>Fee</th><td class="num" data-testid="fee-preview">${confirm.fee !== null

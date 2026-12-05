@@ -92,7 +92,7 @@
     "ecosystem": {
       "heading": "Gebaut auf Lotus",
       "more": "Gesamtes Ökosystem ansehen →",
-      "intro": "Echte Anwendungen entstehen bereits auf Basis von Lotus-Zahlungen, nativen Token und Covenants – von nicht-verwahrenden Börsen und verdeckten Auktionen bis hin zu spamfreiem Messaging und Social-Apps.",
+      "intro": "Echte Anwendungen auf Basis von Lotus-Zahlungen, nativen Token und Covenants – von nicht-verwahrenden Börsen und Prognosemärkten bis zu Lernen, Mobilfunk-Aufladungen und privatem Messaging.",
       "padmaswap": {
         "subtitle": "Token & Spot · Staging",
         "body": "Erstelle native Lotus-Token und handle über nicht-verwahrende Constant-Product-Pools und Limit-Orders – direkt durch Lotus-Covenants durchgesetzt, ganz ohne Wrapper-Contracts.",
@@ -103,20 +103,20 @@
         "body": "Nicht-verwahrende binäre Prognosen und begrenzte Futures, die automatisch durch On-Chain-Ausgaberegeln abgerechnet werden – ohne Betreiberschlüssel und ohne Mittelsmann, der Gelder hält.",
         "cta": "Staging-Vorschau öffnen ↗"
       },
-      "bidenvelope": {
-        "subtitle": "Verdeckte Auktionen · Staging",
-        "body": "Online-Auktionen mit verdeckten Geboten ohne Sniping und ohne Scheingebote, bei denen niemand – nicht einmal der Gastgeber – vor Ablauf der Zeit in Gebote schauen kann.",
-        "cta": "Staging-Vorschau öffnen ↗"
+      "learngains": {
+        "subtitle": "Lernen & XPI verdienen",
+        "body": "Kostenloses adaptives Lernen mit Spaced Repetition und prozeduraler Mathematik – mit optionalem Modus, um beim Lernen direkt XPI zu erhalten.",
+        "cta": "learngains.com besuchen ↗"
       },
       "rapture": {
         "subtitle": "Private Nachrichten & Geld",
         "body": "Privat verschlüsselte Nachrichten und Community-Foren im Stil von Signal und Telegram mit nativen XPI-Zahlungen und Anti-Spam-Marken – spamfrei ohne Werbung oder Algorithmen.",
         "cta": "Rapture entdecken →"
       },
-      "pairamour": {
-        "subtitle": "Dating · Lotus demnächst verfügbar",
-        "body": "Modernes, pragmatisches Dating („Finde dein Gegenstück“) für schnelle, direkte Kontakte – bald mit nativen Lotus-Zahlungen.",
-        "cta": "pairamour.com besuchen ↗"
+      "topup": {
+        "subtitle": "Guthaben, Daten & Geschenkkarten · Demnächst",
+        "body": "Kontofreier Shop für Prepaid-Mobilfunkguthaben, Datenpakete, Versorger, Reise-eSIMs und Geschenkkarten – direkt in XPI über Vase bezahlt.",
+        "cta": "Demnächst"
       }
     },
     "bridge": {

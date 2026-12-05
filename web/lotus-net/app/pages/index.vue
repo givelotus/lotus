@@ -163,11 +163,11 @@ useSeoMeta({
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
-            <h3>BidEnvelope</h3>
-            <p class="card-subtitle">{{ t('home.ecosystem.bidenvelope.subtitle') }}</p>
+            <h3>LearnGains</h3>
+            <p class="card-subtitle">{{ t('home.ecosystem.learngains.subtitle') }}</p>
           </div>
-          <p class="card-body">{{ t('home.ecosystem.bidenvelope.body') }}</p>
-          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.bidenvelope.cta') }}</a>
+          <p class="card-body">{{ t('home.ecosystem.learngains.body') }}</p>
+          <a href="https://learngains.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.learngains.cta') }}</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
@@ -179,11 +179,11 @@ useSeoMeta({
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
-            <h3>PairAmour</h3>
-            <p class="card-subtitle">{{ t('home.ecosystem.pairamour.subtitle') }}</p>
+            <h3>Lotus Top Up</h3>
+            <p class="card-subtitle">{{ t('home.ecosystem.topup.subtitle') }}</p>
           </div>
-          <p class="card-body">{{ t('home.ecosystem.pairamour.body') }}</p>
-          <a href="https://pairamour.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.pairamour.cta') }}</a>
+          <p class="card-body">{{ t('home.ecosystem.topup.body') }}</p>
+          <span class="card-status">{{ t('home.ecosystem.topup.cta') }}</span>
         </article>
       </div>
     </section>
@@ -457,6 +457,12 @@ useSeoMeta({
   margin: 0 0 1rem;
   font-size: 0.96rem;
   line-height: 1.52;
+}
+
+.card-status {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #6b5571;
 }
 
 .bridge-grid {
