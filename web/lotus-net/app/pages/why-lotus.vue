@@ -435,102 +435,123 @@ useHead({
         <table class="compare-table chain-matrix-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('whyLotus.chainMatrix.columns.dimension') }}</th>
-              <th scope="col">{{ t('whyLotus.chainMatrix.columns.bitcoin') }}</th>
-              <th scope="col">{{ t('whyLotus.chainMatrix.columns.ethereum') }}</th>
-              <th scope="col">{{ t('whyLotus.chainMatrix.columns.solana') }}</th>
-              <th scope="col">{{ t('whyLotus.chainMatrix.columns.bchEcash') }}</th>
-              <th scope="col">{{ t('whyLotus.chainMatrix.columns.lotus') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.network') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.tps') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.fee') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.finality') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.consensus') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.walletSafety') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.monetaryPolicy') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <th scope="row">Theoretical / design-load TPS</th>
-              <td data-label="Bitcoin (BTC)">~7 TPS base layer (4 MWU / 10 min cap)</td>
-              <td data-label="Ethereum (ETH)">~15–30 TPS L1 (higher via L2 rollups)</td>
-              <td data-label="Solana (SOL)">~65,000 theoretical (~2,000–4,000 sustained non-vote)</td>
-              <td data-label="Bitcoin Cash / eCash">~100–250 TPS (32 MB / 10 min; adaptive on BCH)</td>
-              <td data-label="Lotus (XPI)">~100,000 TPS design load (12M standard payments / 120s block; no fixed cap)</td>
+            <tr class="lotus-row">
+              <th scope="row">Lotus (XPI)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~100,000 design load (12M tx / 120s; no fixed cap)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">Sub-cent (unified <code>cu</code> parabolic pricing)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">Sub-second Snowstorm + 2 min PoW blocks</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (BLAKE3) + Snowstorm polling</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Multi-branch MAST + static <code>cu</code> VM; zero blind signing or revert gas loss</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Difficulty-governed √work tail + 50% fee &amp; congestion burn</td>
             </tr>
             <tr>
-              <th scope="row">Typical payment fee</th>
-              <td data-label="Bitcoin (BTC)">$1–$50+ during congestion</td>
-              <td data-label="Ethereum (ETH)">$0.50–$20+ on L1 (sub-cent on L2s)</td>
-              <td data-label="Solana (SOL)">&lt;$0.01 (priority spikes on hot-account contention)</td>
-              <td data-label="Bitcoin Cash / eCash">&lt;$0.01</td>
-              <td data-label="Lotus (XPI)">Sub-cent (unified <code>cu</code> parabolic pricing)</td>
+              <th scope="row">Banks &amp; Fiat (Cards / ACH / Wire)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~65,000+ (card networks; centralized)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">2–3% merchant interchange; $15–$50 wires</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">Instant auth; 1–5 days settlement (reversible up to 120d)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">Central banks &amp; permissioned clearinghouses</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Custodial; fraud reversible, accounts freezable</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Discretionary central-bank &amp; commercial credit issuance</td>
             </tr>
             <tr>
-              <th scope="row">Consensus &amp; sybil anchor</th>
-              <td data-label="Bitcoin (BTC)">PoW (SHA-256d)</td>
-              <td data-label="Ethereum (ETH)">Proof-of-Stake (Gasper)</td>
-              <td data-label="Solana (SOL)">PoS + Proof-of-History</td>
-              <td data-label="Bitcoin Cash / eCash">PoW (SHA-256d); eCash adds Avalanche staking</td>
-              <td data-label="Lotus (XPI)">PoW (BLAKE3) + Snowstorm finality polling</td>
+              <th scope="row">Bitcoin (BTC)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~7 TPS base layer (4 MWU / 10 min cap)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">$1–$50+ during congestion</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">~10 min blocks; ~60 min economic finality</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (SHA-256d)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Minimal stack script; no native covenants or tokens</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Fixed 21M cap; 4-year halvings drop subsidy to 0</td>
             </tr>
             <tr>
-              <th scope="row">Finality &amp; checkout speed</th>
-              <td data-label="Bitcoin (BTC)">~10 min blocks; ~60 min economic finality</td>
-              <td data-label="Ethereum (ETH)">12s slots; ~13 min finality</td>
-              <td data-label="Solana (SOL)">~400 ms slots; ~12s finalized</td>
-              <td data-label="Bitcoin Cash / eCash">~10 min blocks; eCash ~2–3s Avalanche finality</td>
-              <td data-label="Lotus (XPI)">Sub-second Snowstorm pre-consensus + 2 min PoW blocks</td>
+              <th scope="row">Ethereum (ETH)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~15–30 TPS L1 (thousands via L2 rollups)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">$0.50–$20+ L1 (sub-cent on L2s)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">12s slots; ~13 min finality</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">Proof-of-Stake (Gasper)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">EVM global state; blind approvals &amp; revert gas loss</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Staking issuance + EIP-1559 base-fee burn</td>
             </tr>
             <tr>
-              <th scope="row">Execution &amp; parallelism</th>
-              <td data-label="Bitcoin (BTC)">UTXO; parallel sig checks, limited script</td>
-              <td data-label="Ethereum (ETH)">Account / shared global state (sequential per block)</td>
-              <td data-label="Solana (SOL)">Account / declared read-write locks (Sealevel)</td>
-              <td data-label="Bitcoin Cash / eCash">UTXO; parallel verification across disjoint coins</td>
-              <td data-label="Lotus (XPI)">UTXO; parallel verification across cores, zero global state locks</td>
+              <th scope="row">Solana (SOL)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~65,000 theoretical (~2,000–4,000 sustained non-vote)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">&lt;$0.01 (priority spikes on hot accounts)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">~400 ms slots; ~12s finalized</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoS + Proof-of-History</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">BPF programs; simulation can drift before inclusion</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Disinflationary staking schedule + 50% fee burn</td>
             </tr>
             <tr>
-              <th scope="row">Smart contracts &amp; wallet safety</th>
-              <td data-label="Bitcoin (BTC)">Minimal stack script; no native covenants</td>
-              <td data-label="Ethereum (ETH)">Turing-complete EVM; blind approvals &amp; revert gas loss</td>
-              <td data-label="Solana (SOL)">BPF/SBF programs; simulation can drift before inclusion</td>
-              <td data-label="Bitcoin Cash / eCash">UTXO covenants (BCH CashScript); no static <code>cu</code> cap</td>
-              <td data-label="Lotus (XPI)">Multi-branch MAST covenants + static <code>cu</code> VM; zero blind signing or revert gas loss</td>
+              <th scope="row">XRP Ledger (XRP)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~1,500–3,400 TPS</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">&lt;$0.001 (fee burned)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">~3–5s deterministic ledger close</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">Federated Unique Node List (UNL)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Built-in payment primitives; limited programmability</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">100B pre-mined supply; escrow release + fee burn</td>
             </tr>
             <tr>
-              <th scope="row">UTXO / state commitment</th>
-              <td data-label="Bitcoin (BTC)">None in header (external Utreexo optional)</td>
-              <td data-label="Ethereum (ETH)">Merkle Patricia Trie in header</td>
-              <td data-label="Solana (SOL)">Accounts Lattice Hash (bank snapshots)</td>
-              <td data-label="Bitcoin Cash / eCash">None in header</td>
-              <td data-label="Lotus (XPI)">Prefix-compressed 16-ary UTXO SMT (<code>UtxoRoot</code>) in every 134B header</td>
+              <th scope="row">BNB Chain (BNB)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~2,000–5,000 TPS (high gas-limit EVM)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">~$0.01–$0.10</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">~0.75–3s blocks; ~2–8s fast finality</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">Proof of Staked Authority (small validator set)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">EVM; same blind-approval &amp; revert-gas risks</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Pre-mined supply with periodic auto-burn</td>
             </tr>
             <tr>
-              <th scope="row">Native tokens</th>
-              <td data-label="Bitcoin (BTC)">Indexer overlays only (BRC-20, Runes)</td>
-              <td data-label="Ethereum (ETH)">Contract-level (ERC-20 / ERC-721)</td>
-              <td data-label="Solana (SOL)">SPL Token program accounts</td>
-              <td data-label="Bitcoin Cash / eCash">CashTokens (BCH) / ALP &amp; SLP (eCash)</td>
-              <td data-label="Lotus (XPI)">Consensus-enforced native tokens + mandatory transfer rules</td>
+              <th scope="row">TRON (TRX)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~2,000 TPS</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">Bandwidth/Energy staking or ~$0.10–$2+</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">3s blocks; ~57s solidity</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">Delegated PoS (27 Super Representatives)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">TVM (EVM-derived); blind approvals &amp; energy drains</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Block rewards to 27 delegates + energy fee burn</td>
             </tr>
             <tr>
-              <th scope="row">Monetary policy &amp; security budget</th>
-              <td data-label="Bitcoin (BTC)">Fixed 21M cap; halvings drop subsidy to 0</td>
-              <td data-label="Ethereum (ETH)">Staking issuance + EIP-1559 base-fee burn</td>
-              <td data-label="Solana (SOL)">Disinflationary staking schedule + 50% fee burn</td>
-              <td data-label="Bitcoin Cash / eCash">Fixed 21M cap (halvings)</td>
-              <td data-label="Lotus (XPI)">Difficulty-governed PoW tail (√work) + 50% base-fee &amp; congestion burn</td>
+              <th scope="row">Cardano (ADA)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~250–1,000 TPS (eUTXO; L2 Hydra higher)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">~$0.10–$0.30</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">~20s blocks; ~5–15 min settlement</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">Proof-of-Stake (Ouroboros)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">eUTXO (Plutus); deterministic fees, no header UTXO tree</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">45B cap with decaying staking reserve</td>
             </tr>
             <tr>
-              <th scope="row">Fee &amp; state-bloat model</th>
-              <td data-label="Bitcoin (BTC)">Weight-unit auction; UTXOs live forever</td>
-              <td data-label="Ethereum (ETH)">Gas + EIP-1559 base fee; state grows indefinitely</td>
-              <td data-label="Solana (SOL)">Compute units + rent-exempt account deposits</td>
-              <td data-label="Bitcoin Cash / eCash">Byte fee; UTXOs live forever</td>
-              <td data-label="Lotus (XPI)">Unified <code>cu</code> parabolic pricing + fee-backed UTXO expiry sweep</td>
+              <th scope="row">Dogecoin (DOGE)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~33 TPS (1 MB / 1 min cap)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">~$0.01–$0.10</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">1 min blocks; ~10–30 min finality</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (Scrypt AuxPoW merged with Litecoin)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Legacy Bitcoin Script; no covenants or native tokens</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Fixed 10,000 DOGE/block tail (no difficulty link)</td>
             </tr>
             <tr>
-              <th scope="row">Light-client history proofs</th>
-              <td data-label="Bitcoin (BTC)">Linear header chain (SPV)</td>
-              <td data-label="Ethereum (ETH)">Sync committee BLS light client</td>
-              <td data-label="Solana (SOL)">Trusted RPC / validator checkpoints</td>
-              <td data-label="Bitcoin Cash / eCash">Linear header chain (SPV)</td>
-              <td data-label="Lotus (XPI)">Logarithmic MMR <code>history_root</code> in every header</td>
+              <th scope="row">Bitcoin Cash / eCash (BCH/XEC)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~100–250 TPS (32 MB / 10 min; adaptive on BCH)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">&lt;$0.01</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">10 min blocks; eCash ~2–3s Avalanche finality</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (SHA-256d); eCash adds Avalanche staking</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">UTXO covenants (BCH CashTokens); no header UTXO tree or <code>cu</code> burn</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Fixed 21M cap (4-year halvings)</td>
+            </tr>
+            <tr>
+              <th scope="row">Monero (XMR)</th>
+              <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~30–100 TPS (dynamic block size)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">~$0.01–$0.05</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">2 min blocks; ~20 min (10-block lock)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (RandomX CPU-oriented)</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Default privacy (ring sigs / Stealth / Bulletproofs); no smart contracts</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Fixed 0.6 XMR/block tail emission</td>
             </tr>
           </tbody>
         </table>
@@ -761,7 +782,14 @@ useHead({
 }
 .cta-band h2 {
   color: var(--purple);
-  margin-bottom: 0.65rem;
+  border-top: 0;
+  padding-top: 0;
+  margin: 0 0 0.65rem;
+}
+.eyebrow + h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
 }
 .cta-band .hero-actions {
   margin: 1.2rem 0 0;
@@ -822,8 +850,22 @@ useHead({
 }
 .chain-matrix-table th,
 .chain-matrix-table td {
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   padding: 0.65rem 0.7rem;
+}
+.chain-matrix-table thead th:last-child,
+.chain-matrix-table tbody td:last-child {
+  background: transparent;
+  font-weight: inherit;
+}
+.chain-matrix-table tbody tr.lotus-row th,
+.chain-matrix-table tbody tr.lotus-row td {
+  background: #f6edf8;
+  font-weight: 600;
+}
+.chain-matrix-table tbody tr.lotus-row th {
+  color: var(--purple);
+  font-weight: 800;
 }
 .chain-matrix-table tbody th {
   min-width: 9.5rem;

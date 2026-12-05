@@ -190,12 +190,13 @@
       "heading": "Lotus と他チェーンの比較",
       "intro": "すべてのブロックチェーンには現実のエンジニアリング上のトレードオフがあります。日常決済・ウォレット・スマートコントラクトに重要な項目について、Lotus と Bitcoin、Ethereum、Solana、Bitcoin Cash / eCash を事実ベースで比較します。",
       "columns": {
-        "dimension": "比較項目",
-        "bitcoin": "Bitcoin (BTC)",
-        "ethereum": "Ethereum (ETH)",
-        "solana": "Solana (SOL)",
-        "bchEcash": "Bitcoin Cash / eCash",
-        "lotus": "Lotus (XPI)"
+        "network": "ネットワーク / 方式",
+        "tps": "理論 TPS",
+        "fee": "標準手数料",
+        "finality": "ファイナリティ",
+        "consensus": "コンセンサス",
+        "walletSafety": "ウォレット安全性と契約",
+        "monetaryPolicy": "金融政策"
       }
     }
   },
