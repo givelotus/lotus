@@ -301,7 +301,13 @@ and Node Explorer process serve HTTP to the production browser `Client` schema
 validator before and after a native reorg. The test checks durable paginated
 history, stale cursor rejection, genesis-reconciled facts, exact source
 observation IDs, source health string encoding, methodology, source endpoints,
-as-known cutoff, noncommercial qualification and strict failure. A second
+as-known cutoff, source revision audit, noncommercial qualification and strict failure.
+Both fixtures first prove `/economic-readyz` rejects a baseline-only source.
+An explicitly synthetic current-period provider workbook is parsed and published
+through the actual Go poll transaction under a separate source-writer role;
+only then must readiness pass, and the old source-vintage cursor become stale.
+Pinned historical source values remain unchanged; synthetic later-period test
+records exist only in disposable databases. A second
 fixture uses captured real public-testnet genesis/block-one facts with a
 synthetic historical height-one snapshot and the canonical public-testnet
 profile/Host gate; this verifies a positive modeled testnet reference without
