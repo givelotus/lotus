@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lotus_dart/lotus.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
@@ -15,6 +14,11 @@ import 'package:vase/features/contacts/contacts_page.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'secure_storage_test.dart' show MemoryStorage;
+
+import 'package:lotus_dart/lotus.dart' show Address, NetworkType;
+import 'package:lotus_dart/v2.dart' show V2Network;
+
+import 'support/v2_fixture.dart';
 
 class _Storage extends MemoryStorage {
   _Storage(super.values, {super.failKey});
@@ -70,10 +74,30 @@ class _SyncDeviceContacts extends DeviceContacts {
 }
 
 void main() {
-  final address = Address.fromHex(
-    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
-    NetworkType.MAIN,
-  ).toXAddress();
+  test(
+    'testnet contacts do not open or rewrite the regtest address book',
+    () async {
+      final storage = _Storage({contactsStorageKey: 'previous address book'});
+      final model = ContactsModel(storage: storage, network: V2Network.testnet);
+      await model.load();
+      expect(model.loaded, true);
+      expect(model.contacts, isEmpty);
+      final address = fixtureKey(1).address(V2Network.testnet).encode();
+      await model.save(name: 'Testnet contact', address: address);
+      expect(storage.values[contactsStorageKey], 'previous address book');
+      expect(storage.writes, ['vase_contacts_v2_public_testnet']);
+      final reopened = ContactsModel(
+        storage: storage,
+        network: V2Network.testnet,
+      );
+      await reopened.load();
+      expect(reopened.contacts.single.address, address);
+      reopened.dispose();
+      model.dispose();
+    },
+  );
+
+  final address = fixtureAddress;
   late _Storage storage;
   late ContactsModel model;
   setUp(() {
@@ -210,6 +234,12 @@ void main() {
         'wrong',
         '$address?amount=10',
         '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+        // A V1 XAddress and a V2 testnet address are other chains.
+        Address.fromHex(
+          '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+          NetworkType.MAIN,
+        ).toXAddress(),
+        fixtureKey(3).address(V2Network.testnet).encode(),
       ]) {
         await expectLater(
           model.save(name: 'Alice', address: bad),

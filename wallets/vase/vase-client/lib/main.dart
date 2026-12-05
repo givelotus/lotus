@@ -1,73 +1,178 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
-import 'package:vase/chronik-client/client.dart';
+import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/send/send_page.dart';
 import 'package:vase/features/wallet/wallet_lifecycle_watcher.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/utils/payment.dart';
 
-void main() async {
+Future<void> main() async {
+  checkV2NetworkSelector(walletNetworkSelector);
   WidgetsFlutterBinding.ensureInitialized();
-  // All app routes have direct-linkable paths, including pushed detail pages.
   GoRouter.optionURLReflectsImperativeAPIs = true;
-  await SentryFlutter.init(
-    (options) {
-      options.dsn =
-          'https://c6a61e7ac13b413d8bb529c3c05b0ab1@o1111989.ingest.sentry.io/6141317';
-      options.tracesSampleRate = kReleaseMode ? 1.0 : 0.0;
-      options.environment = kReleaseMode ? 'production' : 'development';
-    },
-    appRunner: () async {
-      final chronik = ChronikClient(
-        const String.fromEnvironment(
-          'CHRONIK_URL',
-          defaultValue: 'https://chronik.be.cash/xpi',
-        ),
-      );
-      return runApp(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider(create: (_) => WalletModel(chronik)),
-            ChangeNotifierProvider(create: (_) => SendModel()),
-            ChangeNotifierProvider(create: (_) => NumpadModel()),
-          ],
-          child: VaseApp(),
-        ),
-      );
-    },
+
+  final nativeLinks =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+  final appLinks = nativeLinks ? AppLinks() : null;
+  String? initialLink;
+  try {
+    initialLink = await appLinks?.getInitialLinkString();
+  } on PlatformException {
+    // Listen for the native stream even if cold-link lookup is unavailable.
+  }
+  final chronik = configuredChronik();
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => WalletModel(chronik)),
+        ChangeNotifierProvider(create: (_) => SendModel()),
+        ChangeNotifierProvider(create: (_) => NumpadModel()),
+      ],
+      child: VaseApp(
+        initialPaymentLink: initialLink,
+        paymentLinks: appLinks?.stringLinkStream,
+      ),
+    ),
   );
 }
 
-class VaseApp extends StatelessWidget {
-  VaseApp({Key? key}) : super(key: key);
+class VaseApp extends StatefulWidget {
+  const VaseApp({
+    super.key,
+    this.initialPaymentLink,
+    this.paymentLinks,
+    this.scannerBuilder,
+  });
 
-  final router = GoRouter(
-    routes: [
-      ...walletPageRoutes(),
-      GoRoute(path: '/send', builder: (ctx, state) => const SendPage()),
-    ],
-  );
+  final String? initialPaymentLink;
+  final Stream<String>? paymentLinks;
+  final ScannerBuilder? scannerBuilder;
 
   @override
-  Widget build(BuildContext context) {
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
-    return WalletLifecycleWatcher(
-      child: MaterialApp.router(
-        title: 'Vase',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lotusTheme,
-        routerConfig: router,
-      ),
+  State<VaseApp> createState() => _VaseAppState();
+}
+
+class _VaseAppState extends State<VaseApp> {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  late final GoRouter _router;
+  StreamSubscription<String>? _links;
+  bool _openingSend = false;
+
+  @override
+  void initState() {
+    super.initState();
+    var opensPayment = false;
+    if (widget.initialPaymentLink case final link?) {
+      try {
+        final payment = parseLotusAppLink(link);
+        opensPayment = true;
+        _afterFrame(() {
+          context.read<SendModel>().setPayment(payment.address, payment.amount);
+        });
+      } on Exception {
+        _showInvalidLink();
+      }
+    }
+    _router = GoRouter(
+      initialLocation: opensPayment ? '/send' : null,
+      overridePlatformDefaultLocation: opensPayment,
+      routes: [
+        ...walletPageRoutes(scannerBuilder: widget.scannerBuilder),
+        GoRoute(path: '/send', builder: (_, _) => const SendPage()),
+      ],
+    );
+    _links = widget.paymentLinks?.listen(
+      _receiveLink,
+      onError: (_) {
+        _showInvalidLink();
+      },
+    );
+    unawaited(
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]),
     );
   }
+
+  void _receiveLink(String link) {
+    final ParsedPayment payment;
+    try {
+      payment = parseLotusAppLink(link);
+    } on Exception {
+      _showInvalidLink();
+      return;
+    }
+    _afterFrame(() {
+      final draft = context.read<SendModel>();
+      if (draft.reviewOpen) {
+        // A link cannot alter an in-progress confirmation. The user can open
+        // the new link again after they finish or dismiss the review.
+        _messenger.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Close the payment review before opening another link.',
+            ),
+          ),
+        );
+        return;
+      }
+      draft.setPayment(payment.address, payment.amount);
+      final location = _router.state.uri.path;
+      if (location != '/send' && !_openingSend) {
+        _openingSend = true;
+        unawaited(
+          _router.push<void>('/send').whenComplete(() {
+            _openingSend = false;
+          }),
+        );
+      }
+    });
+  }
+
+  void _showInvalidLink() => _afterFrame(() {
+    _messenger.currentState?.showSnackBar(
+      const SnackBar(
+        content: Text('This Lotus link is invalid for this wallet.'),
+      ),
+    );
+  });
+
+  void _afterFrame(VoidCallback action) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) action();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_links?.cancel());
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => WalletLifecycleWatcher(
+    child: MaterialApp.router(
+      title: 'Vase',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lotusTheme,
+      routerConfig: _router,
+      scaffoldMessengerKey: _messenger,
+    ),
+  );
 }

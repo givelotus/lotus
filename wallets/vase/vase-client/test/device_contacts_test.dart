@@ -1,19 +1,17 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lotus_dart/lotus.dart' as lotus;
 import 'package:vase/features/contacts/device_contacts.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
+
+import 'support/v2_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('flutter_contacts');
   final calls = <MethodCall>[];
   var status = 'notDetermined';
-  final address = lotus.Address.fromHex(
-    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
-    lotus.NetworkType.MAIN,
-  ).toXAddress();
+  final address = fixtureAddress;
   setUp(() {
     calls.clear();
     status = 'notDetermined';
