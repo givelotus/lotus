@@ -1,0 +1,134 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(ctx context.Context, args []string) error {
+	if len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve") {
+		return errors.New("usage: stats {init|ingest|serve}")
+	}
+	id := identity{Profile: os.Getenv("STATS_PROFILE"), BlockOne: os.Getenv("STATS_BLOCK_ONE"), Binding: binding{
+		ChainID: os.Getenv("STATS_SIGNING_CHAIN"), Genesis: os.Getenv("STATS_GENESIS"),
+		IndexProfile: os.Getenv("STATS_INDEX_PROFILE"),
+	}}
+	if !id.valid() {
+		return errors.New("set STATS_PROFILE, STATS_SIGNING_CHAIN, STATS_GENESIS, STATS_INDEX_PROFILE and STATS_BLOCK_ONE")
+	}
+	dsn := os.Getenv("STATS_DATABASE_URL")
+	if dsn == "" {
+		return errors.New("set STATS_DATABASE_URL")
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return errors.New("invalid STATS_DATABASE_URL")
+	}
+	config.MaxConns = 4
+	config.ConnConfig.ConnectTimeout = 3 * time.Second
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	db := store{pool, id}
+	switch args[0] {
+	case "init":
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return db.init(ctx)
+	case "ingest":
+		base, err := parseSource(os.Getenv("STATS_CHRONIK_ORIGIN"))
+		if err != nil {
+			return err
+		}
+		upstream := source{base, sourceClient(), id}
+		poll := time.NewTicker(10 * time.Second)
+		defer poll.Stop()
+		for {
+			batch, cancel := context.WithTimeout(ctx, 20*time.Second)
+			err := reconcile(batch, db, upstream)
+			cancel()
+			if err != nil && !errors.Is(err, errOtherWriter) {
+				log.Printf("reconcile: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-poll.C:
+			}
+		}
+	default:
+		return serve(ctx, db)
+	}
+}
+
+func parseSource(value string) (*url.URL, error) {
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		(u.Path != "" && u.Path != "/") || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, errors.New("set STATS_CHRONIK_ORIGIN to the HTTP(S) origin of one native Chronik instance")
+	}
+	return u, nil
+}
+
+func sourceClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	return &http.Client{
+		Transport: transport,
+		Timeout:   5 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
+func serve(ctx context.Context, db store) error {
+	addr := os.Getenv("STATS_HTTP_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8091"
+	}
+	host, port, err := net.SplitHostPort(addr)
+	n, portErr := strconv.ParseUint(port, 10, 16)
+	if err != nil || !net.ParseIP(host).IsLoopback() || portErr != nil {
+		return errors.New("STATS_HTTP_ADDR must be a loopback IP address and numeric port")
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.FormatUint(n, 10)))
+	if err != nil {
+		return err
+	}
+	server := &http.Server{Handler: db.handler(), ReadHeaderTimeout: 3 * time.Second,
+		ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8 << 10}
+	serverErr := make(chan error, 1)
+	go func() { serverErr <- server.Serve(listener) }()
+	log.Printf("statistics API listening at %s", listener.Addr())
+	select {
+	case err := <-serverErr:
+		return fmt.Errorf("HTTP service: %w", err)
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return server.Shutdown(shutdown)
+	}
+}
