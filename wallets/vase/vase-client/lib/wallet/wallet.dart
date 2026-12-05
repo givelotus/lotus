@@ -7,6 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCode,
+        LotusPaymentCodeBinding,
+        LotusPaymentCodeNetwork,
+        createLotusPaymentCodePayment;
 import 'package:lotus_dart/v2.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -75,6 +81,25 @@ class _PaymentReservation {
 Uint8List _secureAux() {
   final r = Random.secure();
   return Uint8List.fromList(List.generate(32, (_) => r.nextInt(256)));
+}
+
+Uint8List _secureEphemeralScalar() {
+  final random = Random.secure();
+  final order = BigInt.parse(
+    'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141',
+    radix: 16,
+  );
+  while (true) {
+    final candidate = Uint8List.fromList(
+      List.generate(32, (_) => random.nextInt(256)),
+    );
+    final scalar = candidate.fold<BigInt>(
+      BigInt.zero,
+      (value, byte) => (value << 8) | BigInt.from(byte),
+    );
+    if (scalar > BigInt.zero && scalar < order) return candidate;
+    candidate.fillRange(0, candidate.length, 0);
+  }
 }
 
 /// A V2 single-key wallet over Chronik.
@@ -523,6 +548,13 @@ class Wallet {
 
   /// Builds and signs a payment. Nothing is reserved here.
   V2BuiltTransaction constructTransaction(List<V2Recipient> recipients) {
+    return constructTransactionWithExtras(recipients);
+  }
+
+  V2BuiltTransaction constructTransactionWithExtras(
+    List<V2Recipient> recipients, {
+    List<V2Output> extraOutputs = const [],
+  }) {
     for (final r in recipients) {
       if (r.amount <= BigInt.zero)
         throw ArgumentError('Positive amounts are required');
@@ -535,6 +567,7 @@ class Wallet {
       changeBranchRoot: change.branchRoot,
       tipHeight: _tipHeight,
       auxRand: _auxRand,
+      extraOutputs: extraOutputs,
       policy: policy,
     );
   }
@@ -590,8 +623,50 @@ class Wallet {
   Future<V2BuiltTransaction> sendTransaction(
     V2Address recipient,
     BigInt amount,
-  ) async {
-    if (recipient.network != network) {
+  ) => _sendTransaction([V2Recipient(recipient, amount)]);
+
+  /// Sends to a type-2 payment code and adds the public ephemeral notification
+  /// burn to the same transaction as the ordinary one-time destination output.
+  Future<V2BuiltTransaction> sendPaymentCodeTransaction(
+    LotusPaymentCode paymentCode,
+    BigInt amount,
+  ) {
+    final descriptor = network == V2Network.testnet
+        ? LotusPaymentCodeNetwork.testnet
+        : LotusPaymentCodeNetwork.regtest;
+    final binding = LotusPaymentCodeBinding.forNetwork(descriptor);
+    final ephemeral = _secureEphemeralScalar();
+    try {
+      final target = createLotusPaymentCodePayment(
+        descriptor,
+        binding,
+        paymentCode,
+        ephemeral,
+      );
+      final destination = V2Address.decode(
+        target.destinationAddress,
+        network: network,
+      );
+      final notification = V2Output(
+        flags: V2OutputFlags.isBurn,
+        value: BigInt.zero,
+        branches: target.notificationBranches,
+        paths: const [],
+      );
+      return _sendTransaction(
+        [V2Recipient(destination, amount)],
+        extraOutputs: [notification],
+      );
+    } finally {
+      ephemeral.fillRange(0, ephemeral.length, 0);
+    }
+  }
+
+  Future<V2BuiltTransaction> _sendTransaction(
+    List<V2Recipient> recipients, {
+    List<V2Output> extraOutputs = const [],
+  }) async {
+    if (recipients.any((recipient) => recipient.address.network != network)) {
       throw ArgumentError('Address is for another network');
     }
     if (_sending || _closed) throw const PendingPaymentException();
@@ -608,7 +683,10 @@ class Wallet {
             'Waiting for earlier payments to settle.',
           );
         }
-        final built = constructTransaction([V2Recipient(recipient, amount)]);
+        final built = constructTransactionWithExtras(
+          recipients,
+          extraOutputs: extraOutputs,
+        );
         final txidHex = HEX.encode(built.txid);
         final spent = {
           for (final coin in built.spent) _key(coin.txid, coin.outIndex),
@@ -641,6 +719,7 @@ class Wallet {
         final outputs = <V2SpendableCoin>[];
         for (var i = 0; i < built.tx.outputs.length; i++) {
           final out = built.tx.outputs[i];
+          if (out.isBurn || out.branches.length != 1) continue;
           final key = keys.byBranchRoot(out.branches.single);
           if (key == null) continue;
           outputs.add(
