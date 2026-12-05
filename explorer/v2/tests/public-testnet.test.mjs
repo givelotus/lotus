@@ -169,7 +169,7 @@ async function checkPublicReads(t, deployed) {
   assert.match(indexHtml, /TESTNET · LOTUS · TEST FUNDS ONLY/);
   assert.doesNotMatch(indexHtml, /lotus v2/i);
   assert.match(indexHtml, /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
-  assert.match(indexHtml, /<a class="return-button" href="https:\/\/lotus\.net\/">/);
+  assert.match(indexHtml, /<a href="https:\/\/lotus\.net\/">/);
   const icon = await staticAsset(port, '/favicon.png');
   assert.equal(icon.status, 200);
   assert.equal(icon.type, 'image/png');
