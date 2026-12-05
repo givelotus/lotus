@@ -302,7 +302,26 @@ useHead({
 
       <ol class="protocol-changes">
         <li class="change-card">
-          <h3>1. Prefix-compressed UTXO state tree (<code>UtxoRoot</code> — Merklix / Patricia / Jellyfish SMT)</h3>
+          <h3>1. Removing the ~7 TPS throughput ceiling &amp; fee spikes (unified <code>cu</code> parabolic pricing)</h3>
+          <p>
+            <strong>What changed &amp; why:</strong> Bitcoin caps base-layer block weight at 4 MWU every
+            10 minutes—roughly 3–7 transactions per second for the entire planet—causing fees to spike
+            to $10–$100+ under congestion and pricing out everyday payments. Lotus removes the arbitrary
+            fixed block-size cap in favor of parallel UTXO verification, compact mempool reconciliation,
+            and unified Cost Unit (<code>cu</code>) parabolic congestion pricing—targeting
+            <strong>~100,000 TPS</strong> at design load (12 million standard payments per 120-second
+            block) with sub-cent everyday fees.
+          </p>
+          <p class="citations">
+            <strong>Research &amp; specs:</strong>
+            <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design (2020)</a> ·
+            <a href="/developers/specs/mempool-reconciliation/">Lotus Mempool Reconciliation spec</a> ·
+            <a href="/developers/specs/decisions/resources-and-parameters/">Lotus Resources &amp; Parameters spec</a>
+          </p>
+        </li>
+
+        <li class="change-card">
+          <h3>2. Prefix-compressed UTXO state tree (<code>UtxoRoot</code> — Merklix / Patricia / Jellyfish SMT)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin block headers commit only to transactions,
             not to the live set of unspent coins. A node must either replay every block since 2009 or
@@ -322,7 +341,7 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>2. Fixing quadratic sighash hashing &amp; malleability (<code>CoreTxId</code> + BLAKE3 <code>SigMessage</code>)</h3>
+          <h3>3. Fixing quadratic sighash hashing &amp; malleability (<code>CoreTxId</code> + BLAKE3 <code>SigMessage</code>)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin’s legacy sighash algorithm re-hashed the
             transaction once per input—O(n²) hashing that allowed pathological blocks to stall
@@ -343,7 +362,7 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>3. Multi-branch MAST covenants &amp; static Compute-Unit (<code>cu</code>) VM</h3>
+          <h3>4. Multi-branch MAST covenants &amp; static Compute-Unit (<code>cu</code>) VM</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin Script lacks native transaction
             introspection and covenants, making vaults, escrows, and token rules require brittle
@@ -363,7 +382,7 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>4. Pre-consensus &amp; post-consensus finality (Snowstorm / Avalanche over PoW)</h3>
+          <h3>5. Pre-consensus &amp; post-consensus finality (Snowstorm / Avalanche over PoW)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Pure PoW requires waiting 10–60 minutes for strong
             settlement certainty and provides no reliable defense against zero-confirmation
@@ -380,7 +399,7 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>5. Difficulty-governed monetary policy &amp; fee burning (no halving security cliff)</h3>
+          <h3>6. Difficulty-governed monetary policy &amp; fee burning (no halving security cliff)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin’s fixed four-year halvings drive block
             subsidies to zero regardless of network demand, exposing the chain to fee-sniping and
@@ -399,7 +418,7 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>6. Header history tree (<code>history_root</code>) &amp; fee-backed UTXO expiry</h3>
+          <h3>7. Header history tree (<code>history_root</code>) &amp; fee-backed UTXO expiry</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin light clients must download all headers
             linearly or trust hardcoded checkpoints, and abandoned dust outputs stay in the UTXO set
@@ -416,7 +435,7 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>7. First-class native tokens &amp; parallel UTXO verification</h3>
+          <h3>8. First-class native tokens &amp; parallel UTXO verification</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin has no consensus-enforced token layer,
             forcing users onto fragile off-chain indexer protocols (BRC-20, Runes) where miners cannot
@@ -453,6 +472,22 @@ useHead({
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <th scope="row">Theoretical / design-load TPS</th>
+              <td data-label="Bitcoin (BTC)">~7 TPS base layer (4 MWU / 10 min cap)</td>
+              <td data-label="Ethereum (ETH)">~15–30 TPS L1 (higher via L2 rollups)</td>
+              <td data-label="Solana (SOL)">~65,000 theoretical (~2,000–4,000 sustained non-vote)</td>
+              <td data-label="Bitcoin Cash / eCash">~100–250 TPS (32 MB / 10 min; adaptive on BCH)</td>
+              <td data-label="Lotus (XPI)">~100,000 TPS design load (12M standard payments / 120s block; no fixed cap)</td>
+            </tr>
+            <tr>
+              <th scope="row">Typical payment fee</th>
+              <td data-label="Bitcoin (BTC)">$1–$50+ during congestion</td>
+              <td data-label="Ethereum (ETH)">$0.50–$20+ on L1 (sub-cent on L2s)</td>
+              <td data-label="Solana (SOL)">&lt;$0.01 (priority spikes on hot-account contention)</td>
+              <td data-label="Bitcoin Cash / eCash">&lt;$0.01</td>
+              <td data-label="Lotus (XPI)">Sub-cent (unified <code>cu</code> parabolic pricing)</td>
+            </tr>
             <tr>
               <th scope="row">Consensus &amp; sybil anchor</th>
               <td data-label="Bitcoin (BTC)">PoW (SHA-256d)</td>
