@@ -70,8 +70,8 @@ These routes satisfy the canonical network dashboard requirements (Issue #47) wi
 
 | Route | Query | Description |
 | --- | --- | --- |
-| `GET /stats` | `window_blocks` (optional, default `"144"`, max `"720"`) | Current canonical network statistics, exact native-XPI supply/burns, mempool summary, and read-only pool telemetry. |
-| `GET /stats/history` | `from`, `to` (height or UNIX timestamp), `interval` (`"1h"` \| `"1d"`), `page_size`, `cursor` | Reorg-safe time-series buckets for supply, burns, difficulty, hashrate, inflation, non-coinbase tx volume, and reward distribution. |
+| `GET /stats` | `window_blocks` (optional, default `"144"`, max `"720"`) | Current canonical network statistics, qualified native-XPI accounting or explicit unknown values, mempool summary, and read-only pool telemetry. |
+| `GET /stats/history` | `from`, `to` (aligned UTC timestamps or dates, inclusive/exclusive), `interval` (`"1h"` \| `"1d"`), `page_size`, `cursor` | Reorg-safe timestamp buckets for qualified network activity, difficulty, estimated hashrate and explicit native output accounting. |
 
 ### `GET /stats` data schema
 
@@ -79,11 +79,11 @@ These routes satisfy the canonical network dashboard requirements (Issue #47) wi
 | --- | --- | --- |
 | `observed_at` | RFC 3339 string | UTC timestamp when the snapshot was computed. |
 | `window_blocks` | u64 string | Block window used for hashrate and interval averages. |
-| `difficulty` | decimal string | Current tip difficulty derived from compact target `nBits`. |
+| `difficulty` | decimal string | Current tip difficulty relative to the target decoded from compact 0x1d00ffff, derived from native `nBits`; durable averages use an explicit 10^18 integer scale. |
 | `hashrate_hs` | decimal string \| `null` | Estimated network hashrate in hashes/sec over `window_blocks`. |
 | `avg_block_interval_secs` | decimal string \| `null` | Observed mean inter-block interval over `window_blocks`. Null when fewer than two blocks or no positive timestamp span. |
-| `supply.circulating_atoms` | u64 string | Exact spendable native-XPI UTXO sum (`flags` native spendable only; excludes token units and burned outputs). `null` if not yet reconciled against canonical history. |
-| `supply.cumulative_burned_atoms` | u64 string \| `null` | Exact cumulative protocol-burned native XPI (50% base fee burns, explicit native burn outputs `flags=0x02`, and expiry sweeps). Does not conflate unspendable script errors with protocol burns. |
+| `supply.circulating_atoms` | u64 string \| `null` | Reconciled spendable native-XPI UTXO sum if available; not economic circulation or a measure of lost coins. |
+| `supply.cumulative_burned_atoms` | u64 string \| `null` | Cumulative protocol-burned native XPI only where the deployed chain rules and complete monetary accounting qualify it. Explicit burn outputs alone do not establish all fee/expiry burns. |
 | `supply.gross_issuance_atoms` | u64 string \| `null` | Cumulative minted subsidy through `snapshot.height`. |
 | `supply.annualized_inflation_pct` | decimal string \| `null` | Net annualized issuance rate over `window_blocks` relative to `circulating_atoms`. |
 | `rewards` | object | Latest block's `total_subsidy_atoms`, `miner_atoms`, `staker_atoms`, `treasury_atoms`, and `burned_fees_atoms` (each decimal atoms string or `null` when unqualified). An optional `coinbase_payout_atoms` is the exact gross qualified native payout. |
@@ -91,72 +91,91 @@ These routes satisfy the canonical network dashboard requirements (Issue #47) wi
 | `mempool` | object \| `null` | `{ tx_count, bytes, min_fee_per_kb_atoms }` when a public mempool source is configured; `null` otherwise. |
 | `mining_pool` | object \| `null` | Read-only aggregate telemetry for the hosted browser mining pool (`fee_bps`, `active_workers`, `share_window_secs`, `blocks_found`, `payout_count`, `observed_at`); `null` when unavailable. Never inferred from coinbase text and never exposes worker identities. |
 
-## Energy-spend XPI price oracle
+## Energy-spend XPI reference
 
-The Explorer exposes a deterministic **energy-spend reference price oracle** for XPI derived from Proof-of-Work difficulty and block reward, aligned with the thermodynamic Arbitrary Value Unit standard ($1\text{ AVU} \equiv 1\text{ kWh}$). Other Lotus services (wallets, payment servers, auctions, and DEX UIs) may query these endpoints as an objective energy-cost reference price without depending on centralized exchange orderbooks.
+The reference estimates expected electricity expenditure per XPI under disclosed assumptions. It is not an exchange rate, redemption claim, guarantee of value, floor, actual miner contract price, or measurement of all miner electricity use. The currently qualified public network is **current Lotus testnet**, not Lotus Legacy or mainnet. It is not eligible for real-money use.
 
-### Mathematical derivation
+### Methodology `pow-avu-v2`
 
-Over a canonical trailing window of $W$ blocks ending at `snapshot.height`:
+For each included canonical block, decode compact target T and take integer expected nonce trials H = floor(2^256 / (T + 1)). A Lotus trial evaluates the complete tagged PoW path including the final BlockID hash, not generic BLAKE3 bulk throughput. Genesis is not a rewarded mining observation and is excluded from both numerator and denominator for the testnet proxy.
 
-1. **Expected hashes per block:** From each block's compact target $T_i$,
-   $$H_i = \frac{2^{256}}{T_i + 1}$$
-2. **Energy per XPI mined (`AVU/XPI` $\equiv$ `kWh/XPI`):** Given the versioned fleet hardware efficiency $\eta(t)$ in hashes per kWh ($\eta = \frac{3.6 \times 10^6\text{ J/kWh}}{e\text{ [J/hash]}}$) and the miner's effective block reward $R_i$ in XPI (miner subsidy share plus miner fee share, in XPI):
-   $$\text{AVU/XPI}_i = \frac{H_i}{\eta(t_i) \cdot R_i}$$
-   The rolling window quote aggregates total expected work over total miner reward across the $W$ blocks:
-   $$\text{AVU/XPI}(W) = \frac{\sum_{i} H_i}{\eta(t_{\text{tip}}) \cdot \sum_{i} R_i}$$
-3. **Optional USD reference (`USD/XPI`):** Multiplies the thermodynamic energy cost by a versioned, dated electricity rate $E(t)$ in $\$/\text{kWh}$ (for example the EIA industrial/residential benchmark or an AVU/USD conversion rate):
-   $$\text{USD/XPI}(W) = \text{AVU/XPI}(W) \times E(t_{\text{tip}})$$
+For hardware assumption e (joules per billion complete trials) and electricity rate p (USD/kWh), selected at the block's native UTC timestamp:
 
-Because $H_i$ and $R_i$ are committed directly in canonical block history, both current and historical energy-spend prices are **reproducibly computable** from canonical blocks plus the versioned assumption table, and automatically re-compute on reorg.
+- energy in kWh = H × e / 3,600,000,000,000,000;
+- AVU/XPI = sum(energy) × 1,000,000 / sum(matching reward atoms);
+- USD/XPI = sum(energy × p) × 1,000,000 / sum(matching reward atoms).
 
-### Routes
+1 AVU = 1 kWh; 1 XPI = 1,000,000 atoms. Exact integer/rational arithmetic rounds once at output to 24 significant decimal digits, without exponent notation. Returned values are decimal strings, not IEEE754 currency amounts. Historical buckets use all their included work, not a silently truncated trailing window, and use dated applicable source inputs rather than the current value.
 
-| Route | Query | Description |
-| --- | --- | --- |
-| `GET /price` | `window_blocks` (optional, default `"144"`, max `"720"`) | Current energy-spend XPI reference price in `AVU` (`kWh`) and `USD`, with full methodology provenance. |
-| `GET /price/history` | `from`, `to` (height or UNIX timestamp), `interval` (`"1h"` \| `"1d"`), `window_blocks` (optional), `page_size`, `cursor` | Optional historical energy-spend XPI price series using the historical efficiency and electricity-rate schedule effective at each bucket. |
+The public testnet uses `assumptions.reward_basis = "native_coinbase_payout"`, summing qualified gross plain-native coinbase outputs across all recipients. This is a proxy, not qualified miner share, gross issuance or spendable supply. Other profiles use `verified_miner_reward`; if not proven the reference is null. Missing denominators, energy assumptions or retail rates yield null, never zero. Calculation coverage distinguishes post-genesis included blocks (priced_blocks), known work, known payout and dated hardware/electricity inputs. Source freshness is independent of a missing reward denominator. Current calculation_inputs groups exact work and matching payout atoms by applied efficiency/electricity observation IDs; use their exact rational and decimal values to reproduce the quote without multiplying rounded average fields. Durable bucket rows include exact expected work and matching reward atoms. Current EIA industrial US monthly retail series is attributed to EIA EPM Table 5.3; hardware model scenario is explicitly not a measured benchmark. See `/oracle/methodology` and observation resources for provenance.
 
-The hosted implementation derives the latest 720-block range from a verified native Chronik snapshot. Historical reads currently accept `interval`, `page_size`, and a snapshot-bound `cursor`; wider range selection requires a qualified history source. Daily block and transaction counts are also available from the optional daily statistics service.
+### Public routes (relative to /v1/explorer)
 
-The active public testnet response declares `assumptions.reward_basis = "native_coinbase_payout"` when it uses the complete gross plain-native coinbase output sum as the denominator. This is a testnet energy-spend reference, including all qualified recipients, and leaves `avg_miner_reward_atoms` null because the public native index does not distinguish their roles. The optional `avg_coinbase_payout_atoms` field reports the observed denominator. Other profiles use `verified_miner_reward` and leave the reference null when the reward is not qualified. The public testnet reference is not a market price.
+| GET path | Query semantics |
+|---|---|
+| `/price` | `window_blocks` 1–720 (default 144), optional `as_known_at`, `strict=true`, `snapshot_token` |
+| `/stats` | `window_blocks` 1–720 (default 144), `snapshot_token` |
+| `/price/history`, `/stats/history` | `from`, exclusive `to`, `interval=1h\|1d`, `page_size=1..100`, `cursor`, `snapshot_token`, optional `as_known_at` |
+| `/electricity/history`, `/mining/efficiency/history` | optional paired UTC dates `from`, exclusive `to` (up to 20 years, 1900–2200), `as_known_at`, `revisions=all` (explicit range up to two years, no cutoff), `page_size=1..100`, `cursor`, `snapshot_token` |
+| `/oracle/methodology` | optional `snapshot_token` |
 
-### `GET /price` response `data`
+History dates are between 1970 and 2200 and use YYYY-MM-DD or aligned RFC3339 UTC hour boundaries YYYY-MM-DDTHH:00:00Z; daily boundaries require 00:00:00. Maximum 168 hourly or 366 daily buckets per bounded date range. Without a date range defaults to the latest bounded interval ending after the current UTC bucket. Self-hosted without durable stats can still serve the old recent-window history route with no date parameters; `history_coverage.complete=false` and explicit reason, no claim of long-range history. Explicit ranges without durable source return 503, not a substituted recent series. For earlier ranges clients request a separate bounded interval. Timestamps are native header time, which can regress or be forward dated; empty UTC buckets are not zero-price observations. Recent-window fallback also reports its actual observed timestamp extent, without implying complete date coverage. Returned nonempty buckets identify their height scope; a current/provisional bucket can change as records arrive.
 
-```json
-{
-  "asset": "XPI",
-  "kind": "energy_spend_reference",
-  "methodology_version": "pow-avu-v1",
-  "observed_at": "2026-12-02T19:40:00Z",
-  "window_blocks": "144",
-  "avu_per_xpi": "0.00012500",
-  "usd_per_xpi": "0.00001050",
-  "kwh_per_block": "0.62500000",
-  "expected_hashes_per_block": "123456789012345",
-  "hashrate_hs": "1028806575102",
-  "avg_miner_reward_atoms": "5000000000",
-  "assumptions": {
-    "algorithm": "BLAKE3",
-    "hardware_profile": "reference-blake3-miner-2026",
-    "efficiency_j_per_gh": "45.4545",
-    "usd_per_kwh": "0.0840",
-    "rate_source": "EIA US industrial average (2026)",
-    "rate_effective_date": "2026-09-01"
-  }
-}
+Every successful response keeps the v1 envelope: `api_version`, native `snapshot_token`, `snapshot`, `coverage`, `data`. Native coverage indicates canonical height coverage, not date coverage or monetary-state accounting. History adds `history_coverage`, `dataset_revision`, `history_revision`, `mode`, `as_known_at`; continuation binds normalized query, interval/range, methodology, dataset and history revisions and native snapshot. Repeat the same query and snapshot token with next_cursor; changed chain or source revision returns 409 stale_snapshot, malformed query/cursor 400 invalid_request, unqualified/index unavailable 503 index_unavailable. Clients should restart a stale pagination sequence, not blend pages. HTTP Cache-Control: no-store; clients may keep an explicitly stale displayed previous sample but cannot treat it as live. All reads are bounded to 256 KiB public responses (page size may be reduced to fit), server ingestion and read concurrency limited; do not issue unbounded parallel history calls.
+
+### Source vintages
+
+Observation resources return `items` with series/series_id, ID, kind, effective UTC period, publication date when evidence exists, first and last verified retrieval timestamps, original and normalized exact values/units, region, provenance/source URL, publication release, digest, and status. Source revisions preserve prior observations; the persistent source resources expose every vintage in a bounded explicit range with `revisions=all`. A bundled baseline is not a complete revision audit. Revised history selects the newest validated vintage of an effective observation; `as_known_at` additionally excludes data not yet verified by that instant. A later publication is not evidence of what was known earlier. The latest prior valid observation may be carried forward only under disclosed dates and freshness. No future observation is substituted. A bundled verified baseline is explicitly identified as such; a configured persistent source failure does not silently switch to baseline. Monthly rate freshness allows normal publication lag (effective period end at most 100 days old, last verification at most 14 days old, and no failed latest poll when persistent). A stale numeric estimate can remain visible but reference eligibility is false; a bundled baseline is never represented as live ingestion. Measured efficiency freshness requires a currently curated observation effective at most 365 days ago. Hardware scenarios are separate from measured hardware observations; absence of measured Lotus-trial power evidence is not zero. No SHA-256/Bitcoin mining data enters Lotus calculations.
+
+### Typed consumer fields
+
+```ts
+type Decimal = string;
+type PriceReference = {
+  asset: 'XPI';
+  kind: 'energy_spend_reference';
+  methodology_version: string;
+  observed_at: string;
+  window_blocks: string;
+  avu_per_xpi: Decimal | null;
+  usd_per_xpi: Decimal | null;
+  kwh_per_block: Decimal | null;
+  expected_hashes_per_block: string;
+  hashrate_hs: Decimal | null;
+  avg_miner_reward_atoms: string | null;
+  avg_coinbase_payout_atoms?: string | null;
+  dataset_revision: string;
+  qualification: {
+    network: 'testnet' | 'other';
+    chain: 'qualified';
+    assumptions: 'model' | 'measured' | 'unavailable';
+    electricity: 'current' | 'stale' | 'unavailable';
+    hardware_freshness: 'current' | 'stale' | 'model' | 'unavailable';
+    commercial_eligible: boolean;
+    strict_eligible: boolean;
+    reference_eligible: boolean;
+    profile: string | null;
+    block_one: string | null;
+  };
+  assumptions: {
+    reward_basis: 'native_coinbase_payout' | 'verified_miner_reward';
+    algorithm: 'BLAKE3';
+    hardware_profile: string;
+    efficiency_j_per_gh: Decimal | null;
+    usd_per_kwh: Decimal | null;
+    rate_source: string | null;
+    rate_effective_date: string | null;
+    // arrays identify each applied dated input, including exact ratios when relevant
+    electricity_observations: object[];
+    efficiency_observations: object[];
+  };
+};
 ```
 
-### `GET /price/history` item fields
+Price history items retain legacy fields plus block count, provisional flag, applicable observation IDs, and qualified payout/coverage when durable. Stats history items include counts, difficulty and interval estimate, gross payout and explicit native burn where proved; full supply, issuance, protocol burns and fund allocations remain null unless qualified. Do not relabel gross native coinbase sum as supply. `/stats` may expose an accounting subobject with genesis-reconciled totals and reason/coverage, distinct from legacy unknown supply fields.
 
-Each item in `data.items` returns:
-- `bucket_start` (RFC 3339 UTC timestamp), `from_height`, `through_height` (u64 strings)
-- `avu_per_xpi`, `usd_per_xpi` (decimal strings; `usd_per_xpi` may be `null` if no electricity rate is configured for that date)
-- `avg_difficulty`, `hashrate_hs`, `avg_miner_reward_atoms` (decimal / u64 strings)
-- `efficiency_j_per_gh`, `usd_per_kwh` (the exact assumption values applied to that bucket)
+### Consumer examples (synthetic units only; not a testnet pilot)
 
-### Consumer guidance and non-goals
+For an independently qualified, non-testnet reference R in USD/XPI and rate E USD/kWh, use exact decimal arithmetic. USD supplier cost C → AVU = C/E. XPI = C/R. If a merchant independently chooses acceptance fraction f=0.90 and margin m=0.10, required XPI = C × (1+m)/(R × f), round up once to atoms. For a synthetic illustration C=1.08, E=0.09, R=0.18, then 12 AVU and 6 XPI at neutral reference; merchant-specific quote 7.333334 XPI (7,333,334 atoms). These numbers are fictional and not recommended pricing. A merchant may lock that quote and the relevant reference snapshot for five minutes in its own system; the neutral oracle has no quote lock, discount, margin, treasury limits or settlement behavior. Customer-visible values should be XPI or AVU; USD is for internal accounting/cost.
 
-- **Reference floor, not spot orderbook:** `kind: "energy_spend_reference"` reflects marginal PoW electricity cost under the declared hardware/electricity assumptions. It is **not** a centralized exchange spot price and does not guarantee liquidity at that price.
-- **Provenance required:** Consumers (Explorer UI, wallets, payment servers) should display or log `methodology_version`, `window_blocks`, `assumptions.usd_per_kwh`, and `snapshot.height` alongside any quoted value.
-- **No silent fallbacks:** If `capabilities.price_oracle` is `false` or the chain history is incomplete, `/price` and `/price/history` return `503` with `error.code = "index_unavailable"` rather than fabricated numbers.
+A strict commercial consumer pins chain/profile/genesis/checkpoint and checks freshness/qualification before accepting positive rates; use `strict=true` and independently validate the response. Public testnet and model-only scenarios must be rejected even if the price is positive. No current public testnet response is commercially eligible. The existing Top-Up `ExplorerOracle` parser only checks API v1 and a positive decimal with at most 8 fractional places; it rejects tiny prices, but does not check network or freshness. This is **not** a production-safe contract without consumer qualification changes. Do not round up tiny testnet values to make that parser accept them. No new fiat payout or exchange is introduced.

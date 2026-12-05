@@ -1,0 +1,569 @@
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+const fixtureBits = 0x1d00ffff
+
+func nativeDetail(b block, obsHeight int64) map[string]any {
+	wire := make([]byte, 134)
+	parent, _ := hex.DecodeString(b.parent)
+	copy(wire, parent)
+	binary.LittleEndian.PutUint32(wire[32:], fixtureBits)
+	for i := 0; i < 6; i++ {
+		wire[36+i] = byte(uint64(b.timestamp) >> (8 * i))
+	}
+	binary.LittleEndian.PutUint64(wire[42:], 123)
+	binary.LittleEndian.PutUint32(wire[50:], 2)
+	binary.LittleEndian.PutUint64(wire[54:], 250)
+	binary.LittleEndian.PutUint64(wire[62:], uint64(b.height))
+	copy(wire[70:], []byte{1, 2})
+	copy(wire[102:], []byte{3, 4})
+	return map[string]any{"block_id": b.hash, "prev_id": b.parent, "height": strconv.FormatInt(b.height, 10), "time": strconv.FormatInt(b.timestamp, 10), "tx_count": strconv.FormatInt(b.txs, 10), "size": "250", "status": "confirmed", "confirmations": strconv.FormatInt(obsHeight-b.height+1, 10), "body_availability": "complete", "header_wire": hex.EncodeToString(wire),
+		"header": map[string]string{"prev_id": b.parent, "bits": strconv.Itoa(fixtureBits), "height": strconv.FormatInt(b.height, 10), "time": strconv.FormatInt(b.timestamp, 10), "nonce": "123", "version": "2", "size": "250", "tx_root": hex.EncodeToString(wire[70:102]), "state_root": hex.EncodeToString(wire[102:134])}}
+}
+
+func fixtureTxID(b block, index int) string { return digest(10_000 + int(b.height)*100 + index*2) }
+func fixtureTx(b block, index int, obsHeight int64) map[string]any {
+	return map[string]any{"txid": fixtureTxID(b, index), "txhash": digest(10_001 + int(b.height)*100 + index*2), "location": map[string]string{"block_id": b.hash, "height": strconv.FormatInt(b.height, 10), "tx_index": strconv.Itoa(index)}, "status": "confirmed", "confirmations": strconv.FormatInt(obsHeight-b.height+1, 10), "input_count": "1", "output_count": "1"}
+}
+func fixtureOutput(b block, index int, mutation string) map[string]any {
+	flags := 0
+	amount := int64(10)
+	if index == 0 {
+		amount = 5000 + b.height
+		if mutation == "burn_coinbase" {
+			flags = 2
+		}
+	} else if index == 1 {
+		flags = 2
+		amount = 7
+	} else if index == 2 {
+		flags = 3
+		amount = 9
+	}
+	id := zeroHash
+	if flags&1 != 0 {
+		id = digest(333)
+	}
+	paths := [][]string{{"0"}}
+	if flags&2 != 0 {
+		paths = [][]string{}
+	}
+	txid := fixtureTxID(b, index)
+	return map[string]any{"txid": txid, "out_idx": "0", "value": strconv.FormatInt(amount, 10), "flags": strconv.Itoa(flags), "has_token": flags&1 != 0, "is_burn": flags&2 != 0, "has_state": false, "token_id": id, "state_root": zeroHash, "branches": []string{digest(48)}, "paths": paths,
+		"creation": map[string]string{"txid": txid, "txhash": digest(10_001 + int(b.height)*100 + index*2), "block_id": b.hash, "height": strconv.FormatInt(b.height, 10), "tx_index": strconv.Itoa(index)}}
+}
+
+type economicFixture struct {
+	fake    *fakeChronik
+	enabled bool
+}
+
+func (f *economicFixture) set(chain []block, mutation string, enabled bool) {
+	f.fake.set(chain, mutation)
+	f.fake.mu.Lock()
+	f.enabled = enabled
+	f.fake.mu.Unlock()
+}
+func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, sourcePrefix)
+	if path == "blocks" {
+		f.fake.ServeHTTP(w, r)
+		return
+	}
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	tip := f.fake.blocks[len(f.fake.blocks)-1]
+	height := strconv.FormatInt(tip.height, 10)
+	generation := strconv.Itoa(f.fake.generation)
+	anchor := anchor{tip.hash, height}
+	c := coverage{"0", height, true, "canonical_confirmed"}
+	snap := snapshot{f.fake.binding, tip.hash, height, "fixture-epoch", generation}
+	token := "fixture-token-" + generation
+	w.Header().Set("Content-Type", "application/json")
+	if path == "status" {
+		json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "ready": true, "reason": "ready", "indexed_anchor": anchor, "authoritative_anchor": anchor, "service_epoch": snap.Epoch, "generation": generation, "binding": snap.binding, "coverage": c, "capabilities": map[string]bool{"blocks": true, "transactions": f.enabled, "outputs": f.enabled}})
+		return
+	}
+	if r.URL.Query().Get("snapshot_token") != token {
+		http.Error(w, "stale", 409)
+		return
+	}
+	if f.fake.mutation == "economic_pin" {
+		token = "changed"
+	}
+	wrap := func(data any) {
+		json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "snapshot_token": token, "snapshot": snap, "coverage": c, "data": data})
+	}
+	page := func(items any, exhausted bool) {
+		var next any
+		if !exhausted {
+			next = "more"
+		}
+		wrap(map[string]any{"items": items, "next_cursor": next, "exhausted": exhausted})
+	}
+	for _, b := range f.fake.blocks {
+		if path == "blocks/"+b.hash {
+			d := nativeDetail(b, tip.height)
+			if f.fake.mutation == "economic_wire" {
+				d["header_wire"] = "00"
+			}
+			wrap(d)
+			return
+		}
+		if path == "blocks/"+b.hash+"/transactions" {
+			n, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
+			n = min(n, int(b.txs))
+			items := make([]map[string]any, 0, n)
+			for idx := 0; idx < n; idx++ {
+				items = append(items, fixtureTx(b, idx, tip.height))
+			}
+			page(items, int64(n) == b.txs)
+			return
+		}
+		for idx := 0; idx < int(b.txs); idx++ {
+			prefix := "transactions/by-id/" + fixtureTxID(b, idx)
+			if path == prefix+"/inputs" {
+				i := map[string]any{"input_index": "0", "flags": "2", "kind": "coinbase", "prev_txid": zeroHash, "prev_index": "4294967295", "sequence": "4294967295", "witness_count": "0", "path_index": nil, "resolved_coin": map[string]string{"availability": "not_applicable"}}
+				if f.fake.mutation == "economic_input" {
+					i["kind"] = "spend"
+				}
+				page([]any{i}, true)
+				return
+			}
+			if path == prefix+"/outputs" {
+				o := fixtureOutput(b, idx, f.fake.mutation)
+				if f.fake.mutation == "economic_output" {
+					o["out_idx"] = "1"
+				}
+				page([]any{o}, true)
+				return
+			}
+		}
+	}
+	http.NotFound(w, r)
+}
+
+func economicTestSource(t *testing.T) (source, *economicFixture) {
+	t.Helper()
+	id := identity{"fixture-testnet", binding{digest(99), digest(1), digest(100)}, digest(2)}
+	fixture := &economicFixture{fake: &fakeChronik{binding: id.Binding}}
+	fixture.set(testChain(), "", true)
+	server := httptest.NewServer(fixture)
+	t.Cleanup(server.Close)
+	base, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return source{base, sourceClient(), id}, fixture
+}
+
+func TestEconomicNativeFacts(t *testing.T) {
+	work, diff, err := targetFacts(fixtureBits)
+	if err != nil || work.String() != "4295032833" || diff.String() != "1000000000000000000" {
+		t.Fatalf("bad target facts %v %v %v", work, diff, err)
+	}
+	_, regtestDifficulty, err := targetFacts(0x207fffff)
+	if err != nil || regtestDifficulty.String() != "465654237" {
+		t.Fatalf("regtest difficulty incorrect: %v %v", regtestDifficulty, err)
+	}
+	for _, bits := range []uint32{0, 0x1d80ffff, 0x2300ffff, 0x02000001, 0x04000080} {
+		if _, _, e := targetFacts(bits); e == nil {
+			t.Fatalf("accepted invalid target %08x", bits)
+		}
+	}
+	s, fixture := economicTestSource(t)
+	ctx := t.Context()
+	p, err := s.prepare(ctx, state{tipHeight: -1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDecimal(t, p.economic[0].work, "")
+	assertDecimal(t, p.economic[0].payout, "")
+	assertDecimal(t, p.economic[0].explicitBurn, "0")
+	assertDecimal(t, p.economic[2].work, "4295032833")
+	assertDecimal(t, p.economic[2].payout, "5002")
+	assertDecimal(t, p.economic[2].explicitBurn, "7") // Token burn of 9 is not native XPI.
+	for _, mutation := range []string{"economic_wire", "economic_pin", "economic_input", "economic_output"} {
+		fixture.set(testChain(), mutation, true)
+		if _, err = s.prepare(ctx, state{tipHeight: -1}, nil); err == nil {
+			t.Fatalf("accepted %s", mutation)
+		}
+	}
+	fixture.set(testChain(), "burn_coinbase", true)
+	p, err = s.prepare(ctx, state{tipHeight: -1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDecimal(t, p.economic[1].payout, "")
+	assertDecimal(t, p.economic[1].explicitBurn, "5008")
+	chain := testChain()
+	chain[3].txs = maxBurnTransactions + 1
+	fixture.set(chain, "", true)
+	p, err = s.prepare(ctx, state{tipHeight: -1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDecimal(t, p.economic[3].payout, "5003")
+	assertDecimal(t, p.economic[3].explicitBurn, "")
+}
+
+func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
+	var fixture struct {
+		Seed    sourcePage                 `json:"seed"`
+		Records map[string]json.RawMessage `json:"records"`
+	}
+	data, err := os.ReadFile("testdata/public-testnet-blocks-0-1.json")
+	if err != nil || json.Unmarshal(data, &fixture) != nil {
+		t.Fatalf("fixture unreadable: %v", err)
+	}
+	id := identity{"lotus-v2-public-testnet-2", fixture.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
+	obs := observation{snapshot: fixture.Seed.Snapshot, token: fixture.Seed.Token, economic: true}
+	obs.height, _ = strconv.ParseInt(obs.snapshot.Height, 10, 64)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("snapshot_token") != obs.token {
+			http.Error(w, "stale", 409)
+			return
+		}
+		body, ok := fixture.Records[strings.TrimPrefix(r.URL.Path, sourcePrefix)]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(body)
+	}))
+	defer server.Close()
+	base, _ := url.Parse(server.URL)
+	s := source{base, sourceClient(), id}
+	for _, record := range fixture.Seed.Data.Items {
+		height, _ := strconv.ParseInt(record.Height, 10, 64)
+		timestamp, _ := strconv.ParseInt(record.Time, 10, 64)
+		txs, _ := strconv.ParseInt(record.Txs, 10, 64)
+		b := block{height, timestamp, txs, record.Hash, record.Parent}
+		fact, err := s.blockEconomic(t.Context(), obs, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b.height == 0 {
+			assertDecimal(t, fact.work, "")
+			assertDecimal(t, fact.payout, "")
+		} else {
+			assertDecimal(t, fact.payout, "5000000000")
+			assertDecimal(t, fact.work, "131072")
+		}
+		assertDecimal(t, fact.explicitBurn, "0")
+	}
+}
+
+func assertDecimal(t *testing.T, got *string, want string) {
+	t.Helper()
+	if want == "" {
+		if got != nil {
+			t.Fatalf("expected unknown, got %s", *got)
+		}
+		return
+	}
+	if got == nil || *got != want {
+		t.Fatalf("decimal got %v want %s", got, want)
+	}
+}
+
+func TestEconomicQueryLimits(t *testing.T) {
+	good := "from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d"
+	for _, raw := range []string{good, good + "&revision=1", good + "&source_revision=1", good + "&as_known_at=2026-11-28T00:00:00Z"} {
+		q, _ := url.ParseQuery(raw)
+		if _, err := parseEconomicQuery(q); err != nil {
+			t.Fatalf("valid query failed: %v", err)
+		}
+	}
+	for _, raw := range []string{good + "&revision=0", good + "&source_revision=0", good + "&revision=1&revision=2", good + "&junk=1", strings.Replace(good, "interval=1d", "interval=1h", 1), strings.Replace(good, "00:00:00Z", "00:00:01Z", 1), strings.Replace(good, "2027-02-28", "2028-02-28", 1), good + "&as_known_at=9999-01-01T00:00:00Z"} {
+		q, _ := url.ParseQuery(raw)
+		if _, err := parseEconomicQuery(q); err == nil {
+			t.Fatalf("invalid query accepted: %s", raw)
+		}
+	}
+}
+
+func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
+	pg := newTestPostgres(t)
+	dbPool := pg.open(t, fixtureAdmin)
+	s, fixture := economicTestSource(t)
+	db := store{dbPool, s.id}
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	// Start with actual pre-economic schema and a daily-only publication.
+	oldSchema, _, _ := strings.Cut(schema, "-- Version 1 economic facts")
+	if _, err := dbPool.Exec(ctx, oldSchema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbPool.Exec(ctx, `INSERT INTO lotus_stats.state(profile,genesis,signing_chain,index_profile,block_one,revision,attempt,tip_height,tip_hash,source_height,source_hash,observed_at,validated_at,freshness) VALUES($1,$2,$3,$4,$5,1,1,3,$6,3,$6,now(),now(),'current')`, s.id.Profile, s.id.Binding.Genesis, s.id.Binding.ChainID, s.id.Binding.IndexProfile, s.id.BlockOne, digest(4)); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range testChain() {
+		if _, err := dbPool.Exec(ctx, `INSERT INTO lotus_stats.blocks(slot,height,hash,parent,timestamp_seconds,transactions) VALUES(0,$1,$2,$3,$4,$5)`, b.height, b.hash, b.parent, b.timestamp, b.txs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := dbPool.Exec(ctx, `INSERT INTO lotus_stats.daily(slot,utc_day,blocks,transactions) SELECT slot,utc_day,count(*),sum(transactions) FROM lotus_stats.blocks GROUP BY slot,utc_day`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.init(ctx); err != nil {
+		t.Fatal("migration must be idempotent", err)
+	}
+	q, _ := parseEconomicQuery(url.Values{"from": {"2026-11-28T00:00:00Z"}, "to": {"2026-12-02T00:00:00Z"}, "interval": {"1d"}})
+	if _, err := db.economicHistory(ctx, q); !errors.Is(err, errNoRevision) {
+		t.Fatalf("old daily revision must not qualify economics: %v", err)
+	}
+	poll := func() {
+		t.Helper()
+		if err := reconcile(ctx, db, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	poll() // Schedule migration, retaining the published old daily revision.
+	poll() // Clear staging slot.
+	poll() // Replay from genesis and switch revision atomically.
+	first, err := db.economicHistory(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Revision != "2" || !first.Fresh || first.AsOf.Hash != digest(4) || len(first.Items) != 2 || first.Totals.BlockCount != "4" || first.Items[0].PricedBlockCount != "2" {
+		t.Fatalf("bad migrated series: %+v", first)
+	}
+	assertDecimal(t, first.Items[0].ExpectedWork, "8590065666")
+	assertDecimal(t, first.Items[0].GrossCoinbasePayoutAtoms, "10003")
+	assertDecimal(t, first.Items[0].ExplicitBurnAtoms, "14")
+	assertDecimal(t, first.Totals.ExplicitBurnAtoms, "21")
+	assertDecimal(t, first.Totals.GrossCoinbasePayoutAtoms, "15006")
+	if first.SourceRevision != "1" || first.Sources.Electricity.Revision != "1" || first.Sources.Efficiency.Revision != "1" || len(first.Sources.Electricity.Observations) == 0 || len(first.Sources.Efficiency.Observations) == 0 {
+		t.Fatalf("missing transactionally selected source baseline: %+v", first.Sources)
+	}
+	asKnown := q
+	asKnown.asKnownAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	known, err := db.economicHistory(ctx, asKnown)
+	if err != nil || known.Sources.Electricity.Mode != "as_known" || len(known.Sources.Electricity.Observations) != 0 || len(known.Sources.Efficiency.Observations) != 0 {
+		t.Fatalf("as-known source history leaked future observations: %+v %v", known.Sources, err)
+	}
+	mismatched := q
+	mismatched.sourceRevision = "2"
+	if _, err := db.economicHistory(ctx, mismatched); !errors.Is(err, errEconomicRevision) {
+		t.Fatalf("dataset revision not guarded: %v", err)
+	}
+	if first.Totals.NonCoinbaseTxCount != "11" || first.Items[0].NonCoinbaseTxCount != "4" {
+		t.Fatalf("bad tx counts: %+v", first)
+	}
+	// An empty time range still carries genesis-reconciled totals.
+	empty := q
+	empty.from = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	series, err := db.economicHistory(ctx, empty)
+	if err != nil || len(series.Items) != 0 || series.Totals.BlockCount != "4" {
+		t.Fatalf("empty range lost totals: %+v %v", series, err)
+	}
+	// The retired slot can be reclaimed and a duplicate poll must not revise.
+	poll()
+	again, err := db.economicHistory(ctx, q)
+	if err != nil || again.Revision != first.Revision {
+		t.Fatalf("duplicate poll: %+v %v", again, err)
+	}
+	// Fork moves height 2 across a day boundary, and height 3 becomes too
+	// expensive to qualify for explicit burns. Reject stale cursor revisions.
+	fork := testFork()
+	fork[3].txs = maxBurnTransactions + 1
+	fixture.set(fork, "", true)
+	// Force publication transaction rollback; readers retain complete old data.
+	if _, err := dbPool.Exec(ctx, `CREATE FUNCTION lotus_stats.fail_economic() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.revision<>OLD.revision THEN RAISE EXCEPTION 'rollback economic fixture'; END IF; RETURN NEW; END; $$; CREATE CONSTRAINT TRIGGER fail_economic AFTER UPDATE ON lotus_stats.state DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lotus_stats.fail_economic()`); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcile(ctx, db, s); err == nil || !strings.Contains(err.Error(), "rollback economic fixture") {
+		t.Fatalf("expected rollback, got %v", err)
+	}
+	old, err := db.economicHistory(ctx, q)
+	if err != nil || old.Revision != "2" || old.Fresh {
+		t.Fatalf("old revision not preserved: %+v %v", old, err)
+	}
+	assertDecimal(t, old.Totals.ExplicitBurnAtoms, "21")
+	if _, err := dbPool.Exec(ctx, "DROP TRIGGER fail_economic ON lotus_stats.state"); err != nil {
+		t.Fatal(err)
+	}
+	dbPool.Close()
+	dbPool = pg.open(t, fixtureAdmin)
+	db = store{dbPool, s.id}
+	poll()
+	newSeries, err := db.economicHistory(ctx, q)
+	if err != nil || newSeries.Revision != "3" || len(newSeries.Items) != 3 || !newSeries.Fresh || newSeries.AsOf.Hash != digest(6) {
+		t.Fatalf("bad fork revision: %+v %v", newSeries, err)
+	}
+	assertDecimal(t, newSeries.Items[0].GrossCoinbasePayoutAtoms, "5001")
+	assertDecimal(t, newSeries.Items[1].ExplicitBurnAtoms, "7")
+	assertDecimal(t, newSeries.Items[2].ExplicitBurnAtoms, "")
+	assertDecimal(t, newSeries.Totals.ExplicitBurnAtoms, "")
+	assertDecimal(t, newSeries.Totals.GrossCoinbasePayoutAtoms, "15006")
+	if newSeries.Totals.BurnKnownBlocks != "3" {
+		t.Fatalf("unknown burns hidden: %+v", newSeries.Totals)
+	}
+	q.revision = "2"
+	if _, err := db.economicHistory(ctx, q); !errors.Is(err, errEconomicRevision) {
+		t.Fatalf("expected stale revision: %v", err)
+	}
+	request := httptest.NewRequest("GET", "/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2026-12-02T00:00:00Z&interval=1d&revision=3", nil)
+	recorder := httptest.NewRecorder()
+	db.handler().ServeHTTP(recorder, request)
+	if recorder.Code != 200 {
+		t.Fatalf("history HTTP: %d %s", recorder.Code, recorder.Body)
+	}
+	var wire any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	assertNoJSONNumbers(t, wire)
+	q.revision = ""
+	fixture.set(fork, "", false)
+	if err := reconcile(ctx, db, s); err == nil {
+		t.Fatal("lost economic capabilities should stale last revision")
+	}
+	stale, err := db.economicHistory(ctx, q)
+	if err != nil || stale.Fresh || stale.Revision != "3" {
+		t.Fatalf("lost capability not marked stale: %+v %v", stale, err)
+	}
+	assertBucketsMatchBlocks(ctx, t, dbPool)
+	var mismatch int
+	if err := dbPool.QueryRow(ctx, `SELECT count(*) FROM lotus_stats.economic_hourly h JOIN (SELECT slot,utc_hour,count(*) blocks,sum(transactions-1) txs FROM lotus_stats.blocks GROUP BY slot,utc_hour) b USING(slot,utc_hour) WHERE h.blocks<>b.blocks OR h.non_coinbase_txs<>b.txs`).Scan(&mismatch); err != nil || mismatch != 0 {
+		t.Fatalf("hour aggregates mismatch: %d %v", mismatch, err)
+	}
+}
+
+func TestPostgresEconomicFullBucket(t *testing.T) {
+	pg := newTestPostgres(t)
+	pool := pg.open(t, fixtureAdmin)
+	s, _ := economicTestSource(t)
+	db := store{pool, s.id}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := db.init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Above the old 720-block history cap, all canonical records still
+	// contribute to one hourly aggregate. Height order intentionally differs
+	// from timestamp order and cannot be treated as a wall-clock timeline.
+	const total = 730
+	chain := make([]block, total)
+	for i := range chain {
+		parent := zeroHash
+		if i > 0 {
+			parent = chain[i-1].hash
+		}
+		timestamp := int64(firstDay + 3600)
+		if i == 0 {
+			timestamp = firstDay + 3610
+		}
+		if i == total-1 {
+			timestamp = firstDay + 3601
+		}
+		chain[i] = block{int64(i), timestamp, 1, digest(i + 1), parent}
+	}
+	obs := observation{snapshot: snapshot{s.id.Binding, chain[total-1].hash, strconv.Itoa(total - 1), "fixture-epoch", "1"}, token: "fixture-token", height: total - 1, economic: true}
+	work, payout, zero, diff := "4295032833", "5000", "0", "1000000000000000000"
+	bits := int64(fixtureBits)
+	for i := 0; i < total; {
+		end := min(i+economicBlockBudget, total)
+		facts := make(map[int64]economicFact)
+		suffix := make([]block, 0, end-i)
+		for j := end - 1; j >= i; j-- {
+			b := chain[j]
+			f := economicFact{work: &work, payout: &payout, explicitBurn: &zero, difficultyScaled: &diff, bits: &bits}
+			if j == 0 {
+				f.work, f.payout = nil, nil
+			}
+			facts[b.height] = f
+			suffix = append(suffix, b)
+		}
+		old, _, err := db.retained(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.publish(ctx, old, plan{ancestor: int64(i - 1), suffix: suffix, source: obs, observed: time.Now(), validated: time.Now(), economic: facts}); err != nil {
+			t.Fatal(err)
+		}
+		i = end
+	}
+	for _, interval := range []string{"1h", "1d"} {
+		q, err := parseEconomicQuery(url.Values{"from": {"2026-11-28T00:00:00Z"}, "to": {"2026-11-29T00:00:00Z"}, "interval": {interval}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		series, err := db.economicHistory(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series.Items) != 1 || series.Items[0].BlockCount != "730" || series.Items[0].PricedBlockCount != "729" || series.Totals.BlockCount != "730" || !series.Fresh {
+			t.Fatalf("history cap leaked: %+v", series)
+		}
+		bucket := series.Items[0]
+		assertDecimal(t, bucket.ExpectedWork, "3131078935257")
+		if bucket.FirstTime != strconv.Itoa(firstDay+3610) || bucket.LastTime != strconv.Itoa(firstDay+3601) || bucket.FirstHeight != "0" || bucket.LastHeight != "729" {
+			t.Fatalf("height/time endpoints lost: %+v", bucket)
+		}
+	}
+}
+
+func TestNativeBusyRetryBound(t *testing.T) {
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) <= 3 {
+			http.Error(w, "busy", 503)
+			return
+		}
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+	base, _ := url.Parse(server.URL)
+	s := source{base, sourceClient(), identity{}}
+	var result map[string]bool
+	if err := s.get(t.Context(), "fixture", nil, &result); err != nil || requests.Load() != 4 || !result["ok"] {
+		t.Fatalf("retry failed requests=%d result=%v err=%v", requests.Load(), result, err)
+	}
+	// Cancellation must not keep waiting for additional retry delays.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.get(ctx, "fixture", nil, &result); err == nil {
+		t.Fatal("canceled read succeeded")
+	}
+}
+
+// The Explorer's strict native-compatible response parser accepts decimal
+// strings, booleans and null, never JSON numbers (including source failures).
+func assertNoJSONNumbers(t *testing.T, v any) {
+	t.Helper()
+	switch x := v.(type) {
+	case map[string]any:
+		for _, child := range x {
+			assertNoJSONNumbers(t, child)
+		}
+	case []any:
+		for _, child := range x {
+			assertNoJSONNumbers(t, child)
+		}
+	case nil, string, bool:
+		return
+	default:
+		t.Fatalf("non-string numeric value in economic history: %T (%v)", v, v)
+	}
+}

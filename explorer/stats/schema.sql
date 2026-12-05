@@ -47,3 +47,51 @@ CREATE TABLE IF NOT EXISTS lotus_stats.daily (
     transactions numeric NOT NULL CHECK (transactions >= 0),
     PRIMARY KEY (slot, utc_day)
 );
+
+-- Version 1 economic facts are rebuilt from native genesis in the inactive
+-- slot before replacing an older daily-only revision. No old rows are
+-- assigned invented zeros for unavailable economic measurements.
+ALTER TABLE lotus_stats.state ADD COLUMN IF NOT EXISTS economic_version smallint NOT NULL DEFAULT 0 CHECK (economic_version IN (0, 1));
+ALTER TABLE lotus_stats.state ADD COLUMN IF NOT EXISTS staged_economic_version smallint NOT NULL DEFAULT 0 CHECK (staged_economic_version IN (0, 1));
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS utc_hour bigint GENERATED ALWAYS AS (timestamp_seconds / 3600) STORED;
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS bits bigint CHECK (bits BETWEEN 0 AND 4294967295);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS expected_work numeric(78,0) CHECK (expected_work > 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS difficulty_scaled numeric(96,0) CHECK (difficulty_scaled >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS gross_payout_atoms numeric(78,0) CHECK (gross_payout_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS explicit_burn_atoms numeric(78,0) CHECK (explicit_burn_atoms >= 0);
+CREATE INDEX IF NOT EXISTS stats_block_hour_height ON lotus_stats.blocks (slot, utc_hour, height) INCLUDE (timestamp_seconds);
+CREATE INDEX IF NOT EXISTS stats_block_time ON lotus_stats.blocks (slot, timestamp_seconds);
+CREATE TABLE IF NOT EXISTS lotus_stats.economic_hourly (
+    slot smallint NOT NULL CHECK (slot IN (0, 1)),
+    utc_hour bigint NOT NULL,
+    blocks bigint NOT NULL CHECK (blocks >= 0),
+    priced_blocks bigint NOT NULL CHECK (priced_blocks BETWEEN 0 AND blocks),
+    work_known bigint NOT NULL CHECK (work_known BETWEEN 0 AND priced_blocks),
+    payout_known bigint NOT NULL CHECK (payout_known BETWEEN 0 AND priced_blocks),
+    burn_known bigint NOT NULL CHECK (burn_known BETWEEN 0 AND blocks),
+    difficulty_known bigint NOT NULL CHECK (difficulty_known BETWEEN 0 AND blocks),
+    expected_work numeric NOT NULL CHECK (expected_work >= 0),
+    gross_payout_atoms numeric NOT NULL CHECK (gross_payout_atoms >= 0),
+    explicit_burn_atoms numeric NOT NULL CHECK (explicit_burn_atoms >= 0),
+    difficulty_scaled numeric NOT NULL CHECK (difficulty_scaled >= 0),
+    non_coinbase_txs numeric NOT NULL CHECK (non_coinbase_txs >= 0),
+    first_height bigint,
+    last_height bigint,
+    first_time bigint,
+    last_time bigint,
+    PRIMARY KEY (slot, utc_hour)
+);
+CREATE TABLE IF NOT EXISTS lotus_stats.economic_totals (
+    slot smallint PRIMARY KEY CHECK (slot IN (0, 1)),
+    blocks bigint NOT NULL CHECK (blocks > 0),
+    priced_blocks bigint NOT NULL CHECK (priced_blocks BETWEEN 0 AND blocks),
+    work_known bigint NOT NULL CHECK (work_known BETWEEN 0 AND priced_blocks),
+    payout_known bigint NOT NULL CHECK (payout_known BETWEEN 0 AND priced_blocks),
+    burn_known bigint NOT NULL CHECK (burn_known BETWEEN 0 AND blocks),
+    difficulty_known bigint NOT NULL CHECK (difficulty_known BETWEEN 0 AND blocks),
+    expected_work numeric NOT NULL CHECK (expected_work >= 0),
+    gross_payout_atoms numeric NOT NULL CHECK (gross_payout_atoms >= 0),
+    explicit_burn_atoms numeric NOT NULL CHECK (explicit_burn_atoms >= 0),
+    difficulty_scaled numeric NOT NULL CHECK (difficulty_scaled >= 0),
+    non_coinbase_txs numeric NOT NULL CHECK (non_coinbase_txs >= 0)
+);

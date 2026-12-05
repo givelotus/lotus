@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
+import {durableSeries} from './durable-history.mjs';
 import {historyPath, validDailyRange} from './dist/history.js';
 
 const args = process.argv.slice(2);
@@ -88,8 +89,8 @@ if (pinned) {
     /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') &&
     /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? '');
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
-    : canonicalHost ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
-    : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
+    : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
+    : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
   if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
@@ -107,7 +108,7 @@ if (configuredApiPrefix !== undefined && !apiPrefixes.includes(configuredApiPref
 let activeUpstreamPrefix = configuredApiPrefix ?? apiPrefixes[0];
 const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
 const explorerReads = [
-  /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|blocks|assets|branches\/(?:outputs|utxos))$/,
+  /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|electricity\/history|mining\/efficiency\/history|oracle\/methodology|blocks|assets|branches\/(?:outputs|utxos))$/,
   /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64}(?:\/transactions)?)$/,
   /^\/transactions\/(?:by-hash\/[0-9a-f]{64}|by-id\/[0-9a-f]{64}(?:\/(?:inputs|outputs|witnesses|wire))?)$/,
   /^\/outputs\/[0-9a-f]{64}\/[0-9]+$/,
@@ -121,8 +122,10 @@ const assets = new Map([
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
   ['/style.css', ['style.css', 'text/css']],
   ['/dist/app.js', ['dist/app.js', 'text/javascript']],
+  ['/dist/analytics.js', ['dist/analytics.js', 'text/javascript']],
   ['/dist/client.js', ['dist/client.js', 'text/javascript']],
   ['/dist/oracle.js', ['dist/oracle.js', 'text/javascript']],
+  ['/dist/exact-decimal.js', ['dist/exact-decimal.js', 'text/javascript']],
   ['/dist/history.js', ['dist/history.js', 'text/javascript']],
   ['/dist/records.js', ['dist/records.js', 'text/javascript']],
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
@@ -162,7 +165,7 @@ async function readUpstream(path, options, origin = api) {
   return pinned && origin === api ? nativeReadGate(options.signal, read) : read();
 }
 
-async function readResponse(path, options, origin) {
+async function readResponse(path, options, origin, maxBytes = 262144) {
   const remote = await fetch(new URL(path, origin), {...options, redirect: 'error'});
   if (!remote.body) return {status: remote.status, bytes: Buffer.alloc(0)};
   const reader = remote.body.getReader();
@@ -172,7 +175,7 @@ async function readResponse(path, options, origin) {
     const {done, value} = await reader.read();
     if (done) break;
     total += value.length;
-    if (total > 262144) {
+    if (total > maxBytes) {
       await reader.cancel();
       throw new Error('Upstream response limit');
     }
@@ -247,6 +250,30 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (req.method === 'GET' && pinned) {
+      // Startup-only gate for economic sidecars. Regular readiness remains
+      // the native chain gate so short reconciliation lag does not flap the
+      // service's underlying block and transaction availability.
+      if (incoming.pathname === '/economic-readyz') {
+        if (!statsOrigin) { unavailable(res, 'Durable economic history not configured'); return; }
+        const live = await ready();
+        if (!live) { unavailable(res, 'Native chain is unready'); return; }
+        const end = Math.floor(Date.now()/86400000)*86400000+86400000;
+        const iso = n => new Date(n).toISOString().replace('.000Z','Z');
+        const range = {from:iso(end-86400000),to:iso(end),interval:'1d',limit:1};
+        try {
+          const remote = await readResponse('/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),
+            {signal:AbortSignal.timeout(2500)},statsOrigin,2_097_152);
+          if (remote.status!==200) throw new Error('Economic history unavailable');
+          const validated = durableSeries(JSON.parse(remote.bytes),statsBinding,
+            {tip:live.state.indexed_anchor.block_id,height:live.state.indexed_anchor.height},range);
+          if (!validated.sourceData.electricity.length || !validated.sourceData.efficiency.length ||
+              validated.sourceData.health.electricity?.status!=='current'||validated.sourceData.health.electricity?.fresh!==true) {
+            throw new Error('Live economic source not yet verified');
+          }
+          res.writeHead(200).end('economic ready');
+        } catch { unavailable(res,'Durable economic history has not reached the qualified native anchor'); }
+        return;
+      }
       if (incoming.pathname === '/healthz') {
         res.writeHead(200).end('ok');
         return;
@@ -330,7 +357,21 @@ const server = http.createServer(async (req, res) => {
       const upstreamPrefix = readyResult?.prefix ?? activeUpstreamPrefix;
       if (oracleSource && isOracleRoute(routePath)) {
         const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
-          verified, upstreamOptions.signal, testnetReference);
+          verified, upstreamOptions.signal, testnetReference, {
+            identity: statsBinding,
+            ...(statsOrigin ? {readStats: async (path, signal) => {
+              const response = await readResponse(path, {signal}, statsOrigin, 2_097_152);
+              if (response.status !== 200) throw new Error('Statistics source unavailable');
+              return JSON.parse(response.bytes);
+            }} : {}),
+            recheck: async snapshot => {
+              const fresh = await ready();
+              return fresh?.state.service_epoch === snapshot.service_epoch &&
+                fresh.state.generation === snapshot.generation &&
+                fresh.state.indexed_anchor?.block_id === snapshot.tip &&
+                fresh.state.indexed_anchor?.height === snapshot.height;
+            },
+          });
         res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
         return;
       }

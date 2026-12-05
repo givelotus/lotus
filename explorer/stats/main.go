@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,8 +27,8 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve") {
-		return errors.New("usage: stats {init|ingest|serve}")
+	if len(args) == 0 || (args[0] == "sources-import-hardware" && len(args) != 3) || (args[0] != "sources-import-hardware" && (len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve" && args[0] != "sources-poll" && args[0] != "sources-poll-once"))) {
+		return errors.New("usage: stats {init|ingest|serve|sources-poll|sources-poll-once|sources-import-hardware manifest.json evidence}")
 	}
 	id := identity{Profile: os.Getenv("STATS_PROFILE"), BlockOne: os.Getenv("STATS_BLOCK_ONE"), Binding: binding{
 		ChainID: os.Getenv("STATS_SIGNING_CHAIN"), Genesis: os.Getenv("STATS_GENESIS"),
@@ -44,19 +45,47 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return errors.New("invalid STATS_DATABASE_URL")
 	}
+	suffix := os.Getenv("STATS_MANAGED_ROLE_SUFFIX")
+	target, err := managedDatabaseTarget(suffix, args[0])
+	if err != nil {
+		return err
+	}
+	if err := target.validate(config.ConnConfig.Database, config.ConnConfig.User); err != nil {
+		return err
+	}
+	if suffix != "" {
+		config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error { return target.verify(ctx, conn) }
+	}
 	config.MaxConns = 4
 	config.ConnConfig.ConnectTimeout = 3 * time.Second
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
+		if suffix != "" {
+			return errors.New("could not configure managed statistics database connection")
+		}
 		return err
 	}
 	defer pool.Close()
+	if suffix != "" {
+		verifyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := pool.Ping(verifyCtx) // Opens a new connection and runs the identity fence.
+		cancel()
+		if err != nil {
+			return errors.New("managed statistics database identity verification failed")
+		}
+	}
 	db := store{pool, id}
 	switch args[0] {
 	case "init":
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		return db.init(ctx)
+		return db.initManaged(ctx, suffix)
+	case "sources-poll", "sources-poll-once":
+		return runSourcePollLoop(ctx, db, args[0] == "sources-poll-once")
+	case "sources-import-hardware":
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		return runHardwareImport(ctx, db, args[1], args[2])
 	case "ingest":
 		base, err := parseSource(os.Getenv("STATS_CHRONIK_ORIGIN"))
 		if err != nil {
