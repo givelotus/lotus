@@ -356,14 +356,17 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>4. Multi-branch MAST covenants &amp; static Compute-Unit (<code>cu</code>) VM</h3>
+          <h3>4. Multi-branch MAST covenants, 8,192-bit big-int math &amp; static Compute-Unit (<code>cu</code>) VM</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin Script lacks native transaction
-            introspection and covenants, making vaults, escrows, and token rules require brittle
-            pre-signed transactions or external layers. Lotus gives every output 1–16 composable
-            MAST branches (AND/OR spending paths with branch privacy) executed by a capability-bounded
-            VM with deterministic <code>cu</code> cost bounds—so wallets verify exact outputs and
-            maximum fees before signing.
+            introspection and covenants, caps integers at 32 bits, and disables multiplication and
+            division—making vaults, AMMs, escrows, and financial math require brittle pre-signed
+            transactions or external layers. Lotus gives every output 1–16 composable MAST branches
+            (AND/OR spending paths with branch privacy) executed by a capability-bounded VM with
+            <strong>8,192-bit big-int arithmetic</strong> (128-bit baseline up to 1,024-byte operands,
+            auto-widening <code>MUL</code> products up to 16,384 bits, plus native <code>DIV</code>,
+            <code>MOD</code>, <code>SQRT</code>, and <code>LOG</code>) and deterministic
+            <code>cu</code> cost bounds—so wallets verify exact outputs and maximum fees before signing.
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong>
