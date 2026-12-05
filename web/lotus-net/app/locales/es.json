@@ -161,24 +161,32 @@
       "history": "Leer la historia de Bitcoin a Lotus"
     },
     "promises": {
-      "heading": "Qué hace diferente a Lotus en palabras claras",
+      "heading": "Qué hace diferente a Lotus en lenguaje claro",
       "card1": {
-        "title": "Tu cartera dice la verdad exacta",
-        "bodyBefore": "En las redes de contratos inteligentes, un sitio web puede engañarte para firmar una «aprobación ilimitada» o cambiar el estado entre la vista previa y la ejecución. En Lotus, las reglas de gasto y la comisión máxima de cada moneda se verifican ",
+        "title": "Tu cartera te dice la verdad exacta",
+        "bodyBefore": "Las reglas de gasto, salidas y comisión máxima de cada moneda se verifican ",
         "bodyStrong": "antes",
-        "bodyAfter": " de pulsar Enviar. Sin firmas a ciegas, sin vaciados sorpresa y sin perder comisiones en una transacción fallida."
+        "bodyAfter": " de pulsar Enviar. Sin aprobaciones a ciegas ni vaciados sorpresa."
       },
       "card2": {
-        "title": "Nadie controla la impresora",
-        "body": "El nuevo XPI entra en circulación bajo una regla pública anclada directamente al trabajo de minería verificable, y parte de cada comisión se quema para siempre. No hay banco central, ni comité monetario, ni preventa privada imprimiendo monedas a puerta cerrada."
+        "title": "Nunca pagas por un envío fallido",
+        "body": "Los límites estáticos de ejecución permiten que tu cartera sepa si el pago funcionará antes de enviarlo: sin perder comisiones en reversiones."
       },
       "card3": {
-        "title": "Tu café nunca hace fila",
-        "body": "Dos vecinos que pagan en tiendas distintas no tienen por qué esperarse mutuamente. Lotus verifica pagos independientes en paralelo entre núcleos de CPU y combina la minería con sondeo rápido de finalidad, de modo que los pagos diarios se liquidan en segundos —no en diez minutos— y sin picos de comisiones por la congestión de otros."
+        "title": "Nadie controla la imprenta",
+        "body": "Los nuevos XPI siguen una regla abierta anclada al trabajo de minería verificable, quemando parte de cada comisión. Sin banco central ni preventas."
       },
       "card4": {
-        "title": "Iniciado regalando, no descargando sobre compradores",
-        "body": "La mayoría de los proyectos cripto te piden comprar su token primero y descubrir su utilidad después. Lotus empieza con un regalo: poner un primer saldo directamente en manos de la gente para que vecinos, comercios y comunidades construyan un círculo real de intercambio desde el primer día."
+        "title": "Tu café nunca hace fila",
+        "body": "Los pagos independientes se verifican en paralelo entre núcleos de CPU y se liquidan en segundos con finalidad rápida, no en diez minutos."
+      },
+      "card5": {
+        "title": "Comisiones de menos de un centavo",
+        "body": "Sin cuello de botella artificial de 7 TPS ni subastas de estado compartido. Los pagos cotidianos siguen siendo baratos incluso con alta demanda."
+      },
+      "card6": {
+        "title": "Empezó regalando, no vendiendo",
+        "body": "En lugar de pedirte que compres primero, Lotus empieza con un regalo: poniendo un primer saldo en manos de la gente para construir comercio real."
       }
     },
     "whyNotBitcoin": {
