@@ -53,30 +53,6 @@ function blockTime(seconds: Json | undefined): string {
     : String(seconds) + ' Unix seconds';
 }
 
-export function networkOverview(blocks: ObjectValue[], height: string) {
-  const summary = node('div');
-  summary.className = 'network-summary';
-  const format = new Intl.NumberFormat();
-  const card = (title: string, text: string) => {
-    const section = node('section');
-    section.append(node('h3', title), node('p', text));
-    summary.append(section);
-  };
-  card('Indexed height', format.format(BigInt(height)));
-  const latest = blocks[0];
-  const earliest = blocks.at(-1);
-  if (latest) {
-    card('Latest block', blockTime(latest.time));
-    const transactions = blocks.reduce((sum, block) => sum + BigInt(String(block.tx_count)), 0n);
-    card('Transactions in latest ' + blocks.length + ' blocks', format.format(transactions));
-  }
-  if (latest && earliest && blocks.length > 1) {
-    const span = Number(latest.time) - Number(earliest.time);
-    if (span > 0) card('Recent average block interval', format.format(Math.round(span / (blocks.length - 1))) + ' seconds');
-  }
-  return summary;
-}
-
 export function recentBlockActivity(blocks: ObjectValue[]) {
   if (blocks.length === 0) return [node('p', 'No blocks on this page.')];
 
