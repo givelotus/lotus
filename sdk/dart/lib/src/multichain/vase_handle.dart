@@ -89,6 +89,9 @@ Future<VaseHandleRecord> resolveVaseHandle(
         'Vase handle lookup failed: HTTP ${response.statusCode}',
       );
     }
+    if (response.bodyBytes.length > 4096) {
+      throw const FormatException('Vase handle record is too large');
+    }
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is! Map) throw const FormatException('Invalid handle record');
     final json = Map<String, Object?>.from(decoded);
