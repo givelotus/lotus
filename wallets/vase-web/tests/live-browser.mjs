@@ -121,7 +121,7 @@ try {
   await button('Cancel').click();
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);
 
-  // An uppercase nonfixture address passes through the same real browser QR pipeline.
+  // A bare Lotus receive URI passes through the real browser QR pipeline.
   await page.evaluate(async (dataUrl) => {
     const image = new Image();
     image.src = dataUrl;
@@ -138,10 +138,11 @@ try {
       }, 80);
       return stream;
     };
-  }, await QRCode.toDataURL(first.address.toUpperCase(), { width: 320 }));
+  }, await QRCode.toDataURL(`lotus:${first.address.toUpperCase()}`, { width: 320 }));
   await button('Scan a QR code').click();
   await page.getByRole('heading', { name: 'Send', exact: true }).waitFor();
   assert.equal(await page.getByLabel('Recipient address').inputValue(), first.address);
+  assert.equal(await page.getByLabel('Amount in XPI').inputValue(), '');
 
   async function sendAndMine(destination, amountXpi, value) {
     await page.getByLabel('Recipient address').fill(destination.address);
