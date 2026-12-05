@@ -190,12 +190,13 @@
       "heading": "So sánh Lotus với các chuỗi khối khác",
       "intro": "Mỗi chuỗi khối đều có những đánh đổi kỹ thuật thực tế. Dưới đây là so sánh khách quan giữa Lotus với Bitcoin, Ethereum, Solana và Bitcoin Cash / eCash trên các tiêu chí quan trọng nhất cho thanh toán hằng ngày, ví và hợp đồng thông minh:",
       "columns": {
-        "dimension": "Tiêu chí",
-        "bitcoin": "Bitcoin (BTC)",
-        "ethereum": "Ethereum (ETH)",
-        "solana": "Solana (SOL)",
-        "bchEcash": "Bitcoin Cash / eCash",
-        "lotus": "Lotus (XPI)"
+        "network": "Mạng lưới / hệ thống",
+        "tps": "TPS lý thuyết",
+        "fee": "Phí giao dịch",
+        "finality": "Hoàn tất",
+        "consensus": "Đồng thuận",
+        "walletSafety": "An toàn ví & hợp đồng",
+        "monetaryPolicy": "Chính sách tiền tệ"
       }
     }
   },

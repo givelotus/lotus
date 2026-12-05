@@ -190,12 +190,13 @@
       "heading": "How Lotus compares to other chains",
       "intro": "Every blockchain makes real engineering tradeoffs. Here is how Lotus compares factually against Bitcoin, Ethereum, Solana, and Bitcoin Cash / eCash across the properties that matter for everyday payments, wallets, and smart contracts:",
       "columns": {
-        "dimension": "Dimension",
-        "bitcoin": "Bitcoin (BTC)",
-        "ethereum": "Ethereum (ETH)",
-        "solana": "Solana (SOL)",
-        "bchEcash": "Bitcoin Cash / eCash",
-        "lotus": "Lotus (XPI)"
+        "network": "Network / system",
+        "tps": "Theoretical TPS",
+        "fee": "Typical fee",
+        "finality": "Finality",
+        "consensus": "Consensus",
+        "walletSafety": "Wallet safety & contracts",
+        "monetaryPolicy": "Monetary policy"
       }
     }
   },

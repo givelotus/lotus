@@ -190,12 +190,13 @@
       "heading": "Lotus 与其他公链的对比",
       "intro": "每条区块链都在工程上做出了真实取舍。下表围绕日常支付、钱包安全与智能合约的核心维度，客观对比 Lotus 与比特币、以太坊、Solana 以及 Bitcoin Cash / eCash：",
       "columns": {
-        "dimension": "对比维度",
-        "bitcoin": "Bitcoin (BTC)",
-        "ethereum": "Ethereum (ETH)",
-        "solana": "Solana (SOL)",
-        "bchEcash": "Bitcoin Cash / eCash",
-        "lotus": "Lotus (XPI)"
+        "network": "网络 / 系统",
+        "tps": "理论 TPS",
+        "fee": "常见手续费",
+        "finality": "最终确定性",
+        "consensus": "共识机制",
+        "walletSafety": "钱包安全与合约",
+        "monetaryPolicy": "货币政策"
       }
     }
   },
