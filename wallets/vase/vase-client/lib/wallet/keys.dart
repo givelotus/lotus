@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/lotus.dart' show HDPrivateKey, NetworkType;
+import 'package:lotus_dart/nakamoto.dart'
+    show LotusPaymentCodeKeys, deriveLotusPaymentCodeKeys;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/recovery_material.dart';
@@ -66,6 +68,7 @@ Keys _constructKeys((String, String?, V2Network) credentials) {
   final (seed, password, network) = credentials;
   final seedBytes = walletSeedBytes(seed, password ?? '');
   final seedHex = HEX.encode(seedBytes);
+  final paymentCodeKeys = deriveLotusPaymentCodeKeys(seedBytes);
   seedBytes.fillRange(0, seedBytes.length, 0);
   final rootKey = HDPrivateKey.fromSeed(seedHex, NetworkType.MAIN);
   return Keys(
@@ -77,6 +80,7 @@ Keys _constructKeys((String, String?, V2Network) credentials) {
       childKeyCount: constants.defaultNumberOfChildKeys,
       network: network,
     ),
+    paymentCodeKeys: paymentCodeKeys,
     network: network,
   );
 }
@@ -88,9 +92,11 @@ class Keys {
     this.rootKey,
     this.keys, {
     this.network = constants.v2Network,
+    this.paymentCodeKeys,
   });
 
   final V2Network network;
+  final LotusPaymentCodeKeys? paymentCodeKeys;
   final HDPrivateKey rootKey;
   final String? seed;
   final String? password;
