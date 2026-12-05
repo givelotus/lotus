@@ -83,7 +83,9 @@ type sourceStatus struct {
 	Binding    binding  `json:"binding"`
 	Coverage   coverage `json:"coverage"`
 	Caps       struct {
-		Blocks bool `json:"blocks"`
+		Blocks       bool `json:"blocks"`
+		Transactions bool `json:"transactions"`
+		Outputs      bool `json:"outputs"`
 	} `json:"capabilities"`
 }
 
@@ -121,6 +123,7 @@ type observation struct {
 	snapshot snapshot
 	token    string
 	height   int64
+	economic bool
 }
 
 func unsigned(value string, max uint64) (int64, bool) {
@@ -171,7 +174,7 @@ func (s source) open(ctx context.Context) (observation, error) {
 		return observation{}, errors.New("source lacks a ready observation covering block one")
 	}
 	obs := observation{snapshot: snapshot{s.id.Binding, status.Indexed.Hash, status.Indexed.Height,
-		status.Epoch, status.Generation}, height: height}
+		status.Epoch, status.Generation}, height: height, economic: status.Caps.Transactions && status.Caps.Outputs}
 	checkpoint, token, err := s.page(ctx, obs, 1, 2)
 	if err != nil {
 		return observation{}, err

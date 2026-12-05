@@ -8,6 +8,10 @@ import (
 
 const blockBudget = 512
 
+// An economic batch adds several native reads per block. Bound it separately
+// from cheap block summaries so the ingestion deadline is meaningful.
+const economicBlockBudget = 32
+
 func reconcile(ctx context.Context, db store, upstream source) error {
 	old, retained, err := db.retained(ctx)
 	if err != nil {
@@ -53,17 +57,30 @@ func (s source) prepare(ctx context.Context, old state, retained map[int64]block
 	if err != nil {
 		return plan{}, err
 	}
+	if old.economicVersion > 0 && !obs.economic {
+		return plan{}, errors.New("economic source capabilities unavailable")
+	}
+	if old.rebuildPhase == "idle" && old.revision > 0 && old.economicVersion == 0 && obs.economic {
+		return plan{}, errBudget // Build the upgraded facts in the inactive slot.
+	}
+	if old.rebuildPhase == "building" && old.stagedHeight >= 0 && (old.stagedEconomicVersion > 0) != obs.economic {
+		return plan{}, errBudget // Never combine daily-only and economic staging batches.
+	}
 	ancestor, knownHash, err := s.commonAncestor(ctx, obs, old, retained)
 	if err != nil {
 		return plan{}, err
 	}
 	_, workHeight, _ := old.workPosition()
 	target := obs.height
-	if target-ancestor > blockBudget {
+	budget := int64(blockBudget)
+	if obs.economic {
+		budget = economicBlockBudget
+	}
+	if target-ancestor > budget {
 		if ancestor != workHeight {
 			return plan{}, errBudget
 		}
-		target = ancestor + blockBudget
+		target = ancestor + budget
 	}
 	suffix, err := s.suffix(ctx, obs, target, ancestor, knownHash)
 	if err != nil {
@@ -72,12 +89,28 @@ func (s source) prepare(ctx context.Context, old state, retained map[int64]block
 	if len(suffix) == 0 && (target != obs.height || knownHash != obs.snapshot.Tip) {
 		return plan{}, errors.New("source tip disagrees with the common ancestor")
 	}
+	var facts map[int64]economicFact
+	if obs.economic {
+		facts, err = s.collectEconomic(ctx, obs, suffix)
+		if err != nil {
+			return plan{}, err
+		}
+	}
 	// Recheck the exact pin at its tip, including when all fetched pages were
 	// historical or when the tip was a duplicate observation.
 	if _, _, err := s.page(ctx, obs, obs.height, 1); err != nil {
 		return plan{}, err
 	}
-	return plan{ancestor: ancestor, suffix: suffix, source: obs,
+	if obs.economic {
+		latest, err := s.open(ctx)
+		if err != nil {
+			return plan{}, err
+		}
+		if latest != obs {
+			return plan{}, errStalePin
+		}
+	}
+	return plan{ancestor: ancestor, suffix: suffix, source: obs, economic: facts,
 		observed: at, validated: time.Now().UTC()}, nil
 }
 
