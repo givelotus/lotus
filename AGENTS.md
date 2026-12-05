@@ -38,6 +38,12 @@ how `-s ours` bridges work.
 - **"Lotus Legacy", "Legacy Lotus", or "Lotus v1" refer to the old chain**, and should be mentioned only when historical, migration, or archival context genuinely requires it.
 - **Frozen internal identifiers:** Retain existing `lotus-v2` strings only where required for wire/path compatibility (e.g., daemon C++ PSBT proprietary key `lotus-v2`, existing directory paths until formally renamed)—never let them bleed into user-facing prose or new names. Compiler and artifact schemas use `lotus/` (e.g., `lotus/contract-artifact/2`).
 
+## Website i18n & Translation Sync Policy (`web/lotus-net`)
+
+- Any new or modified user-facing copy in `web/lotus-net` MUST use `vue-i18n` (`t(...)` / `$t(...)`) and update **all** locale files in `web/lotus-net/app/locales/` (`en.json`, `es.json`, `vi.json`, `zh.json`, `ja.json`, `fr.json`) in the same PR.
+- Always run `npm --prefix web/lotus-net run test:i18n` before committing (also enforced automatically during `npm run generate` / `npm run build` via `prepare:site`).
+- Keep protocol and product brand names (`Lotus`, `XPI`, `Vase`, `Rapture`, `Explorer`, `Snowstorm`, `Lotusia`) untranslated, write natural idiomatic copy, and never introduce `V2` / `v2` prefixes in localized text. See `web/lotus-net/AGENTS.md` for details.
+
 ## What is Lotus?
 
 Lotus (`XPI`) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work monetary protocol whose issuance is governed by mining difficulty as an adversarially-revealed signal. The current protocol features:

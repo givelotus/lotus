@@ -1,4 +1,7 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
@@ -6,27 +9,27 @@ const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lo
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
 const homepage = 'https://lotus.net/'
-const title = 'Lotus · Money is what we make it.'
-const description = 'Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.'
+const title = computed(() => t('home.metaTitle'))
+const description = computed(() => t('home.metaDescription'))
 const shareImage = homepage + 'assets/lotus-share-card.png'
 const shareImageAlt = 'Lotus flower mark beside the words “Money is what we make it.”'
-const founderQuotes = [
-  { text: 'Why should paying a neighbor require both of us to open an account with the same company?' },
+const founderQuotes = computed(() => [
+  { text: t('home.founder.quote1') },
   {
-    text: 'When communication is mediated through centralized platforms, censorship is easy. When money is mediated through centralized rails, exclusion is trivial.',
+    text: t('home.founder.quote2'),
     source: '/writing/what-comes-after-bitcoin/',
-    title: 'What Comes After Bitcoin',
+    title: t('home.founder.quote2Title'),
   },
-]
+])
 const activeQuote = ref(0)
-const founderQuote = computed(() => founderQuotes[activeQuote.value])
+const founderQuote = computed(() => founderQuotes.value[activeQuote.value])
 
 function nextQuote() {
-  activeQuote.value = (activeQuote.value + 1) % founderQuotes.length
+  activeQuote.value = (activeQuote.value + 1) % founderQuotes.value.length
 }
 
 useHead({
-  title: 'Home',
+  title: () => t('home.pageTitle'),
   link: [{ rel: 'canonical', href: homepage }],
 })
 useSeoMeta({
@@ -54,16 +57,13 @@ useSeoMeta({
     <section class="hero">
       <div class="hero-stage">
         <div class="hero-text">
-          <h1>Money is what <em>we make it.</em></h1>
-          <p class="hero-promise">
-            Digital cash you hold yourself—instant, safe to click, impossible to silently inflate,
-            and started by giving it away.
-          </p>
+          <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
+          <p class="hero-promise">{{ t('home.hero.promise') }}</p>
           <div class="actions">
-            <a v-if="config.publicWallet" class="button" :href="config.publicWallet">Open Vase Web</a>
-            <NuxtLink v-else class="button" to="/wallets/#vase">Open Vase Web</NuxtLink>
-            <NuxtLink class="secondary-cta" to="/why-lotus/">Why Lotus?</NuxtLink>
-            <NuxtLink class="text-cta" to="/developers/">For Developers</NuxtLink>
+            <a v-if="config.publicWallet" class="button" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
+            <NuxtLink v-else class="button" to="/wallets/#vase">{{ t('home.hero.ctaWallet') }}</NuxtLink>
+            <NuxtLink class="secondary-cta" to="/why-lotus/">{{ t('home.hero.ctaWhy') }}</NuxtLink>
+            <NuxtLink class="text-cta" to="/developers/">{{ t('home.hero.ctaDevelopers') }}</NuxtLink>
           </div>
         </div>
         <div class="hero-brand-art" aria-hidden="true">
@@ -75,183 +75,149 @@ useSeoMeta({
         <div class="founder-copy">
           <div aria-live="polite" aria-atomic="true">
             <blockquote>“{{ founderQuote.text }}”</blockquote>
-            <p class="founder-credit">Shammah Chancellor <span>Founder of Lotus</span></p>
+            <p class="founder-credit">Shammah Chancellor <span>{{ t('home.founder.role') }}</span></p>
             <NuxtLink v-if="founderQuote.source" class="founder-source" :to="founderQuote.source">{{ founderQuote.title }}</NuxtLink>
           </div>
-          <button type="button" class="next-quote" @click="nextQuote">Next quote</button>
+          <button type="button" class="next-quote" @click="nextQuote">{{ t('home.founder.nextQuote') }}</button>
         </div>
       </div>
     </section>
 
     <section class="next why-strip" aria-labelledby="why-lotus-heading">
       <div class="section-head">
-        <h2 id="why-lotus-heading">Why Lotus?</h2>
-        <NuxtLink class="section-more" to="/why-lotus/">Read the full case →</NuxtLink>
+        <h2 id="why-lotus-heading">{{ t('home.why.heading') }}</h2>
+        <NuxtLink class="section-more" to="/why-lotus/">{{ t('home.why.more') }}</NuxtLink>
       </div>
       <div class="why-grid">
         <article class="why-card">
-          <h3>Wallet certainty before you sign</h3>
+          <h3>{{ t('home.why.card1.title') }}</h3>
           <p>
-            Every coin’s spending rules, outputs, and maximum fee are verified <strong>before</strong>
-            you approve. No blind approvals, no surprise drains, and you never pay fees for a failed transaction.
+            {{ t('home.why.card1.bodyBefore') }}<strong>{{ t('home.why.card1.bodyStrong') }}</strong>{{ t('home.why.card1.bodyAfter') }}
           </p>
         </article>
         <article class="why-card">
-          <h3>Planetary-scale parallel payments</h3>
-          <p>
-            Independent payments verify in parallel across CPU cores and settle in seconds with fast
-            finality polling—so everyday checkout never waits behind someone else’s traffic.
-          </p>
+          <h3>{{ t('home.why.card2.title') }}</h3>
+          <p>{{ t('home.why.card2.body') }}</p>
         </article>
         <article class="why-card">
-          <h3>Open supply anchored to real work</h3>
-          <p>
-            New XPI follows an open rule tied directly to verifiable mining work, with part of every fee
-            permanently burned. No central bank, no monetary committee, and no hidden printer.
-          </p>
+          <h3>{{ t('home.why.card3.title') }}</h3>
+          <p>{{ t('home.why.card3.body') }}</p>
         </article>
       </div>
     </section>
 
     <section class="next product-paths" aria-labelledby="wallet-paths">
-      <h2 id="wallet-paths">Pay, talk, and check a receipt.</h2>
+      <h2 id="wallet-paths">{{ t('home.products.heading') }}</h2>
       <div class="product-links">
         <article>
           <div class="card-head">
             <h3><a :href="vaseUrl" target="_blank" rel="noopener noreferrer">Vase ↗</a></h3>
-            <p class="card-subtitle">Everyday payments</p>
+            <p class="card-subtitle">{{ t('home.products.vase.subtitle') }}</p>
           </div>
-          <p class="card-body">
-            Cash App-level simplicity for everyday consumer payments without bank gatekeepers or public
-            social feeds—verifying exactly what leaves your wallet before you click Send.
-          </p>
-          <a v-if="config.publicWallet" :href="config.publicWallet">Open Vase Web</a>
-          <NuxtLink v-else to="/wallets/#vase">Open Vase Web</NuxtLink>
+          <p class="card-body">{{ t('home.products.vase.body') }}</p>
+          <a v-if="config.publicWallet" :href="config.publicWallet">{{ t('home.products.vase.cta') }}</a>
+          <NuxtLink v-else to="/wallets/#vase">{{ t('home.products.vase.cta') }}</NuxtLink>
         </article>
         <article>
           <div class="card-head">
             <h3><a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Rapture ↗</a></h3>
-            <p class="card-subtitle">Private chat &amp; money</p>
+            <p class="card-subtitle">{{ t('home.products.rapture.subtitle') }}</p>
           </div>
-          <p class="card-body">Private encrypted messaging and forums with native XPI payments and anti-spam stamps.</p>
-          <NuxtLink to="/rapture/">Explore Rapture</NuxtLink>
+          <p class="card-body">{{ t('home.products.rapture.body') }}</p>
+          <NuxtLink to="/rapture/">{{ t('home.products.rapture.cta') }}</NuxtLink>
         </article>
         <article>
           <div class="card-head">
             <h3><a :href="explorerUrl" target="_blank" rel="noopener noreferrer">Explorer ↗</a></h3>
-            <p class="card-subtitle">Follow a payment</p>
+            <p class="card-subtitle">{{ t('home.products.explorer.subtitle') }}</p>
           </div>
-          <p class="card-body">Inspect live testnet payments—check the exact amount, fee, and block confirmation.</p>
-          <a v-if="config.publicExplorer" :href="config.publicExplorer">Open Lotus Explorer</a>
-          <NuxtLink v-else to="/learn/payment/">Follow a recorded payment</NuxtLink>
+          <p class="card-body">{{ t('home.products.explorer.body') }}</p>
+          <a v-if="config.publicExplorer" :href="config.publicExplorer">{{ t('home.products.explorer.ctaPublic') }}</a>
+          <NuxtLink v-else to="/learn/payment/">{{ t('home.products.explorer.ctaRecorded') }}</NuxtLink>
         </article>
       </div>
     </section>
 
     <section class="next ecosystem-section" aria-labelledby="ecosystem-heading">
       <div class="section-head">
-        <h2 id="ecosystem-heading">Built on Lotus</h2>
-        <NuxtLink class="section-more" to="/ecosystem/">View full ecosystem →</NuxtLink>
+        <h2 id="ecosystem-heading">{{ t('home.ecosystem.heading') }}</h2>
+        <NuxtLink class="section-more" to="/ecosystem/">{{ t('home.ecosystem.more') }}</NuxtLink>
       </div>
-      <p class="ecosystem-intro">
-        Real applications already building on Lotus payments, native tokens, and covenants—from
-        non-custodial exchanges and sealed-bid auctions to spam-free messaging and social apps.
-      </p>
+      <p class="ecosystem-intro">{{ t('home.ecosystem.intro') }}</p>
       <div class="ecosystem-grid">
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>PadmaSwap</h3>
-            <p class="card-subtitle">Tokens &amp; spot · Staging</p>
+            <p class="card-subtitle">{{ t('home.ecosystem.padmaswap.subtitle') }}</p>
           </div>
-          <p class="card-body">
-            Launch native Lotus tokens and trade on non-custodial constant-product pools and limit
-            orders—enforced directly by Lotus covenants with zero wrapper contracts.
-          </p>
-          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">Open staging preview ↗</a>
+          <p class="card-body">{{ t('home.ecosystem.padmaswap.body') }}</p>
+          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.padmaswap.cta') }}</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>ClearForecasts</h3>
-            <p class="card-subtitle">Prediction markets · Staging</p>
+            <p class="card-subtitle">{{ t('home.ecosystem.clearforecasts.subtitle') }}</p>
           </div>
-          <p class="card-body">
-            Non-custodial binary forecasts and bounded futures settled automatically by on-chain
-            spending rules—no operator keys and no middleman holding funds.
-          </p>
-          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">Open staging preview ↗</a>
+          <p class="card-body">{{ t('home.ecosystem.clearforecasts.body') }}</p>
+          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.clearforecasts.cta') }}</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>BidEnvelope</h3>
-            <p class="card-subtitle">Sealed-bid auctions · Staging</p>
+            <p class="card-subtitle">{{ t('home.ecosystem.bidenvelope.subtitle') }}</p>
           </div>
-          <p class="card-body">
-            Snipe-free, shill-proof sealed-bid online auctions where nobody—not even the host—can
-            peek at bids before the clock hits zero.
-          </p>
-          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">Open staging preview ↗</a>
+          <p class="card-body">{{ t('home.ecosystem.bidenvelope.body') }}</p>
+          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.bidenvelope.cta') }}</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>Rapture</h3>
-            <p class="card-subtitle">Private messaging &amp; money</p>
+            <p class="card-subtitle">{{ t('home.ecosystem.rapture.subtitle') }}</p>
           </div>
-          <p class="card-body">
-            Signal/Telegram-style private encrypted messaging and community forums with native XPI
-            payments and anti-spam stamps—eliminating spam without ads or algorithms.
-          </p>
-          <NuxtLink to="/rapture/">Explore Rapture →</NuxtLink>
+          <p class="card-body">{{ t('home.ecosystem.rapture.body') }}</p>
+          <NuxtLink to="/rapture/">{{ t('home.ecosystem.rapture.cta') }}</NuxtLink>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
             <h3>PairAmour</h3>
-            <p class="card-subtitle">Dating · Lotus coming soon</p>
+            <p class="card-subtitle">{{ t('home.ecosystem.pairamour.subtitle') }}</p>
           </div>
-          <p class="card-body">
-            Modern pragmatic dating (“Find your complement”) built for fast, direct connections—adding
-            native Lotus payments.
-          </p>
-          <a href="https://pairamour.com" target="_blank" rel="noopener noreferrer">Visit pairamour.com ↗</a>
+          <p class="card-body">{{ t('home.ecosystem.pairamour.body') }}</p>
+          <a href="https://pairamour.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.pairamour.cta') }}</a>
         </article>
       </div>
     </section>
 
     <section class="next bridge-section" aria-labelledby="next-step-heading">
-      <h2 id="next-step-heading">Ready to try it—or build on it?</h2>
+      <h2 id="next-step-heading">{{ t('home.bridge.heading') }}</h2>
       <div class="twocol bridge-grid">
         <div class="bridge-card">
-          <p class="eyebrow">Start in 30 seconds</p>
-          <h3>Send your first payment</h3>
-          <p>
-            Open Vase Web in any browser, claim free test XPI, and send a payment to a friend or watch
-            it settle on-chain—zero install and zero signup.
-          </p>
+          <p class="eyebrow">{{ t('home.bridge.try.eyebrow') }}</p>
+          <h3>{{ t('home.bridge.try.title') }}</h3>
+          <p>{{ t('home.bridge.try.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="button" to="/get-started/">Get started</NuxtLink>
-            <NuxtLink v-if="canJoin" to="/citizens/">Join Lotusia</NuxtLink>
-            <NuxtLink v-else-if="canTryPayment" to="/get-started/#get-xpi">Claim test XPI</NuxtLink>
-            <NuxtLink v-else to="/learn/payment/">Follow a recorded payment</NuxtLink>
+            <NuxtLink class="button" to="/get-started/">{{ t('home.bridge.try.ctaStart') }}</NuxtLink>
+            <NuxtLink v-if="canJoin" to="/citizens/">{{ t('home.bridge.try.ctaJoin') }}</NuxtLink>
+            <NuxtLink v-else-if="canTryPayment" to="/get-started/#get-xpi">{{ t('home.bridge.try.ctaClaim') }}</NuxtLink>
+            <NuxtLink v-else to="/learn/payment/">{{ t('home.bridge.try.ctaRecorded') }}</NuxtLink>
           </div>
         </div>
         <div class="bridge-card">
-          <p class="eyebrow">Built for builders</p>
-          <h3>Ship wallets, tokens, and covenants</h3>
-          <p>
-            Build with the same SDKs, Chronik indexer, and static-cost smart contract language that power
-            Vase. Inspect every consensus rule in the open specification.
-          </p>
+          <p class="eyebrow">{{ t('home.bridge.build.eyebrow') }}</p>
+          <h3>{{ t('home.bridge.build.title') }}</h3>
+          <p>{{ t('home.bridge.build.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="secondary-cta" to="/developers/">Developer portal</NuxtLink>
-            <NuxtLink to="/developers/#quickstart">Run the quickstart</NuxtLink>
+            <NuxtLink class="secondary-cta" to="/developers/">{{ t('home.bridge.build.ctaPortal') }}</NuxtLink>
+            <NuxtLink to="/developers/#quickstart">{{ t('home.bridge.build.ctaQuickstart') }}</NuxtLink>
           </div>
         </div>
       </div>
       <div class="resources">
-        <NuxtLink to="/history/">From Bitcoin to Lotus</NuxtLink>
-        <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink>
-        <NuxtLink to="/learn/">Learn how Lotus works</NuxtLink>
-        <NuxtLink to="/community/">Meet the community</NuxtLink>
-        <NuxtLink to="/downloads/">Downloads &amp; releases</NuxtLink>
+        <NuxtLink to="/history/">{{ t('home.resources.history') }}</NuxtLink>
+        <NuxtLink to="/gameplan/">{{ t('home.resources.gameplan') }}</NuxtLink>
+        <NuxtLink to="/learn/">{{ t('home.resources.learn') }}</NuxtLink>
+        <NuxtLink to="/community/">{{ t('home.resources.community') }}</NuxtLink>
+        <NuxtLink to="/downloads/">{{ t('home.resources.downloads') }}</NuxtLink>
       </div>
     </section>
   </main>

@@ -1,0 +1,293 @@
+{
+  "navigation": {
+    "skip": "Ir al contenido",
+    "home": "Inicio de Lotus",
+    "backToLotus": "Volver a Lotus.net",
+    "shop": "Tienda",
+    "main": "Navegación principal",
+    "menu": "Menú",
+    "closeMenu": "Cerrar menú",
+    "whyLotus": "Por qué Lotus",
+    "wallets": "Carteras",
+    "learn": "Aprender",
+    "developers": "Desarrolladores",
+    "explorer": "Explorer",
+    "explorerStatus": "Estado de Explorer",
+    "downloads": "Descargas",
+    "getStarted": "Primeros pasos",
+    "citizens": "Citizens",
+    "citizensTitle": "Lotusia Citizens",
+    "siteLinks": "Explorar Lotus",
+    "moreLinks": "Más sobre Lotus",
+    "rapture": "Rapture",
+    "research": "Investigación",
+    "writing": "Artículos",
+    "history": "Historia",
+    "gameplan": "Hoja de ruta",
+    "community": "Comunidad",
+    "updates": "Novedades",
+    "legacy": "Legacy",
+    "ecosystem": "Ecosistema"
+  },
+  "language": {
+    "label": "Idioma",
+    "select": "Seleccionar idioma"
+  },
+  "home": {
+    "pageTitle": "Inicio",
+    "metaTitle": "Lotus · El dinero es lo que hacemos de él.",
+    "metaDescription": "Efectivo digital bajo tu control: instantáneo, seguro al hacer clic, imposible de inflar en secreto y lanzado regalándolo.",
+    "hero": {
+      "headingPrefix": "El dinero es lo que ",
+      "headingEmphasis": "hacemos de él.",
+      "promise": "Efectivo digital bajo tu control: instantáneo, seguro al hacer clic, imposible de inflar en secreto y lanzado regalándolo.",
+      "ctaWallet": "Abrir Vase Web",
+      "ctaWhy": "¿Por qué Lotus?",
+      "ctaDevelopers": "Para desarrolladores"
+    },
+    "founder": {
+      "role": "Fundador de Lotus",
+      "nextQuote": "Siguiente cita",
+      "quote1": "¿Por qué pagarle a un vecino tendría que obligarnos a ambos a abrir una cuenta con la misma empresa?",
+      "quote2": "Cuando la comunicación pasa por plataformas centralizadas, censurar es fácil. Cuando el dinero pasa por redes centralizadas, excluir es trivial.",
+      "quote2Title": "Lo que viene después de Bitcoin"
+    },
+    "why": {
+      "heading": "¿Por qué Lotus?",
+      "more": "Leer el argumento completo →",
+      "card1": {
+        "title": "Certeza en tu cartera antes de firmar",
+        "bodyBefore": "Las reglas de gasto, las salidas y la comisión máxima de cada moneda se verifican ",
+        "bodyStrong": "antes",
+        "bodyAfter": " de que apruebes. Sin firmas a ciegas, sin vaciados sorpresa y sin pagar comisiones por transacciones fallidas."
+      },
+      "card2": {
+        "title": "Pagos en paralelo a escala planetaria",
+        "body": "Los pagos independientes se verifican en paralelo entre núcleos de CPU y se liquidan en segundos con sondeo rápido de finalidad, para que tu compra diaria nunca espere detrás del tráfico de otros."
+      },
+      "card3": {
+        "title": "Emisión abierta anclada al trabajo real",
+        "body": "El nuevo XPI sigue una regla pública ligada directamente al trabajo de minería verificable, y parte de cada comisión se quema de forma permanente. Sin banco central, sin comité monetario y sin impresora oculta."
+      }
+    },
+    "products": {
+      "heading": "Paga, conversa y comprueba un recibo.",
+      "vase": {
+        "subtitle": "Pagos cotidianos",
+        "body": "La sencillez de una app de pagos para el día a día, sin intermediarios bancarios ni muros sociales públicos, verificando exactamente qué sale de tu cartera antes de pulsar Enviar.",
+        "cta": "Abrir Vase Web"
+      },
+      "rapture": {
+        "subtitle": "Chat privado y dinero",
+        "body": "Mensajería cifrada y foros privados con pagos nativos en XPI y sellos antispam.",
+        "cta": "Explorar Rapture"
+      },
+      "explorer": {
+        "subtitle": "Sigue un pago",
+        "body": "Inspecciona pagos en vivo en la red de pruebas: comprueba el importe exacto, la comisión y la confirmación en bloque.",
+        "ctaPublic": "Abrir Lotus Explorer",
+        "ctaRecorded": "Seguir un pago registrado"
+      }
+    },
+    "ecosystem": {
+      "heading": "Construido sobre Lotus",
+      "more": "Ver todo el ecosistema →",
+      "intro": "Aplicaciones reales que ya se construyen sobre pagos de Lotus, tokens nativos y covenants: desde intercambios sin custodia y subastas a sobre cerrado hasta mensajería sin spam y apps sociales.",
+      "padmaswap": {
+        "subtitle": "Tokens y mercado spot · Staging",
+        "body": "Lanza tokens nativos de Lotus y opera en pools de producto constante y órdenes límite sin custodia, aplicados directamente por covenants de Lotus sin contratos envoltorio.",
+        "cta": "Abrir vista previa ↗"
+      },
+      "clearforecasts": {
+        "subtitle": "Mercados de predicción · Staging",
+        "body": "Pronósticos binarios y futuros acotados sin custodia, liquidados automáticamente por reglas de gasto en cadena, sin llaves de operador ni intermediarios que retengan fondos.",
+        "cta": "Abrir vista previa ↗"
+      },
+      "bidenvelope": {
+        "subtitle": "Subastas a sobre cerrado · Staging",
+        "body": "Subastas en línea a sobre cerrado, a prueba de pujas de último segundo y ofertas falsas, donde nadie —ni siquiera el anfitrión— puede ver las ofertas antes de que termine el tiempo.",
+        "cta": "Abrir vista previa ↗"
+      },
+      "rapture": {
+        "subtitle": "Mensajería privada y dinero",
+        "body": "Mensajería cifrada y foros comunitarios al estilo de Signal o Telegram con pagos nativos en XPI y sellos antispam, eliminando el spam sin anuncios ni algoritmos.",
+        "cta": "Explorar Rapture →"
+      },
+      "pairamour": {
+        "subtitle": "Citas · Lotus muy pronto",
+        "body": "Citas pragmáticas modernas («Encuentra tu complemento») pensadas para conexiones rápidas y directas, incorporando pagos nativos con Lotus.",
+        "cta": "Visitar pairamour.com ↗"
+      }
+    },
+    "bridge": {
+      "heading": "¿Listo para probarlo o construir sobre él?",
+      "try": {
+        "eyebrow": "Empieza en 30 segundos",
+        "title": "Envía tu primer pago",
+        "body": "Abre Vase Web en cualquier navegador, solicita XPI de prueba gratis y envía un pago a una amistad o míralo confirmarse en cadena: sin instalar nada ni registrarte.",
+        "ctaStart": "Primeros pasos",
+        "ctaJoin": "Únete a Lotusia",
+        "ctaClaim": "Solicitar XPI de prueba",
+        "ctaRecorded": "Seguir un pago registrado"
+      },
+      "build": {
+        "eyebrow": "Pensado para creadores",
+        "title": "Crea carteras, tokens y covenants",
+        "body": "Desarrolla con los mismos SDK, el indexador Chronik y el lenguaje de contratos de costo estático que impulsan Vase. Revisa cada regla de consenso en la especificación abierta.",
+        "ctaPortal": "Portal para desarrolladores",
+        "ctaQuickstart": "Ejecutar la guía rápida"
+      }
+    },
+    "resources": {
+      "history": "De Bitcoin a Lotus",
+      "gameplan": "Leer la hoja de ruta",
+      "learn": "Cómo funciona Lotus",
+      "community": "Conoce la comunidad",
+      "downloads": "Descargas y versiones"
+    }
+  },
+  "whyLotus": {
+    "pageTitle": "Por qué Lotus",
+    "metaDescription": "Dinero que la gente puede elegir de verdad: instantáneo, seguro al hacer clic, imposible de inflar en secreto y lanzado regalándolo.",
+    "status": "Red de pruebas pública · el XPI de prueba no tiene valor monetario",
+    "heading": "¿Por qué Lotus?",
+    "lead1": "El dinero es el sistema operativo de la cooperación humana, y casi nadie en el mundo puede elegir las reglas del dinero por el que trabaja. El dinero tradicional se encoge en silencio en tu bolsillo mientras otros controlan la impresora. La mayoría de las criptomonedas prometieron una salida y terminaron convertidas en un casino lento y lleno de estafas donde un mal clic puede vaciar tus ahorros.",
+    "lead2Strong": "Lotus (XPI)",
+    "lead2After": " es efectivo digital diseñado desde primeros principios para todo el planeta: lo bastante rápido para los pagos diarios, lo bastante honesto para que nadie controle la emisión, lo bastante seguro para que tu cartera te muestre la verdad exacta antes de firmar, y puesto en marcha regalándolo.",
+    "cta": {
+      "tryVase": "Probar Vase Web (XPI de prueba gratis)",
+      "whyNotBitcoin": "¿Por qué no Bitcoin?",
+      "compareChains": "Comparar redes",
+      "history": "Leer la historia de Bitcoin a Lotus"
+    },
+    "promises": {
+      "heading": "Qué hace diferente a Lotus en palabras claras",
+      "card1": {
+        "title": "Tu cartera dice la verdad exacta",
+        "bodyBefore": "En las redes de contratos inteligentes, un sitio web puede engañarte para firmar una «aprobación ilimitada» o cambiar el estado entre la vista previa y la ejecución. En Lotus, las reglas de gasto y la comisión máxima de cada moneda se verifican ",
+        "bodyStrong": "antes",
+        "bodyAfter": " de pulsar Enviar. Sin firmas a ciegas, sin vaciados sorpresa y sin perder comisiones en una transacción fallida."
+      },
+      "card2": {
+        "title": "Nadie controla la impresora",
+        "body": "El nuevo XPI entra en circulación bajo una regla pública anclada directamente al trabajo de minería verificable, y parte de cada comisión se quema para siempre. No hay banco central, ni comité monetario, ni preventa privada imprimiendo monedas a puerta cerrada."
+      },
+      "card3": {
+        "title": "Tu café nunca hace fila",
+        "body": "Dos vecinos que pagan en tiendas distintas no tienen por qué esperarse mutuamente. Lotus verifica pagos independientes en paralelo entre núcleos de CPU y combina la minería con sondeo rápido de finalidad, de modo que los pagos diarios se liquidan en segundos —no en diez minutos— y sin picos de comisiones por la congestión de otros."
+      },
+      "card4": {
+        "title": "Iniciado regalando, no descargando sobre compradores",
+        "body": "La mayoría de los proyectos cripto te piden comprar su token primero y descubrir su utilidad después. Lotus empieza con un regalo: poner un primer saldo directamente en manos de la gente para que vecinos, comercios y comunidades construyan un círculo real de intercambio desde el primer día."
+      }
+    },
+    "whyNotBitcoin": {
+      "eyebrow": "Ingeniería de protocolo",
+      "heading": "¿Por qué no Bitcoin?",
+      "intro": "Bitcoin demostró que el efectivo electrónico entre pares funciona sin un banco central. Lotus conserva sus bases más sólidas —Prueba de Trabajo sin permisos y contabilidad UTXO— mientras corrige desde cero los límites estructurales que Bitcoin no puede cambiar sin romper compatibilidad:"
+    },
+    "chainMatrix": {
+      "heading": "Cómo se compara Lotus con otras cadenas",
+      "intro": "Cada cadena de bloques asume compromisos reales de ingeniería. Así se compara Lotus de forma objetiva frente a Bitcoin, Ethereum, Solana y Bitcoin Cash / eCash en las propiedades que importan para pagos cotidianos, carteras y contratos inteligentes:",
+      "columns": {
+        "dimension": "Dimensión",
+        "bitcoin": "Bitcoin (BTC)",
+        "ethereum": "Ethereum (ETH)",
+        "solana": "Solana (SOL)",
+        "bchEcash": "Bitcoin Cash / eCash",
+        "lotus": "Lotus (XPI)"
+      }
+    }
+  },
+  "downloads": {
+    "pageTitle": "Descargas",
+    "metaDescription": "Descarga el nodo de pruebas de Lotus para Linux x86-64, Lotus Compiler, Vase Web Wallet y vectores de prueba del protocolo, o compila desde el código fuente en macOS y ARM64.",
+    "heading": "Descargas",
+    "lead": "Ejecuta un nodo de pruebas de Lotus, compila contratos inteligentes, abre Vase Web o verifica tu implementación frente a los vectores de prueba publicados.",
+    "node": {
+      "tag": "Nodo · 0.34.1-testnet.1",
+      "titlePrefix": "Nodo Lotus (",
+      "titleSuffix": ")",
+      "body": "Nodo completo con indexador Chronik integrado y conexión entre pares por WebSocket para la red de pruebas de Lotus. Precompilado para Linux x86-64; compila desde el código fuente en macOS y ARM64.",
+      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Notas de versión",
+      "linuxSetup": "Configuración en Linux",
+      "sourceBuild": "Compilación macOS / ARM64"
+    },
+    "compiler": {
+      "tag": "Compilador · v0.1.0 · edición \"2026.2\"",
+      "titlePrefix": "Lotus Compiler (",
+      "titleSuffix": ")",
+      "bodyBefore": "Compila contratos en Lotus Language y políticas de tokens a bytecode de Lotus VM P03, árboles MAST y enlaces ABI tipados con límites estáticos de ",
+      "bodyAfter": ".",
+      "ctaNpm": "Instalar vía npm",
+      "ctaTarball": "Paquete (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Notas de versión",
+      "npmPackage": "Paquete npm ↗",
+      "languageSpec": "Especificación del lenguaje",
+      "contractGallery": "Galería de contratos ↗"
+    },
+    "wallet": {
+      "tag": "Cartera · Red de pruebas",
+      "title": "Vase Web Wallet",
+      "body": "Envía y recibe XPI de prueba directamente en el navegador. Las versiones nativas para iOS y Android están en desarrollo.",
+      "ctaOpen": "Abrir Vase Web",
+      "ctaStatus": "Estado de Vase Web",
+      "ctaNative": "Vase Native"
+    },
+    "vectors": {
+      "tag": "Conformidad · rev 00505898",
+      "title": "Especificaciones y vectores de prueba",
+      "body": "Vectores de firma y de direcciones legibles por máquina, junto con la especificación de conexión de carteras multicadena en navegador.",
+      "linkPsbt": "Vectores de prueba de formato de transacción (JSON)",
+      "linkBrowserConnect": "Especificación de conexión de carteras multicadena",
+      "linkDirectory": "Directorio de vectores de conformidad (JSON)"
+    }
+  },
+  "getStarted": {
+    "pageTitle": "Primeros pasos",
+    "metaDescription": "Abre Vase Web en tu navegador, regístrate en Citizens para minar XPI de prueba y envía tu primer pago con Lotus.",
+    "status": "Red de pruebas pública · el XPI de prueba no tiene valor monetario",
+    "heading": "Empieza con Lotus",
+    "lead": "Abre Vase Web directamente en tu navegador —sin instalar nada—, regístrate en Citizens para minar XPI de prueba y envía tu primer pago en segundos.",
+    "step1": {
+      "title": "Abre Vase Web en tu navegador",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " es la cartera oficial de navegador para Lotus: no requiere descargas ni instalación. Ábrela en cualquier navegador moderno de escritorio o móvil, crea tu cartera y guarda tu copia de recuperación para conectarte con Citizens, PadmaSwap y Rapture.",
+      "ctaOpen": "Abrir Vase Web ↗",
+      "ctaCompare": "Comparar carteras",
+      "previewCloud": "Abrir vista previa en la nube de Vase Web",
+      "previewLocal": "Abrir vista previa local de Vase Web"
+    },
+    "step2": {
+      "title": "Obtén XPI minando en Citizens",
+      "bodyBefore": "Regístrate en ",
+      "bodyCitizens": "Citizens",
+      "bodyMiddle": ", conecta tu dirección de ",
+      "bodyVase": "Vase",
+      "bodyAfter": " y empieza a minar XPI de prueba directamente desde tu navegador usando el hardware gráfico de tu dispositivo. Las recompensas de minería llegan directo a tu cartera Vase y se desbloquean automáticamente cuando la red finaliza los bloques minados.",
+      "ctaSignUp": "Registrarse en Citizens y minar XPI",
+      "ctaConnect": "Conectar dirección de Vase",
+      "friendLabel": "O pídele a una amistad:",
+      "friendBody": "copia tu dirección de recepción en Vase y compártela con alguien que ya tenga XPI de prueba.",
+      "nodeLabel": "O ejecuta un nodo completo:",
+      "nodeLink": "descarga y ejecuta un nodo de pruebas de Lotus",
+      "requestReview": "Solicitar XPI de prueba desde tu cuenta de revisión",
+      "tradeLink": "Prueba un intercambio directo con tu grupo",
+      "tradeAfter": " en cuanto llegue tu saldo."
+    },
+    "step3": {
+      "title": "Envía un pago a una amistad (o míralo liquidarse)",
+      "bodyBefore": "Pide a una amistad su dirección de recepción de Lotus y pégala o escanéala en ",
+      "bodySend": "Enviar",
+      "bodyAfter": ". Vase verifica el importe exacto que recibirá y la comisión máxima de red antes de que apruebes. Una vez confirmado en cadena, el pago es definitivo.",
+      "ctaExplorer": "Ver cómo se liquida en Explorer",
+      "ctaLearn": "Ver cómo se liquida un pago"
+    },
+    "faq": {
+      "heading": "Preguntas frecuentes"
+    }
+  }
+}

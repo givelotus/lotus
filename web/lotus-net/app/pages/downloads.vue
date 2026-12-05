@@ -1,9 +1,13 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
+
 useHead({
-  title: 'Downloads',
+  title: () => t('downloads.pageTitle'),
   meta: [{
     name: 'description',
-    content: 'Download the Lotus testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.',
+    content: () => t('downloads.metaDescription'),
   }],
 })
 
@@ -69,61 +73,58 @@ const compilerBuild = [
 
 <template>
   <main id="content" tabindex="-1" class="article">
-    <h1>Downloads</h1>
-    <p class="lead">
-      Run a Lotus testnet node, compile smart contracts, open Vase Web, or verify your implementation
-      against published protocol test vectors.
-    </p>
+    <h1>{{ t('downloads.heading') }}</h1>
+    <p class="lead">{{ t('downloads.lead') }}</p>
 
     <div class="download-grid">
       <article class="dl-card dl-card-featured">
-        <p class="dl-tag">Node · 0.34.1-testnet.1</p>
-        <h2>Lotus Node (<code>lotusd</code>)</h2>
-        <p>Full node with embedded Chronik indexer and WebSocket peering for the Lotus testnet. Prebuilt for Linux x86-64; build from source on macOS and ARM64.</p>
+        <p class="dl-tag">{{ t('downloads.node.tag') }}</p>
+        <h2>{{ t('downloads.node.titlePrefix') }}<code>lotusd</code>{{ t('downloads.node.titleSuffix') }}</h2>
+        <p>{{ t('downloads.node.body') }}</p>
         <div class="dl-actions">
-          <a class="button" :href="testnetArchive">Linux x86-64 (.tar.gz)</a>
-          <a :href="testnetAssets + '/SHA256SUMS'">SHA256SUMS</a>
-          <a :href="testnetRelease">Release notes</a>
+          <a class="button" :href="testnetArchive">{{ t('downloads.node.ctaArchive') }}</a>
+          <a :href="testnetAssets + '/SHA256SUMS'">{{ t('downloads.node.ctaChecksums') }}</a>
+          <a :href="testnetRelease">{{ t('downloads.node.ctaReleaseNotes') }}</a>
         </div>
-        <p class="dl-footnote"><a href="#linux-testnet">Linux setup</a> · <a href="#build-from-source">macOS / ARM64 build</a></p>
+        <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
       </article>
 
       <article class="dl-card">
-        <p class="dl-tag">Compiler · v0.1.0 · edition &quot;2026.2&quot;</p>
-        <h2>Lotus Compiler (<code>@givelotus/compiler</code>)</h2>
-        <p>Compiles Lotus Language contracts and token policies to Lotus VM P03 bytecode, MAST trees, and typed ABI bindings with static <code>cu</code> bounds.</p>
+        <p class="dl-tag">{{ t('downloads.compiler.tag') }}</p>
+        <h2>{{ t('downloads.compiler.titlePrefix') }}<code>@givelotus/compiler</code>{{ t('downloads.compiler.titleSuffix') }}</h2>
+        <p>{{ t('downloads.compiler.bodyBefore') }}<code>cu</code>{{ t('downloads.compiler.bodyAfter') }}</p>
         <div class="dl-actions">
-          <a class="button" href="#compiler">Install via npm</a>
-          <a :href="compilerArchive">Tarball (.tar.gz)</a>
-          <a :href="compilerAssets + '/SHA256SUMS'">SHA256SUMS</a>
-          <a :href="compilerRelease">Release notes</a>
+          <a class="button" href="#compiler">{{ t('downloads.compiler.ctaNpm') }}</a>
+          <a :href="compilerArchive">{{ t('downloads.compiler.ctaTarball') }}</a>
+          <a :href="compilerAssets + '/SHA256SUMS'">{{ t('downloads.compiler.ctaChecksums') }}</a>
+          <a :href="compilerRelease">{{ t('downloads.compiler.ctaReleaseNotes') }}</a>
         </div>
         <p class="dl-footnote">
-          <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">npm package ↗</a> ·
-          <a href="/developers/specs/lotus-language/">Language spec</a> ·
-          <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">Contract gallery ↗</a>
+          <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer">{{ t('downloads.compiler.npmPackage') }}</a> ·
+          <a href="/developers/specs/lotus-language/">{{ t('downloads.compiler.languageSpec') }}</a> ·
+          <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('downloads.compiler.contractGallery') }}</a>
         </p>
       </article>
 
       <article class="dl-card">
-        <p class="dl-tag">Wallet · Testnet</p>
-        <h2>Vase Web Wallet</h2>
-        <p>Send and receive test XPI directly in the browser. Native iOS and Android builds are in development.</p>
+        <p class="dl-tag">{{ t('downloads.wallet.tag') }}</p>
+        <h2>{{ t('downloads.wallet.title') }}</h2>
+        <p>{{ t('downloads.wallet.body') }}</p>
         <div class="dl-actions">
-          <a v-if="config.publicWallet" class="button-secondary" :href="config.publicWallet">Open Vase Web</a>
-          <NuxtLink v-else class="button-secondary" to="/wallets/#vase">Vase Web status</NuxtLink>
-          <NuxtLink to="/wallets/#vase-native">Vase Native</NuxtLink>
+          <a v-if="config.publicWallet" class="button-secondary" :href="config.publicWallet">{{ t('downloads.wallet.ctaOpen') }}</a>
+          <NuxtLink v-else class="button-secondary" to="/wallets/#vase">{{ t('downloads.wallet.ctaStatus') }}</NuxtLink>
+          <NuxtLink to="/wallets/#vase-native">{{ t('downloads.wallet.ctaNative') }}</NuxtLink>
         </div>
       </article>
 
       <article class="dl-card">
-        <p class="dl-tag">Conformance · rev 00505898</p>
-        <h2>Specs &amp; Test Vectors</h2>
-        <p>Machine-readable signing vectors, address vectors, and the multi-chain browser connection specification.</p>
+        <p class="dl-tag">{{ t('downloads.vectors.tag') }}</p>
+        <h2>{{ t('downloads.vectors.title') }}</h2>
+        <p>{{ t('downloads.vectors.body') }}</p>
         <ul class="dl-links">
-          <li><a href="/developers/specs/examples/psbt-profile-vectors.json">Transaction-format test vectors (JSON)</a></li>
-          <li><a href="/developers/specs/browser-connect/">Multi-chain wallet connection spec</a></li>
-          <li><a href="/developers/specs/vectors/index.json">Conformance vector directory (JSON)</a></li>
+          <li><a href="/developers/specs/examples/psbt-profile-vectors.json">{{ t('downloads.vectors.linkPsbt') }}</a></li>
+          <li><a href="/developers/specs/browser-connect/">{{ t('downloads.vectors.linkBrowserConnect') }}</a></li>
+          <li><a href="/developers/specs/vectors/index.json">{{ t('downloads.vectors.linkDirectory') }}</a></li>
         </ul>
       </article>
     </div>

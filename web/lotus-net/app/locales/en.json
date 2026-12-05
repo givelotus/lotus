@@ -26,6 +26,268 @@
     "gameplan": "Gameplan",
     "community": "Community",
     "updates": "Updates",
-    "legacy": "Legacy"
+    "legacy": "Legacy",
+    "ecosystem": "Ecosystem"
+  },
+  "language": {
+    "label": "Language",
+    "select": "Select language"
+  },
+  "home": {
+    "pageTitle": "Home",
+    "metaTitle": "Lotus · Money is what we make it.",
+    "metaDescription": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
+    "hero": {
+      "headingPrefix": "Money is what ",
+      "headingEmphasis": "we make it.",
+      "promise": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
+      "ctaWallet": "Open Vase Web",
+      "ctaWhy": "Why Lotus?",
+      "ctaDevelopers": "For Developers"
+    },
+    "founder": {
+      "role": "Founder of Lotus",
+      "nextQuote": "Next quote",
+      "quote1": "Why should paying a neighbor require both of us to open an account with the same company?",
+      "quote2": "When communication is mediated through centralized platforms, censorship is easy. When money is mediated through centralized rails, exclusion is trivial.",
+      "quote2Title": "What Comes After Bitcoin"
+    },
+    "why": {
+      "heading": "Why Lotus?",
+      "more": "Read the full case →",
+      "card1": {
+        "title": "Wallet certainty before you sign",
+        "bodyBefore": "Every coin’s spending rules, outputs, and maximum fee are verified ",
+        "bodyStrong": "before",
+        "bodyAfter": " you approve. No blind approvals, no surprise drains, and you never pay fees for a failed transaction."
+      },
+      "card2": {
+        "title": "Planetary-scale parallel payments",
+        "body": "Independent payments verify in parallel across CPU cores and settle in seconds with fast finality polling—so everyday checkout never waits behind someone else’s traffic."
+      },
+      "card3": {
+        "title": "Open supply anchored to real work",
+        "body": "New XPI follows an open rule tied directly to verifiable mining work, with part of every fee permanently burned. No central bank, no monetary committee, and no hidden printer."
+      }
+    },
+    "products": {
+      "heading": "Pay, talk, and check a receipt.",
+      "vase": {
+        "subtitle": "Everyday payments",
+        "body": "Cash App-level simplicity for everyday consumer payments without bank gatekeepers or public social feeds—verifying exactly what leaves your wallet before you click Send.",
+        "cta": "Open Vase Web"
+      },
+      "rapture": {
+        "subtitle": "Private chat & money",
+        "body": "Private encrypted messaging and forums with native XPI payments and anti-spam stamps.",
+        "cta": "Explore Rapture"
+      },
+      "explorer": {
+        "subtitle": "Follow a payment",
+        "body": "Inspect live testnet payments—check the exact amount, fee, and block confirmation.",
+        "ctaPublic": "Open Lotus Explorer",
+        "ctaRecorded": "Follow a recorded payment"
+      }
+    },
+    "ecosystem": {
+      "heading": "Built on Lotus",
+      "more": "View full ecosystem →",
+      "intro": "Real applications already building on Lotus payments, native tokens, and covenants—from non-custodial exchanges and sealed-bid auctions to spam-free messaging and social apps.",
+      "padmaswap": {
+        "subtitle": "Tokens & spot · Staging",
+        "body": "Launch native Lotus tokens and trade on non-custodial constant-product pools and limit orders—enforced directly by Lotus covenants with zero wrapper contracts.",
+        "cta": "Open staging preview ↗"
+      },
+      "clearforecasts": {
+        "subtitle": "Prediction markets · Staging",
+        "body": "Non-custodial binary forecasts and bounded futures settled automatically by on-chain spending rules—no operator keys and no middleman holding funds.",
+        "cta": "Open staging preview ↗"
+      },
+      "bidenvelope": {
+        "subtitle": "Sealed-bid auctions · Staging",
+        "body": "Snipe-free, shill-proof sealed-bid online auctions where nobody—not even the host—can peek at bids before the clock hits zero.",
+        "cta": "Open staging preview ↗"
+      },
+      "rapture": {
+        "subtitle": "Private messaging & money",
+        "body": "Signal/Telegram-style private encrypted messaging and community forums with native XPI payments and anti-spam stamps—eliminating spam without ads or algorithms.",
+        "cta": "Explore Rapture →"
+      },
+      "pairamour": {
+        "subtitle": "Dating · Lotus coming soon",
+        "body": "Modern pragmatic dating (“Find your complement”) built for fast, direct connections—adding native Lotus payments.",
+        "cta": "Visit pairamour.com ↗"
+      }
+    },
+    "bridge": {
+      "heading": "Ready to try it—or build on it?",
+      "try": {
+        "eyebrow": "Start in 30 seconds",
+        "title": "Send your first payment",
+        "body": "Open Vase Web in any browser, claim free test XPI, and send a payment to a friend or watch it settle on-chain—zero install and zero signup.",
+        "ctaStart": "Get started",
+        "ctaJoin": "Join Lotusia",
+        "ctaClaim": "Claim test XPI",
+        "ctaRecorded": "Follow a recorded payment"
+      },
+      "build": {
+        "eyebrow": "Built for builders",
+        "title": "Ship wallets, tokens, and covenants",
+        "body": "Build with the same SDKs, Chronik indexer, and static-cost smart contract language that power Vase. Inspect every consensus rule in the open specification.",
+        "ctaPortal": "Developer portal",
+        "ctaQuickstart": "Run the quickstart"
+      }
+    },
+    "resources": {
+      "history": "From Bitcoin to Lotus",
+      "gameplan": "Read the Gameplan",
+      "learn": "Learn how Lotus works",
+      "community": "Meet the community",
+      "downloads": "Downloads & releases"
+    }
+  },
+  "whyLotus": {
+    "pageTitle": "Why Lotus",
+    "metaDescription": "Money people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
+    "status": "Public testnet · test XPI has no cash value",
+    "heading": "Why Lotus?",
+    "lead1": "Money is the operating system of human cooperation—and almost nobody alive gets to choose the rules of the money they work for. Traditional money quietly shrinks in your pocket while someone else controls the printer. Most crypto promised an exit, then turned into a slow, scam-ridden casino where one bad click can drain your savings.",
+    "lead2Strong": "Lotus (XPI)",
+    "lead2After": " is digital cash built from first principles for the whole planet: fast enough for everyday checkout, honest enough that nobody controls issuance, safe enough that your wallet tells you the exact truth before you sign—and started by giving it away.",
+    "cta": {
+      "tryVase": "Try Vase Web (free test XPI)",
+      "whyNotBitcoin": "Why not Bitcoin?",
+      "compareChains": "Compare chains",
+      "history": "Read the story from Bitcoin to Lotus"
+    },
+    "promises": {
+      "heading": "What makes Lotus different in plain English",
+      "card1": {
+        "title": "Your wallet tells the exact truth",
+        "bodyBefore": "On smart-contract chains, a website can trick you into signing an “unlimited approval” or change state between preview and execution. On Lotus, every coin’s spending rules and maximum fee are verified ",
+        "bodyStrong": "before",
+        "bodyAfter": " you click Send. No blind signing, no surprise drains, and you never lose fees to a failed transaction."
+      },
+      "card2": {
+        "title": "Nobody controls the printer",
+        "body": "New XPI enters circulation under an open rule anchored directly to verifiable mining work, and part of every transaction fee is permanently burned. There is no central bank, no monetary committee, and no insider presale printing coins behind closed doors."
+      },
+      "card3": {
+        "title": "Your coffee never waits in line",
+        "body": "Two neighbors paying different shops have no reason to wait for each other. Lotus verifies independent payments in parallel across CPU cores and pairs mining with fast finality polling, so everyday payments settle in seconds—not ten minutes, and without fee spikes from someone else’s crowded auction."
+      },
+      "card4": {
+        "title": "Started by giving, not dumping",
+        "body": "Most crypto projects ask you to buy their token first and figure out usefulness later. Lotus starts with a gift: putting a first balance directly into people’s hands so neighbors, shops, and communities can build a real circle of trade from day one."
+      }
+    },
+    "whyNotBitcoin": {
+      "eyebrow": "Protocol engineering",
+      "heading": "Why not Bitcoin?",
+      "intro": "Bitcoin proved that peer-to-peer electronic cash works without a central bank. Lotus keeps Bitcoin’s strongest foundations—permissionless Proof-of-Work and UTXO accounting—while making clean-slate fixes to the structural limits Bitcoin cannot change without breaking backwards compatibility:"
+    },
+    "chainMatrix": {
+      "heading": "How Lotus compares to other chains",
+      "intro": "Every blockchain makes real engineering tradeoffs. Here is how Lotus compares factually against Bitcoin, Ethereum, Solana, and Bitcoin Cash / eCash across the properties that matter for everyday payments, wallets, and smart contracts:",
+      "columns": {
+        "dimension": "Dimension",
+        "bitcoin": "Bitcoin (BTC)",
+        "ethereum": "Ethereum (ETH)",
+        "solana": "Solana (SOL)",
+        "bchEcash": "Bitcoin Cash / eCash",
+        "lotus": "Lotus (XPI)"
+      }
+    }
+  },
+  "downloads": {
+    "pageTitle": "Downloads",
+    "metaDescription": "Download the Lotus testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.",
+    "heading": "Downloads",
+    "lead": "Run a Lotus testnet node, compile smart contracts, open Vase Web, or verify your implementation against published protocol test vectors.",
+    "node": {
+      "tag": "Node · 0.34.1-testnet.1",
+      "titlePrefix": "Lotus Node (",
+      "titleSuffix": ")",
+      "body": "Full node with embedded Chronik indexer and WebSocket peering for the Lotus testnet. Prebuilt for Linux x86-64; build from source on macOS and ARM64.",
+      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Release notes",
+      "linuxSetup": "Linux setup",
+      "sourceBuild": "macOS / ARM64 build"
+    },
+    "compiler": {
+      "tag": "Compiler · v0.1.0 · edition \"2026.2\"",
+      "titlePrefix": "Lotus Compiler (",
+      "titleSuffix": ")",
+      "bodyBefore": "Compiles Lotus Language contracts and token policies to Lotus VM P03 bytecode, MAST trees, and typed ABI bindings with static ",
+      "bodyAfter": " bounds.",
+      "ctaNpm": "Install via npm",
+      "ctaTarball": "Tarball (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Release notes",
+      "npmPackage": "npm package ↗",
+      "languageSpec": "Language spec",
+      "contractGallery": "Contract gallery ↗"
+    },
+    "wallet": {
+      "tag": "Wallet · Testnet",
+      "title": "Vase Web Wallet",
+      "body": "Send and receive test XPI directly in the browser. Native iOS and Android builds are in development.",
+      "ctaOpen": "Open Vase Web",
+      "ctaStatus": "Vase Web status",
+      "ctaNative": "Vase Native"
+    },
+    "vectors": {
+      "tag": "Conformance · rev 00505898",
+      "title": "Specs & Test Vectors",
+      "body": "Machine-readable signing vectors, address vectors, and the multi-chain browser connection specification.",
+      "linkPsbt": "Transaction-format test vectors (JSON)",
+      "linkBrowserConnect": "Multi-chain wallet connection spec",
+      "linkDirectory": "Conformance vector directory (JSON)"
+    }
+  },
+  "getStarted": {
+    "pageTitle": "Get started",
+    "metaDescription": "Open Vase Web in your browser, sign up for Citizens to mine test XPI, and send your first Lotus payment.",
+    "status": "Public testnet · test XPI has no cash value",
+    "heading": "Get started with Lotus",
+    "lead": "Open Vase Web right in your browser—nothing to install—sign up for Citizens to mine test XPI, and send your first payment in seconds.",
+    "step1": {
+      "title": "Open Vase Web in your browser",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " is the official browser wallet for Lotus—nothing to download or install. Open it in any modern desktop or mobile browser, create your wallet, and save your recovery backup so you can connect to Citizens, PadmaSwap, and Rapture.",
+      "ctaOpen": "Open Vase Web ↗",
+      "ctaCompare": "Compare wallets",
+      "previewCloud": "Open Vase Web cloud preview",
+      "previewLocal": "Open Vase Web local preview"
+    },
+    "step2": {
+      "title": "Get XPI by mining in Citizens",
+      "bodyBefore": "Sign up for ",
+      "bodyCitizens": "Citizens",
+      "bodyMiddle": ", connect your ",
+      "bodyVase": "Vase",
+      "bodyAfter": " address, and start mining test XPI directly in your browser using your device’s graphics hardware. Mining rewards are sent straight to your Vase wallet and unlock automatically once the network finalizes the mined blocks.",
+      "ctaSignUp": "Sign up for Citizens & mine XPI",
+      "ctaConnect": "Connect Vase address",
+      "friendLabel": "Or ask a friend:",
+      "friendBody": "copy your receiving address from Vase and share it with someone who already has test XPI.",
+      "nodeLabel": "Or run a full node:",
+      "nodeLink": "download and run a Lotus testnet node",
+      "requestReview": "Request test XPI from your review account",
+      "tradeLink": "Try a direct trade with your group",
+      "tradeAfter": " once your balance arrives."
+    },
+    "step3": {
+      "title": "Send a payment to a friend (or watch it settle)",
+      "bodyBefore": "Ask a friend for their Lotus receiving address and paste or scan it into ",
+      "bodySend": "Send",
+      "bodyAfter": ". Vase verifies the exact amount they will receive and the maximum network fee before you approve. Once confirmed on-chain, the payment is final.",
+      "ctaExplorer": "Watch it settle in Explorer",
+      "ctaLearn": "See how a payment settles"
+    },
+    "faq": {
+      "heading": "Frequently asked questions"
+    }
   }
 }

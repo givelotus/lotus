@@ -1,5 +1,6 @@
 <script setup>
 import { useI18n } from "vue-i18n"
+import { SUPPORTED_LOCALES } from "./utils/locales"
 
 const { locale, t } = useI18n({ useScope: "global" })
 useHead({ htmlAttrs: { lang: locale } })
@@ -133,6 +134,17 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
             <div v-if="canJoin" class="account-links">
               <NuxtLink :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
             </div>
+            <div class="nav-locale">
+              <select
+                v-model="locale"
+                class="locale-select"
+                :aria-label="t('language.select')"
+              >
+                <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
+                  {{ item.label }}
+                </option>
+              </select>
+            </div>
           </nav>
         </div>
       </header>
@@ -140,9 +152,24 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     </div>
     <footer v-if="!citizensApp" class="site-footer">
       <div class="bar">
-        <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
-          <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
-        </NuxtLink>
+        <div class="footer-brand">
+          <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
+            <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
+          </NuxtLink>
+          <div class="footer-locale">
+            <label for="footer-locale-select" class="footer-locale-label">{{ t('language.label') }}</label>
+            <select
+              id="footer-locale-select"
+              v-model="locale"
+              class="locale-select locale-select-footer"
+              :aria-label="t('language.select')"
+            >
+              <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
+                {{ item.label }}
+              </option>
+            </select>
+          </div>
+        </div>
         <div class="footer-group">
           <p id="footer-site-links">{{ t('navigation.siteLinks') }}</p>
           <nav aria-labelledby="footer-site-links">
@@ -155,7 +182,7 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
           <nav aria-labelledby="footer-more-links">
             <NuxtLink v-for="link in footerMoreLinks" :key="link.to"
               :to="link.to">{{ t('navigation.' + link.label) }}</NuxtLink>
-            <NuxtLink to="/ecosystem/">Ecosystem</NuxtLink>
+            <NuxtLink to="/ecosystem/">{{ t('navigation.ecosystem') }}</NuxtLink>
           </nav>
         </div>
       </div>
@@ -286,6 +313,37 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   color: #fff;
 }
 
+.nav-locale {
+  display: flex;
+  align-items: center;
+  padding-block-start: .5rem;
+  border-block-start: 1px solid var(--nav-line);
+}
+
+.locale-select {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: .4em .75em;
+  border: 1px solid var(--nav-line);
+  border-radius: .65rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: .92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.locale-select:hover {
+  border-color: var(--purple);
+  background: var(--nav-tint);
+}
+
+.locale-select:focus-visible {
+  outline: 3px solid #1768a1;
+  outline-offset: 2px;
+}
+
 @container lotus-masthead (min-width: 76rem) {
   .public-masthead .bar {
     gap: 0 1rem;
@@ -323,6 +381,13 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     border: 0;
     border-inline-start: 1px solid var(--nav-line);
   }
+
+  .nav-locale {
+    flex: none;
+    padding: 0 0 0 .6rem;
+    border: 0;
+    border-inline-start: 1px solid var(--nav-line);
+  }
 }
 
 .site-footer {
@@ -341,9 +406,44 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   padding-block: clamp(1.75rem, 4vw, 3rem);
 }
 
+.footer-brand {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
 .site-footer .brand {
   justify-self: start;
   padding: 0;
+}
+
+.footer-locale {
+  display: grid;
+  gap: .35rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.footer-locale-label {
+  color: var(--footer-muted);
+  font-size: .85rem;
+  font-weight: 700;
+}
+
+.locale-select-footer {
+  background: #331e40;
+  border-color: var(--footer-line);
+  color: var(--footer-text);
+}
+
+.locale-select-footer:hover {
+  background: #422752;
+  border-color: var(--footer-muted);
+}
+
+.locale-select-footer:focus-visible {
+  outline-color: #f2aefa;
 }
 
 .footer-group p {

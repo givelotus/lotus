@@ -1,4 +1,7 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
@@ -7,10 +10,10 @@ const route = useRoute()
 const fundsHeading = ref(null)
 
 useHead({
-  title: 'Get started',
+  title: () => t('getStarted.pageTitle'),
   meta: [{
     name: 'description',
-    content: 'Open Vase Web in your browser, sign up for Citizens to mine test XPI, and send your first Lotus payment.',
+    content: () => t('getStarted.metaDescription'),
   }],
 })
 
@@ -28,12 +31,9 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 
 <template>
   <main id="content" tabindex="-1" class="article get-started">
-    <p class="status">Public testnet · test XPI has no cash value</p>
-    <h1>Get started with Lotus</h1>
-    <p class="lead">
-      Open Vase Web right in your browser—nothing to install—sign up for Citizens to mine test XPI,
-      and send your first payment in seconds.
-    </p>
+    <p class="status">{{ t('getStarted.status') }}</p>
+    <h1>{{ t('getStarted.heading') }}</h1>
+    <p class="lead">{{ t('getStarted.lead') }}</p>
 
     <PrivateTestnetLinks />
 
@@ -41,21 +41,19 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <li class="step-card">
         <span class="step-num" aria-hidden="true">1</span>
         <div class="step-body">
-          <h2>Open Vase Web in your browser</h2>
+          <h2>{{ t('getStarted.step1.title') }}</h2>
           <p>
-            <strong>Vase Web</strong> is the official browser wallet for Lotus—nothing to download or
-            install. Open it in any modern desktop or mobile browser, create your wallet, and save your
-            recovery backup so you can connect to Citizens, PadmaSwap, and Rapture.
+            <strong>{{ t('getStarted.step1.bodyStrong') }}</strong>{{ t('getStarted.step1.bodyAfter') }}
           </p>
           <div class="step-actions">
-            <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener">Open Vase Web ↗</a>
-            <NuxtLink class="btn-secondary" to="/wallets/#vase">Compare wallets</NuxtLink>
+            <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener">{{ t('getStarted.step1.ctaOpen') }}</a>
+            <NuxtLink class="btn-secondary" to="/wallets/#vase">{{ t('getStarted.step1.ctaCompare') }}</NuxtLink>
           </div>
           <p v-if="localReview && config.reviewGcpWallet" class="preview-link">
-            <a :href="config.reviewGcpWallet">Open Vase Web cloud preview</a>
+            <a :href="config.reviewGcpWallet">{{ t('getStarted.step1.previewCloud') }}</a>
           </p>
           <p v-else-if="localReview && config.reviewWallet" class="preview-link">
-            <a :href="config.reviewWallet">Open Vase Web local preview</a>
+            <a :href="config.reviewWallet">{{ t('getStarted.step1.previewLocal') }}</a>
           </p>
         </div>
       </li>
@@ -63,31 +61,27 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <li class="step-card">
         <span class="step-num" aria-hidden="true">2</span>
         <div class="step-body">
-          <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">Get XPI by mining in Citizens</h2>
+          <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">{{ t('getStarted.step2.title') }}</h2>
           <p>
-            Sign up for <strong>Citizens</strong>, connect your <strong>Vase</strong> address, and start
-            mining test XPI directly in your browser using your device’s graphics hardware. Mining
-            rewards are sent straight to your Vase wallet and unlock automatically once the network
-            finalizes the mined blocks.
+            {{ t('getStarted.step2.bodyBefore') }}<strong>{{ t('getStarted.step2.bodyCitizens') }}</strong>{{ t('getStarted.step2.bodyMiddle') }}<strong>{{ t('getStarted.step2.bodyVase') }}</strong>{{ t('getStarted.step2.bodyAfter') }}
           </p>
           <div class="step-actions">
-            <NuxtLink class="btn-primary" to="/citizens/#member-mining-heading">Sign up for Citizens &amp; mine XPI</NuxtLink>
-            <NuxtLink class="btn-secondary" to="/citizens/#vase-address">Connect Vase address</NuxtLink>
+            <NuxtLink class="btn-primary" to="/citizens/#member-mining-heading">{{ t('getStarted.step2.ctaSignUp') }}</NuxtLink>
+            <NuxtLink class="btn-secondary" to="/citizens/#vase-address">{{ t('getStarted.step2.ctaConnect') }}</NuxtLink>
           </div>
           <ul class="funding-options">
             <li>
-              <strong>Or ask a friend:</strong> copy your receiving address from Vase and share it with
-              someone who already has test XPI.
+              <strong>{{ t('getStarted.step2.friendLabel') }}</strong> {{ t('getStarted.step2.friendBody') }}
             </li>
             <li>
-              <strong>Or run a full node:</strong> <NuxtLink to="/downloads/#linux-testnet">download and run a Lotus testnet node</NuxtLink>.
+              <strong>{{ t('getStarted.step2.nodeLabel') }}</strong> <NuxtLink to="/downloads/#linux-testnet">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.
             </li>
           </ul>
           <p v-if="canTryPayment">
-            <NuxtLink to="/review/account/#distribution-heading">Request test XPI from your review account</NuxtLink>
+            <NuxtLink to="/review/account/#distribution-heading">{{ t('getStarted.step2.requestReview') }}</NuxtLink>
           </p>
           <p v-if="localReview && config.localMemberPilot">
-            <NuxtLink to="/review/trade/">Try a direct trade with your group</NuxtLink> once your balance arrives.
+            <NuxtLink to="/review/trade/">{{ t('getStarted.step2.tradeLink') }}</NuxtLink>{{ t('getStarted.step2.tradeAfter') }}
           </p>
         </div>
       </li>
@@ -95,22 +89,20 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       <li class="step-card">
         <span class="step-num" aria-hidden="true">3</span>
         <div class="step-body">
-          <h2>Send a payment to a friend (or watch it settle)</h2>
+          <h2>{{ t('getStarted.step3.title') }}</h2>
           <p>
-            Ask a friend for their Lotus receiving address and paste or scan it into <strong>Send</strong>.
-            Vase verifies the exact amount they will receive and the maximum network fee before you approve.
-            Once confirmed on-chain, the payment is final.
+            {{ t('getStarted.step3.bodyBefore') }}<strong>{{ t('getStarted.step3.bodySend') }}</strong>{{ t('getStarted.step3.bodyAfter') }}
           </p>
           <div class="step-actions">
-            <a v-if="config.publicExplorer" class="btn-secondary" :href="config.publicExplorer">Watch it settle in Explorer</a>
-            <NuxtLink v-else class="btn-secondary" to="/learn/payment/">See how a payment settles</NuxtLink>
+            <a v-if="config.publicExplorer" class="btn-secondary" :href="config.publicExplorer">{{ t('getStarted.step3.ctaExplorer') }}</a>
+            <NuxtLink v-else class="btn-secondary" to="/learn/payment/">{{ t('getStarted.step3.ctaLearn') }}</NuxtLink>
           </div>
         </div>
       </li>
     </ol>
 
     <section class="faq" aria-labelledby="faq-heading">
-      <h2 id="faq-heading">Frequently asked questions</h2>
+      <h2 id="faq-heading">{{ t('getStarted.faq.heading') }}</h2>
 
       <article class="faq-item">
         <h3 id="cash-out">Can I turn Lotus into cash?</h3>
