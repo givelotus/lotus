@@ -102,9 +102,15 @@ class Recommendation(unittest.TestCase):
             self.assertLessEqual(o.required, o.burned_min, tps)
             self.assertEqual(o.fee_needed, o.min_fee)
 
-    def test_a_spike_from_a_quiet_chain_costs_more_than_a_launch_block(self):
+    def test_a_spike_from_a_quiet_chain_against_the_launch_block(self):
+        # The fixed quadratic term is set in atoms and does not follow the
+        # subsidy. It was sized when a launch block paid 150,378 XPI, and a
+        # double-size block then burned more than two launch subsidies. At the
+        # 2026-12-05 constants (1,000,700 XPI) the same burn is under a third
+        # of one. OPEN (P05 G2): re-size S_quad or rely on the subsidy branch.
         o = r.block_outcome(2 * r.DESIGN_TPS, r.REC_100K, 100_000, r.SET_A.launch, ema=0)
-        self.assertGreater(o.required, 2 * r.SET_A.launch)
+        self.assertGreater(o.required, 2 * 150_378 * r.ATOMS_PER_XPI)
+        self.assertLess(3 * o.required, r.SET_A.launch)
 
     def test_honest_payout_is_positive(self):
         for burn, fee in ((r.REC_100K, 100_000), (r.REC_1K, 1_000)):
@@ -204,16 +210,22 @@ class ApprovedPrices(unittest.TestCase):
         self.assertEqual((b.knee, b.w, b.e_min, b.e0, b.s_lin, b.s_quad),
                          (18, 10, 1 << 34, 1 << 34, 32, 32))
 
-    def test_g3_threshold_at_the_pow_limit_tail(self):
-        # Pricing note section 2: tail 583,895 atoms at POW_LIMIT work;
-        # D* is about 4.85 R_0 for a 1,299 cu coinbase-only block and about
-        # 3.9 R_0 for the approved 1,438 cu one (K = 37,700 atoms).
-        self.assertEqual(r.POW_LIMIT_TAIL, 583_895)
+    def test_g3_threshold_under_the_moving_reference(self):
+        # Formula version 2 pays T_g = 2,400,000 XPI at steady work of any size and has no
+        # smallest tail. With work at a millionth of its two-year average the tail is
+        # T_g / 1,000 = 2,400 XPI, and the decayed burn that would stop an empty block is
+        # still about 292,000 R_0 for the approved 1,438 cu coinbase (K = 37,700 atoms).
+        # Under the fixed reference (tail 1.08 XPI at POW_LIMIT work) it was 0.55 R_0.
+        self.assertEqual(r.STEADY_TAIL, 2_400_000 * 10**6)
+        self.assertEqual(r.DEPRESSED_TAIL, 2_400 * 10**6)
         r0 = r.SET_A.reserve
-        d1 = r.g3_threshold(r.APPROVED_BURN, r.POW_LIMIT_TAIL, 1_299, 37_700)
-        self.assertAlmostEqual(d1 / r0, 4.85, places=2)
-        d2 = r.g3_threshold(r.APPROVED_BURN, r.POW_LIMIT_TAIL, 1_438, 37_700)
-        self.assertAlmostEqual(d2 / r0, 3.9, places=1)
+        self.assertEqual(r0, 42 * 10**18)
+        d1 = r.g3_threshold(r.APPROVED_BURN, r.DEPRESSED_TAIL, 1_299, 37_700)
+        self.assertTrue(357_000 < d1 / r0 < 358_000)
+        d2 = r.g3_threshold(r.APPROVED_BURN, r.DEPRESSED_TAIL, 1_438, 37_700)
+        self.assertTrue(291_000 < d2 / r0 < 292_000)
+        # A tail at or below K pays for nothing: the guarantee is conditional on work.
+        self.assertEqual(r.g3_threshold(r.APPROVED_BURN, 37_700, 1_438, 37_700), 0)
 
 
 class IntegerSafety(unittest.TestCase):

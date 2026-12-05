@@ -744,10 +744,10 @@ def byte_fee(size: int, fee_per_kb: int) -> int:
 class Issuance:
     """Set A subsidy per block at the points the simulation uses (atoms)."""
 
-    launch: int = 150_378 * ATOMS_PER_XPI  # B_0 + T_g at block 1
-    year4: int = 55_006 * ATOMS_PER_XPI + 378 * ATOMS_PER_XPI  # B at end of year 4 + T_g
-    tail: int = 378 * ATOMS_PER_XPI  # T_g, after the bootstrap
-    reserve: int = 157_286_400_000 * ATOMS_PER_XPI  # R_0
+    launch: int = 10_013_580_322_265 + 2_400_000 * ATOMS_PER_XPI  # first bootstrap payment + T_g
+    year4: int = 7_792_368 * ATOMS_PER_XPI + 2_400_000 * ATOMS_PER_XPI  # B at end of year 4 + T_g
+    tail: int = 2_400_000 * ATOMS_PER_XPI  # T_g, the tail at steady work, after the bootstrap
+    reserve: int = 42_000_000_000_000 * ATOMS_PER_XPI  # R_0
     dust: int = 54_600  # recommended DUST_LIMIT
 
 
@@ -846,11 +846,14 @@ def scenarios(burn: Burn, days: int = 10) -> dict[str, list[int]]:
 # liveness (G3) is stated against the current tail and the recent, decayed
 # burn (resource pricing research note, section 2).
 from .calibration import RECOMMENDED as _ISSUANCE_A  # noqa: E402
-from .monetary import absolute_tail as _absolute_tail  # noqa: E402
 
 EMA_HORIZON_BLOCKS = 1 << 32
 POW_LIMIT_WORK = 1 << 32  # work per block at the placeholder POW_LIMIT 2^224 - 1
-POW_LIMIT_TAIL = _absolute_tail(_ISSUANCE_A.profile(), POW_LIMIT_WORK)  # the smallest tail
+# Formula version 2 pays T_g at steady work of any size, POW_LIMIT included, and has no
+# smallest tail: the tail is T_g * sqrt(W / A), and it falls while work is below its average.
+STEADY_TAIL = _ISSUANCE_A.profile().genesis_tail
+# The reference fall for G3: work at one millionth of its two-year average pays T_g / 1,000.
+DEPRESSED_TAIL = STEADY_TAIL // 1_000
 
 
 def ema_reachable_bound(burn: Burn, budget: int, blocks: int = EMA_HORIZON_BLOCKS) -> int:
@@ -903,7 +906,7 @@ def coinbase_only_block(burn: Burn, fee_per_kb: int = 100_000, cb: TxShape | Non
     return cost, byte_fee(cb.wire + 134 + 4 + cs(cb.wire), fee_per_kb)
 
 
-def liveness(burn: Burn, tail: int = POW_LIMIT_TAIL, decayed_burn: int = 0,
+def liveness(burn: Burn, tail: int = DEPRESSED_TAIL, decayed_burn: int = 0,
              fee_per_kb: int = 100_000, cb: TxShape | None = None,
              s: Schedule = APPROVED, issuance: Issuance = SET_A) -> dict[str, int | bool]:
     """G3 relative to the tail (P05): a coinbase-only block stays affordable
@@ -1291,7 +1294,7 @@ def w_rows(ws=(8, 10, 12)):
         a = attack_day(b)
         cost, k = coinbase_only_block(b)
         rows.append((w, (1 << w) * BLOCK_SECONDS / 3600, a["e_end"], a["burned_per_day"],
-                     g3_threshold(b, POW_LIMIT_TAIL, cost, k), crossing_hours(b, 2), crossing_hours(b, 4)))
+                     g3_threshold(b, DEPRESSED_TAIL, cost, k), crossing_hours(b, 2), crossing_hours(b, 4)))
     return rows
 
 
@@ -1398,7 +1401,7 @@ def report() -> str:
         e = run_ema(REC_100K, loads)
         pts = [e[d * BLOCKS_PER_DAY - 1] for d in (1, 2, 3, 5, 10)]
         p(f"  {name:36s} " + ", ".join(f"{v:.3e}" for v in pts))
-    p(f"\nLiveness, G3 (coinbase with 4 outputs, approved schedule, tail at POW_LIMIT work {_fmt(xpi(POW_LIMIT_TAIL))} XPI):")
+    p(f"\nLiveness, G3 (coinbase with 4 outputs, approved schedule, tail with work at a millionth of its average, {_fmt(xpi(DEPRESSED_TAIL))} XPI):")
     for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
         lv = liveness(burn)
         p(f"  {burn.name:44s} C {lv['coinbase_block_cost']:,} cu, quiet-chain payout {_fmt(xpi(lv['payout']))} XPI, "

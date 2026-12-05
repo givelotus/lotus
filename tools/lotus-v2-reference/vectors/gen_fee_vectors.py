@@ -79,7 +79,7 @@ from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: 
 OUTPUT_FILE = HERE / "fee_vectors.json"
 SCHEMA = "lotus-v2/fee-vectors/1"
 
-PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts, T_g = 378 XPI, W_g
+PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
 SCHEDULE = r.APPROVED  # 2 cu per wire byte
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
 OUTPUT_PROFILE = OutputProfile(16, 16, 844, 8192)
@@ -453,42 +453,54 @@ def coinbase_linear_cost(cb: Transaction) -> int:
 # Scenarios: the parent MonetaryState gives E and the subsidy index I
 # --------------------------------------------------------------------------
 
-T_G, W_G, E_MIN = PROFILE.genesis_tail, PROFILE.genesis_work, PROFILE.ema_min
-R_0 = (150_000 * XPI) << PROFILE.boot_shift
+# T_G is the tail anchor of the subsidy index (7,000 XPI at W_g), which P05 keeps apart
+# from the base tail of P06 (PROFILE.genesis_tail, 2,400,000 XPI).
+T_G, W_G, E_MIN = PROFILE.fee_index_tail, PROFILE.genesis_work, PROFILE.ema_min
+BASE_TAIL, K_REF = PROFILE.genesis_tail, PROFILE.ref_shift
+R_0 = cal.RECOMMENDED.reserve0
 
 
-def parent_state(work: int, ema: int, reserve: int = 0) -> m.MonetaryState:
-    return m.MonetaryState(reserve, m.absolute_tail(PROFILE, work), work, ema)
+def parent_state(work: int, ema: int, reserve: int = 0, tail: int | None = None) -> m.MonetaryState:
+    """A parent state with the given work. `tail` None is steady work (the carried average
+    equals the work, the tail is the base tail); otherwise the average is the one at which
+    the version 2 formula pays exactly `tail`."""
+    average = work if tail is None else BASE_TAIL * BASE_TAIL * work // (tail * tail)
+    state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, ema, average << K_REF)
+    assert m.state_tail(PROFILE, state) == state.tail_subsidy
+    return state
 
 
 LAUNCH = parent_state(W_G, E_MIN, R_0)
+ONE = parent_state(W_G, E_MIN, tail=T_G)
 
 
 SCENARIOS = {
     # name: (description, parent state)
-    "I=1,E=E_min": ("Calibration point: bootstrap spent, parent work W_g, so S = T_g and I = 1; "
-                    "E = E_min.", parent_state(W_G, E_MIN)),
-    "I=1/4,E=E_min": ("Parent work 16 W_g (tail 4 T_g): I = 1/4, sqrt(I) = 1/2.",
-                      parent_state(16 * W_G, E_MIN)),
-    "I=1/2,E=E_min": ("Parent work 4 W_g (tail 2 T_g): I = 1/2, sqrt(I) irrational.",
-                      parent_state(4 * W_G, E_MIN)),
-    "I=2,E=E_min": ("Parent work W_g / 4 (tail T_g / 2): I = 2, sqrt(I) irrational.",
-                    parent_state(W_G // 4, E_MIN)),
-    "I=launch,E=E_min": ("Block 1: full bootstrap reserve R_0, parent work W_g, "
-                         "S = B_0 + T_g = 150,378 XPI, I = 150378/378.",
-                         parent_state(W_G, E_MIN, R_0)),
+    "I=1,E=E_min": ("Index calibration point: bootstrap spent, parent work W_g, work far enough "
+                    "below its average that the tail is the index anchor of 7,000 XPI, so I = 1; "
+                    "E = E_min.", ONE),
+    "I=1/4,E=E_min": ("Parent work 16 W_g, tail 28,000 XPI: I = 1/4, sqrt(I) = 1/2.",
+                      parent_state(16 * W_G, E_MIN, tail=4 * T_G)),
+    "I=1/2,E=E_min": ("Parent work 4 W_g, tail 14,000 XPI: I = 1/2, sqrt(I) irrational.",
+                      parent_state(4 * W_G, E_MIN, tail=2 * T_G)),
+    "I=2,E=E_min": ("Parent work W_g / 4, tail 3,500 XPI: I = 2, sqrt(I) irrational.",
+                    parent_state(W_G // 4, E_MIN, tail=T_G // 2)),
+    "I=launch,E=E_min": ("Block 1: full bootstrap reserve R_0 = 42 trillion XPI, parent work W_g, "
+                         "steady average, S = 10,013,580.322265 + 2,400,000 XPI, "
+                         "I = S / 7,000 XPI.", LAUNCH),
+    "I=steady,E=E_min": ("Maturity: bootstrap spent, steady work W_g, so S is the base tail of "
+                         "2,400,000 XPI and I = 2400000/7000.", parent_state(W_G, E_MIN)),
     "I=1,E=E_min/2": ("I = 1, E = E_min / 2 (a quiet chain's EMA decays below E_min): "
-                      "the price uses max(E, E_min) = E_min.", parent_state(W_G, E_MIN // 2)),
-    "I=1,E=4E_min": ("I = 1, E = 4 E_min (sustained load).", parent_state(W_G, 4 * E_MIN)),
+                      "the price uses max(E, E_min) = E_min.", parent_state(W_G, E_MIN // 2, tail=T_G)),
+    "I=1,E=4E_min": ("I = 1, E = 4 E_min (sustained load).", parent_state(W_G, 4 * E_MIN, tail=T_G)),
     "I=launch,E=4E_min": ("Block-1 index with E = 4 E_min.", parent_state(W_G, 4 * E_MIN, R_0)),
-    "I=1/2,E=4E_min": ("I = 1/2 with E = 4 E_min.", parent_state(4 * W_G, 4 * E_MIN)),
+    "I=1/2,E=4E_min": ("I = 1/2 with E = 4 E_min.", parent_state(4 * W_G, 4 * E_MIN, tail=2 * T_G)),
     "byte I=launch,cu I=1/2": ("Two indices: the byte fee reads the block-1 index "
                                "(COINBASE_MATURITY blocks back), the cu share the block's own "
                                "index at parent work 4 W_g (I = 1/2).",
-                               parent_state(4 * W_G, E_MIN), LAUNCH),
+                               parent_state(4 * W_G, E_MIN, tail=2 * T_G), LAUNCH),
     "byte I=1,cu I=2": ("Two indices: byte-fee index 1, the block's own index 2 "
-                        "(parent work W_g / 4).", parent_state(W_G // 4, E_MIN),
-                        parent_state(W_G, E_MIN)),
+                        "(parent work W_g / 4).", parent_state(W_G // 4, E_MIN, tail=T_G // 2), ONE),
 }
 assert W_G % 4 == 0
 
@@ -520,6 +532,8 @@ VECTORS = (
     ("payment-1in-2out", "I=launch,E=E_min"),
     ("payment-1in-2out", "I=1,E=E_min/2"),
     ("payment-1in-2out", "I=1,E=4E_min"),
+    ("keyhash-payment-1in-2out", "I=steady,E=E_min"),
+    ("payment-1in-2out", "I=steady,E=E_min"),
     ("token-transfer", "I=launch,E=4E_min"),
     ("token-mint", "I=launch,E=E_min"),
     ("consolidation-100in-1out", "I=1/2,E=4E_min"),
@@ -810,21 +824,24 @@ def build() -> dict:
             "quad_shift": PROFILE.quad_shift,
             "min_fee_per_kb": PROFILE.min_fee_per_kb,
             "dust_limit": PROFILE.dust_limit,
-            "genesis_tail": _s(T_G),
+            "genesis_tail": _s(BASE_TAIL),
+            "index_tail": _s(T_G),
+            "ref_shift": K_REF,
+            "tail_formula_version": m.MOVING_TAIL_FORMULA_VERSION,
             "genesis_work": _s(W_G),
             "boot_shift": PROFILE.boot_shift,
             "chain_id": CHAIN_ID.hex(),
         },
         "formulas": {
             "transaction_cost_cu": "C_tx = L + ((L * L) >> tx_knee_shift)",
-            "fee_index": "I = subsidy * genesis_work / (genesis_tail * parent_work); "
+            "fee_index": "I = subsidy * genesis_work / (index_tail * parent_work); "
                          "cu_index uses the block's own state, byte_fee_index the state "
                          "COINBASE_MATURITY blocks back",
             "byte_fee_atoms": "v = ceil(min_fee_per_kb * size / 1000); "
-                              "N = floor(floor(v^2 * subsidy * genesis_work / parent_work) / genesis_tail); "
+                              "N = floor(floor(v^2 * subsidy * genesis_work / parent_work) / index_tail); "
                               "r = isqrt(N); byte_fee = r + (r^2 < N)",
             "cu_share_atoms": "P05 wallet policy: X = ceil(C_tx * max(E, E_min) / 2^linear_shift); "
-                              "N = floor(floor(X^2 * subsidy * genesis_work / parent_work) / genesis_tail); "
+                              "N = floor(floor(X^2 * subsidy * genesis_work / parent_work) / index_tail); "
                               "linear = r + (r^2 < N), r = isqrt(N); "
                               "cuShare = 2 * linear + 2 * (Q_up(base + C_tx) - Q_floor(base)), cu_index",
             "q_up_floor": "e = max(0, C - E_min); Q_up(C) = max(ceil(C^2 / 2^quad_shift), "
