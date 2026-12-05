@@ -1,0 +1,16 @@
+{
+  "name": "@lotus/opaque-wallet-unlock-spike",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Nonproduction OPAQUE export-key wallet-wrap proof of concept",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@serenity-kit/opaque": "1.1.0"
+  }
+}
