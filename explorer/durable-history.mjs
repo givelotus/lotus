@@ -80,7 +80,7 @@ export function durableItems(series, sourceData, route, testnet, asKnownAt) {
       gross_coinbase_payout_atoms:b.gross_coinbase_payout_atoms,explicit_burn_atoms:b.explicit_burn_atoms};
     const ref = computeReference([{time:Date.parse(b.bucket_start)/1000,work,payoutAtoms:testnet?payout:null}],options);
     const e = ref.efficiencies[0], r = ref.rates[0];
-    return {...common,avu_per_xpi:ref.avu,usd_per_xpi:ref.usd,
+    return {...common,avu_per_xpi:ref.avu,usd_per_xpi:ref.usd,expected_work:b.expected_work,matching_reward_atoms:testnet?b.gross_coinbase_payout_atoms:null,
       avg_miner_reward_atoms:null,avg_coinbase_payout_atoms:average(payout,priced),
       reward_basis:testnet?'native_coinbase_payout':'verified_miner_reward',
       efficiency_j_per_gh:e?String(e.efficiencyJPerGh):null,usd_per_kwh:r?String(r.usdPerKwh):null,
