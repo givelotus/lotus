@@ -55,13 +55,11 @@ try {
     localStorage.setItem('vase-regtest-disposable-seed:' + hash, key);
   }, checkpoint.hash);
   await first.reload();
-  const firstWalletId = first.locator('#vase-username');
-  const identity = await firstWalletId.inputValue();
-  assert.match(identity, /^Vase wallet [a-f0-9]{6}-[a-f0-9]{6}$/);
-  assert.equal(await firstWalletId.getAttribute('autocomplete'), 'username');
-  assert.equal(await firstWalletId.getAttribute('aria-hidden'), 'true');
-  assert.equal(await firstWalletId.getAttribute('tabindex'), '-1');
-  assert.equal(await firstWalletId.evaluate(input => input.readOnly), true);
+  assert.equal(await first.locator('input[name="username"]').count(), 0);
+  const passwordField = first.getByLabel('Wallet password');
+  assert.equal(await passwordField.getAttribute('name'), 'password');
+  assert.equal(await passwordField.getAttribute('type'), 'password');
+  assert.equal(await passwordField.getAttribute('autocomplete'), 'new-password');
   await fillPassword(first);
   await first.getByLabel('Confirm password').fill(pass);
   await button(first, 'Protect wallet').click();
@@ -116,6 +114,18 @@ try {
   await codeElement.waitFor({ state: 'detached' });
   assert.equal(await showCode.evaluate(element => document.activeElement === element), true);
   await showCode.press('Enter');
+  await first.locator('#wallet-recovery-mode').selectOption('shares');
+  await first.getByLabel('Shares needed (N)').selectOption('3');
+  await first.getByLabel('Total shares (K)').selectOption('5');
+  await button(first, 'Create recovery shares').click();
+  const shareFields = first.locator('#wallet-recovery-code .recovery-share textarea');
+  await shareFields.first().waitFor();
+  assert.equal(await shareFields.count(), 5);
+  const shareValues = await shareFields.evaluateAll(fields => fields.map(field => field.value));
+  assert.ok(shareValues.every(share => share.startsWith('ms13vase')));
+  assert.equal(new Set(shareValues).size, 5);
+  await button(first, 'Hide recovery shares').click();
+  await first.locator('#wallet-recovery-mode').selectOption('single');
   await recoveryOptions.press('Enter');
   await codeElement.waitFor({ state: 'detached' });
   await recoveryOptions.press('Enter');
@@ -133,7 +143,7 @@ try {
 
   const otherTab = await open(original);
   await fillPassword(otherTab);
-  assert.equal(await otherTab.locator('#vase-username').inputValue(), identity);
+  assert.equal(await otherTab.locator('input[name="username"]').count(), 0);
   await button(otherTab, 'Unlock wallet').click();
   await otherTab.getByRole('alert').filter({ hasText: 'other tab' }).waitFor();
   await recoveryOptions.click();
@@ -141,6 +151,7 @@ try {
   await codeElement.waitFor();
   await button(first, 'Lock wallet').click();
   await codeElement.waitFor({ state: 'detached' });
+  assert.equal(await first.getByLabel('Wallet password').getAttribute('autocomplete'), 'current-password');
   await fillPassword(first, 'incorrect wallet password');
   await button(first, 'Unlock wallet').click();
   await first.getByRole('alert').filter({ hasText: 'Incorrect password' }).waitFor();

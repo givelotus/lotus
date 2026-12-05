@@ -11,16 +11,27 @@ globalThis.localStorage = {
   removeItem: key => storage.delete(key),
 };
 try {
-  const { encodeRecoveryCode, decodeRecoveryCode } = await server.ssrLoadModule('/src/recovery-code.js');
+  const { encodeRecoveryCode, decodeRecoveryCode, encodeRecoveryShares, decodeRecoveryShares } = await server.ssrLoadModule('/src/recovery-code.js');
   const { archiveVault, backup, openVault, vaultStatus } = await server.ssrLoadModule('/src/vault.js');
   const seed = new Uint8Array(32).fill(42);
+  const password = 'Disposable test password';
   const checkpoint = '23'.repeat(32);
   const code = encodeRecoveryCode(seed, checkpoint);
   assert.match(code, /^ms10vases/);
   assert.deepEqual(decodeRecoveryCode(code, checkpoint), seed);
   assert.throws(() => decodeRecoveryCode(code, '32'.repeat(32)), /different Lotus test network/);
   assert.throws(() => decodeRecoveryCode(code.slice(0, -1) + '!', checkpoint), /valid Vase recovery code/);
-  const password = 'Disposable test password';
+  const shares = encodeRecoveryShares(seed, checkpoint, 2, 3, length => Uint8Array.from({ length }, (_, index) => (index * 7 + 13) & 255));
+  assert.equal(shares.length, 3);
+  assert.ok(shares.every(share => share.startsWith('ms12vase')));
+  assert.deepEqual(decodeRecoveryShares(shares.slice(0, 2), checkpoint), seed);
+  assert.throws(() => decodeRecoveryShares(shares.slice(0, 1), checkpoint), /at least 2 matching shares/);
+  assert.throws(() => decodeRecoveryShares([shares[0], shares[0]], checkpoint), /invalid or inconsistent/);
+  assert.throws(() => decodeRecoveryShares(shares.slice(0, 2), '32'.repeat(32)), /different Lotus test network/);
+  const shareCheckpoint = '32'.repeat(32);
+  const sharesForSecondNetwork = encodeRecoveryShares(seed, shareCheckpoint, 2, 3, length => Uint8Array.from({ length }, (_, index) => (index * 11 + 5) & 255));
+  assert.deepEqual(await openVault(shareCheckpoint, password, 'recover-shares', sharesForSecondNetwork.slice(0, 2)), seed);
+  assert.equal(vaultStatus(shareCheckpoint), 'unlock');
   assert.deepEqual(await openVault(checkpoint, password, 'recover', code), seed);
   assert.equal(vaultStatus(checkpoint), 'unlock');
   assert.ok([...storage.values()].every(value => !value.includes(code) && !value.includes('2a'.repeat(32))));
@@ -51,7 +62,7 @@ try {
   assert.equal(vaultStatus(checkpoint), 'create');
   assert.deepEqual(await openVault(checkpoint, password, 'restore', storage.get(archivedKey)), seed);
 
-  console.log('Codex32 round trip, checkpoint and checksum rejection, encrypted restore, overwrite rejection and non-destructive archiveVault passed');
+  console.log('Single-code and N-of-K Codex32 recovery, threshold and checkpoint rejection, encrypted restore, overwrite rejection and non-destructive archiveVault passed');
 } finally {
   await server.close();
 }

@@ -17,6 +17,7 @@ import { formatXpi } from './profile.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wallet-profile.js';
+import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
@@ -30,6 +31,7 @@ const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
 const balance = ref();
+const priceReference = ref(null);
 const receiveAddress = ref('');
 const recipient = ref('');
 const amount = ref('');
@@ -160,6 +162,15 @@ async function sync() {
       await applyPaymentRequest(props.paymentRequest);
     }
   });
+}
+
+async function refreshPriceReference() {
+  try {
+    const price = await fetchXpiReferencePrice(explorerOrigin);
+    if (mounted) priceReference.value = price;
+  } catch {
+    if (mounted) priceReference.value = null;
+  }
 }
 
 async function applyPaymentRequest(request) {
@@ -416,6 +427,7 @@ async function refreshReceipt() {
 
 onMounted(() => {
   refreshContacts();
+  void refreshPriceReference();
   if (screen.value === 'history') title.value?.focus();
   sync();
 });
@@ -437,7 +449,10 @@ onBeforeUnmount(() => {
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-          <p v-else role="status" class="muted">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+          <p v-if="balance !== undefined && priceReference" class="small muted" aria-label="Estimated balance in US dollars">
+            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference estimate
+          </p>
+          <p v-else-if="balance === undefined" role="status" class="muted">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         </div>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
@@ -523,6 +538,9 @@ onBeforeUnmount(() => {
           External payment request — verify the recipient and amount carefully
         </p>
         <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address />
+        <p v-if="priceReference" class="small muted" role="note">
+          Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend estimate. Your payment amount and fee are fixed in XPI.
+        </p>
         <p class="review-reassurance">One-time payment. The fee is locked before you sign. Confirmed payments cannot be reversed.</p>
         <div class="actions">
           <button type="button" :disabled="busy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
