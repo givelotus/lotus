@@ -295,3 +295,17 @@ footer p { margin: 0; }
 }
 
 .page-sections a[aria-current="page"] { color: var(--accent-dark); text-decoration-color: currentColor; }
+
+.history-dates { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.history-dates label { margin: 0 0 .25rem; }
+.history-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.history-table caption { text-align: left; font-weight: 700; margin-bottom: .4rem; }
+.history-table th, .history-table td { text-align: left; border-bottom: 1px solid var(--line); padding: .45rem; }
+.history-table td:nth-child(2), .history-table td:nth-child(3), .history-table thead th:nth-child(2), .history-table thead th:nth-child(3) { text-align: right; }
+@media (max-width: 42rem) {
+  .history-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .history-dates input { width: 100%; }
+  .history-dates button { justify-self: start; }
+  .history-table { font-size: .875rem; }
+  .history-table th, .history-table td { padding: .3rem; }
+}

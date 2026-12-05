@@ -175,3 +175,50 @@ test('validateStatus accepts optional stats, pool_telemetry, and price_oracle ca
   assert.equal(validateStatus(status).capabilities.price_oracle, true);
   assert.throws(() => validateStatus({ ...status, capabilities: { ...status.capabilities, price_oracle: 'yes' } }));
 });
+
+test('public testnet coinbase payout reference preserves unknown accounting and tiny positive prices', () => {
+  const blocks = makeSyntheticChain(2, {bits: 0x1e7fffffn}).map(block => ({
+    ...block, totalSubsidyAtoms: null, minerRewardAtoms: null,
+    stakerRewardAtoms: null, treasuryRewardAtoms: null, burnedAtoms: null,
+    coinbasePayoutAtoms: 5_000_000_000n,
+  }));
+  const stats = computeNetworkStatsSnapshot(blocks);
+  assert.equal(stats.rewards.coinbase_payout_atoms, '5000000000');
+  assert.equal(stats.rewards.total_subsidy_atoms, null);
+  assert.equal(stats.rewards.burned_fees_atoms, null);
+  validateRoute('/stats', stats);
+  const history = computeNetworkStatsHistory(blocks, {interval: '1d'});
+  assert.equal(history[0].cumulative_issuance_atoms, null);
+  assert.equal(history[0].burned_atoms, null);
+
+  const configured = {rewardBasis: 'native_coinbase_payout'};
+  assert.equal(computeEnergyPriceSnapshot(blocks).usd_per_xpi, null);
+  const price = computeEnergyPriceSnapshot(blocks, configured);
+  assert.equal(price.avg_miner_reward_atoms, null);
+  assert.equal(price.avg_coinbase_payout_atoms, '5000000000');
+  assert.equal(price.assumptions.reward_basis, 'native_coinbase_payout');
+  assert.ok(Number(price.usd_per_xpi) > 0);
+  validateRoute('/price', price);
+  const buckets = computeEnergyPriceHistory(blocks, {...configured, interval: '1d'});
+  assert.equal(buckets[0].reward_basis, configured.rewardBasis);
+  assert.equal(buckets[0].usd_per_xpi, price.usd_per_xpi);
+
+  const incomplete = [{...blocks[0], coinbasePayoutAtoms: null}, blocks[1]];
+  assert.equal(computeEnergyPriceSnapshot(incomplete, configured).usd_per_xpi, null);
+});
+
+test('observed interval and hashrate are unknown without a positive timestamp span', () => {
+  const blocks = makeSyntheticChain(2);
+  for (const window of [[blocks[0]], [blocks[0], {...blocks[1], time: blocks[0].time}],
+    [blocks[0], {...blocks[1], time: blocks[0].time - 1}]]) {
+    const stats = computeNetworkStatsSnapshot(window);
+    assert.equal(stats.avg_block_interval_secs, null);
+    assert.equal(stats.hashrate_hs, null);
+    validateRoute('/stats', stats);
+    const price = computeEnergyPriceSnapshot(window);
+    assert.equal(price.hashrate_hs, null);
+    assert.ok(Number(price.usd_per_xpi) > 0);
+    validateRoute('/price', price);
+    assert.ok(computeNetworkStatsHistory(window, {interval: '1d'}).every(bucket => bucket.hashrate_hs === null));
+  }
+});

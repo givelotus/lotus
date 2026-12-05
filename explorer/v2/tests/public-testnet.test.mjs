@@ -68,7 +68,7 @@ function staticAsset(port, path) {
   });
 }
 
-function launch(upstream, {directory = process.cwd(), instanceCheckpoint = checkpoint, override, deployed = false} = {}) {
+function launch(upstream, {directory = process.cwd(), instanceCheckpoint = checkpoint, override, deployed = false, canonical = true} = {}) {
   const env = {...process.env, LOTUS_PROFILE: id, LOTUS_BLOCK_ONE_RPC: instanceCheckpoint};
   delete env.LOTUS_PROFILE_REGISTRY;
   if (override) env.LOTUS_PROFILE_REGISTRY = override;
@@ -78,7 +78,7 @@ function launch(upstream, {directory = process.cwd(), instanceCheckpoint = check
     env.CHRONIK_ORIGIN = upstream;
     transport = ['--deployed'];
   }
-  return spawn(process.execPath, ['server.mjs', '--public-testnet', ...transport], {
+  return spawn(process.execPath, ['server.mjs', ...(canonical ? ['--public-testnet'] : []), ...transport], {
     cwd: directory, env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -95,7 +95,7 @@ async function expectRefusal(child, message) {
 async function stageReleaseFixture(t, registry) {
   const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
-  for (const file of ['server.mjs', 'index.html', 'favicon.png', 'icon-512.png', 'manifest.webmanifest', 'style.css', 'dist']) {
+  for (const file of ['server.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'index.html', 'favicon.png', 'icon-512.png', 'manifest.webmanifest', 'style.css', 'dist']) {
     await cp(file, join(directory, file), {recursive: true});
   }
   await writeFile(join(directory, 'dist', 'network-profiles.json'), JSON.stringify(registry));
@@ -128,6 +128,7 @@ async function checkPublicReads(t, deployed) {
   let missingTransaction = false;
   let statusReads = 0;
   let changeStatusPublication = false;
+  let metricsAvailable = true;
   const calls = [];
   const upstream = createServer((incoming, response) => {
     calls.push(incoming.url);
@@ -138,7 +139,7 @@ async function checkPublicReads(t, deployed) {
       : changeReadPublication && incoming.url.startsWith(api + '/transactions/');
     const result = incoming.url === api + '/status'
       ? {ready: true, binding, ...epoch, generation: changed ? '2' : epoch.generation,
-        indexed_anchor: tip, authoritative_anchor: authoritative}
+        indexed_anchor: tip, authoritative_anchor: authoritative, capabilities: {blocks: true, transactions: metricsAvailable, outputs: true}}
       : incoming.url === api + '/blocks/by-height/1'
         ? {data: {height: '1', block_id: reportedCheckpoint}, snapshot}
         : {data: [], snapshot: changed ? {...snapshot, generation: '2'} : snapshot};
@@ -194,6 +195,14 @@ async function checkPublicReads(t, deployed) {
   assert.equal(await status(port, api + '/status'), 503);
   changeStatusPublication = false;
   assert.equal(await status(port, api + '/status'), 200);
+  const capabilities = JSON.parse((await staticAsset(port, api + '/status')).body).capabilities;
+  assert.equal(capabilities.stats, true);
+  assert.equal(capabilities.price_oracle, true);
+  metricsAvailable = false;
+  const unavailableMetrics = JSON.parse((await staticAsset(port, api + '/status')).body).capabilities;
+  assert.equal(unavailableMetrics.stats, false);
+  assert.equal(unavailableMetrics.price_oracle, false);
+  metricsAvailable = true;
   const forwarded = calls.length;
   assert.equal(await status(port, api + '/unlisted'), 404);
   assert.equal(await status(port, '/v2/status'), 404);
@@ -204,6 +213,21 @@ async function checkPublicReads(t, deployed) {
   authoritative = tip;
   reportedCheckpoint = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
   assert.equal(await status(port, '/readyz'), 503);
+  if (deployed) {
+    // A generic deployed preview can intentionally pin a different instance but
+    // must not advertise the approved public-testnet payout reference.
+    const alternate = reportedCheckpoint;
+    const privateChild = launch('http://127.0.0.1:' + upstream.address().port, {
+      directory, deployed: true, canonical: false, instanceCheckpoint: alternate,
+    });
+    const finished = once(privateChild, 'close');
+    t.after(async () => { privateChild.kill(); await finished; });
+    const [out] = await once(privateChild.stdout, 'data');
+    const privatePort = Number(String(out).match(/0\.0\.0\.0:(\d+)/)[1]);
+    const privateCaps = JSON.parse((await staticAsset(privatePort, api + '/status')).body).capabilities;
+    assert.equal(privateCaps.stats, true);
+    assert.equal(privateCaps.price_oracle, false);
+  }
 }
 for (const deployed of [false, true]) {
   const mode = deployed ? 'container' : 'loopback';

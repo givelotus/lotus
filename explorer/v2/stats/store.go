@@ -1,0 +1,308 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed schema.sql
+var schema string
+
+var (
+	errOtherWriter = errors.New("another reconciler updated the database")
+	readOnly       = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+)
+
+type store struct {
+	db *pgxpool.Pool
+	id identity
+}
+
+type state struct {
+	activeSlot              int16
+	rebuildPhase            string
+	retiredPending          bool
+	stagedHeight            int64
+	stagedHash              string
+	revision, attempt       int64
+	tipHeight, sourceHeight int64
+	tipHash, sourceHash     string
+	observed, validated     time.Time
+	freshness               string
+}
+
+func (v state) workPosition() (slot int16, height int64, hash string) {
+	if v.rebuildPhase == "building" {
+		return 1 - v.activeSlot, v.stagedHeight, v.stagedHash
+	}
+	return v.activeSlot, v.tipHeight, v.tipHash
+}
+
+type plan struct {
+	ancestor            int64
+	suffix              []block // Descending, with the new tip first.
+	source              observation
+	observed, validated time.Time
+}
+
+func (s store) init(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(108258, 117565)"); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, schema); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO lotus_stats.state (profile, genesis, signing_chain, index_profile, block_one)
+VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+			s.id.Profile, s.id.Binding.Genesis, s.id.Binding.ChainID, s.id.Binding.IndexProfile, s.id.BlockOne); err != nil {
+			return err
+		}
+		_, err := s.load(ctx, tx, false)
+		return err
+	})
+}
+
+func (s store) load(ctx context.Context, tx pgx.Tx, lock bool) (state, error) {
+	query := `
+SELECT profile, genesis, signing_chain, index_profile, block_one, revision, attempt,
+       COALESCE(tip_height, -1), COALESCE(tip_hash, ''),
+       COALESCE(source_height, -1), COALESCE(source_hash, ''),
+       COALESCE(observed_at, 'epoch'), COALESCE(validated_at, 'epoch'), freshness, active_slot, rebuild_phase, retired_pending,
+       COALESCE(staged_height, -1), COALESCE(staged_hash, '')
+  FROM lotus_stats.state WHERE singleton`
+	if lock {
+		query += " FOR UPDATE"
+	}
+	var id identity
+	var v state
+	err := tx.QueryRow(ctx, query).Scan(&id.Profile, &id.Binding.Genesis, &id.Binding.ChainID, &id.Binding.IndexProfile,
+		&id.BlockOne, &v.revision, &v.attempt, &v.tipHeight, &v.tipHash, &v.sourceHeight, &v.sourceHash, &v.observed, &v.validated, &v.freshness,
+		&v.activeSlot, &v.rebuildPhase, &v.retiredPending, &v.stagedHeight, &v.stagedHash)
+	if err == nil && id != s.id {
+		return state{}, errors.New("statistics database belongs to a different source identity")
+	}
+	return v, err
+}
+
+func (s store) retained(ctx context.Context) (state, map[int64]block, error) {
+	var v state
+	blocks := make(map[int64]block)
+	err := pgx.BeginTxFunc(ctx, s.db, readOnly, func(tx pgx.Tx) error {
+		var err error
+		v, err = s.load(ctx, tx, false)
+		if err != nil || v.rebuildPhase == "clearing" {
+			return err
+		}
+		slot, height, hash := v.workPosition()
+		if height < 0 {
+			return nil
+		}
+		bottom := max(0, height-blockBudget)
+		rows, err := tx.Query(ctx, `
+SELECT height, timestamp_seconds, transactions, hash, parent FROM lotus_stats.blocks
+WHERE slot = $1 AND height >= $2 AND height <= $3 ORDER BY height DESC`, slot, bottom, height)
+		if err != nil {
+			return err
+		}
+		records, err := pgx.CollectRows(rows, pgx.RowToStructByPos[retainedBlock])
+		if err != nil {
+			return err
+		}
+		if int64(len(records)) != height-bottom+1 || len(records) == 0 || records[0].Hash != hash {
+			return errors.New("statistics database does not cover its published tip")
+		}
+		for i, r := range records {
+			if r.Height != height-int64(i) || (i > 0 && records[i-1].Parent != r.Hash) {
+				return errors.New("statistics database has a gap in retained ancestry")
+			}
+			blocks[r.Height] = block{r.Height, r.Time, r.Txs, r.Hash, r.Parent}
+		}
+		return nil
+	})
+	return v, blocks, err
+}
+
+type retainedBlock struct {
+	Height, Time, Txs int64
+	Hash, Parent      string
+}
+
+func (s store) markStale(ctx context.Context, old state, reason string) error {
+	_, err := s.db.Exec(ctx, `
+UPDATE lotus_stats.state SET freshness = $1, attempt = attempt + 1
+WHERE singleton AND attempt = $2`, reason, old.attempt)
+	return err
+}
+
+// resetStaging leaves the active slot available while discarding any partial
+// or retired data from the other slot in bounded transactions.
+func (s store) resetStaging(ctx context.Context, old state) error {
+	result, err := s.db.Exec(ctx, `
+UPDATE lotus_stats.state
+SET attempt = attempt + 1, rebuild_phase = 'clearing', retired_pending = false,
+    staged_height = NULL, staged_hash = NULL, freshness = 'rebuilding'
+WHERE singleton AND attempt = $1`, old.attempt)
+	if err == nil && result.RowsAffected() == 0 {
+		return errOtherWriter
+	}
+	return err
+}
+
+func (s store) clearInactive(ctx context.Context, attempt int64) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		v, err := s.load(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		if v.attempt != attempt {
+			return errOtherWriter
+		}
+		if v.rebuildPhase != "clearing" && !v.retiredPending {
+			return nil
+		}
+		slot := 1 - v.activeSlot
+		// Select physical row locations in index order. Deleting by this
+		// bounded array also prevents a generic plan scanning the whole slot.
+		blocks, err := tx.Exec(ctx, `
+DELETE FROM lotus_stats.blocks WHERE ctid = ANY(ARRAY(
+    SELECT ctid FROM lotus_stats.blocks WHERE slot = $1 ORDER BY height LIMIT $2
+))`, slot, blockBudget)
+		if err != nil {
+			return err
+		}
+		days, err := tx.Exec(ctx, `
+DELETE FROM lotus_stats.daily WHERE ctid = ANY(ARRAY(
+    SELECT ctid FROM lotus_stats.daily WHERE slot = $1 ORDER BY utc_day LIMIT $2
+))`, slot, blockBudget)
+		if err != nil {
+			return err
+		}
+		phase, retired := v.rebuildPhase, v.retiredPending
+		if blocks.RowsAffected() < blockBudget && days.RowsAffected() < blockBudget {
+			if phase == "clearing" {
+				phase = "building"
+			}
+			retired = false
+		}
+		_, err = tx.Exec(ctx, `
+UPDATE lotus_stats.state SET attempt = attempt + 1, rebuild_phase = $1, retired_pending = $2
+WHERE singleton`, phase, retired)
+		return err
+	})
+}
+
+func (s store) publish(ctx context.Context, old state, p plan) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		current, err := s.load(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		if current.attempt != old.attempt {
+			return errOtherWriter
+		}
+		height, hash := p.ancestor, p.source.snapshot.Tip
+		if len(p.suffix) != 0 {
+			height, hash = p.suffix[0].height, p.suffix[0].hash
+		}
+		slot, workHeight, workHash := current.workPosition()
+		if height != workHeight || hash != workHash {
+			if err := replaceSuffix(ctx, tx, slot, p.ancestor, p.suffix); err != nil {
+				return err
+			}
+		}
+		freshness := "current"
+		if height != p.source.height {
+			if current.rebuildPhase == "building" {
+				_, err = tx.Exec(ctx, `
+UPDATE lotus_stats.state
+SET attempt = attempt + 1, staged_height = $1, staged_hash = $2,
+    source_height = $3, source_hash = $4, freshness = 'rebuilding'
+WHERE singleton`, height, hash, p.source.height, p.source.snapshot.Tip)
+				return err
+			}
+			freshness = "catching_up"
+		}
+		revision := current.revision
+		if height != current.tipHeight || hash != current.tipHash {
+			revision++
+		}
+		_, err = tx.Exec(ctx, `
+UPDATE lotus_stats.state
+SET revision = $1, attempt = attempt + 1, tip_height = $2, tip_hash = $3,
+    source_height = $4, source_hash = $5,
+    observed_at = CASE WHEN revision = $1 THEN observed_at ELSE $6 END,
+    freshness = $7, active_slot = $8, validated_at = $9,
+    retired_pending = retired_pending OR active_slot <> $8,
+    rebuild_phase = 'idle', staged_height = NULL, staged_hash = NULL
+WHERE singleton`, revision, height, hash, p.source.height, p.source.snapshot.Tip, p.observed, freshness, slot, p.validated)
+		return err
+	})
+}
+
+func replaceSuffix(ctx context.Context, tx pgx.Tx, slot int16, ancestor int64, suffix []block) error {
+	detached, err := tx.Query(ctx, "DELETE FROM lotus_stats.blocks WHERE slot = $1 AND height > $2 RETURNING utc_day, transactions", slot, ancestor)
+	if err != nil {
+		return err
+	}
+	type change struct {
+		day, blocks, transactions int64
+	}
+	deltas, err := pgx.CollectRows(detached, func(row pgx.CollectableRow) (change, error) {
+		d := change{blocks: -1}
+		err := row.Scan(&d.day, &d.transactions)
+		d.transactions = -d.transactions
+		return d, err
+	})
+	if err != nil {
+		return err
+	}
+	if len(suffix) != 0 {
+		_, err = tx.CopyFrom(ctx, pgx.Identifier{"lotus_stats", "blocks"},
+			[]string{"slot", "height", "hash", "parent", "timestamp_seconds", "transactions"},
+			pgx.CopyFromSlice(len(suffix), func(i int) ([]any, error) {
+				b := suffix[i]
+				return []any{slot, b.height, b.hash, b.parent, b.timestamp, b.txs}, nil
+			}))
+		if err != nil {
+			return fmt.Errorf("store canonical blocks: %w", err)
+		}
+		for _, b := range suffix {
+			deltas = append(deltas, change{b.timestamp / 86400, 1, b.txs})
+		}
+	}
+	days := make([]int64, 0, len(deltas))
+	blockCounts := make([]int64, 0, len(deltas))
+	transactionCounts := make([]int64, 0, len(deltas))
+	for _, d := range deltas {
+		days = append(days, d.day)
+		blockCounts = append(blockCounts, d.blocks)
+		transactionCounts = append(transactionCounts, d.transactions)
+	}
+	// Recompute each affected day from the prior totals and the exact facts
+	// removed and added in this revision. Work is bounded by suffix size even
+	// when an affected day already contains many retained blocks.
+	if _, err := tx.Exec(ctx, `
+WITH changes AS (
+    SELECT day, sum(blocks)::bigint AS blocks, sum(transactions) AS transactions
+    FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS d(day, blocks, transactions)
+    GROUP BY day
+)
+INSERT INTO lotus_stats.daily (slot, utc_day, blocks, transactions)
+SELECT $4, day, COALESCE(prior.blocks, 0) + changes.blocks,
+       COALESCE(prior.transactions, 0) + changes.transactions
+FROM changes LEFT JOIN lotus_stats.daily AS prior ON prior.slot = $4 AND prior.utc_day = changes.day
+ON CONFLICT (slot, utc_day) DO UPDATE SET blocks = EXCLUDED.blocks, transactions = EXCLUDED.transactions`,
+		days, blockCounts, transactionCounts, slot); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "DELETE FROM lotus_stats.daily WHERE slot = $1 AND utc_day = ANY($2) AND blocks = 0", slot, days)
+	return err
+}

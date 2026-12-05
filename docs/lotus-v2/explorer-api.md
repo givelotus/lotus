@@ -80,13 +80,13 @@ These routes satisfy the canonical network dashboard requirements (Issue #47) wi
 | `observed_at` | RFC 3339 string | UTC timestamp when the snapshot was computed. |
 | `window_blocks` | u64 string | Block window used for hashrate and interval averages. |
 | `difficulty` | decimal string | Current tip difficulty derived from compact target `nBits`. |
-| `hashrate_hs` | decimal string | Estimated network hashrate in hashes/sec over `window_blocks`. |
-| `avg_block_interval_secs` | decimal string | Observed mean inter-block interval over `window_blocks`. |
+| `hashrate_hs` | decimal string \| `null` | Estimated network hashrate in hashes/sec over `window_blocks`. |
+| `avg_block_interval_secs` | decimal string \| `null` | Observed mean inter-block interval over `window_blocks`. Null when fewer than two blocks or no positive timestamp span. |
 | `supply.circulating_atoms` | u64 string | Exact spendable native-XPI UTXO sum (`flags` native spendable only; excludes token units and burned outputs). `null` if not yet reconciled against canonical history. |
-| `supply.cumulative_burned_atoms` | u64 string | Exact cumulative protocol-burned native XPI (50% base fee burns, explicit native burn outputs `flags=0x02`, and expiry sweeps). Does not conflate unspendable script errors with protocol burns. |
-| `supply.gross_issuance_atoms` | u64 string | Cumulative minted subsidy through `snapshot.height`. |
+| `supply.cumulative_burned_atoms` | u64 string \| `null` | Exact cumulative protocol-burned native XPI (50% base fee burns, explicit native burn outputs `flags=0x02`, and expiry sweeps). Does not conflate unspendable script errors with protocol burns. |
+| `supply.gross_issuance_atoms` | u64 string \| `null` | Cumulative minted subsidy through `snapshot.height`. |
 | `supply.annualized_inflation_pct` | decimal string \| `null` | Net annualized issuance rate over `window_blocks` relative to `circulating_atoms`. |
-| `rewards` | object | Latest block's `total_subsidy_atoms`, `miner_atoms`, `staker_atoms`, `treasury_atoms`, and `burned_fees_atoms`. |
+| `rewards` | object | Latest block's `total_subsidy_atoms`, `miner_atoms`, `staker_atoms`, `treasury_atoms`, and `burned_fees_atoms` (each decimal atoms string or `null` when unqualified). An optional `coinbase_payout_atoms` is the exact gross qualified native payout. |
 | `activity.non_coinbase_tx_count` | u64 string | Non-coinbase transactions in `window_blocks`. |
 | `mempool` | object \| `null` | `{ tx_count, bytes, min_fee_per_kb_atoms }` when a public mempool source is configured; `null` otherwise. |
 | `mining_pool` | object \| `null` | Read-only aggregate telemetry for the hosted browser mining pool (`fee_bps`, `active_workers`, `share_window_secs`, `blocks_found`, `payout_count`, `observed_at`); `null` when unavailable. Never inferred from coinbase text and never exposes worker identities. |
@@ -116,6 +116,10 @@ Because $H_i$ and $R_i$ are committed directly in canonical block history, both 
 | --- | --- | --- |
 | `GET /price` | `window_blocks` (optional, default `"144"`, max `"720"`) | Current energy-spend XPI reference price in `AVU` (`kWh`) and `USD`, with full methodology provenance. |
 | `GET /price/history` | `from`, `to` (height or UNIX timestamp), `interval` (`"1h"` \| `"1d"`), `window_blocks` (optional), `page_size`, `cursor` | Optional historical energy-spend XPI price series using the historical efficiency and electricity-rate schedule effective at each bucket. |
+
+The hosted implementation derives the latest 720-block range from a verified native Chronik snapshot. Historical reads currently accept `interval`, `page_size`, and a snapshot-bound `cursor`; wider range selection requires a qualified history source. Daily block and transaction counts are also available from the optional daily statistics service.
+
+The active public testnet response declares `assumptions.reward_basis = "native_coinbase_payout"` when it uses the complete gross plain-native coinbase output sum as the denominator. This is a testnet energy-spend reference, including all qualified recipients, and leaves `avg_miner_reward_atoms` null because the public native index does not distinguish their roles. The optional `avg_coinbase_payout_atoms` field reports the observed denominator. Other profiles use `verified_miner_reward` and leave the reference null when the reward is not qualified. The public testnet reference is not a market price.
 
 ### `GET /price` response `data`
 
