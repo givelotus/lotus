@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 
-const proposalPath = '../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json';
+const proposalPath = '../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json';
 const id = 'lotus-v2-public-testnet-1';
 const api = '/v1/explorer';
 const checkpoint = '12' + 'ab'.repeat(31);
@@ -174,7 +174,7 @@ async function checkPublicReads(t, deployed) {
   const icon = await staticAsset(port, '/favicon.png');
   assert.equal(icon.status, 200);
   assert.equal(icon.type, 'image/png');
-  const expectedIcon = await readFile('../../web/lotus-net/public/assets/lotus-icon.png').catch(() => readFile('favicon.png'));
+  const expectedIcon = await readFile('../web/lotus-net/public/assets/lotus-icon.png').catch(() => readFile('favicon.png'));
   assert.deepEqual(icon.body, expectedIcon);
   assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
   assert.equal(await status(port, '/readyz'), 200);

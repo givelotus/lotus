@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chromium, webkit} from '../../../wallets/vase-web/node_modules/playwright/index.mjs';
+import {chromium, webkit} from '../../wallets/vase-web/node_modules/playwright/index.mjs';
 
 assert.ok(process.env.LOTUS_EXPLORER_ORIGIN, 'Set LOTUS_EXPLORER_ORIGIN to the private pinned explorer.');
 const origin = new URL(process.env.LOTUS_EXPLORER_ORIGIN);

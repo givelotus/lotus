@@ -49,7 +49,7 @@ if (pinned) {
     throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
   }
   const bundledRegistry = new URL('./dist/network-profiles.json', import.meta.url);
-  const repositoryRegistry = new URL('../../docs/lotus-v2/network-profiles/v1.json', import.meta.url);
+  const repositoryRegistry = new URL('../docs/lotus-v2/network-profiles/v1.json', import.meta.url);
   const registryPath = publicTestnet ? bundledRegistry
     : process.env.LOTUS_PROFILE_REGISTRY ?? (deployed ? bundledRegistry : repositoryRegistry);
   const registry = JSON.parse(await readFile(registryPath, 'utf8'));

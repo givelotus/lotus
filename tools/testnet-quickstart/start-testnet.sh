@@ -128,8 +128,8 @@ for _ in {1..40}; do
   sleep 0.2
 done
 
-echo "[4/5] Starting Explorer V2 Server (explorer/v2) on http://127.0.0.1:${EXPLORER_PORT} ..."
-node "${REPO_ROOT}/explorer/v2/server.mjs" \
+echo "[4/5] Starting Explorer V2 Server (explorer) on http://127.0.0.1:${EXPLORER_PORT} ..."
+node "${REPO_ROOT}/explorer/server.mjs" \
   --port "${EXPLORER_PORT}" \
   --api "http://127.0.0.1:${WORKBENCH_PORT}" >"${RUN_DIR}/explorer.log" 2>&1 &
 echo $! > "${RUN_DIR}/explorer.pid"
@@ -175,7 +175,7 @@ cat <<EOF
  Interactive Workbench UI (Blocks, Txs, Token & Contract Studio):
    -> http://127.0.0.1:${WORKBENCH_PORT}
 
- Explorer V2 App (explorer/v2 SSR + /api/explorer/v1/*):
+ Explorer V2 App (explorer SSR + /api/explorer/v1/*):
    -> http://127.0.0.1:${EXPLORER_PORT}
 
  Companion Demo Scripts:

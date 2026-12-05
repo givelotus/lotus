@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { encodeTyped } from '../../../wallets/node-pwa/src/lib/xpiaddr.js';
+import { encodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 import { nativeAddress } from '../dist/address-codec.js';
 import { AddressWatches, observeAddress } from '../dist/address-watches.js';
 

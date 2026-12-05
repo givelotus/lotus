@@ -1,7 +1,7 @@
 # Lotus V2 explorer
 
 This browser client implements the private `/v1/explorer` contract in
-[the explorer API specification](../../docs/lotus-v2/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
+[the explorer API specification](../docs/lotus-v2/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts
 are exact integer strings. Pending membership is unsupported; finality,
@@ -111,7 +111,7 @@ tip. Keep the public API free of daemon RPC and database endpoints.
 Requires Node.js 22 or newer and the pinned TypeScript compiler:
 
 ```sh
-cd explorer/v2
+cd explorer
 npm ci
 npm test
 npm run build
@@ -134,13 +134,13 @@ responses are read incrementally with a 256 KiB byte cap.
 
 The container runs the existing explorer and a same-origin proxy on port 8080.
 Use the native Chronik from the Lotus V2 source pin in
-[`daemon/sources.json`](../../daemon/sources.json), with a schema-3 explorer
+[`daemon/sources.json`](../daemon/sources.json), with a schema-3 explorer
 index and a ready `/v1/explorer/status` route. Point the proxy at a private
 HTTP(S) origin for one authoritative Chronik service instance. A snapshot token
 pins that instance's service epoch and generation, so distributing follow-up
 requests across independent instances can invalidate an observation.
 
-The [lotus.net explorer Terraform root](../../web/lotus-net/hosting/terraform/explorer/main.tf)
+The [lotus.net explorer Terraform root](../web/lotus-net/hosting/terraform/explorer/main.tf)
 manages optional GCS exports. These Kubernetes manifests require an existing GKE
 cluster, a namespace, an image repository and private connectivity to the chosen
 Chronik host. Replace the example Kubernetes DNS name with the service or private
@@ -159,11 +159,11 @@ must match. The public mode refuses a registry override. Configure Kubernetes
 probes and the HTTPS frontend health check to send `Host: explorer.lotus.net`.
 
 1. Build and publish the explorer image to your Artifact Registry, using a
-   platform supported by your node pool. Run this from `explorer/v2`.
+   platform supported by your node pool. Run this from `explorer`.
 
    ```sh
-   docker buildx build --build-context profiles=../../docs/lotus-v2/network-profiles \
-     --build-context address-codec=../../wallets/node-pwa/src/lib --platform linux/amd64 --push \
+   docker buildx build --build-context profiles=../docs/lotus-v2/network-profiles \
+     --build-context address-codec=../wallets/node-pwa/src/lib --platform linux/amd64 --push \
      -t "$EXPLORER_IMAGE:$EXPLORER_RELEASE" .
    ```
 

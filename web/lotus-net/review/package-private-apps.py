@@ -13,7 +13,7 @@ out = parser.parse_args().output.resolve()
 out.mkdir(parents=True, exist_ok=True)
 root = Path(__file__).resolve().parents[3]
 wallet = root / 'wallets/vase-web'
-explorer = root / 'explorer/v2'
+explorer = root / 'explorer'
 
 
 def package(name, files):
