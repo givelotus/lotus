@@ -107,6 +107,11 @@ class LotusPaymentCodeKeys {
   LotusPaymentCodeKeys(this.code, List<int> scanSecret, List<int> spendSecret)
     : scanSecret = Uint8List.fromList(scanSecret),
       spendSecret = Uint8List.fromList(spendSecret);
+
+  void destroy() {
+    scanSecret.fillRange(0, scanSecret.length, 0);
+    spendSecret.fillRange(0, spendSecret.length, 0);
+  }
 }
 
 class LotusPaymentCodeTarget {
