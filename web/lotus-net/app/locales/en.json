@@ -164,21 +164,29 @@
       "heading": "What makes Lotus different in plain English",
       "card1": {
         "title": "Your wallet tells the exact truth",
-        "bodyBefore": "On smart-contract chains, a website can trick you into signing an “unlimited approval” or change state between preview and execution. On Lotus, every coin’s spending rules and maximum fee are verified ",
+        "bodyBefore": "Every coin’s spending rules, outputs, and maximum fee are verified ",
         "bodyStrong": "before",
-        "bodyAfter": " you click Send. No blind signing, no surprise drains, and you never lose fees to a failed transaction."
+        "bodyAfter": " you click Send. No blind approvals, no surprise drains."
       },
       "card2": {
-        "title": "Nobody controls the printer",
-        "body": "New XPI enters circulation under an open rule anchored directly to verifiable mining work, and part of every transaction fee is permanently burned. There is no central bank, no monetary committee, and no insider presale printing coins behind closed doors."
+        "title": "Never pay for a failed transaction",
+        "body": "Static execution bounds mean your wallet knows whether a payment will succeed before broadcast—never lose fees to a half-executed revert."
       },
       "card3": {
-        "title": "Your coffee never waits in line",
-        "body": "Two neighbors paying different shops have no reason to wait for each other. Lotus verifies independent payments in parallel across CPU cores and pairs mining with fast finality polling, so everyday payments settle in seconds—not ten minutes, and without fee spikes from someone else’s crowded auction."
+        "title": "Nobody controls the printer",
+        "body": "New XPI follows an open rule anchored to verifiable mining work, with part of every fee permanently burned. No central bank, committee, or insider presale."
       },
       "card4": {
+        "title": "Your coffee never waits in line",
+        "body": "Independent payments verify in parallel across CPU cores and settle in seconds with fast finality polling—not ten minutes."
+      },
+      "card5": {
+        "title": "Sub-cent fees, even under load",
+        "body": "No artificial 7 TPS bottleneck or shared-state fee auction. Everyday payments stay cheap even when markets get busy."
+      },
+      "card6": {
         "title": "Started by giving, not dumping",
-        "body": "Most crypto projects ask you to buy their token first and figure out usefulness later. Lotus starts with a gift: putting a first balance directly into people’s hands so neighbors, shops, and communities can build a real circle of trade from day one."
+        "body": "Instead of asking you to buy in first, Lotus starts with a gift—putting a first balance into people’s hands to build real local trade from day one."
       }
     },
     "whyNotBitcoin": {

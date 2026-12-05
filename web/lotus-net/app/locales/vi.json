@@ -161,24 +161,32 @@
       "history": "Đọc câu chuyện từ Bitcoin đến Lotus"
     },
     "promises": {
-      "heading": "Điều làm nên sự khác biệt của Lotus bằng ngôn ngữ dễ hiểu",
+      "heading": "Điều làm Lotus khác biệt bằng ngôn ngữ dễ hiểu",
       "card1": {
-        "title": "Ví của bạn luôn nói đúng sự thật",
-        "bodyBefore": "Trên nhiều chuỗi hợp đồng thông minh, một trang web có thể lừa bạn ký “quyền chi tiêu không giới hạn” hoặc thay đổi trạng thái giữa lúc xem trước và lúc thực thi. Trên Lotus, quy tắc chi tiêu và mức phí tối đa của mỗi đồng coin đều được xác minh ",
-        "bodyStrong": "trước",
-        "bodyAfter": " khi bạn nhấn Gửi. Không ký mù, không bị rút ví bất ngờ và không bao giờ mất phí cho giao dịch thất bại."
+        "title": "Ví của bạn nói đúng sự thật",
+        "bodyBefore": "Quy tắc chi tiêu, đầu ra và phí tối đa của từng đồng coin được xác minh ",
+        "bodyStrong": "trước khi",
+        "bodyAfter": " bạn bấm Gửi. Không ký mù, không bị rút cạn bất ngờ."
       },
       "card2": {
-        "title": "Không ai kiểm soát máy in tiền",
-        "body": "XPI mới đi vào lưu thông theo một quy tắc công khai neo trực tiếp vào công sức khai thác có thể kiểm chứng, và một phần của mỗi khoản phí giao dịch bị đốt vĩnh viễn. Không có ngân hàng trung ương, không hội đồng tiền tệ và không đợt bán trước nội bộ nào in coin sau cánh cửa đóng kín."
+        "title": "Không bao giờ mất phí cho giao dịch lỗi",
+        "body": "Giới hạn thực thi tĩnh giúp ví biết giao dịch có thành công hay không trước khi phát lên mạng—không mất phí gas cho giao dịch bị hoàn tác."
       },
       "card3": {
-        "title": "Ly cà phê của bạn không bao giờ phải xếp hàng",
-        "body": "Hai người hàng xóm thanh toán ở hai cửa tiệm khác nhau không có lý do gì phải chờ đợi nhau. Lotus xác minh các giao dịch độc lập song song trên nhiều lõi CPU và kết hợp khai thác với thăm dò xác quyết nhanh, giúp thanh toán hằng ngày hoàn tất trong vài giây — không phải mười phút, và không bị tăng phí đột biến vì cuộc đấu giá tắc nghẽn của người khác."
+        "title": "Không ai kiểm soát máy in tiền",
+        "body": "XPI mới tuân theo quy tắc mở gắn liền với công sức đào có thể xác minh và đốt một phần mỗi khoản phí. Không ngân hàng trung ương hay bán trước nội bộ."
       },
       "card4": {
-        "title": "Khởi đầu bằng trao tặng, không phải xả hàng",
-        "body": "Hầu hết các dự án tiền mã hóa bảo bạn mua token trước rồi mới tính xem nó dùng để làm gì. Lotus bắt đầu bằng một món quà: đặt số dư đầu tiên trực tiếp vào tay mọi người để hàng xóm, cửa hàng và cộng đồng xây dựng vòng tuần hoàn giao thương thực sự ngay từ ngày đầu."
+        "title": "Ly cà phê của bạn không phải chờ",
+        "body": "Các giao dịch độc lập được xác minh song song trên nhiều nhân CPU và hoàn tất trong vài giây nhờ cơ chế hoàn tất nhanh—không phải mười phút."
+      },
+      "card5": {
+        "title": "Phí dưới một xu, kể cả giờ cao điểm",
+        "body": "Không có nút thắt nhân tạo 7 TPS hay đấu giá phí toàn cục. Thanh toán hằng ngày luôn rẻ ngay cả khi thị trường sôi động."
+      },
+      "card6": {
+        "title": "Bắt đầu bằng trao tặng, không xả hàng",
+        "body": "Thay vì bắt bạn mua trước, Lotus bắt đầu bằng món quà—đưa số dư đầu tiên vào tay mọi người để xây dựng vòng trao đổi thực tế từ ngày đầu."
       }
     },
     "whyNotBitcoin": {

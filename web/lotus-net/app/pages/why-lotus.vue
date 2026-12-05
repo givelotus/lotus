@@ -49,6 +49,14 @@ useHead({
           <h3>{{ t('whyLotus.promises.card4.title') }}</h3>
           <p>{{ t('whyLotus.promises.card4.body') }}</p>
         </article>
+        <article class="promise-card">
+          <h3>{{ t('whyLotus.promises.card5.title') }}</h3>
+          <p>{{ t('whyLotus.promises.card5.body') }}</p>
+        </article>
+        <article class="promise-card">
+          <h3>{{ t('whyLotus.promises.card6.title') }}</h3>
+          <p>{{ t('whyLotus.promises.card6.body') }}</p>
+        </article>
       </div>
     </section>
 
@@ -608,25 +616,26 @@ useHead({
 }
 .promise-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
-  gap: 1.1rem;
-  margin-top: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.9rem;
+  margin-top: 1.15rem;
 }
 .promise-card {
-  padding: 1.25rem 1.35rem;
+  padding: 1.05rem 1.15rem;
   border: 1px solid var(--line);
-  border-radius: 0.9rem;
+  border-radius: 0.85rem;
   background: #fcf9fd;
 }
 .promise-card h3 {
-  font-size: 1.15rem;
+  font-size: 1.06rem;
   color: var(--purple);
-  margin-bottom: 0.55rem;
+  margin: 0 0 0.45rem;
+  line-height: 1.25;
 }
 .promise-card p {
   margin: 0;
-  font-size: 0.96rem;
-  line-height: 1.55;
+  font-size: 0.91rem;
+  line-height: 1.48;
 }
 .spending-chart {
   margin: 1.75rem 0;

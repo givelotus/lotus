@@ -161,24 +161,32 @@
       "history": "Lire l’histoire de Bitcoin à Lotus"
     },
     "promises": {
-      "heading": "Ce qui distingue Lotus en termes simples",
+      "heading": "Ce qui distingue Lotus, en termes simples",
       "card1": {
-        "title": "Votre portefeuille dit l’exacte vérité",
-        "bodyBefore": "Sur les chaînes à contrats intelligents, un site peut vous piéger pour signer une « autorisation illimitée » ou modifier l’état entre l’aperçu et l’exécution. Sur Lotus, les règles de dépense et les frais maximaux de chaque pièce sont vérifiés ",
+        "title": "Votre portefeuille dit toute la vérité",
+        "bodyBefore": "Les règles de dépense, les sorties et les frais maximaux de chaque pièce sont vérifiés ",
         "bodyStrong": "avant",
-        "bodyAfter": " que vous ne cliquiez sur Envoyer. Pas de signature à l’aveugle, pas de siphonnage surprise et jamais de frais perdus sur une transaction échouée."
+        "bodyAfter": " de cliquer sur Envoyer. Aucune signature à l’aveugle ni vidage surprise."
       },
       "card2": {
-        "title": "Personne ne contrôle la planche à billets",
-        "body": "Les nouveaux XPI entrent en circulation selon une règle ouverte ancrée directement dans un travail de minage vérifiable, et une part de chaque frais de transaction est brûlée à jamais. Pas de banque centrale, pas de comité monétaire et pas de prévente d’initiés imprimant des pièces en coulisse."
+        "title": "Ne payez jamais pour un échec",
+        "body": "Des bornes d’exécution statiques garantissent que votre portefeuille sait si le paiement réussira avant l’envoi—zéro frais perdus sur un échec."
       },
       "card3": {
-        "title": "Votre café n’attend jamais dans la file",
-        "body": "Deux voisins payant dans des boutiques différentes n’ont aucune raison d’attendre l’un après l’autre. Lotus vérifie les paiements indépendants en parallèle sur les cœurs CPU et associe le minage à un sondage rapide de finalité : vos paiements du quotidien se règlent en quelques secondes, pas en dix minutes, sans flambée des frais due à l’encombrement d’un autre."
+        "title": "Personne ne contrôle la planche à billets",
+        "body": "Les nouveaux XPI suivent une règle ouverte ancrée au travail minier vérifiable, avec une part de chaque frais brûlée. Sans banque centrale ni prévente."
       },
       "card4": {
-        "title": "Lancé en donnant, pas en vendant aux nouveaux venus",
-        "body": "La plupart des projets crypto vous demandent d’abord d’acheter leur jeton et d’en chercher l’utilité plus tard. Lotus commence par un don : mettre un premier solde directement entre les mains des gens afin que voisins, commerces et communautés bâtissent un vrai cercle d’échanges dès le premier jour."
+        "title": "Votre café n’attend jamais",
+        "body": "Les paiements indépendants sont vérifiés en parallèle sur les cœurs CPU et réglés en quelques secondes grâce à la finalité rapide, pas en dix minutes."
+      },
+      "card5": {
+        "title": "Des frais sous le centime, même en pic",
+        "body": "Aucun goulot artificiel à 7 TPS ni enchère d’état partagé. Les paiements du quotidien restent abordables même quand le réseau est sollicité."
+      },
+      "card6": {
+        "title": "Lancé par le don, pas la spéculation",
+        "body": "Plutôt que de vous demander d’acheter d’abord, Lotus commence par un don—mettant un premier solde entre vos mains pour bâtir un commerce local réel."
       }
     },
     "whyNotBitcoin": {
