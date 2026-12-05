@@ -50,3 +50,13 @@ test('native payout codec requires the explicit discovered prefix on every suppo
   const legacy = chainDiscovery(); legacy.address.acceptedformats.push('xpiaddr'); legacy.address.nativehrp = 'rxpi';
   assert.throws(() => new ChainConfig(legacy), /Unsupported address codec/);
 });
+
+
+test('receiving address requests distinguish native Lotus and legacy eCash', async () => {
+  const { ChainConfig, receivingAddressParams } = await import('../../src/lib/chainconfig.js');
+  const raw = chainDiscovery({ native: true });
+  assert.throws(() => receivingAddressParams(new ChainConfig(raw), 'new'), /does not advertise/);
+  raw.wallet = { native_receiving: { available: true, address_type: 'native', format: 'xpiaddr', template: 'keyhash' } };
+  assert.deepEqual(receivingAddressParams(new ChainConfig(raw), 'new'), ['new', 'native']);
+  assert.deepEqual(receivingAddressParams(new ChainConfig(chainDiscovery()), 'new'), ['new']);
+});

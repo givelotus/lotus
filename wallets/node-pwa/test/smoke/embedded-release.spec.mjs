@@ -24,10 +24,15 @@ test('embedded RPC wallet creates, funds and sends a regtest payment', async ({ 
     await page.getByRole('button', { name: 'Create wallet' }).click();
     await expect(page.getByTestId('wallet-picker')).toHaveText(/release-proof/);
     expect(page.url()).not.toContain(url.hash.slice(8));
-    const mining = await node.rpc('getnewaddress', [], 'release-proof');
+    await page.getByRole('link', { name: 'Receive', exact: true }).click();
+    await page.getByLabel('Label (optional)', { exact: true }).fill('mining');
+    await page.getByRole('button', { name: 'Create payment request' }).click();
+    const mining = (await page.getByTestId('request-address').textContent()).trim();
+    expect(mining).toMatch(/^rxpi1p/);
+    await page.getByRole('button', { name: 'Close' }).click();
     await node.rpc('generatetoaddress', [101, mining]);
     expect(await node.rpc('getbalance', [], 'release-proof')).toBeGreaterThan(0);
-    const dest = await node.rpc('getnewaddress', [], 'release-proof');
+    const dest = await node.rpc('getnewaddress', ['payment', 'native'], 'release-proof');
     await page.getByRole('link', { name: 'Send', exact: true }).click();
     await page.getByLabel('Pay to').fill(dest);
     await expect(page.locator('.address-status')).toHaveText('✓ valid');

@@ -116,3 +116,11 @@ export class ChainConfig {
     freeze(this);
   }
 }
+
+/** Use native destinations where the authenticated node advertises support.
+ * Never silently produce an unusable legacy payout on a native-only wallet. */
+export function receivingAddressParams(config, label) {
+  if (config.wallet?.nativeReceiving) return [label, 'native'];
+  if (config.network?.kind === 'lotus-v2') throw new Error('This node does not advertise native wallet receiving.');
+  return [label];
+}

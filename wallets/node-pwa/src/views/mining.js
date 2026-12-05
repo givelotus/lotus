@@ -1,3 +1,4 @@
+import { receivingAddressParams } from '../lib/chainconfig.js';
 import { html, useEffect, useRef, useState } from '../vendor/htm-preact-standalone.mjs';
 import { ErrorText, Field } from '../ui/components.js';
 import { BrowserMiner } from '../lib/browser-miner.js';
@@ -78,7 +79,7 @@ export function MiningView({ app, state }) {
   const poolSupported = config.network.kind === 'lotus-v2' && Boolean(config.address.nativeHrp);
   const newAddress = async () => {
     setBusy(true); setError(null);
-    try { setAddress(await app.walletCall('getnewaddress', ['Mining'])); }
+    try { setAddress(await app.walletCall('getnewaddress', receivingAddressParams(config, 'Mining'))); }
     catch (err) { setError(err); }
     finally { setBusy(false); }
   };
