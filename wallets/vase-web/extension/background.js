@@ -1,6 +1,11 @@
 import { caip2, chainId, lifetimeMs, merchantUrl, method, origin, protocol, supportedHandshake, validateRequest } from '../src/protocol.js';
 import { makeReceipt, profile } from '../src/profile.js';
 import { checkConnectIdentity, liveConnectOrigin, liveConnectUrl } from '../src/connect-check.js';
+import { bindPopPort, installPopClient } from './pop/client.js';
+import { bindVaultPort, installVault } from './wallet/service.js';
+
+installPopClient();
+installVault();
 
 const approvalUrl = chrome.runtime.getURL('index.html#approval');
 const active = new Map();
@@ -133,5 +138,5 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name === 'vase-merchant') bindMerchant(port);
   else if (port.name === 'vase-identity-check') bindIdentityCheck(port);
   else if (port.name === 'vase-approval') bindApproval(port);
-  else port.disconnect();
+  else if (!bindPopPort(port) && !bindVaultPort(port)) port.disconnect();
 });

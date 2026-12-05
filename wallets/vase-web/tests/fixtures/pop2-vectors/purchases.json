@@ -1,0 +1,107 @@
+{
+  "description": "Purchase scenarios on Lotus (scheme exact, network lotus:regtest), product of 10 units. Each step's expectation was checked against the reference implementation.",
+  "scenarios": [
+    {
+      "adapts": "EVM: a front-run consumed the authorization nonce with a different transfer",
+      "invariant": "no token is minted and the sales ledger stays empty",
+      "name": "conflicting_transaction_never_settles",
+      "steps": [
+        {
+          "do": "present purchase; payment output seen with 0 confirmations",
+          "expect": {
+            "error": "purchase_pending",
+            "record": "PENDING",
+            "retryAfter": true,
+            "status": 402
+          }
+        },
+        {
+          "do": "a conflicting transaction spending the same inputs reaches 1 confirmation; pending sweep runs",
+          "expect": {
+            "record": "FAILED",
+            "token": null
+          }
+        },
+        {
+          "do": "re-present the same payment with its claimSecret",
+          "expect": {
+            "error": "purchase_unverified",
+            "status": 402
+          }
+        }
+      ]
+    },
+    {
+      "adapts": "EVM: first settle answered transaction_failed with a non-empty transaction",
+      "invariant": "one payment, at most one token; minted only after SETTLED",
+      "name": "known_but_unfinal_payment_stays_pending",
+      "steps": [
+        {
+          "do": "present purchase; payment output has 0 confirmations",
+          "expect": {
+            "error": "purchase_pending",
+            "record": "PENDING",
+            "retryAfter": true,
+            "status": 402,
+            "token": null
+          }
+        },
+        {
+          "do": "output reaches the required confirmations; re-present after the re-check interval",
+          "expect": {
+            "record": "SETTLED",
+            "status": 200
+          }
+        },
+        {
+          "do": "re-present again",
+          "expect": {
+            "sameToken": true,
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "invariant": "refused before any verification or settlement step; nothing recorded",
+      "name": "payment_identifier_refused",
+      "steps": [
+        {
+          "do": "present an unrecorded, confirmed purchase whose payload carries extensions[\"payment-identifier\"]",
+          "expect": {
+            "error": "purchase_unverified",
+            "record": null,
+            "status": 402
+          }
+        }
+      ]
+    },
+    {
+      "invariant": "claimSecret is never stored; the token goes only to the holder of the preimage",
+      "name": "recorded_payment_needs_claim_secret",
+      "steps": [
+        {
+          "do": "owner presents payment with claimHash and claimSecret",
+          "expect": {
+            "record": "SETTLED",
+            "status": 200
+          }
+        },
+        {
+          "do": "same payment, claimHash only (an observer replaying the payload)",
+          "expect": {
+            "error": "payment_already_used",
+            "status": 402
+          }
+        },
+        {
+          "do": "same payment, a different claimSecret",
+          "expect": {
+            "error": "payment_already_used",
+            "status": 402
+          }
+        }
+      ]
+    }
+  ]
+}
