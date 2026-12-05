@@ -176,7 +176,7 @@ function wire(o:ObjectValue,query:URLSearchParams){fields(o,['txid','txhash'],{t
 function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
 const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>64) throw new Error('Invalid canonical decimal string'); return v; };
 function statsData(o:ObjectValue){
- text(o.observed_at,64); decimal(o.window_blocks,720n); decimalString(o.difficulty); decimal(o.hashrate_hs); decimalString(o.avg_block_interval_secs);
+ text(o.observed_at,64); decimal(o.window_blocks,720n); decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
  const s=object(o.supply);
  for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
@@ -189,7 +189,7 @@ function statsData(o:ObjectValue){
  if(o.mining_pool!==null){const p=object(o.mining_pool);for(const k of ['fee_bps','active_workers','share_window_secs','blocks_found','payout_count'])decimal(p[k]);text(p.observed_at,64);}
 }
 function statsHistoryItem(o:ObjectValue){
- text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); decimalString(o.avg_difficulty); decimal(o.hashrate_hs);
+ text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs);
  decimal(o.non_coinbase_tx_count);
  for(const k of ['issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])if(o[k]!==null)decimal(o[k]);
 }
@@ -198,7 +198,7 @@ function priceData(o:ObjectValue){
  requireFields(o,['avu_per_xpi','usd_per_xpi']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block); decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
+ decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block); if(o.hashrate_hs!==null)decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
  const a=object(o.assumptions); text(a.algorithm,64); text(a.hardware_profile,128); decimalString(a.efficiency_j_per_gh);
  requireFields(a,['usd_per_kwh','rate_source','rate_effective_date']);
  if(a.usd_per_kwh!==null)decimalString(a.usd_per_kwh);
@@ -210,7 +210,7 @@ function priceHistoryItem(o:ObjectValue){
  requireFields(o,['avu_per_xpi','usd_per_xpi','usd_per_kwh']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- decimalString(o.avg_difficulty); decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms); decimalString(o.efficiency_j_per_gh);
+ decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms); decimalString(o.efficiency_j_per_gh);
  if(o.usd_per_kwh!==null)decimalString(o.usd_per_kwh);
 }
 export function validateRoute(route:string,data:ObjectValue){

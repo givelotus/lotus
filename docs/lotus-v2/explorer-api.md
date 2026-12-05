@@ -80,8 +80,8 @@ These routes satisfy the canonical network dashboard requirements (Issue #47) wi
 | `observed_at` | RFC 3339 string | UTC timestamp when the snapshot was computed. |
 | `window_blocks` | u64 string | Block window used for hashrate and interval averages. |
 | `difficulty` | decimal string | Current tip difficulty derived from compact target `nBits`. |
-| `hashrate_hs` | decimal string | Estimated network hashrate in hashes/sec over `window_blocks`. |
-| `avg_block_interval_secs` | decimal string | Observed mean inter-block interval over `window_blocks`. |
+| `hashrate_hs` | decimal string \| `null` | Estimated network hashrate in hashes/sec over `window_blocks`. |
+| `avg_block_interval_secs` | decimal string \| `null` | Observed mean inter-block interval over `window_blocks`. Null when fewer than two blocks or no positive timestamp span. |
 | `supply.circulating_atoms` | u64 string | Exact spendable native-XPI UTXO sum (`flags` native spendable only; excludes token units and burned outputs). `null` if not yet reconciled against canonical history. |
 | `supply.cumulative_burned_atoms` | u64 string \| `null` | Exact cumulative protocol-burned native XPI (50% base fee burns, explicit native burn outputs `flags=0x02`, and expiry sweeps). Does not conflate unspendable script errors with protocol burns. |
 | `supply.gross_issuance_atoms` | u64 string \| `null` | Cumulative minted subsidy through `snapshot.height`. |

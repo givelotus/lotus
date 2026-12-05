@@ -197,12 +197,12 @@ function isoUtc(unixSecs: number): string {
   return new Date(unixSecs * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-function computeAvgIntervalSecs(windowBlocks: readonly BlockMetricInput[]): number {
-  if (windowBlocks.length < 2) return TARGET_BLOCK_INTERVAL_SECS;
+function computeAvgIntervalSecs(windowBlocks: readonly BlockMetricInput[]): number | null {
+  if (windowBlocks.length < 2) return null;
   const first = windowBlocks[0]!;
   const last = windowBlocks[windowBlocks.length - 1]!;
   const span = last.time - first.time;
-  if (span <= 0) return TARGET_BLOCK_INTERVAL_SECS;
+  if (span <= 0) return null;
   return span / (windowBlocks.length - 1);
 }
 
@@ -237,7 +237,7 @@ export function computeEnergyPriceSnapshot(
     : totalMinerRewardAtoms;
   const avgMinerRewardAtoms = totalMinerRewardAtoms === null ? null : totalMinerRewardAtoms / count;
   const avgIntervalSecs = computeAvgIntervalSecs(windowSlice);
-  const hashrateHs = Number(avgExpectedHashes) / avgIntervalSecs;
+  const hashrateHs = avgIntervalSecs === null ? null : Number(avgExpectedHashes) / avgIntervalSecs;
 
   // Efficiency: J/GH => J/hash = efficiencyJPerGh / 1e9 => hashes/kWh = 3.6e6 / (efficiencyJPerGh / 1e9)
   const hashesPerKwh = (JOULES_PER_KWH * 1e9) / eff.efficiencyJPerGh;
@@ -257,7 +257,7 @@ export function computeEnergyPriceSnapshot(
     usd_per_xpi: usdPerXpi === null ? null : formatEnergyDecimal(usdPerXpi),
     kwh_per_block: formatEnergyDecimal(kwhPerBlock),
     expected_hashes_per_block: avgExpectedHashes.toString(),
-    hashrate_hs: formatUint(hashrateHs),
+    hashrate_hs: hashrateHs === null ? null : formatUint(hashrateHs),
     avg_miner_reward_atoms: atoms(avgMinerRewardAtoms),
     ...(basis === 'native_coinbase_payout' ? {
       avg_coinbase_payout_atoms: totalPayoutAtoms === null ? null : (totalPayoutAtoms / count).toString(),
@@ -361,7 +361,7 @@ export function computeNetworkStatsSnapshot(
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
   const avgExpectedHashes = totalExpectedHashes / BigInt(windowSlice.length);
-  const hashrateHs = Number(avgExpectedHashes) / avgIntervalSecs;
+  const hashrateHs = avgIntervalSecs === null ? null : Number(avgExpectedHashes) / avgIntervalSecs;
   const difficulty = difficultyFromBits(tip.bits);
 
   const supply = extras.supply ?? {
@@ -371,7 +371,7 @@ export function computeNetworkStatsSnapshot(
   };
 
   let annualizedInflationPct: string | null = null;
-  if (supply.circulatingAtoms !== null && supply.circulatingAtoms > 0n && windowSubsidyAtoms !== null && windowBurnedAtoms !== null) {
+  if (supply.circulatingAtoms !== null && supply.circulatingAtoms > 0n && windowSubsidyAtoms !== null && windowBurnedAtoms !== null && avgIntervalSecs !== null) {
     const windowSecs = Math.max(1, avgIntervalSecs * windowSlice.length);
     const netWindowAtoms = Number(windowSubsidyAtoms - windowBurnedAtoms);
     const secsPerYear = 365.25 * 86400;
@@ -384,8 +384,8 @@ export function computeNetworkStatsSnapshot(
     observed_at: extras.observedAt ?? isoUtc(tip.time),
     window_blocks: String(windowSlice.length),
     difficulty: formatDecimal(difficulty, 6),
-    hashrate_hs: formatUint(hashrateHs),
-    avg_block_interval_secs: formatDecimal(avgIntervalSecs, 2),
+    hashrate_hs: hashrateHs === null ? null : formatUint(hashrateHs),
+    avg_block_interval_secs: avgIntervalSecs === null ? null : formatDecimal(avgIntervalSecs, 2),
     supply: {
       circulating_atoms: supply.circulatingAtoms === null ? null : supply.circulatingAtoms.toString(),
       cumulative_burned_atoms: supply.cumulativeBurnedAtoms === null ? null : supply.cumulativeBurnedAtoms.toString(),
@@ -444,7 +444,7 @@ export function computeNetworkStatsHistory(
     cumulativeBurned = sumKnown([cumulativeBurned, bucketBurned]);
     const avgIntervalSecs = computeAvgIntervalSecs(blocks);
     const avgExpectedHashes = totalExpectedHashes / BigInt(blocks.length);
-    const hashrateHs = Number(avgExpectedHashes) / avgIntervalSecs;
+    const hashrateHs = avgIntervalSecs === null ? null : Number(avgExpectedHashes) / avgIntervalSecs;
     const avgDiff = blocks.reduce((acc, b) => acc + difficultyFromBits(b.bits), 0) / blocks.length;
     return {
       bucket_start: isoUtc(bucketStart),
@@ -452,7 +452,7 @@ export function computeNetworkStatsHistory(
       through_height: last.height.toString(),
       block_count: String(blocks.length),
       avg_difficulty: formatDecimal(avgDiff, 6),
-      hashrate_hs: formatUint(hashrateHs),
+      hashrate_hs: hashrateHs === null ? null : formatUint(hashrateHs),
       non_coinbase_tx_count: String(bucketNonCoinbaseTx),
       issuance_atoms: atoms(bucketIssuance),
       burned_atoms: atoms(bucketBurned),

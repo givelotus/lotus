@@ -206,3 +206,19 @@ test('public testnet coinbase payout reference preserves unknown accounting and 
   const incomplete = [{...blocks[0], coinbasePayoutAtoms: null}, blocks[1]];
   assert.equal(computeEnergyPriceSnapshot(incomplete, configured).usd_per_xpi, null);
 });
+
+test('observed interval and hashrate are unknown without a positive timestamp span', () => {
+  const blocks = makeSyntheticChain(2);
+  for (const window of [[blocks[0]], [blocks[0], {...blocks[1], time: blocks[0].time}],
+    [blocks[0], {...blocks[1], time: blocks[0].time - 1}]]) {
+    const stats = computeNetworkStatsSnapshot(window);
+    assert.equal(stats.avg_block_interval_secs, null);
+    assert.equal(stats.hashrate_hs, null);
+    validateRoute('/stats', stats);
+    const price = computeEnergyPriceSnapshot(window);
+    assert.equal(price.hashrate_hs, null);
+    assert.ok(Number(price.usd_per_xpi) > 0);
+    validateRoute('/price', price);
+    assert.ok(computeNetworkStatsHistory(window, {interval: '1d'}).every(bucket => bucket.hashrate_hs === null));
+  }
+});
