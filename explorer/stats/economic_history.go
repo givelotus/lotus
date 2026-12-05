@@ -33,6 +33,7 @@ type economicSeries struct {
 	AsOf             anchor           `json:"as_of"`
 	SourceTip        anchor           `json:"last_observed_source_tip"`
 	Revision         string           `json:"revision"`
+	DifficultyScale  string           `json:"difficulty_scale"`
 	EconomicVersion  string           `json:"economic_version"`
 	SourceRevision   string           `json:"source_revision"`
 	Sources          economicSources  `json:"sources"`
@@ -70,7 +71,7 @@ type economicBucket struct {
 	ExpectedWork             *string `json:"expected_work"`
 	GrossCoinbasePayoutAtoms *string `json:"gross_coinbase_payout_atoms"`
 	ExplicitBurnAtoms        *string `json:"explicit_burn_atoms"`
-	SumDifficultyMicros      *string `json:"sum_difficulty_micros"`
+	SumDifficultyScaled      *string `json:"sum_difficulty_scaled"`
 	NonCoinbaseTxCount       string  `json:"non_coinbase_tx_count"`
 	Provisional              bool    `json:"provisional"`
 }
@@ -149,7 +150,7 @@ func parseEconomicQuery(query url.Values) (economicQuery, error) {
 func (s store) economicHistory(ctx context.Context, q economicQuery) (economicSeries, error) {
 	now := time.Now().UTC()
 	result := economicSeries{Profile: s.id.Profile, Genesis: s.id.Binding.Genesis, SigningChain: s.id.Binding.ChainID, IndexProfile: s.id.Binding.IndexProfile, BlockOne: s.id.BlockOne,
-		From: q.from.Format(economicLayout), To: q.to.Format(economicLayout), Interval: q.interval, Items: make([]economicBucket, 0),
+		From: q.from.Format(economicLayout), To: q.to.Format(economicLayout), Interval: q.interval, DifficultyScale: strconv.FormatInt(difficultyScale, 10), Items: make([]economicBucket, 0),
 		Accounting: "header_timestamp_buckets; genesis_excluded_from_price_work_and_payout; gross_plain_native_coinbase_payout_not_subsidy_or_miner_share; explicit_native_burn_outputs_only; other_supply_burn_issuance_and_allocation_unqualified; empty_time_buckets_omitted"}
 	err := pgx.BeginTxFunc(ctx, s.db, readOnly, func(tx pgx.Tx) error {
 		v, err := s.load(ctx, tx, false)
@@ -202,7 +203,7 @@ SELECT (utc_hour/$4)*$4 AS bucket,
        CASE WHEN sum(priced_blocks)>0 AND sum(work_known)=sum(priced_blocks) THEN sum(expected_work)::text END,
        CASE WHEN sum(priced_blocks)>0 AND sum(payout_known)=sum(priced_blocks) THEN sum(gross_payout_atoms)::text END,
        CASE WHEN sum(burn_known)=sum(blocks) THEN sum(explicit_burn_atoms)::text END,
-       CASE WHEN sum(difficulty_known)=sum(blocks) THEN sum(difficulty_micros)::text END,
+       CASE WHEN sum(difficulty_known)=sum(blocks) THEN sum(difficulty_scaled)::text END,
        sum(non_coinbase_txs)::text
 FROM lotus_stats.economic_hourly WHERE slot=$1 AND utc_hour >=$2 AND utc_hour <$3
 GROUP BY bucket ORDER BY bucket`, v.activeSlot, q.from.Unix()/3600, q.to.Unix()/3600, width)
@@ -213,7 +214,7 @@ GROUP BY bucket ORDER BY bucket`, v.activeSlot, q.from.Unix()/3600, q.to.Unix()/
 		for rows.Next() {
 			var bucket economicBucket
 			var hour int64
-			if err := rows.Scan(&hour, &bucket.FirstHeight, &bucket.LastHeight, &bucket.FirstTime, &bucket.LastTime, &bucket.BlockCount, &bucket.PricedBlockCount, &bucket.WorkKnownBlocks, &bucket.PayoutKnownBlocks, &bucket.BurnKnownBlocks, &bucket.ExpectedWork, &bucket.GrossCoinbasePayoutAtoms, &bucket.ExplicitBurnAtoms, &bucket.SumDifficultyMicros, &bucket.NonCoinbaseTxCount); err != nil {
+			if err := rows.Scan(&hour, &bucket.FirstHeight, &bucket.LastHeight, &bucket.FirstTime, &bucket.LastTime, &bucket.BlockCount, &bucket.PricedBlockCount, &bucket.WorkKnownBlocks, &bucket.PayoutKnownBlocks, &bucket.BurnKnownBlocks, &bucket.ExpectedWork, &bucket.GrossCoinbasePayoutAtoms, &bucket.ExplicitBurnAtoms, &bucket.SumDifficultyScaled, &bucket.NonCoinbaseTxCount); err != nil {
 				return err
 			}
 			start := time.Unix(hour*3600, 0).UTC()

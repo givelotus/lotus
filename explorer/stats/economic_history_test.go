@@ -175,8 +175,12 @@ func economicTestSource(t *testing.T) (source, *economicFixture) {
 
 func TestEconomicNativeFacts(t *testing.T) {
 	work, diff, err := targetFacts(fixtureBits)
-	if err != nil || work.String() != "4295032833" || diff.String() != "1000000" {
+	if err != nil || work.String() != "4295032833" || diff.String() != "1000000000000000000" {
 		t.Fatalf("bad target facts %v %v %v", work, diff, err)
+	}
+	_, regtestDifficulty, err := targetFacts(0x207fffff)
+	if err != nil || regtestDifficulty.String() != "465654237" {
+		t.Fatalf("regtest difficulty incorrect: %v %v", regtestDifficulty, err)
 	}
 	for _, bits := range []uint32{0, 0x1d80ffff, 0x2300ffff, 0x02000001, 0x04000080} {
 		if _, _, e := targetFacts(bits); e == nil {
@@ -476,7 +480,7 @@ func TestPostgresEconomicFullBucket(t *testing.T) {
 		chain[i] = block{int64(i), timestamp, 1, digest(i + 1), parent}
 	}
 	obs := observation{snapshot: snapshot{s.id.Binding, chain[total-1].hash, strconv.Itoa(total - 1), "fixture-epoch", "1"}, token: "fixture-token", height: total - 1, economic: true}
-	work, payout, zero, diff := "4295032833", "5000", "0", "1000000"
+	work, payout, zero, diff := "4295032833", "5000", "0", "1000000000000000000"
 	bits := int64(fixtureBits)
 	for i := 0; i < total; {
 		end := min(i+economicBlockBudget, total)
@@ -484,7 +488,7 @@ func TestPostgresEconomicFullBucket(t *testing.T) {
 		suffix := make([]block, 0, end-i)
 		for j := end - 1; j >= i; j-- {
 			b := chain[j]
-			f := economicFact{work: &work, payout: &payout, explicitBurn: &zero, difficultyMicros: &diff, bits: &bits}
+			f := economicFact{work: &work, payout: &payout, explicitBurn: &zero, difficultyScaled: &diff, bits: &bits}
 			if j == 0 {
 				f.work, f.payout = nil, nil
 			}
