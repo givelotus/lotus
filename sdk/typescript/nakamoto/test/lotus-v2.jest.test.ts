@@ -132,6 +132,8 @@ describe('Lotus v2 descriptor', () => {
       protocolId: 'lotus-v2-regtest',
       network: 'regtest',
       chainId: '00'.repeat(32),
+      genesisHash:
+        'fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419',
       transactionVersion: 7,
       address: { hrp: 'rxpi', checksumConstant: 0x8172b45d63n },
     })
@@ -139,6 +141,8 @@ describe('Lotus v2 descriptor', () => {
       format: 'lotus-v2',
       protocolId: 'lotus-v2-testnet',
       network: 'testnet',
+      genesisHash:
+        '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
       address: { hrp: 'txpi', checksumConstant: 0xadda0f1635n },
       allowedProxyCapabilities: ['chronik'],
     })

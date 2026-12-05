@@ -5,11 +5,13 @@ import { concatBytes } from '../bytes.js'
 import type { LotusV2ChainDescriptor } from '../chain/types.js'
 import { ecdh, tweakAddPrivateKey, tweakAddPublicKey } from '../curve.js'
 import { privateKeyFromSecretBytes, publicFromPrivate } from '../keys.js'
+import type { PrivateKey } from '../constructors.js'
 import { deriveHdPath, hdPrivateFromSeed } from '../hd.js'
 import { blake3Hash } from './hash.js'
 import { decodeLotusV2Address, encodeLotusV2Address } from './address.js'
 import { lotusV2BranchLeaf } from './hash.js'
 import { lotusV2Keyhash, lotusV2KeyhashProgram } from './template.js'
+import { lotusV2MoneyRange, type LotusV2Output } from './transaction.js'
 
 const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n
 
@@ -43,6 +45,25 @@ export interface LotusPaymentCodeRecoveryTarget {
   readonly destinationKey: Uint8Array
   readonly destinationRoot: Uint8Array
   readonly destinationAddress: string
+}
+
+export interface LotusPaymentCodeDiscoveredTarget
+  extends LotusPaymentCodeRecoveryTarget {
+  /** Burn outpoint that carried this target's ephemeral notification. */
+  readonly notificationOutpoint: string
+}
+
+export interface LotusPaymentCodeOutputs {
+  /** Zero-value, unspendable burn used only to discover the payment. */
+  readonly notification: LotusV2Output
+  /** Ordinary type-1 keyhash output spendable by the payment-code recipient. */
+  readonly payment: LotusV2Output
+  readonly destinationAddress: string
+}
+
+export interface LotusPaymentCodeRecoveryOptions {
+  /** Previously recognized burn outpoints from the same wallet and code. */
+  readonly knownNotificationOutpoints?: readonly string[]
 }
 
 export type PaymentCodeFetch = (
@@ -106,6 +127,7 @@ function chainContext(
 ): Uint8Array {
   if (
     binding.chainId !== chain.chainId ||
+    binding.genesis !== chain.genesisHash ||
     !/^[0-9a-f]{64}$/.test(binding.genesis)
   )
     throw new TypeError(
@@ -136,17 +158,23 @@ function evenScalar(secret: Uint8Array): Uint8Array {
 }
 
 function publicX(secret: Uint8Array): Uint8Array {
-  const key = privateKeyFromSecretBytes(evenScalar(secret), true)
+  const normalized = evenScalar(secret)
+  const key = privateKeyFromSecretBytes(normalized, true)
+  normalized.fill(0)
   if (!key.ok) throw new RangeError('invalid secret')
   const pub = publicFromPrivate(key.value)
+  key.value.bytes.fill(0)
   if (!pub.ok) throw new RangeError('invalid public key')
   return Uint8Array.from(pub.value.xOnly)
 }
 
 function sharedPoint(secret: Uint8Array, publicXOnly: Uint8Array): Uint8Array {
-  const key = privateKeyFromSecretBytes(evenScalar(secret), true)
+  const normalized = evenScalar(secret)
+  const key = privateKeyFromSecretBytes(normalized, true)
+  normalized.fill(0)
   if (!key.ok) throw new RangeError('invalid secret')
   const point = ecdh(key.value, concatBytes([Uint8Array.of(2), publicXOnly]))
+  key.value.bytes.fill(0)
   if (!point.ok) throw new RangeError('ECDH failed')
   return point.value.point
 }
@@ -227,16 +255,38 @@ export function deriveLotusPaymentCodeKeys(
 export function lotusPaymentCodeNotificationTag(
   chain: LotusV2ChainDescriptor,
   binding: LotusPaymentCodeNetworkBinding,
-  code: LotusPaymentCode,
 ): Uint8Array {
   return blake3Hash(
     concatBytes([
       ascii('Lotus/payment-code/notify/1\0'),
       chainContext(chain, binding),
-      code.scanPublicKey,
-      code.spendPublicKey,
     ]),
   )
+}
+
+/** Recognition tag is keyed by ECDH and changes with each fresh ephemeral key. */
+export function lotusPaymentCodeRecognitionTag(
+  chain: LotusV2ChainDescriptor,
+  binding: LotusPaymentCodeNetworkBinding,
+  shared: Uint8Array,
+): Uint8Array {
+  if (shared.length !== 33)
+    throw new RangeError('shared point must be compressed')
+  return blake3Hash(
+    concatBytes([
+      ascii('Lotus/payment-code/recognize/1\0'),
+      chainContext(chain, binding),
+      shared,
+    ]),
+  )
+}
+
+function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) return false
+  let diff = 0
+  for (let i = 0; i < left.length; i += 1)
+    diff |= (left[i] ?? 0) ^ (right[i] ?? 0)
+  return diff === 0
 }
 
 /** The sender uses a fresh scalar for every notification/payment. */
@@ -253,32 +303,77 @@ export function createLotusPaymentCodePayment(
 } {
   const ephemeral = evenScalar(ephemeralSecret)
   const eKey = privateKeyFromSecretBytes(ephemeral, true)
+  ephemeral.fill(0)
   if (!eKey.ok) throw new RangeError('invalid ephemeral secret')
-  const ePub = publicFromPrivate(eKey.value)
-  if (!ePub.ok) throw new RangeError('invalid ephemeral public key')
-  const shared = sharedPoint(ephemeral, code.scanPublicKey)
-  const tweaked = tweakAddPublicKey(
-    code.spendPublicKey,
-    tweak(chain, binding, shared),
-  )
-  if (!tweaked.ok) throw new RangeError('invalid payment tweak')
-  const destinationKey = tweaked.value.slice(1)
-  const destinationRoot = lotusV2BranchLeaf(
+  try {
+    const ePub = publicFromPrivate(eKey.value)
+    if (!ePub.ok) throw new RangeError('invalid ephemeral public key')
+    const shared = sharedPoint(eKey.value.bytes, code.scanPublicKey)
+    try {
+      const tweakBytes = tweak(chain, binding, shared)
+      const tweaked = tweakAddPublicKey(code.spendPublicKey, tweakBytes)
+      tweakBytes.fill(0)
+      if (!tweaked.ok) throw new RangeError('invalid payment tweak')
+      const destinationKey = tweaked.value.slice(1)
+      const destinationRoot = lotusV2BranchLeaf(
+        chain,
+        lotusV2KeyhashProgram(lotusV2Keyhash(destinationKey)),
+      )
+      return {
+        notificationBranches: [
+          lotusPaymentCodeNotificationTag(chain, binding),
+          Uint8Array.from(ePub.value.xOnly),
+          lotusPaymentCodeRecognitionTag(chain, binding, shared),
+        ],
+        destinationKey,
+        destinationRoot,
+        destinationAddress: encodeLotusV2Address(
+          chain,
+          1,
+          lotusV2Keyhash(destinationKey),
+        ),
+      }
+    } finally {
+      shared.fill(0)
+    }
+  } finally {
+    eKey.value.bytes.fill(0)
+  }
+}
+
+/**
+ * Build the two consensus outputs needed for a payment-code transfer.
+ * Callers still construct, fee, sign, and broadcast the enclosing transaction.
+ * The ephemeral secret must be freshly generated for every call and never reused.
+ */
+export function createLotusPaymentCodeOutputs(
+  chain: LotusV2ChainDescriptor,
+  binding: LotusPaymentCodeNetworkBinding,
+  code: LotusPaymentCode,
+  ephemeralSecret: Uint8Array,
+  amount: bigint,
+): LotusPaymentCodeOutputs {
+  if (!lotusV2MoneyRange(amount) || amount === 0n)
+    throw new RangeError('payment-code amount must be positive and in range')
+  const payment = createLotusPaymentCodePayment(
     chain,
-    lotusV2KeyhashProgram(lotusV2Keyhash(destinationKey)),
+    binding,
+    code,
+    ephemeralSecret,
   )
   return {
-    notificationBranches: [
-      lotusPaymentCodeNotificationTag(chain, binding, code),
-      ePub.value.xOnly,
-    ],
-    destinationKey,
-    destinationRoot,
-    destinationAddress: encodeLotusV2Address(
-      chain,
-      1,
-      lotusV2Keyhash(destinationKey),
-    ),
+    notification: {
+      value: 0n,
+      burn: true,
+      branches: payment.notificationBranches,
+      paths: [],
+    },
+    payment: {
+      value: amount,
+      branches: [payment.destinationRoot],
+      paths: [[0]],
+    },
+    destinationAddress: payment.destinationAddress,
   }
 }
 
@@ -291,12 +386,65 @@ export function recoverLotusPaymentCodeKey(
   spendSecret: Uint8Array,
   ephemeralXOnly: Uint8Array,
 ): Uint8Array {
+  const spendKey = recoverLotusPaymentCodeSpendKey(
+    chain,
+    binding,
+    code,
+    scanSecret,
+    spendSecret,
+    ephemeralXOnly,
+  )
+  try {
+    return publicX(spendKey.bytes)
+  } finally {
+    spendKey.bytes.fill(0)
+  }
+}
+
+/** Derive the one-time private signing key; keep it transient and wipe its bytes after use. */
+export function recoverLotusPaymentCodeSpendKey(
+  chain: LotusV2ChainDescriptor,
+  binding: LotusPaymentCodeNetworkBinding,
+  code: LotusPaymentCode,
+  scanSecret: Uint8Array,
+  spendSecret: Uint8Array,
+  ephemeralXOnly: Uint8Array,
+): PrivateKey {
+  if (
+    hex(publicX(scanSecret)) !== hex(code.scanPublicKey) ||
+    hex(publicX(spendSecret)) !== hex(code.spendPublicKey)
+  )
+    throw new TypeError(
+      'payment-code private keys do not match the supplied code',
+    )
   const shared = sharedPoint(scanSecret, ephemeralXOnly)
-  const spend = privateKeyFromSecretBytes(evenScalar(spendSecret), true)
-  if (!spend.ok) throw new RangeError('invalid spend secret')
-  const tweaked = tweakAddPrivateKey(spend.value, tweak(chain, binding, shared))
-  if (!tweaked.ok) throw new RangeError('invalid private payment tweak')
-  return publicX(tweaked.value.bytes)
+  try {
+    const spendBytes = evenScalar(spendSecret)
+    const spend = privateKeyFromSecretBytes(spendBytes, true)
+    spendBytes.fill(0)
+    if (!spend.ok) throw new RangeError('invalid spend secret')
+    const tweakBytes = tweak(chain, binding, shared)
+    const tweaked = tweakAddPrivateKey(spend.value, tweakBytes)
+    tweakBytes.fill(0)
+    spend.value.bytes.fill(0)
+    if (!tweaked.ok) throw new RangeError('invalid private payment tweak')
+    const normalizedBytes = evenScalar(tweaked.value.bytes)
+    tweaked.value.bytes.fill(0)
+    const normalized = privateKeyFromSecretBytes(normalizedBytes, true)
+    normalizedBytes.fill(0)
+    if (!normalized.ok) throw new RangeError('invalid normalized spend key')
+    const actual = publicX(normalized.value.bytes)
+    const expectedTweak = tweak(chain, binding, shared)
+    const expected = tweakAddPublicKey(code.spendPublicKey, expectedTweak)
+    expectedTweak.fill(0)
+    if (!expected.ok || hex(expected.value.slice(1)) !== hex(actual)) {
+      normalized.value.bytes.fill(0)
+      throw new Error('recovered payment-code spend key mismatch')
+    }
+    return normalized.value
+  } finally {
+    shared.fill(0)
+  }
 }
 
 export function recoverLotusPaymentCodeTarget(
@@ -345,9 +493,11 @@ interface BranchHistoryResult {
 
 async function verifyChronikBinding(
   apiBase: string,
+  chain: LotusV2ChainDescriptor,
   binding: LotusPaymentCodeNetworkBinding,
   fetcher: PaymentCodeFetch,
 ): Promise<string> {
+  chainContext(chain, binding)
   const statusResponse = await fetcher(
     `${apiBase.replace(/\/$/, '')}/v2/explorer/v1/status`,
   )
@@ -377,6 +527,7 @@ async function fetchBranchHistory(
   snapshotToken?: string,
 ): Promise<BranchHistoryResult> {
   let cursor: string | null = null
+  const seenCursors = new Set<string>()
   const items: Record<string, unknown>[] = []
   let pinnedToken = snapshotToken
   do {
@@ -429,12 +580,17 @@ async function fetchBranchHistory(
     cursor = page.exhausted ? null : page.next_cursor ?? null
     if (!page.exhausted && !cursor)
       throw new Error('Chronik page omitted its continuation cursor')
+    if (cursor) {
+      if (seenCursors.has(cursor))
+        throw new Error('Chronik repeated a payment-code scan cursor')
+      seenCursors.add(cursor)
+    }
   } while (cursor)
   if (!pinnedToken) throw new Error('Chronik scan did not establish a snapshot')
   return { items, snapshotToken: pinnedToken }
 }
 
-/** Recover notification records, then query only branches derived from their ephemeral keys. */
+/** Scan generic notification burns, recognize this code locally, then query matching output branches. */
 export async function fetchLotusPaymentCodeRecovery(
   apiBase: string,
   chain: LotusV2ChainDescriptor,
@@ -443,45 +599,88 @@ export async function fetchLotusPaymentCodeRecovery(
   scanSecret: Uint8Array,
   spendSecret: Uint8Array,
   fetcher: PaymentCodeFetch,
+  options: LotusPaymentCodeRecoveryOptions = {},
 ): Promise<{
-  readonly targets: readonly LotusPaymentCodeRecoveryTarget[]
+  readonly targets: readonly LotusPaymentCodeDiscoveredTarget[]
   readonly outputs: readonly Record<string, unknown>[]
+  /** Complete recognized outpoint set at this snapshot; replace persisted state only on success. */
+  readonly activeNotificationOutpoints: readonly string[]
   readonly snapshotToken: string
 }> {
-  const url = await verifyChronikBinding(apiBase, binding, fetcher)
-  const marker = hex(lotusPaymentCodeNotificationTag(chain, binding, code))
+  const url = await verifyChronikBinding(apiBase, chain, binding, fetcher)
+  const marker = hex(lotusPaymentCodeNotificationTag(chain, binding))
   const notifications = await fetchBranchHistory(url, [marker], fetcher)
-  const targets: LotusPaymentCodeRecoveryTarget[] = []
+  const targets: LotusPaymentCodeDiscoveredTarget[] = []
   const seen = new Set<string>()
+  const known = new Set(options.knownNotificationOutpoints ?? [])
+  const activeNotificationOutpoints = new Set<string>()
   for (const item of notifications.items) {
     const record = item.record as
-      | { is_burn?: boolean; branches?: readonly string[] }
+      | {
+          is_burn?: boolean
+          branches?: readonly string[]
+          txid?: unknown
+          out_idx?: unknown
+        }
       | undefined
     if (
       !record ||
       record.is_burn !== true ||
       !Array.isArray(record.branches) ||
-      record.branches.length !== 2 ||
+      record.branches.length !== 3 ||
       record.branches[0] !== marker
     )
       continue
-    const ephemeral = fromHex(record.branches[1] ?? '')
-    if (ephemeral.length !== 32) continue
+    const ephemeralHex = record.branches[1]
+    const recognitionHex = record.branches[2]
+    if (typeof ephemeralHex !== 'string' || typeof recognitionHex !== 'string')
+      continue
+    const outpoint = paymentCodeOutpoint(record.txid, record.out_idx)
+    if (!outpoint) continue
+    if (known.has(outpoint)) {
+      activeNotificationOutpoints.add(outpoint)
+      continue
+    }
+    let ephemeral: Uint8Array
+    let recognition: Uint8Array
+    try {
+      ephemeral = fromHex(ephemeralHex)
+      recognition = fromHex(recognitionHex)
+    } catch {
+      continue
+    }
+    if (ephemeral.length !== 32 || recognition.length !== 32) continue
     const key = hex(ephemeral)
-    if (seen.has(key)) continue
-    seen.add(key)
-    targets.push(
-      recoverLotusPaymentCodeTarget(
+    try {
+      const shared = sharedPoint(scanSecret, ephemeral)
+      if (
+        !equalBytes(
+          recognition,
+          lotusPaymentCodeRecognitionTag(chain, binding, shared),
+        )
+      )
+        continue
+      activeNotificationOutpoints.add(outpoint)
+      if (seen.has(key)) continue
+      const target = recoverLotusPaymentCodeTarget(
         chain,
         binding,
         code,
         scanSecret,
         spendSecret,
         ephemeral,
-      ),
-    )
+      )
+      seen.add(key)
+      targets.push({ ...target, notificationOutpoint: outpoint })
+    } catch {
+      // A malformed/unrelated indexed ephemeral point must not block wallet recovery.
+      continue
+    }
   }
   const outputs: Record<string, unknown>[] = []
+  const destinationRoots = new Set(
+    targets.map(target => hex(target.destinationRoot)),
+  )
   for (let offset = 0; offset < targets.length; offset += 32) {
     const roots = targets
       .slice(offset, offset + 32)
@@ -493,9 +692,38 @@ export async function fetchLotusPaymentCodeRecovery(
       fetcher,
       notifications.snapshotToken,
     )
-    outputs.push(...history.items)
+    for (const item of history.items) {
+      const record = item.record as { branches?: readonly string[] } | undefined
+      if (
+        record &&
+        Array.isArray(record.branches) &&
+        record.branches.some(root => destinationRoots.has(root))
+      )
+        outputs.push(item)
+    }
   }
-  return { targets, outputs, snapshotToken: notifications.snapshotToken }
+  return {
+    targets,
+    outputs,
+    activeNotificationOutpoints: [...activeNotificationOutpoints].sort(),
+    snapshotToken: notifications.snapshotToken,
+  }
+}
+
+function paymentCodeOutpoint(txid: unknown, outIndex: unknown): string | null {
+  if (typeof txid !== 'string' || !/^[0-9a-fA-F]{64}$/.test(txid)) return null
+  const index =
+    typeof outIndex === 'number'
+      ? Number.isSafeInteger(outIndex) &&
+        outIndex >= 0 &&
+        outIndex <= 0xffffffff
+        ? String(outIndex)
+        : null
+      : typeof outIndex === 'string' && /^(0|[1-9][0-9]*)$/.test(outIndex)
+      ? outIndex
+      : null
+  if (index === null || BigInt(index) > 0xffffffffn) return null
+  return `${txid.toLowerCase()}:${index}`
 }
 
 /** Hex is kept at the Chronik boundary; this read-only query explicitly includes burns. */
@@ -503,10 +731,9 @@ export async function fetchLotusPaymentNotifications(
   apiBase: string,
   chain: LotusV2ChainDescriptor,
   binding: LotusPaymentCodeNetworkBinding,
-  code: LotusPaymentCode,
   fetcher: PaymentCodeFetch,
 ): Promise<readonly Record<string, unknown>[]> {
-  const url = await verifyChronikBinding(apiBase, binding, fetcher)
-  const marker = hex(lotusPaymentCodeNotificationTag(chain, binding, code))
+  const url = await verifyChronikBinding(apiBase, chain, binding, fetcher)
+  const marker = hex(lotusPaymentCodeNotificationTag(chain, binding))
   return (await fetchBranchHistory(url, [marker], fetcher)).items
 }
