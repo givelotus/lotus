@@ -107,3 +107,5 @@ export type {
   LotusV2Spend,
   LotusV2TemplateSpend,
 } from './lotus-v2/sign.js'
+
+export * from './lotus-v2/psbt.js'
