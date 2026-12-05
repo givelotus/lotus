@@ -20,8 +20,9 @@ try {
  }
 } catch { /* Local storage can be unavailable in private browsing. */ }
 const pageSections = $('#page-sections');
+let renderedRoute = '';
 const areaLabels: Readonly<Record<string, string>> = {
- network: 'Network', stats: 'Network & Stats', price: 'Price Oracle', blocks: 'Blocks', transactions: 'Transactions', outputs: 'Transaction outputs',
+ network: 'Network', stats: 'Network', price: 'Price Oracle', blocks: 'Blocks', transactions: 'Transactions', outputs: 'Transaction outputs',
  assets: 'Assets', watches: 'Watches', status: 'Index status', 'mining-cost': 'Mining cost', branches: 'Branch inspector',
 };
 function syncPageShell(route: string) {
@@ -30,19 +31,25 @@ function syncPageShell(route: string) {
  branchForm.hidden = area !== 'branches';
  $('#workspace-title').textContent = title ?? 'Explorer';
  for (const item of document.querySelectorAll<HTMLAnchorElement>('.primary-nav a[href^="#/"]')) {
-  if (item.hash === '#/' + area) item.setAttribute('aria-current', 'page');
+  if (item.hash === '#/' + (area === 'stats' ? 'network' : area)) item.setAttribute('aria-current', 'page');
   else item.removeAttribute('aria-current');
  }
  const destinations: {label:string; target:HTMLElement; focus:HTMLElement}[] = [];
- for (const section of results.querySelectorAll<HTMLElement>(':scope > section, :scope > details')) {
+ for (const section of renderedRoute === route ? results.querySelectorAll<HTMLElement>(':scope > section, :scope > details') : []) {
   const heading = section.querySelector<HTMLElement>(':scope > h3, :scope > summary');
   if (!heading?.textContent) continue;
   section.id = 'record-section-' + (destinations.length + 1);
   destinations.push({label: heading.textContent, target: section, focus: heading});
  }
  const indexSummary = anchor.querySelector<HTMLElement>('summary');
- if (indexSummary) destinations.push({label: 'Index details', target: anchor, focus: indexSummary});
- pageSections.replaceChildren(...destinations.map(({label, target, focus}) => {
+ if (indexSummary && renderedRoute === route) destinations.push({label: 'Index details', target: anchor, focus: indexSummary});
+ const networkLinks = ['network', 'stats'].includes(area) ? [
+  link('/network', 'Overview'), link('/stats', 'Statistics'),
+ ] : [];
+ for (const item of networkLinks) {
+  if (item.hash === '#/' + area) item.setAttribute('aria-current', 'page');
+ }
+ pageSections.replaceChildren(...networkLinks, ...destinations.map(({label, target, focus}) => {
   const jump = node('a', label) as HTMLAnchorElement;
   jump.href = '#' + target.id;
   jump.addEventListener('click', event => {
@@ -58,7 +65,7 @@ function syncPageShell(route: string) {
   });
   return jump;
  }));
- pageSections.hidden = destinations.length === 0;
+ pageSections.hidden = networkLinks.length + destinations.length === 0;
 }
 function button(label:string,fn:()=>void){const b=node('button',label) as HTMLButtonElement;b.type='button';b.onclick=fn;return b;}
 function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
@@ -78,7 +85,7 @@ function error(e:unknown){
  if(e instanceof ValidationError){showValidationError(e.message);return;}
  notice.classList.add('error');
  if(e instanceof ApiError){
-  if(e.status===503){controller.abort();notice.textContent=results.firstElementChild ? 'Showing the previous result. New results are temporarily unavailable.' : 'The explorer is temporarily unavailable.';results.classList.add('stale');for(const button of results.querySelectorAll('button'))button.disabled=true;}
+  if(e.status===503){controller.abort();notice.textContent=renderedRoute===current && results.firstElementChild ? 'Showing the previous result. New results are temporarily unavailable.' : 'The explorer is temporarily unavailable.';results.classList.add('stale');for(const button of results.querySelectorAll('button'))button.disabled=true;}
   else if(e.status===409){controller.abort();notice.textContent='Snapshot changed. Paging cleared; reload for a fresh observation.';results.replaceChildren();anchor.replaceChildren();}
   else if(e.status===404)notice.textContent=current.startsWith('/transactions/')
    ? 'No confirmed transaction found. Check the network in your wallet or try again after confirmation.'
@@ -142,6 +149,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
  view=pinned;
  current=route;
  body=payload;
+ syncPageShell(route);
  const pending=document.createDocumentFragment();
  const load=(title:string,path:string,body?:ObjectValue,presentation?:(data:ObjectValue)=>HTMLElement[])=>
   section(title,path,body,presentation,pending);
@@ -251,6 +259,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   own.signal.throwIfAborted();
   const moveFocus=results.contains(document.activeElement) && document.activeElement!==results;
   results.replaceChildren(pending);
+  renderedRoute=route;
   results.classList.remove('stale');
   if(pinned.envelope)observation(pinned.envelope);else anchor.replaceChildren();
   notice.classList.remove('error');
@@ -266,12 +275,16 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    return;
   }
   if(!(e instanceof ApiError&&e.status===503)){
+   renderedRoute='';
    results.replaceChildren();
    anchor.replaceChildren();
    if(route==='/status')results.append(node('h2','Index status'));
    syncPageShell(route);
-  }else if(route==='/status'&&!results.firstElementChild){
-   results.append(node('h2','Index status'));
+  }else if(renderedRoute!==route || !results.firstElementChild){
+   results.replaceChildren();
+   anchor.replaceChildren();
+   results.append(node('h2',route.startsWith('/stats') ? 'Network statistics' : route.startsWith('/price') ? 'Price Oracle' : areaLabels[route.split('/')[1] ?? ''] ?? 'Explorer'));
+   renderedRoute='';
    syncPageShell(route);
   }
   notice.classList.remove('loading-previous');
