@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {
   DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS, computeEnergyPriceSnapshot,
   computeEnergyPriceHistory, computeNetworkStatsSnapshot, computeNetworkStatsHistory,
@@ -28,11 +29,15 @@ function queryValue(search, key, fallback, max) {
   return Number.isSafeInteger(value) && value >= 1 && value <= max ? value : null;
 }
 
+function tokenDigest(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 function cursorValue(cursor, token, route, interval) {
   if (!cursor || cursor.length > 2048 || !token) return null;
   try {
     const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (value.route !== route || value.interval !== interval ||
+    if (value.route !== route || value.interval !== interval || value.snapshot !== tokenDigest(token) ||
         !Number.isSafeInteger(value.offset) || value.offset < 1 ||
         value.offset >= MAX_WINDOW_BLOCKS) return null;
     return value.offset;
@@ -89,7 +94,7 @@ export async function oracleRead(source, route, search, verified, signal, testne
     const exhausted = next >= items.length;
     data = {
       items: items.slice(offset, next), exhausted,
-      next_cursor: exhausted ? null : Buffer.from(JSON.stringify({route, interval, offset: next})).toString('base64url'),
+      next_cursor: exhausted ? null : Buffer.from(JSON.stringify({route, interval, offset: next, snapshot: tokenDigest(observation.snapshot_token)})).toString('base64url'),
     };
   }
   return result(200, data, observation);

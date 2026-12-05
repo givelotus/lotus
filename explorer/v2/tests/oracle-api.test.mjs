@@ -11,10 +11,11 @@ const coverage = {from_height: '0', through_height: '4', complete: true, scope: 
 const verified = {generation: '7', service_epoch: 'test', indexed_anchor: {block_id: tip, height: '4'},
   authoritative_anchor: {block_id: tip, height: '4'}};
 const calls = [];
+let sourceToken = 'pinned';
 const source = {
   async collect({windowBlocks}) {
     calls.push(windowBlocks);
-    return {snapshot, coverage, snapshot_token: 'pinned',
+    return {snapshot, coverage, snapshot_token: sourceToken,
       blocksAsc: [1n, 2n, 3n, 4n].map((height, i) => ({
         height, time: 1796420000 + i * 86400, bits: 0x1e7fffffn, nonCoinbaseTxCount: 1,
         singleNativeCoinbasePayout: true, grossNativeCoinbasePayoutAtoms: 5_000_000_000n,
@@ -66,6 +67,12 @@ test('bounded history uses a pinned cursor rather than dropping older buckets', 
   validateRoute('/stats/history', page.body.data);
   const next = page.body.data.next_cursor;
   assert.equal((await request('/stats/history', 'cursor=' + next)).status, 400);
+  sourceToken = 'new-valid-token';
+  try {
+    const current = await request('/stats/history', 'snapshot_token=new-valid-token');
+    assert.equal(current.status, 200);
+    assert.equal((await request('/stats/history', 'interval=1d&page_size=2&cursor=' + next + '&snapshot_token=new-valid-token')).status, 400);
+  } finally { sourceToken = 'pinned'; }
   assert.equal((await request('/stats/history', 'interval=1h&cursor=' + next + '&snapshot_token=pinned')).status, 400);
   const second = await request('/stats/history', 'interval=1d&page_size=2&cursor=' + next + '&snapshot_token=pinned');
   assert.equal(second.status, 200);
