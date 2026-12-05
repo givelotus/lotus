@@ -50,3 +50,11 @@ test('recent history cannot establish cumulative supply and omitted burn is unkn
   const stats=computeNetworkStatsSnapshot(blocks);
   assert.equal(stats.rewards.treasury_atoms,null); assert.equal(stats.rewards.burned_fees_atoms,null);
 });
+test('difficulty and expected work remain canonical decimal strings at target extremes',()=>{
+  const high={height:1n,time:start,bits:0x01010000n,totalSubsidyAtoms:null,minerRewardAtoms:1n};
+  const low={...high,bits:0x207fffffn};
+  const hs=computeNetworkStatsSnapshot([high]);
+  const ls=computeNetworkStatsSnapshot([low]);
+  assert.match(hs.difficulty,/^[0-9]+(?:\.[0-9]+)?$/);
+  assert.ok(Number(ls.difficulty)>0);
+});
