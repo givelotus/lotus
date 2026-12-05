@@ -1,4 +1,6 @@
 import 'package:lotus_dart/v2.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show LotusPaymentCodeNetwork, decodeLotusPaymentCodeAddress;
 import 'package:vase/config/constants.dart' as constants;
 
 /// A scanned or pasted payment: the canonical address text and atoms (zero
@@ -16,6 +18,14 @@ ParsedPayment parsePayment(
   String text, {
   V2Network network = constants.v2Network,
 }) {
+  final trimmed = text.trim();
+  final paymentCodeNetwork = network == V2Network.testnet
+      ? LotusPaymentCodeNetwork.testnet
+      : LotusPaymentCodeNetwork.regtest;
+  if (trimmed.startsWith('txpi1') || trimmed.startsWith('rxpi1')) {
+    decodeLotusPaymentCodeAddress(paymentCodeNetwork, trimmed);
+    return ParsedPayment(trimmed, BigInt.zero);
+  }
   final request = parseV2PaymentUri(text, network: network);
   final amount = request.amount;
   if (amount != null && amount < V2FeePolicy.recommended.dustLimit) {

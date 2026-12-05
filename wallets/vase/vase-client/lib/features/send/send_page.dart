@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -12,9 +14,29 @@ import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception;
 import 'package:lotus_dart/v2.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeNetwork,
+        LotusPaymentCode,
+        VaseHandleRecord,
+        decodeLotusPaymentCodeAddress,
+        resolveVaseHandle;
 import 'package:vase/utils/currency.dart';
 import 'package:vase/utils/payment.dart';
 import 'package:vase/wallet/wallet.dart' show PendingPaymentException;
+
+const vaseHandleApi = String.fromEnvironment('VASE_HANDLE_API');
+
+LotusPaymentCode? _decodePaymentCode(
+  String value,
+  LotusPaymentCodeNetwork network,
+) {
+  try {
+    return decodeLotusPaymentCodeAddress(network, value.trim());
+  } on FormatException {
+    return null;
+  }
+}
 
 class SendPage extends HookWidget {
   const SendPage({Key? key}) : super(key: key);
@@ -24,13 +46,65 @@ class SendPage extends HookWidget {
     final sendModel = context.watch<SendModel>();
     final amountCtrl = useTextEditingController();
     final addressCtrl = useTextEditingController();
+    final verifiedHandle = useState<VaseHandleRecord?>(null);
+    final handleLoading = useState(false);
+    final handleError = useState<String?>(null);
+    final lookupGeneration = useRef(0);
 
     amountCtrl.text = sendModel.amount > BigInt.zero
         ? formatAmount(amount: sendModel.amount)
         : '';
     addressCtrl.text = sendModel.address;
+    final isHandle = sendModel.address.trim().startsWith('@');
+    useEffect(() {
+      if (!isHandle ||
+          verifiedHandle.value?.handle !=
+              sendModel.address.trim().substring(1)) {
+        verifiedHandle.value = null;
+      }
+      return null;
+    }, [sendModel.address]);
     final sendEnabled =
-        amountCtrl.text.isNotEmpty && addressCtrl.text.isNotEmpty;
+        amountCtrl.text.isNotEmpty &&
+        addressCtrl.text.isNotEmpty &&
+        (!isHandle ||
+            verifiedHandle.value?.handle ==
+                sendModel.address.trim().substring(1));
+
+    void updateAddress(String value) {
+      sendModel.setAddress(value);
+      final generation = ++lookupGeneration.value;
+      verifiedHandle.value = null;
+      handleError.value = null;
+      handleLoading.value = false;
+      final trimmed = value.trim();
+      if (!trimmed.startsWith('@')) return;
+      if (vaseHandleApi.isEmpty) {
+        handleError.value = 'Handle lookup is not configured.';
+        return;
+      }
+      handleLoading.value = true;
+      final descriptor =
+          context.read<WalletModel>().network == V2Network.testnet
+          ? LotusPaymentCodeNetwork.testnet
+          : LotusPaymentCodeNetwork.regtest;
+      unawaited(
+        resolveVaseHandle(vaseHandleApi, trimmed, descriptor)
+            .then((record) {
+              if (!context.mounted || generation != lookupGeneration.value)
+                return;
+              verifiedHandle.value = record;
+              handleLoading.value = false;
+            })
+            .catchError((Object _) {
+              if (!context.mounted || generation != lookupGeneration.value)
+                return;
+              handleLoading.value = false;
+              handleError.value = 'Could not verify this handle.';
+            }),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -104,7 +178,7 @@ class SendPage extends HookWidget {
                           child: TextField(
                             minLines: 1,
                             maxLines: 2,
-                            readOnly: true,
+                            readOnly: false,
                             decoration: InputDecoration(
                               labelText: 'Address',
                               floatingLabelBehavior:
@@ -129,7 +203,7 @@ class SendPage extends HookWidget {
                             ),
                             controller: addressCtrl,
                             onChanged: (String value) {
-                              sendModel.setAddress(value);
+                              updateAddress(value);
                             },
                           ),
                         ),
@@ -171,6 +245,24 @@ class SendPage extends HookWidget {
                         ),
                       ],
                     ),
+                    if (isHandle)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          verifiedHandle.value != null
+                              ? 'Verified @${verifiedHandle.value!.handle}'
+                              : handleLoading.value
+                              ? 'Verifying handle…'
+                              : handleError.value ??
+                                    'Enter a Vase handle to verify it.',
+                          key: const ValueKey('vase-handle-status'),
+                          style: TextStyle(
+                            color: verifiedHandle.value != null
+                                ? Colors.greenAccent
+                                : null,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -187,6 +279,22 @@ class SendPage extends HookWidget {
                 if (sendModel.reviewOpen) return;
                 final address = sendModel.address;
                 final amount = sendModel.amount;
+                final currentHandle = verifiedHandle.value;
+                final resolvedAddress = currentHandle?.paymentCode ?? address;
+                final descriptor =
+                    context.read<WalletModel>().network == V2Network.testnet
+                    ? LotusPaymentCodeNetwork.testnet
+                    : LotusPaymentCodeNetwork.regtest;
+                final paymentCode =
+                    currentHandle?.decodedPaymentCode ??
+                    _decodePaymentCode(resolvedAddress, descriptor);
+                if (paymentCode == null) {
+                  try {
+                    parseRecipient(resolvedAddress);
+                  } on V2AddressException {
+                    return;
+                  }
+                }
                 sendModel.reviewOpen = true;
                 try {
                   await showModalBottomSheet<void>(
@@ -195,8 +303,10 @@ class SendPage extends HookWidget {
                     enableDrag: false,
                     isScrollControlled: true,
                     builder: (_) => TransactionModal(
-                      address: address,
+                      address: resolvedAddress,
                       amount: amount,
+                      paymentCode: paymentCode,
+                      verifiedHandle: currentHandle?.handle,
                       onConsumed: () {
                         if (context.mounted &&
                             sendModel.address == address &&
@@ -223,11 +333,15 @@ class TransactionModal extends HookWidget {
     required this.address,
     required this.amount,
     required this.onConsumed,
+    this.paymentCode,
+    this.verifiedHandle,
   });
 
   final String address;
   final BigInt amount;
   final VoidCallback onConsumed;
+  final LotusPaymentCode? paymentCode;
+  final String? verifiedHandle;
 
   @override
   Widget build(BuildContext context) {
@@ -262,10 +376,9 @@ class TransactionModal extends HookWidget {
           }
           return;
         }
-        final transaction = await wallet.sendTransaction(
-          parseRecipient(address),
-          amount,
-        );
+        final transaction = paymentCode == null
+            ? await wallet.sendTransaction(parseRecipient(address), amount)
+            : await wallet.sendPaymentCodeTransaction(paymentCode!, amount);
         consume(wallet.receiptTransactionId(transaction.txid));
       } on V2PaymentException catch (e) {
         if (context.mounted) failure.value = e.reason;
@@ -313,6 +426,8 @@ class TransactionModal extends HookWidget {
               if (!recovered.value) ...[
                 Text(formatAmount(amount: amount)),
                 SelectableText(address),
+                if (verifiedHandle != null)
+                  Text('Verified @${verifiedHandle!}'),
               ],
               const Text(walletNetworkLabel),
               if (txid != null) ...[

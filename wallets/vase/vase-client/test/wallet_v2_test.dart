@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hex/hex.dart';
+import 'package:lotus_dart/nakamoto.dart' show deriveLotusPaymentCodeKeys;
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as config;
@@ -177,6 +178,38 @@ void main() {
     expect(wallet.balanceSatoshis(), change);
     expect(wallet.spendableCoins.single.txid, built.txid);
   });
+
+  test(
+    'payment-code send includes one-time payment and recognition burn',
+    () async {
+      chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+      await refresh();
+
+      final paymentCode = deriveLotusPaymentCodeKeys(
+        Uint8List(32)..[31] = 0x29,
+      ).code;
+      final built = await wallet.sendPaymentCodeTransaction(paymentCode, xpi);
+      expect(chronik.broadcasts.single, built.wire);
+
+      final transaction = V2Transaction.decode(built.wire);
+      final burns = transaction.outputs
+          .where((output) => output.isBurn)
+          .toList();
+      expect(burns, hasLength(1));
+      expect(burns.single.value, BigInt.zero);
+      expect(burns.single.branches, hasLength(3));
+      expect(
+        burns.single.branches.every((branch) => branch.length == 32),
+        isTrue,
+      );
+      expect(
+        transaction.outputs.where(
+          (output) => output.isNativeCoin && output.value == xpi,
+        ),
+        hasLength(1),
+      );
+    },
+  );
 
   test('a rejected broadcast leaves coins spendable for a retry', () async {
     chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));

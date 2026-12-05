@@ -155,6 +155,7 @@ void main() {
       wallet.balance = WalletBalance(balance: BigInt.zero);
       send.setPayment('unchanged', BigInt.from(7));
       await tester.pumpWidget(app(const RequestPage()));
+      await tester.ensureVisible(find.text('Set request amount'));
       await tester.tap(find.text('Set request amount'));
       await tester.pumpAndSettle();
       for (final label in ['1', '+', '2']) {
@@ -166,6 +167,7 @@ void main() {
       expect(find.text('3 XPI'), findsOneWidget);
       expect(send.amount, BigInt.from(7));
       expect(send.address, 'unchanged');
+      await tester.ensureVisible(find.byIcon(Icons.copy));
       await tester.tap(find.byIcon(Icons.copy));
       await tester.pump();
       final uri = Uri.parse(copied!);
