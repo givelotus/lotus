@@ -32,11 +32,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Initialize and verify the pinned mainnet source
+        env:
+          # Submodules use SSH URLs; fetch the public repositories over HTTPS.
+          # Scoped to this step so later tests see unrewritten remote URLs.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
         run: |
-          # Submodules use SSH URLs; the public repositories are fetched over HTTPS here.
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
           make -C daemon setup SERIES=v1
           python3 daemon/scripts/daemon_sources.py release-check v1
+
       - name: Validate release label against source
         env:
           REQUESTED_TAG: ${{ inputs.tag_name }}
@@ -92,7 +97,11 @@ jobs:
           brew install berkeley-db boost cmake dylibbundler flatbuffers jemalloc \
             libevent nng ninja openssl protobuf sqlite utf8proc
 
-      - name: Setup Bitcoin ABC workspace and apply Lotus V1 patch series
+      - name: Confirm the pinned V1 source is still in place
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
         run: |
           make -C daemon setup SERIES=v1
 
