@@ -323,7 +323,7 @@ cmake -S &quot;$NATIVE&quot; -B &quot;$NATIVE/build&quot; -G Ninja \
   -DPython_EXECUTABLE=&quot;$PYTHON&quot;
 cmake --build &quot;$NATIVE/build&quot; --target lotusd lotus-v2-wallet-client -j2
 (cd tools/lotus-v2-compiler &amp;&amp; npm ci --ignore-scripts &amp;&amp; npm run build)
-(cd explorer/v2 &amp;&amp; npm ci --ignore-scripts &amp;&amp; npm run build)</code></pre>
+(cd explorer &amp;&amp; npm ci --ignore-scripts &amp;&amp; npm run build)</code></pre>
 <p>Chronik requires Rust, libclang and the Python/PyO3 build dependencies; on macOS set <code>LIBCLANG_PATH</code> and <code>PYO3_PYTHON</code> to the installed tools as in the <a href="v2-abc-unit-audit.html">native build audit</a>. Keep the native clone's real <code>.git</code>. Record SHA256 for each rebuilt executable; binary hashes depend on the build. The reviewed latest Debug Chronik daemon build has SHA256 <code>7d86468e24d457eaf2bbac541cc33ddd422e8a481fee96c8e5b6c07e70de7d0e</code>; its <a href="lotus-v2-implementation-plan.html#reviewed-peer-lifecycle-repair-through-307-october-15">peer repair/build provenance</a> is distinct from the older c0ddb explorer and e775 operator runtime gates. Do not label those gates rerun on 63c514. Record the wallet/compiler/frontend hashes alongside the selected daemon; the earlier exact artifact pins remain in the linked acceptance records. The integrated frontend contains reviewed request code <code>40c3191a</code>.</p>
 <p>Distribute the <strong>same bytes</strong> of <a href="../../../../tools/lotus-v2-devnet/fixtures/local-test-manifest.json"><code>local-test-manifest.json</code></a> and its <a href="../../../../tools/lotus-v2-devnet/fixtures/provenance.json">provenance</a>. This easy-PoW schema-2 fixture is only for isolated testing, with no real funds. Do not substitute the separately proposed development profile. Expected values:</p>
 <div class="table-wrap"><table><thead><tr>
@@ -385,7 +385,7 @@ stop</code></pre>
 <p>Run the same <code>devnet.py --config ... --session ... --check</code> and launch commands from section 2 on each host, in A/B/C order. Each controller owns only local children. Use <code>status a</code>, <code>status b</code>, <code>status c</code> at their respective prompts; compare identity, tip/roots, recovery flags and active peers. The A/B/C counts are 1/2/1 after links activate. <code>inspect</code> also returns native status.</p>
 <p>From another terminal on that host:</p>
 <pre><code class="language-sh">curl --fail http://127.0.0.1:18331/v2/explorer/v1/status
-cd /absolute/lotus/explorer/v2
+cd /absolute/lotus/explorer
 node server.mjs --port 0 --api http://127.0.0.1:18331</code></pre>
 <p>Open the printed loopback URL on that host. For an operator workstation, use an explicit SSH loopback forward managed by the operator; the UI proxy accepts loopback API origins. Explorer ready requires complete schema-3 catchup in the separate <code>chronik-v2-explorer-v1</code> directory. Check its chain/profile/anchor before viewing blocks, TxID/TxHash, outpoints and branches. A 404 is covered-history absence; pending membership and finality are unavailable.</p>
 <h2 id="4-public-recipients-independent-mining-and-clean-resume">4. Public recipients, independent mining and clean resume</h2>
