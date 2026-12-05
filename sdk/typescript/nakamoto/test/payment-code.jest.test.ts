@@ -1,6 +1,7 @@
 import {
   LOTUS_V2_REGTEST,
   createLotusPaymentCodePayment,
+  deriveLotusPaymentCodeKeys,
   decodeLotusPaymentCodeAddress,
   decodeLotusV2Address,
   encodeLotusPaymentCodeAddress,
@@ -21,11 +22,38 @@ const key = (n: number) => bytes(n.toString(16).padStart(64, '0'))
 const binding = {
   chainId: LOTUS_V2_REGTEST.chainId,
   genesis: '11'.repeat(32),
-  profileId: '22'.repeat(32),
 }
 
 describe('Lotus payment-code prototype', () => {
   const code = lotusPaymentCodePublicKeys(key(3), key(5))
+
+  test('scan and spend keys are distinct deterministic BIP32 children of one wallet seed', () => {
+    const seed = key(41)
+    const first = deriveLotusPaymentCodeKeys(seed)
+    const restored = deriveLotusPaymentCodeKeys(Uint8Array.from(seed))
+    expect(hex(first.code.scanPublicKey)).toBe(hex(restored.code.scanPublicKey))
+    expect(hex(first.code.spendPublicKey)).toBe(
+      hex(restored.code.spendPublicKey),
+    )
+    expect(hex(first.code.scanPublicKey)).not.toBe(
+      hex(first.code.spendPublicKey),
+    )
+    expect(hex(first.code.scanPublicKey)).toBe(
+      '3ed7ed9b6c0be727d2cb89ac730e1321cb4245f76c2ee137ef105928667386e1',
+    )
+    expect(hex(first.code.spendPublicKey)).toBe(
+      '91effef81f471ddc8bcc4235899dc725f33279027fd45f4d4ad83adb66ace573',
+    )
+    expect(hex(first.code.scanPublicKey)).toBe(
+      hex(
+        lotusPaymentCodePublicKeys(first.scanSecret, first.spendSecret)
+          .scanPublicKey,
+      ),
+    )
+    expect(
+      hex(deriveLotusPaymentCodeKeys(seed, 1).code.spendPublicKey),
+    ).not.toBe(hex(first.code.spendPublicKey))
+  })
 
   test('encodes a type-2 network-tagged address, distinct from a spend destination', () => {
     const address = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, code)
@@ -44,18 +72,19 @@ describe('Lotus payment-code prototype', () => {
   })
 
   test('sender and seed-recovered receiver derive exactly the same one-time key', () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
       LOTUS_V2_REGTEST,
       binding,
-      code,
+      keys.code,
       key(7),
     )
     const recovered = recoverLotusPaymentCodeKey(
       LOTUS_V2_REGTEST,
       binding,
-      code,
-      key(3),
-      key(5),
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
       sent.notificationBranches[1]!,
     )
     expect(hex(recovered)).toBe(hex(sent.destinationKey))
@@ -70,7 +99,7 @@ describe('Lotus payment-code prototype', () => {
     const unrelated = recoverLotusPaymentCodeKey(
       LOTUS_V2_REGTEST,
       binding,
-      code,
+      keys.code,
       key(13),
       key(17),
       sent.notificationBranches[1]!,
@@ -79,14 +108,15 @@ describe('Lotus payment-code prototype', () => {
   })
 
   test('recovery scans indexed burns, derives their exact roots, then fetches only those outputs', async () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
       LOTUS_V2_REGTEST,
       binding,
-      code,
+      keys.code,
       key(7),
     )
     const marker = hex(
-      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding, code),
+      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding, keys.code),
     )
     const calls: Array<{ url: string; body?: string }> = []
     const fetcher: PaymentCodeFetch = async (input, init) => {
@@ -102,7 +132,7 @@ describe('Lotus payment-code prototype', () => {
             binding: {
               chain_id: binding.chainId,
               genesis: binding.genesis,
-              profile_id: binding.profileId,
+              profile_id: '22'.repeat(32),
             },
           }),
         }
@@ -137,9 +167,9 @@ describe('Lotus payment-code prototype', () => {
       'https://chronik.example',
       LOTUS_V2_REGTEST,
       binding,
-      code,
-      key(3),
-      key(5),
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
       fetcher,
     )
     expect(result.targets).toHaveLength(1)
@@ -187,7 +217,7 @@ describe('Lotus payment-code prototype', () => {
               binding: {
                 chain_id: binding.chainId,
                 genesis: binding.genesis,
-                profile_id: binding.profileId,
+                profile_id: '22'.repeat(32),
               },
             }
           : {
@@ -224,7 +254,7 @@ describe('Lotus payment-code prototype', () => {
         binding: {
           chain_id: binding.chainId,
           genesis: '33'.repeat(32),
-          profile_id: binding.profileId,
+          profile_id: '22'.repeat(32),
         },
       }),
     })
@@ -236,6 +266,6 @@ describe('Lotus payment-code prototype', () => {
         code,
         wrongNetworkFetch,
       ),
-    ).rejects.toThrow('different Lotus network profile')
+    ).rejects.toThrow('different Lotus chain')
   })
 })

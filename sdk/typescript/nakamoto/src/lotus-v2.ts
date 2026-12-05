@@ -44,8 +44,10 @@ export {
 } from './lotus-v2/template.js'
 export type { LotusV2SignatureTemplate } from './lotus-v2/template.js'
 export {
+  LOTUS_PAYMENT_CODE_ROOT_PATH,
   createLotusPaymentCodePayment,
   decodeLotusPaymentCodeAddress,
+  deriveLotusPaymentCodeKeys,
   encodeLotusPaymentCodeAddress,
   fetchLotusPaymentCodeRecovery,
   fetchLotusPaymentNotifications,
@@ -59,6 +61,7 @@ export type {
   PaymentCodeFetchResponse,
   LotusPaymentCodeRecoveryTarget,
   LotusPaymentCode,
+  LotusPaymentCodeKeys,
   LotusPaymentCodeNetworkBinding,
 } from './lotus-v2/payment-code.js'
 export {
