@@ -31,6 +31,10 @@ export interface EfficiencyScheduleEntry {
   exactRatio?: {numerator:string; denominator:string};
   observationId?: string;
   status?: string;
+  effectiveTo?: string | null;
+  firstVerifiedAt?: string;
+  lastVerifiedAt?: string;
+  sourceUrl?: string;
 }
 
 export interface ElectricityRateEntry {
@@ -42,6 +46,10 @@ export interface ElectricityRateEntry {
   usdPerKwh: string | number;
   observationId?: string;
   status?: string;
+  effectiveTo?: string | null;
+  firstVerifiedAt?: string;
+  lastVerifiedAt?: string;
+  sourceUrl?: string;
   rateSource: string;
 }
 
@@ -127,12 +135,29 @@ export function expectedHashesPerBlock(bits: bigint): bigint {
 }
 
 /** Difficulty relative to diff-1 target (0x1d00ffff), formatted as fixed decimal string. */
-export function difficultyFromBits(bits: bigint): number {
+const DIFFICULTY_SCALE = 1_000_000_000_000_000_000n;
+function scaledDifficulty(bits: bigint): bigint {
   const target = compactBitsToTarget(bits);
-  if (target <= 0n) return 0;
-  // Scale by 1e6 in BigInt to preserve precision across arbitrary 256-bit targets
-  const scaled = (DIFF1_TARGET * 1_000_000n) / target;
-  return Number(scaled) / 1_000_000;
+  return target > 0n && target < TWO_256 ? DIFF1_TARGET * DIFFICULTY_SCALE / target : 0n;
+}
+export function difficultyFromBits(bits: bigint): number {
+  return Number(scaledDifficulty(bits)) / Number(DIFFICULTY_SCALE);
+}
+function exactDifficulty(bits: bigint): string {
+  const target=compactBitsToTarget(bits);
+  return target>0n && target<TWO_256 ? decimalText(rational(DIFF1_TARGET,target)) : '0';
+}
+function averageDifficulty(blocks: readonly BlockMetricInput[]): string {
+  return decimalText(rational(blocks.reduce((sum,b)=>sum+scaledDifficulty(b.bits),0n),
+    BigInt(blocks.length)*DIFFICULTY_SCALE));
+}
+function estimatedHashrate(blocks:readonly BlockMetricInput[], work:bigint):string|null {
+  if(blocks.length<2)return null;
+  const span=blocks.at(-1)!.time-blocks[0]!.time;
+  if(!Number.isSafeInteger(span)||span<=0)return null;
+  const denominator=BigInt(span)*BigInt(blocks.length);
+  const numerator=work*BigInt(blocks.length-1);
+  return ((2n*numerator+denominator)/(2n*denominator)).toString();
 }
 
 export function selectScheduleEntry<T extends { effectiveUnix: number }>(
@@ -240,8 +265,7 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
   const priceCount = BigInt(groups.length);
   const avgExpectedHashes = totalExpectedHashes / count;
   const minerReward = sumKnown(windowSlice.map(b => b.minerRewardAtoms));
-  const interval = computeAvgIntervalSecs(windowSlice);
-  const hashrate = interval === null ? null : Number(avgExpectedHashes) / interval;
+  const hashrate = estimatedHashrate(windowSlice,totalExpectedHashes);
   const eff = reference.efficiencies.length === 1 ? reference.efficiencies[0]! : null;
   const rate = reference.rates.length === 1 ? reference.rates[0]! : null;
   return {
@@ -258,7 +282,7 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
     usd_per_xpi: reference.usd,
     kwh_per_block: reference.energy && priceCount > 0n ? decimalText(divide(reference.energy, rational(priceCount))) : null,
     expected_hashes_per_block: avgExpectedHashes.toString(),
-    hashrate_hs: hashrate === null ? null : formatUint(hashrate),
+    hashrate_hs: hashrate,
     avg_miner_reward_atoms: minerReward === null ? null : (minerReward / count).toString(),
     ...(basis === 'native_coinbase_payout' ? {
       avg_coinbase_payout_atoms: reference.payout === null || priceCount === 0n ? null : (reference.payout / priceCount).toString(),
@@ -271,8 +295,10 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
       usd_per_kwh: rate ? String(rate.usdPerKwh) : null,
       rate_source: rate?.rateSource ?? null,
       rate_effective_date: rate?.effectiveDate ?? null,
-      efficiency_observations: reference.efficiencies.map(e => ({id:e.observationId ?? null, effective_date:e.effectiveDate, decimal_value:String(e.efficiencyJPerGh), exact_ratio:e.exactRatio ?? null, status:e.status ?? 'unspecified'})),
-      electricity_observations: reference.rates.map(r => ({id:r.observationId ?? null, effective_date:r.effectiveDate, decimal_value:String(r.usdPerKwh), status:r.status ?? 'unspecified'})),
+      rate_effective_to: rate?.effectiveTo ?? null,
+      rate_carried_forward: rate?.effectiveTo ? tip.time>=Date.parse(rate.effectiveTo)/1000 : null,
+      efficiency_observations: reference.efficiencies.map(e => ({id:e.observationId ?? null, effective_date:e.effectiveDate, effective_to:e.effectiveTo??null, first_verified_at:e.firstVerifiedAt??null,last_verified_at:e.lastVerifiedAt??null,source_url:e.sourceUrl??null, decimal_value:String(e.efficiencyJPerGh), exact_ratio:e.exactRatio ?? null, status:e.status ?? 'unspecified'})),
+      electricity_observations: reference.rates.map(r => ({id:r.observationId ?? null, effective_date:r.effectiveDate, effective_to:r.effectiveTo??null, first_verified_at:r.firstVerifiedAt??null,last_verified_at:r.lastVerifiedAt??null,source_url:r.sourceUrl??null, decimal_value:String(r.usdPerKwh), status:r.status ?? 'unspecified'})),
     },
   };
 }
@@ -327,15 +353,16 @@ export function computeEnergyPriceHistory(
       ...(options.rewardBasis ? { rewardBasis: options.rewardBasis } : {}),
       observedAt: isoUtc(last.time),
     });
-    const avgDiff = blocks.reduce((acc, b) => acc + difficultyFromBits(b.bits), 0) / blocks.length;
+    const avgDiff = averageDifficulty(blocks);
     return {
       bucket_start: isoUtc(bucketStart),
       provisional: true,
       from_height: first.height.toString(),
       through_height: last.height.toString(),
+      block_count: String(blocks.length),
       avu_per_xpi: snap.avu_per_xpi,
       usd_per_xpi: snap.usd_per_xpi,
-      avg_difficulty: formatDecimal(avgDiff, 6),
+      avg_difficulty: avgDiff,
       hashrate_hs: snap.hashrate_hs,
       avg_miner_reward_atoms: snap.avg_miner_reward_atoms,
       ...(options.rewardBasis === 'native_coinbase_payout' ? {
@@ -344,6 +371,11 @@ export function computeEnergyPriceHistory(
       } : {}),
       efficiency_j_per_gh: snap.assumptions.efficiency_j_per_gh,
       usd_per_kwh: snap.assumptions.usd_per_kwh,
+      rate_effective_date:snap.assumptions.rate_effective_date,
+      rate_effective_to:snap.assumptions.rate_effective_to,
+      rate_carried_forward:snap.assumptions.rate_carried_forward,
+      electricity_observations:snap.assumptions.electricity_observations,
+      efficiency_observations:snap.assumptions.efficiency_observations,
     };
   });
 }
@@ -376,8 +408,8 @@ export function computeNetworkStatsSnapshot(
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
   const avgExpectedHashes = totalExpectedHashes / BigInt(windowSlice.length);
-  const hashrateHs = avgIntervalSecs === null ? null : Number(avgExpectedHashes) / avgIntervalSecs;
-  const difficulty = difficultyFromBits(tip.bits);
+  const hashrateHs = estimatedHashrate(windowSlice,totalExpectedHashes);
+  const difficulty = exactDifficulty(tip.bits);
 
   const supply = extras.supply ?? {
     circulatingAtoms: null,
@@ -398,8 +430,8 @@ export function computeNetworkStatsSnapshot(
   return {
     observed_at: extras.observedAt ?? isoUtc(tip.time),
     window_blocks: String(windowSlice.length),
-    difficulty: formatDecimal(difficulty, 6),
-    hashrate_hs: hashrateHs === null ? null : formatUint(hashrateHs),
+    difficulty,
+    hashrate_hs: hashrateHs,
     avg_block_interval_secs: avgIntervalSecs === null ? null : formatDecimal(avgIntervalSecs, 2),
     supply: {
       circulating_atoms: supply.circulatingAtoms === null ? null : supply.circulatingAtoms.toString(),
@@ -461,16 +493,16 @@ export function computeNetworkStatsHistory(
     cumulativeBurned = sumKnown([cumulativeBurned, bucketBurned]);
     const avgIntervalSecs = computeAvgIntervalSecs(blocks);
     const avgExpectedHashes = totalExpectedHashes / BigInt(blocks.length);
-    const hashrateHs = avgIntervalSecs === null ? null : Number(avgExpectedHashes) / avgIntervalSecs;
-    const avgDiff = blocks.reduce((acc, b) => acc + difficultyFromBits(b.bits), 0) / blocks.length;
+    const hashrateHs = estimatedHashrate(blocks,totalExpectedHashes);
+    const avgDiff = averageDifficulty(blocks);
     return {
       bucket_start: isoUtc(bucketStart),
       provisional: true,
       from_height: first.height.toString(),
       through_height: last.height.toString(),
       block_count: String(blocks.length),
-      avg_difficulty: formatDecimal(avgDiff, 6),
-      hashrate_hs: hashrateHs === null ? null : formatUint(hashrateHs),
+      avg_difficulty: avgDiff,
+      hashrate_hs: hashrateHs,
       avg_block_interval_secs: avgIntervalSecs === null ? null : formatDecimal(avgIntervalSecs,2),
       non_coinbase_tx_count: String(bucketNonCoinbaseTx),
       issuance_atoms: atoms(bucketIssuance),

@@ -3,13 +3,14 @@
 // Explorer verifies returned identity, shape and exact numeric units again.
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {parseDecimal} from './dist/exact-decimal.js';
 
 const MAX_OBSERVATIONS = 1200;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const decimal = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/;
 const hashPattern = /^[a-f0-9]{64}$/;
 export function validDate(s) {
-  return typeof s === 'string' && datePattern.test(s) &&
+  return typeof s === 'string' && !s.startsWith('0000') && datePattern.test(s) &&
     Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;
 }
 function boundedText(v, max = 512) {
@@ -23,15 +24,35 @@ function validUTC(v) {
 }
 function validateRecord(record, kind) {
   const unit = kind === 'electricity' ? 'USD/kWh' : 'J/GH';
-  if (!record || typeof record !== 'object' || !boundedText(record.id,128) ||
+  const seriesID=kind==='electricity'?'EIA-EPM-5.3-US-industrial-monthly':'lotus-blake3-nonce-trial-efficiency';
+  if (!record || typeof record !== 'object' || !hashPattern.test(record.id??'') ||
+      record.series!==kind || record.series_id!==seriesID ||
       !validDate(record.effective_from) || (record.effective_to != null && (!validDate(record.effective_to) || record.effective_to <= record.effective_from)) ||
       !positiveDecimal(record.value) || record.unit !== unit ||
       !validUTC(record.first_verified_at) || !validUTC(record.last_verified_at) ||
       Date.parse(record.first_verified_at) > Date.parse(record.last_verified_at) ||
-      !boundedText(record.status,64) || !boundedText(record.source_url,1024) ||
+      !boundedText(record.status,64) || !boundedText(record.source_url,2048) ||
       !hashPattern.test(record.sha256 ?? '')) throw new Error('Invalid economic source observation');
-  if (kind === 'efficiency' && record.algorithm !== 'BLAKE3') throw new Error('Wrong reference mining algorithm');
+  const url=new URL(record.source_url);
+  if(url.protocol!=='https:'||url.username||url.password)throw new Error('Invalid economic provenance origin');
+  if(kind==='electricity'){
+    if(record.kind!=='industrial_retail'||!['reported_final','reported_preliminary','reported_status_unknown'].includes(record.status)||
+      record.region!=='US (50 states and DC)'||!record.effective_to||
+      record.source_url!=='https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx')throw new Error('Wrong electricity series');
+  }else{
+    if(record.algorithm!=='BLAKE3'||!['measured','scenario'].includes(record.kind)||record.kind!==record.status||
+      !boundedText(record.hardware,200)||!boundedText(record.methodology,4096)||
+      !/^[1-9][0-9]{0,127}$/.test(record.numerator??'')||! /^[1-9][0-9]{0,127}$/.test(record.denominator??''))throw new Error('Wrong reference mining benchmark');
+    const n=BigInt(record.numerator),d=BigInt(record.denominator),v=parseDecimal(record.value);
+    const discrepancy=n*v.d-v.n*d;
+    if((discrepancy<0n?-discrepancy:discrepancy)*2n*10n**18n>d*v.d)throw new Error('Benchmark ratio differs from published decimal');
+  }
   return record;
+}
+function validateHealth(health){
+  if(!health||typeof health!=='object'||typeof health.fresh!=='boolean'||
+    !boundedText(health.status,64)||typeof health.failures!=='string'||! /^(0|[1-9][0-9]*)$/.test(health.failures))throw new Error('Invalid economic source health');
+  return health;
 }
 function sourceSeries(records, kind) {
   if (!Array.isArray(records) || records.length > MAX_OBSERVATIONS) throw new Error('Economic source series limit');
@@ -44,7 +65,7 @@ export function datasets(electricity, efficiency, origin = 'persistent') {
   return {revision:electricity.revision, origin,
     electricity:sourceSeries(electricity.observations,'electricity'),
     efficiency:sourceSeries(efficiency.observations,'efficiency'),
-    health:{electricity:electricity.health ?? null,efficiency:efficiency.health ?? null}};
+    health:{electricity:origin==='persistent'?validateHealth(electricity.health):null,efficiency:origin==='persistent'?validateHealth(efficiency.health):null}};
 }
 let baselinePromise;
 export async function bundledDatasets() {
@@ -70,13 +91,14 @@ export function schedules(dataset, asKnownAt = null) {
     for (const row of records) {
       if (asKnownAt && Date.parse(row.first_verified_at) > Date.parse(asKnownAt)) continue;
       const previous = byDate.get(row.effective_from);
-      if (!previous || Date.parse(row.first_verified_at) > Date.parse(previous.first_verified_at) ||
+      if (previous?.kind==='measured' && row.kind!=='measured') continue;
+      if (!previous || (row.kind==='measured' && previous.kind!=='measured') || Date.parse(row.first_verified_at) > Date.parse(previous.first_verified_at) ||
           (row.first_verified_at === previous.first_verified_at && row.id > previous.id)) byDate.set(row.effective_from,row);
     }
     return [...byDate.values()].sort((a,b)=>a.effective_from.localeCompare(b.effective_from));
   }
   const normal = row => ({effectiveDate:row.effective_from,effectiveUnix:Date.parse(row.effective_from)/1000,
-    observationId:row.id,status:row.status});
+    observationId:row.id,status:row.status,effectiveTo:row.effective_to??null,firstVerifiedAt:row.first_verified_at,lastVerifiedAt:row.last_verified_at,sourceUrl:row.source_url});
   return {
     electricitySchedule:select(dataset.electricity).map(r=>({...normal(r),usdPerKwh:r.value,rateSource:r.series_id ?? 'EIA industrial retail'})),
     efficiencySchedule:select(dataset.efficiency).map(r=>({...normal(r),efficiencyJPerGh:r.value,algorithm:r.algorithm,
@@ -90,16 +112,24 @@ export function qualify(data, testnet, dataset, now = Date.now()) {
   const rates = data.assumptions?.electricity_observations ?? [];
   const efficiencies = data.assumptions?.efficiency_observations ?? [];
   const latest = rates.map(r=>dataset.electricity.find(x=>x.id===r.id)).filter(Boolean);
-  const observed = latest.length > 0;
-  // Monthly EIA publication typically follows the measured period by ~2
-  // months. A 120-day threshold is deliberately explicit, not a market quote.
-  const electricity = !observed ? 'unavailable' : latest.every(r =>
-    now - Date.parse(r.effective_from) <= 120 * 86400000 &&
-    now - Date.parse(r.last_verified_at) <= 45 * 86400000) ? 'current' : 'stale';
+  const observed = latest.length > 0 && data.usd_per_xpi !== null;
+  const withinAge = latest.every(r => {
+    const end = Date.parse(r.effective_to ?? '');
+    const verifiedAt = Date.parse(r.last_verified_at);
+    return Number.isFinite(end) && now-end<=100*86400000 &&
+      Number.isFinite(verifiedAt) && verifiedAt<=now && now-verifiedAt<=14*86400000;
+  });
+  const health=dataset.health?.electricity;
+  // Persistent publisher owns live source health; a failed latest poll
+  // invalidates current qualification even while the last value is retained.
+  const healthCurrent=dataset.origin==='persistent'
+    ? health?.fresh===true && ['current','baseline'].includes(health.status)
+    : dataset.origin==='bundled' || dataset.origin==='test';
+  const electricity = !observed ? 'unavailable' : withinAge && healthCurrent ? 'current' : 'stale';
   const assumptions = !efficiencies.length ? 'unavailable'
     : efficiencies.every(e=>e.status === 'measured') ? 'measured' : 'model';
   return {network:testnet?'testnet':'other',chain:'qualified',commercial_eligible:false,
     assumptions,electricity,source_origin:dataset.origin,reference_eligible:
-      testnet && data.avu_per_xpi !== null && data.usd_per_xpi !== null,
+      testnet && electricity==='current' && data.avu_per_xpi !== null && data.usd_per_xpi !== null,
     strict_eligible:false};
 }
