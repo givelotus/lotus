@@ -56,7 +56,7 @@ function rangeFor(search, interval, cursor, now=Date.now()){
   const fromValue=search.get('from'),toValue=search.get('to');
   const upper=toValue!==null?dateTime(toValue,step):cursor?dateTime(cursor.to,step):Math.floor(now/step)*step+step;
   const lower=fromValue!==null?dateTime(fromValue,step):cursor?dateTime(cursor.from,step):upper===null?null:upper-limit*step;
-  return lower===null||upper===null||lower>=upper||upper-lower>limit*step?null:{from:iso(lower),to:iso(upper),interval,limit};
+  return lower===null||upper===null||lower<Date.UTC(1970,0,1)||upper>=Date.UTC(2201,0,1)||lower>=upper||upper-lower>limit*step?null:{from:iso(lower),to:iso(upper),interval,limit};
 }
 function optionsFor(search,context){
   const raw=search.get('as_known_at');
