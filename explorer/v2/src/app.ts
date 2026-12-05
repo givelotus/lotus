@@ -43,6 +43,7 @@ function syncPageShell(route: string) {
  }
  const indexSummary = anchor.querySelector<HTMLElement>('summary');
  if (indexSummary && renderedRoute === route) destinations.push({label: 'Index details', target: anchor, focus: indexSummary});
+ const focusedSection = pageSections.contains(document.activeElement) ? document.activeElement?.getAttribute('href') : null;
  const networkLinks = ['network', 'stats'].includes(area) ? [
   link('/network', 'Overview'), link('/stats', 'Statistics'),
  ] : [];
@@ -66,6 +67,7 @@ function syncPageShell(route: string) {
   return jump;
  }));
  pageSections.hidden = networkLinks.length + destinations.length === 0;
+ if (focusedSection) networkLinks.find(item => item.getAttribute('href') === focusedSection)?.focus({preventScroll:true});
 }
 function button(label:string,fn:()=>void){const b=node('button',label) as HTMLButtonElement;b.type='button';b.onclick=fn;return b;}
 function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
