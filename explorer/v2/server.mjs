@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createOracleSource} from './oracle-source.mjs';
+import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {historyPath, validDailyRange} from './dist/history.js';
 
@@ -149,7 +150,14 @@ function unavailable(res, meaning, code = 'index_unavailable') {
   }));
 }
 
+const nativeReadGate = createNativeReadGate();
+
 async function readUpstream(path, options, origin = api) {
+  const read = () => readResponse(path, options, origin);
+  return pinned && origin === api ? nativeReadGate(options.signal, read) : read();
+}
+
+async function readResponse(path, options, origin) {
   const remote = await fetch(new URL(path, origin), {...options, redirect: 'error'});
   if (!remote.body) return {status: remote.status, bytes: Buffer.alloc(0)};
   const reader = remote.body.getReader();

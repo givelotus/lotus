@@ -13,3 +13,4 @@
 !server.mjs
 !oracle-api.mjs
 !oracle-source.mjs
+!native-read-gate.mjs

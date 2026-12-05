@@ -95,7 +95,7 @@ async function expectRefusal(child, message) {
 async function stageReleaseFixture(t, registry) {
   const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
-  for (const file of ['server.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'index.html', 'favicon.png', 'icon-512.png', 'manifest.webmanifest', 'style.css', 'dist']) {
+  for (const file of ['server.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'index.html', 'favicon.png', 'icon-512.png', 'manifest.webmanifest', 'style.css', 'dist']) {
     await cp(file, join(directory, file), {recursive: true});
   }
   await writeFile(join(directory, 'dist', 'network-profiles.json'), JSON.stringify(registry));
