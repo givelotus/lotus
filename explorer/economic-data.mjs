@@ -39,6 +39,16 @@ function validateRecord(record, kind) {
     if(record.kind!=='industrial_retail'||!['reported_final','reported_preliminary','reported_status_unknown'].includes(record.status)||
       record.region!=='US (50 states and DC)'||!record.effective_to||
       record.source_url!=='https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx')throw new Error('Wrong electricity series');
+    if(record.original_unit!=='cents/kWh'||!positiveDecimal(record.original_value)||
+      !record.effective_from.endsWith('-01')||!validDate(record.published_at)||
+      record.published_at<record.effective_to||record.published_at>record.first_verified_at.slice(0,10)||
+      record.source_release!==record.published_at)throw new Error('Invalid electricity period or publication');
+    const next=new Date(record.effective_from);
+    next.setUTCMonth(next.getUTCMonth()+1);
+    const original=parseDecimal(record.original_value),normalized=parseDecimal(record.value);
+    if(next.toISOString().slice(0,10)!==record.effective_to||
+      original.n>=1000n*original.d||normalized.n*100n*original.d!==original.n*normalized.d)
+      throw new Error('Electricity unit or monthly normalization mismatch');
   }else{
     if(record.algorithm!=='BLAKE3'||!['measured','scenario'].includes(record.kind)||record.kind!==record.status||
       !boundedText(record.hardware,200)||!boundedText(record.methodology,4096)||
@@ -47,6 +57,8 @@ function validateRecord(record, kind) {
     const discrepancy=n*v.d-v.n*d;
     if((discrepancy<0n?-discrepancy:discrepancy)*2n*10n**18n>d*v.d)throw new Error('Benchmark ratio differs from published decimal');
     if(record.kind==='measured'){
+      if(record.effective_from>record.first_verified_at.slice(0,10)||
+          (record.published_at!==null&&record.published_at!==undefined&&(!validDate(record.published_at)||record.published_at<record.effective_from||record.published_at>record.first_verified_at.slice(0,10))))throw new Error('Invalid measured benchmark date');
       if(!/^[1-9][0-9]{0,19}$/.test(record.trial_count??'')||
           !positiveDecimal(record.energy_joules)||!positiveDecimal(record.elapsed_seconds)||
           !['whole_device_wall','whole_device_dc'].includes(record.power_boundary)||
@@ -69,7 +81,7 @@ function sourceSeries(records, kind) {
   return records.map(r => validateRecord(r, kind));
 }
 export function datasets(electricity, efficiency, origin = 'persistent') {
-  if (!electricity || !efficiency || !boundedText(electricity.revision,128) || electricity.revision !== efficiency.revision) {
+  if (!electricity || !efficiency || !boundedText(electricity.revision,128) || electricity.revision !== efficiency.revision || (origin==='persistent'&&!/^[1-9][0-9]*$/.test(electricity.revision))) {
     throw new Error('Economic source revisions disagree');
   }
   return {revision:electricity.revision, origin,
@@ -145,7 +157,7 @@ export function qualify(data, testnet, dataset, now = Date.now()) {
     const effective=Date.parse(e.effective_from);return effective<=now&&now-effective<=365*86400000;
   });
   const hardware_freshness=assumptions==='unavailable'?'unavailable':assumptions==='model'?'model':
-    measuredAge&&(dataset.origin!=='persistent'||dataset.health?.efficiency?.fresh===true)?'current':'stale';
+    measuredAge&&(dataset.origin!=='persistent'||(dataset.health?.efficiency?.fresh===true&&dataset.health?.efficiency?.status==='curated'))?'current':'stale';
   return {network:testnet?'testnet':'other',chain:'qualified',commercial_eligible:false,
     assumptions,electricity,hardware_freshness,source_origin:dataset.origin,reference_eligible:
       testnet && electricity==='current' && (hardware_freshness==='current'||hardware_freshness==='model') &&

@@ -45,7 +45,7 @@ function field(value: unknown, path: readonly string[]): unknown {
   return path.reduce<unknown>((item, key) => record(item)?.[key], value);
 }
 function amount(value: unknown, atoms = false): string | null {
-  if (typeof value !== 'string' || !/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(value) || value.length > 64) return null;
+  if (typeof value !== 'string' || !/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(value) || value.length > 128) return null;
   if (!atoms) return value;
   if (!/^-?(0|[1-9][0-9]*)$/.test(value)) return null;
   const exact = BigInt(value);
@@ -384,7 +384,7 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     const hardware = amount(row?.efficiency_j_per_gh);
     const basis = row?.reward_basis;
     const provenance = selection.area === 'price' && row ? [
-      rate !== null ? 'Electricity: ' + rate + ' USD/kWh' + (typeof row.rate_effective_date==='string'?' · effective '+row.rate_effective_date:'') + (row.rate_carried_forward===true?' · carried-forward prior period':'') + '.' : 'Electricity input unavailable.',
+      rate !== null ? 'Electricity: ' + rate + ' USD/kWh' + (typeof row.rate_effective_date==='string'?' · effective '+row.rate_effective_date:'') + (row.rate_carried_forward===true?' · carried-forward prior period':'') + (row.rate_source_status==='reported_preliminary'?' · preliminary EIA rate':row.rate_source_status==='reported_final'?' · final EIA rate':'') + '.' : 'Electricity input unavailable.',
       hardware !== null ? 'Hardware: ' + hardware + ' J per billion Lotus trials' + (row.energy_assumption_status==='scenario'?' · declared scenario':row.energy_assumption_status==='measured'?' · measured device':'') + '.' : 'Hardware input unavailable.',
       basis === 'native_coinbase_payout' ? 'Gross coinbase basis.' : basis === 'verified_miner_reward' ? 'Verified miner reward basis.' : '',
     ].filter(Boolean).join(' ') : '';

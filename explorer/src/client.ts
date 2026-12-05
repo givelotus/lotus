@@ -182,6 +182,8 @@ function statsData(o:ObjectValue){
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
  const r=object(o.rewards);
  for(const k of ['total_subsidy_atoms','miner_atoms','staker_atoms','treasury_atoms','burned_fees_atoms'])if(r[k]!==null)decimal(r[k]);
+ if('foundation_atoms' in r&&r.foundation_atoms!==null)decimal(r.foundation_atoms);
+ if('net_issuance_atoms' in r&&r.net_issuance_atoms!==null){if(typeof r.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(r.net_issuance_atoms))throw new Error('Invalid signed atom count');}
  if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
  decimal(object(o.activity).non_coinbase_tx_count);
  requireFields(o,['mempool','mining_pool']);
@@ -192,6 +194,8 @@ function statsHistoryItem(o:ObjectValue){
  text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256);
  decimal(o.non_coinbase_tx_count);
  for(const k of ['issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])if(o[k]!==null)decimal(o[k]);
+ for(const k of ['circulating_atoms','miner_atoms','foundation_atoms','treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
+ if('net_issuance_atoms' in o&&o.net_issuance_atoms!==null){if(typeof o.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(o.net_issuance_atoms))throw new Error('Invalid signed atom count');}
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);

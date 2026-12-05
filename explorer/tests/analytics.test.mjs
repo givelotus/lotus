@@ -29,10 +29,14 @@ function clientFor(calls, options={}) {
     if(path==='/price') return Response.json(envelope(price));
     if(path==='/stats') return Response.json(envelope(options.stats ?? stats));
     if(path.endsWith('/history')) {
-      return Response.json(envelope(history(u,{
+      const requested=new URL(u);
+      if(options.recent){requested.searchParams.set('from','2026-11-21');requested.searchParams.set('to','2026-11-25');}
+      const data=history(requested,{
         pageSize:options.pageSize,partialBurn:options.partialBurn,
         datasetRevision:options.changeRevision&&u.searchParams.has('cursor')?'dataset-2':'dataset-1',
-      })));
+      });
+      if(options.recent)data.history_coverage={...data.history_coverage,scope:'recent_window',complete:false,reason:'Only a bounded recent canonical block window; not durable date-range history.'};
+      return Response.json(envelope(data));
     }
     throw new Error('Unexpected path '+path);
   },{backoffMs:[]});
@@ -192,4 +196,17 @@ test('unqualified bucket metric coverage cannot turn a partial native burn into 
     assert.match(first.textContent,/Metric unavailable/);
     assert.equal(main.querySelectorAll('table tbody tr')[2].cells[1].textContent,'1.234567');
   } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('All available renders valid offline recent-window history without claiming complete coverage',async()=>{
+  const win=mount();const calls=[];const controller=new AbortController();
+  try{
+    const view=analyticsDetail('/price?metric=usd&range=all',clientFor(calls,{recent:true}),controller.signal,technical);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('.analytics-table'));
+    assert.match(main.textContent,/Partial history coverage/);
+    assert.match(main.textContent,/bounded recent canonical block window/);
+    assert.equal(main.querySelectorAll('table tbody tr').length,4);
+    assert.equal(calls.find(c=>c.path==='/price/history').params.has('from'),false);
+  }finally{controller.abort();await win.happyDOM.close();}
 });

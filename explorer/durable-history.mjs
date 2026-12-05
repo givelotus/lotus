@@ -16,7 +16,7 @@ function validateMetricCoverage(b,count,priced){
     ['burn_known_blocks','explicit_burn_atoms',count],
   ]){
     const n=integer(b[known]), value=unknownInteger(b[amount]);
-    if(n>expected||(value!==null)!==(expected>0n&&n===expected))throw new Error('Invalid durable metric coverage');
+    if(n>expected||(value!==null)!==(expected>0n&&n===expected)||(amount==='expected_work'&&value===0n))throw new Error('Invalid durable metric coverage');
   }
 }
 export function durableSeries(series, identity, snapshot, range) {
@@ -26,22 +26,30 @@ export function durableSeries(series, identity, snapshot, range) {
       series.fresh !== true || series.coverage?.complete !== true || series.coverage?.scope !== 'canonical_confirmed' || series.economic_version !== '1' ||
       series.coverage?.through_height !== snapshot.height || series.coverage?.from_height !== '0' ||
       series.difficulty_scale !== '1000000000000000000' || series.from !== range.from || series.to !== range.to || series.interval !== range.interval ||
-      typeof series.revision !== 'string' || !uint.test(series.revision) ||
+      typeof series.revision !== 'string' || !/^[1-9][0-9]*$/.test(series.revision) ||
       !Array.isArray(series.items) || series.items.length > range.limit) throw new Error('Durable chain history is not qualified at the live anchor');
+  const earliest=integer(series.timestamp_from), latest=integer(series.timestamp_through);
+  if(earliest>latest||latest>281474976710655n)throw new Error('Invalid durable timestamp coverage');
+  const step=range.interval==='1h'?3600:86400;
   let last = '';
   for (const b of series.items) {
+    const time=Date.parse(b.bucket_start);
     if (typeof b.bucket_start !== 'string' || b.bucket_start <= last || b.bucket_start < range.from || b.bucket_start >= range.to ||
-        !Number.isFinite(Date.parse(b.bucket_start)) || typeof b.provisional !== 'boolean') throw new Error('Invalid durable history bucket');
+        !Number.isFinite(time) || new Date(time).toISOString().replace('.000Z','Z')!==b.bucket_start ||
+        time%(step*1000)!==0 || typeof b.provisional !== 'boolean') throw new Error('Invalid durable history bucket');
     last = b.bucket_start;
     const count = integer(b.block_count), priced = integer(b.priced_block_count);
     const first = integer(b.first_height), through = integer(b.last_height);
-    if (count === 0n || priced > count || first > through || through > BigInt(snapshot.height)) throw new Error('Invalid durable bucket coverage');
+    if (count === 0n || priced!==count-(first===0n?1n:0n) || first > through ||
+        count>through-first+1n || through > BigInt(snapshot.height)) throw new Error('Invalid durable bucket coverage');
     validateMetricCoverage(b,count,priced);
-    unknownInteger(b.sum_difficulty_scaled);
-    integer(b.first_time); integer(b.last_time); integer(b.non_coinbase_tx_count);
+    if(unknownInteger(b.sum_difficulty_scaled)===0n)throw new Error('Invalid known difficulty');
+    const start=BigInt(time/1000);
+    for(const endpoint of [integer(b.first_time),integer(b.last_time)]){
+      if(endpoint<start||endpoint>=start+BigInt(step)||endpoint<earliest||endpoint>latest)throw new Error('Native timestamp outside durable bucket');
+    }
+    integer(b.non_coinbase_tx_count);
   }
-  const earliest=integer(series.timestamp_from), latest=integer(series.timestamp_through);
-  if(earliest>latest||latest>281474976710655n)throw new Error('Invalid durable timestamp coverage');
   const totals=series.totals;
   if(!totals||integer(totals.block_count)!==BigInt(snapshot.height)+1n||integer(totals.priced_block_count)!==BigInt(snapshot.height))throw new Error('Invalid lifetime native coverage');
   validateMetricCoverage(totals,integer(totals.block_count),integer(totals.priced_block_count));
@@ -68,6 +76,7 @@ export function durableItems(series, sourceData, route, testnet, asKnownAt) {
       metric_coverage:{block_count:b.block_count,priced_block_count:b.priced_block_count,work_known_blocks:b.work_known_blocks,payout_known_blocks:b.payout_known_blocks,burn_known_blocks:b.burn_known_blocks}};
     if (route==='/stats/history') return {...common,non_coinbase_tx_count:b.non_coinbase_tx_count,
       issuance_atoms:null,burned_atoms:null,cumulative_issuance_atoms:null,cumulative_burned_atoms:null,
+      circulating_atoms:null,net_issuance_atoms:null,miner_atoms:null,foundation_atoms:null,treasury_atoms:null,
       gross_coinbase_payout_atoms:b.gross_coinbase_payout_atoms,explicit_burn_atoms:b.explicit_burn_atoms};
     const ref = computeReference([{time:Date.parse(b.bucket_start)/1000,work,payoutAtoms:testnet?payout:null}],options);
     const e = ref.efficiencies[0], r = ref.rates[0];

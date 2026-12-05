@@ -112,7 +112,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const history=nativeHistory.has(route), observations=sourceHistory.has(route), paged=history||observations;
   const allowed=new Set(route==='/oracle/methodology'?['snapshot_token']:paged
     ?['interval','page_size','cursor','snapshot_token','from','to','as_known_at']
-    :['window_blocks','snapshot_token','as_known_at','strict']);
+    :route==='/stats'?['window_blocks','snapshot_token']:['window_blocks','snapshot_token','as_known_at','strict']);
   if(observations)allowed.add('revisions');
   for(const key of search.keys())if(!allowed.has(key)||search.getAll(key).length!==1)return invalid('Unsupported or repeated oracle query parameter.');
   if(observations&&search.has('interval'))return invalid('Source observations are dated records, not interval aggregates.');
@@ -209,6 +209,8 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
           data.qualification.profile=context.identity?.profile??null;
           data.qualification.block_one=context.identity?.block_one??null;
           data.dataset_revision=dataset.revision;
+          data.mode=asKnownAt?'as_known':'revised';
+          data.as_known_at=asKnownAt;
           data.source_health=dataset.health;
           if(strict==='true'&&!data.qualification.strict_eligible)return unavailable('Strict verified commercial reference is unavailable.');
         }else{

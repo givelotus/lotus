@@ -11,7 +11,7 @@ const baseline=await bundledDatasets();
 const rate=baseline.electricity.at(-1);
 const scenario=baseline.efficiency[0];
 const testBlock={height:1n,time:now/1000,bits:0x1e7fffffn,totalSubsidyAtoms:null,minerRewardAtoms:null,coinbasePayoutAtoms:5_000_000_000n};
-function source(records,health){return {revision:'fixture',observations:records,health};}
+function source(records,health){return {revision:'1',observations:records,health};}
 
 test('bundled baseline contains qualified EIA record and explicitly modeled ratio',()=>{
   assert.equal(rate.value,'0.0952');
@@ -35,6 +35,8 @@ test('accepts valid max hardware text and provenance, rejects incompatible shape
   const badHealth={...healthy,failures:0};
   assert.throws(()=>datasets(source([rate],badHealth),source([measurement],measuredHealth)),/health/);
   assert.throws(()=>datasets(source([{...rate,region:'wrong'}],healthy),source([measurement],measuredHealth)),/electricity series/);
+  assert.throws(()=>datasets(source([{...rate,value:'9.52'}],healthy),source([measurement],measuredHealth)),/normalization mismatch/);
+  assert.throws(()=>datasets(source([{...rate,effective_to:'2026-10-02'}],healthy),source([measurement],measuredHealth)),/normalization mismatch/);
   assert.throws(()=>datasets(source([rate],healthy),source([{...measurement,numerator:'999'}],measuredHealth)),/ratio differs/);
   assert.throws(()=>datasets(source([rate],healthy),source([{...measurement,trial_count:'100'}],measuredHealth)),/whole-device evidence/);
   assert.throws(()=>datasets(source([rate],healthy),source([{...measurement,power_boundary:null}],measuredHealth)),/evidence incomplete/);

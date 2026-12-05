@@ -73,6 +73,7 @@ export interface BlockMetricInput {
   stakerRewardAtoms?: bigint | null;
   /** Treasury share in atoms (0n if none). */
   treasuryRewardAtoms?: bigint | null;
+  foundationRewardAtoms?: bigint | null;
   /** Protocol-burned native XPI in this block (50% base fee burn + explicit native burn + expiry sweeps), in atoms. */
   burnedAtoms?: bigint | null;
   /** Number of non-coinbase transactions in this block. */
@@ -381,6 +382,10 @@ export function computeEnergyPriceHistory(
       rate_effective_date:snap.assumptions.rate_effective_date,
       rate_effective_to:snap.assumptions.rate_effective_to,
       rate_carried_forward:snap.assumptions.rate_carried_forward,
+      electricity_observation_id:snap.assumptions.electricity_observations.length===1?snap.assumptions.electricity_observations[0]!.id:null,
+      efficiency_observation_id:snap.assumptions.efficiency_observations.length===1?snap.assumptions.efficiency_observations[0]!.id:null,
+      rate_source_status:snap.assumptions.electricity_observations.length===1?snap.assumptions.electricity_observations[0]!.status:'unavailable',
+      energy_assumption_status:snap.assumptions.efficiency_observations.length===1?snap.assumptions.efficiency_observations[0]!.status:'unavailable',
       electricity_observations:snap.assumptions.electricity_observations,
       efficiency_observations:snap.assumptions.efficiency_observations,
     };
@@ -451,6 +456,8 @@ export function computeNetworkStatsSnapshot(
       miner_atoms: atoms(tip.minerRewardAtoms),
       staker_atoms: atoms(tip.stakerRewardAtoms ?? null),
       treasury_atoms: atoms(tip.treasuryRewardAtoms ?? null),
+      foundation_atoms:atoms(tip.foundationRewardAtoms??null),
+      net_issuance_atoms:tip.totalSubsidyAtoms!==null&&tip.burnedAtoms!=null?(tip.totalSubsidyAtoms-tip.burnedAtoms).toString():null,
       burned_fees_atoms: atoms(tip.burnedAtoms ?? null),
       ...(tip.coinbasePayoutAtoms !== undefined ? { coinbase_payout_atoms: atoms(tip.coinbasePayoutAtoms) } : {}),
     },
@@ -513,6 +520,11 @@ export function computeNetworkStatsHistory(
       avg_block_interval_secs: avgIntervalSecs === null ? null : formatDecimal(avgIntervalSecs,2),
       non_coinbase_tx_count: String(bucketNonCoinbaseTx),
       issuance_atoms: atoms(bucketIssuance),
+      net_issuance_atoms:bucketIssuance!==null&&bucketBurned!==null?(bucketIssuance-bucketBurned).toString():null,
+      circulating_atoms:null,
+      miner_atoms:atoms(sumKnown(blocks.map(b=>b.minerRewardAtoms))),
+      foundation_atoms:atoms(sumKnown(blocks.map(b=>b.foundationRewardAtoms??null))),
+      treasury_atoms:atoms(sumKnown(blocks.map(b=>b.treasuryRewardAtoms??null))),
       burned_atoms: atoms(bucketBurned),
       cumulative_issuance_atoms: atoms(cumulativeIssuance),
       cumulative_burned_atoms: atoms(cumulativeBurned),
