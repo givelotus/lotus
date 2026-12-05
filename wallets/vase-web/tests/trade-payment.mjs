@@ -238,7 +238,7 @@ export async function openTradePaymentProof() {
 
     await button(sellerPage, 'Back to balance').click();
     await button(sellerPage, 'Refresh balance').click();
-    await button(sellerPage, 'Payments').click();
+    await button(sellerPage, 'All payments').click();
     await filter.fill('');
     await incoming.nth(1).waitFor();
     assert.equal(await incoming.count(), 2);
@@ -297,7 +297,7 @@ export async function openTradePaymentProof() {
     await status(sellerPage, /^Confirmed$/).waitFor();
     assert.equal(await sellerPage.getByLabel('Transaction ID', { exact: true }).inputValue(), suppliedId);
     await button(sellerPage, 'Back to balance').click();
-    await button(sellerPage, 'Payments').click();
+    await button(sellerPage, 'All payments').click();
     await filter.fill('');
     await status(sellerPage, 'Showing all payments.').waitFor();
     assert.equal(await incoming.count(), 2);

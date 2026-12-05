@@ -108,10 +108,12 @@ async function copyAddress() {
   <section class="receive-address" aria-label="Receiving address">
     <div class="address-details">
       <p class="address-label">{{ label }}</p>
-      <CompactAddress v-if="!showFull" :address="address" />
-      <textarea v-if="showFull" id="receive-address" ref="fullAddress" :value="address" readonly rows="3"
-        aria-label="Full receiving address" @focus="$event.target.select()"></textarea>
-      <p v-if="copyStatus" role="status" class="small">{{ copyStatus }}</p>
+      <div class="address-value">
+        <CompactAddress v-if="!showFull" :address="address" />
+        <textarea v-else id="receive-address" ref="fullAddress" :value="address" readonly rows="3"
+          aria-label="Full receiving address" @focus="$event.target.select()"></textarea>
+      </div>
+      <p role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
       <div class="request-amount">
         <label class="request-toggle"><input v-model="amountEnabled" type="checkbox" @change="updatePaymentRequest"> Request a specific amount</label>
         <template v-if="amountEnabled">
@@ -122,11 +124,11 @@ async function copyAddress() {
             <input id="split-people" v-model="splitPeople" type="number" min="1" max="1000" inputmode="numeric">
             <button type="button" class="secondary" @click="divideBill">Calculate share</button>
           </div>
-          <p v-if="splitStatus" class="small muted" role="status">{{ splitStatus }}</p>
-          <p v-if="requestError" class="error" role="alert">{{ requestError }}</p>
+          <p class="small muted request-feedback" role="status">{{ splitStatus }}</p>
+          <p class="error request-feedback" role="alert">{{ requestError }}</p>
         </template>
         <button type="button" :disabled="!paymentHash" @click="shareRequest">Share Vase request</button>
-        <p v-if="shareStatus" class="small" role="status">{{ shareStatus }}</p>
+        <p class="small request-feedback" role="status">{{ shareStatus }}</p>
       </div>
       <div class="actions">
         <button type="button" @click="copyAddress">Copy address</button>
@@ -139,8 +141,11 @@ async function copyAddress() {
       </div>
     </div>
     <div v-if="showQr" class="receive-code">
-      <img v-if="qr" :src="qr" :alt="amountEnabled ? 'QR code for an XPI payment request' : qrLabel" class="qr" width="192" height="192">
-      <p v-if="qrStatus" role="status" class="small">{{ qrStatus }}</p>
+      <div class="qr-frame">
+        <img v-if="qr" :src="qr" :alt="amountEnabled ? 'QR code for an XPI payment request' : qrLabel" class="qr" width="192" height="192">
+        <p v-else-if="qrStatus" role="status" class="small">{{ qrStatus }}</p>
+        <p v-else role="status" class="small muted">Preparing QR code…</p>
+      </div>
     </div>
   </section>
 </template>
@@ -148,19 +153,39 @@ async function copyAddress() {
 <style scoped>
 .receive-address, .address-details { min-inline-size: 0; }
 .receive-code { display: grid; justify-items: center; }
+.address-value { display: grid; align-items: center; min-block-size: 5rem; }
 .address-label { margin: .5rem 0 .2rem; }
-.receive-address textarea { resize: none; }
+.receive-address textarea { resize: none; block-size: 4.7rem; }
+.receive-status, .request-feedback { min-block-size: 1.45rem; margin: .25rem 0 0; }
+.request-feedback:empty, .receive-status:empty { visibility: hidden; }
 .request-amount { display: grid; gap: .45rem; margin-top: 1rem; padding: .8rem; border: 1px solid var(--border-subtle); border-radius: 1rem; }
 .request-toggle { display: flex; align-items: center; gap: .5rem; }
 .split-helper { display: flex; align-items: end; flex-wrap: wrap; gap: .45rem; }
 .split-helper label { width: 100%; }
 .split-helper input { max-width: 7rem; }
 .receive-address .actions { margin-top: .8rem; gap: .35rem; }
+.receive-address .actions button { min-block-size: 2.8rem; white-space: nowrap; }
+.receive-address .actions .text-button { min-inline-size: 11rem; }
+.qr-frame {
+  display: grid;
+  place-items: center;
+  inline-size: min(12rem, 100%);
+  aspect-ratio: 1;
+  padding: .65rem;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #fff;
+  color: #475569;
+  text-align: center;
+}
+.qr-frame .qr { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; margin: 0; }
+.qr-frame p { margin: .5rem; }
 @media (min-width: 52rem) {
   :global(.live-wallet .receive-address) {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.35rem; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: 1.35rem; align-items: start;
   }
-  :global(.live-wallet .receive-code .qr) { inline-size: min(10rem, 23vw); max-inline-size: 192px; margin: 0; }
+  :global(.live-wallet .qr-frame) { inline-size: 12rem; }
   :global(.live-wallet .address-label) { margin-top: 0; }
   :global(.live-wallet .receive-address .actions) { display: flex; flex-wrap: wrap; }
 }

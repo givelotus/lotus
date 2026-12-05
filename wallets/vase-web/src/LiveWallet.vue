@@ -600,11 +600,14 @@ onBeforeUnmount(() => {
       <section class="recent-payments" aria-labelledby="recent-payments">
         <header>
           <h2 id="recent-payments">Recent payments</h2>
-          <button type="button" class="text-button" :disabled="busy && !history" @click="show('history')">Payments</button>
+          <button type="button" class="text-button" @click="show('history')">All payments</button>
         </header>
         <p v-if="historyStatus" role="status" class="small muted">{{ historyStatus }}</p>
         <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
           :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
+        <p v-if="history && history.length > recentPayments.length" class="small muted history-preview-hint">
+          Showing the {{ recentPayments.length }} most recent of {{ history.length }} payments. Select All payments to view your full private history.
+        </p>
       </section>
       <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
     </section>
@@ -692,7 +695,7 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else-if="screen === 'history'">
-        <p class="small muted">Incoming payments appear here after the network confirms them.</p>
+        <p class="small muted">Your sent and received payments appear here as the network indexes them. This history is private to this wallet.</p>
         <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
         <p role="status" class="small muted">{{ historyStatus || 'Payment history is up to date.' }}</p>
         <label for="payment-id-filter">Find by transaction ID</label>
@@ -850,6 +853,7 @@ onBeforeUnmount(() => {
   margin-bottom: .35rem;
 }
 .recent-payments h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.history-preview-hint { margin-block: .75rem 0; }
 .home-links button { font-size: .85rem; padding: .4rem .8rem; min-height: 44px; }
 .empty-onboarding {
   margin-top: 1rem;

@@ -87,7 +87,7 @@ try {
   await staleEmptyHistory.waitFor();
   assert.ok(blockedReads > 0);
   assert.equal(await emptyHistory.count(), 0);
-  await button(first, 'Payments').click();
+  await button(first, 'All payments').click();
   await staleEmptyHistory.waitFor();
   assert.equal(await emptyHistory.count(), 0);
   await first.unroute('**/chronik/**', failRead);

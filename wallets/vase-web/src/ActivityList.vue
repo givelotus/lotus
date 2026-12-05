@@ -29,7 +29,7 @@ function contactFor(address) {
   <p v-if="!records.length">No payments yet.</p>
   <ul v-else class="payment-history">
     <li v-for="record in records" :key="record.txid">
-      <button type="button" class="secondary" :disabled="disabled" @click="$emit('open', record.txid)">
+      <button type="button" class="secondary payment-card" :disabled="disabled" @click="$emit('open', record.txid)">
         <span v-if="contactFor(record.recipient)" class="contact-avatar" aria-hidden="true">{{ monogram(contactFor(record.recipient)) }}</span>
         <strong>{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
           {{ formatXpi(record.value) }}</strong>
@@ -46,26 +46,27 @@ function contactFor(address) {
 </template>
 
 <style scoped>
-.payment-history { padding: 0; list-style: none; }
-.payment-history li { margin-bottom: .6rem; }
-.payment-history button {
+.payment-history { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.payment-history li { min-inline-size: 0; }
+.payment-history .payment-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: .25rem;
   width: 100%;
   padding: .75rem .9rem;
+  box-sizing: border-box;
   text-align: left;
   background: var(--bg-surface-elevated);
   border-color: var(--border-subtle);
 }
-.payment-history button:hover:not(:disabled) {
+.payment-history .payment-card:hover:not(:disabled) {
   background: var(--bg-secondary-hover);
   border-color: var(--border-strong);
 }
-.payment-history span { font-size: .84rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.payment-history .payment-card > span { font-size: .84rem; color: var(--text-secondary); overflow-wrap: anywhere; }
 .payment-history .contact-name { font-size: .9rem; font-weight: 650; color: var(--text-primary); }
 .payment-history .contact-avatar { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: #0b0e14; background: #e85d99; font-weight: 750; }
 .payment-history .private-note { color: var(--text-primary); }
 .payment-history .relative-time { font-size: .75rem; }
-.payment-history .pay-again { margin: .15rem 0 .5rem; }
+.payment-history .pay-again { min-block-size: 2.75rem; margin: .15rem 0 0; }
 </style>

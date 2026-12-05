@@ -90,6 +90,16 @@ try {
   await button('Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
   assert.match(address, /^rxpi1p/);
+  const receiveGeometry = async () => {
+    const actionButtons = await page.locator('.receive-address .actions button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height].map((value) => Math.round(value));
+      }));
+    const qr = await page.locator('.qr-frame').boundingBox();
+    return { actionButtons, qr: qr && [qr.x, qr.y, qr.width, qr.height].map((value) => Math.round(value)) };
+  };
+  const beforeCopy = await receiveGeometry();
   assert.deepEqual(compactLayout, {
     middleClipped: true, ellipsis: 'ellipsis', suffixVisible: true, suffix: address.slice(-8),
   });
@@ -97,6 +107,11 @@ try {
   assert.equal(await button('Show QR code').count(), 0);
   await button('Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), address);
+  await page.getByRole('status').filter({ hasText: 'Address copied.' }).waitFor();
+  assert.deepEqual(await receiveGeometry(), beforeCopy, 'copy feedback must not move Receive controls or QR');
+  await button('Show shortened address').click();
+  assert.deepEqual(await receiveGeometry(), beforeCopy, 'address disclosure must keep controls and QR in place');
+  await button('Show full address').click();
   execFileSync(process.execPath, ['scripts/fund-live.mjs', address], { stdio: 'inherit' });
   await button('Back to balance').click();
   await button('Refresh balance').click();
@@ -197,7 +212,8 @@ try {
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await button('Unlock wallet').click();
   await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
-  await button('Payments').click();
+  await button('All payments').click();
+  await page.getByRole('heading', { name: 'Payments', exact: true }).waitFor();
   await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
   await waitText('[role="status"]', 'Confirmed');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), receiptOne.txid);

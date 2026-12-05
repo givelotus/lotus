@@ -62,7 +62,7 @@ async function newWallet() {
 async function received(wallet, payment, screenshot) {
   await button(wallet.page, 'Refresh balance').click();
   await waitText(wallet.page, '#live-balance', formatXpi(BigInt(payment.amount_atoms)));
-  await button(wallet.page, 'Payments').click();
+  await button(wallet.page, 'All payments').click();
   await wallet.page.getByRole('button', { name: new RegExp(`^Received ${formatXpi(BigInt(payment.amount_atoms))}`) }).click();
   await waitText(wallet.page, '[role="status"]', /^Confirmed$/);
   assert.equal(await wallet.page.getByLabel('Transaction ID').inputValue(), payment.txid);

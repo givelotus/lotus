@@ -201,7 +201,7 @@ async function receivingAddress(page) {
   return address;
 }
 async function assertWalletPayment(page, txid, label = /^Sent 1\.23/, debit) {
-  await press(page, 'Payments');
+  await press(page, 'All payments');
   await page.getByLabel('Find by transaction ID').fill(txid);
   await page.getByText('One matching payment.', { exact: true }).waitFor();
   await page.getByRole('button', { name: label }).press('Enter');
