@@ -10,7 +10,7 @@ const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 
 const localExplorerCommands = `git clone https://github.com/givelotus/lotus.git
-cd lotus/explorer/v2 && npm ci
+cd lotus/explorer && npm ci
 CHRONIK_URL=http://127.0.0.1:18331 npm run dev`
 </script>
 
@@ -118,7 +118,7 @@ CHRONIK_URL=http://127.0.0.1:18331 npm run dev`
     <p>
       Explore the live public testnet right now at
       <a :href="config.publicExplorer || 'https://explorer.lotus.net/'" target="_blank" rel="noopener">explorer.lotus.net ↗</a>,
-      or <a href="https://github.com/givelotus/lotus/tree/main/explorer/v2" target="_blank" rel="noopener">browse the Explorer source and Chronik API contract &rarr;</a>
+      or <a href="https://github.com/givelotus/lotus/tree/main/explorer" target="_blank" rel="noopener">browse the Explorer source and Chronik API contract &rarr;</a>
     </p>
   </main>
 </template>
