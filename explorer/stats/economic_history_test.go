@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -497,5 +498,29 @@ func TestPostgresEconomicFullBucket(t *testing.T) {
 		if bucket.FirstTime != strconv.Itoa(firstDay+3610) || bucket.LastTime != strconv.Itoa(firstDay+3601) || bucket.FirstHeight != "0" || bucket.LastHeight != "729" {
 			t.Fatalf("height/time endpoints lost: %+v", bucket)
 		}
+	}
+}
+
+func TestNativeBusyRetryBound(t *testing.T) {
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) <= 3 {
+			http.Error(w, "busy", 503)
+			return
+		}
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+	base, _ := url.Parse(server.URL)
+	s := source{base, sourceClient(), identity{}}
+	var result map[string]bool
+	if err := s.get(t.Context(), "fixture", nil, &result); err != nil || requests.Load() != 4 || !result["ok"] {
+		t.Fatalf("retry failed requests=%d result=%v err=%v", requests.Load(), result, err)
+	}
+	// Cancellation must not keep waiting for additional retry delays.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.get(ctx, "fixture", nil, &result); err == nil {
+		t.Fatal("canceled read succeeded")
 	}
 }

@@ -12,13 +12,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 const (
-	economicReadConcurrency = 8
-	maxNativeOutputs        = 256
-	outputPageSize          = 32
+	maxNativeOutputs = 256
+	outputPageSize   = 32
 	// Explicit-burn coverage is separate from gross coinbase payout. Do not
 	// let unusually busy blocks hold up all chain history: leave explicit burn
 	// unknown unless every output in a safely bounded traversal was verified.
@@ -413,45 +411,17 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 
 func (s source) collectEconomic(ctx context.Context, obs observation, suffix []block) (map[int64]economicFact, error) {
 	results := make(map[int64]economicFact, len(suffix))
-	if len(suffix) == 0 {
-		return results, nil
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var mutex sync.Mutex
-	var once sync.Once
-	var firstErr error
-	var workers sync.WaitGroup
-	jobs := make(chan block, len(suffix))
+	// The native index admits a single detailed read at a time. Serializing
+	// here prevents self-induced HTTP 503 and preserves the pinned source.
 	for _, b := range suffix {
-		jobs <- b
-	}
-	close(jobs)
-	for i := 0; i < min(economicReadConcurrency, len(suffix)); i++ {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			for b := range jobs {
-				if ctx.Err() != nil {
-					return
-				}
-				fact, err := s.blockEconomic(ctx, obs, b)
-				if err != nil {
-					once.Do(func() { firstErr = fmt.Errorf("economic facts at height %d: %w", b.height, err); cancel() })
-					return
-				}
-				mutex.Lock()
-				results[b.height] = fact
-				mutex.Unlock()
-			}
-		}()
-	}
-	workers.Wait()
-	if firstErr != nil {
-		return nil, firstErr
-	}
-	if len(results) != len(suffix) {
-		return nil, ctx.Err()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		fact, err := s.blockEconomic(ctx, obs, b)
+		if err != nil {
+			return nil, fmt.Errorf("economic facts at height %d: %w", b.height, err)
+		}
+		results[b.height] = fact
 	}
 	return results, nil
 }
