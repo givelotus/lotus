@@ -92,7 +92,7 @@
     "ecosystem": {
       "heading": "Xây dựng trên Lotus",
       "more": "Xem toàn bộ hệ sinh thái →",
-      "intro": "Những ứng dụng thực tế đang được xây dựng trên nền thanh toán, token bản địa và covenant của Lotus — từ sàn giao dịch phi lưu ký, đấu giá kín đến nhắn tin không rác và mạng xã hội.",
+      "intro": "Các ứng dụng thực tế đang xây dựng trên thanh toán, token gốc và covenant của Lotus—từ sàn giao dịch không lưu ký và thị trường dự đoán đến học tập, nạp điện thoại và nhắn tin riêng tư.",
       "padmaswap": {
         "subtitle": "Token & giao dịch giao ngay · Staging",
         "body": "Khởi tạo token bản địa trên Lotus và giao dịch trên bể thanh khoản tích hằng số cùng lệnh giới hạn phi lưu ký — thực thi trực tiếp bằng covenant của Lotus mà không cần hợp đồng bọc.",
@@ -103,20 +103,20 @@
         "body": "Dự đoán nhị phân và hợp đồng tương lai giới hạn phi lưu ký, tự động tất toán bằng quy tắc chi tiêu trên chuỗi — không khóa vận hành và không bên trung gian giữ tiền.",
         "cta": "Mở bản xem trước ↗"
       },
-      "bidenvelope": {
-        "subtitle": "Đấu giá bỏ phiếu kín · Staging",
-        "body": "Đấu giá trực tuyến bỏ phiếu kín, chống nâng giá ảo và chống đặt giá phút chót — không ai, kể cả người tổ chức, có thể xem trước mức giá khi đồng hồ chưa kết thúc.",
-        "cta": "Mở bản xem trước ↗"
+      "learngains": {
+        "subtitle": "Học tập & nhận XPI",
+        "body": "Nền tảng học thích ứng miễn phí với lặp lại ngắt quãng và toán học tương tác—có chế độ tùy chọn thưởng trực tiếp bằng XPI khi bạn học.",
+        "cta": "Truy cập learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Nhắn tin riêng tư & tiền tệ",
         "body": "Nhắn tin mã hóa riêng tư và diễn đàn cộng đồng theo phong cách Signal/Telegram với thanh toán XPI bản địa cùng tem chống spam — loại bỏ thư rác mà không cần quảng cáo hay thuật toán.",
         "cta": "Khám phá Rapture →"
       },
-      "pairamour": {
-        "subtitle": "Hẹn hò · Sắp hỗ trợ Lotus",
-        "body": "Ứng dụng hẹn hò thực tế hiện đại (“Tìm mảnh ghép của bạn”) cho kết nối nhanh chóng, trực tiếp — sắp tích hợp thanh toán Lotus bản địa.",
-        "cta": "Truy cập pairamour.com ↗"
+      "topup": {
+        "subtitle": "Nạp điện thoại, data & thẻ quà tặng · Sắp ra mắt",
+        "body": "Cửa hàng không cần tài khoản để nạp tiền điện thoại, gói dữ liệu, hóa đơn trả trước, eSIM du lịch và thẻ quà tặng—thanh toán trực tiếp bằng XPI qua Vase.",
+        "cta": "Sắp ra mắt"
       }
     },
     "bridge": {
