@@ -278,10 +278,11 @@ V2BuiltTransaction buildV2Payment({
   required List<int> changeBranchRoot,
   required int tipHeight,
   required Uint8List Function() auxRand,
+  List<V2Output> extraOutputs = const [],
   V2FeePolicy policy = V2FeePolicy.recommended,
 }) {
   if (recipients.isEmpty) throw const V2PaymentException('no recipients');
-  if (recipients.length + 1 > maxV2Outputs) {
+  if (recipients.length + extraOutputs.length + 1 > maxV2Outputs) {
     throw const V2PaymentException('too many recipients');
   }
   var amount = BigInt.zero;
@@ -313,7 +314,11 @@ V2BuiltTransaction buildV2Payment({
     total += c.output.value;
     final n = selected.length;
     final withChange = policy.requiredFee(
-      v2EstimateKeyHashPaymentSize(n, recipients.length + 1),
+      _estimatePaymentOutputSize(
+        n,
+        recipients.length + extraOutputs.length + 1,
+        extraOutputs,
+      ),
       n,
     );
     if (total >= amount + withChange + policy.dustLimit) {
@@ -322,7 +327,11 @@ V2BuiltTransaction buildV2Payment({
       break;
     }
     final without = policy.requiredFee(
-      v2EstimateKeyHashPaymentSize(n, recipients.length),
+      _estimatePaymentOutputSize(
+        n,
+        recipients.length + extraOutputs.length,
+        extraOutputs,
+      ),
       n,
     );
     if (total >= amount + without) {
@@ -336,6 +345,7 @@ V2BuiltTransaction buildV2Payment({
   final outputs = [
     for (final r in recipients)
       V2Output.payment(r.amount, r.address.branchRoot),
+    ...extraOutputs,
     if (change > BigInt.zero) V2Output.payment(change, changeBranchRoot),
   ];
   final tx = V2Transaction(
@@ -372,7 +382,11 @@ V2BuiltTransaction buildV2Payment({
   }
   final wire = tx.encode();
   if (wire.length !=
-      v2EstimateKeyHashPaymentSize(selected.length, outputs.length)) {
+      _estimatePaymentOutputSize(
+        selected.length,
+        outputs.length,
+        extraOutputs,
+      )) {
     throw const V2PaymentException('size estimate mismatch');
   }
   final ids = tx.identities(chainId);
@@ -385,3 +399,14 @@ V2BuiltTransaction buildV2Payment({
     change > BigInt.zero ? outputs.last : null,
   );
 }
+
+int _estimatePaymentOutputSize(
+  int inputs,
+  int outputCount,
+  List<V2Output> extraOutputs,
+) =>
+    v2EstimateKeyHashPaymentSize(inputs, outputCount) +
+    extraOutputs.fold<int>(
+      0,
+      (size, output) => size + output.encode().length - v2PaymentOutputSize,
+    );

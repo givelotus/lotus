@@ -21,3 +21,4 @@ export 'src/multichain/block.dart';
 export 'src/multichain/curve.dart';
 
 export 'src/multichain/payment_code.dart';
+export 'src/multichain/vase_handle.dart';
