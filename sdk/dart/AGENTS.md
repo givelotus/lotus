@@ -5,7 +5,7 @@
   compatibility exports, and ASN1Utils delegates to upstream public DER APIs.
   No Git crypto fork or independent ASN.1 integer codec remains. Do not replace compact unsigned
   32-byte signature limbs with DER's signed variable-length integer encoding.
-- Lotus TxIds follow current C++ `ComputeTxId`/`TxOutputsMerkleRoot`: output leaves
+- Lotus Legacy TxIds follow the legacy C++ `ComputeTxId`/`TxOutputsMerkleRoot`: output leaves
   hash the serialized CTxOut (value, CompactSize script length, script bytes),
   and the final preimage includes version, both roots/heights and locktime.
 - `LotusBlockHeader` parses 160 bytes and uses layered single SHA256. The legacy
