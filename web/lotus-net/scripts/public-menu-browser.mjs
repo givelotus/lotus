@@ -5,7 +5,12 @@ const origin = process.env.LOTUS_SITE_URL ?? 'https://lotus.net';
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch();
   try {
-    const page = await browser.newPage({ viewport: {width: 320, height: 568} });
+    const page = await browser.newPage({ viewport: {width: 1024, height: 768} });
+    await page.goto(origin + '/');
+    assert.equal(await page.getByRole('button', {name: 'Menu', exact: true}).isVisible(), false);
+    assert.equal(await page.getByRole('navigation', {name: 'Main'}).isVisible(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.setViewportSize({width: 320, height: 568});
     let release;
     const loading = new Promise(resolve => { release = resolve; });
     await page.route(/\/_nuxt\/[^?]+\.js(?:\?|$)/, async route => {
@@ -27,6 +32,10 @@ for (const engine of [chromium, webkit]) {
       assert.equal(await menu.getAttribute('aria-expanded'), 'false');
       release();
       await menu.and(page.locator(':enabled')).waitFor();
+      await menu.click();
+      assert.equal(await nav.evaluate(element => getComputedStyle(element).position), 'fixed');
+      await page.keyboard.press('Escape');
+      assert.equal(await menu.getAttribute('aria-expanded'), 'false');
       await menu.focus();
       await page.keyboard.press('Enter');
       const community = nav.getByRole('link', {name: 'Community', exact: true});
