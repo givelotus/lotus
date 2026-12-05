@@ -5,6 +5,7 @@ import { concatBytes } from '../bytes.js'
 import type { LotusV2ChainDescriptor } from '../chain/types.js'
 import { ecdh, tweakAddPrivateKey, tweakAddPublicKey } from '../curve.js'
 import { privateKeyFromSecretBytes, publicFromPrivate } from '../keys.js'
+import { deriveHdPath, hdPrivateFromSeed } from '../hd.js'
 import { blake3Hash } from './hash.js'
 import { decodeLotusV2Address, encodeLotusV2Address } from './address.js'
 import { lotusV2BranchLeaf } from './hash.js'
@@ -17,10 +18,18 @@ export interface LotusPaymentCode {
   readonly spendPublicKey: Uint8Array
 }
 
+export interface LotusPaymentCodeKeys {
+  readonly code: LotusPaymentCode
+  /** Even-Y normalized BIP32 children. Keep these only in the encrypted wallet. */
+  readonly scanSecret: Uint8Array
+  readonly spendSecret: Uint8Array
+}
+
+export const LOTUS_PAYMENT_CODE_ROOT_PATH = "m/44'/10605'/0'/2'"
+
 export interface LotusPaymentCodeNetworkBinding {
   readonly chainId: string
   readonly genesis: string
-  readonly profileId: string
 }
 
 export interface PaymentCodeFetchResponse {
@@ -97,8 +106,7 @@ function chainContext(
 ): Uint8Array {
   if (
     binding.chainId !== chain.chainId ||
-    !/^[0-9a-f]{64}$/.test(binding.genesis) ||
-    !/^[0-9a-f]{64}$/.test(binding.profileId)
+    !/^[0-9a-f]{64}$/.test(binding.genesis)
   )
     throw new TypeError(
       'payment-code network binding does not match the chain descriptor',
@@ -108,7 +116,6 @@ function chainContext(
     ascii('Lotus/payment-code/network/1\0'),
     id,
     fromHex(binding.genesis),
-    fromHex(binding.profileId),
   ])
 }
 
@@ -177,6 +184,43 @@ export function lotusPaymentCodePublicKeys(
   return {
     scanPublicKey: publicX(scanSecret),
     spendPublicKey: publicX(spendSecret),
+  }
+}
+
+/** Derive both payment-code keys from the wallet's existing BIP39/BIP32 seed. */
+export function deriveLotusPaymentCodeKeys(
+  seed: Uint8Array,
+  account = 0,
+): LotusPaymentCodeKeys {
+  if (!Number.isSafeInteger(account) || account < 0 || account > 0x7fffffff)
+    throw new RangeError(
+      'payment-code account must be a nonnegative BIP32 index',
+    )
+  const master = hdPrivateFromSeed(seed)
+  if (!master.ok)
+    throw new RangeError(`could not derive BIP32 master: ${master.error.code}`)
+  const accountPath = `m/44'/10605'/${account}'/2'`
+  const paymentRoot = deriveHdPath(master.value, accountPath)
+  if (!paymentRoot.ok)
+    throw new RangeError(
+      `could not derive payment-code root: ${paymentRoot.error.code}`,
+    )
+  const scan = deriveHdPath(paymentRoot.value, "m/0'")
+  if (!scan.ok)
+    throw new RangeError(
+      `could not derive payment-code scan key: ${scan.error.code}`,
+    )
+  const spend = deriveHdPath(paymentRoot.value, "m/1'")
+  if (!spend.ok)
+    throw new RangeError(
+      `could not derive payment-code spend key: ${spend.error.code}`,
+    )
+  const scanSecret = evenScalar(scan.value.privateKey.bytes)
+  const spendSecret = evenScalar(spend.value.privateKey.bytes)
+  return {
+    code: lotusPaymentCodePublicKeys(scanSecret, spendSecret),
+    scanSecret,
+    spendSecret,
   }
 }
 
@@ -311,7 +355,7 @@ async function verifyChronikBinding(
     throw new Error(`Chronik status failed: HTTP ${statusResponse.status}`)
   const status = (await statusResponse.json()) as {
     ready?: boolean
-    binding?: { chain_id: string; genesis: string; profile_id: string }
+    binding?: { chain_id: string; genesis: string }
     capabilities?: { branches?: boolean; outputs?: boolean }
   }
   if (
@@ -320,10 +364,9 @@ async function verifyChronikBinding(
     status.capabilities.outputs !== true ||
     !status.binding ||
     status.binding.chain_id !== binding.chainId ||
-    status.binding.genesis !== binding.genesis ||
-    status.binding.profile_id !== binding.profileId
+    status.binding.genesis !== binding.genesis
   )
-    throw new Error('Chronik belongs to a different Lotus network profile')
+    throw new Error('Chronik belongs to a different Lotus chain')
   return `${apiBase.replace(/\/$/, '')}/v2/explorer/v1/branches/outputs`
 }
 
