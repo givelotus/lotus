@@ -92,6 +92,7 @@ try{
       await stat.waitFor();
       await stat.click();
       await page.locator('.analytics-chart').waitFor();
+      await page.getByRole('slider',{name:'Inspect chart point'}).waitFor();
       await page.getByText(/View exact data table/).click();
       await page.getByRole('table').waitFor();
       await checkWidths('network chart');

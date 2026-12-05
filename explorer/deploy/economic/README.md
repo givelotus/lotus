@@ -95,11 +95,11 @@ public inbound access.
   socket-only PostgreSQL tests in pinned toolchain/test containers. Immutable
   image contains the same baseline and stats binary. A release marker binds
   the enhanced smoke acceptance to the exact artifact.
-- Initial schema migration happens before app startup. Chain reconciliation
+- Initial schema migration happens before app startup. If the chain outgrows the 12-minute startup budget, pre-backfill the isolated candidate DB with the same reviewed immutable digest and keep the ordinary production deployment unchanged until the source reaches the live anchor. Chain reconciliation
   progresses in bounded batches from genesis, checking pin/ancestry and
   publishing only qualified revisions. Startup probe `/economic-readyz`
-  prevents the candidate serving until durable anchor and both source
-  series are available; normal readiness remains the native chain check
+  prevents the candidate serving until the durable anchor, both source
+  series and a successful current EIA poll are available; normal readiness remains the native chain check
   to avoid short-reconciliation-lag flapping. Staging smoke must wait for
   actual positive qualified current reference, persistent live EIA health,
   native totals, real price/stats histories, source observations, method
