@@ -1,0 +1,195 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Window } from 'happy-dom';
+import { Client } from '../dist/client.js';
+import { analyticsDetail, networkAnalytics, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
+import { priceValue, price, stats, block, envelope, history } from './analytics-fixtures.mjs';
+
+const mount = () => {
+  const window = new Window({url:'http://127.0.0.1:9090/#/network'});
+  window.document.body.innerHTML='<p class="network-label">PUBLIC TESTNET · TEST FUNDS ONLY</p><main></main>';
+  globalThis.document=window.document;
+  globalThis.location=window.location;
+  return window;
+};
+const wait = async predicate => {
+  for (let i=0;i<150;i++) {
+    if(predicate()) return;
+    await new Promise(r=>setTimeout(r,5));
+  }
+  assert.ok(predicate(),'Timed out waiting for analytics state');
+};
+function clientFor(calls, options={}) {
+  return new Client('http://127.0.0.1:9090', async (url, init) => {
+    const u=new URL(url);
+    const path=u.pathname.replace('/v1/explorer','');
+    calls.push({path, params:u.searchParams});
+    if(options.delay && path===options.delay.path) await options.delay.promise;
+    if(path===options.fail) return Response.json({api_version:'1',error:{code:'index_unavailable',meaning:'Synthetic unavailable'},snapshot:null,coverage:null},{status:503});
+    if(path==='/price') return Response.json(envelope(price));
+    if(path==='/stats') return Response.json(envelope(options.stats ?? stats));
+    if(path.endsWith('/history')) {
+      return Response.json(envelope(history(u,{
+        pageSize:options.pageSize,partialBurn:options.partialBurn,
+        datasetRevision:options.changeRevision&&u.searchParams.has('cursor')?'dataset-2':'dataset-1',
+      })));
+    }
+    throw new Error('Unexpected path '+path);
+  },{backoffMs:[]});
+}
+const technical = value => {
+  const pre=document.createElement('pre');
+  pre.textContent=JSON.stringify(value);
+  return pre;
+};
+
+test('route ranges are bounded, UTC-aligned and separate from current window',()=>{
+  const now=Date.parse('2026-11-24T12:13:14Z');
+  const sel=selectionFor('/price?metric=avu&range=24h&window_blocks=12&snapshot_token=not-forwarded');
+  const request=rangeRequest(sel,now);
+  assert.equal(sel.metric.id,'avu');assert.equal(sel.window,'12');
+  assert.equal(request.to-request.from,24*3600000);
+  assert.equal(request.route,'/price/history?interval=1h&page_size=100&from=2026-11-23T13%3A00%3A00Z&to=2026-11-24T13%3A00%3A00Z');
+  const daily=rangeRequest(selectionFor('/stats?metric=hashrate&range=90d'),now);
+  assert.equal(daily.to-daily.from,90*86400000);
+  assert.equal(rangeRequest(selectionFor('/stats?range=all'),now).route,'/stats/history?interval=1d&page_size=100');
+  const custom=selectionFor('/stats?metric=explicit_burn&range=custom&from=2026-10-01&to=2026-10-04');
+  assert.equal(rangeRequest(custom,now).route,'/stats/history?interval=1d&page_size=100&from=2026-10-01&to=2026-10-04');
+  assert.match(selectionFor('/stats?range=custom&from=2026-02-30&to=2026-03-01').note,/unsupported/);
+  assert.match(selectionFor('/stats?metric=invalid&range=999d&window_blocks=721').note,/unsupported/);
+  assert.equal(significant(priceValue),'2.78e-14');
+  assert.equal(significant('0'),'0');
+  assert.equal(significant('10000000'),'10,000,000');
+});
+
+test('dashboard links price and metrics without making claims for missing accounting',async()=>{
+  const win=mount();const calls=[];const controller=new AbortController();
+  try {
+    const view=networkAnalytics(clientFor(calls),controller.signal,envelope({}),[block]);
+    const main=win.document.querySelector('main');main.append(...view.elements);
+    assert.match(main.textContent,/Reference only.*Not a market price/);
+    assert.match(main.textContent,/Loading/);
+    view.start();
+    await wait(()=>main.querySelector('a[href="#/price?metric=usd&range=7d"]'));
+    assert.match(main.querySelector('a[href="#/price?metric=usd&range=7d"]').textContent,/2.78e-14 USD\/XPI/);
+    assert.match(main.textContent,/Electricity source is stale/);
+    assert.match(main.textContent,/Declared hardware model/);
+    assert.match(main.textContent,/Uses gross coinbase payout/);
+    assert.match(main.textContent,/not qualified for strict consumers/);
+    assert.match(main.querySelector('a[href="#/stats?metric=supply&range=7d"]').textContent,/Unavailable/);
+    assert.match(main.querySelector('a[href="#/stats?metric=miner&range=7d"]').textContent,/Unavailable/);
+    assert.match(main.querySelector('a[href="#/stats?metric=hashrate&range=7d"]').textContent,/94 H\/s/);
+    assert.match(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]').textContent,/1.235 XPI.*Cumulative/);
+    assert.match(main.querySelector('a[href="#/stats?metric=gross_payout&range=7d"]').textContent,/6,000 XPI.*Cumulative/);
+    assert.deepEqual(calls.map(c=>c.path).sort(),['/price','/stats']);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('range chart pages one snapshot, preserves exact values and gaps with keyboard/touch selection',async()=>{
+  const win=mount();const calls=[];const controller=new AbortController();
+  try {
+    const view=analyticsDetail('/price?metric=usd&range=7d&window_blocks=12',clientFor(calls,{pageSize:3}),controller.signal,technical);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('.analytics-table'));
+    const currentRequest=calls.find(c=>c.path==='/price');
+    assert.equal(currentRequest.params.get('window_blocks'),'12');
+    const histories=calls.filter(c=>c.path==='/price/history');
+    assert.equal(histories.length,2);
+    assert.equal(histories[0].params.has('metric'),false);
+    assert.equal(histories[0].params.has('range'),false);
+    assert.equal(histories[0].params.has('window_blocks'),false);
+    assert.equal(histories[1].params.get('snapshot_token'),'fixture-token');
+    assert.equal(histories[1].params.get('cursor'),'3');
+    const rows=[...main.querySelectorAll('table tbody tr')];
+    assert.equal(rows.length,7);
+    assert.equal(rows[0].cells[1].textContent,priceValue);
+    assert.match(rows[1].textContent,/No observation returned/);
+    assert.match(rows[2].textContent,/Provisional/);
+    assert.match(rows[3].textContent,/Metric unavailable/);
+    assert.match(main.textContent,/Partial history coverage/);
+    assert.match(main.textContent,/revised source observations/);
+    assert.ok(main.querySelector('svg[role=img]'));
+    const path=main.querySelector('.analytics-series-line').getAttribute('d');
+    assert.equal((path.match(/M /g)||[]).length,3,'No connecting line over missing or null buckets');
+    const slider=main.querySelector('.analytics-slider input');
+    slider.value='1';slider.dispatchEvent(new win.Event('input'));
+    assert.match(slider.getAttribute('aria-valuetext'),/Unavailable.*No observation returned/);
+    assert.match(main.querySelector('.analytics-selected').textContent,/Unavailable.*No observation returned/);
+    assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'7 days');
+    assert.match(main.querySelector('.analytics-ranges a').hash,/range=24h/);
+    assert.equal(main.querySelector('a[href="/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('current unavailable does not hide valid history, stale pages never render a partial chart',async()=>{
+  const win=mount();const controller=new AbortController();
+  try {
+    const main=win.document.querySelector('main');
+    const calls=[];
+    const first=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor(calls,{fail:'/stats'}),controller.signal,technical);
+    main.append(...first.elements);first.start();
+    await wait(()=>main.querySelector('.analytics-table'));
+    assert.match(main.textContent,/Temporarily unavailable/);
+    assert.ok(main.querySelector('.analytics-panel button'));
+    assert.equal(main.querySelector('table tbody tr').cells[1].textContent,'1.234567');
+    main.replaceChildren();
+    const second=analyticsDetail('/price?range=7d',clientFor([],{pageSize:3,changeRevision:true}),controller.signal,technical);
+    main.append(...second.elements);second.start();
+    await wait(()=>main.textContent.includes('The indexed snapshot or data revision changed'));
+    assert.equal(main.querySelector('.analytics-table'),null);
+    assert.match(main.textContent,/2.78e-14/);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('all available shows explicit bounded history with at most four pages',async()=>{
+  const win=mount();const controller=new AbortController();const calls=[];
+  try {
+    const view=analyticsDetail('/stats?metric=burned&range=all',clientFor(calls),controller.signal,technical);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(calls.filter(c=>c.path==='/stats/history').length,4);
+    assert.equal(main.querySelectorAll('table tbody tr').length,366);
+    assert.match(main.textContent,/latest bounded range \(up to 366 days\)/);
+    assert.match(main.textContent,/No available cumulative protocol burns observations/);
+    assert.equal(main.querySelector('svg'),null);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('aborted navigation ignores late results',async()=>{
+  const win=mount();const controller=new AbortController();
+  let release;
+  try {
+    const delay={path:'/price',promise:new Promise(r=>{release=r;})};
+    const view=analyticsDetail('/price',clientFor([],{delay}),controller.signal,technical);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    controller.abort();release();
+    await new Promise(r=>setTimeout(r,25));
+    assert.equal(main.querySelector('.analytics-hero-value'),null);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('partial genesis-known counts cannot establish cumulative native payout or explicit burns',async()=>{
+  const win=mount();const controller=new AbortController();
+  try {
+    const partial=structuredClone(stats);
+    partial.accounting.totals.burn_known_blocks='1000';
+    const view=networkAnalytics(clientFor([],{stats:partial}),controller.signal,envelope({}),[block]);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]'));
+    assert.match(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]').textContent,/Unavailable/);
+    assert.match(main.querySelector('a[href="#/stats?metric=gross_payout&range=7d"]').textContent,/6,000 XPI/);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('unqualified bucket metric coverage cannot turn a partial native burn into a period total',async()=>{
+  const win=mount();const controller=new AbortController();
+  try {
+    const view=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor([],{partialBurn:true}),controller.signal,technical);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('.analytics-table'));
+    const first=main.querySelector('table tbody tr');
+    assert.equal(first.cells[1].textContent,'Unavailable');
+    assert.match(first.textContent,/Metric unavailable/);
+    assert.equal(main.querySelectorAll('table tbody tr')[2].cells[1].textContent,'1.234567');
+  } finally {controller.abort();await win.happyDOM.close();}
+});
