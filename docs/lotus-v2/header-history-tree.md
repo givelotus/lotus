@@ -157,7 +157,7 @@ No RPC serves or checks these proofs. An earlier draft defined `getheaderhistory
 Before proofs can be offered, a design has to settle:
 
 1. **What the anchor is (open question).** Block $H$ commits only the $H$ blocks below it, so the root over blocks $0..H$ is committed by block $H + 1$. Either the anchor is "the highest block covered", in which case its root is committed by the next block and the root for the current tip isn't committed by anything yet, or the anchor is "the block whose header commits the root", in which case the count equals the anchor's height, height 0 can't be an anchor, and the tip can't prove itself.
-2. **How to open `state_root`.** `history_root` sits inside `StateRoot(chain, height, utxo_root, monetary || history_root)`. A client holding only a header needs `utxo_root` and the 56-byte monetary state as well, so the proof must carry them. The roughly 1 KB size in section 1 assumes this is solved and doesn't include them.
+2. **How to open `state_root`.** `history_root` sits inside `StateRoot(chain, height, utxo_root, monetary || history_root)`. A client holding only a header needs `utxo_root` and the 100-byte monetary state as well, so the proof must carry them. The roughly 1 KB size in section 1 assumes this is solved and doesn't include them.
 3. **What the verifier takes.** It should resolve an anchor block and compare against its header, rather than accept a root from the caller.
 
 ---

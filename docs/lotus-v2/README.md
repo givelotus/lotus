@@ -135,7 +135,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 
 #### Under the Hood
 - **Exact Integer Recurrences ([`P05`](decisions/resources-and-parameters.md), [`P06`](decisions/issuance-and-time.md), [`C16`/`C25`](consensus.md)):**
-  - Step $n$ subsidy is $S_n = B_n + T_n$, where $B_n = \max(1, R_n \gg 20)$ telescopes $\sum_{n=0}^{\infty} B_n = R_0$ to the exact atom, and $T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)$, with no floor or ceiling.
+  - Step $n$ subsidy is $S_n = B_n + T_n$, where $B_n = \max(1, R_n \gg 22)$ telescopes $\sum_{n=0}^{\infty} B_n = R_0$ to the exact atom, and $T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$ against the carried two-year average of work $A_n$ (P06), with no floor or clip and a built-in ceiling of $724\,T_g$.
   - Replaces rigid `MAX_TX_BYTES` / `MAX_BLOCK_BYTES` walls with parabolic cost curves $C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$ and a mandatory fee-burn floor anchored to the rolling integer EMA $E_n$ (`ema_block_cost:u64` in `MonetaryState`).
 
 </div>
