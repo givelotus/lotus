@@ -7,7 +7,7 @@ import http from 'node:http';
 import {Readable} from 'node:stream';
 import {ApiError,Client,sameSnapshot} from '../dist/client.js';
 
-const [base,kind,revision,expectedBuckets,staleFile] = process.argv.slice(2);
+const [base,kind,revision,expectedBuckets,staleFile,phase='baseline'] = process.argv.slice(2);
 assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 assert.ok(['regtest','captured-testnet'].includes(kind));
 const testnet=kind==='captured-testnet';
@@ -28,8 +28,31 @@ const client=new Client(base,fetcher,{deadlineMs:10000,backoffMs:[]});
 const signal=AbortSignal.timeout(30000);
 const get=(route,token)=>client.request(route,signal,token);
 const network=testnet?'testnet':'other';
+const from=testnet?'2026-10-19':'2026-11-28';
+const range=`from=${from}&to=2026-12-02&interval=1d&page_size=1`;
+assert.ok(['baseline','verified-poll'].includes(phase));
 const ready=await fetcher(base+'/economic-readyz',{signal});
-assert.equal(ready.status,200,await ready.text());
+assert.equal(ready.status,phase==='baseline'?503:200,await ready.text());
+if(phase==='verified-poll'){
+  // Same chain snapshot, actual Go publication from a synthetic provider
+  // fixture. Readiness may now pass; old source-vintage cursor must not.
+  const audit=await get('/electricity/history?from=2026-09-01&to=2026-10-01&revisions=all');
+  assert.equal(audit.data.mode,'all_revisions');
+  assert.equal(audit.data.health.electricity.status,'current');
+  assert.equal(audit.data.health.electricity.fresh,true);
+  assert.equal(audit.data.items.length,1); // Historical observed source unchanged.
+  assert.equal(audit.data.items[0].value,'0.0952');
+  const old=JSON.parse(await readFile(staleFile,'utf8'));
+  assert.equal(audit.data.items[0].id,old.electricityID);
+  assert.equal(audit.snapshot_token,old.token);
+  assert.notEqual(audit.data.dataset_revision,old.datasetRevision);
+  await assert.rejects(get('/stats/history?'+range+'&cursor='+encodeURIComponent(old.cursor),old.token),
+    error=>error instanceof ApiError&&error.status===409&&error.code==='stale_snapshot');
+  await assert.rejects(get('/price?strict=true'),error=>error instanceof ApiError&&error.status===503);
+  console.log(JSON.stringify({kind,phase,ready:'accepted after verified synthetic poll',sourceRevision:audit.data.dataset_revision,
+    historicalElectricityID:audit.data.items[0].id,sourceCursor:'stale',strict:'refused'}));
+  process.exit(0);
+}
 const status=await client.status(signal);
 assert.equal(status.ready,true);
 assert.equal(status.indexed_anchor.height,testnet?'1':'3');
@@ -70,6 +93,10 @@ assert.equal(electricity.data.items.length,1);
 assert.equal(electricity.data.items[0].value,'0.0952');
 assert.equal(typeof electricity.data.health.electricity.failures,'string');
 assert.equal(electricity.data.items[0].id,price.data.assumptions.electricity_observations[0].id);
+const audit=await get('/electricity/history?from=2026-09-01&to=2026-10-01&revisions=all');
+assert.equal(audit.data.mode,'all_revisions');
+assert.equal(audit.data.items.length,1);
+assert.equal(audit.data.items[0].id,electricity.data.items[0].id);
 const efficiency=await get('/mining/efficiency/history');
 assert.equal(efficiency.data.origin,'persistent');
 assert.equal(efficiency.data.items.length,1);
@@ -78,8 +105,6 @@ assert.equal(efficiency.data.items[0].kind,'scenario');
 const method=await get('/oracle/methodology');
 assert.equal(method.data.market_price,false);
 assert.equal(method.data.network_qualification.commercial_eligible,false);
-const from=testnet?'2026-10-19':'2026-11-28';
-const range=`from=${from}&to=2026-12-02&interval=1d&page_size=1`;
 const first=await get('/stats/history?'+range);
 assert.equal(first.data.history_revision,revision);
 assert.equal(first.data.dataset_revision,'1');
@@ -120,15 +145,15 @@ const asKnown=await get(`/price/history?from=${from}&to=2026-12-02&interval=1d&a
 assert.equal(asKnown.data.mode,'as_known');
 assert.ok(asKnown.data.items.every(row=>row.usd_per_xpi===null&&row.electricity_observation_id===null));
 if(staleFile){
-  if(revision==='1') {
-    assert.ok(first.data.next_cursor);
-    await writeFile(staleFile,JSON.stringify({token:first.snapshot_token,cursor:first.data.next_cursor}));
-  }else{
+  if(revision!=='1') {
     const old=JSON.parse(await readFile(staleFile,'utf8'));
     await assert.rejects(get('/stats/history?'+range+'&cursor='+encodeURIComponent(old.cursor),old.token),
       error=>error instanceof ApiError&&error.status===409&&error.code==='stale_snapshot');
   }
+  assert.ok(first.data.next_cursor);
+  await writeFile(staleFile,JSON.stringify({token:first.snapshot_token,cursor:first.data.next_cursor,
+    datasetRevision:first.data.dataset_revision,electricityID:electricity.data.items[0].id}));
 }
 console.log(JSON.stringify({kind,revision,buckets:all.length,tip:price.snapshot.tip,sourceRevision:price.data.dataset_revision,
   electricityID:electricity.data.items[0].id,efficiencyID:efficiency.data.items[0].id,usd:price.data.usd_per_xpi,
-  strict:'refused',browserSchema:'validated',commercialEligible:false}));
+  strict:'refused',browserSchema:'validated',commercialEligible:false,baselineReadiness:'refused'}));

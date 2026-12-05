@@ -1,8 +1,13 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -65,9 +70,9 @@ func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, pr
 	return cmd, endpoint
 }
 
-func assertExplorerE2E(t *testing.T, ctx context.Context, endpoint, kind, revision string, buckets int, staleFile string) {
+func assertExplorerE2E(t *testing.T, ctx context.Context, endpoint, kind, revision string, buckets int, staleFile, phase string) {
 	t.Helper()
-	cmd := exec.CommandContext(ctx, "node", "tests/economic-native-e2e.mjs", endpoint, kind, revision, strconv.Itoa(buckets), staleFile)
+	cmd := exec.CommandContext(ctx, "node", "tests/economic-native-e2e.mjs", endpoint, kind, revision, strconv.Itoa(buckets), staleFile, phase)
 	cmd.Dir = ".."
 	data, err := cmd.CombinedOutput()
 	if err != nil {
@@ -175,7 +180,7 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	base, _ := url.Parse(upstreamHTTP.URL)
 	upstream := source{base, sourceClient(), id}
 	admin := pg.open(t, fixtureAdmin)
-	initStatsRoles(t, ctx, pg, admin, id)
+	owner := initStatsRoles(t, ctx, pg, admin, id)
 	chain := store{pg.open(t, fixtureIngest), id}
 	if err := reconcile(ctx, chain, upstream); err != nil {
 		t.Fatal(err)
@@ -186,7 +191,106 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	statsHTTP := httptest.NewServer(reader.handler())
 	defer statsHTTP.Close()
 	node, endpoint := startExplorerE2E(t, ctx, dir, upstreamHTTP.URL, statsHTTP.URL, id.Profile, id.BlockOne, "captured-testnet", "testnet")
-	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, "")
+	cursorFile := filepath.Join(dir, "source-cursor.json")
+	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "baseline")
+	pollFreshEIAFixture(t, ctx, pg, admin, owner, id)
+	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "verified-poll")
 	stopRegtestProcess(t, node)
 	t.Logf("captured native facts replayed on isolated profile %s; not live production", id.Profile)
+}
+
+// A deterministic synthetic provider workbook for the last complete month.
+// Existing pinned historical values are copied unchanged; only later test
+// periods use synthetic values. This fixture never enters production data or
+// claims a real current observation and does not depend on calendar age of the
+// captured September release. The actual provider parser and poll transaction
+// must accept it before Node readiness is allowed to pass.
+func syntheticFreshEIA(t *testing.T, now time.Time) ([]byte, []byte) {
+	t.Helper()
+	baseline, err := readBundledSources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	historical := map[string]string{}
+	for _, r := range baseline.Electricity {
+		historical[r.EffectiveFrom] = r.OriginalValue
+	}
+	period := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -1, 0)
+	latest := baseline.Electricity[len(baseline.Electricity)-1].EffectiveFrom
+	if period.Format(dayLayout) <= latest {
+		t.Fatal("synthetic future readiness fixture requires a clock after the pinned latest period")
+	}
+	year := period.Year()
+	labels := []string{
+		"Table 5.3. Average Price of Electricity to Ultimate Customers:",
+		fmt.Sprintf("Total by End-Use Sector, %d - %s (Cents per Kilowatthour)", year, period.Format("January 2006")),
+		"Period", "Residential", "Commercial", "Industrial", "Transportation", "All Sectors",
+		fmt.Sprintf("Year %d", year),
+	}
+	var sheet strings.Builder
+	sheet.WriteString(`<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c></row><row><c r="A2" t="s"><v>1</v></c></row><row>`)
+	for i := 0; i < 6; i++ {
+		fmt.Fprintf(&sheet, `<c r="%c3" t="s"><v>%d</v></c>`, 'A'+i, i+2)
+	}
+	sheet.WriteString(`</row><row><c r="A4" t="s"><v>8</v></c></row>`)
+	for month := time.January; month <= period.Month(); month++ {
+		labelIndex := len(labels)
+		labels = append(labels, month.String())
+		key := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC).Format(dayLayout)
+		value := historical[key]
+		if value == "" {
+			value = "9.52"
+		} // Synthetic later-period test data only.
+		row := int(month) + 4
+		fmt.Fprintf(&sheet, `<row><c r="A%d" t="s"><v>%d</v></c><c r="D%d" s="0"><v>%s</v></c></row>`, row, labelIndex, row, value)
+	}
+	sheet.WriteString(`</sheetData></worksheet>`)
+	labels = append(labels, "Geographic coverage is the 50 States and the District of Columbia.", fmt.Sprintf("Values for %d and prior years are final.", year-1), fmt.Sprintf("Values for %d are preliminary estimates", year))
+	var shared bytes.Buffer
+	shared.WriteString(`<sst>`)
+	for _, label := range labels {
+		shared.WriteString(`<si><t>`)
+		if err := xml.EscapeText(&shared, []byte(label)); err != nil {
+			t.Fatal(err)
+		}
+		shared.WriteString(`</t></si>`)
+	}
+	shared.WriteString(`</sst>`)
+	var workbook bytes.Buffer
+	z := zip.NewWriter(&workbook)
+	for _, entry := range []struct{ name, data string }{{"xl/sharedStrings.xml", shared.String()}, {"xl/worksheets/sheet1.xml", sheet.String()}, {"xl/styles.xml", `<styleSheet><cellXfs><xf numFmtId="2"/></cellXfs></styleSheet>`}} {
+		w, err := z.Create(entry.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(entry.data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	metadata := fmt.Sprintf(`<span>Data for %s</span><span>Release Date:</span><span class="date">%s</span><span>Next Release Date:</span><span class="date">%s</span>`, period.Format("January 2006"), now.Format("January 2, 2006"), now.AddDate(0, 1, 0).Format("January 2, 2006"))
+	return workbook.Bytes(), []byte(metadata)
+}
+
+func pollFreshEIAFixture(t *testing.T, ctx context.Context, pg testPostgres, admin *pgxpool.Pool, owner store, id identity) {
+	t.Helper()
+	if _, err := admin.Exec(ctx, `CREATE ROLE lotus_stats_e2e_sources LOGIN; GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_e2e_sources`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.db.Exec(ctx, `GRANT USAGE ON SCHEMA lotus_stats TO lotus_stats_e2e_sources;
+GRANT SELECT ON lotus_stats.state,lotus_stats.source_state,lotus_stats.source_health,lotus_stats.source_observations,lotus_stats.source_poll_events TO lotus_stats_e2e_sources;
+GRANT UPDATE ON lotus_stats.source_state,lotus_stats.source_health TO lotus_stats_e2e_sources;
+GRANT INSERT ON lotus_stats.source_observations TO lotus_stats_e2e_sources;
+GRANT UPDATE(last_verified_at) ON lotus_stats.source_observations TO lotus_stats_e2e_sources;
+GRANT INSERT,UPDATE ON lotus_stats.source_poll_events TO lotus_stats_e2e_sources`); err != nil {
+		t.Fatal(err)
+	}
+	writer := store{pg.open(t, "lotus_stats_e2e_sources"), id}
+	now := time.Now().UTC()
+	workbook, metadata := syntheticFreshEIA(t, now)
+	if err := pollSourcesOnce(ctx, writer, sourceMockClient(t, workbook, metadata), func() time.Time { return now }); err != nil {
+		t.Fatal("synthetic current EIA poll publication", err)
+	}
 }

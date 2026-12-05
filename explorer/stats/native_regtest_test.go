@@ -199,7 +199,7 @@ func TestNativeRegtestFork(t *testing.T) {
 		"79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96"}, checkpoint}
 	upstream := source{base, sourceClient(), id}
 	admin := pg.open(t, fixtureAdmin)
-	initStatsRoles(t, ctx, pg, admin, id)
+	owner := initStatsRoles(t, ctx, pg, admin, id)
 
 	chain := func() (observation, []block) {
 		t.Helper()
@@ -376,7 +376,7 @@ func TestNativeRegtestFork(t *testing.T) {
 	cursorFile := filepath.Join(dir, "history-cursor.json")
 	if e2e {
 		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest")
-		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile)
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile, "baseline")
 	}
 
 	rpc("invalidateblock", rpc("getblockhash", "2"))
@@ -400,7 +400,9 @@ func TestNativeRegtestFork(t *testing.T) {
 	readEconomic(endpoint, "2", 3)
 	stopRegtestProcess(t, writer)
 	if e2e {
-		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile)
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "baseline")
+		pollFreshEIAFixture(t, ctx, pg, admin, owner, id)
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "verified-poll")
 		stopRegtestProcess(t, node)
 	}
 	stopRegtestProcess(t, api)
