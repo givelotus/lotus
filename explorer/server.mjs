@@ -266,7 +266,10 @@ const server = http.createServer(async (req, res) => {
           if (remote.status!==200) throw new Error('Economic history unavailable');
           const validated = durableSeries(JSON.parse(remote.bytes),statsBinding,
             {tip:live.state.indexed_anchor.block_id,height:live.state.indexed_anchor.height},range);
-          if (!validated.sourceData.electricity.length || !validated.sourceData.efficiency.length) throw new Error('Source baseline unavailable');
+          if (!validated.sourceData.electricity.length || !validated.sourceData.efficiency.length ||
+              validated.sourceData.health.electricity?.status!=='current'||validated.sourceData.health.electricity?.fresh!==true) {
+            throw new Error('Live economic source not yet verified');
+          }
           res.writeHead(200).end('economic ready');
         } catch { unavailable(res,'Durable economic history has not reached the qualified native anchor'); }
         return;
