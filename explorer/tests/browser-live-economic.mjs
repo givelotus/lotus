@@ -17,12 +17,28 @@ if(origin.hostname==='127.0.0.1'){
     try {
       const url=new URL(req.url,origin);
       if(url.origin!==origin.origin){res.writeHead(400).end();return;}
-      const upstream=await fetch(url,{headers:{Host:'explorer.lotus.net'},redirect:'error',signal:AbortSignal.timeout(20000)});
-      const body=await upstream.arrayBuffer();
-      if(body.byteLength>2_097_152)throw new Error('Response exceeds live smoke bound');
+      // Node fetch normalizes Host; the native public-testnet server
+      // strictly requires the canonical Host even on a port-forward.
+      const upstream=await new Promise((resolve,reject)=>{
+        const outgoing=http.request({hostname:origin.hostname,port:origin.port||80,
+          path:url.pathname+url.search,method:'GET',headers:{Host:'explorer.lotus.net'},timeout:20000},incoming=>{
+          const parts=[];let size=0;
+          incoming.on('data',chunk=>{
+            size+=chunk.length;
+            if(size>2_097_152){outgoing.destroy(new Error('Response exceeds live smoke bound'));return;}
+            parts.push(chunk);
+          });
+          incoming.on('error',reject);
+          incoming.on('end',()=>resolve({status:incoming.statusCode,headers:incoming.headers,body:Buffer.concat(parts)}));
+        });
+        outgoing.on('timeout',()=>outgoing.destroy(new Error('Candidate request timeout')));
+        outgoing.on('error',reject);
+        res.on('close',()=>outgoing.destroy());
+        outgoing.end();
+      });
       const headers={};
-      for(const key of ['content-type','cache-control','content-security-policy','x-content-type-options'])if(upstream.headers.has(key))headers[key]=upstream.headers.get(key);
-      res.writeHead(upstream.status,headers).end(Buffer.from(body));
+      for(const key of ['content-type','cache-control','content-security-policy','x-content-type-options'])if(upstream.headers[key])headers[key]=upstream.headers[key];
+      res.writeHead(upstream.status,headers).end(upstream.body);
     }catch{res.writeHead(502).end();}
   });
   await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
