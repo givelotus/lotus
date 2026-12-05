@@ -27,7 +27,7 @@ test('bundled baseline contains qualified EIA record and explicitly modeled rati
 });
 test('accepts valid max hardware text and provenance, rejects incompatible shape and ratio',()=>{
   const measurement={...scenario,id:'e'.repeat(64),kind:'measured',status:'measured',
-    hardware:'M'.repeat(200),source_url:'https://example.invalid/'+'m'.repeat(1800),methodology:'Synthetic whole-device fixture; not a published observation.'};
+    hardware:'M'.repeat(200),trial_count:'11000000000',elapsed_seconds:'100',energy_joules:'500',power_boundary:'whole_device_wall',software_revision:'a'.repeat(40),source_url:'https://example.invalid/'+'m'.repeat(1800),methodology:'Synthetic whole-device fixture; not a published observation.'};
   const d=datasets(source([rate],healthy),source([measurement],measuredHealth));
   const price=computeEnergyPriceSnapshot([testBlock],{...schedules(d),rewardBasis:'native_coinbase_payout'});
   assert.doesNotThrow(()=>validateRoute('/price',price));
@@ -36,6 +36,8 @@ test('accepts valid max hardware text and provenance, rejects incompatible shape
   assert.throws(()=>datasets(source([rate],badHealth),source([measurement],measuredHealth)),/health/);
   assert.throws(()=>datasets(source([{...rate,region:'wrong'}],healthy),source([measurement],measuredHealth)),/electricity series/);
   assert.throws(()=>datasets(source([rate],healthy),source([{...measurement,numerator:'999'}],measuredHealth)),/ratio differs/);
+  assert.throws(()=>datasets(source([rate],healthy),source([{...measurement,trial_count:'100'}],measuredHealth)),/whole-device evidence/);
+  assert.throws(()=>datasets(source([rate],healthy),source([{...measurement,power_boundary:null}],measuredHealth)),/evidence incomplete/);
   const stale=datasets(source([rate],healthy),source([measurement],{...measuredHealth,fresh:false}));
   assert.equal(qualify(price,true,stale,now).hardware_freshness,'stale');
   assert.equal(qualify(price,true,stale,now).reference_eligible,false);
@@ -45,6 +47,8 @@ test('fresh electricity remains current when reward denominator is unknown',()=>
   const d=datasets(source([rate],healthy),source([scenario],{status:'baseline',fresh:false,failures:'0'}));
   const price=computeEnergyPriceSnapshot([{...testBlock,coinbasePayoutAtoms:null}],{...schedules(d),rewardBasis:'native_coinbase_payout'});
   assert.equal(price.usd_per_xpi,null);
+  assert.equal(price.calculation_coverage.complete_assumptions,true);
+  assert.equal(price.calculation_coverage.payout_known_blocks,'0');
   const qualification=qualify(price,true,d,now);
   assert.equal(qualification.electricity,'current');
   assert.equal(qualification.hardware_freshness,'model');

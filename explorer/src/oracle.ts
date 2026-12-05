@@ -223,6 +223,7 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
   let energy: Rational | null = rational(0n);
   let usd: Rational | null = rational(0n);
   let payout: bigint | null = 0n;
+  let hardwareKnown=0,electricityKnown=0;
   const efficiencies = new Map<string, EfficiencyScheduleEntry>();
   const rates = new Map<string, ElectricityRateEntry>();
   for (const group of groups) {
@@ -234,6 +235,8 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
       ? rational(BigInt(eff.exactRatio.numerator), BigInt(eff.exactRatio.denominator))
       : parseDecimal(eff.efficiencyJPerGh)) : null;
     const r = rate ? parseDecimal(rate.usdPerKwh) : null;
+    if(e&&e.n>0n)hardwareKnown++;
+    if(r&&r.n>0n)electricityKnown++;
     const groupEnergy = group.work !== null && group.work > 0n && e && e.n > 0n
       ? multiply(rational(group.work, 3_600_000_000_000_000n), e) : null;
     energy = energy && groupEnergy ? add(energy, groupEnergy) : null;
@@ -242,7 +245,7 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
   }
   const denominator = payout !== null && payout > 0n && groups.length ? rational(payout, ATOMS_PER_XPI) : null;
   return {
-    energy, payout,
+    energy, payout, hardwareKnown,electricityKnown,
     avu: energy && denominator ? decimalText(divide(energy, denominator)) : null,
     usd: usd && denominator ? decimalText(divide(usd, denominator)) : null,
     efficiencies: [...efficiencies.values()], rates: [...rates.values()],
@@ -276,7 +279,11 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
     window_blocks: String(windowSlice.length),
     calculation_coverage: {
       from_height: windowSlice[0]!.height.toString(), through_height: tip.height.toString(),
-      priced_blocks: priceCount.toString(), complete_assumptions: reference.energy !== null && reference.usd !== null,
+      priced_blocks: priceCount.toString(),
+      work_known_blocks:String(groups.filter(g=>g.work!==null&&g.work>0n).length),
+      payout_known_blocks:String(groups.filter(g=>g.payoutAtoms!==null).length),
+      hardware_input_blocks:String(reference.hardwareKnown),electricity_input_blocks:String(reference.electricityKnown),
+      complete_assumptions: reference.hardwareKnown===groups.length&&reference.electricityKnown===groups.length&&groups.length>0,
     },
     avu_per_xpi: reference.avu,
     usd_per_xpi: reference.usd,

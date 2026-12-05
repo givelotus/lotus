@@ -34,7 +34,7 @@ function validateRecord(record, kind) {
       !boundedText(record.status,64) || !boundedText(record.source_url,2048) ||
       !hashPattern.test(record.sha256 ?? '')) throw new Error('Invalid economic source observation');
   const url=new URL(record.source_url);
-  if(url.protocol!=='https:'||url.username||url.password)throw new Error('Invalid economic provenance origin');
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw new Error('Invalid economic provenance origin');
   if(kind==='electricity'){
     if(record.kind!=='industrial_retail'||!['reported_final','reported_preliminary','reported_status_unknown'].includes(record.status)||
       record.region!=='US (50 states and DC)'||!record.effective_to||
@@ -46,6 +46,16 @@ function validateRecord(record, kind) {
     const n=BigInt(record.numerator),d=BigInt(record.denominator),v=parseDecimal(record.value);
     const discrepancy=n*v.d-v.n*d;
     if((discrepancy<0n?-discrepancy:discrepancy)*2n*10n**18n>d*v.d)throw new Error('Benchmark ratio differs from published decimal');
+    if(record.kind==='measured'){
+      if(!/^[1-9][0-9]{0,19}$/.test(record.trial_count??'')||
+          !positiveDecimal(record.energy_joules)||!positiveDecimal(record.elapsed_seconds)||
+          !['whole_device_wall','whole_device_dc'].includes(record.power_boundary)||
+          !/^[0-9a-f]{40}$/.test(record.software_revision??'')||record.methodology.length<20)throw new Error('Measured benchmark evidence incomplete');
+      const seconds=parseDecimal(record.elapsed_seconds),energy=parseDecimal(record.energy_joules);
+      if(seconds.n<30n*seconds.d||seconds.n>86400n*seconds.d||
+        n*10n**9n<d||n>d*10n**9n||
+        energy.n*10n**9n*d!==n*energy.d*BigInt(record.trial_count))throw new Error('Measured benchmark ratio differs from whole-device evidence');
+    }
   }
   return record;
 }
