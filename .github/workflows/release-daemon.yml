@@ -24,17 +24,30 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: x86_64-linux-gnu
-          - os: macos-14
+          - os: macos-15
             target: arm64-apple-darwin
 
     steps:
+      - name: Select supported macOS compiler
+        if: runner.os == 'macOS'
+        run: |
+          echo 'DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer' >> "$GITHUB_ENV"
+          DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer xcodebuild -version
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Initialize and verify the pinned mainnet source
+        env:
+          # Submodules use SSH URLs; fetch the public repositories over HTTPS.
+          # Scoped to this step so later tests see unrewritten remote URLs.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
         run: |
           make -C daemon setup SERIES=v1
           python3 daemon/scripts/daemon_sources.py release-check v1
+
       - name: Validate release label against source
         env:
           REQUESTED_TAG: ${{ inputs.tag_name }}
@@ -90,27 +103,38 @@ jobs:
           brew install berkeley-db boost cmake dylibbundler flatbuffers jemalloc \
             libevent nng ninja openssl protobuf sqlite utf8proc
 
-      - name: Setup Bitcoin ABC workspace and apply Lotus V1 patch series
+      - name: Confirm the pinned V1 source is still in place
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: 'git@github.com:'
         run: |
           make -C daemon setup SERIES=v1
 
-      - name: Check release metadata and package replayed source
+      - name: Record the pinned source and package it
         shell: bash
         run: |
-          if [[ -f daemon/release-manifest.json ]]; then
-            python3 daemon/scripts/prepare-release.py --upstream daemon/lotusv1 --check
-          else
-            echo "Historical source has no prepared release manifest; exporting the actual replayed tree."
-          fi
+          # The release is built from the pinned daemon/lotusv1 submodule commit.
+          # The frozen daemon/patches/v1 mailbox and daemon/release-manifest.json
+          # describe 11.6.1 and are kept only as historical evidence.
+          SOURCE_COMMIT="$(git -C daemon/lotusv1 rev-parse HEAD)"
+          PINNED="$(jq -r .sources.v1.pin daemon/sources.json)"
+          [[ "$SOURCE_COMMIT" == "$PINNED" ]]
+          CMAKE_VERSION="$(sed -nE 's/^[[:space:]]*VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' daemon/lotusv1/CMakeLists.txt | head -1)"
+          [[ "v$CMAKE_VERSION" == "$LOTUS_RELEASE_TAG" ]]
+          mkdir -p dist
+          jq -n \
+            --arg version "$CMAKE_VERSION" \
+            --arg upstream "$(sed -n 1p daemon/bitcoin-abc-v1-version | tr -d '[:space:]')" \
+            --arg source "$SOURCE_COMMIT" \
+            --arg tree "$(git -C daemon/lotusv1 rev-parse 'HEAD^{tree}')" \
+            --arg repo "$(jq -r .sources.v1.url daemon/sources.json)" \
+            '{version: $version, upstream_commit: $upstream, source_repository: $repo,
+              source_commit: $source, source_tree: $tree}' > dist/release-manifest.json
+          cat dist/release-manifest.json
           if [[ "$RUNNER_OS" == Linux ]]; then
-            mkdir -p dist
-            if [[ -f daemon/release-manifest.json ]]; then
-              python3 daemon/scripts/prepare-release.py --upstream daemon/lotusv1 --check \
-                --archive "dist/lotus-${LOTUS_RELEASE_TAG}-source.tar.gz"
-            else
-              git -C daemon/lotusv1 archive --format=tar.gz --prefix="lotus-${LOTUS_RELEASE_TAG}/" HEAD \
-                > "dist/lotus-${LOTUS_RELEASE_TAG}-source.tar.gz"
-            fi
+            git -C daemon/lotusv1 archive --format=tar.gz --prefix="lotus-${LOTUS_RELEASE_TAG}/" HEAD \
+              > "dist/lotus-${LOTUS_RELEASE_TAG}-source.tar.gz"
             (cd dist && shasum -a 256 "lotus-${LOTUS_RELEASE_TAG}-source.tar.gz" > "lotus-${LOTUS_RELEASE_TAG}-source.tar.gz.sha256")
           fi
 
@@ -135,9 +159,6 @@ jobs:
           VERSION="$LOTUS_RELEASE_TAG"
           PKG_NAME="lotus-${VERSION}-${{ matrix.target }}"
           mkdir -p "dist/${PKG_NAME}/bin"
-          for EVIDENCE in daemon/release-manifest.json daemon/release-network.json; do
-            [[ ! -f "$EVIDENCE" ]] || cp "$EVIDENCE" dist/
-          done
           cp daemon/.build/v1/src/lotusd "dist/${PKG_NAME}/bin/"
           cp daemon/.build/v1/src/lotus-cli "dist/${PKG_NAME}/bin/"
           cp README.md "dist/${PKG_NAME}/"
@@ -169,21 +190,17 @@ jobs:
           tar -czf "${PKG_NAME}.tar.gz" "${PKG_NAME}"
           shasum -a 256 "${PKG_NAME}.tar.gz" > "${PKG_NAME}.tar.gz.sha256"
 
-      - name: Smoke prepared Linux container without publishing
+      - name: Smoke Linux container without publishing
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          if [[ -f daemon/release-manifest.json ]]; then
-            PKG_NAME="lotus-${LOTUS_RELEASE_TAG}-${{ matrix.target }}"
-            CONTEXT="$(mktemp -d)"
-            cp daemon/lotusv1/contrib/docker/lotus/Dockerfile "$CONTEXT/"
-            cp "dist/${PKG_NAME}.tar.gz" "$CONTEXT/"
-            docker build --build-arg "RELEASE_ARCHIVE=${PKG_NAME}.tar.gz" -t lotus-candidate:test "$CONTEXT"
-            docker run --rm --network none lotus-candidate:test lotusd --version
-            docker run --rm --network none lotus-candidate:test lotus-cli --version
-          else
-            echo "No prepared container candidate in historical source; container build not claimed."
-          fi
+          PKG_NAME="lotus-${LOTUS_RELEASE_TAG}-${{ matrix.target }}"
+          CONTEXT="$(mktemp -d)"
+          cp daemon/lotusv1/contrib/docker/lotus/Dockerfile "$CONTEXT/"
+          cp "dist/${PKG_NAME}.tar.gz" "$CONTEXT/"
+          docker build --build-arg "RELEASE_ARCHIVE=${PKG_NAME}.tar.gz" -t lotus-candidate:test "$CONTEXT"
+          docker run --rm --network none lotus-candidate:test lotusd --version
+          docker run --rm --network none lotus-candidate:test lotus-cli --version
 
       - name: Upload build artifacts
         if: always()
@@ -243,11 +260,10 @@ jobs:
             release-assets/*.tar.gz
             release-assets/SHA256SUMS
             release-assets/release-manifest.json
-            release-assets/release-network.json
           body: |
             ## Lotus Daemon `${{ github.ref_name }}` (with In-Process Chronik)
 
-            Prebuilt `lotusd` and `lotus-cli` binaries for Lotus V1 mainnet, based on Bitcoin ABC `${{ env.LOTUS_RELEASE_UPSTREAM }}` with the **in-process Rust/C++ Chronik indexer** compiled in (`-DBUILD_CHRONIK=ON`). Exact source and patch hashes are included in `release-manifest.json`.
+            Prebuilt `lotusd` and `lotus-cli` binaries for Lotus V1 mainnet, based on Bitcoin ABC `${{ env.LOTUS_RELEASE_UPSTREAM }}` with the **in-process Rust/C++ Chronik indexer** compiled in (`-DBUILD_CHRONIK=ON`). The exact source commit and tree are recorded in `release-manifest.json`.
 
             ### Quick Start (with Chronik enabled)
             ```bash
