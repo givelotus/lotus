@@ -260,7 +260,11 @@
       "commandLabel": "Obtener la URL de la cartera local",
       "open": "Abre en el navegador la URL que devuelve el comando. El enlace es temporal y permite acceder a tu cartera local; no lo compartas. Crea o abre una cartera en la interfaz web.",
       "local": "Las claves de tu cartera permanecen en Lotusd, en tu dispositivo. Si prefieres una cartera ligera para pagos cotidianos, utiliza",
-      "testnet": "Los fondos de la red de pruebas no tienen valor monetario. Usa claves nuevas de prueba."
+      "testnet": "Los fondos de la red de pruebas no tienen valor monetario. Usa claves nuevas de prueba.",
+      "unixHeading": "Linux y macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Después de verificar y extraer el archivo de tu plataforma con la cartera integrada, abre una terminal en el directorio extraído. Inicia el nodo con un directorio de datos de pruebas nuevo:",
+      "secondTerminal": "En otra terminal del mismo directorio, obtén la URL de la cartera local:"
     }
   },
   "getStarted": {

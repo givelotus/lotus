@@ -260,7 +260,11 @@
       "commandLabel": "Kunin ang URL ng lokal na wallet",
       "open": "Buksan sa browser ang URL na ibinalik ng command. Pansamantala ang link at nagbibigay ito ng access sa lokal na wallet; huwag itong ibahagi. Gumawa o magbukas ng wallet sa browser interface.",
       "local": "Nananatili ang mga key ng wallet sa Lotusd sa sarili mong device. Para sa magaan na wallet para sa pang-araw-araw na pagbabayad, gamitin ang",
-      "testnet": "Walang halagang pera ang mga pondo sa testnet. Gumamit ng mga bagong test key."
+      "testnet": "Walang halagang pera ang mga pondo sa testnet. Gumamit ng mga bagong test key.",
+      "unixHeading": "Linux at macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Matapos i-verify at i-extract ang archive para sa iyong platform na may built-in na wallet, magbukas ng terminal sa na-extract na directory. Simulan ang node gamit ang bagong testnet data directory:",
+      "secondTerminal": "Sa isa pang terminal sa parehong directory, kunin ang URL ng lokal na wallet:"
     }
   },
   "getStarted": {

@@ -260,7 +260,11 @@
       "commandLabel": "Obter o URL da carteira local",
       "open": "Abra no navegador o URL retornado pelo comando. O link é temporário e concede acesso à carteira local; não o compartilhe. Crie ou abra uma carteira na interface do navegador.",
       "local": "As chaves da carteira permanecem no Lotusd em seu próprio dispositivo. Para uma carteira leve de pagamentos cotidianos, use",
-      "testnet": "Os fundos da rede de testes não têm valor monetário. Use novas chaves de teste."
+      "testnet": "Os fundos da rede de testes não têm valor monetário. Use novas chaves de teste.",
+      "unixHeading": "Linux e macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Após verificar e extrair o arquivo da sua plataforma com a carteira integrada, abra um terminal no diretório extraído. Inicie o nó com um novo diretório de dados da rede de testes:",
+      "secondTerminal": "Em outro terminal no mesmo diretório, obtenha o URL da carteira local:"
     }
   },
   "getStarted": {

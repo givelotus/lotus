@@ -260,7 +260,11 @@
       "commandLabel": "Lấy URL ví cục bộ",
       "open": "Mở URL mà lệnh trả về trong trình duyệt. Liên kết chỉ có hiệu lực tạm thời và cấp quyền truy cập ví cục bộ; không chia sẻ liên kết. Tạo hoặc mở ví trong giao diện trình duyệt.",
       "local": "Khóa ví luôn nằm trong Lotusd trên thiết bị của bạn. Nếu muốn ví nhẹ để thanh toán hằng ngày, hãy dùng",
-      "testnet": "Tiền trên mạng thử nghiệm không có giá trị tiền tệ. Hãy dùng khóa thử nghiệm mới."
+      "testnet": "Tiền trên mạng thử nghiệm không có giá trị tiền tệ. Hãy dùng khóa thử nghiệm mới.",
+      "unixHeading": "Linux và macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Sau khi xác minh và giải nén gói cho nền tảng của bạn có ví tích hợp, mở cửa sổ dòng lệnh trong thư mục đã giải nén. Khởi động nút với thư mục dữ liệu mạng thử nghiệm mới:",
+      "secondTerminal": "Trong một cửa sổ dòng lệnh khác ở cùng thư mục, lấy URL của ví cục bộ:"
     }
   },
   "getStarted": {

@@ -260,7 +260,11 @@
       "commandLabel": "URL der lokalen Wallet abrufen",
       "open": "Öffnen Sie die vom Befehl ausgegebene URL im Browser. Der Link ist vorübergehend gültig und ermöglicht Zugriff auf Ihre lokale Wallet. Geben Sie ihn nicht weiter. Erstellen oder öffnen Sie eine Wallet in der Browseroberfläche.",
       "local": "Ihre Wallet-Schlüssel bleiben in Lotusd auf Ihrem Gerät. Verwenden Sie für eine schlanke Wallet für alltägliche Zahlungen stattdessen",
-      "testnet": "Testnet-Guthaben hat keinen Geldwert. Verwenden Sie neue Testschlüssel."
+      "testnet": "Testnet-Guthaben hat keinen Geldwert. Verwenden Sie neue Testschlüssel.",
+      "unixHeading": "Linux und macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Überprüfen und entpacken Sie das Archiv für Ihre Plattform mit integrierter Wallet. Öffnen Sie ein Terminal im entpackten Verzeichnis und starten Sie den Node mit einem neuen Testnet-Datenverzeichnis:",
+      "secondTerminal": "Rufen Sie in einem zweiten Terminal im selben Verzeichnis die URL der lokalen Wallet ab:"
     }
   },
   "getStarted": {

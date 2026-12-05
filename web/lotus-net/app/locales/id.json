@@ -260,7 +260,11 @@
       "commandLabel": "Dapatkan URL dompet lokal",
       "open": "Buka URL yang dikembalikan oleh perintah di peramban. Tautan ini bersifat sementara dan memberikan akses ke dompet lokal; jangan bagikan. Buat atau buka dompet di antarmuka peramban.",
       "local": "Kunci dompet tetap berada di Lotusd pada perangkat Anda. Untuk dompet ringan bagi pembayaran sehari-hari, gunakan",
-      "testnet": "Dana jaringan uji tidak memiliki nilai uang. Gunakan kunci uji baru."
+      "testnet": "Dana jaringan uji tidak memiliki nilai uang. Gunakan kunci uji baru.",
+      "unixHeading": "Linux dan macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Setelah memverifikasi dan mengekstrak arsip platform dengan dompet bawaan, buka terminal di direktori hasil ekstraksi. Mulai node dengan direktori data jaringan uji yang baru:",
+      "secondTerminal": "Di terminal lain dalam direktori yang sama, dapatkan URL dompet lokal:"
     }
   },
   "getStarted": {

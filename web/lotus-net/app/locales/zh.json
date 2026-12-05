@@ -260,7 +260,11 @@
       "commandLabel": "获取本地钱包网址",
       "open": "在浏览器中打开命令返回的网址。该链接仅临时有效，可访问本地钱包，请勿分享。在浏览器界面中创建或打开钱包。",
       "local": "钱包密钥保留在你自己设备上的 Lotusd 中。如需用于日常支付的轻量钱包，请使用",
-      "testnet": "测试网资金没有货币价值。请使用新的测试密钥。"
+      "testnet": "测试网资金没有货币价值。请使用新的测试密钥。",
+      "unixHeading": "Linux 和 macOS",
+      "windowsHeading": "Windows（PowerShell）",
+      "archiveIntro": "验证并解压包含内置钱包的对应平台压缩包后，在解压目录打开终端。使用新的测试网数据目录启动节点：",
+      "secondTerminal": "在同一目录的另一个终端中获取本地钱包网址："
     }
   },
   "getStarted": {

@@ -35,9 +35,19 @@ const linuxCheck = [
   './lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
 ].join('\n')
 
-const walletOpen = [
-  './lotus-cli -testnet -datadir="$PWD/testnet-data" getwalletpwaurl',
+const unixWalletStart = [
+  'mkdir -p testnet-data',
+  './bin/lotusd -testnet -datadir="$PWD/testnet-data" -listen=0',
 ].join('\n')
+
+const unixWalletOpen = './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getwalletpwaurl'
+
+const windowsWalletStart = [
+  'New-Item -ItemType Directory -Force testnet-data',
+  '.\\bin\\lotusd.exe -testnet -datadir="$PWD\\testnet-data" -listen=0',
+].join('\n')
+
+const windowsWalletOpen = '.\\bin\\lotus-cli.exe -testnet -datadir="$PWD\\testnet-data" getwalletpwaurl'
 
 const buildFromSource = [
   'git clone https://github.com/givelotus/lotusd.git',
@@ -151,7 +161,16 @@ const compilerBuild = [
 
     <h2 id="node-wallet" tabindex="-1">{{ t('downloads.nodeWallet.heading') }}</h2>
     <p>{{ t('downloads.nodeWallet.intro') }}</p>
-    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.commandLabel')"><code>{{ walletOpen }}</code></pre>
+    <h3>{{ t('downloads.nodeWallet.unixHeading') }}</h3>
+    <p>{{ t('downloads.nodeWallet.archiveIntro') }}</p>
+    <pre class="testnet-command" tabindex="0"><code>{{ unixWalletStart }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.secondTerminal') }}</p>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.commandLabel')"><code>{{ unixWalletOpen }}</code></pre>
+    <h3>{{ t('downloads.nodeWallet.windowsHeading') }}</h3>
+    <p>{{ t('downloads.nodeWallet.archiveIntro') }}</p>
+    <pre class="testnet-command" tabindex="0"><code>{{ windowsWalletStart }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.secondTerminal') }}</p>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.commandLabel')"><code>{{ windowsWalletOpen }}</code></pre>
     <p>{{ t('downloads.nodeWallet.open') }}</p>
     <p>{{ t('downloads.nodeWallet.local') }} <a href="https://wallet.lotus.net">Vase</a>.</p>
     <p class="note">{{ t('downloads.nodeWallet.testnet') }}</p>

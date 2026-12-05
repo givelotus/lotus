@@ -260,7 +260,11 @@
       "commandLabel": "Obtenir l’URL du portefeuille local",
       "open": "Ouvrez dans votre navigateur l’URL renvoyée par la commande. Ce lien temporaire donne accès à votre portefeuille local : ne le partagez pas. Créez ou ouvrez un portefeuille dans l’interface web.",
       "local": "Les clés restent dans Lotusd sur votre propre appareil. Pour un portefeuille léger destiné aux paiements quotidiens, utilisez plutôt",
-      "testnet": "Les fonds du réseau de test n’ont aucune valeur monétaire. Utilisez de nouvelles clés de test."
+      "testnet": "Les fonds du réseau de test n’ont aucune valeur monétaire. Utilisez de nouvelles clés de test.",
+      "unixHeading": "Linux et macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Après avoir vérifié et extrait l’archive de votre plateforme avec le portefeuille intégré, ouvrez un terminal dans le dossier extrait. Démarrez le nœud avec un nouveau dossier de données de test :",
+      "secondTerminal": "Dans un autre terminal ouvert dans le même dossier, obtenez l’URL du portefeuille local :"
     }
   },
   "getStarted": {

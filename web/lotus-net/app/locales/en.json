@@ -260,7 +260,11 @@
       "commandLabel": "Get the local wallet URL",
       "open": "Open the URL returned by the command in your browser. The link is temporary and grants access to your local wallet; do not share it. Create or open a wallet in the browser interface.",
       "local": "Your wallet keys stay in Lotusd on your own device. For a lightweight everyday payment wallet instead, use",
-      "testnet": "Testnet funds have no monetary value. Use fresh test keys."
+      "testnet": "Testnet funds have no monetary value. Use fresh test keys.",
+      "unixHeading": "Linux and macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "After verifying and extracting the platform archive with an embedded wallet, open a terminal in the extracted directory. Start the node with a fresh testnet data directory:",
+      "secondTerminal": "In a second terminal in the same directory, get the local wallet URL:"
     }
   },
   "getStarted": {
