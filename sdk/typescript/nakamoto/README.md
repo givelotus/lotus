@@ -107,3 +107,34 @@ maps the original Rapture commits to their filtered Lotus equivalents.
 4. Verify that the direct download and the release asset have the same
    SHA-256. Consumers pin the direct URL and record the resolved tarball
    checksum in their lockfiles. Use a new version for any artifact change.
+
+### Native Lotus PSBT (profile 1)
+
+The current Lotus/XPI transaction format has its own PSBT profile, version
+`0x4c560001`, distinct from the Bitcoin/eCash BIP-174 v0 API. Use the
+`@frank/nakamoto/lotus-v2` entry point:
+
+```ts
+import {
+  LOTUS_V2_REGTEST,
+  parseLotusNativePsbtBase64,
+  lotusNativePsbtToBase64,
+} from '@frank/nakamoto/lotus-v2'
+
+const document = parseLotusNativePsbtBase64(LOTUS_V2_REGTEST, rpcBase64)
+const wire = lotusNativePsbtToBase64(LOTUS_V2_REGTEST, document)
+```
+
+Select the chain descriptor independently of the incoming document; mismatched
+ChainID rejects. The binary API is `parseLotusNativePsbt` and
+`serializeLotusNativePsbt`; `createLotusNativePsbt` creates an incomplete
+document from a native empty-argument spend template. Canonical serialization
+sorts map records and preserves opaque proprietary fields.
+
+The parser validates the container, transaction template, Coin-v2 framing and
+outpoint, witness/slot metadata, key origins, and signature shapes. It reports
+`coinAuthentication: 'not-checked'`: parsing does **not** authenticate a coin
+or root, verify signatures, resolve change ownership, check spendability, or
+approve a payment. The current RPC wallet must obtain trusted state and sign
+inside Lotusd. No native PSBT signing, VM execution, proof authentication, or
+finalizer is exposed by this codec.
