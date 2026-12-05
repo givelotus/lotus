@@ -56,7 +56,7 @@ func run(ctx context.Context, args []string) error {
 	case "init":
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		return db.init(ctx)
+		return db.initManaged(ctx, os.Getenv("STATS_MANAGED_ROLE_SUFFIX"))
 	case "sources-poll", "sources-poll-once":
 		return runSourcePollLoop(ctx, db, args[0] == "sources-poll-once")
 	case "sources-import-hardware":

@@ -34,6 +34,8 @@ type economicSeries struct {
 	SourceTip        anchor           `json:"last_observed_source_tip"`
 	Revision         string           `json:"revision"`
 	EconomicVersion  string           `json:"economic_version"`
+	SourceRevision   string           `json:"source_revision"`
+	Sources          economicSources  `json:"sources"`
 	ObservedAt       time.Time        `json:"observed_at"`
 	ValidatedAt      time.Time        `json:"validated_at"`
 	Availability     string           `json:"freshness"`
@@ -47,6 +49,11 @@ type economicSeries struct {
 	Accounting       string           `json:"accounting"`
 	Items            []economicBucket `json:"items"`
 	Totals           economicTotals   `json:"totals"`
+}
+
+type economicSources struct {
+	Electricity sourceSeries `json:"electricity"`
+	Efficiency  sourceSeries `json:"efficiency"`
 }
 
 type economicBucket struct {
@@ -84,26 +91,26 @@ type economicTotals struct {
 }
 
 type economicQuery struct {
-	from, to           time.Time
-	interval, revision string
-	asKnownAt          time.Time
+	from, to                           time.Time
+	interval, revision, sourceRevision string
+	asKnownAt                          time.Time
 }
 
 func parseEconomicQuery(query url.Values) (economicQuery, error) {
 	var q economicQuery
-	fail := errors.New("use aligned RFC3339 UTC from and exclusive to, interval 1h (168 hours max) or 1d (366 days max), optional positive revision and UTC as_known_at")
+	fail := errors.New("use aligned RFC3339 UTC from (1970–2200) and exclusive to, interval 1h (168 hours max) or 1d (366 days max), optional positive revision, source_revision and UTC as_known_at")
 	for k, v := range query {
-		if len(v) != 1 || (k != "from" && k != "to" && k != "interval" && k != "revision" && k != "as_known_at") {
+		if len(v) != 1 || (k != "from" && k != "to" && k != "interval" && k != "revision" && k != "source_revision" && k != "as_known_at") {
 			return q, fail
 		}
 	}
 	var err error
 	q.from, err = time.Parse(economicLayout, query.Get("from"))
-	if err != nil || q.from.Year() < 1 || q.from.Format(economicLayout) != query.Get("from") {
+	if err != nil || q.from.Year() < 1970 || q.from.Year() > 2200 || q.from.Format(economicLayout) != query.Get("from") {
 		return q, fail
 	}
 	q.to, err = time.Parse(economicLayout, query.Get("to"))
-	if err != nil || q.to.Format(economicLayout) != query.Get("to") || !q.from.Before(q.to) {
+	if err != nil || q.to.Year() > 2200 || q.to.Format(economicLayout) != query.Get("to") || !q.from.Before(q.to) {
 		return q, fail
 	}
 	q.interval = query.Get("interval")
@@ -123,9 +130,16 @@ func parseEconomicQuery(query url.Values) (economicQuery, error) {
 		}
 		q.revision = query.Get("revision")
 	}
+	if query.Has("source_revision") {
+		n, ok := unsigned(query.Get("source_revision"), 1<<63-1)
+		if !ok || n == 0 {
+			return q, fail
+		}
+		q.sourceRevision = query.Get("source_revision")
+	}
 	if query.Has("as_known_at") {
-		q.asKnownAt, err = time.Parse(economicLayout, query.Get("as_known_at"))
-		if err != nil || q.asKnownAt.Year() < 1 || q.asKnownAt.After(time.Now().UTC()) || q.asKnownAt.Format(economicLayout) != query.Get("as_known_at") {
+		q.asKnownAt, err = time.Parse(time.RFC3339Nano, query.Get("as_known_at"))
+		if err != nil || q.asKnownAt.Year() < 1900 || q.asKnownAt.After(time.Now().UTC()) {
 			return q, fail
 		}
 	}
@@ -207,7 +221,37 @@ GROUP BY bucket ORDER BY bucket`, v.activeSlot, q.from.Unix()/3600, q.to.Unix()/
 			bucket.Provisional = !result.Fresh || start.Add(time.Duration(width)*time.Hour).After(now)
 			result.Items = append(result.Items, bucket)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		// Read both source datasets inside the same repeatable-read transaction
+		// as chain facts. Rate and efficiency apply on UTC dates; include the
+		// entire final day for an hourly range ending mid-day.
+		fromDay, toDay := q.from.Truncate(24*time.Hour), q.to.Truncate(24*time.Hour)
+		if !q.to.Equal(toDay) {
+			toDay = toDay.Add(24 * time.Hour)
+		}
+		mode := "revised"
+		if !q.asKnownAt.IsZero() {
+			mode = "as_known"
+		}
+		result.Sources.Electricity, err = s.sourceHistoryTx(ctx, tx, sourceElectricity, fromDay, toDay, mode, q.asKnownAt)
+		if err != nil {
+			return err
+		}
+		result.Sources.Efficiency, err = s.sourceHistoryTx(ctx, tx, sourceEfficiency, fromDay, toDay, mode, q.asKnownAt)
+		if err != nil {
+			return err
+		}
+		result.SourceRevision = result.Sources.Electricity.Revision
+		if result.SourceRevision != result.Sources.Efficiency.Revision {
+			return errors.New("inconsistent source revisions")
+		}
+		if q.sourceRevision != "" && q.sourceRevision != result.SourceRevision {
+			return errEconomicRevision
+		}
+		return nil
 	})
 	return result, err
 }

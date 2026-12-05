@@ -281,13 +281,13 @@ func assertDecimal(t *testing.T, got *string, want string) {
 
 func TestEconomicQueryLimits(t *testing.T) {
 	good := "from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d"
-	for _, raw := range []string{good, good + "&revision=1", good + "&as_known_at=2026-11-28T00:00:00Z"} {
+	for _, raw := range []string{good, good + "&revision=1", good + "&source_revision=1", good + "&as_known_at=2026-11-28T00:00:00Z"} {
 		q, _ := url.ParseQuery(raw)
 		if _, err := parseEconomicQuery(q); err != nil {
 			t.Fatalf("valid query failed: %v", err)
 		}
 	}
-	for _, raw := range []string{good + "&revision=0", good + "&revision=1&revision=2", good + "&junk=1", strings.Replace(good, "interval=1d", "interval=1h", 1), strings.Replace(good, "00:00:00Z", "00:00:01Z", 1), strings.Replace(good, "2027-02-28", "2028-02-28", 1), good + "&as_known_at=9999-01-01T00:00:00Z"} {
+	for _, raw := range []string{good + "&revision=0", good + "&source_revision=0", good + "&revision=1&revision=2", good + "&junk=1", strings.Replace(good, "interval=1d", "interval=1h", 1), strings.Replace(good, "00:00:00Z", "00:00:01Z", 1), strings.Replace(good, "2027-02-28", "2028-02-28", 1), good + "&as_known_at=9999-01-01T00:00:00Z"} {
 		q, _ := url.ParseQuery(raw)
 		if _, err := parseEconomicQuery(q); err == nil {
 			t.Fatalf("invalid query accepted: %s", raw)
@@ -349,6 +349,20 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	assertDecimal(t, first.Items[0].ExplicitBurnAtoms, "14")
 	assertDecimal(t, first.Totals.ExplicitBurnAtoms, "21")
 	assertDecimal(t, first.Totals.GrossCoinbasePayoutAtoms, "15006")
+	if first.SourceRevision != "1" || first.Sources.Electricity.Revision != "1" || first.Sources.Efficiency.Revision != "1" || len(first.Sources.Electricity.Observations) == 0 || len(first.Sources.Efficiency.Observations) == 0 {
+		t.Fatalf("missing transactionally selected source baseline: %+v", first.Sources)
+	}
+	asKnown := q
+	asKnown.asKnownAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	known, err := db.economicHistory(ctx, asKnown)
+	if err != nil || known.Sources.Electricity.Mode != "as_known" || len(known.Sources.Electricity.Observations) != 0 || len(known.Sources.Efficiency.Observations) != 0 {
+		t.Fatalf("as-known source history leaked future observations: %+v %v", known.Sources, err)
+	}
+	mismatched := q
+	mismatched.sourceRevision = "2"
+	if _, err := db.economicHistory(ctx, mismatched); !errors.Is(err, errEconomicRevision) {
+		t.Fatalf("dataset revision not guarded: %v", err)
+	}
 	if first.Totals.NonCoinbaseTxCount != "11" || first.Items[0].NonCoinbaseTxCount != "4" {
 		t.Fatalf("bad tx counts: %+v", first)
 	}
@@ -411,6 +425,11 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	if recorder.Code != 200 {
 		t.Fatalf("history HTTP: %d %s", recorder.Code, recorder.Body)
 	}
+	var wire any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	assertNoJSONNumbers(t, wire)
 	q.revision = ""
 	fixture.set(fork, "", false)
 	if err := reconcile(ctx, db, s); err == nil {
@@ -522,5 +541,25 @@ func TestNativeBusyRetryBound(t *testing.T) {
 	cancel()
 	if err := s.get(ctx, "fixture", nil, &result); err == nil {
 		t.Fatal("canceled read succeeded")
+	}
+}
+
+// The Explorer's strict native-compatible response parser accepts decimal
+// strings, booleans and null, never JSON numbers (including source failures).
+func assertNoJSONNumbers(t *testing.T, v any) {
+	t.Helper()
+	switch x := v.(type) {
+	case map[string]any:
+		for _, child := range x {
+			assertNoJSONNumbers(t, child)
+		}
+	case []any:
+		for _, child := range x {
+			assertNoJSONNumbers(t, child)
+		}
+	case nil, string, bool:
+		return
+	default:
+		t.Fatalf("non-string numeric value in economic history: %T (%v)", v, v)
 	}
 }

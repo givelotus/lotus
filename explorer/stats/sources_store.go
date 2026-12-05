@@ -31,7 +31,7 @@ type sourceHealth struct {
 	LastAttemptAt   *time.Time `json:"last_attempt_at"`
 	LastSuccessAt   *time.Time `json:"last_success_at"`
 	NextDueAt       *time.Time `json:"next_due_at"`
-	Failures        int        `json:"failures"`
+	Failures        int        `json:"failures,string"`
 	ErrorCode       *string    `json:"error_code"`
 	Fresh           bool       `json:"fresh"`
 	FreshnessReason string     `json:"freshness_reason"`
