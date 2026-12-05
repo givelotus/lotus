@@ -152,12 +152,10 @@ V2KeyPair _keyFromHd(HDPrivateKey node) {
   return key;
 }
 
-/// Relay fee and dust parameters. Both are deployment parameters that the
-/// specification's calibration is still settling, so the wallet takes them
-/// as data. [recommended] is the specification draft's recommendation,
-/// calibrated for the superseded 10^9-atom XPI; the rescaled values for
-/// 1 XPI = 10^6 atoms are pending from the calibration lane. The daemon at
-/// `phase6-legacy` accepts it (its own floor is 1 atom per byte).
+/// Wallet fee and minimum payment policy, in native atoms. The fee policy
+/// is deliberately explicit: the network's consensus floor may vary with
+/// subsidy-indexed resource charges. The wallet minimum can be higher than
+/// consensus dust (546 atoms in the current development profile).
 class V2FeePolicy {
   final int _feePerKb;
   final int _dustLimit;
@@ -169,9 +167,13 @@ class V2FeePolicy {
   }) : _feePerKb = feePerKb,
        _dustLimit = dustLimit;
 
-  /// `MIN_FEE_PER_KB = 1,000,000` atoms per 1000 bytes and
-  /// `DUST_LIMIT = 546,000` atoms (P05 / C14c recommendations).
+  /// Historic conservative policy retained for existing isolated regtest
+  /// callers. This is a wallet policy, not the current consensus fee floor.
   static const recommended = V2FeePolicy(feePerKb: 1000000, dustLimit: 546000);
+
+  /// Public testnet wallet policy at the admitted profile's byte fee of one
+  /// atom per byte. The wallet retains its existing 0.546 XPI payment minimum.
+  static const publicTestnet = V2FeePolicy(feePerKb: 1000);
 
   BigInt get feePerKb => BigInt.from(_feePerKb);
   BigInt get dustLimit => BigInt.from(_dustLimit);

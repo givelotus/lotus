@@ -209,8 +209,7 @@ class Wallet {
   V2Network get network => keys.network;
 
   /// Format for this network's explorer, independent of the protobuf lookup path.
-  String receiptTransactionId(List<int> txid) =>
-      network == V2Network.testnet ? HEX.encode(txid) : txidToRpcHex(txid);
+  String receiptTransactionId(List<int> txid) => network.transactionIdHex(txid);
 
   final Map<String, V2SpendableCoin> _confirmed = {};
   final Map<String, _Pending> _pending = {};

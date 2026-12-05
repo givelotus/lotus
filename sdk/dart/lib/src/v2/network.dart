@@ -33,6 +33,37 @@ enum V2Network {
     return Uint8List.fromList(HEX.decode(domain));
   }
 
+  /// Native transaction ID as displayed by the selected network's RPC and
+  /// explorer. Chronik's protobuf /tx lookup always uses the reversed form.
+  String transactionIdHex(List<int> wireOrder) {
+    if (wireOrder.length != 32 ||
+        wireOrder.any((byte) => byte < 0 || byte > 255)) {
+      throw ArgumentError('txid must be 32 bytes');
+    }
+    return switch (this) {
+      testnet => HEX.encode(wireOrder),
+      regtest => HEX.encode(wireOrder.reversed.toList()),
+      mainnet => throw UnsupportedError(
+        'No admitted transaction ID profile for $name',
+      ),
+    };
+  }
+
+  /// Decode the network's displayed ID back to the 32 transaction wire bytes.
+  Uint8List transactionIdFromHex(String displayed) {
+    if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(displayed)) {
+      throw ArgumentError('txid must be 64 hex digits');
+    }
+    final decoded = HEX.decode(displayed);
+    return switch (this) {
+      testnet => Uint8List.fromList(decoded),
+      regtest => Uint8List.fromList(decoded.reversed.toList()),
+      mainnet => throw UnsupportedError(
+        'No admitted transaction ID profile for $name',
+      ),
+    };
+  }
+
   /// Checks network identity only. Private instances also require a checkpoint.
   bool matchesNetwork({
     required String? rpcGenesis,

@@ -47,6 +47,9 @@ before signing. The cache has no private keys or signing interfaces.
 The public testnet and independently pinned regtest signing profiles are
 admitted. Mainnet addresses can be decoded and encoded, but mainnet signing
 requires an admitted signing profile and fails explicitly in this revision.
+Use `V2Network.transactionIdHex` for RPC and explorer receipt display, and
+`V2FeePolicy.publicTestnet` for the admitted public testnet wallet fee policy.
+The reversed protobuf transaction lookup format remains independent of display.
 The read API currently requires a complete confirmed-output refresh: the
 branch index does not expose a delta feed by prior snapshot, so persistent
 caches improve initial display while a full verified scan still reconciles the

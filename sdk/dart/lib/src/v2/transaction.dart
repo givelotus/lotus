@@ -426,7 +426,8 @@ class V2TxIdentities {
     this.outputLeaves,
   );
 
-  /// TxID as RPC and the Chronik `/tx/:txid` path print it (reversed).
+  /// Reversed TxID for compatibility with regtest RPC and protobuf Chronik.
+  /// For a network-specific receipt use `V2Network.transactionIdHex`.
   String get txidRpcHex => txidToRpcHex(txid);
 }
 
@@ -439,8 +440,9 @@ Uint8List outputLeaf(List<int> encodedOutput) =>
 Uint8List coinEntryLeaf(List<int> encodedCoin) =>
     taggedHash(V2Tag.coinEntry, (V2Writer()..bytes(encodedCoin)).toBytes());
 
-/// The daemon's RPC, and Chronik's legacy `/tx/:txid` path, print hashes
-/// byte-reversed; the wire, `/v2` JSON and the specification use wire order.
+/// Regtest RPC and Chronik's protobuf `/tx/:txid` path use reversed hashes.
+/// For network-specific RPC and explorer display, use
+/// `V2Network.transactionIdHex`. The native JSON API uses wire order.
 String txidToRpcHex(List<int> wireOrder) {
   if (wireOrder.length != 32) throw ArgumentError('txid must be 32 bytes');
   return HEX.encode(wireOrder.reversed.toList());
