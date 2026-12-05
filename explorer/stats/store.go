@@ -278,7 +278,7 @@ WHERE singleton`, revision, height, hash, p.source.height, p.source.snapshot.Tip
 }
 
 func replaceSuffix(ctx context.Context, tx pgx.Tx, slot int16, ancestor int64, suffix []block, economic map[int64]economicFact) error {
-	detached, err := tx.Query(ctx, "DELETE FROM lotus_stats.blocks WHERE slot = $1 AND height > $2 RETURNING utc_day, transactions, utc_hour, height, expected_work::text, difficulty_micros::text, gross_payout_atoms::text, explicit_burn_atoms::text", slot, ancestor)
+	detached, err := tx.Query(ctx, "DELETE FROM lotus_stats.blocks WHERE slot = $1 AND height > $2 RETURNING utc_day, transactions, utc_hour, height, expected_work::text, difficulty_scaled::text, gross_payout_atoms::text, explicit_burn_atoms::text", slot, ancestor)
 	if err != nil {
 		return err
 	}
@@ -289,7 +289,7 @@ func replaceSuffix(ctx context.Context, tx pgx.Tx, slot int16, ancestor int64, s
 	}
 	deltas, err := pgx.CollectRows(detached, func(row pgx.CollectableRow) (change, error) {
 		d := change{blocks: -1}
-		err := row.Scan(&d.day, &d.transactions, &d.hour, &d.height, &d.fact.work, &d.fact.difficultyMicros, &d.fact.payout, &d.fact.explicitBurn)
+		err := row.Scan(&d.day, &d.transactions, &d.hour, &d.height, &d.fact.work, &d.fact.difficultyScaled, &d.fact.payout, &d.fact.explicitBurn)
 		d.transactions = -d.transactions
 		return d, err
 	})
@@ -298,12 +298,12 @@ func replaceSuffix(ctx context.Context, tx pgx.Tx, slot int16, ancestor int64, s
 	}
 	if len(suffix) != 0 {
 		_, err = tx.CopyFrom(ctx, pgx.Identifier{"lotus_stats", "blocks"},
-			[]string{"slot", "height", "hash", "parent", "timestamp_seconds", "transactions", "expected_work", "difficulty_micros", "gross_payout_atoms", "explicit_burn_atoms", "bits"},
+			[]string{"slot", "height", "hash", "parent", "timestamp_seconds", "transactions", "expected_work", "difficulty_scaled", "gross_payout_atoms", "explicit_burn_atoms", "bits"},
 			pgx.CopyFromSlice(len(suffix), func(i int) ([]any, error) {
 				b := suffix[i]
 				fact := economic[b.height]
 				values := make([]pgtype.Numeric, 4)
-				for j, v := range []*string{fact.work, fact.difficultyMicros, fact.payout, fact.explicitBurn} {
+				for j, v := range []*string{fact.work, fact.difficultyScaled, fact.payout, fact.explicitBurn} {
 					if v != nil {
 						if err := values[j].Scan(*v); err != nil {
 							return nil, err

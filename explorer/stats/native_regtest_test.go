@@ -350,6 +350,16 @@ func TestNativeRegtestFork(t *testing.T) {
 		assertDecimal(t, result.Totals.ExpectedWork, "6")
 		assertDecimal(t, result.Totals.GrossCoinbasePayoutAtoms, "14999999265")
 		assertDecimal(t, result.Totals.ExplicitBurnAtoms, "0")
+		if result.DifficultyScale != "1000000000000000000" {
+			t.Fatalf("unexpected difficulty scale %s", result.DifficultyScale)
+		}
+		for _, b := range result.Items {
+			count, err := strconv.ParseInt(b.BlockCount, 10, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertDecimal(t, b.SumDifficultyScaled, strconv.FormatInt(count*465654237, 10))
+		}
 	}
 	oldPin, old := chain()
 	api, endpoint := startAPI("serve")
