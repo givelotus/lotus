@@ -1,3 +1,4 @@
+import { receivingAddressParams } from '../lib/chainconfig.js';
 // Receive: request form, payment request modal with QR, request history
 // (IndexedDB, per wallet), and amounts received by address.
 
@@ -33,7 +34,7 @@ export function ReceiveView({ app, state }) {
     setError(null);
     setBusy(true);
     try {
-      const address = await app.walletCall('getnewaddress', [label.trim()]);
+      const address = await app.walletCall('getnewaddress', receivingAddressParams(p, label.trim()));
       setShown({ address, label: label.trim(), kind: 'address' });
       setLabel('');
       received.reload();
@@ -62,7 +63,7 @@ export function ReceiveView({ app, state }) {
     setAmountError(null);
     setBusy(true);
     try {
-      const address = await app.walletCall('getnewaddress', [label.trim()]);
+      const address = await app.walletCall('getnewaddress', receivingAddressParams(p, label.trim()));
       received.reload();
       app.refresh();
       const req = { wallet: scope, address, label: label.trim(), amount: amountText, message: message.trim(), created: Math.floor(Date.now() / 1000) };

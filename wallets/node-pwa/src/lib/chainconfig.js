@@ -101,13 +101,20 @@ export class ChainConfig {
       nativeReceiving = bool(receive.available, 'native wallet receiving availability');
       if (nativeReceiving && (!native || !hasNativeCodec || nativeHrp === null || receive.address_type !== 'native' || receive.format !== 'xpiaddr' || receive.template !== 'keyhash')) throw new Error('Unsupported native wallet receiving contract.');
     }
+    let nativeSending = false;
+    const sending = raw.wallet?.native_sending;
+    if (sending !== undefined) {
+      object(sending, 'native wallet sending capability');
+      nativeSending = bool(sending.available, 'native wallet sending availability');
+      if (nativeSending && (!native || !nativeReceiving || sending.method !== 'walletcreatefundednativepsbt')) throw new Error('Unsupported native wallet sending contract.');
+    }
     Object.assign(this, {
       configVersion: 1, chainIdentifier: identifier,
       network: { family: chain.family, kind: chain.kind, chain: chain.network, chainIdentifier: identifier, genesis, chainid, client, version },
       currency: { ticker, atomicUnitsPerCoin: atoms, rpcDecimals, displayDecimals },
       address: { format: address.format, hrp, nativeHrp, types: [...address.types], acceptedFormats: [...address.acceptedformats], base58Prefixes: { pubkeyhash, scripthash } },
       mining: { supported: true, descriptor: pow },
-      wallet: { nativeReceiving },
+      wallet: { nativeReceiving, nativeSending },
       rpc: { testBlockGeneration: testGeneration, template: pow.template_rpc, submission: pow.submit_rpc },
       features: { legacyTransactions: legacy, nativeTransactions, messageSigning, nativeMessageSigning: false },
       // Existing view vocabulary references these same validated facts.
@@ -115,4 +122,12 @@ export class ChainConfig {
     });
     freeze(this);
   }
+}
+
+/** Use native destinations where the authenticated node advertises support.
+ * Never silently produce an unusable legacy payout on a native-only wallet. */
+export function receivingAddressParams(config, label) {
+  if (config.wallet?.nativeReceiving) return [label, 'native'];
+  if (config.network?.kind === 'lotus-v2') throw new Error('This node does not advertise native wallet receiving.');
+  return [label];
 }

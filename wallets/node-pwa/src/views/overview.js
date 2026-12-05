@@ -21,7 +21,7 @@ export function OverviewView({ state }) {
   const b = state.balances;
   if (!b) return html`<${Spinner} />`;
   const rows = [
-    ['Available', b.mine.trusted, 'available'],
+    [p.wallet.nativeSending ? 'Wallet balance' : 'Available', b.mine.trusted, 'available'],
     ['Pending', b.mine.untrusted_pending, 'pending'],
     ['Immature', b.mine.immature, 'immature'],
   ];
