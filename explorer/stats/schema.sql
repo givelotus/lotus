@@ -56,7 +56,7 @@ ALTER TABLE lotus_stats.state ADD COLUMN IF NOT EXISTS staged_economic_version s
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS utc_hour bigint GENERATED ALWAYS AS (timestamp_seconds / 3600) STORED;
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS bits bigint CHECK (bits BETWEEN 0 AND 4294967295);
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS expected_work numeric(78,0) CHECK (expected_work > 0);
-ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS difficulty_micros numeric(78,0) CHECK (difficulty_micros >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS difficulty_scaled numeric(96,0) CHECK (difficulty_scaled >= 0);
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS gross_payout_atoms numeric(78,0) CHECK (gross_payout_atoms >= 0);
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS explicit_burn_atoms numeric(78,0) CHECK (explicit_burn_atoms >= 0);
 CREATE INDEX IF NOT EXISTS stats_block_hour_height ON lotus_stats.blocks (slot, utc_hour, height) INCLUDE (timestamp_seconds);
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS lotus_stats.economic_hourly (
     expected_work numeric NOT NULL CHECK (expected_work >= 0),
     gross_payout_atoms numeric NOT NULL CHECK (gross_payout_atoms >= 0),
     explicit_burn_atoms numeric NOT NULL CHECK (explicit_burn_atoms >= 0),
-    difficulty_micros numeric NOT NULL CHECK (difficulty_micros >= 0),
+    difficulty_scaled numeric NOT NULL CHECK (difficulty_scaled >= 0),
     non_coinbase_txs numeric NOT NULL CHECK (non_coinbase_txs >= 0),
     first_height bigint,
     last_height bigint,
@@ -92,6 +92,6 @@ CREATE TABLE IF NOT EXISTS lotus_stats.economic_totals (
     expected_work numeric NOT NULL CHECK (expected_work >= 0),
     gross_payout_atoms numeric NOT NULL CHECK (gross_payout_atoms >= 0),
     explicit_burn_atoms numeric NOT NULL CHECK (explicit_burn_atoms >= 0),
-    difficulty_micros numeric NOT NULL CHECK (difficulty_micros >= 0),
+    difficulty_scaled numeric NOT NULL CHECK (difficulty_scaled >= 0),
     non_coinbase_txs numeric NOT NULL CHECK (non_coinbase_txs >= 0)
 );

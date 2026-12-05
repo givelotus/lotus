@@ -93,7 +93,7 @@ qualified per-block measures by adding fields and replaying the source.
 When native block, transaction and output capabilities are all present, the
 ingester checks exact pinned headers and coinbase identity/output facts against
 the canonical block summaries, and stores compact target, integer expected work
-(`floor(2^256/(target+1))`), difficulty in millionths, qualified gross plain-native
+(`floor(2^256/(target+1))`), difficulty scaled to 18 decimal places, qualified gross plain-native
 coinbase payout, and explicit native `IS_BURN` output amounts. Genesis is
 included in chain statistics but excluded from both energy-reference work and
 payout sums. Gross payout is not gross subsidy, a miner allocation, circulating
@@ -116,7 +116,7 @@ amounts. The limits are operational, not protocol limits.
 curl 'http://127.0.0.1:8091/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d'
 ```
 
-Aligned RFC 3339 UTC `from` and exclusive `to` are required; `interval=1h`
+Aligned RFC 3339 UTC `from` and exclusive `to` (years 1970–2200) are required; `interval=1h`
 allows at most 168 hours, `interval=1d` at most 366 days per query. Repeatable
 reads join the same published chain revision, lifetime aggregate and bounded
 hour/day history. Optional positive decimal `revision` and `source_revision` guards return HTTP
@@ -128,7 +128,8 @@ the same `source_revision`; optional `as_known_at` selects only observations
 first verified by the RFC 3339 cutoff, rather than the current revised series.
 Source health is current and separate from the historical selection.
 Each nonempty bucket contains first/last native height and their respective
-header timestamps (these timestamps need not be monotonic), exact block/work
+header timestamps (these timestamps need not be monotonic), exact block/work, `sum_difficulty_scaled` (sum of per-block floor of difficulty
+× `difficulty_scale` = 10^18),
 and native-atom totals and independent known counts. A null sum means at least
 one of its required facts is unavailable or no post-genesis price block exists;
 zero is returned only for complete observed zero. Empty buckets are omitted;
