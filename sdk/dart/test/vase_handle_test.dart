@@ -94,4 +94,16 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+
+  test('rejects oversized directory records before JSON parsing', () async {
+    await expectLater(
+      resolveVaseHandle(
+        'https://directory.example',
+        'alice',
+        LotusPaymentCodeNetwork.regtest,
+        client: MockClient((_) async => http.Response(' ' * 4097, 200)),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+  });
 }
