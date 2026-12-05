@@ -78,12 +78,13 @@ function fixture(tipHeight = 5) {
     input_index: '0', kind: 'coinbase', flags: '2', prev_txid: ZERO, prev_index: '4294967295',
     sequence: '4294967295', path_index: null, witness_count: '0', resolved_coin: {availability: 'not_applicable'},
   });
-  const payout = b => ({
-    txid: b.txid, out_idx: '0', value: String(5_000_000_000n + BigInt(b.height)),
+  const payout = (b, index) => ({
+    txid: b.txid, out_idx: String(index), value: String(5_000_000_000n + BigInt(b.height)),
     creation: {txid: b.txid, txhash: b.txhash, tx_index: '0', height: String(b.height), block_id: b.id},
     flags: '0', has_token: false, has_state: false, is_burn: false, token_id: ZERO, state_root: ZERO,
     branches: [nativeHash('branch:' + b.id)], paths: [['0']], spend: null,
     ...overrides.get(b.height)?.output,
+    ...overrides.get(b.height)?.outputs?.[index],
   });
 
   async function read(route, signal) {
@@ -123,11 +124,22 @@ function fixture(tipHeight = 5) {
       assert.deepEqual(parts.slice(0, 2), ['transactions', 'by-id']);
       const b = blocks.find(block => block.txid === parts[2]);
       assert.ok(b);
-      assert.equal(url.searchParams.get('page_size'), '1');
-      if (parts[3] === 'inputs') result = envelope(page([input()], true));
-      else {
+      if (parts[3] === 'inputs') {
+        assert.equal(url.searchParams.get('page_size'), '1');
+        result = envelope(page([input()], true));
+      } else {
         assert.equal(parts[3], 'outputs');
-        result = envelope(page([payout(b)], true));
+        const count = Number(overrides.get(b.height)?.count ?? 1);
+        const size = Number(url.searchParams.get('page_size'));
+        assert.ok(size >= 1 && size <= 32);
+        const cursor = url.searchParams.get('cursor');
+        const start = cursor === null ? 0 : Number(cursor.slice('coinbase-output:'.length));
+        const end = Math.min(start + size, count);
+        const exhausted = end === count;
+        result = envelope({
+          items: Array.from({length: end - start}, (_, i) => payout(b, start + i)),
+          exhausted, next_cursor: exhausted ? null : 'coinbase-output:' + end,
+        });
       }
     }
     await pause?.(path, signal);
@@ -164,7 +176,7 @@ test('qualifies ascending exact payout and work inputs at a pinned canonical tip
     assert.deepEqual(value, {
       blockId: block.id, prevId: block.prevId, height: BigInt(block.height), bits: BITS, time: block.time,
       nonCoinbaseTxCount: block.count - 1, coinbasePayoutAtoms: 5_000_000_000n + BigInt(block.height),
-      singleNativeCoinbasePayout: true,
+      singleNativeCoinbasePayout: true, grossNativeCoinbasePayoutAtoms: 5_000_000_000n + BigInt(block.height),
     });
     assert.ok(Object.isFrozen(value));
   }
@@ -189,7 +201,9 @@ test('multi-output coinbase, burn, token and state outputs never qualify as sing
   f.overrides.set(2, {output: {flags: '4', has_state: true, state_root: nativeHash('foreign-state')}});
   const result = await f.source().collect({windowBlocks: 4});
   assert.ok(result.blocksAsc.every(block => block.coinbasePayoutAtoms === null && !block.singleNativeCoinbasePayout));
-  assert.equal(f.calls.filter(route => route.includes(f.block(5).txid + '/outputs?')).length, 0);
+  assert.equal(result.blocksAsc.at(-1).grossNativeCoinbasePayoutAtoms, 10_000_000_010n);
+  assert.ok(result.blocksAsc.slice(0, -1).every(block => block.grossNativeCoinbasePayoutAtoms === null));
+  assert.equal(f.calls.filter(route => route.includes(f.block(5).txid + '/outputs?')).length, 1);
 });
 
 test('rejects malformed or contradictory native evidence and never substitutes a payout', async t => {
@@ -365,4 +379,78 @@ test('serializes native requests across distinct simultaneous windows by default
   assert.equal(first.blocksAsc.length, 2);
   assert.equal(second.blocksAsc.length, 3);
   assert.equal(maximum, 1);
+});
+
+test('preserves exact gross native payout for three distinct ordinary outputs without assigning roles', async () => {
+  const f = fixture(3);
+  f.overrides.set(3, {count: 3, outputs: [
+    {value: '1000000000'}, {value: '2000000000'}, {value: '2000000000'},
+  ]});
+  const {blocksAsc: [block]} = await f.source().collect({windowBlocks: 1});
+  assert.equal(block.grossNativeCoinbasePayoutAtoms, 5_000_000_000n);
+  assert.equal(block.coinbasePayoutAtoms, null);
+  assert.equal(block.singleNativeCoinbasePayout, false);
+});
+
+test('qualifies complete native outputs across bounded pages including a short terminal page', async () => {
+  const f = fixture(3);
+  f.overrides.set(3, {count: 35, outputs: Array.from({length: 35}, (_, i) => ({value: String(i + 1)}))});
+  const result = await f.source().collect({windowBlocks: 1});
+  assert.equal(result.blocksAsc[0].grossNativeCoinbasePayoutAtoms, 630n);
+  const calls = f.calls.filter(route => route.includes(f.block(3).txid + '/outputs?'));
+  assert.equal(calls.length, 2);
+  const requests = calls.map(route => new URL(route, 'http://native-regtest.invalid').searchParams);
+  assert.deepEqual(requests.map(query => query.get('page_size')), ['32', '32']);
+  assert.deepEqual(requests.map(query => query.get('cursor')), [null, 'coinbase-output:32']);
+});
+
+test('one unqualified output makes the whole gross payout unknown, even on the last page', async () => {
+  const f = fixture(3);
+  const outputs = Array.from({length: 35}, (_, i) => ({value: String(i + 1)}));
+  outputs[34] = {value: '35', flags: '2', is_burn: true, paths: []};
+  f.overrides.set(3, {count: 35, outputs});
+  const {blocksAsc: [block]} = await f.source().collect({windowBlocks: 1});
+  assert.equal(block.grossNativeCoinbasePayoutAtoms, null);
+  assert.equal(block.coinbasePayoutAtoms, null);
+  assert.equal(block.singleNativeCoinbasePayout, false);
+  assert.equal(f.calls.filter(route => route.includes(f.block(3).txid + '/outputs?')).length, 2);
+});
+
+test('does not fetch or mislabel a coinbase output count beyond the supported cap', async () => {
+  const f = fixture(3);
+  f.overrides.set(3, {count: 257});
+  const {blocksAsc: [block]} = await f.source().collect({windowBlocks: 1});
+  assert.equal(block.grossNativeCoinbasePayoutAtoms, null);
+  assert.equal(block.singleNativeCoinbasePayout, false);
+  assert.equal(f.calls.filter(route => route.includes(f.block(3).txid + '/outputs?')).length, 0);
+});
+
+test('rejects inconsistent output pages instead of using a partial gross payout', async t => {
+  const cases = [
+    ['repeated cursor', 65, value => value.data.next_cursor = 'coinbase-output:32'],
+    ['duplicate output index', 35, value => value.data.items[0].out_idx = '31'],
+    ['incomplete terminal page', 35, value => value.data.items.pop()],
+    ['wrong terminal page exhaustion', 35, value => value.data.exhausted = false],
+    ['mixed snapshot token', 35, value => value.snapshot_token = 'another-pin'],
+    ['mixed snapshot generation', 35, value => value.snapshot.generation = '2'],
+    ['wrong creation transaction', 35, value => value.data.items[0].creation.txid = nativeHash('wrong-txid')],
+  ];
+  for (const [name, count, mutation] of cases) await t.test(name, async () => {
+    const f = fixture(3);
+    f.overrides.set(3, {count});
+    let pageReads = 0;
+    f.mutate((path, value) => {
+      if (path === '/transactions/by-id/' + f.block(3).txid + '/outputs' && ++pageReads === 2) mutation(value);
+    });
+    await assert.rejects(f.source().collect({windowBlocks: 1}));
+    assert.equal(pageReads, 2);
+  });
+});
+
+test('rejects a gross coinbase sum outside the qualified native arithmetic range', async () => {
+  const f = fixture(3);
+  f.overrides.set(3, {count: 2, outputs: [
+    {value: '4611686018427387904'}, {value: '4611686018427387904'},
+  ]});
+  await assert.rejects(f.source().collect({windowBlocks: 1}), /sum exceeds its arithmetic range/);
 });
