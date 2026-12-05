@@ -53,6 +53,38 @@ void main() {
       );
     },
   );
+  test('transaction ID formatting follows admitted profile byte order', () {
+    final wire = List.generate(32, (index) => index);
+    for (final network in [V2Network.testnet, V2Network.regtest]) {
+      final native =
+          registry['profiles'][registry['active_profiles'][network
+              .name]]['rpc_genesis_byte_order'] ==
+          'native';
+      final expected = HEX.encode(native ? wire : wire.reversed.toList());
+      expect(network.transactionIdHex(wire), expected);
+      expect(network.transactionIdFromHex(expected), wire);
+      expect(
+        () => network.transactionIdHex(List.filled(32, 256)),
+        throwsArgumentError,
+      );
+      expect(
+        () => network.transactionIdFromHex('zz' * 32),
+        throwsArgumentError,
+      );
+    }
+    expect(
+      () => V2Network.mainnet.transactionIdHex(wire),
+      throwsUnsupportedError,
+    );
+    expect(
+      () => V2Network.mainnet.transactionIdFromHex(HEX.encode(wire)),
+      throwsUnsupportedError,
+    );
+    // Public testnet protobuf lookup still uses reversed IDs, independently of
+    // the display format above.
+    expect(txidToRpcHex(wire), HEX.encode(wire.reversed.toList()));
+  });
+
   test('wallet binding tracks the active registry', () {
     expect(regtestProfileId, name);
     expect(regtestHrp, profile['native_address_hrp']);

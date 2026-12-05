@@ -87,7 +87,9 @@ void main() {
       // vsize is max(size, sigChecks * 50).
       expect(p.requiredFee(100, 3), BigInt.from(150000));
       // ceil, never zero.
-      expect(const V2FeePolicy(feePerKb: 1000).requiredFee(1, 0), BigInt.one);
+      expect(V2FeePolicy.publicTestnet.requiredFee(1, 0), BigInt.one);
+      expect(V2FeePolicy.publicTestnet.requiredFee(287, 1), BigInt.from(287));
+      expect(V2FeePolicy.publicTestnet.dustLimit, BigInt.from(546000));
       expect(
         const V2FeePolicy(feePerKb: 1500).requiredFee(3, 0),
         BigInt.from(5),

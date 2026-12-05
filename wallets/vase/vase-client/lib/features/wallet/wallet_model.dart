@@ -57,7 +57,7 @@ class WalletModel with ChangeNotifier {
       chronik: chronik,
       paymentStorage: _storage,
       policy: network == V2Network.testnet
-          ? const V2FeePolicy(feePerKb: 1000)
+          ? V2FeePolicy.publicTestnet
           : V2FeePolicy.recommended,
     );
   }
