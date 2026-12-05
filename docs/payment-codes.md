@@ -10,8 +10,8 @@ network HRP and checksum. It is a descriptor only; outputs must use a normal
 spendable address. Selector `2` is not added to the chain descriptor's
 spendable address types.
 
-Both keys come from the wallet's existing BIP32 seed, never separate random
-wallet secrets. Account `a` uses `m/44'/10605'/a'/2'/0'` for the scan secret
+Both keys come from the wallet's existing recovery seed via BIP32, never
+separate random wallet secrets. Account `a` uses `m/44'/10605'/a'/2'/0'` for the scan secret
 and `m/44'/10605'/a'/2'/1'` for the spend secret. This keeps the keys
 separate and makes the payment code reproducible from the same recovery seed.
 The account and derivation path are protocol data and must be shared by Vase's
