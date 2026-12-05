@@ -60,7 +60,7 @@ async function mount(page, kind, config = {}) {
           window.generatedLabel = params[0];
           return 'ecregtest:qqtestaddress';
         }
-        if (method === 'walletcreatefundednativepsbt') return { psbt: 'reviewed-psbt', fee: config.missingFee ? undefined : '0.01', changepos: 1 };
+        if (method === 'walletcreatefundednativepsbt') return { psbt: 'reviewed-psbt', fee: config.missingFee ? undefined : '0.01', changepos: 1, recipient_amounts: params[1]?.includes(0) ? ['0.990000'] : ['1.000000'] };
         if (method === 'listreceivedbyaddress') return window.generatedLabel === undefined ? [] : [{ address: 'ecregtest:qqtestaddress', label: window.generatedLabel, amount: 0, confirmations: 0 }];
       },
       selectWallet(name) { window.selected = name; },
@@ -408,4 +408,26 @@ test('native send never broadcasts an incomplete signature', async ({ page }) =>
   await page.getByTestId('confirm-send').click();
   await expect(page.getByRole('alert')).toContainText('could not fully sign');
   expect(await page.evaluate(() => window.calls.some((c) => c.method === 'sendrawtransaction'))).toBe(false);
+});
+
+test('native review validates the newly edited recipient and shows exact net amount', async ({ page }) => {
+  await mount(page, 'send', { native: true });
+  const next = await page.evaluate(async () => {
+    const { encodeTyped } = await import('/wallet/lib/xpiaddr.js');
+    return encodeTyped('rxpi', new Uint8Array(32).fill(8), 1);
+  });
+  await page.getByLabel('Pay to').fill(nativeDestination);
+  await expect(page.locator('.address-status')).toHaveText('✓ valid');
+  await page.getByLabel(/^Amount/).fill('1');
+  await page.getByLabel('Subtract fee from amount').check();
+  await page.getByLabel('Pay to').fill(next);
+  await page.getByRole('button', { name: 'Review' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Confirm payment' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(next);
+  await expect(dialog).not.toContainText(nativeDestination);
+  await expect(dialog).toContainText('0.99');
+  await expect(dialog).toContainText('after fee');
+  const calls = await page.evaluate(() => window.calls);
+  expect(calls.find((c) => c.method === 'walletcreatefundednativepsbt').params).toEqual([[{ [next]: '1.000000' }], [0]]);
 });

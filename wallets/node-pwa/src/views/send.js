@@ -93,21 +93,22 @@ export function SendView({ app, state }) {
     setReviewBusy(true);
     setReviewError(null);
     try {
-    // Addresses still inside the validation debounce are checked now.
+    // Revalidate the captured address strings at review time. The debounced
+    // UI verdict can lag a recent edit; it must never authorize a prior address.
+    const reviewed = {};
     for (const r of recipients) {
-      const v = validations.current[r.id];
-      if (r.address.trim() && v?.status !== 'valid' && v?.status !== 'invalid') {
-        try {
-          const res = await app.rpc.call('validateaddress', [r.address.trim()]);
-          validations.current[r.id] = res.isvalid
-            ? { status: 'valid', message: '', normalized: res.address }
-            : { status: 'invalid', message: 'not a valid address for this node' };
-        } catch {
-          // leave it unchecked; checkRecipients reports it
-        }
+      const address = r.address.trim();
+      if (!address) continue;
+      try {
+        const res = await app.rpc.call('validateaddress', [address]);
+        reviewed[r.id] = res.isvalid
+          ? { status: 'valid', message: '', normalized: res.address }
+          : { status: 'invalid', message: 'not a valid address for this node' };
+      } catch {
+        reviewed[r.id] = { status: 'unknown', message: 'unable to verify address' };
       }
     }
-    const { errors: errs, outputs } = checkRecipients(recipients, validations.current, p.decimals);
+    const { errors: errs, outputs } = checkRecipients(recipients, reviewed, p.decimals);
     setErrors(errs);
     if (Object.keys(errs).length) return;
     const native = p.network.kind === 'lotus-v2';
@@ -126,6 +127,16 @@ export function SendView({ app, state }) {
       if (funded.fee === null || funded.fee === undefined) throw new Error('Node did not return the reviewed fee.');
       fee = fromRpc(funded.fee, p.decimals);
       if (fee < 0n) throw new Error('Node returned an invalid network fee.');
+      if (!Array.isArray(funded.recipient_amounts) || funded.recipient_amounts.length !== outputs.length) throw new Error('Node did not return the reviewed recipient amounts.');
+      let deducted = 0n;
+      for (let i = 0; i < outputs.length; i++) {
+        const output = outputs[i];
+        const net = fromRpc(funded.recipient_amounts[i], p.decimals);
+        if (net <= 0n || net > output.units || (!output.subtractFee && net !== output.units)) throw new Error('Node returned an invalid reviewed recipient amount.');
+        output.netUnits = net;
+        deducted += output.units - net;
+      }
+      if (deducted !== (outputs.some((o) => o.subtractFee) ? fee : 0n)) throw new Error('Reviewed amounts do not match the network fee.');
       psbt = funded.psbt;
     } else try {
       const funded = await app.walletCall('walletcreatefundedpsbt', [
@@ -232,7 +243,7 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
         <tbody>
           ${confirm.outputs.map((o) => html`
             <tr><td class="mono wrap">${o.address}${o.label ? html`<div class="muted">${o.label}</div>` : null}</td>
-                <td class="num"><${Amount} units=${o.units} profile=${p} />${o.subtractFee ? html`<div class="muted">minus fee</div>` : null}</td></tr>`)}
+                <td class="num"><${Amount} units=${o.netUnits ?? o.units} profile=${p} />${o.subtractFee ? html`<div class="muted">${o.netUnits !== undefined ? 'after fee' : 'minus fee'}</div>` : null}</td></tr>`)}
         </tbody>
         <tfoot>
           <tr><th>Fee</th><td class="num" data-testid="fee-preview">${confirm.fee !== null
