@@ -19,7 +19,10 @@ Before a source merge that auto-promotes:
    the mandated GCP account/project/context. Confirm actual Chronik origin,
    profile, checkpoint and existing service/DB resources, storage, egress,
    BinAuthz and RBAC. Do not expose another public service.
-3. Use an existing authorized PostgreSQL service if suitable. Do not provision
+3. Use an existing authorized PostgreSQL service if suitable, or an explicitly
+   owner-approved dedicated instance. A Lotus-owned private managed SQL
+   instance may connect to the shared cluster through private service connect;
+   the database is not hosted by the shared-platform project. Do not provision
    additional paid resources or external accounts without owner authorization.
    Prepare isolated staging and production databases with independent
    credentials, backups, storage and capacity for two full chain slots during
@@ -60,6 +63,17 @@ PostgreSQL gate.
 |---|---|---|
 | lotus-explorer-candidate | lotus-explorer-candidate-economic-config | lotus-explorer-candidate-db-owner, -db-chain, -db-sources, -db-reader |
 | lotus-explorer | lotus-explorer-economic-config | lotus-explorer-db-owner, -db-chain, -db-sources, -db-reader |
+
+For a private managed SQL deployment, each environment additionally requires
+a non-secret ConfigMap `<deployment>-db-ca` with key `ca.pem` containing the
+provider's authenticated CA bundle. The release mounts it read-only at
+`/etc/lotus-db/ca.pem` in the four stats processes only. Use the private DNS
+name from the instance's actual certificate, including a terminal dot if
+required by its SAN; do not use an IP-only or unverified TLS connection.
+Each DSN must specify
+`sslmode=verify-full&sslrootcert=/etc/lotus-db/ca.pem`. Independently test
+actual login, TLS, role flags and cross-environment connection denial before
+rollout. The public Node process receives neither credentials nor the CA mount.
 
 The ConfigMap is non-secret and must supply:
 
