@@ -263,3 +263,47 @@ aggregates, timestamp columns and source data. The dedicated schema has no
 PUBLIC schema/table privileges. Missing precreated roles or any failed grant
 rolls the entire init transaction back. Without the environment variable,
 local development uses the explicitly documented manual grants instead.
+
+Every managed process must carry the same `STATS_MANAGED_ROLE_SUFFIX` as its
+migration. `init` requires database `lotus_stats_stage` and login
+`lotus_stats_stage_owner`, `ingest` requires `_chain`, `serve` requires
+`_reader`, and all source commands require `_sources` (replace `stage` with
+`prod` for production). Both parsed DSN identity and PostgreSQL's actual
+`current_database()`/`current_user` are checked before any work. Each new pool
+connection repeats the actual identity check within a short deadline. This
+separate fence matters because stage and production intentionally share the
+same canonical public testnet identity. Mismatches fail closed without logging
+credentials; unmanaged local development still works with the suffix unset.
+
+CI may compile the stats test binary and race-enabled service binary in a Go
+builder, then run them in a PostgreSQL runtime container. Set
+`STATS_TEST_PREBUILT_BINARY` to the absolute existing executable path for the
+service; the writer-crash and native fixture tests use it rather than invoking
+a compiler inside the runtime. The normal local gate builds it with `go build
+-race` when the variable is unset.
+
+### Integrated real HTTP Explorer gate
+
+In addition to the Go-only native fixture gate, build the actual Node Explorer
+assets and opt in to a loopback end-to-end run:
+
+```sh
+cd explorer
+npm ci && npm run build:public-testnet
+cd stats
+STATS_TEST_EXPLORER_E2E=1 \
+STATS_TEST_NATIVE_ARCHIVE=/absolute/path/lotusd-v2-0464de78-darwin-arm64.1.tar.gz \
+    ./test-postgres.sh -run '^(TestNativeRegtestFork|TestCapturedTestnetExplorerE2E)$'
+```
+
+The real pinned isolated regtest daemon, PostgreSQL, separate read-only Go API
+and Node Explorer process serve HTTP to the production browser `Client` schema
+validator before and after a native reorg. The test checks durable paginated
+history, stale cursor rejection, genesis-reconciled facts, exact source
+observation IDs, source health string encoding, methodology, source endpoints,
+as-known cutoff, noncommercial qualification and strict failure. A second
+fixture uses captured real public-testnet genesis/block-one facts with a
+synthetic historical height-one snapshot and the canonical public-testnet
+profile/Host gate; this verifies a positive modeled testnet reference without
+claiming that its synthetic observation is live production. Both use disposable
+socket-only PostgreSQL and loopback-only services; no real funds or live writes.

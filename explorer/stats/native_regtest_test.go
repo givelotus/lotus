@@ -118,10 +118,14 @@ func TestNativeRegtestFork(t *testing.T) {
 	dir := t.TempDir()
 	unpackNativeRegtest(t, archive, dir)
 	pg := newTestPostgres(t)
-	binary := filepath.Join(dir, "stats")
-	pgCommand(t, "go", "build", "-race", "-o", binary, ".")
+	binary := statsTestBinary(t)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 55*time.Second)
+	e2e := explorerE2E(t)
+	deadline := 55 * time.Second
+	if e2e {
+		deadline = 100 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), deadline)
 	defer cancel()
 	dataDir := filepath.Join(dir, "chain")
 	if err := os.Mkdir(dataDir, 0700); err != nil {
@@ -367,6 +371,13 @@ func TestNativeRegtestFork(t *testing.T) {
 	assertSeries(waitSeries(endpoint, "1"), old, "1", []string{"2026-11-28", "2026-11-28", "2026-11-29"})
 	readEconomic(endpoint, "1", 2)
 	stopRegtestProcess(t, writer)
+	var node *exec.Cmd
+	var explorerURL string
+	cursorFile := filepath.Join(dir, "history-cursor.json")
+	if e2e {
+		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest")
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile)
+	}
 
 	rpc("invalidateblock", rpc("getblockhash", "2"))
 	if rpc("getblockcount") != "1" {
@@ -387,8 +398,11 @@ func TestNativeRegtestFork(t *testing.T) {
 	newDates := []string{"2026-11-28", "2026-11-29", "2026-11-30"}
 	assertSeries(afterFork, replacement, "2", newDates)
 	readEconomic(endpoint, "2", 3)
-
 	stopRegtestProcess(t, writer)
+	if e2e {
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile)
+		stopRegtestProcess(t, node)
+	}
 	stopRegtestProcess(t, api)
 	pg.control(t, "restart")
 	admin = pg.open(t, fixtureAdmin)
