@@ -103,6 +103,13 @@ void main() {
       expect(hex(receiver!.destinationKey), hex(sender.destinationKey));
       expect(hex(receiver.destinationRoot), hex(sender.destinationRoot));
       expect(receiver.destinationAddress, sender.destinationAddress);
+      expect(receiver.destinationSecret, isNotNull);
+      expect(
+        ChainKey.fromBytes(receiver.destinationSecret!).publicKey.sublist(1),
+        receiver.destinationKey,
+      );
+      receiver.destroy();
+      expect(receiver.destinationSecret, everyElement(0));
       expect(
         recoverLotusPaymentCodeNotification(
           chain,

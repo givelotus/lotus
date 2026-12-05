@@ -116,6 +116,10 @@ class LotusPaymentCodeTarget {
   final Uint8List destinationKey;
   final Uint8List destinationRoot;
   final String destinationAddress;
+
+  /// The receiver-only scalar for this one-time destination. Call [destroy]
+  /// after transferring it into the wallet's spend-key store.
+  final Uint8List? destinationSecret;
   final String? notificationOutpoint;
   LotusPaymentCodeTarget({
     required List<int> notificationMarker,
@@ -124,12 +128,18 @@ class LotusPaymentCodeTarget {
     required List<int> destinationKey,
     required List<int> destinationRoot,
     required this.destinationAddress,
+    List<int>? destinationSecret,
     this.notificationOutpoint,
   }) : notificationMarker = Uint8List.fromList(notificationMarker),
        ephemeralPublicKey = Uint8List.fromList(ephemeralPublicKey),
        recognitionTag = Uint8List.fromList(recognitionTag),
        destinationKey = Uint8List.fromList(destinationKey),
-       destinationRoot = Uint8List.fromList(destinationRoot);
+       destinationRoot = Uint8List.fromList(destinationRoot),
+       destinationSecret = destinationSecret == null
+           ? null
+           : Uint8List.fromList(destinationSecret);
+
+  void destroy() => destinationSecret?.fillRange(0, 32, 0);
 
   List<Uint8List> get notificationBranches => [
     Uint8List.fromList(notificationMarker),
@@ -325,6 +335,7 @@ LotusPaymentCodeTarget? recoverLotusPaymentCodeNotification(
     destinationKey: publicX,
     destinationRoot: _branchLeaf(publicX),
     destinationAddress: _encodeKeyhashAddress(chain, publicX),
+    destinationSecret: destination,
   );
 }
 
@@ -431,6 +442,7 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
         destinationKey: target.destinationKey,
         destinationRoot: target.destinationRoot,
         destinationAddress: target.destinationAddress,
+        destinationSecret: target.destinationSecret,
         notificationOutpoint: outpoint,
       );
       targets.add(targetWithOutpoint);
