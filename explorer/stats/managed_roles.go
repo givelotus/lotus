@@ -5,9 +5,64 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
+
+// The stage and production databases deliberately share a testnet chain
+// identity. Fail closed on the managed database and login identity separately
+// from the chain checkpoint, including actual server identity on every pool
+// connection (not just credential parsing or secret name conventions).
+type managedDatabaseIdentity struct{ database, user string }
+
+func managedDatabaseTarget(suffix, mode string) (managedDatabaseIdentity, error) {
+	if suffix == "" {
+		return managedDatabaseIdentity{}, nil
+	}
+	if suffix != "stage" && suffix != "prod" {
+		return managedDatabaseIdentity{}, errors.New("STATS_MANAGED_ROLE_SUFFIX must be stage or prod")
+	}
+	role := ""
+	switch mode {
+	case "init":
+		role = "owner"
+	case "ingest":
+		role = "chain"
+	case "serve":
+		role = "reader"
+	case "sources-poll", "sources-poll-once", "sources-import-hardware":
+		role = "sources"
+	default:
+		return managedDatabaseIdentity{}, errors.New("invalid managed statistics mode")
+	}
+	database := "lotus_stats_" + suffix
+	return managedDatabaseIdentity{database, database + "_" + role}, nil
+}
+
+func (target managedDatabaseIdentity) validate(database, user string) error {
+	if target.database != "" && (database != target.database || user != target.user) {
+		return errors.New("managed statistics database or role does not match deployment mode")
+	}
+	return nil
+}
+
+type databaseIdentityReader interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func (target managedDatabaseIdentity) verify(ctx context.Context, db databaseIdentityReader) error {
+	if target.database == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var database, user string
+	if err := db.QueryRow(ctx, "SELECT current_database(), current_user").Scan(&database, &user); err != nil {
+		return errors.New("could not verify managed statistics database identity")
+	}
+	return target.validate(database, user)
+}
 
 // A deployment DB administrator creates these roles and grants CONNECT. The
 // schema owner performs only scoped grants after schema/baseline initialization,

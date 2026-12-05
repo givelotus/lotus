@@ -141,10 +141,28 @@ GRANT SELECT ON lotus_stats.source_state, lotus_stats.source_observations, lotus
 	return owner
 }
 
+// CI compiles the test and service binaries in a Go builder before running
+// against the pinned PostgreSQL runtime image. Local runs still build -race.
+func statsTestBinary(t *testing.T) string {
+	t.Helper()
+	if path := os.Getenv("STATS_TEST_PREBUILT_BINARY"); path != "" {
+		if !filepath.IsAbs(path) {
+			t.Fatal("STATS_TEST_PREBUILT_BINARY must be an absolute executable path")
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+			t.Fatal("STATS_TEST_PREBUILT_BINARY must name an existing executable")
+		}
+		return path
+	}
+	path := filepath.Join(t.TempDir(), "stats")
+	pgCommand(t, "go", "build", "-race", "-o", path, ".")
+	return path
+}
+
 func TestPostgresWriterCrash(t *testing.T) {
 	pg := newTestPostgres(t)
-	binary := filepath.Join(t.TempDir(), "stats")
-	pgCommand(t, "go", "build", "-race", "-o", binary, ".")
+	binary := statsTestBinary(t)
 	source, chronik := testSource(t)
 	admin := pg.open(t, fixtureAdmin)
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
@@ -328,6 +346,7 @@ func statsCommand(ctx context.Context, binary, mode, dsn string, source source) 
 		"STATS_BLOCK_ONE="+source.id.BlockOne,
 		"STATS_CHRONIK_ORIGIN="+source.base.String(),
 		"STATS_DATABASE_URL="+dsn,
+		"STATS_MANAGED_ROLE_SUFFIX=",
 	)
 	return cmd
 }
