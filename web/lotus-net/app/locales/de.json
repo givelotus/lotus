@@ -253,6 +253,14 @@
       "linkPsbt": "Testvektoren für das Transaktionsformat (JSON)",
       "linkBrowserConnect": "Spezifikation für Multi-Chain-Wallet-Verbindungen",
       "linkDirectory": "Verzeichnis der Konformitätsvektoren (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Lokale Node-Wallet öffnen",
+      "intro": "Lotusd-Versionen mit integrierter Wallet ersetzen die frühere Qt-Desktop-Wallet durch eine Browseroberfläche, die direkt vom laufenden Node bereitgestellt wird. Führen Sie nach dem Start des Nodes diesen Befehl in einem zweiten Terminal aus.",
+      "commandLabel": "URL der lokalen Wallet abrufen",
+      "open": "Öffnen Sie die vom Befehl ausgegebene URL im Browser. Der Link ist vorübergehend gültig und ermöglicht Zugriff auf Ihre lokale Wallet. Geben Sie ihn nicht weiter. Erstellen oder öffnen Sie eine Wallet in der Browseroberfläche.",
+      "local": "Ihre Wallet-Schlüssel bleiben in Lotusd auf Ihrem Gerät. Verwenden Sie für eine schlanke Wallet für alltägliche Zahlungen stattdessen",
+      "testnet": "Testnet-Guthaben hat keinen Geldwert. Verwenden Sie neue Testschlüssel."
     }
   },
   "getStarted": {

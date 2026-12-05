@@ -253,6 +253,14 @@
       "linkPsbt": "Vetores de teste de formato de transação (JSON)",
       "linkBrowserConnect": "Especificação de conexão de carteira multicadeia",
       "linkDirectory": "Diretório de vetores de conformidade (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Abrir a carteira local do nó",
+      "intro": "As versões do Lotusd com carteira integrada substituem a antiga carteira de desktop Qt por uma interface no navegador, servida diretamente pelo nó em execução. Após iniciar o nó, execute este comando em outro terminal.",
+      "commandLabel": "Obter o URL da carteira local",
+      "open": "Abra no navegador o URL retornado pelo comando. O link é temporário e concede acesso à carteira local; não o compartilhe. Crie ou abra uma carteira na interface do navegador.",
+      "local": "As chaves da carteira permanecem no Lotusd em seu próprio dispositivo. Para uma carteira leve de pagamentos cotidianos, use",
+      "testnet": "Os fundos da rede de testes não têm valor monetário. Use novas chaves de teste."
     }
   },
   "getStarted": {

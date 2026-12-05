@@ -253,6 +253,14 @@
       "linkPsbt": "Vector kiểm thử định dạng giao dịch (JSON)",
       "linkBrowserConnect": "Đặc tả kết nối ví đa chuỗi",
       "linkDirectory": "Danh mục vector kiểm chuẩn (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Mở ví cục bộ của nút",
+      "intro": "Các bản Lotusd có ví tích hợp thay thế ví máy tính Qt cũ bằng giao diện trình duyệt do chính nút đang chạy phục vụ. Sau khi khởi động nút, chạy lệnh này trong một cửa sổ dòng lệnh khác.",
+      "commandLabel": "Lấy URL ví cục bộ",
+      "open": "Mở URL mà lệnh trả về trong trình duyệt. Liên kết chỉ có hiệu lực tạm thời và cấp quyền truy cập ví cục bộ; không chia sẻ liên kết. Tạo hoặc mở ví trong giao diện trình duyệt.",
+      "local": "Khóa ví luôn nằm trong Lotusd trên thiết bị của bạn. Nếu muốn ví nhẹ để thanh toán hằng ngày, hãy dùng",
+      "testnet": "Tiền trên mạng thử nghiệm không có giá trị tiền tệ. Hãy dùng khóa thử nghiệm mới."
     }
   },
   "getStarted": {

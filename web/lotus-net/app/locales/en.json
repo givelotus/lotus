@@ -253,6 +253,14 @@
       "linkPsbt": "Transaction-format test vectors (JSON)",
       "linkBrowserConnect": "Multi-chain wallet connection spec",
       "linkDirectory": "Conformance vector directory (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Open the local node wallet",
+      "intro": "Lotusd releases with the embedded wallet replace the former Qt desktop wallet with a browser interface served directly by your running node. After starting the node, run this command in a second terminal.",
+      "commandLabel": "Get the local wallet URL",
+      "open": "Open the URL returned by the command in your browser. The link is temporary and grants access to your local wallet; do not share it. Create or open a wallet in the browser interface.",
+      "local": "Your wallet keys stay in Lotusd on your own device. For a lightweight everyday payment wallet instead, use",
+      "testnet": "Testnet funds have no monetary value. Use fresh test keys."
     }
   },
   "getStarted": {

@@ -35,6 +35,10 @@ const linuxCheck = [
   './lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
 ].join('\n')
 
+const walletOpen = [
+  './lotus-cli -testnet -datadir="$PWD/testnet-data" getwalletpwaurl',
+].join('\n')
+
 const buildFromSource = [
   'git clone https://github.com/givelotus/lotusd.git',
   'cd lotusd',
@@ -144,6 +148,13 @@ const compilerBuild = [
       Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik,
       see <NuxtLink to="/developers/#testnet-api">the developer API guide</NuxtLink>.
     </p>
+
+    <h2 id="node-wallet" tabindex="-1">{{ t('downloads.nodeWallet.heading') }}</h2>
+    <p>{{ t('downloads.nodeWallet.intro') }}</p>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.commandLabel')"><code>{{ walletOpen }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.open') }}</p>
+    <p>{{ t('downloads.nodeWallet.local') }} <a href="https://wallet.lotus.net">Vase</a>.</p>
+    <p class="note">{{ t('downloads.nodeWallet.testnet') }}</p>
 
     <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h2>
     <p>

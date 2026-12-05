@@ -253,6 +253,14 @@
       "linkPsbt": "Vecteurs de test de format de transaction (JSON)",
       "linkBrowserConnect": "Spécification de connexion de portefeuille multichaîne",
       "linkDirectory": "Répertoire des vecteurs de conformité (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Ouvrir le portefeuille local du nœud",
+      "intro": "Les versions de Lotusd avec portefeuille intégré remplacent l’ancien portefeuille de bureau Qt par une interface web servie directement par votre nœud en fonctionnement. Après avoir démarré le nœud, exécutez cette commande dans un autre terminal.",
+      "commandLabel": "Obtenir l’URL du portefeuille local",
+      "open": "Ouvrez dans votre navigateur l’URL renvoyée par la commande. Ce lien temporaire donne accès à votre portefeuille local : ne le partagez pas. Créez ou ouvrez un portefeuille dans l’interface web.",
+      "local": "Les clés restent dans Lotusd sur votre propre appareil. Pour un portefeuille léger destiné aux paiements quotidiens, utilisez plutôt",
+      "testnet": "Les fonds du réseau de test n’ont aucune valeur monétaire. Utilisez de nouvelles clés de test."
     }
   },
   "getStarted": {

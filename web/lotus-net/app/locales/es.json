@@ -253,6 +253,14 @@
       "linkPsbt": "Vectores de prueba de formato de transacción (JSON)",
       "linkBrowserConnect": "Especificación de conexión de carteras multicadena",
       "linkDirectory": "Directorio de vectores de conformidad (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Abre la cartera local del nodo",
+      "intro": "Las versiones de Lotusd con la cartera integrada sustituyen la antigua cartera de escritorio Qt por una interfaz web que sirve tu propio nodo. Tras iniciar el nodo, ejecuta este comando en otra terminal.",
+      "commandLabel": "Obtener la URL de la cartera local",
+      "open": "Abre en el navegador la URL que devuelve el comando. El enlace es temporal y permite acceder a tu cartera local; no lo compartas. Crea o abre una cartera en la interfaz web.",
+      "local": "Las claves de tu cartera permanecen en Lotusd, en tu dispositivo. Si prefieres una cartera ligera para pagos cotidianos, utiliza",
+      "testnet": "Los fondos de la red de pruebas no tienen valor monetario. Usa claves nuevas de prueba."
     }
   },
   "getStarted": {

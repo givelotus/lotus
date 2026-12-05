@@ -253,6 +253,14 @@
       "linkPsbt": "Mga test vector ng format ng transaksyon (JSON)",
       "linkBrowserConnect": "Espesipikasyon ng multi-chain wallet connection",
       "linkDirectory": "Direktoryo ng conformance vector (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Buksan ang lokal na wallet ng node",
+      "intro": "Pinapalitan ng mga Lotusd release na may built-in na wallet ang dating Qt desktop wallet ng browser interface na direktang inihahatid ng tumatakbong node. Pagkatapos simulan ang node, patakbuhin ang command na ito sa ibang terminal.",
+      "commandLabel": "Kunin ang URL ng lokal na wallet",
+      "open": "Buksan sa browser ang URL na ibinalik ng command. Pansamantala ang link at nagbibigay ito ng access sa lokal na wallet; huwag itong ibahagi. Gumawa o magbukas ng wallet sa browser interface.",
+      "local": "Nananatili ang mga key ng wallet sa Lotusd sa sarili mong device. Para sa magaan na wallet para sa pang-araw-araw na pagbabayad, gamitin ang",
+      "testnet": "Walang halagang pera ang mga pondo sa testnet. Gumamit ng mga bagong test key."
     }
   },
   "getStarted": {

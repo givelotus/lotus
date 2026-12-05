@@ -253,6 +253,14 @@
       "linkPsbt": "Vektor uji format transaksi (JSON)",
       "linkBrowserConnect": "Spesifikasi koneksi dompet multi-chain",
       "linkDirectory": "Direktori vektor kesesuaian (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Buka dompet lokal node",
+      "intro": "Rilis Lotusd dengan dompet bawaan menggantikan dompet desktop Qt lama dengan antarmuka peramban yang disediakan langsung oleh node yang berjalan. Setelah node dimulai, jalankan perintah ini di terminal lain.",
+      "commandLabel": "Dapatkan URL dompet lokal",
+      "open": "Buka URL yang dikembalikan oleh perintah di peramban. Tautan ini bersifat sementara dan memberikan akses ke dompet lokal; jangan bagikan. Buat atau buka dompet di antarmuka peramban.",
+      "local": "Kunci dompet tetap berada di Lotusd pada perangkat Anda. Untuk dompet ringan bagi pembayaran sehari-hari, gunakan",
+      "testnet": "Dana jaringan uji tidak memiliki nilai uang. Gunakan kunci uji baru."
     }
   },
   "getStarted": {
