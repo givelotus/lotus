@@ -187,7 +187,7 @@ export function lotusPaymentCodePublicKeys(
   }
 }
 
-/** Derive both payment-code keys from the wallet's existing BIP39/BIP32 seed. */
+/** Derive both payment-code keys from the wallet's recovery seed using BIP32. */
 export function deriveLotusPaymentCodeKeys(
   seed: Uint8Array,
   account = 0,
