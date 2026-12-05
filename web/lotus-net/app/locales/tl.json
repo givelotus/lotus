@@ -192,7 +192,11 @@
     "whyNotBitcoin": {
       "eyebrow": "Inhinyeriya ng protocol",
       "heading": "Bakit hindi Bitcoin?",
-      "intro": "Pinatunayan ng Bitcoin na gumagana ang peer-to-peer na elektronikong pera nang walang bangko sentral. Pinapanatili ng Lotus ang pinakamatibay na pundasyon ng Bitcoin—ang walang-pahintulot na Proof-of-Work at UTXO accounting—habang gumagawa ng malinis na solusyon mula sa simula para sa mga limitasyong pang-istruktura na hindi kayang baguhin ng Bitcoin nang hindi nasisira ang backwards compatibility:"
+      "intro": "Pinatunayan ng Bitcoin na gumagana ang peer-to-peer na elektronikong pera nang walang bangko sentral. Pinapanatili ng Lotus ang pinakamatibay na pundasyon ng Bitcoin—ang walang-pahintulot na Proof-of-Work at UTXO accounting—habang gumagawa ng malinis na solusyon mula sa simula para sa mga limitasyong pang-istruktura na hindi kayang baguhin ng Bitcoin nang hindi nasisira ang backwards compatibility:",
+      "card6": {
+        "label": "Ano ang nagbago at bakit:",
+        "body": "Itinutulak ng nakapirming paghahati ng Bitcoin tuwing apat na taon ang block subsidy pababa sa zero anuman ang demand sa network, kaya nalalantad ang chain sa fee-sniping at sa pangmatagalang kawalang-tatag ng seguridad kapag bayarin na ang nangingibabaw sa gantimpala. Nagbabayad ang Lotus ng nananatiling tail na gantimpala batay sa square root ng proof-of-work na sinusukat laban sa sarili nitong dalawang-taong moving average, kaya sinasalungat ng tail ang pag-alon ng mining work nang hindi permanenteng tumataas kapag humusay ang hardware, at sinusunog nito ang 50% ng base fee at ang parabolikong singil sa congestion ng {cu}—iniaayon ang insentibo ng mga minero sa gastos ng beripikasyon nang walang sentral na komite o price oracle."
+      }
     },
     "chainMatrix": {
       "heading": "Paano maihahambing ang Lotus sa ibang mga chain",
@@ -205,7 +209,12 @@
         "consensus": "Consensus",
         "walletSafety": "Kaligtasan ng wallet at mga kontrata",
         "monetaryPolicy": "Patakarang pananalapi"
-      }
+      },
+      "lotusMonetaryPolicy": "√work na tail laban sa dalawang-taong moving average + 50% pagsunog ng bayarin at singil sa congestion"
+    },
+    "issuance": {
+      "heading": "Saan nanggagaling ang mga bagong coin?",
+      "body": "Sa halip na ang biglaang paghahati ng Bitcoin tuwing apat na taon, pinaghihiwalay ng Lotus ang maagang pamamahagi at ang pangmatagalang seguridad mula sa mga minero. Isang reserbang 42 trilyong XPI ang napupunta sa mga maagang kalahok ayon sa makinis na kurba, kalahati nito sa loob ng mga labing-isang taon. Ang ikalawa at nananatiling gantimpala na 2,400,000 XPI bawat block ang nagbabayad para sa seguridad: tumataas at bumababa ito habang gumagalaw ang mining work laban sa sarili nitong dalawang-taong average, kaya hindi kayang itaas nang tuluyan ng biglang lukso sa husay ng chip ang paglalabas ng coin. Permanenteng sinusunog ang bahagi ng bawat bayarin sa transaksyon. Walang pormulang direktang makababasa ng presyo ng bilihin, pero iisa ang nakukuwentang paglalabas at pagsunog ng bawat node mula sa chain mismo."
     }
   },
   "downloads": {
@@ -297,6 +306,139 @@
     },
     "faq": {
       "heading": "Mga madalas itanong"
+    }
+  },
+  "research": {
+    "adaptivePow": {
+      "category": "Patakarang Pananalapi",
+      "title": "Adaptive na Proof-of-Work at Patakarang Pananalapi",
+      "authors": "Shammah Chancellor · Bersyon 1.3 · Disyembre 2026",
+      "thesisLabel": "Pangunahing tesis:",
+      "thesis": "Ang paglalabas ng coin na tumutugon sa mining work na sinusukat laban sa sarili nitong dalawang-taong average, kasabay ng pagsunog ng bayarin, ay nagpapahupa sa mga biglaang pagbabago sa supply nang hindi umaasa sa mga panlabas na price oracle.",
+      "resultLabel": "Pangunahing resulta:",
+      "result": "Idinagdag ng Bersyon 1.3 ang gumagalaw na batayan para sa mining work at ang mga natuklasan sa simulation. May hangganan ang tail na gantimpala nang walang sapilitang pagputol, at ang 100× na pag-angat sa husay ng hardware ay gumagalaw lang nang mga 2% sa pangmatagalang presyo sa simulation, samantalang sa nakapirming batayan ay bumagsak ito sa ikasampung bahagi.",
+      "readPdf": "Basahin ang PDF (EN, v1.3)",
+      "translation": "{language} (PDF)",
+      "infographic": "Tingnan sa mga larawan"
+    }
+  },
+  "raptureInfographic": {
+    "eyebrow": "Lotus · ang disenyo ng pananalapi sa mga larawan",
+    "title": "Paano nangyayari ang arangkada ng ekonomiya",
+    "sub": "Ang bilog ng mga taong nagbabayaran gamit ang Lotus ay dahan-dahang lumalaki, tapos biglaan.",
+    "open": "Tingnan nang full screen",
+    "highlight": {
+      "free": "Halos libre pa rin ang Lotus.",
+      "act": "Kumuha nang maaga. Isama ang lahat ng kaya mo.",
+      "body": "Batay sa datos na mayroon kami, ang mga dumarating bago ang tipping point ang tumatanggap ng karamihan ng supply, at bawat taong naisasali mo ay naglalapit sa puntong iyon.",
+      "disclaimer": "Mga simulation ang mga ito. Hindi ito payong pampinansyal."
+    },
+    "units": {
+      "cents": "{n}¢",
+      "under": "< {value}",
+      "about": "≈ {value}"
+    },
+    "stats": {
+      "reserve": "XPI para sa mga maagang kalahok. Kalahati ang naibibigay sa unang labing-isang taon.",
+      "window": "kung kailan pinakamadalas dumating ang tipping point sa mga simulation.",
+      "before": "ang halaga ng isang XPI bago ang unang isang milyong tao.",
+      "after": "kung saan pumipirmi ang presyo sa simulation pagkatapos ng pagsirit."
+    },
+    "adoption": {
+      "title": "Dahan-dahan, tapos biglaan",
+      "early": "Maaga (tipping point: {year})",
+      "typical": "Karaniwan (tipping point: {year})",
+      "late": "Huli (tipping point: {year})",
+      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point.",
+      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, tapos umaakyat sa loob ng ilang taon hanggang humigit-kumulang {users} katao. Ang tipping point ay tumatama sa {early}, {typical} o {late}."
+    },
+    "price": {
+      "title": "Ang halaga ng isang XPI habang tumatagal",
+      "early": "Maaga",
+      "typical": "Karaniwan",
+      "late": "Huli",
+      "note": "US cents bawat XPI. Bawat hakbang pataas ay sampung beses ng nauna.",
+      "alt": "Line chart ng simulated na presyo ng isang XPI sa US cents, sa iskalang bawat hakbang ay sampung beses ng nauna. Nagsisimula ito nang malayong mas mababa sa {start}, umaabot sa mga {tip} sa karaniwang tipping point, tumataas hanggang malapit sa {peak} at pumipirmi malapit sa {settle}."
+    },
+    "issuance": {
+      "title": "Sino ang binabayaran, at kailan",
+      "bootstrap": "Bootstrap: ang maagang pamamahagi",
+      "tail": "Tail: bayad sa seguridad, panghabambuhay",
+      "half": "Naibigay na ang kalahati ng reserba",
+      "note": "XPI bawat block. Ipinamamahagi ng bootstrap ang {reserve} XPI sa mga maagang kalahok.",
+      "alt": "Area chart ng XPI na ibinabayad bawat block. Nagsisimula ang bootstrap sa mga {first} XPI bawat block at nangangalahati halos tuwing labing-isang taon. Nananatili ang tail sa {tail} XPI bawat block."
+    },
+    "leap": {
+      "title": "Hindi kayang palabnawin ng chip breakthrough ang hawak ng mga may-ari",
+      "moving": "Gumagalaw na batayan (tinanggap)",
+      "fixed": "Nakapirming batayan (pinalitan)",
+      "event": "Nagiging 100× na mas mahusay ang mga chip",
+      "note": "Presyo pagkatapos ng 100× na lukso ng chip, bilang bahagi ng presyo kung wala ito.",
+      "alt": "Line chart ng simulated na presyo matapos maging 100 beses na mas mahusay ang mga chip, bilang bahagi ng presyo kung wala ang luksong iyon. Sa gumagalaw na batayan, nananatili ito malapit sa {moving}. Sa nakapirming batayan, bumabagsak ito sa mga {fixed}."
+    },
+    "loop": {
+      "label": "Ang ikot na nagpapakain sa sarili",
+      "centre": "Tipping point",
+      "centreBody": "pinapakain ng ikot ang sarili",
+      "step1": {
+        "title": "Unang balanse",
+        "body": "regalo mula sa kaibigan"
+      },
+      "step2": {
+        "title": "Mas maraming mababayaran",
+        "body": "sumasali ang mga tindahan at employer"
+      },
+      "step3": {
+        "title": "Mas mahalaga ang isang XPI",
+        "body": "mas maraming kalakalan, kakaunting supply"
+      },
+      "step4": {
+        "title": "Sulit ang pagmimina",
+        "body": "mas ligtas ang chain"
+      },
+      "step5": {
+        "title": "May hawak na halaga ang mga nauna",
+        "body": "at ginagastos nila ito pasulong"
+      }
+    },
+    "phases": {
+      "label": "Yugto {n}",
+      "seed": {
+        "name": "Binhi",
+        "when": "Paglunsad hanggang {year}",
+        "point1": "Mga kaibigan, regalo, unang tindahan",
+        "point2": "Halos libre ang Lotus"
+      },
+      "spark": {
+        "name": "Siklab",
+        "when": "{from} hanggang {to}",
+        "point1": "Isang milyong tao, tapos sampu, tapos isandaan",
+        "point2": "Lumalampas ang presyo sa {first}, tapos sa {second}"
+      },
+      "rapture": {
+        "name": "Arangkada",
+        "when": "bandang {year}",
+        "point1": "{users} katao sa tipping point",
+        "point2": "Presyong {price} at tumataas pa; rurok malapit sa {peak} mga {years} taon pagkaraan"
+      },
+      "settle": {
+        "name": "Pagpirmi",
+        "when": "Ang mga sumunod na dekada",
+        "point1": "Nananatili ang presyo malapit sa {price}",
+        "point2": "Naglaho na ang bootstrap; ang tail ang nagbabayad sa seguridad"
+      }
+    },
+    "foot": {
+      "lead": "Mga simulation, hindi payong pampinansyal.",
+      "body": "Mga senaryo ng modelo batay sa mga panuntunan sa paglalabas ng coin na tinanggap noong Disyembre 5, 2026. Mga kalahati ng mga landas na katamtaman ang paglaganap at ikasampung bahagi ng mabibilis ang hindi kailanman umaabot sa tipping point; hindi iginuhit ang mga iyon."
+    },
+    "page": {
+      "title": "Paano nangyayari ang arangkada ng ekonomiya",
+      "description": "Ang disenyo ng pananalapi ng Lotus sa mga larawan: mga simulated na landas ng paglaganap at presyo, sino ang binabayaran at kailan, at kung bakit hindi kayang palabnawin ng chip breakthrough ang hawak ng mga may-ari. Mga simulation, hindi payong pampinansyal.",
+      "back": "Bumalik sa Bakit Lotus",
+      "enterFullscreen": "Pumasok sa full screen",
+      "exitFullscreen": "Lumabas sa full screen",
+      "paper": "Basahin ang papel sa likod ng mga chart na ito"
     }
   }
 }

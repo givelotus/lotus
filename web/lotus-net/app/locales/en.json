@@ -192,7 +192,11 @@
     "whyNotBitcoin": {
       "eyebrow": "Protocol engineering",
       "heading": "Why not Bitcoin?",
-      "intro": "Bitcoin proved that peer-to-peer electronic cash works without a central bank. Lotus keeps Bitcoin’s strongest foundations—permissionless Proof-of-Work and UTXO accounting—while making clean-slate fixes to the structural limits Bitcoin cannot change without breaking backwards compatibility:"
+      "intro": "Bitcoin proved that peer-to-peer electronic cash works without a central bank. Lotus keeps Bitcoin’s strongest foundations—permissionless Proof-of-Work and UTXO accounting—while making clean-slate fixes to the structural limits Bitcoin cannot change without breaking backwards compatibility:",
+      "card6": {
+        "label": "What changed & why:",
+        "body": "Bitcoin’s fixed four-year halvings drive block subsidies to zero regardless of network demand, exposing the chain to fee-sniping and long-run security instability once fees dominate rewards. Lotus pays a lasting tail reward on the square root of proof-of-work measured against its own two-year moving average, so the tail leans against swings in mining work without rising permanently when hardware improves, and burns 50% of base fees plus parabolic {cu} congestion charges—aligning miner incentives with verification costs without any central committee or price oracle."
+      }
     },
     "chainMatrix": {
       "heading": "How Lotus compares to other chains",
@@ -205,7 +209,12 @@
         "consensus": "Consensus",
         "walletSafety": "Wallet safety & contracts",
         "monetaryPolicy": "Monetary policy"
-      }
+      },
+      "lotusMonetaryPolicy": "√work tail against a two-year moving average + 50% fee & congestion burn"
+    },
+    "issuance": {
+      "heading": "Where do new coins come from?",
+      "body": "Instead of Bitcoin’s abrupt four-year halving cliffs, Lotus separates the early distribution from long-run miner security. A reserve of 42 trillion XPI goes to early participants on a smooth curve, half of it in about eleven years. A second, lasting reward of 2,400,000 XPI per block pays for security: it rises and falls as mining work moves against its own two-year average, so a leap in chip efficiency cannot raise issuance for good. A share of every transaction fee is permanently burned. No formula can read grocery prices directly, but every node computes the same issuance and burn from the chain itself."
     }
   },
   "downloads": {
@@ -297,6 +306,139 @@
     },
     "faq": {
       "heading": "Frequently asked questions"
+    }
+  },
+  "research": {
+    "adaptivePow": {
+      "category": "Monetary Policy",
+      "title": "Adaptive Proof-of-Work & Monetary Policy",
+      "authors": "Shammah Chancellor · Version 1.3 · December 2026",
+      "thesisLabel": "Core thesis:",
+      "thesis": "Issuance that responds to mining work measured against its own two-year average, paired with fee burning, damps supply shocks without relying on external price oracles.",
+      "resultLabel": "Key result:",
+      "result": "Version 1.3 adds a moving reference for work and the simulation findings. The tail reward is bounded without clipping, and a 100× gain in hardware efficiency moves the simulated long-run price by about 2%, where a fixed reference cut it tenfold.",
+      "readPdf": "Read PDF (EN, v1.3)",
+      "translation": "{language} (PDF)",
+      "infographic": "See it in pictures"
+    }
+  },
+  "raptureInfographic": {
+    "eyebrow": "Lotus · the monetary design in pictures",
+    "title": "How economic rapture works",
+    "sub": "A circle of people paying each other in Lotus grows slowly, then all at once.",
+    "open": "View full screen",
+    "highlight": {
+      "free": "Lotus is still essentially free.",
+      "act": "Get some early. Bring everyone you can.",
+      "body": "On the data we have, the people who arrive before the tipping point receive most of the supply, and every person you onboard brings that point closer.",
+      "disclaimer": "These are simulations. This is not financial advice."
+    },
+    "units": {
+      "cents": "{n}¢",
+      "under": "< {value}",
+      "about": "≈ {value}"
+    },
+    "stats": {
+      "reserve": "XPI for early participants. Half is paid out in the first eleven years.",
+      "window": "when the tipping point most often comes in the simulations.",
+      "before": "what one XPI is worth before the first million people.",
+      "after": "where the simulated price settles after the surge."
+    },
+    "adoption": {
+      "title": "Slowly, then all at once",
+      "early": "Early (tips {year})",
+      "typical": "Typical (tips {year})",
+      "late": "Late (tips {year})",
+      "note": "People you can pay or be paid by. Dot: the tipping point.",
+      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, then climbs within a few years to about {users} people. The tipping point falls in {early}, {typical} or {late}."
+    },
+    "price": {
+      "title": "What one XPI is worth along the way",
+      "early": "Early",
+      "typical": "Typical",
+      "late": "Late",
+      "note": "US cents per XPI. Each step up is ten times the last.",
+      "alt": "Line chart of the simulated price of one XPI in US cents, on a scale where each step is ten times the last. It starts far below {start}, reaches about {tip} at the typical tipping point, peaks near {peak} and settles near {settle}."
+    },
+    "issuance": {
+      "title": "Who is paid, and when",
+      "bootstrap": "Bootstrap: the early distribution",
+      "tail": "Tail: pays for security, for good",
+      "half": "Half the reserve paid out",
+      "note": "XPI per block. The bootstrap hands {reserve} XPI to early participants.",
+      "alt": "Area chart of XPI paid per block. The bootstrap starts at about {first} XPI per block and halves roughly every eleven years. The tail stays at {tail} XPI per block."
+    },
+    "leap": {
+      "title": "A chip breakthrough cannot dilute holders",
+      "moving": "Moving reference (accepted)",
+      "fixed": "Fixed reference (replaced)",
+      "event": "Chips get 100× more efficient",
+      "note": "Price after a 100× chip leap, as a share of the price without it.",
+      "alt": "Line chart of the simulated price after chips become 100 times more efficient, as a share of the price without that leap. With the moving reference it stays near {moving}. With the fixed reference it falls to about {fixed}."
+    },
+    "loop": {
+      "label": "The loop that feeds itself",
+      "centre": "Tipping point",
+      "centreBody": "the loop feeds itself",
+      "step1": {
+        "title": "A first balance",
+        "body": "a gift from a friend"
+      },
+      "step2": {
+        "title": "More people to pay",
+        "body": "shops and employers join"
+      },
+      "step3": {
+        "title": "One XPI is worth more",
+        "body": "more trade, scarce supply"
+      },
+      "step4": {
+        "title": "Mining pays",
+        "body": "the chain is safer"
+      },
+      "step5": {
+        "title": "Early hands hold value",
+        "body": "and spend it onward"
+      }
+    },
+    "phases": {
+      "label": "Phase {n}",
+      "seed": {
+        "name": "Seed",
+        "when": "Launch to {year}",
+        "point1": "Friends, gifts, first shops",
+        "point2": "Lotus is essentially free"
+      },
+      "spark": {
+        "name": "Spark",
+        "when": "{from} to {to}",
+        "point1": "One million people, then ten, then a hundred",
+        "point2": "Price passes {first}, then {second}"
+      },
+      "rapture": {
+        "name": "Rapture",
+        "when": "around {year}",
+        "point1": "{users} people at the tipping point",
+        "point2": "Price {price} and climbing; peak near {peak} about {years} years later"
+      },
+      "settle": {
+        "name": "Settle",
+        "when": "The decades after",
+        "point1": "Price holds near {price}",
+        "point2": "The bootstrap has faded; the tail pays for security"
+      }
+    },
+    "foot": {
+      "lead": "Simulations, not financial advice.",
+      "body": "Model scenarios on the issuance rules accepted on 5 December 2026. About half of the modest-adoption paths and a tenth of the fast ones never tip; those are not drawn."
+    },
+    "page": {
+      "title": "How economic rapture works",
+      "description": "The Lotus monetary design in pictures: simulated adoption and price paths, who is paid and when, and why a chip breakthrough cannot dilute holders. Simulations, not financial advice.",
+      "back": "Back to Why Lotus",
+      "enterFullscreen": "Enter full screen",
+      "exitFullscreen": "Exit full screen",
+      "paper": "Read the paper behind these charts"
     }
   }
 }

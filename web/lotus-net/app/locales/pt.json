@@ -192,7 +192,11 @@
     "whyNotBitcoin": {
       "eyebrow": "Engenharia de protocolo",
       "heading": "Por que não o Bitcoin?",
-      "intro": "O Bitcoin provou que dinheiro eletrônico ponto a ponto funciona sem um banco central. O Lotus mantém os alicerces mais fortes do Bitcoin — Proof-of-Work sem permissão e contabilidade UTXO — enquanto faz correções do zero nos limites estruturais que o Bitcoin não pode mudar sem quebrar a retrocompatibilidade:"
+      "intro": "O Bitcoin provou que dinheiro eletrônico ponto a ponto funciona sem um banco central. O Lotus mantém os alicerces mais fortes do Bitcoin — Proof-of-Work sem permissão e contabilidade UTXO — enquanto faz correções do zero nos limites estruturais que o Bitcoin não pode mudar sem quebrar a retrocompatibilidade:",
+      "card6": {
+        "label": "O que mudou e por quê:",
+        "body": "Os halvings fixos do Bitcoin, a cada quatro anos, levam o subsídio de bloco a zero independentemente da demanda da rede, expondo a rede ao fee sniping e a uma segurança instável no longo prazo quando as taxas passam a pesar mais que as recompensas. O Lotus paga uma recompensa de cauda permanente, calculada sobre a raiz quadrada do proof-of-work medido em relação à própria média móvel de dois anos, de modo que a cauda amortece as oscilações do trabalho de mineração sem subir para sempre quando o hardware melhora, e queima 50% das taxas base mais cobranças parabólicas de congestionamento em {cu} — alinhando os incentivos dos mineradores aos custos de verificação sem nenhum comitê central nem oráculo de preços."
+      }
     },
     "chainMatrix": {
       "heading": "Como o Lotus se compara a outras redes",
@@ -205,7 +209,12 @@
         "consensus": "Consenso",
         "walletSafety": "Segurança da carteira e contratos",
         "monetaryPolicy": "Política monetária"
-      }
+      },
+      "lotusMonetaryPolicy": "Cauda por √trabalho em relação a uma média móvel de dois anos + queima de 50% das taxas e do congestionamento"
+    },
+    "issuance": {
+      "heading": "De onde vêm as moedas novas?",
+      "body": "Em vez dos cortes bruscos pela metade que o Bitcoin aplica a cada quatro anos, o Lotus separa a distribuição inicial da segurança dos mineradores no longo prazo. Uma reserva de 42 trilhões de XPI vai para os primeiros participantes em uma curva suave, metade dela em cerca de onze anos. Uma segunda recompensa, permanente, de 2.400.000 XPI por bloco paga pela segurança: ela sobe e desce conforme o trabalho de mineração se move em relação à própria média de dois anos, de modo que um salto na eficiência dos chips não consegue elevar a emissão para sempre. Uma parte de cada taxa de transação é queimada permanentemente. Nenhuma fórmula consegue ler diretamente os preços do supermercado, mas todo nó calcula a mesma emissão e a mesma queima a partir da própria rede."
     }
   },
   "downloads": {
@@ -297,6 +306,139 @@
     },
     "faq": {
       "heading": "Perguntas frequentes"
+    }
+  },
+  "research": {
+    "adaptivePow": {
+      "category": "Política monetária",
+      "title": "Proof-of-Work adaptativo e política monetária",
+      "authors": "Shammah Chancellor · Versão 1.3 · Dezembro de 2026",
+      "thesisLabel": "Tese central:",
+      "thesis": "Uma emissão que responde ao trabalho de mineração medido em relação à própria média de dois anos, combinada com a queima de taxas, amortece choques de oferta sem depender de oráculos de preços externos.",
+      "resultLabel": "Resultado principal:",
+      "result": "A versão 1.3 acrescenta uma referência móvel para o trabalho e os resultados das simulações. A recompensa de cauda fica limitada sem cortes, e um ganho de 100× na eficiência do hardware move o preço simulado de longo prazo em cerca de 2%, enquanto uma referência fixa o reduzia a um décimo.",
+      "readPdf": "Ler PDF (EN, v1.3)",
+      "translation": "{language} (PDF)",
+      "infographic": "Veja em imagens"
+    }
+  },
+  "raptureInfographic": {
+    "eyebrow": "Lotus · o desenho monetário em imagens",
+    "title": "Como funciona a decolagem econômica",
+    "sub": "Um círculo de pessoas que pagam umas às outras em Lotus cresce devagar e, depois, de uma vez.",
+    "open": "Ver em tela cheia",
+    "highlight": {
+      "free": "O Lotus ainda é praticamente de graça.",
+      "act": "Pegue um pouco cedo. Traga todo mundo que puder.",
+      "body": "Pelos dados que temos, quem chega antes do ponto de virada recebe a maior parte da oferta, e cada pessoa que você traz aproxima esse ponto.",
+      "disclaimer": "São simulações. Isto não é aconselhamento financeiro."
+    },
+    "units": {
+      "cents": "{n}¢",
+      "under": "< {value}",
+      "about": "≈ {value}"
+    },
+    "stats": {
+      "reserve": "XPI para os primeiros participantes. Metade é paga nos primeiros onze anos.",
+      "window": "quando o ponto de virada chega com mais frequência nas simulações.",
+      "before": "quanto vale um XPI antes do primeiro milhão de pessoas.",
+      "after": "onde o preço simulado se acomoda depois da alta."
+    },
+    "adoption": {
+      "title": "Devagar e, depois, de uma vez",
+      "early": "Cedo (virada em {year})",
+      "typical": "Típico (virada em {year})",
+      "late": "Tarde (virada em {year})",
+      "note": "Pessoas a quem você pode pagar ou que podem pagar você. Ponto: a virada.",
+      "alt": "Gráfico de linhas das pessoas que usam Lotus em três cenários simulados. Cada linha fica perto de zero por anos e depois sobe, em poucos anos, até cerca de {users} de pessoas. O ponto de virada cai em {early}, {typical} ou {late}."
+    },
+    "price": {
+      "title": "Quanto vale um XPI ao longo do caminho",
+      "early": "Cedo",
+      "typical": "Típico",
+      "late": "Tarde",
+      "note": "Centavos de dólar por XPI. Cada degrau é dez vezes o anterior.",
+      "alt": "Gráfico de linhas do preço simulado de um XPI em centavos de dólar, em uma escala em que cada degrau é dez vezes o anterior. Começa muito abaixo de {start}, chega a cerca de {tip} no ponto de virada típico, atinge o pico perto de {peak} e se acomoda perto de {settle}."
+    },
+    "issuance": {
+      "title": "Quem é pago, e quando",
+      "bootstrap": "Arranque: a distribuição inicial",
+      "tail": "Cauda: paga pela segurança, para sempre",
+      "half": "Metade da reserva paga",
+      "note": "XPI por bloco. O arranque entrega {reserve} de XPI aos primeiros participantes.",
+      "alt": "Gráfico de área dos XPI pagos por bloco. O arranque começa em cerca de {first} XPI por bloco e cai pela metade aproximadamente a cada onze anos. A cauda permanece em {tail} XPI por bloco."
+    },
+    "leap": {
+      "title": "Um salto nos chips não dilui quem guarda",
+      "moving": "Referência móvel (aceita)",
+      "fixed": "Referência fixa (substituída)",
+      "event": "Chips ficam 100× mais eficientes",
+      "note": "Preço após um salto de 100× nos chips, como proporção do preço sem ele.",
+      "alt": "Gráfico de linhas do preço simulado depois que os chips ficam 100 vezes mais eficientes, como proporção do preço sem esse salto. Com a referência móvel, ele fica perto de {moving}. Com a referência fixa, cai para cerca de {fixed}."
+    },
+    "loop": {
+      "label": "O ciclo que se alimenta sozinho",
+      "centre": "Ponto de virada",
+      "centreBody": "o ciclo se alimenta sozinho",
+      "step1": {
+        "title": "Um primeiro saldo",
+        "body": "presente de um amigo"
+      },
+      "step2": {
+        "title": "Mais gente para pagar",
+        "body": "lojas e empregadores aderem"
+      },
+      "step3": {
+        "title": "Um XPI vale mais",
+        "body": "mais comércio, oferta escassa"
+      },
+      "step4": {
+        "title": "Minerar compensa",
+        "body": "a rede fica mais segura"
+      },
+      "step5": {
+        "title": "Os primeiros guardam valor",
+        "body": "e o gastam adiante"
+      }
+    },
+    "phases": {
+      "label": "Fase {n}",
+      "seed": {
+        "name": "Semente",
+        "when": "Do lançamento a {year}",
+        "point1": "Amigos, presentes, primeiras lojas",
+        "point2": "O Lotus é praticamente de graça"
+      },
+      "spark": {
+        "name": "Faísca",
+        "when": "De {from} a {to}",
+        "point1": "Um milhão de pessoas, depois dez, depois cem",
+        "point2": "O preço passa de {first} e depois de {second}"
+      },
+      "rapture": {
+        "name": "Decolagem",
+        "when": "por volta de {year}",
+        "point1": "{users} de pessoas no ponto de virada",
+        "point2": "Preço de {price} e subindo; pico perto de {peak} cerca de {years} anos depois"
+      },
+      "settle": {
+        "name": "Acomodação",
+        "when": "As décadas seguintes",
+        "point1": "O preço se mantém perto de {price}",
+        "point2": "O arranque se esgotou; a cauda paga pela segurança"
+      }
+    },
+    "foot": {
+      "lead": "Simulações, não aconselhamento financeiro.",
+      "body": "Cenários de modelo com base nas regras de emissão aceitas em 5 de dezembro de 2026. Cerca de metade das trajetórias de adoção modesta e um décimo das rápidas nunca chegam ao ponto de virada; essas não são desenhadas."
+    },
+    "page": {
+      "title": "Como funciona a decolagem econômica",
+      "description": "O desenho monetário do Lotus em imagens: trajetórias simuladas de adoção e de preço, quem é pago e quando, e por que um salto nos chips não dilui quem guarda. Simulações, não aconselhamento financeiro.",
+      "back": "Voltar para Por que Lotus",
+      "enterFullscreen": "Entrar em tela cheia",
+      "exitFullscreen": "Sair da tela cheia",
+      "paper": "Leia o artigo por trás destes gráficos"
     }
   }
 }

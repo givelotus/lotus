@@ -5,7 +5,7 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
   const output = new URL('../.output/public/', import.meta.url);
   const origin = 'https://lotus.net';
   const publicSections = new Set([
-    'community', 'developers', 'downloads', 'gameplan', 'get-started',
+    'community', 'developers', 'downloads', 'economic-rapture', 'gameplan', 'get-started',
     'history', 'learn', 'legacy', 'rapture', 'research', 'shop', 'updates',
     'wallets', 'why-lotus', 'writing',
   ]);

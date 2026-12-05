@@ -1,0 +1,114 @@
+<script setup>
+import { useI18n } from "vue-i18n"
+
+// The full-viewport view of the economic-rapture infographic. It is an ordinary
+// route, not an overlay: the site masthead and footer step aside and the bar
+// below carries the way back.
+const { t } = useI18n({ useScope: "global" })
+
+useHead({
+  title: () => t("raptureInfographic.page.title"),
+  meta: [{ name: "description", content: () => t("raptureInfographic.page.description") }],
+  bodyAttrs: { class: "rapture-fullview" },
+})
+
+const stage = ref(null)
+const canFullscreen = ref(false)
+const isFullscreen = ref(false)
+const sync = () => { isFullscreen.value = document.fullscreenElement === stage.value }
+
+onMounted(() => {
+  canFullscreen.value = Boolean(document.fullscreenEnabled && stage.value?.requestFullscreen)
+  document.addEventListener("fullscreenchange", sync)
+})
+onBeforeUnmount(() => document.removeEventListener("fullscreenchange", sync))
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await stage.value.requestFullscreen()
+  } catch {
+    // The browser refused; the page already fills the viewport.
+  }
+}
+</script>
+
+<template>
+  <main id="content" ref="stage" tabindex="-1" class="rapture-stage">
+    <div class="rapture-bar">
+      <NuxtLink class="rapture-back" to="/why-lotus/#how-lotus-grows">
+        <span aria-hidden="true">←</span> {{ t("raptureInfographic.page.back") }}
+      </NuxtLink>
+      <button v-if="canFullscreen" type="button" class="rapture-toggle" :aria-pressed="isFullscreen" @click="toggleFullscreen">
+        {{ t(isFullscreen ? "raptureInfographic.page.exitFullscreen" : "raptureInfographic.page.enterFullscreen") }}
+      </button>
+    </div>
+    <EconomicRaptureInfographic />
+    <p class="rapture-more">
+      <NuxtLink to="/research/#money">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
+    </p>
+  </main>
+</template>
+
+<style>
+body.rapture-fullview #site-masthead,
+body.rapture-fullview .site-footer {
+  display: none;
+}
+</style>
+
+<style scoped>
+.rapture-stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(0.9rem, 2.2vw, 2rem) clamp(0.9rem, 2.6vw, 2.6rem) 2rem;
+  background: var(--paper);
+  outline: none;
+}
+.rapture-stage:fullscreen {
+  overflow: auto;
+}
+.rapture-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin: 0 auto clamp(1rem, 2vw, 1.6rem);
+  max-width: 118rem;
+}
+.rapture-back,
+.rapture-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.1rem;
+  border: 1.5px solid var(--purple);
+  border-radius: 2rem;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+.rapture-back {
+  background: var(--purple);
+  color: #fff;
+}
+.rapture-toggle {
+  background: #fff;
+  color: var(--purple);
+}
+.rapture-toggle:focus-visible {
+  outline: 3px solid #1768a1;
+  outline-offset: 4px;
+}
+.rapture-stage > :deep(.ri) {
+  max-width: 118rem;
+  margin: 0 auto;
+}
+.rapture-more {
+  max-width: 118rem;
+  margin: 1.6rem auto 0;
+}
+</style>

@@ -192,7 +192,11 @@
     "whyNotBitcoin": {
       "eyebrow": "Protokoll-Engineering",
       "heading": "Warum nicht Bitcoin?",
-      "intro": "Bitcoin hat bewiesen, dass elektronisches Peer-to-Peer-Bargeld ohne Zentralbank funktioniert. Lotus bewahrt die stärksten Grundlagen von Bitcoin – erlaubnisfreies Proof-of-Work und UTXO-Buchhaltung – und behebt von Grund auf jene strukturellen Grenzen, die Bitcoin nicht ändern kann, ohne die Abwärtskompatibilität zu brechen:"
+      "intro": "Bitcoin hat bewiesen, dass elektronisches Peer-to-Peer-Bargeld ohne Zentralbank funktioniert. Lotus bewahrt die stärksten Grundlagen von Bitcoin – erlaubnisfreies Proof-of-Work und UTXO-Buchhaltung – und behebt von Grund auf jene strukturellen Grenzen, die Bitcoin nicht ändern kann, ohne die Abwärtskompatibilität zu brechen:",
+      "card6": {
+        "label": "Was sich geändert hat & warum:",
+        "body": "Die festen Halvings von Bitcoin im Vierjahrestakt treiben die Block-Subvention unabhängig von der Netzwerknachfrage gegen null und setzen die Chain Fee-Sniping und langfristig instabiler Sicherheit aus, sobald Gebühren die Belohnungen überwiegen. Lotus zahlt eine Dauerbelohnung (Tail) auf die Quadratwurzel des Proof-of-Work, gemessen an seinem eigenen gleitenden Zweijahresdurchschnitt. So wirkt die Dauerbelohnung Schwankungen der Mining-Arbeit entgegen, ohne dauerhaft zu steigen, wenn die Hardware besser wird. Zudem verbrennt Lotus 50 % der Basisgebühren plus parabolische {cu}-Staugebühren – das richtet die Anreize der Miner an den Verifikationskosten aus, ganz ohne zentrales Komitee oder Preisorakel."
+      }
     },
     "chainMatrix": {
       "heading": "Wie Lotus im Vergleich zu anderen Chains abschneidet",
@@ -205,7 +209,12 @@
         "consensus": "Konsens",
         "walletSafety": "Wallet-Sicherheit & Contracts",
         "monetaryPolicy": "Geldpolitik"
-      }
+      },
+      "lotusMonetaryPolicy": "√Arbeit-Dauerbelohnung gegenüber gleitendem Zweijahresdurchschnitt + 50 % Gebühren- & Stau-Burn"
+    },
+    "issuance": {
+      "heading": "Woher kommen neue Coins?",
+      "body": "Statt der abrupten Halbierungen, die Bitcoin alle vier Jahre vornimmt, trennt Lotus die frühe Verteilung von der langfristigen Sicherheit durch Miner. Eine Reserve von 42 Billionen XPI geht auf einer sanften Kurve an frühe Teilnehmer, die Hälfte davon in etwa elf Jahren. Eine zweite, dauerhafte Belohnung von 2.400.000 XPI pro Block bezahlt die Sicherheit: Sie steigt und fällt, je nachdem, wie sich die Mining-Arbeit gegenüber ihrem eigenen Zweijahresdurchschnitt bewegt, sodass ein Sprung in der Chip-Effizienz die Ausgabe nicht dauerhaft erhöhen kann. Ein Teil jeder Transaktionsgebühr wird dauerhaft verbrannt. Keine Formel kann Supermarktpreise direkt ablesen, aber jede Node berechnet dieselbe Ausgabe und dieselbe Verbrennung aus der Chain selbst."
     }
   },
   "downloads": {
@@ -297,6 +306,139 @@
     },
     "faq": {
       "heading": "Häufig gestellte Fragen"
+    }
+  },
+  "research": {
+    "adaptivePow": {
+      "category": "Geldpolitik",
+      "title": "Adaptives Proof-of-Work & Geldpolitik",
+      "authors": "Shammah Chancellor · Version 1.3 · Dezember 2026",
+      "thesisLabel": "Kernthese:",
+      "thesis": "Eine Ausgabe, die auf die Mining-Arbeit im Verhältnis zu ihrem eigenen Zweijahresdurchschnitt reagiert, dämpft zusammen mit dem Verbrennen von Gebühren Angebotsschocks, ohne auf externe Preisorakel angewiesen zu sein.",
+      "resultLabel": "Zentrales Ergebnis:",
+      "result": "Version 1.3 ergänzt eine gleitende Referenz für die Arbeit und die Simulationsergebnisse. Die Dauerbelohnung ist ohne Kappung begrenzt, und ein 100-facher Gewinn an Hardware-Effizienz bewegt den simulierten langfristigen Preis um etwa 2 %, während eine feste Referenz ihn auf ein Zehntel drückte.",
+      "readPdf": "PDF lesen (EN, v1.3)",
+      "translation": "{language} (PDF)",
+      "infographic": "In Bildern ansehen"
+    }
+  },
+  "raptureInfographic": {
+    "eyebrow": "Lotus · das Gelddesign in Bildern",
+    "title": "So funktioniert das wirtschaftliche Abheben",
+    "sub": "Ein Kreis von Menschen, die einander in Lotus bezahlen, wächst erst langsam, dann schlagartig.",
+    "open": "Im Vollbild ansehen",
+    "highlight": {
+      "free": "Lotus ist noch so gut wie kostenlos.",
+      "act": "Hol dir früh etwas. Bring alle mit, die du kannst.",
+      "body": "Nach den Daten, die wir haben, erhalten diejenigen, die vor dem Kipppunkt dazukommen, den Großteil des Angebots, und jeder Mensch, den du dazuholst, rückt diesen Punkt näher.",
+      "disclaimer": "Dies sind Simulationen. Dies ist keine Finanzberatung."
+    },
+    "units": {
+      "cents": "{n} ¢",
+      "under": "< {value}",
+      "about": "≈ {value}"
+    },
+    "stats": {
+      "reserve": "XPI für frühe Teilnehmer. Die Hälfte wird in den ersten elf Jahren ausgezahlt.",
+      "window": "der Zeitraum, in dem der Kipppunkt in den Simulationen am häufigsten eintritt.",
+      "before": "so viel ist ein XPI vor der ersten Million Menschen wert.",
+      "after": "hier pendelt sich der simulierte Preis nach dem Anstieg ein."
+    },
+    "adoption": {
+      "title": "Erst langsam, dann schlagartig",
+      "early": "Früh (kippt {year})",
+      "typical": "Typisch (kippt {year})",
+      "late": "Spät (kippt {year})",
+      "note": "Menschen, die du bezahlen kannst oder die dich bezahlen können. Punkt: der Kipppunkt.",
+      "alt": "Liniendiagramm der Menschen, die Lotus nutzen, in drei simulierten Szenarien. Jede Linie bleibt jahrelang nahe null und steigt dann binnen weniger Jahre auf etwa {users} Menschen. Der Kipppunkt fällt auf {early}, {typical} oder {late}."
+    },
+    "price": {
+      "title": "Was ein XPI unterwegs wert ist",
+      "early": "Früh",
+      "typical": "Typisch",
+      "late": "Spät",
+      "note": "US-Cent pro XPI. Jede Stufe ist das Zehnfache der vorigen.",
+      "alt": "Liniendiagramm des simulierten Preises eines XPI in US-Cent, auf einer Skala, bei der jede Stufe das Zehnfache der vorigen ist. Er beginnt weit unter {start}, erreicht am typischen Kipppunkt etwa {tip}, gipfelt nahe {peak} und pendelt sich nahe {settle} ein."
+    },
+    "issuance": {
+      "title": "Wer bezahlt wird, und wann",
+      "bootstrap": "Anschub: die frühe Verteilung",
+      "tail": "Dauerbelohnung: bezahlt die Sicherheit, für immer",
+      "half": "Hälfte der Reserve ausgezahlt",
+      "note": "XPI pro Block. Der Anschub verteilt {reserve} XPI an frühe Teilnehmer.",
+      "alt": "Flächendiagramm der pro Block ausgezahlten XPI. Der Anschub beginnt bei etwa {first} XPI pro Block und halbiert sich ungefähr alle elf Jahre. Die Dauerbelohnung bleibt bei {tail} XPI pro Block."
+    },
+    "leap": {
+      "title": "Ein Chip-Durchbruch kann Halter nicht verwässern",
+      "moving": "Gleitende Referenz (angenommen)",
+      "fixed": "Feste Referenz (ersetzt)",
+      "event": "Chips werden 100× effizienter",
+      "note": "Preis nach einem 100×-Chip-Sprung, als Anteil am Preis ohne ihn.",
+      "alt": "Liniendiagramm des simulierten Preises, nachdem Chips 100-mal effizienter geworden sind, als Anteil am Preis ohne diesen Sprung. Mit der gleitenden Referenz bleibt er nahe {moving}. Mit der festen Referenz fällt er auf etwa {fixed}."
+    },
+    "loop": {
+      "label": "Der Kreislauf, der sich selbst antreibt",
+      "centre": "Kipppunkt",
+      "centreBody": "der Kreislauf treibt sich selbst an",
+      "step1": {
+        "title": "Ein erstes Guthaben",
+        "body": "ein Geschenk von Freunden"
+      },
+      "step2": {
+        "title": "Mehr Menschen zum Bezahlen",
+        "body": "Läden und Arbeitgeber machen mit"
+      },
+      "step3": {
+        "title": "Ein XPI ist mehr wert",
+        "body": "mehr Handel, knappes Angebot"
+      },
+      "step4": {
+        "title": "Mining lohnt sich",
+        "body": "die Chain wird sicherer"
+      },
+      "step5": {
+        "title": "Frühe Hände halten Wert",
+        "body": "und geben ihn weiter aus"
+      }
+    },
+    "phases": {
+      "label": "Phase {n}",
+      "seed": {
+        "name": "Saat",
+        "when": "Start bis {year}",
+        "point1": "Freunde, Geschenke, erste Läden",
+        "point2": "Lotus ist so gut wie kostenlos"
+      },
+      "spark": {
+        "name": "Funke",
+        "when": "{from} bis {to}",
+        "point1": "Eine Million Menschen, dann zehn, dann hundert",
+        "point2": "Preis übersteigt {first}, dann {second}"
+      },
+      "rapture": {
+        "name": "Abheben",
+        "when": "um {year}",
+        "point1": "{users} Menschen am Kipppunkt",
+        "point2": "Preis {price} und steigend; Gipfel nahe {peak} etwa {years} Jahre später"
+      },
+      "settle": {
+        "name": "Einpendeln",
+        "when": "Die Jahrzehnte danach",
+        "point1": "Preis hält sich nahe {price}",
+        "point2": "Der Anschub ist ausgelaufen; die Dauerbelohnung bezahlt die Sicherheit"
+      }
+    },
+    "foot": {
+      "lead": "Simulationen, keine Finanzberatung.",
+      "body": "Modellszenarien auf Basis der am 5. Dezember 2026 angenommenen Ausgaberegeln. Etwa die Hälfte der Pfade mit mäßiger Verbreitung und ein Zehntel der schnellen kippen nie; diese sind nicht eingezeichnet."
+    },
+    "page": {
+      "title": "So funktioniert das wirtschaftliche Abheben",
+      "description": "Das Gelddesign von Lotus in Bildern: simulierte Verbreitungs- und Preispfade, wer wann bezahlt wird und warum ein Chip-Durchbruch Halter nicht verwässern kann. Simulationen, keine Finanzberatung.",
+      "back": "Zurück zu Warum Lotus",
+      "enterFullscreen": "Vollbild starten",
+      "exitFullscreen": "Vollbild beenden",
+      "paper": "Lies das Paper hinter diesen Diagrammen"
     }
   }
 }

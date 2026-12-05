@@ -72,28 +72,8 @@ useHead({
         new to pay or be paid by.
       </p>
 
-      <figure class="spending-chart">
-        <figcaption><strong>People you can pay or be paid by</strong><br>How a local circle of trade compounds into an economic rapture</figcaption>
-        <div class="chart-plot">
-          <svg viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            <defs>
-              <linearGradient id="lotus-rapture-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#69007f" stop-opacity="0.22" />
-                <stop offset="100%" stop-color="#69007f" stop-opacity="0.02" />
-              </linearGradient>
-            </defs>
-            <line class="inflection-guide" x1="300" y1="12" x2="300" y2="214" vector-effect="non-scaling-stroke" />
-            <path class="curve-area" d="M 8 208 C 215 208 268 198 300 110 C 332 22 385 12 592 12 L 592 218 L 8 218 Z" />
-            <path class="curve-line" d="M 8 208 C 215 208 268 198 300 110 C 332 22 385 12 592 12" vector-effect="non-scaling-stroke" />
-          </svg>
-          <span class="inflection-dot" aria-hidden="true"></span>
-          <span class="inflection-badge"><strong>Tipping point</strong> · Economic rapture</span>
-        </div>
-        <ol>
-          <li><strong>At first</strong><span>You and a friend—a gift creates a first balance.</span></li>
-          <li><strong>The inflection</strong><span>Enough shops and neighbors take Lotus that switching becomes sudden and self-reinforcing.</span></li>
-          <li><strong>Self-sustaining</strong><span>A local economy that runs on honest money and needs nobody’s permission.</span></li>
-        </ol>
+      <figure class="rapture-figure">
+        <EconomicRaptureInfographic embedded :heading-level="3" />
       </figure>
 
       <p>
@@ -204,14 +184,8 @@ useHead({
         <a href="/research/papers/consensus-energy-en.pdf">Read sections 4–6 (PDF)</a>.
       </p>
 
-      <h3>Where do new coins come from?</h3>
-      <p>
-        Instead of Bitcoin’s abrupt four-year halving cliffs, Lotus separates initial distribution from
-        long-run miner security. An initial reward tapers smoothly while a second component responds to
-        changes in observed mining work, and a share of every transaction fee is permanently burned.
-        No formula can read grocery prices directly, but every node computes the exact same issuance and
-        burn math independently from block headers alone.
-      </p>
+      <h3>{{ t('whyLotus.issuance.heading') }}</h3>
+      <p>{{ t('whyLotus.issuance.body') }}</p>
 
       <h3>What can a coin promise?</h3>
       <p>
@@ -398,12 +372,10 @@ useHead({
         <li class="change-card">
           <h3>6. Difficulty-governed monetary policy &amp; fee burning (no halving security cliff)</h3>
           <p>
-            <strong>What changed &amp; why:</strong> Bitcoin’s fixed four-year halvings drive block
-            subsidies to zero regardless of network demand, exposing the chain to fee-sniping and
-            long-run security instability once fees dominate rewards. Lotus anchors tail issuance to
-            adversarially-revealed PoW work (√work) and burns 50% of base fees plus parabolic
-            <code>cu</code> congestion charges—aligning miner incentives with verification costs
-            without any central committee or price oracle.
+            <strong>{{ t('whyLotus.whyNotBitcoin.card6.label') }}</strong>
+            <i18n-t keypath="whyLotus.whyNotBitcoin.card6.body" tag="span" scope="global">
+              <template #cu><code>cu</code></template>
+            </i18n-t>
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong>
@@ -473,7 +445,7 @@ useHead({
               <td :data-label="t('whyLotus.chainMatrix.columns.finality')">Sub-second Snowstorm + 2 min PoW blocks</td>
               <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (BLAKE3) + Snowstorm polling</td>
               <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Multi-branch MAST + static <code>cu</code> VM; zero blind signing or revert gas loss</td>
-              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">Difficulty-governed √work tail + 50% fee &amp; congestion burn</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">{{ t('whyLotus.chainMatrix.lotusMonetaryPolicy') }}</td>
             </tr>
             <tr>
               <th scope="row">Banks &amp; Fiat (Cards / ACH / Wire)</th>
@@ -650,98 +622,8 @@ useHead({
   font-size: 0.91rem;
   line-height: 1.48;
 }
-.spending-chart {
-  margin: 1.75rem 0;
-  padding: clamp(1rem, 4vw, 1.6rem);
-  border-radius: 1rem;
-  background: #f6edf8;
-}
-.spending-chart figcaption strong {
-  color: var(--purple);
-  font-size: 1.25rem;
-}
-.chart-plot {
-  position: relative;
-  height: clamp(10.5rem, 28vw, 14.5rem);
-  margin-top: 1.2rem;
-  border-inline-start: 1px solid #a68eae;
-  border-bottom: 1px solid #a68eae;
-  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), #e4d5e8 calc(25% - 1px) 25%);
-}
-.chart-plot svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.chart-plot .curve-area {
-  fill: url(#lotus-rapture-fill);
-  stroke: none;
-}
-.chart-plot .curve-line {
-  fill: none;
-  stroke: var(--purple);
-  stroke-width: 4.5px;
-  stroke-linecap: round;
-}
-.chart-plot .inflection-guide {
-  stroke: #9b6fa8;
-  stroke-width: 1.5px;
-  stroke-dasharray: 5 5;
-}
-.chart-plot .inflection-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0.85rem;
-  height: 0.85rem;
-  border-radius: 50%;
-  background: var(--purple);
-  border: 2.5px solid #fff;
-  box-shadow: 0 0 0 5px rgba(105, 0, 127, 0.22);
-  transform: translate(-50%, -50%);
-}
-.chart-plot .inflection-badge {
-  position: absolute;
-  left: calc(50% + 0.85rem);
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 0.3rem 0.65rem;
-  border-radius: 999px;
-  background: #fff;
-  border: 1px solid #c9a7d4;
-  box-shadow: 0 2px 8px rgba(74, 0, 92, 0.12);
-  font-size: clamp(0.72rem, 1.8vw, 0.84rem);
-  line-height: 1.25;
-  color: var(--ink);
-  white-space: nowrap;
-}
-.chart-plot .inflection-badge strong {
-  color: var(--purple);
-}
-@media (max-width: 34rem) {
-  .chart-plot .inflection-badge {
-    left: 50%;
-    top: calc(50% - 1.15rem);
-    transform: translate(-50%, -100%);
-  }
-}
-.spending-chart ol {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(0.45rem, 2vw, 1rem);
-  list-style: none;
-  padding: 0;
-  margin: 0.7rem 0 0;
-}
-.spending-chart li {
-  display: grid;
-  align-content: start;
-  gap: 0.2rem;
-  font-size: 0.9rem;
-  line-height: 1.35;
-}
-.spending-chart li:last-child strong {
-  color: var(--purple);
+.rapture-figure {
+  margin: 2.2rem 0;
 }
 .spotlight-quote {
   margin: 2.4rem 0;

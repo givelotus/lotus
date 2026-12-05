@@ -1,0 +1,175 @@
+<script setup>
+// A small SVG line/area chart. All wording stays outside the SVG (legend, caption,
+// accessible label) so translated copy can wrap; the SVG itself carries numbers only.
+// It renders a wide and a narrow drawing and shows the one that fits its container.
+const props = defineProps({
+  label: { type: String, required: true },
+  x: { type: Object, required: true }, // { min, max, ticks: [{ v, label }], narrowEvery }
+  y: { type: Object, required: true }, // { min, max, log, ticks: [{ v, label }] }
+  areas: { type: Array, default: () => [] }, // [{ x, low, high, color, opacity }]
+  series: { type: Array, default: () => [] }, // [{ x, y, color, width, dash, mark: { x, label, side }, end }]
+  vlines: { type: Array, default: () => [] }, // [{ x }]
+})
+
+const round = value => Math.round(value * 10) / 10
+
+function draw(width, height, narrow) {
+  const margin = { left: narrow ? 58 : 66, right: 14, top: 14, bottom: 30 }
+  const plotWidth = width - margin.left - margin.right
+  const plotHeight = height - margin.top - margin.bottom
+  const scale = props.y.log ? Math.log10 : value => value
+  const yLow = scale(props.y.min)
+  const ySpan = scale(props.y.max) - yLow
+  const X = value => round(margin.left + (value - props.x.min) / (props.x.max - props.x.min) * plotWidth)
+  const Y = value => round(margin.top + plotHeight
+    - (scale(Math.min(Math.max(value, props.y.min), props.y.max)) - yLow) / ySpan * plotHeight)
+  const line = (xs, ys) => xs.map((x, i) => `${i ? 'L' : 'M'}${X(x)} ${Y(ys[i])}`).join('')
+  const valueAt = (item, x) => {
+    const index = item.x.findIndex(value => value >= x)
+    return item.y[index < 0 ? item.y.length - 1 : index]
+  }
+  const every = narrow ? (props.x.narrowEvery ?? 2) : 1
+  return {
+    width,
+    height,
+    left: margin.left,
+    right: width - margin.right,
+    top: margin.top,
+    bottom: margin.top + plotHeight,
+    yTicks: props.y.ticks.map(tick => ({ y: Y(tick.v), label: tick.label })),
+    xTicks: props.x.ticks.filter((_, i) => i % every === 0).map(tick => ({ x: X(tick.v), label: tick.label })),
+    areas: props.areas.map(area => ({
+      d: `${line(area.x, area.high)}${area.x.map((x, i) => [x, area.low[i]]).reverse()
+        .map(([x, low]) => `L${X(x)} ${Y(low)}`).join('')}Z`,
+      color: area.color,
+      opacity: area.opacity ?? 0.14,
+    })),
+    lines: props.series.map(item => ({
+      d: line(item.x, item.y),
+      color: item.color,
+      width: item.width ?? 2.6,
+      dash: item.dash,
+      mark: item.mark && {
+        x: X(item.mark.x),
+        y: Y(valueAt(item, item.mark.x)),
+        label: narrow ? '' : item.mark.label,
+        side: item.mark.side ?? 'right',
+      },
+      end: item.end && {
+        x: X(item.x[item.x.length - 1]),
+        y: Y(item.y[item.y.length - 1]) - 9,
+        label: item.end,
+      },
+    })),
+    vlines: props.vlines.map(item => X(item.x)),
+  }
+}
+
+const drawings = computed(() => [
+  { name: 'wide', ...draw(640, 320, false) },
+  { name: 'narrow', ...draw(360, 270, true) },
+])
+</script>
+
+<template>
+  <div class="rc">
+    <svg
+      v-for="d in drawings"
+      :key="d.name"
+      :class="`rc-${d.name}`"
+      :viewBox="`0 0 ${d.width} ${d.height}`"
+      role="img"
+      :aria-label="label"
+      focusable="false"
+    >
+      <g class="rc-grid">
+        <line v-for="tick in d.yTicks" :key="tick.y" :x1="d.left" :x2="d.right" :y1="tick.y" :y2="tick.y" />
+      </g>
+      <path v-for="(area, i) in d.areas" :key="`a${i}`" :d="area.d" :fill="area.color" :fill-opacity="area.opacity" />
+      <line v-for="x in d.vlines" :key="`v${x}`" class="rc-vline" :x1="x" :x2="x" :y1="d.top" :y2="d.bottom" />
+      <path
+        v-for="(item, i) in d.lines"
+        :key="`l${i}`"
+        :d="item.d"
+        fill="none"
+        :stroke="item.color"
+        :stroke-width="item.width"
+        :stroke-dasharray="item.dash"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      />
+      <line class="rc-axis" :x1="d.left" :x2="d.right" :y1="d.bottom" :y2="d.bottom" />
+      <g class="rc-ticks">
+        <text v-for="tick in d.yTicks" :key="`y${tick.y}`" :x="d.left - 8" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+        <text v-for="tick in d.xTicks" :key="`x${tick.x}`" :x="tick.x" :y="d.bottom + 20" text-anchor="middle">{{ tick.label }}</text>
+      </g>
+      <template v-for="(item, i) in d.lines" :key="`m${i}`">
+        <g v-if="item.mark">
+          <circle class="rc-dot" :cx="item.mark.x" :cy="item.mark.y" r="5.5" :fill="item.color" />
+          <text
+            v-if="item.mark.label"
+            class="rc-mark"
+            :x="item.mark.x + (item.mark.side === 'left' ? -11 : 11)"
+            :y="item.mark.y + (item.mark.side === 'left' ? -8 : 5)"
+            :text-anchor="item.mark.side === 'left' ? 'end' : 'start'"
+          >{{ item.mark.label }}</text>
+        </g>
+        <text v-if="item.end" class="rc-mark" :x="item.end.x" :y="item.end.y" text-anchor="end" :style="{ fill: item.color }">{{ item.end.label }}</text>
+      </template>
+    </svg>
+  </div>
+</template>
+
+<style scoped>
+.rc {
+  container: rc / inline-size;
+}
+.rc svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.rc-wide {
+  display: none !important;
+}
+@container rc (min-width: 31rem) {
+  .rc-wide {
+    display: block !important;
+  }
+  .rc-narrow {
+    display: none !important;
+  }
+}
+.rc-grid line {
+  stroke: #efe8f1;
+  stroke-width: 1;
+}
+.rc-axis {
+  stroke: #b9adbf;
+  stroke-width: 1;
+}
+.rc-vline {
+  stroke: #6a6170;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+}
+.rc-ticks text {
+  fill: #6a6170;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.rc-dot {
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+.rc-mark {
+  font-size: 13.5px;
+  font-weight: 800;
+  fill: #221c25;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+</style>

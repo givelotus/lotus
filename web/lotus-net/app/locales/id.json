@@ -192,7 +192,11 @@
     "whyNotBitcoin": {
       "eyebrow": "Rekayasa protokol",
       "heading": "Mengapa bukan Bitcoin?",
-      "intro": "Bitcoin membuktikan bahwa uang tunai elektronik peer-to-peer dapat bekerja tanpa bank sentral. Lotus mempertahankan fondasi terkuat Bitcoin—PoW tanpa izin dan akuntansi UTXO—sambil melakukan perbaikan dari awal terhadap batas struktural yang tidak dapat diubah Bitcoin tanpa merusak kompatibilitas mundur:"
+      "intro": "Bitcoin membuktikan bahwa uang tunai elektronik peer-to-peer dapat bekerja tanpa bank sentral. Lotus mempertahankan fondasi terkuat Bitcoin—PoW tanpa izin dan akuntansi UTXO—sambil melakukan perbaikan dari awal terhadap batas struktural yang tidak dapat diubah Bitcoin tanpa merusak kompatibilitas mundur:",
+      "card6": {
+        "label": "Apa yang berubah & mengapa:",
+        "body": "Pemangkasan separuh Bitcoin yang tetap setiap empat tahun mendorong subsidi blok menuju nol tanpa memedulikan permintaan jaringan, sehingga chain rentan terhadap fee-sniping dan ketidakstabilan keamanan jangka panjang begitu biaya mendominasi imbalan. Lotus membayar imbalan ekor yang bertahan lama berdasarkan akar kuadrat proof-of-work yang diukur terhadap rata-rata bergerak dua tahunnya sendiri, sehingga imbalan ekor meredam ayunan kerja penambangan tanpa naik secara permanen ketika perangkat keras membaik, serta membakar 50% biaya dasar ditambah biaya kepadatan {cu} yang naik secara parabolik—menyelaraskan insentif penambang dengan biaya verifikasi tanpa komite pusat atau oracle harga apa pun."
+      }
     },
     "chainMatrix": {
       "heading": "Perbandingan Lotus dengan chain lain",
@@ -205,7 +209,12 @@
         "consensus": "Konsensus",
         "walletSafety": "Keamanan dompet & kontrak",
         "monetaryPolicy": "Kebijakan moneter"
-      }
+      },
+      "lotusMonetaryPolicy": "Imbalan ekor √kerja terhadap rata-rata bergerak dua tahun + pembakaran 50% biaya & biaya kepadatan"
+    },
+    "issuance": {
+      "heading": "Dari mana koin baru berasal?",
+      "body": "Alih-alih pemangkasan separuh yang mendadak setiap empat tahun seperti Bitcoin, Lotus memisahkan distribusi awal dari keamanan penambang jangka panjang. Cadangan sebesar 42 triliun XPI dibagikan kepada peserta awal mengikuti kurva yang mulus, separuhnya dalam waktu sekitar sebelas tahun. Imbalan kedua yang bertahan lama, sebesar 2.400.000 XPI per blok, membayar keamanan: imbalan ini naik dan turun seiring kerja penambangan bergerak terhadap rata-rata dua tahunnya sendiri, sehingga lompatan efisiensi cip tidak dapat menaikkan penerbitan untuk selamanya. Sebagian dari setiap biaya transaksi dibakar secara permanen. Tidak ada rumus yang dapat membaca harga kebutuhan pokok secara langsung, tetapi setiap node menghitung penerbitan dan pembakaran yang sama dari chain itu sendiri."
     }
   },
   "downloads": {
@@ -297,6 +306,139 @@
     },
     "faq": {
       "heading": "Pertanyaan yang sering diajukan"
+    }
+  },
+  "research": {
+    "adaptivePow": {
+      "category": "Kebijakan Moneter",
+      "title": "Proof-of-Work Adaptif & Kebijakan Moneter",
+      "authors": "Shammah Chancellor · Versi 1.3 · Desember 2026",
+      "thesisLabel": "Tesis utama:",
+      "thesis": "Penerbitan yang menanggapi kerja penambangan yang diukur terhadap rata-rata dua tahunnya sendiri, dipadukan dengan pembakaran biaya, meredam guncangan suplai tanpa bergantung pada oracle harga eksternal.",
+      "resultLabel": "Hasil utama:",
+      "result": "Versi 1.3 menambahkan acuan bergerak untuk kerja penambangan dan temuan simulasi. Imbalan ekor terbatas tanpa pemotongan paksa, dan kenaikan efisiensi perangkat keras 100× menggeser harga jangka panjang hasil simulasi sekitar 2%, sedangkan acuan tetap memangkasnya hingga sepersepuluh.",
+      "readPdf": "Baca PDF (EN, v1.3)",
+      "translation": "{language} (PDF)",
+      "infographic": "Lihat dalam gambar"
+    }
+  },
+  "raptureInfographic": {
+    "eyebrow": "Lotus · rancangan moneter dalam gambar",
+    "title": "Cara kerja lepas landas ekonomi",
+    "sub": "Lingkaran orang yang saling membayar dengan Lotus tumbuh perlahan, lalu sekaligus.",
+    "open": "Lihat layar penuh",
+    "highlight": {
+      "free": "Lotus pada dasarnya masih gratis.",
+      "act": "Dapatkan lebih awal. Ajak sebanyak mungkin orang.",
+      "body": "Berdasarkan data yang kami miliki, orang yang datang sebelum titik balik menerima sebagian besar suplai, dan setiap orang yang Anda ajak bergabung mendekatkan titik itu.",
+      "disclaimer": "Ini adalah simulasi. Ini bukan nasihat keuangan."
+    },
+    "units": {
+      "cents": "{n}¢",
+      "under": "< {value}",
+      "about": "≈ {value}"
+    },
+    "stats": {
+      "reserve": "XPI untuk peserta awal. Separuhnya dibayarkan dalam sebelas tahun pertama.",
+      "window": "saat titik balik paling sering terjadi dalam simulasi.",
+      "before": "nilai satu XPI sebelum satu juta orang pertama.",
+      "after": "tempat harga simulasi menetap setelah lonjakan."
+    },
+    "adoption": {
+      "title": "Perlahan, lalu sekaligus",
+      "early": "Awal (titik balik {year})",
+      "typical": "Tipikal (titik balik {year})",
+      "late": "Lambat (titik balik {year})",
+      "note": "Orang yang dapat Anda bayar atau yang dapat membayar Anda. Titik: titik balik.",
+      "alt": "Diagram garis jumlah orang yang menggunakan Lotus dalam tiga skenario simulasi. Setiap garis bertahan di dekat nol selama bertahun-tahun, lalu dalam beberapa tahun naik ke sekitar {users} orang. Titik balik jatuh pada {early}, {typical}, atau {late}."
+    },
+    "price": {
+      "title": "Nilai satu XPI di sepanjang jalan",
+      "early": "Awal",
+      "typical": "Tipikal",
+      "late": "Lambat",
+      "note": "Sen AS per XPI. Setiap langkah naik bernilai sepuluh kali langkah sebelumnya.",
+      "alt": "Diagram garis harga simulasi satu XPI dalam sen AS, pada skala yang setiap langkahnya bernilai sepuluh kali langkah sebelumnya. Harga bermula jauh di bawah {start}, mencapai sekitar {tip} pada titik balik tipikal, memuncak di dekat {peak}, dan menetap di dekat {settle}."
+    },
+    "issuance": {
+      "title": "Siapa yang dibayar, dan kapan",
+      "bootstrap": "Imbalan awal: distribusi tahap awal",
+      "tail": "Imbalan ekor: membayar keamanan, selamanya",
+      "half": "Separuh cadangan telah dibayarkan",
+      "note": "XPI per blok. Imbalan awal menyalurkan {reserve} XPI kepada peserta awal.",
+      "alt": "Diagram area XPI yang dibayarkan per blok. Imbalan awal bermula di sekitar {first} XPI per blok dan berkurang separuh kira-kira setiap sebelas tahun. Imbalan ekor bertahan di {tail} XPI per blok."
+    },
+    "leap": {
+      "title": "Terobosan cip tidak dapat mendilusi pemegang",
+      "moving": "Acuan bergerak (diterima)",
+      "fixed": "Acuan tetap (digantikan)",
+      "event": "Cip menjadi 100× lebih efisien",
+      "note": "Harga setelah lompatan cip 100×, sebagai bagian dari harga tanpa lompatan itu.",
+      "alt": "Diagram garis harga simulasi setelah cip menjadi 100 kali lebih efisien, sebagai bagian dari harga tanpa lompatan itu. Dengan acuan bergerak, harga bertahan di dekat {moving}. Dengan acuan tetap, harga turun ke sekitar {fixed}."
+    },
+    "loop": {
+      "label": "Lingkaran yang menghidupi dirinya sendiri",
+      "centre": "Titik balik",
+      "centreBody": "lingkaran menghidupi dirinya sendiri",
+      "step1": {
+        "title": "Saldo pertama",
+        "body": "hadiah dari seorang teman"
+      },
+      "step2": {
+        "title": "Lebih banyak orang untuk dibayar",
+        "body": "toko dan pemberi kerja bergabung"
+      },
+      "step3": {
+        "title": "Satu XPI bernilai lebih",
+        "body": "perdagangan bertambah, suplai langka"
+      },
+      "step4": {
+        "title": "Menambang menguntungkan",
+        "body": "chain lebih aman"
+      },
+      "step5": {
+        "title": "Pemegang awal menyimpan nilai",
+        "body": "dan membelanjakannya lagi"
+      }
+    },
+    "phases": {
+      "label": "Fase {n}",
+      "seed": {
+        "name": "Benih",
+        "when": "Peluncuran hingga {year}",
+        "point1": "Teman, hadiah, toko-toko pertama",
+        "point2": "Lotus pada dasarnya gratis"
+      },
+      "spark": {
+        "name": "Percikan",
+        "when": "{from} hingga {to}",
+        "point1": "Satu juta orang, lalu sepuluh juta, lalu seratus juta",
+        "point2": "Harga melewati {first}, lalu {second}"
+      },
+      "rapture": {
+        "name": "Lepas landas",
+        "when": "sekitar {year}",
+        "point1": "{users} orang pada titik balik",
+        "point2": "Harga {price} dan terus naik; puncak di dekat {peak} sekitar {years} tahun kemudian"
+      },
+      "settle": {
+        "name": "Stabil",
+        "when": "Dekade-dekade sesudahnya",
+        "point1": "Harga bertahan di dekat {price}",
+        "point2": "Imbalan awal telah memudar; imbalan ekor membayar keamanan"
+      }
+    },
+    "foot": {
+      "lead": "Simulasi, bukan nasihat keuangan.",
+      "body": "Skenario model berdasarkan aturan penerbitan yang diterima pada 5 Desember 2026. Sekitar separuh jalur adopsi sedang dan sepersepuluh jalur cepat tidak pernah mencapai titik balik; jalur-jalur itu tidak digambar."
+    },
+    "page": {
+      "title": "Cara kerja lepas landas ekonomi",
+      "description": "Rancangan moneter Lotus dalam gambar: jalur adopsi dan harga hasil simulasi, siapa yang dibayar dan kapan, serta mengapa terobosan cip tidak dapat mendilusi pemegang. Simulasi, bukan nasihat keuangan.",
+      "back": "Kembali ke Mengapa Lotus",
+      "enterFullscreen": "Masuk layar penuh",
+      "exitFullscreen": "Keluar dari layar penuh",
+      "paper": "Baca makalah di balik diagram ini"
     }
   }
 }

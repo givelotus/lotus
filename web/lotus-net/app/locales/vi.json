@@ -192,7 +192,11 @@
     "whyNotBitcoin": {
       "eyebrow": "Kỹ thuật giao thức",
       "heading": "Vì sao không phải Bitcoin?",
-      "intro": "Bitcoin đã chứng minh tiền mặt điện tử ngang hàng có thể vận hành không cần ngân hàng trung ương. Lotus giữ lại nền tảng vững chắc nhất của Bitcoin — Proof-of-Work không cần cấp phép và mô hình UTXO — đồng thời giải quyết tận gốc những giới hạn cấu trúc mà Bitcoin không thể thay đổi nếu không phá vỡ tương thích ngược:"
+      "intro": "Bitcoin đã chứng minh tiền mặt điện tử ngang hàng có thể vận hành không cần ngân hàng trung ương. Lotus giữ lại nền tảng vững chắc nhất của Bitcoin — Proof-of-Work không cần cấp phép và mô hình UTXO — đồng thời giải quyết tận gốc những giới hạn cấu trúc mà Bitcoin không thể thay đổi nếu không phá vỡ tương thích ngược:",
+      "card6": {
+        "label": "Điều gì đã thay đổi và vì sao:",
+        "body": "Các lần giảm một nửa cố định bốn năm một lần của Bitcoin đẩy trợ cấp khối về không bất kể nhu cầu của mạng, khiến chuỗi dễ bị fee-sniping và mất ổn định an ninh về lâu dài khi phí chiếm phần lớn phần thưởng. Lotus trả một phần thưởng đuôi lâu dài dựa trên căn bậc hai của bằng chứng công việc, đo so với đường trung bình động hai năm của chính nó, nên phần thưởng đuôi đi ngược các dao động của công việc khai thác mà không tăng vĩnh viễn khi phần cứng cải tiến, đồng thời đốt 50% phí cơ bản cùng các khoản phụ phí tắc nghẽn {cu} tăng theo đường parabol — gắn động lực của thợ đào với chi phí xác minh mà không cần ủy ban trung ương hay nguồn cấp giá nào."
+      }
     },
     "chainMatrix": {
       "heading": "So sánh Lotus với các chuỗi khối khác",
@@ -205,7 +209,12 @@
         "consensus": "Đồng thuận",
         "walletSafety": "An toàn ví & hợp đồng",
         "monetaryPolicy": "Chính sách tiền tệ"
-      }
+      },
+      "lotusMonetaryPolicy": "Phần thưởng đuôi theo √công việc so với trung bình động hai năm + đốt 50% phí và phụ phí tắc nghẽn"
+    },
+    "issuance": {
+      "heading": "Coin mới đến từ đâu?",
+      "body": "Thay vì những lần giảm một nửa đột ngột bốn năm một lần như Bitcoin, Lotus tách việc phân phối ban đầu khỏi việc bảo đảm an ninh lâu dài cho thợ đào. Một quỹ dự trữ 42 nghìn tỷ XPI được trao cho những người tham gia sớm theo một đường cong mượt, một nửa trong khoảng mười một năm. Phần thưởng thứ hai, tồn tại lâu dài, ở mức 2.400.000 XPI mỗi khối, trả cho an ninh: nó tăng giảm khi công việc khai thác thay đổi so với mức trung bình hai năm của chính nó, nên một bước nhảy vọt về hiệu suất chip không thể làm lượng phát hành tăng vĩnh viễn. Một phần của mỗi khoản phí giao dịch bị đốt vĩnh viễn. Không công thức nào đọc được trực tiếp giá hàng ngoài chợ, nhưng mọi nút đều tính ra cùng một lượng phát hành và lượng đốt từ chính chuỗi."
     }
   },
   "downloads": {
@@ -297,6 +306,139 @@
     },
     "faq": {
       "heading": "Câu hỏi thường gặp"
+    }
+  },
+  "research": {
+    "adaptivePow": {
+      "category": "Chính sách tiền tệ",
+      "title": "Bằng chứng công việc thích ứng và chính sách tiền tệ",
+      "authors": "Shammah Chancellor · Phiên bản 1.3 · Tháng 12 năm 2026",
+      "thesisLabel": "Luận điểm chính:",
+      "thesis": "Lượng phát hành phản ứng theo công việc khai thác đo so với mức trung bình hai năm của chính nó, kết hợp với việc đốt phí, làm dịu các cú sốc nguồn cung mà không dựa vào nguồn cấp giá bên ngoài.",
+      "resultLabel": "Kết quả chính:",
+      "result": "Phiên bản 1.3 bổ sung mốc tham chiếu động cho công việc khai thác và các kết quả mô phỏng. Phần thưởng đuôi bị chặn mà không cần cắt ngưỡng, và khi hiệu suất phần cứng tăng 100 lần, giá dài hạn mô phỏng chỉ thay đổi khoảng 2%, trong khi mốc tham chiếu cố định làm giá giảm mười lần.",
+      "readPdf": "Đọc PDF (EN, v1.3)",
+      "translation": "{language} (PDF)",
+      "infographic": "Xem bằng hình ảnh"
+    }
+  },
+  "raptureInfographic": {
+    "eyebrow": "Lotus · thiết kế tiền tệ qua hình ảnh",
+    "title": "Cất cánh kinh tế diễn ra như thế nào",
+    "sub": "Một vòng tròn những người trả tiền cho nhau bằng Lotus lớn lên chậm rãi, rồi bùng lên cùng lúc.",
+    "open": "Xem toàn màn hình",
+    "highlight": {
+      "free": "Lotus hiện vẫn gần như miễn phí.",
+      "act": "Hãy nhận sớm. Rủ thêm càng nhiều người càng tốt.",
+      "body": "Theo dữ liệu hiện có, những người đến trước điểm bùng phát nhận phần lớn nguồn cung, và mỗi người bạn đưa vào mạng lưới kéo điểm ấy đến gần hơn.",
+      "disclaimer": "Đây là các mô phỏng. Đây không phải là lời khuyên tài chính."
+    },
+    "units": {
+      "cents": "{n}¢",
+      "under": "< {value}",
+      "about": "≈ {value}"
+    },
+    "stats": {
+      "reserve": "XPI dành cho người tham gia sớm. Một nửa được trả trong mười một năm đầu.",
+      "window": "là khoảng thời gian điểm bùng phát thường đến nhất trong các mô phỏng.",
+      "before": "là giá trị của một XPI trước khi có một triệu người đầu tiên.",
+      "after": "là mức giá mô phỏng ổn định lại sau đợt tăng vọt."
+    },
+    "adoption": {
+      "title": "Chậm rãi, rồi cùng lúc",
+      "early": "Sớm (bùng phát năm {year})",
+      "typical": "Điển hình (bùng phát năm {year})",
+      "late": "Muộn (bùng phát năm {year})",
+      "note": "Số người bạn có thể trả tiền hoặc nhận tiền. Chấm tròn: điểm bùng phát.",
+      "alt": "Biểu đồ đường về số người dùng Lotus trong ba kịch bản mô phỏng. Mỗi đường nằm gần mức không trong nhiều năm, rồi chỉ trong vài năm tăng lên khoảng {users} người. Điểm bùng phát rơi vào năm {early}, {typical} hoặc {late}."
+    },
+    "price": {
+      "title": "Giá trị của một XPI trên chặng đường",
+      "early": "Sớm",
+      "typical": "Điển hình",
+      "late": "Muộn",
+      "note": "Xu Mỹ cho mỗi XPI. Mỗi nấc cao gấp mười lần nấc trước.",
+      "alt": "Biểu đồ đường về giá mô phỏng của một XPI tính bằng xu Mỹ, trên thang đo mà mỗi nấc gấp mười lần nấc trước. Giá khởi đầu thấp hơn nhiều so với {start}, đạt khoảng {tip} tại điểm bùng phát điển hình, lên đỉnh gần {peak} và ổn định quanh {settle}."
+    },
+    "issuance": {
+      "title": "Ai được trả, và khi nào",
+      "bootstrap": "Phần thưởng khởi đầu: đợt phân phối ban đầu",
+      "tail": "Phần thưởng đuôi: trả cho an ninh, mãi mãi",
+      "half": "Đã trả một nửa quỹ dự trữ",
+      "note": "XPI mỗi khối. Phần thưởng khởi đầu trao {reserve} XPI cho người tham gia sớm.",
+      "alt": "Biểu đồ vùng về lượng XPI trả cho mỗi khối. Phần thưởng khởi đầu bắt đầu ở khoảng {first} XPI mỗi khối và giảm một nửa sau khoảng mỗi mười một năm. Phần thưởng đuôi giữ ở mức {tail} XPI mỗi khối."
+    },
+    "leap": {
+      "title": "Đột phá về chip không thể pha loãng người nắm giữ",
+      "moving": "Mốc tham chiếu động (được chấp nhận)",
+      "fixed": "Mốc tham chiếu cố định (đã thay thế)",
+      "event": "Chip hiệu quả hơn 100 lần",
+      "note": "Giá sau khi chip nhảy vọt 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy đó.",
+      "alt": "Biểu đồ đường về giá mô phỏng sau khi chip hiệu quả hơn 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy vọt đó. Với mốc tham chiếu động, giá giữ quanh {moving}. Với mốc tham chiếu cố định, giá giảm còn khoảng {fixed}."
+    },
+    "loop": {
+      "label": "Vòng lặp tự nuôi chính nó",
+      "centre": "Điểm bùng phát",
+      "centreBody": "vòng lặp tự nuôi chính nó",
+      "step1": {
+        "title": "Số dư đầu tiên",
+        "body": "món quà từ một người bạn"
+      },
+      "step2": {
+        "title": "Thêm người để trả tiền",
+        "body": "cửa hàng và chủ lao động tham gia"
+      },
+      "step3": {
+        "title": "Một XPI có giá trị hơn",
+        "body": "giao thương nhiều hơn, nguồn cung khan hiếm"
+      },
+      "step4": {
+        "title": "Khai thác có lãi",
+        "body": "chuỗi an toàn hơn"
+      },
+      "step5": {
+        "title": "Người đến sớm nắm giữ giá trị",
+        "body": "và tiếp tục chi tiêu"
+      }
+    },
+    "phases": {
+      "label": "Giai đoạn {n}",
+      "seed": {
+        "name": "Gieo mầm",
+        "when": "Từ lúc ra mắt đến {year}",
+        "point1": "Bạn bè, quà tặng, những cửa hàng đầu tiên",
+        "point2": "Lotus gần như miễn phí"
+      },
+      "spark": {
+        "name": "Nhen lửa",
+        "when": "{from} đến {to}",
+        "point1": "Một triệu người, rồi mười triệu, rồi một trăm triệu",
+        "point2": "Giá vượt {first}, rồi {second}"
+      },
+      "rapture": {
+        "name": "Cất cánh",
+        "when": "khoảng năm {year}",
+        "point1": "{users} người tại điểm bùng phát",
+        "point2": "Giá {price} và đang tăng; đỉnh gần {peak} khoảng {years} năm sau"
+      },
+      "settle": {
+        "name": "Ổn định",
+        "when": "Những thập kỷ sau đó",
+        "point1": "Giá giữ quanh {price}",
+        "point2": "Phần thưởng khởi đầu đã tắt dần; phần thưởng đuôi trả cho an ninh"
+      }
+    },
+    "foot": {
+      "lead": "Đây là mô phỏng, không phải lời khuyên tài chính.",
+      "body": "Các kịch bản mô hình theo quy tắc phát hành được chấp nhận ngày 5 tháng 12 năm 2026. Khoảng một nửa số kịch bản có mức chấp nhận khiêm tốn và một phần mười số kịch bản nhanh không bao giờ đạt điểm bùng phát; chúng không được vẽ ở đây."
+    },
+    "page": {
+      "title": "Cất cánh kinh tế diễn ra như thế nào",
+      "description": "Thiết kế tiền tệ của Lotus qua hình ảnh: các kịch bản mô phỏng về mức chấp nhận và giá, ai được trả và khi nào, và vì sao đột phá về chip không thể pha loãng người nắm giữ. Đây là mô phỏng, không phải lời khuyên tài chính.",
+      "back": "Quay lại Vì sao chọn Lotus",
+      "enterFullscreen": "Vào chế độ toàn màn hình",
+      "exitFullscreen": "Thoát chế độ toàn màn hình",
+      "paper": "Đọc bài nghiên cứu đằng sau các biểu đồ này"
     }
   }
 }

@@ -192,7 +192,11 @@
     "whyNotBitcoin": {
       "eyebrow": "Ingénierie de protocole",
       "heading": "Pourquoi pas Bitcoin ?",
-      "intro": "Bitcoin a prouvé que la monnaie électronique pair-à-pair fonctionne sans banque centrale. Lotus conserve ses fondations les plus solides — Preuve de Travail sans permission et comptabilité UTXO — tout en corrigeant à la racine les limites structurelles que Bitcoin ne peut modifier sans rompre la rétrocompatibilité :"
+      "intro": "Bitcoin a prouvé que la monnaie électronique pair-à-pair fonctionne sans banque centrale. Lotus conserve ses fondations les plus solides — Preuve de Travail sans permission et comptabilité UTXO — tout en corrigeant à la racine les limites structurelles que Bitcoin ne peut modifier sans rompre la rétrocompatibilité :",
+      "card6": {
+        "label": "Ce qui a changé et pourquoi :",
+        "body": "Les halvings fixes de Bitcoin, tous les quatre ans, ramènent la subvention de bloc à zéro quelle que soit la demande du réseau, ce qui expose la chaîne au fee sniping et à une sécurité instable à long terme dès que les frais l’emportent sur les récompenses. Lotus verse une récompense de traîne durable, calculée sur la racine carrée de la preuve de travail mesurée par rapport à sa propre moyenne mobile sur deux ans : la traîne amortit ainsi les variations du travail minier sans augmenter définitivement quand le matériel progresse. Lotus brûle en outre 50 % des frais de base ainsi que des pénalités de congestion paraboliques en {cu} — de quoi aligner les incitations des mineurs sur les coûts de vérification, sans comité central ni oracle de prix."
+      }
     },
     "chainMatrix": {
       "heading": "Comment Lotus se compare aux autres blockchains",
@@ -205,7 +209,12 @@
         "consensus": "Consensus",
         "walletSafety": "Sécurité du portefeuille et contrats",
         "monetaryPolicy": "Politique monétaire"
-      }
+      },
+      "lotusMonetaryPolicy": "Traîne en √travail par rapport à une moyenne mobile sur deux ans + 50 % des frais et de la congestion brûlés"
+    },
+    "issuance": {
+      "heading": "D’où viennent les nouvelles pièces ?",
+      "body": "Au lieu des brusques divisions par deux que Bitcoin applique tous les quatre ans, Lotus sépare la distribution initiale de la sécurité minière à long terme. Une réserve de 42 000 milliards de XPI revient aux premiers participants selon une courbe douce, dont la moitié en onze ans environ. Une seconde récompense, durable, de 2 400 000 XPI par bloc paie la sécurité : elle monte et descend selon que le travail minier s’écarte de sa propre moyenne sur deux ans, si bien qu’un bond d’efficacité des puces ne peut pas relever l’émission pour de bon. Une part de chaque frais de transaction est brûlée définitivement. Aucune formule ne peut lire directement les prix du supermarché, mais chaque nœud calcule la même émission et la même destruction à partir de la chaîne elle-même."
     }
   },
   "downloads": {
@@ -297,6 +306,139 @@
     },
     "faq": {
       "heading": "Questions fréquentes"
+    }
+  },
+  "research": {
+    "adaptivePow": {
+      "category": "Politique monétaire",
+      "title": "Preuve de Travail adaptative et politique monétaire",
+      "authors": "Shammah Chancellor · Version 1.3 · Décembre 2026",
+      "thesisLabel": "Thèse centrale :",
+      "thesis": "Une émission qui réagit au travail minier mesuré par rapport à sa propre moyenne sur deux ans, associée à la destruction d’une part des frais, amortit les chocs d’offre sans dépendre d’oracles de prix externes.",
+      "resultLabel": "Résultat clé :",
+      "result": "La version 1.3 ajoute une référence mobile pour le travail ainsi que les résultats des simulations. La récompense de traîne est bornée sans écrêtage, et un gain de 100× en efficacité du matériel déplace le prix simulé à long terme d’environ 2 %, là où une référence fixe le divisait par dix.",
+      "readPdf": "Lire le PDF (EN, v1.3)",
+      "translation": "{language} (PDF)",
+      "infographic": "Le voir en images"
+    }
+  },
+  "raptureInfographic": {
+    "eyebrow": "Lotus · la conception monétaire en images",
+    "title": "Comment fonctionne le décollage économique",
+    "sub": "Un cercle de personnes qui se paient en Lotus grandit lentement, puis d’un seul coup.",
+    "open": "Afficher en plein écran",
+    "highlight": {
+      "free": "Lotus est encore pratiquement gratuit.",
+      "act": "Procurez-vous-en tôt. Amenez tous ceux que vous pouvez.",
+      "body": "D’après les données dont nous disposons, ceux qui arrivent avant le point de bascule reçoivent l’essentiel de l’offre, et chaque personne que vous amenez rapproche ce point.",
+      "disclaimer": "Ce sont des simulations. Ceci ne constitue pas un conseil financier."
+    },
+    "units": {
+      "cents": "{n} ¢",
+      "under": "< {value}",
+      "about": "≈ {value}"
+    },
+    "stats": {
+      "reserve": "XPI pour les premiers participants. La moitié est versée au cours des onze premières années.",
+      "window": "période où le point de bascule survient le plus souvent dans les simulations.",
+      "before": "ce que vaut un XPI avant le premier million de personnes.",
+      "after": "niveau où le prix simulé se stabilise après la poussée."
+    },
+    "adoption": {
+      "title": "Lentement, puis d’un seul coup",
+      "early": "Précoce (bascule en {year})",
+      "typical": "Typique (bascule en {year})",
+      "late": "Tardif (bascule en {year})",
+      "note": "Personnes que vous pouvez payer ou qui peuvent vous payer. Point : la bascule.",
+      "alt": "Graphique en courbes du nombre de personnes utilisant Lotus dans trois scénarios simulés. Chaque courbe reste proche de zéro pendant des années, puis grimpe en quelques années jusqu’à environ {users} de personnes. Le point de bascule tombe en {early}, {typical} ou {late}."
+    },
+    "price": {
+      "title": "Ce que vaut un XPI en chemin",
+      "early": "Précoce",
+      "typical": "Typique",
+      "late": "Tardif",
+      "note": "Cents américains par XPI. Chaque palier vaut dix fois le précédent.",
+      "alt": "Graphique en courbes du prix simulé d’un XPI en cents américains, sur une échelle où chaque palier vaut dix fois le précédent. Il part de très en dessous de {start}, atteint environ {tip} au point de bascule typique, culmine près de {peak} et se stabilise près de {settle}."
+    },
+    "issuance": {
+      "title": "Qui est payé, et quand",
+      "bootstrap": "Amorçage : la distribution initiale",
+      "tail": "Traîne : paie la sécurité, pour de bon",
+      "half": "Moitié de la réserve versée",
+      "note": "XPI par bloc. L’amorçage remet {reserve} de XPI aux premiers participants.",
+      "alt": "Graphique en aires des XPI versés par bloc. L’amorçage commence à environ {first} XPI par bloc et diminue de moitié tous les onze ans environ. La traîne reste à {tail} XPI par bloc."
+    },
+    "leap": {
+      "title": "Une percée des puces ne peut pas diluer les détenteurs",
+      "moving": "Référence mobile (acceptée)",
+      "fixed": "Référence fixe (remplacée)",
+      "event": "Les puces deviennent 100× plus efficaces",
+      "note": "Prix après un bond de 100× des puces, en proportion du prix sans ce bond.",
+      "alt": "Graphique en courbes du prix simulé après que les puces sont devenues 100 fois plus efficaces, en proportion du prix sans ce bond. Avec la référence mobile, il reste proche de {moving}. Avec la référence fixe, il tombe à environ {fixed}."
+    },
+    "loop": {
+      "label": "La boucle qui s’alimente elle-même",
+      "centre": "Point de bascule",
+      "centreBody": "la boucle s’alimente elle-même",
+      "step1": {
+        "title": "Un premier solde",
+        "body": "un cadeau d’un ami"
+      },
+      "step2": {
+        "title": "Plus de gens à payer",
+        "body": "commerces et employeurs s’y mettent"
+      },
+      "step3": {
+        "title": "Un XPI vaut plus",
+        "body": "plus d’échanges, offre rare"
+      },
+      "step4": {
+        "title": "Miner rapporte",
+        "body": "la chaîne est plus sûre"
+      },
+      "step5": {
+        "title": "Les premiers gardent de la valeur",
+        "body": "et la dépensent à leur tour"
+      }
+    },
+    "phases": {
+      "label": "Phase {n}",
+      "seed": {
+        "name": "Graine",
+        "when": "Du lancement à {year}",
+        "point1": "Amis, cadeaux, premiers commerces",
+        "point2": "Lotus est pratiquement gratuit"
+      },
+      "spark": {
+        "name": "Étincelle",
+        "when": "De {from} à {to}",
+        "point1": "Un million de personnes, puis dix, puis cent",
+        "point2": "Le prix dépasse {first}, puis {second}"
+      },
+      "rapture": {
+        "name": "Décollage",
+        "when": "vers {year}",
+        "point1": "{users} de personnes au point de bascule",
+        "point2": "Prix à {price} et en hausse ; sommet près de {peak} environ {years} ans plus tard"
+      },
+      "settle": {
+        "name": "Stabilisation",
+        "when": "Les décennies suivantes",
+        "point1": "Le prix se maintient près de {price}",
+        "point2": "L’amorçage s’est éteint ; la traîne paie la sécurité"
+      }
+    },
+    "foot": {
+      "lead": "Simulations, et non conseil financier.",
+      "body": "Scénarios de modèle fondés sur les règles d’émission acceptées le 5 décembre 2026. Environ la moitié des trajectoires d’adoption modeste et un dixième des rapides n’atteignent jamais le point de bascule ; elles ne sont pas tracées."
+    },
+    "page": {
+      "title": "Comment fonctionne le décollage économique",
+      "description": "La conception monétaire de Lotus en images : trajectoires simulées d’adoption et de prix, qui est payé et quand, et pourquoi une percée des puces ne peut pas diluer les détenteurs. Simulations, et non conseil financier.",
+      "back": "Retour à Pourquoi Lotus",
+      "enterFullscreen": "Passer en plein écran",
+      "exitFullscreen": "Quitter le plein écran",
+      "paper": "Lire l’article à l’origine de ces graphiques"
     }
   }
 }
