@@ -518,7 +518,7 @@ onBeforeUnmount(() => {
           <button type="button" class="secondary" :aria-pressed="receiveMode === 'payment-code'" @click="selectReceiveMode('payment-code')">Payment code</button>
         </div>
         <ReceiveAddress v-if="receiveMode === 'payment-code' && paymentCodeAddress" :address="paymentCodeAddress" label="Reusable private payment code"
-          qr-label="QR code for the Lotus payment code" />
+          item-name="payment code" full-label="Full payment code" qr-label="QR code for the Lotus payment code" />
         <ReceiveAddress v-else-if="receiveAddress" :address="receiveAddress" label="Receiving address"
           :qr-label="hostedPayments ? 'QR code for the testnet receive address' : 'QR code for the regtest receive address'" />
         <p v-if="receiveMode === 'payment-code'" class="small muted">Share this code for repeat payments. The sender creates a fresh destination for each payment; Vase discovers matching payments from your wallet seed.</p>
