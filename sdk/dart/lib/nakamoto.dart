@@ -19,3 +19,5 @@ export 'src/multichain/transaction.dart'
 export 'src/multichain/signing.dart';
 export 'src/multichain/block.dart';
 export 'src/multichain/curve.dart';
+
+export 'src/multichain/payment_code.dart';
