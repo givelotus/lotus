@@ -128,8 +128,15 @@ export function qualify(data, testnet, dataset, now = Date.now()) {
   const electricity = !observed ? 'unavailable' : withinAge && healthCurrent ? 'current' : 'stale';
   const assumptions = !efficiencies.length ? 'unavailable'
     : efficiencies.every(e=>e.status === 'measured') ? 'measured' : 'model';
+  const measured=efficiencies.map(e=>dataset.efficiency.find(x=>x.id===e.id)).filter(Boolean);
+  const measuredAge=measured.length>0&&measured.every(e=>{
+    const effective=Date.parse(e.effective_from);return effective<=now&&now-effective<=365*86400000;
+  });
+  const hardware_freshness=assumptions==='unavailable'?'unavailable':assumptions==='model'?'model':
+    measuredAge&&(dataset.origin!=='persistent'||dataset.health?.efficiency?.fresh===true)?'current':'stale';
   return {network:testnet?'testnet':'other',chain:'qualified',commercial_eligible:false,
-    assumptions,electricity,source_origin:dataset.origin,reference_eligible:
-      testnet && electricity==='current' && data.avu_per_xpi !== null && data.usd_per_xpi !== null,
+    assumptions,electricity,hardware_freshness,source_origin:dataset.origin,reference_eligible:
+      testnet && electricity==='current' && (hardware_freshness==='current'||hardware_freshness==='model') &&
+        data.avu_per_xpi !== null && data.usd_per_xpi !== null,
     strict_eligible:false};
 }

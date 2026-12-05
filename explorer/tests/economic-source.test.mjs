@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bundledDatasets,datasets,schedules,qualify} from '../economic-data.mjs';
+import {computeEnergyPriceSnapshot} from '../dist/oracle.js';
+import {validateRoute} from '../dist/client.js';
+
+const now=Date.parse('2026-12-05T20:00:00Z');
+const healthy={status:'current',fresh:true,failures:'0'};
+const measuredHealth={status:'curated',fresh:true,failures:'0'};
+const baseline=await bundledDatasets();
+const rate=baseline.electricity.at(-1);
+const scenario=baseline.efficiency[0];
+const testBlock={height:1n,time:now/1000,bits:0x1e7fffffn,totalSubsidyAtoms:null,minerRewardAtoms:null,coinbasePayoutAtoms:5_000_000_000n};
+function source(records,health){return {revision:'fixture',observations:records,health};}
+
+test('bundled baseline contains qualified EIA record and explicitly modeled ratio',()=>{
+  assert.equal(rate.value,'0.0952');
+  assert.equal(rate.original_value,'9.52');
+  assert.equal(rate.effective_from,'2026-09-01');
+  assert.equal(scenario.status,'scenario');
+  assert.equal(scenario.numerator,'500');
+  assert.equal(scenario.denominator,'11');
+  const price=computeEnergyPriceSnapshot([testBlock],{...schedules(baseline),rewardBasis:'native_coinbase_payout'});
+  assert.equal(price.usd_per_xpi,'0.0000000000000315102383838383838383838');
+  assert.equal(qualify(price,true,baseline,now).hardware_freshness,'model');
+  assert.equal(qualify(price,true,baseline,now).commercial_eligible,false);
+});
+test('accepts valid max hardware text and provenance, rejects incompatible shape and ratio',()=>{
+  const measurement={...scenario,id:'e'.repeat(64),kind:'measured',status:'measured',
+    hardware:'M'.repeat(200),source_url:'https://example.invalid/'+'m'.repeat(1800),methodology:'Synthetic whole-device fixture; not a published observation.'};
+  const d=datasets(source([rate],healthy),source([measurement],measuredHealth));
+  const price=computeEnergyPriceSnapshot([testBlock],{...schedules(d),rewardBasis:'native_coinbase_payout'});
+  assert.doesNotThrow(()=>validateRoute('/price',price));
+  assert.equal(qualify(price,true,d,now).hardware_freshness,'current');
+  const badHealth={...healthy,failures:0};
+  assert.throws(()=>datasets(source([rate],badHealth),source([measurement],measuredHealth)),/health/);
+  assert.throws(()=>datasets(source([{...rate,region:'wrong'}],healthy),source([measurement],measuredHealth)),/electricity series/);
+  assert.throws(()=>datasets(source([rate],healthy),source([{...measurement,numerator:'999'}],measuredHealth)),/ratio differs/);
+  const stale=datasets(source([rate],healthy),source([measurement],{...measuredHealth,fresh:false}));
+  assert.equal(qualify(price,true,stale,now).hardware_freshness,'stale');
+  assert.equal(qualify(price,true,stale,now).reference_eligible,false);
+});

@@ -97,7 +97,7 @@ function methodology(testnet,identity){
     units:{avu:'1 kWh',xpi:'1000000 atoms',efficiency:'joules per billion complete Lotus PoW nonce trials'},
     precision:'Exact integer/rational arithmetic, rounded once to 24 significant decimal digits, no exponent notation.',
     historical_selection:'UTC native block timestamp; revised observations by default, optional as_known_at restricts to recorded verified availability. Latest prior observation is used with effective date and freshness visible; no future backfill.',
-    source_freshness:'Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Model assumptions are not measured benchmarks.',
+    source_freshness:'Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Measured complete-trial efficiency requires curated source health and an effective date at most 365 days old. Model assumptions are not measured benchmarks.',
     limits:'Gross native coinbase payout is a testnet proxy, excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.',
     merchant_policy:'No market, guarantee, redemption, acceptance discount, markup, treasury limit or quote lock is set by this oracle. Public testnet is noncommercial.'};
 }
