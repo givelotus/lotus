@@ -1,7 +1,7 @@
-# Lotus V2 daily chain statistics
+# Lotus canonical chain statistics
 
 This Go 1.25 service reads one native schema-3 Chronik Explorer instance and
-serves daily confirmed block and transaction counts. Transaction counts use
+serves daily confirmed block and transaction counts and qualified economic history. Transaction counts use
 the native block `tx_count`, including reward transactions. Counts are grouped
 by the block's native Unix timestamp at UTC midnight.
 
@@ -26,7 +26,7 @@ one native Chronik instance and run `/tmp/lotus-stats ingest`. The writer
 needs `USAGE` on `lotus_stats` and `SELECT, INSERT, UPDATE, DELETE` on
 its tables. Run `/tmp/lotus-stats serve` with a separate DSN that has only
 `USAGE` on the schema and `SELECT` on `lotus_stats.state` and
-`lotus_stats.daily`. The API binds to `127.0.0.1:8091` by default.
+`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, timestamp_seconds)` on `lotus_stats.blocks`. The API binds to `127.0.0.1:8091` by default.
 `STATS_HTTP_ADDR` can select another loopback address and port.
 
 ```sh
@@ -54,13 +54,13 @@ HTTP 503 if it is busy or has no available revision.
 Each poll matches ready status to a pinned block page and checks genesis
 and block one. Continuations must stay in that pin with complete height
 coverage. The service works in up to 512-block stages when starting from an
-empty database or appending to a known tip. Each stage verifies its full
+empty database or appending to a known tip. Economic stages have a separate 32-block budget because they read additional native details. Each stage verifies its full
 ancestry from the prior revision and also rechecks the pin at the source
 tip. While staging, the API reports `catching_up` with the actual indexed
 tip and the observed source target.
 
 A fork publishes in one transaction when it can detach and replace at most
-512 blocks in each direction. The writer checks its starting observation
+512 detached blocks and, for upgraded economic history, 32 replacement blocks (512 for daily-only history). The writer checks its starting observation
 again under a database row lock. It replaces the suffix, recomputes the
 affected UTC buckets from the exact detached and attached contributions,
 and updates the tip and revision atomically. A repeatable-read transaction
@@ -72,7 +72,7 @@ its last observation.
 A deeper fork schedules an automatic replay from genesis in the inactive
 database slot. Polls clear previously staged or retired rows in batches of
 up to 512 blocks and 512 UTC buckets, then stage up to 512 canonical blocks
-per poll. The progress is durable. Each batch rechecks the source pin and
+per poll (32 when the source qualifies economic history). The progress is durable. Each batch rechecks the source pin and
 staged ancestry, and a deep change to the staged chain schedules a new
 replay. Throughout recovery the API serves the previous complete revision
 as stale. Once the staged tip matches the qualified source, one transaction
@@ -80,11 +80,81 @@ switches the active slot and publishes the rebuilt revision. Subsequent
 successful polls clear the retired slot in bounded batches. A reconnect
 resumes this cleanup from the remaining rows. Disk space must accommodate
 two copies of the history during recovery. A source that advances by more
-than 512 blocks per poll can postpone a rebuild's completion.
+than its staging budget per poll can postpone a rebuild's completion.
 
 The dedicated database binds its singleton identity once and stores native
 facts by slot and height. The full per-block representation can support additional
 qualified per-block measures by adding fields and replaying the source.
+
+## Qualified economic history
+
+When native block, transaction and output capabilities are all present, the
+ingester checks exact pinned headers and coinbase identity/output facts against
+the canonical block summaries, and stores compact target, integer expected work
+(`floor(2^256/(target+1))`), difficulty in millionths, qualified gross plain-native
+coinbase payout, and explicit native `IS_BURN` output amounts. Genesis is
+included in chain statistics but excluded from both energy-reference work and
+payout sums. Gross payout is not gross subsidy, a miner allocation, circulating
+supply or guaranteed issuance. Only a native output with `flags=2` contributes
+to the explicit-burn category; token burns, fees, expiry and underclaim are not
+assigned to it. The active public testnet source does not establish the full
+monetary accounting or reward allocation: these broader metrics remain unknown.
+
+To qualify a block's explicit-burn total, every transaction/output must be
+verified. Bounded traversal supports up to 16 transactions and 512 outputs per
+block, with 256 outputs maximum per transaction. If the block exceeds these
+limits, the explicit-burn metric remains unknown; independently qualified
+coinbase work/payout may still be available. A malformed pinned record or
+transport/pin failure fails the observation rather than publishing partial
+amounts. The limits are operational, not protocol limits.
+
+```sh
+curl 'http://127.0.0.1:8091/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d'
+```
+
+Aligned RFC 3339 UTC `from` and exclusive `to` are required; `interval=1h`
+allows at most 168 hours, `interval=1d` at most 366 days per query. Repeatable
+reads join the same published chain revision, lifetime aggregate and bounded
+hour/day history. An optional decimal `revision` guard returns HTTP 409 when
+the canonical publication changed, enabling restart of a paginated chart.
+Each nonempty bucket contains first/last native height and their respective
+header timestamps (these timestamps need not be monotonic), exact block/work
+and native-atom totals and independent known counts. A null sum means at least
+one of its required facts is unavailable or no post-genesis price block exists;
+zero is returned only for complete observed zero. Empty buckets are omitted;
+no blocks having a given header timestamp within a covered chain prefix does
+not imply a continuous real-time observation. `timestamp_from`/`timestamp_through`
+report observed minimum/maximum native timestamp, in Unix-second strings.
+Unfresh revisions and current unfinished time buckets are provisional.
+`totals` covers the canonical height prefix from genesis through `as_of`,
+even for an empty requested time range, and distinguishes explicit native burn
+from cumulative protocol burn. A read-only consumer must independently compare
+identity, freshness and the anchor with the qualified live source before calling
+a stored revision current.
+
+### Upgrade and operational recovery
+
+Schema migration is idempotent via `stats init`, performed with the schema
+owner credentials before restarting the ingester. Plan a maintenance window for
+new columns/indexes on an existing large blocks table; stop old writers during
+the schema switch. The migration retains existing daily-only active data and
+marks it unqualified for economic history. The next qualified ingest poll
+schedules a replay from genesis in the inactive slot; the economic endpoint
+returns 503 until a qualified publication exists. Rebuilding is observable via
+`lotus_stats.state.rebuild_phase`, `staged_height`, `source_height`, and
+`economic_version` without granting write privileges to the serving role.
+The replacement increments the revision even when the canonical tip is unchanged.
+A lost source capability on an upgraded deployment leaves the last complete
+revision stale; it never silently downgrades known facts to guessed zeros.
+
+The source is qualified on each poll; the stored facts and hourly/lifetime
+aggregate deltas are transactionally committed with the revised anchor. Rollback
+leaves the prior revision, and restart resumes the durable stage. Retired slots
+are reclaimed in bounded chunks. Retain the database and old application image
+for incident recovery; the additive schema keeps the prior daily tables readable.
+Never run an old writer alongside the upgraded ingester. If a rollback to the
+old writer is unavoidable, disable economic serving and require a full economic
+rebuild before re-enabling it; do not mix revisions.
 
 ## Verification
 
@@ -92,7 +162,13 @@ Run `go test ./...` for HTTP bounds and synthetic native-schema source
 checks. Run `./test-postgres.sh` as a non-root user with PostgreSQL's
 `initdb`, `pg_ctl` and `createdb` on PATH for the race-enabled integration
 gate. Each PostgreSQL test creates its own disposable data directory and
-private Unix socket. The gate uses the synthetic Chronik HTTP fixture.
+private Unix socket. The gate uses the synthetic Chronik HTTP fixture. An extracted public testnet
+block-0/1 fixture under `testdata/` records its capture time, endpoint and pinned
+response; deterministic replay verifies the exact real header and reward outputs.
+Economic regression includes migration from the prior schema, unknown versus
+zero, token burn exclusion, timestamp/height order, a bucket above the old
+720-block cap, anchor/known-count consistency, UTC-boundary fork and transaction
+rollback.
 
 The reconciliation test covers UTC-boundary forks, aborted publication,
 reconnect and replay, independent bucket recalculation, duplicate
