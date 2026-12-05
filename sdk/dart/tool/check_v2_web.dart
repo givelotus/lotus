@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
+import 'package:http/testing.dart';
+import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/utxo_cache.dart';
 import 'package:lotus_dart/v2.dart';
 
 /// Compile with dart2js and run with Node to check that the V2 primitives
@@ -81,5 +84,33 @@ void main() {
     Uint8List(32),
   );
   check(V2Output.decode(max.encode()).value == max.value, 'u64 value');
+  final client = ChronikV2Client(
+    'http://localhost',
+    regtestCheckpointRpc: '01' * 32,
+    client: MockClient(
+      (_) async => throw StateError('Unexpected network request'),
+    ),
+  );
+  final root = Uint8List(32)..fillRange(0, 32, 9);
+  final scope = UtxoCacheScope.forChronik(client, [root]);
+  final amount = BigInt.parse('9007199254740993');
+  final snapshot = CachedUtxos.fromPage(
+    scope,
+    V2UtxoPage(200, Uint8List(32), [
+      V2ChronikUtxo(
+        Uint8List(32),
+        0,
+        V2Output.payment(amount, root),
+        100,
+        Uint8List(32),
+        false,
+      ),
+    ], 0),
+  );
+  check(
+    CachedUtxos.decode(scope, snapshot.encode()).displayBalance() == amount,
+    'cached balance retains atoms above JavaScript safe integer',
+  );
+  client.close();
   print('Lotus V2 web check passed');
 }
