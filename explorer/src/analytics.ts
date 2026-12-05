@@ -548,7 +548,8 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     provenance.append(node('summary', 'History coverage and source revisions'));
     const historyCoverage = record(series.anchor.data.history_coverage);
     if (historyCoverage) provenance.append(technical(historyCoverage));
-    if (series.anchor.data.source_health) provenance.append(node('h4','Current source health (separate from historical applicability)'),technical(series.anchor.data.source_health));
+    const health=record(series.anchor.data.source_health);
+    if (health) provenance.append(node('h4','Current source health (separate from historical applicability)'),technical(health));
     const revisions = node('dl');
     for (const [label, value] of [['History revision', series.anchor.data.history_revision], ['Dataset revision', series.anchor.data.dataset_revision]]) {
       revisions.append(node('dt', String(label)), node('dd', typeof value === 'string' ? value : 'Not reported'));
