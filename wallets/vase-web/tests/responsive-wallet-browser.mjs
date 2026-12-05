@@ -52,6 +52,10 @@ const server = createServer(async (request, response) => {
     for await (const chunk of request) text += chunk;
     const { any_branch: [root], page_size: pageSize, cursor } = JSON.parse(text);
     if (pageSize === '1') {
+      if (fixture.discovery) {
+        fixture.discovery.started.resolve();
+        await fixture.discovery.release.promise;
+      }
       return json(response, { ...observation, data: { exhausted: true, items: [], next_cursor: null } });
     }
     const control = pathname.endsWith('/utxos') ? fixture.coins : fixture.history;
@@ -60,12 +64,16 @@ const server = createServer(async (request, response) => {
     await control.release.promise;
     const items = fixture.root === root ? [{
       record: {
-        txid: (cursor ? '35' : '24').repeat(32), out_idx: '0', value: '3000000', flags: '0',
+        txid: (cursor ? '35' : '24').repeat(32), out_idx: '0', value: fixture.coinValue ?? '3000000', flags: '0',
         token_id: '0'.repeat(64), has_token: false, has_state: false, is_burn: false, spend: null,
         branches: [root], paths: [['0']], creation: { height: '1', block_id: blockOne, tx_index: '1' },
       },
     }] : [];
     if (control.failed) return response.writeHead(400).end();
+    if (cursor && pathname.endsWith('/utxos') && fixture.nextPage) {
+      fixture.nextPage.started.resolve();
+      await fixture.nextPage.release.promise;
+    }
     const next = items.length && !cursor ? 'continued' : null;
     return json(response, { ...observation, data: { exhausted: !next, next_cursor: next, items } });
   }
@@ -132,6 +140,47 @@ try {
       assert.equal(await page.locator('.return-notice').count(), 0, 'A manual draft never retains the checkout return capability');
       await button('Cancel').click();
       await heading('Spendable balance').waitFor();
+      // Reload the same unlocked wallet with a changed chain snapshot and held
+      // network pages. The old balance must be available before they resolve.
+      const persisted = await page.evaluate(() => {
+        const key = Object.keys(localStorage).find(key => key.startsWith('vase-confirmed-coins:1:'));
+        return { key, rows: JSON.parse(localStorage.getItem(key)) };
+      });
+      assert.equal(persisted.rows.length, 2);
+      assert.deepEqual(Object.keys(persisted.rows[0]).sort(), ['outIdx', 'txid', 'value']);
+      fixture = { coins: phase(), history: phase(), discovery: phase(), nextPage: phase(),
+        broadcasts: 0, unexpected: [], coinValue: '2000000' };
+      await page.goto(origin + '/live.html');
+      await page.getByLabel('Wallet password', { exact: true }).fill(password);
+      await button('Unlock wallet').click();
+      await fixture.discovery.started.promise;
+      await page.locator('#live-balance').waitFor();
+      assert.equal(await page.locator('#live-balance').textContent(), '6.00 XPI');
+      fixture.discovery.release.resolve();
+      await fixture.coins.started.promise;
+      assert.equal(await page.locator('#live-balance').textContent(), '6.00 XPI');
+      await page.getByText('Syncing balance and payments…', { exact: true }).waitFor();
+      await button('Send').click();
+      await page.getByLabel('Amount in XPI').fill(manual);
+      await page.getByLabel('Recipient address').fill(incomingAddress);
+      assert.equal(await button('Review payment').isEnabled(), false);
+      assert.equal(await button('Max').isEnabled(), false);
+      assert.match(await page.locator('.send-balance').textContent(), /Last known balance:.*6.00 XPI/);
+      fixture.coins.release.resolve();
+      await fixture.nextPage.started.promise;
+      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), persisted.rows);
+      assert.match(await page.locator('.send-balance').textContent(), /Last known balance:.*6.00 XPI/);
+      fixture.nextPage.release.resolve();
+      await fixture.history.started.promise;
+      assert.match(await page.locator('.send-balance').textContent(), /Spendable balance:.*4.00 XPI/);
+      fixture.history.release.resolve();
+      await page.getByText('Checking balance and payments…', { exact: true }).waitFor({ state: 'hidden' });
+      await button('Cancel').click();
+      await heading('Spendable balance').waitFor();
+      assert.equal(await page.locator('#live-balance').textContent(), '4.00 XPI');
+      const updatedRows = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key);
+      assert.equal(updatedRows.length, 2);
+      assert.ok(updatedRows.every(row => row.value === '2000000'));
       fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
       fixture.coins.failed = true;
       await button('Refresh balance').click();
@@ -143,10 +192,31 @@ try {
       const failure = page.getByRole('alert');
       await failure.waitFor();
       assert.match(await failure.textContent(), /HTTP 400/);
+      assert.match(await page.locator('.send-balance').textContent(), /Last known balance:.*4.00 XPI/);
+      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), updatedRows);
       assert.equal(await page.getByLabel('Amount in XPI').inputValue(), manual);
       assert.equal(fixture.broadcasts, 0);
       assert.deepEqual(fixture.unexpected, []);
       assert.deepEqual(errors, []);
+
+      // The same storage profile can switch to another vault. Never show the
+      // previous wallet's balance before unlock or during the new wallet's sync.
+      await page.goto(origin + '/live.html');
+      await heading('Unlock your wallet').waitFor();
+      assert.equal(await page.locator('#live-balance').count(), 0);
+      await page.getByText('Switch or reset wallet in this browser', { exact: true }).click();
+      await page.getByLabel('Type ERASE to confirm').fill('ERASE');
+      await button('Reset active wallet').click();
+      fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
+      await page.getByLabel('Wallet password', { exact: true }).fill(password);
+      await page.getByLabel('Confirm password', { exact: true }).fill(password);
+      await button('Create wallet').click();
+      await fixture.coins.started.promise;
+      assert.equal(await page.locator('#live-balance').count(), 0);
+      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), updatedRows);
+      fixture.coins.release.resolve();
+      fixture.history.release.resolve();
+      await page.locator('#live-balance').waitFor();
       await page.close();
 
       fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
@@ -163,10 +233,12 @@ try {
       assert.match(await untouched.locator('.return-notice').textContent(), /http:\/\/localhost:42733/);
       assert.equal(fixture.broadcasts, 0);
       assert.deepEqual(fixture.unexpected, []);
-      console.log(`${engine.name()}: Send and Receive open during refresh. Manual navigation safely drops the pending checkout. An untouched checkout retains explicit review and the return origin, with zero broadcasts.`);
+      console.log(`${engine.name()}: Cached balance renders before discovery and stays unchanged through partial UTXO reads; Send and Receive open during refresh. Manual navigation safely drops the pending checkout. An untouched checkout retains explicit review and the return origin, with zero broadcasts.`);
     } finally {
       fixture.coins.release.resolve();
       fixture.history.release.resolve();
+      fixture.discovery?.release.resolve();
+      fixture.nextPage?.release.resolve();
       await browser.close();
     }
   }
