@@ -90,6 +90,43 @@ class V2ChronikTx {
   bool get isConfirmed => height != null;
 }
 
+/// The view identity shared by every page in one wallet inventory scan.
+class _UtxoView {
+  final int height;
+  final String? tip;
+  final Object? chainId;
+  final Object? profileId;
+  final Object? genesis;
+  final Object? generation;
+  final Object? serviceEpoch;
+
+  _UtxoView.fromPage(Map page, {required bool native})
+    : height = int.parse((page['snapshot'] as Map)['height'] as String),
+      tip = (page['snapshot'] as Map)['tip'] as String?,
+      chainId = (page['snapshot'] as Map)['chain_id'],
+      profileId = (page['snapshot'] as Map)['profile_id'],
+      genesis = (page['snapshot'] as Map)['genesis'],
+      generation = native
+          ? (page['snapshot'] as Map)['generation']
+          : page['generation'],
+      serviceEpoch = (page['snapshot'] as Map)['service_epoch'] {
+    if (height < 0 ||
+        (tip != null && !ChronikV2Client._hexHash.hasMatch(tip!)) ||
+        (native && tip == null)) {
+      throw StateError('Chronik returned an invalid output view');
+    }
+  }
+
+  bool matches(_UtxoView other) =>
+      height == other.height &&
+      tip == other.tip &&
+      chainId == other.chainId &&
+      profileId == other.profileId &&
+      genesis == other.genesis &&
+      generation == other.generation &&
+      serviceEpoch == other.serviceEpoch;
+}
+
 class ChronikV2Client {
   final Uri _base;
   final http.Client _http;
@@ -208,7 +245,7 @@ class ChronikV2Client {
     return page;
   }
 
-  Future<String> _publicTestnetSnapshot() async {
+  Future<({String token, _UtxoView view})> _publicTestnetSnapshot() async {
     final status = await _json('$_native/status');
     if (status['api_version'] != '1' ||
         status['ready'] != true ||
@@ -218,12 +255,14 @@ class ChronikV2Client {
       );
     }
     String? token;
+    _UtxoView? view;
     for (final (height, expected) in [
       ('0', publicTestnetGenesis),
       ('1', publicTestnetBlockOne),
     ]) {
       final page = await _snapshotPage('blocks/by-height/$height');
       final block = page['data'];
+      final nextView = _UtxoView.fromPage(page, native: true);
       if (block is! Map ||
           block['height'] != height ||
           block['block_id'] != expected ||
@@ -232,7 +271,8 @@ class ChronikV2Client {
           'Connected node does not match the Lotus testnet checkpoint',
         );
       }
-      if (token != null && page['snapshot_token'] != token) {
+      if (token != null &&
+          (page['snapshot_token'] != token || !view!.matches(nextView))) {
         throw ChronikV2Exception(
           409,
           'stale_snapshot',
@@ -240,8 +280,9 @@ class ChronikV2Client {
         );
       }
       token = page['snapshot_token'] as String;
+      view = nextView;
     }
-    return token!;
+    return (token: token!, view: view!);
   }
 
   Future<http.Response> _request(
@@ -321,145 +362,37 @@ class ChronikV2Client {
       pb.BlockchainInfo.fromBuffer(await _protobuf('blockchain-info'));
 
   /// Every confirmed unspent output with any of [branchRoots] at any
-  /// position. Queries in batches of 256 roots and follows cursors; restarts
-  /// a batch (up to [maxRestarts] times) if a new block invalidates its cursor.
+  /// position. Reads a single coherent view across all pages and root batches.
+  /// A stale view restarts the entire scan, up to [maxRestarts] times.
+  ///
+  /// [pageSize] is the number of records per request (1–100).
+  /// [maxPagesPerBatch] bounds each query, independently of page size.
+  /// Exceeding the limit fails rather than returning a partial balance.
   Future<V2UtxoPage> branchUtxos(
     List<List<int>> branchRoots, {
     int maxRestarts = 3,
+    int pageSize = 100,
+    int maxPagesPerBatch = 1000,
   }) async {
+    RangeError.checkValueInInterval(pageSize, 1, 100, 'pageSize');
+    RangeError.checkNotNegative(maxRestarts, 'maxRestarts');
+    RangeError.checkValueInInterval(
+      maxPagesPerBatch,
+      1,
+      100000,
+      'maxPagesPerBatch',
+    );
+    final roots = <String>{};
     for (final r in branchRoots) {
-      if (r.length != 32) throw ArgumentError('branch roots are 32 bytes');
-    }
-    if (isPublicTestnet) return _publicTestnetUtxos(branchRoots, maxRestarts);
-    final all = <V2ChronikUtxo>[];
-    var unsupported = 0;
-    var tipHeight = 0;
-    Uint8List? tip;
-    for (var start = 0; start < branchRoots.length; start += 256) {
-      final batch = branchRoots
-          .sublist(
-            start,
-            start + 256 > branchRoots.length ? branchRoots.length : start + 256,
-          )
-          .map(HEX.encode)
-          .toList();
-      for (var attempt = 0; ; attempt++) {
-        final found = <V2ChronikUtxo>[];
-        var skipped = 0;
-        String? cursor;
-        int? height;
-        Uint8List? pageTip;
-        try {
-          do {
-            final page = await _json(
-              'v2/branches/utxos',
-              body: {'any_branch': batch, 'page_size': 100, 'cursor': cursor},
-            );
-            final snapshot = page['snapshot'] as Map<String, dynamic>?;
-            if (regtestCheckpointRpc != null &&
-                (snapshot?['chain_id'] != regtestSigningDomain ||
-                    snapshot?['profile_id'] != regtestChronikIndexProfile)) {
-              throw StateError(
-                'The Chronik output snapshot belongs to another profile',
-              );
-            }
-            height = int.parse((snapshot?['height'] ?? '0') as String);
-            final tipHex = snapshot?['tip'] as String?;
-            pageTip = tipHex == null
-                ? null
-                : Uint8List.fromList(HEX.decode(tipHex));
-            for (final item
-                in (page['outputs'] as List).cast<Map<String, dynamic>>()) {
-              final u = _utxo(item['record'] as Map<String, dynamic>);
-              if (u == null) {
-                skipped++;
-              } else {
-                found.add(u);
-              }
-            }
-            cursor = page['cursor'] as String?;
-          } while (cursor != null);
-        } on ChronikV2Exception catch (e) {
-          if (e.code == 'stale_cursor' && attempt < maxRestarts) continue;
-          rethrow;
-        }
-        all.addAll(found);
-        unsupported += skipped;
-        if (height > tipHeight) {
-          tipHeight = height;
-          tip = pageTip;
-        }
-        break;
+      if (r.length != 32 || r.any((byte) => byte < 0 || byte > 255)) {
+        throw ArgumentError('branch roots are 32 bytes');
       }
+      roots.add(HEX.encode(r));
     }
-    return V2UtxoPage(tipHeight, tip, all, unsupported);
-  }
-
-  Future<V2UtxoPage> _publicTestnetUtxos(
-    List<List<int>> branchRoots,
-    int maxRestarts,
-  ) async {
+    if (roots.isEmpty) return V2UtxoPage(0, null, [], 0);
     for (var attempt = 0; ; attempt++) {
       try {
-        final snapshot = await _publicTestnetSnapshot();
-        final all = <V2ChronikUtxo>[];
-        final seen = <String>{};
-        int? tipHeight;
-        Uint8List? tip;
-        var unsupported = 0;
-        for (final root in branchRoots.map(HEX.encode).toSet()) {
-          String? cursor;
-          var exhausted = false;
-          for (var count = 0; count < 100; count++) {
-            final page = await _snapshotPage(
-              'branches/utxos',
-              token: snapshot,
-              body: {
-                'any_branch': [root],
-                'page_size': '100',
-                'cursor': ?cursor,
-              },
-            );
-            final view = page['snapshot'] as Map;
-            tipHeight = int.parse(view['height'] as String);
-            tip = Uint8List.fromList(HEX.decode(view['tip'] as String));
-            final coverage = page['coverage'] as Map;
-            final data = page['data'] as Map;
-            if (coverage['complete'] != true ||
-                coverage['scope'] != 'canonical_confirmed' ||
-                coverage['from_height'] != '0' ||
-                coverage['through_height'] != view['height'] ||
-                tip.length != 32) {
-              throw StateError('Chronik returned incomplete payment data');
-            }
-            for (final item in data['items'] as List) {
-              final record = item['record'] as Map;
-              final utxo = _nativeCoin(record, root, tipHeight);
-              if (utxo == null) {
-                unsupported++;
-                continue;
-              }
-              if (!seen.add('${HEX.encode(utxo.txid)}:${utxo.outIndex}')) {
-                throw StateError('Chronik repeated an unspent output');
-              }
-              all.add(utxo);
-            }
-            final next = data['next_cursor'];
-            if (data['exhausted'] == true && next == null) {
-              exhausted = true;
-              break;
-            }
-            if (next is! String ||
-                next.isEmpty ||
-                next.length > 2048 ||
-                next == cursor) {
-              throw StateError('Chronik returned an invalid page cursor');
-            }
-            cursor = next;
-          }
-          if (!exhausted) throw StateError('Chronik returned too many pages');
-        }
-        return V2UtxoPage(tipHeight ?? 0, tip, all, unsupported);
+        return await _scanUtxos(roots.toList(), pageSize, maxPagesPerBatch);
       } on ChronikV2Exception catch (error) {
         if (attempt >= maxRestarts ||
             !const {
@@ -472,6 +405,140 @@ class ChronikV2Client {
         await Future<void>.delayed(Duration(milliseconds: 75 * (attempt + 1)));
       }
     }
+  }
+
+  Future<V2UtxoPage> _scanUtxos(
+    List<String> roots,
+    int pageSize,
+    int maxPagesPerBatch,
+  ) async {
+    final snapshot = isPublicTestnet ? await _publicTestnetSnapshot() : null;
+    // The hosted wallet gateway admits one root per query. A directly
+    // connected regtest instance supports the original 256-root filter.
+    final batchSize = isPublicTestnet ? 1 : 256;
+    final all = <String, V2ChronikUtxo>{};
+    var view = snapshot?.view;
+    var unsupported = 0;
+    for (var start = 0; start < roots.length; start += batchSize) {
+      final batch = roots.sublist(
+        start,
+        start + batchSize > roots.length ? roots.length : start + batchSize,
+      );
+      String? cursor;
+      final cursors = <String>{};
+      for (var count = 0; ; count++) {
+        if (count == maxPagesPerBatch) {
+          throw StateError('Chronik returned too many pages');
+        }
+        final body = {
+          'any_branch': batch,
+          'page_size': isPublicTestnet ? '$pageSize' : pageSize,
+          if (!isPublicTestnet || cursor != null) 'cursor': cursor,
+        };
+        final page = isPublicTestnet
+            ? await _snapshotPage(
+                'branches/utxos',
+                token: snapshot!.token,
+                body: body,
+              )
+            : await _json('v2/branches/utxos', body: body);
+        final nextView = _UtxoView.fromPage(page, native: isPublicTestnet);
+        if (regtestCheckpointRpc != null &&
+            (nextView.chainId != regtestSigningDomain ||
+                nextView.profileId != regtestChronikIndexProfile ||
+                nextView.tip == null)) {
+          throw StateError(
+            'The Chronik output snapshot belongs to another profile',
+          );
+        }
+        if (view != null && !view.matches(nextView)) {
+          if (isPublicTestnet) {
+            throw StateError('Pinned Chronik output metadata changed');
+          }
+          throw ChronikV2Exception(
+            409,
+            'stale_snapshot',
+            'Network advanced while reading wallet outputs',
+          );
+        }
+        view = nextView;
+        final List items;
+        final Object? next;
+        if (isPublicTestnet) {
+          final coverage = page['coverage'] as Map;
+          final data = page['data'] as Map;
+          if (coverage['complete'] != true ||
+              coverage['scope'] != 'canonical_confirmed' ||
+              coverage['from_height'] != '0' ||
+              coverage['through_height'] != '${view.height}') {
+            throw StateError('Chronik returned incomplete payment data');
+          }
+          items = data['items'] as List;
+          next = data['next_cursor'];
+          if (data['exhausted'] != (next == null)) {
+            throw StateError('Chronik returned inconsistent page exhaustion');
+          }
+        } else {
+          if (page['version'] != 2 || page['confirmed_only'] != true) {
+            throw StateError('Chronik returned incomplete payment data');
+          }
+          items = page['outputs'] as List;
+          next = page['cursor'];
+        }
+        for (final item in items) {
+          final record = (item as Map)['record'] as Map<String, dynamic>;
+          final coin = isPublicTestnet
+              ? _nativeCoin(record, batch.single, view.height)
+              : _utxo(record);
+          if (coin == null) {
+            unsupported++;
+            continue;
+          }
+          if (coin.height < 0 ||
+              coin.height > view.height ||
+              coin.outIndex < 0 ||
+              coin.outIndex > 0xffffffff ||
+              coin.txid.length != 32 ||
+              coin.blockId.length != 32 ||
+              !coin.output.branches.any(
+                (root) => batch.contains(HEX.encode(root)),
+              )) {
+            throw StateError('Chronik returned a malformed unspent output');
+          }
+          final key = '${HEX.encode(coin.txid)}:${coin.outIndex}';
+          if (all[key] case final previous?) {
+            // A legacy multi-branch output can match different root batches;
+            // retain it once only if the full record agrees.
+            if (isPublicTestnet ||
+                previous.height != coin.height ||
+                previous.isCoinbase != coin.isCoinbase ||
+                HEX.encode(previous.blockId) != HEX.encode(coin.blockId) ||
+                HEX.encode(previous.output.encode()) !=
+                    HEX.encode(coin.output.encode())) {
+              throw StateError(
+                'Chronik repeated an inconsistent unspent output',
+              );
+            }
+            continue;
+          }
+          all[key] = coin;
+        }
+        if (next == null) break;
+        if (next is! String ||
+            next.isEmpty ||
+            next.length > 2048 ||
+            !cursors.add(next)) {
+          throw StateError('Chronik returned an invalid page cursor');
+        }
+        cursor = next;
+      }
+    }
+    return V2UtxoPage(
+      view!.height,
+      view.tip == null ? null : Uint8List.fromList(HEX.decode(view.tip!)),
+      all.values.toList(),
+      unsupported,
+    );
   }
 
   static V2ChronikUtxo? _nativeCoin(Map record, String root, int tipHeight) {

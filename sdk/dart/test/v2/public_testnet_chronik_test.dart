@@ -24,6 +24,10 @@ void main() {
   late String branchToken;
   late bool stopAfterFirstPage;
   late int staleResponses;
+  late int pages;
+  late String pageSize;
+  late String branchTip;
+  late bool repeatCursor;
 
   setUp(() {
     captured = [];
@@ -32,6 +36,10 @@ void main() {
     branchToken = token;
     stopAfterFirstPage = false;
     staleResponses = 0;
+    pages = 2;
+    pageSize = '100';
+    branchTip = tip;
+    repeatCursor = false;
   });
 
   ChronikV2Client create() => ChronikV2Client.publicTestnet(
@@ -71,7 +79,7 @@ void main() {
         expect(request.headers['origin'], ChronikV2Client.publicTestnetGateway);
         expect(request.url.queryParameters, {'snapshot_token': token});
         final body = jsonDecode(request.body) as Map;
-        expect(body['page_size'], '100');
+        expect(body['page_size'], pageSize);
         expect(body['any_branch'], [root]);
         if (staleResponses > 0) {
           staleResponses--;
@@ -79,10 +87,14 @@ void main() {
             'error': {'code': 'stale_snapshot'},
           }, status: 409);
         }
-        final first = body['cursor'] == null;
+        final pageIndex = body['cursor'] == null
+            ? 0
+            : int.parse(body['cursor'] as String);
+        final exhausted = stopAfterFirstPage || pageIndex + 1 == pages;
         return json({
           ...snapshot,
           'snapshot_token': branchToken,
+          'snapshot': {...binding, 'tip': branchTip, 'height': '400'},
           'coverage': {
             'complete': true,
             'scope': 'canonical_confirmed',
@@ -90,12 +102,16 @@ void main() {
             'through_height': '400',
           },
           'data': {
-            'exhausted': !first || stopAfterFirstPage,
-            'next_cursor': first && !stopAfterFirstPage ? 'next' : null,
+            'exhausted': exhausted,
+            'next_cursor': exhausted
+                ? null
+                : repeatCursor
+                ? '1'
+                : '${pageIndex + 1}',
             'items': [
               {
                 'record': {
-                  'txid': first ? '31' * 32 : '42' * 32,
+                  'txid': pageIndex.toRadixString(16).padLeft(64, '0'),
                   'out_idx': '2',
                   'value': '2000001',
                   'flags': '0',
@@ -181,4 +197,31 @@ void main() {
       ]);
     },
   );
+  test('large inventory is not capped at 100 pages', () async {
+    pages = 101;
+    pageSize = '25';
+    final page = await create().branchUtxos([branch, branch], pageSize: 25);
+    expect(page.utxos, hasLength(101));
+    expect(captured.where((r) => r.method == 'POST'), hasLength(101));
+  });
+
+  test('a page limit never returns a partial balance', () async {
+    await expectLater(
+      create().branchUtxos([branch], maxPagesPerBatch: 1),
+      throwsStateError,
+    );
+    expect(captured.where((r) => r.method == 'POST'), hasLength(1));
+  });
+
+  test('rejects a repeated cursor without looping', () async {
+    pages = 4;
+    repeatCursor = true;
+    await expectLater(create().branchUtxos([branch]), throwsStateError);
+    expect(captured.where((r) => r.method == 'POST'), hasLength(2));
+  });
+
+  test('same snapshot token cannot accompany an inconsistent tip', () async {
+    branchTip = '70' * 32;
+    await expectLater(create().branchUtxos([branch]), throwsStateError);
+  });
 }
