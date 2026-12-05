@@ -131,9 +131,10 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 	}
 	if _, err := owner.db.Exec(ctx, `
 GRANT USAGE ON SCHEMA lotus_stats TO lotus_stats_ingest, lotus_stats_reader;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA lotus_stats TO lotus_stats_ingest;
+GRANT SELECT, INSERT, UPDATE, DELETE ON lotus_stats.state, lotus_stats.blocks, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_ingest;
 GRANT SELECT ON lotus_stats.state, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_reader;
 GRANT SELECT (slot, timestamp_seconds) ON lotus_stats.blocks TO lotus_stats_reader;
+GRANT SELECT ON lotus_stats.source_state, lotus_stats.source_observations, lotus_stats.source_health TO lotus_stats_reader;
 `); err != nil {
 		t.Fatal(err)
 	}
@@ -361,5 +362,79 @@ func waitForStats(t *testing.T, ctx context.Context, subject string, ready func(
 			t.Fatalf("waiting for %s: %v", subject, ctx.Err())
 		case <-ticker.C:
 		}
+	}
+}
+
+func TestPostgresManagedRoles(t *testing.T) {
+	pg := newTestPostgres(t)
+	admin := pg.open(t, fixtureAdmin)
+	upstream, _ := economicTestSource(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if _, err := admin.Exec(ctx, `CREATE ROLE lotus_stats_owner LOGIN; REVOKE ALL ON DATABASE lotus_stats_test FROM PUBLIC; GRANT CONNECT,CREATE ON DATABASE lotus_stats_test TO lotus_stats_owner; CREATE ROLE lotus_stats_stage_chain LOGIN; GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_stage_chain;`); err != nil {
+		t.Fatal(err)
+	}
+	owner := store{pg.open(t, fixtureOwner), upstream.id}
+	if err := owner.initManaged(ctx, "stage"); err == nil {
+		t.Fatal("missing managed roles should abort init")
+	}
+	var created bool
+	if err := admin.QueryRow(ctx, `SELECT EXISTS(SELECT FROM pg_namespace WHERE nspname='lotus_stats')`).Scan(&created); err != nil || created {
+		t.Fatalf("failed grants leaked partial schema: %t %v", created, err)
+	}
+	if err := owner.initManaged(ctx, "stage; invalid"); err == nil {
+		t.Fatal("invalid suffix accepted")
+	}
+	if _, err := admin.Exec(ctx, `CREATE ROLE lotus_stats_stage_sources LOGIN; CREATE ROLE lotus_stats_stage_reader LOGIN; CREATE ROLE outsider LOGIN; GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_stage_sources,lotus_stats_stage_reader,outsider;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.initManaged(ctx, "stage"); err != nil {
+		t.Fatal(err)
+	}
+	chain := store{pg.open(t, "lotus_stats_stage_chain"), upstream.id}
+	sources := store{pg.open(t, "lotus_stats_stage_sources"), upstream.id}
+	reader := store{pg.open(t, "lotus_stats_stage_reader"), upstream.id}
+	outsider := pg.open(t, "outsider")
+	if err := reconcile(ctx, chain, upstream); err != nil {
+		t.Fatal(err)
+	}
+	q, err := parseEconomicQuery(map[string][]string{"from": {"2026-11-28T00:00:00Z"}, "to": {"2026-12-02T00:00:00Z"}, "interval": {"1d"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	series, err := reader.economicHistory(ctx, q)
+	if err != nil || series.SourceRevision != "1" || series.Revision != "1" {
+		t.Fatalf("managed reader cannot read initialized history+sources: %+v %v", series, err)
+	}
+	if _, err := sources.db.Exec(ctx, `UPDATE lotus_stats.source_observations SET last_verified_at=last_verified_at WHERE false`); err != nil {
+		t.Fatal("source writer verification permission", err)
+	}
+	forbidden := []struct {
+		pool *pgxpool.Pool
+		sql  string
+	}{
+		{chain.db, `SELECT record FROM lotus_stats.source_observations WHERE false`},
+		{chain.db, `UPDATE lotus_stats.source_state SET revision=revision WHERE false`},
+		{sources.db, `DELETE FROM lotus_stats.source_observations WHERE false`},
+		{sources.db, `UPDATE lotus_stats.source_observations SET record=record WHERE false`},
+		{sources.db, `UPDATE lotus_stats.state SET revision=revision WHERE false`},
+		{sources.db, `SELECT expected_work FROM lotus_stats.blocks WHERE false`},
+		{reader.db, `UPDATE lotus_stats.state SET revision=revision WHERE false`},
+		{reader.db, `DELETE FROM lotus_stats.source_observations WHERE false`},
+		{reader.db, `SELECT hash FROM lotus_stats.blocks WHERE false`},
+		{outsider, `SELECT revision FROM lotus_stats.source_state WHERE false`},
+	}
+	for _, f := range forbidden {
+		var denied *pgconn.PgError
+		if _, err := f.pool.Exec(ctx, f.sql); !errors.As(err, &denied) || denied.Code != "42501" {
+			t.Fatalf("managed privilege unexpectedly allowed: %s %v", f.sql, err)
+		}
+	}
+	if err := owner.initManaged(ctx, "stage"); err != nil {
+		t.Fatal("repeat managed migration", err)
+	}
+	again, err := reader.economicHistory(ctx, q)
+	if err != nil || again.Revision != series.Revision || again.SourceRevision != series.SourceRevision {
+		t.Fatalf("idempotent migration changed revision: %+v %v", again, err)
 	}
 }

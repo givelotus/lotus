@@ -23,10 +23,12 @@ three modes using independently recorded network identity values.
 Run `/tmp/lotus-stats init` with the schema owner DSN to initialize the
 database. For ingest, set `STATS_CHRONIK_ORIGIN` to the HTTP(S) origin of
 one native Chronik instance and run `/tmp/lotus-stats ingest`. The writer
-needs `USAGE` on `lotus_stats` and `SELECT, INSERT, UPDATE, DELETE` on
-its tables. Run `/tmp/lotus-stats serve` with a separate DSN that has only
+needs `USAGE` on `lotus_stats` and `SELECT, INSERT, UPDATE, DELETE` only on
+`state`, `blocks`, `daily`, `economic_hourly` and `economic_totals`. Keep
+reference observation ingestion credentials separate (see [sources.md](sources.md)). Run `/tmp/lotus-stats serve` with a separate DSN that has only
 `USAGE` on the schema and `SELECT` on `lotus_stats.state` and
-`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, timestamp_seconds)` on `lotus_stats.blocks`. The API binds to `127.0.0.1:8091` by default.
+`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, timestamp_seconds)` on `lotus_stats.blocks`, plus `SELECT` on `source_state`, `source_observations`,
+and `source_health`. The API binds to `127.0.0.1:8091` by default.
 `STATS_HTTP_ADDR` can select another loopback address and port.
 
 ```sh
@@ -117,8 +119,14 @@ curl 'http://127.0.0.1:8091/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2027-
 Aligned RFC 3339 UTC `from` and exclusive `to` are required; `interval=1h`
 allows at most 168 hours, `interval=1d` at most 366 days per query. Repeatable
 reads join the same published chain revision, lifetime aggregate and bounded
-hour/day history. An optional decimal `revision` guard returns HTTP 409 when
-the canonical publication changed, enabling restart of a paginated chart.
+hour/day history. Optional positive decimal `revision` and `source_revision` guards return HTTP
+409 when either the canonical publication or the dataset revision changes,
+enabling restart of a paginated chart. The same read-only transaction selects
+`sources.electricity` and `sources.efficiency`, including the latest prior
+applicable observation and all periods in the requested date range. Both carry
+the same `source_revision`; optional `as_known_at` selects only observations
+first verified by the RFC 3339 cutoff, rather than the current revised series.
+Source health is current and separate from the historical selection.
 Each nonempty bucket contains first/last native height and their respective
 header timestamps (these timestamps need not be monotonic), exact block/work
 and native-atom totals and independent known counts. A null sum means at least
@@ -231,3 +239,26 @@ It then reopens the same disposable PostgreSQL cluster, reads the persisted
 revision before ingest resumes, and checks that a repeat poll preserves
 the revision and counts. Teardown stops the test services and removes the
 temporary PostgreSQL and regtest data.
+
+### Managed staging and production roles
+
+For managed deployments, an administrator precreates the dedicated database,
+its schema owner, and exactly three independent login roles named
+`lotus_stats_stage_chain`, `lotus_stats_stage_sources`, and
+`lotus_stats_stage_reader` (or the equivalent `prod` suffix). Grant CONNECT
+on that database to those roles, and schema-creation authority to the owner.
+Do not grant broad inherited permissions, role memberships, or default table
+privileges; each role's DSN is injected independently. The application does not
+create logins, passwords, databases or database-wide grants.
+
+Run `STATS_MANAGED_ROLE_SUFFIX=stage stats init` (or `prod`) with the migration
+owner DSN before starting any sidecars. The schema and embedded verified source
+baseline are initialized and the role grants are applied in the same transaction.
+The chain ingester reads/writes only its canonical tables; the source ingester
+can insert observations, update last-verification times and manage source
+revision/health/poll records but cannot update historical observation contents
+or delete them. The API login has read-only access only to the required chain
+aggregates, timestamp columns and source data. The dedicated schema has no
+PUBLIC schema/table privileges. Missing precreated roles or any failed grant
+rolls the entire init transaction back. Without the environment variable,
+local development uses the explicitly documented manual grants instead.
