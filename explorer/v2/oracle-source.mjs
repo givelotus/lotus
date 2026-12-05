@@ -4,6 +4,9 @@ const ZERO_HASH = '0'.repeat(64);
 const U32_MAX = 0xffff_ffffn;
 const U64_MAX = 0xffff_ffff_ffff_ffffn;
 const MAX_MONEY_ATOMS = 1n << 62n;
+const MAX_NATIVE_AMOUNT_SUM = (1n << 63n) - 1n;
+const MAX_COINBASE_OUTPUTS = 256n;
+const COINBASE_PAGE_SIZE = 32;
 const MAX_WINDOW = 720;
 const PAGE_SIZE = 100;
 const MAX_PENDING_WINDOWS = 4;
@@ -112,7 +115,7 @@ function readSummary(value, height, tipHeight) {
 
 const SUMMARY_FIELDS = ['blockId', 'prevId', 'height', 'time', 'size', 'txCount'];
 const METRIC_FIELDS = ['blockId', 'prevId', 'height', 'time', 'bits', 'nonCoinbaseTxCount',
-  'coinbasePayoutAtoms', 'singleNativeCoinbasePayout'];
+  'coinbasePayoutAtoms', 'singleNativeCoinbasePayout', 'grossNativeCoinbasePayoutAtoms'];
 
 function sameSummary(a, b) {
   requireFact(sameFields(a, b, SUMMARY_FIELDS), 'Native block facts disagree');
@@ -168,7 +171,7 @@ function coinbaseSummary(item, block, tipHeight) {
     location.tx_index === '0' && tx.input_count === '1', 'Invalid native coinbase location or input count');
   const txid = hash(tx.txid);
   const txhash = hash(tx.txhash);
-  const outputCount = uint(tx.output_count, 256n);
+  const outputCount = uint(tx.output_count, U32_MAX);
   requireFact(txid !== ZERO_HASH && txhash !== ZERO_HASH && outputCount > 0n,
     'Invalid native coinbase transaction');
   return {txid, txhash, outputCount};
@@ -186,10 +189,10 @@ function validateCoinbaseInput(value, block) {
     'First native transaction is not a qualified coinbase');
 }
 
-function validateSingleOutput(value, tx, block) {
+function validateCoinbaseOutput(value, tx, block, index) {
   const output = record(value);
   const creation = record(output.creation);
-  requireFact(output.txid === tx.txid && output.out_idx === '0' &&
+  requireFact(output.txid === tx.txid && output.out_idx === String(index) &&
     creation.txid === tx.txid && creation.txhash === tx.txhash &&
     creation.block_id === block.blockId && uint(creation.height) === block.height && creation.tx_index === '0',
     'Native coinbase output identity mismatch');
@@ -216,9 +219,42 @@ function validateSingleOutput(value, tx, block) {
       previous = position;
     }
   }
-  // The amount is one native payout, not evidence of subsidy, fees, or the
-  // identity of the recipient. Never choose output zero of a multi-output tx.
+  // This amount identifies an ordinary native output only. It does not
+  // establish its recipient's role, the subsidy, or a fee allocation.
   return flags === 0 ? amount : null;
+}
+
+async function collectCoinbasePayout(get, txPath, tx, block) {
+  // Bound native output reads independently of untrusted transaction counts.
+  // An unsupported shape leaves the gross payout unknown, never partially summed.
+  if (tx.outputCount > MAX_COINBASE_OUTPUTS) return null;
+  const totalOutputs = Number(tx.outputCount);
+  const pageSize = Math.min(COINBASE_PAGE_SIZE, totalOutputs);
+  const cursors = new Set();
+  let index = 0;
+  let cursor;
+  let total = 0n;
+  let qualified = true;
+  while (index < totalOutputs) {
+    const query = {page_size: String(pageSize)};
+    if (cursor !== undefined) query.cursor = cursor;
+    const page = await get(txPath + '/outputs', query);
+    const count = Math.min(pageSize, totalOutputs - index);
+    const terminal = index + count === totalOutputs;
+    for (const output of exactPage(page, count, terminal)) {
+      const amount = validateCoinbaseOutput(output, tx, block, index++);
+      if (amount === null) qualified = false;
+      else total += amount;
+    }
+    if (!terminal) {
+      cursor = page.next_cursor;
+      requireFact(!cursors.has(cursor), 'Native coinbase output cursor repeats');
+      cursors.add(cursor);
+    }
+  }
+  if (!qualified) return null;
+  requireFact(total <= MAX_NATIVE_AMOUNT_SUM, 'Native coinbase payout sum exceeds its arithmetic range');
+  return total;
 }
 
 function waitWithSignal(promise, signal) {
@@ -368,13 +404,12 @@ export function createOracleSource({read, binding, blockOne, maxCacheEntries = 2
         const tx = coinbaseSummary(firstTx, summary, tipHeight);
         const txPath = '/transactions/by-id/' + tx.txid;
         validateCoinbaseInput(exactPage(await get(txPath + '/inputs', {page_size: '1'}), 1, true)[0], summary);
-        const coinbasePayoutAtoms = tx.outputCount === 1n
-          ? validateSingleOutput(exactPage(await get(txPath + '/outputs', {page_size: '1'}), 1, true)[0], tx, summary)
-          : null;
+        const grossNativeCoinbasePayoutAtoms = await collectCoinbasePayout(get, txPath, tx, summary);
+        const coinbasePayoutAtoms = tx.outputCount === 1n ? grossNativeCoinbasePayoutAtoms : null;
         const metric = Object.freeze({
           blockId: summary.blockId, prevId: summary.prevId, height: summary.height, bits, time: summary.time,
           nonCoinbaseTxCount: Number(summary.txCount - 1n), coinbasePayoutAtoms,
-          singleNativeCoinbasePayout: coinbasePayoutAtoms !== null,
+          singleNativeCoinbasePayout: coinbasePayoutAtoms !== null, grossNativeCoinbasePayoutAtoms,
         });
         const verified = Object.freeze({summary, metric});
         signal.throwIfAborted();
