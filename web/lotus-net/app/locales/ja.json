@@ -1,0 +1,293 @@
+{
+  "navigation": {
+    "skip": "本文へスキップ",
+    "home": "Lotus ホーム",
+    "backToLotus": "Lotus.net へ戻る",
+    "shop": "ショップ",
+    "main": "メインナビゲーション",
+    "menu": "メニュー",
+    "closeMenu": "メニューを閉じる",
+    "whyLotus": "Lotus の理由",
+    "wallets": "ウォレット",
+    "learn": "学ぶ",
+    "developers": "開発者",
+    "explorer": "Explorer",
+    "explorerStatus": "Explorer の状態",
+    "downloads": "ダウンロード",
+    "getStarted": "はじめる",
+    "citizens": "Citizens",
+    "citizensTitle": "Lotusia Citizens",
+    "siteLinks": "Lotus を探る",
+    "moreLinks": "Lotus の詳細",
+    "rapture": "Rapture",
+    "research": "リサーチ",
+    "writing": "記事",
+    "history": "歴史",
+    "gameplan": "計画",
+    "community": "コミュニティ",
+    "updates": "アップデート",
+    "legacy": "Legacy",
+    "ecosystem": "エコシステム"
+  },
+  "language": {
+    "label": "言語",
+    "select": "言語を選択"
+  },
+  "home": {
+    "pageTitle": "ホーム",
+    "metaTitle": "Lotus · お金は、私たちが形づくるもの。",
+    "metaDescription": "自分で保有するデジタル現金。瞬時に届き、安心して操作でき、密かに増発されることなく、贈り合うことから始まります。",
+    "hero": {
+      "headingPrefix": "お金は、",
+      "headingEmphasis": "私たちが形づくるもの。",
+      "promise": "自分で保有するデジタル現金。瞬時に届き、安心して操作でき、密かに増発されることなく、贈り合うことから始まります。",
+      "ctaWallet": "Vase Web を開く",
+      "ctaWhy": "なぜ Lotus？",
+      "ctaDevelopers": "開発者向け"
+    },
+    "founder": {
+      "role": "Lotus 創設者",
+      "nextQuote": "次の言葉を見る",
+      "quote1": "隣人に支払うだけなのに、なぜお互いに同じ企業の口座を開設しなければならないのでしょうか？",
+      "quote2": "コミュニケーションが中央集権プラットフォームを介せば検閲は容易になり、お金が中央集権の仕組みを介せば排除はたやすくなります。",
+      "quote2Title": "ビットコインの次に来るもの"
+    },
+    "why": {
+      "heading": "なぜ Lotus？",
+      "more": "詳しい理由を読む →",
+      "card1": {
+        "title": "署名する前にわかる確かな内容",
+        "bodyBefore": "各コインの使用条件・送金先・最大手数料は、あなたが承認する",
+        "bodyStrong": "前",
+        "bodyAfter": "に検証されます。ブラインド署名や予期せぬ資産流出はなく、失敗した取引に手数料を払うこともありません。"
+      },
+      "card2": {
+        "title": "地球規模の並列決済",
+        "body": "互いに独立した支払いは CPU コア間で並列検証され、高速なファイナリティ投票により数秒で確定します。日常の会計が他人の混雑に待たされることはありません。"
+      },
+      "card3": {
+        "title": "実際の仕事量に根ざした開かれた発行",
+        "body": "新しい XPI は検証可能なマイニング作業に直接連動する公開ルールで発行され、手数料の一部は恒久的に焼却されます。中央銀行も金融委員会も隠れた印刷機も存在しません。"
+      }
+    },
+    "products": {
+      "heading": "支払い、語り合い、レシートを確かめる。",
+      "vase": {
+        "subtitle": "毎日の支払いに",
+        "body": "銀行の仲介も公開SNSフィードもなく、日常決済アプリのような手軽さで送金。送信を押す前に、ウォレットから出ていく内容を正確に検証します。",
+        "cta": "Vase Web を開く"
+      },
+      "rapture": {
+        "subtitle": "プライベートチャットとお金",
+        "body": "ネイティブ XPI 決済とスパム対策スタンプを備えた、暗号化プライベートメッセージ＆フォーラム。",
+        "cta": "Rapture を見る"
+      },
+      "explorer": {
+        "subtitle": "支払いをたどる",
+        "body": "テストネット上のライブ決済を確認し、正確な金額・手数料・ブロック承認をチェックできます。",
+        "ctaPublic": "Lotus Explorer を開く",
+        "ctaRecorded": "記録済みの決済をたどる"
+      }
+    },
+    "ecosystem": {
+      "heading": "Lotus 上で構築されたアプリ",
+      "more": "エコシステム全体を見る →",
+      "intro": "非カストディアル取引所や封印入札オークションから、スパムのないメッセージングやソーシャルアプリまで、Lotus の決済・ネイティブトークン・コベナンツ上で実用的なアプリが開発されています。",
+      "padmaswap": {
+        "subtitle": "トークン＆スポット取引 · ステージング",
+        "body": "Lotus ネイティブトークンを発行し、非カストディアルの定積プールや指値注文で取引。ラッパー契約なしで Lotus コベナンツが直接ルールを執行します。",
+        "cta": "ステージングを見る ↗"
+      },
+      "clearforecasts": {
+        "subtitle": "予測市場 · ステージング",
+        "body": "オンチェーンの使用条件で自動決済される非カストディアルの二値予測と上限付き先物。運営キーも資金を預かる仲介者も不要です。",
+        "cta": "ステージングを見る ↗"
+      },
+      "bidenvelope": {
+        "subtitle": "封印入札オークション · ステージング",
+        "body": "終了間際の横取りやサクラ入札を防ぐオンライン封印入札オークション。締切まで主催者を含め誰も入札額を覗き見できません。",
+        "cta": "ステージングを見る ↗"
+      },
+      "rapture": {
+        "subtitle": "プライベート通信とお金",
+        "body": "Signal や Telegram のような暗号化チャット＆コミュニティフォーラムに、ネイティブ XPI 決済とスパム対策スタンプを統合。広告もアルゴリズムも使わずスパムを防ぎます。",
+        "cta": "Rapture を見る →"
+      },
+      "pairamour": {
+        "subtitle": "マッチング · Lotus 近日対応",
+        "body": "素早く直接的な出会いのための実用的なマッチングアプリ（「あなたの補完者を見つける」）。ネイティブ Lotus 決済に対応予定。",
+        "cta": "pairamour.com を開く ↗"
+      }
+    },
+    "bridge": {
+      "heading": "試してみますか？ それとも作りますか？",
+      "try": {
+        "eyebrow": "30 秒でスタート",
+        "title": "最初の支払いを送る",
+        "body": "どのブラウザからでも Vase Web を開き、無料のテスト XPI を受け取って友人へ送金したり、オンチェーンでの確定を見届けたりできます。インストールも登録も不要です。",
+        "ctaStart": "はじめる",
+        "ctaJoin": "Lotusia に参加",
+        "ctaClaim": "テスト XPI を受け取る",
+        "ctaRecorded": "記録済みの決済をたどる"
+      },
+      "build": {
+        "eyebrow": "ビルダーのために",
+        "title": "ウォレット、トークン、コベナンツを開発",
+        "body": "Vase を支えるのと同じ SDK、Chronik インデクサー、静的コストのスマートコントラクト言語で開発できます。すべてのコンセンサス規則は公開仕様で確認可能です。",
+        "ctaPortal": "開発者ポータル",
+        "ctaQuickstart": "クイックスタートを実行"
+      }
+    },
+    "resources": {
+      "history": "ビットコインから Lotus へ",
+      "gameplan": "計画を読む",
+      "learn": "Lotus の仕組みを学ぶ",
+      "community": "コミュニティに参加",
+      "downloads": "ダウンロード＆リリース"
+    }
+  },
+  "whyLotus": {
+    "pageTitle": "Lotus の理由",
+    "metaDescription": "人々が本当に選べるお金：瞬時に届き、安心して操作でき、密かに増発されることなく、贈り合うことから始まります。",
+    "status": "公開テストネット · テスト XPI に金銭的価値はありません",
+    "heading": "なぜ Lotus？",
+    "lead1": "お金は人間の協力関係を支えるオペレーティングシステムですが、自分が働いて得るお金のルールを選べる人はほとんどいません。従来の通貨は他者が印刷機を握るあいだに静かに価値を失い、多くの暗号資産は出口を約束しながら、ひとつの誤クリックで貯蓄を失う遅くて詐欺だらけのカジノになってしまいました。",
+    "lead2Strong": "Lotus (XPI)",
+    "lead2After": " は地球全体のために第一原理から設計されたデジタル現金です。日常の会計に十分な速さ、誰も発行を支配できない誠実さ、署名前にウォレットが正確な事実を示す安全性——そして贈り合うことから始まります。",
+    "cta": {
+      "tryVase": "Vase Web を試す（無料テスト XPI）",
+      "whyNotBitcoin": "なぜ Bitcoin ではないのか？",
+      "compareChains": "他チェーンと比較",
+      "history": "Bitcoin から Lotus への歩みを読む"
+    },
+    "promises": {
+      "heading": "Lotus の違いをわかりやすい言葉で",
+      "card1": {
+        "title": "ウォレットが正確な事実だけを伝える",
+        "bodyBefore": "一般的なスマートコントラクトチェーンでは、Web サイトが「無制限承認」に署名させたり、プレビューと実行の間で状態が変わったりします。Lotus では、各コインの使用条件と最大手数料が送信ボタンを押す",
+        "bodyStrong": "前",
+        "bodyAfter": "に検証されます。ブラインド署名も予期せぬ流出もなく、失敗した取引で手数料を失うこともありません。"
+      },
+      "card2": {
+        "title": "誰も印刷機を握らない",
+        "body": "新しい XPI は検証可能なマイニング作業に直接連動する公開ルールに従って発行され、取引手数料の一部は恒久的に焼却されます。中央銀行も金融委員会も、密室でコインを刷る関係者プレセールもありません。"
+      },
+      "card3": {
+        "title": "コーヒーの支払いで列に並ばない",
+        "body": "別の店で買い物をする隣人同士が互いの順番を待つ理由はありません。Lotus は独立した支払いを CPU コア間で並列検証し、マイニングと高速ファイナリティ投票を組み合わせることで、日常の決済を 10 分ではなく数秒で完了します。他人の混雑による手数料高騰も起きません。"
+      },
+      "card4": {
+        "title": "売り抜けではなく、贈ることから始める",
+        "body": "多くの暗号資産プロジェクトは、まずトークンを買わせてから使い道を探します。Lotus は贈り物から始まります。最初の残高を直接人々の手へ届けることで、隣人・店舗・地域が初日から本物の取引の輪を築けます。"
+      }
+    },
+    "whyNotBitcoin": {
+      "eyebrow": "プロトコル設計",
+      "heading": "なぜ Bitcoin ではないのか？",
+      "intro": "Bitcoin は中央銀行なしでピアツーピアの電子現金が機能することを証明しました。Lotus はパーミッションレスな Proof-of-Work と UTXO 会計という Bitcoin の最も強い土台を受け継ぎつつ、後方互換性を壊さずには Bitcoin が直せない構造的制約をゼロから解決しています。"
+    },
+    "chainMatrix": {
+      "heading": "Lotus と他チェーンの比較",
+      "intro": "すべてのブロックチェーンには現実のエンジニアリング上のトレードオフがあります。日常決済・ウォレット・スマートコントラクトに重要な項目について、Lotus と Bitcoin、Ethereum、Solana、Bitcoin Cash / eCash を事実ベースで比較します。",
+      "columns": {
+        "dimension": "比較項目",
+        "bitcoin": "Bitcoin (BTC)",
+        "ethereum": "Ethereum (ETH)",
+        "solana": "Solana (SOL)",
+        "bchEcash": "Bitcoin Cash / eCash",
+        "lotus": "Lotus (XPI)"
+      }
+    }
+  },
+  "downloads": {
+    "pageTitle": "ダウンロード",
+    "metaDescription": "Linux x86-64 向け Lotus テストネットノード、Lotus Compiler、Vase Web Wallet、プロトコルテストベクターをダウンロード。macOS と ARM64 ではソースからビルドできます。",
+    "heading": "ダウンロード",
+    "lead": "Lotus テストネットノードの起動、スマートコントラクトのコンパイル、Vase Web の利用、または公開テストベクターによる実装検証を行えます。",
+    "node": {
+      "tag": "ノード · 0.34.1-testnet.1",
+      "titlePrefix": "Lotus ノード（",
+      "titleSuffix": "）",
+      "body": "Chronik インデクサー内蔵・WebSocket ピアリング対応の Lotus テストネットフルノード。Linux x86-64 向けバイナリを提供し、macOS / ARM64 ではソースからビルドできます。",
+      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "リリースノート",
+      "linuxSetup": "Linux セットアップ",
+      "sourceBuild": "macOS / ARM64 ビルド"
+    },
+    "compiler": {
+      "tag": "コンパイラ · v0.1.0 · エディション \"2026.2\"",
+      "titlePrefix": "Lotus Compiler（",
+      "titleSuffix": "）",
+      "bodyBefore": "Lotus Language のコントラクトとトークンポリシーを、静的な ",
+      "bodyAfter": " 上限付きの Lotus VM P03 バイトコード、MAST ツリー、型付き ABI バインディングへコンパイルします。",
+      "ctaNpm": "npm でインストール",
+      "ctaTarball": "アーカイブ (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "リリースノート",
+      "npmPackage": "npm パッケージ ↗",
+      "languageSpec": "言語仕様",
+      "contractGallery": "コントラクト集 ↗"
+    },
+    "wallet": {
+      "tag": "ウォレット · テストネット",
+      "title": "Vase Web Wallet",
+      "body": "ブラウザ上で直接テスト XPI を送受信できます。ネイティブ iOS / Android 版も開発中です。",
+      "ctaOpen": "Vase Web を開く",
+      "ctaStatus": "Vase Web の状態",
+      "ctaNative": "Vase Native"
+    },
+    "vectors": {
+      "tag": "適合性 · rev 00505898",
+      "title": "仕様とテストベクター",
+      "body": "機械可読な署名ベクター、アドレスベクター、およびマルチチェーンブラウザ接続仕様。",
+      "linkPsbt": "トランザクション形式テストベクター (JSON)",
+      "linkBrowserConnect": "マルチチェーンウォレット接続仕様",
+      "linkDirectory": "適合性ベクター一覧 (JSON)"
+    }
+  },
+  "getStarted": {
+    "pageTitle": "はじめる",
+    "metaDescription": "ブラウザで Vase Web を開き、Citizens に登録してテスト XPI をマイニングし、最初の Lotus 決済を送ってみましょう。",
+    "status": "公開テストネット · テスト XPI に金銭的価値はありません",
+    "heading": "Lotus をはじめよう",
+    "lead": "インストール不要でブラウザから Vase Web を開き、Citizens に登録してテスト XPI をマイニングすれば、数秒で最初の支払いを送れます。",
+    "step1": {
+      "title": "ブラウザで Vase Web を開く",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " は Lotus 公式のブラウザウォレットです。ダウンロードもインストールも不要。最新の PC・スマホブラウザで開いてウォレットを作成し、リカバリバックアップを保存すれば、Citizens や PadmaSwap、Rapture に接続できます。",
+      "ctaOpen": "Vase Web を開く ↗",
+      "ctaCompare": "ウォレットを比較",
+      "previewCloud": "Vase Web クラウドプレビューを開く",
+      "previewLocal": "Vase Web ローカルプレビューを開く"
+    },
+    "step2": {
+      "title": "Citizens でマイニングして XPI を受け取る",
+      "bodyBefore": "まず ",
+      "bodyCitizens": "Citizens",
+      "bodyMiddle": " に登録し、あなたの ",
+      "bodyVase": "Vase",
+      "bodyAfter": " アドレスを接続すると、端末のグラフィックハードウェアを使ってブラウザ上でテスト XPI をマイニングできます。報酬は Vase ウォレットへ直接届き、ネットワークがブロックを確定すると自動的に利用可能になります。",
+      "ctaSignUp": "Citizens に登録して XPI をマイニング",
+      "ctaConnect": "Vase アドレスを接続",
+      "friendLabel": "または友人にお願いする：",
+      "friendBody": "Vase から受取アドレスをコピーし、すでにテスト XPI を持っている人に共有してください。",
+      "nodeLabel": "またはフルノードを動かす：",
+      "nodeLink": "Lotus テストネットノードをダウンロードして起動",
+      "requestReview": "レビュー用アカウントからテスト XPI をリクエスト",
+      "tradeLink": "グループと直接トレードを試す",
+      "tradeAfter": "（残高が届き次第利用できます）。"
+    },
+    "step3": {
+      "title": "友人へ支払いを送る（または確定を見届ける）",
+      "bodyBefore": "友人から Lotus の受取アドレスを教えてもらい、",
+      "bodySend": "送金",
+      "bodyAfter": " 画面に貼り付けるかスキャンします。承認する前に、Vase が相手へ届く正確な金額と最大ネットワーク手数料を検証します。オンチェーンで確認されれば支払いは確定です。",
+      "ctaExplorer": "Explorer で確定を見る",
+      "ctaLearn": "決済が確定する仕組みを見る"
+    },
+    "faq": {
+      "heading": "よくある質問"
+    }
+  }
+}

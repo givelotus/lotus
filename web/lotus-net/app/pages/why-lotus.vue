@@ -1,72 +1,53 @@
 <script setup>
+import { useI18n } from "vue-i18n"
+
+const { t } = useI18n({ useScope: "global" })
+
 useHead({
-  title: "Why Lotus",
+  title: () => t("whyLotus.pageTitle"),
   meta: [{
     name: "description",
-    content: "Money people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
+    content: () => t("whyLotus.metaDescription"),
   }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article why-lotus">
-    <p class="status">Public testnet · test XPI has no cash value</p>
-    <h1>Why Lotus?</h1>
+    <p class="status">{{ t('whyLotus.status') }}</p>
+    <h1>{{ t('whyLotus.heading') }}</h1>
+    <p class="lead">{{ t('whyLotus.lead1') }}</p>
     <p class="lead">
-      Money is the operating system of human cooperation—and almost nobody alive gets to choose the rules
-      of the money they work for. Traditional money quietly shrinks in your pocket while someone else
-      controls the printer. Most crypto promised an exit, then turned into a slow, scam-ridden casino
-      where one bad click can drain your savings.
-    </p>
-    <p class="lead">
-      <strong>Lotus (XPI)</strong> is digital cash built from first principles for the whole planet:
-      fast enough for everyday checkout, honest enough that nobody controls issuance, safe enough that
-      your wallet tells you the exact truth before you sign—and started by giving it away.
+      <strong>{{ t('whyLotus.lead2Strong') }}</strong>{{ t('whyLotus.lead2After') }}
     </p>
 
     <div class="hero-actions">
-      <NuxtLink class="btn-primary" to="/wallets/#vase">Try Vase Web (free test XPI)</NuxtLink>
-      <a class="btn-secondary" href="#why-not-bitcoin">Why not Bitcoin?</a>
-      <a class="text-link" href="#chain-matrix">Compare chains</a>
-      <NuxtLink class="text-link" to="/history/">Read the story from Bitcoin to Lotus</NuxtLink>
+      <NuxtLink class="btn-primary" to="/wallets/#vase">{{ t('whyLotus.cta.tryVase') }}</NuxtLink>
+      <a class="btn-secondary" href="#why-not-bitcoin">{{ t('whyLotus.cta.whyNotBitcoin') }}</a>
+      <a class="text-link" href="#chain-matrix">{{ t('whyLotus.cta.compareChains') }}</a>
+      <NuxtLink class="text-link" to="/history/">{{ t('whyLotus.cta.history') }}</NuxtLink>
     </div>
 
     <section aria-labelledby="four-promises" class="promises">
-      <h2 id="four-promises">What makes Lotus different in plain English</h2>
+      <h2 id="four-promises">{{ t('whyLotus.promises.heading') }}</h2>
       <div class="promise-grid">
         <article class="promise-card">
-          <h3>Your wallet tells the exact truth</h3>
+          <h3>{{ t('whyLotus.promises.card1.title') }}</h3>
           <p>
-            On smart-contract chains, a website can trick you into signing an “unlimited approval” or
-            change state between preview and execution. On Lotus, every coin’s spending rules and maximum
-            fee are verified <strong>before</strong> you click Send. No blind signing, no surprise drains,
-            and you never lose fees to a failed transaction.
+            {{ t('whyLotus.promises.card1.bodyBefore') }}<strong>{{ t('whyLotus.promises.card1.bodyStrong') }}</strong>{{ t('whyLotus.promises.card1.bodyAfter') }}
           </p>
         </article>
         <article class="promise-card">
-          <h3>Nobody controls the printer</h3>
-          <p>
-            New XPI enters circulation under an open rule anchored directly to verifiable mining work,
-            and part of every transaction fee is permanently burned. There is no central bank, no
-            monetary committee, and no insider presale printing coins behind closed doors.
-          </p>
+          <h3>{{ t('whyLotus.promises.card2.title') }}</h3>
+          <p>{{ t('whyLotus.promises.card2.body') }}</p>
         </article>
         <article class="promise-card">
-          <h3>Your coffee never waits in line</h3>
-          <p>
-            Two neighbors paying different shops have no reason to wait for each other. Lotus verifies
-            independent payments in parallel across CPU cores and pairs mining with fast finality polling,
-            so everyday payments settle in seconds—not ten minutes, and without fee spikes from someone
-            else’s crowded auction.
-          </p>
+          <h3>{{ t('whyLotus.promises.card3.title') }}</h3>
+          <p>{{ t('whyLotus.promises.card3.body') }}</p>
         </article>
         <article class="promise-card">
-          <h3>Started by giving, not dumping</h3>
-          <p>
-            Most crypto projects ask you to buy their token first and figure out usefulness later.
-            Lotus starts with a gift: putting a first balance directly into people’s hands so neighbors,
-            shops, and communities can build a real circle of trade from day one.
-          </p>
+          <h3>{{ t('whyLotus.promises.card4.title') }}</h3>
+          <p>{{ t('whyLotus.promises.card4.body') }}</p>
         </article>
       </div>
     </section>
@@ -291,14 +272,9 @@ useHead({
     <hr class="section-divider" />
 
     <section aria-labelledby="why-not-bitcoin" class="why-not-bitcoin">
-      <p class="eyebrow">Protocol engineering</p>
-      <h2 id="why-not-bitcoin">Why not Bitcoin?</h2>
-      <p>
-        Bitcoin proved that peer-to-peer electronic cash works without a central bank. Lotus keeps
-        Bitcoin’s strongest foundations—permissionless Proof-of-Work and UTXO accounting—while making
-        clean-slate fixes to the structural limits Bitcoin cannot change without breaking backwards
-        compatibility:
-      </p>
+      <p class="eyebrow">{{ t('whyLotus.whyNotBitcoin.eyebrow') }}</p>
+      <h2 id="why-not-bitcoin">{{ t('whyLotus.whyNotBitcoin.heading') }}</h2>
+      <p>{{ t('whyLotus.whyNotBitcoin.intro') }}</p>
 
       <ol class="protocol-changes">
         <li class="change-card">
@@ -453,22 +429,18 @@ useHead({
     </section>
 
     <section aria-labelledby="chain-matrix" class="chain-matrix">
-      <h2 id="chain-matrix">How Lotus compares to other chains</h2>
-      <p>
-        Every blockchain makes real engineering tradeoffs. Here is how Lotus compares factually
-        against Bitcoin, Ethereum, Solana, and Bitcoin Cash / eCash across the properties that matter
-        for everyday payments, wallets, and smart contracts:
-      </p>
+      <h2 id="chain-matrix">{{ t('whyLotus.chainMatrix.heading') }}</h2>
+      <p>{{ t('whyLotus.chainMatrix.intro') }}</p>
       <div class="compare-wrap">
         <table class="compare-table chain-matrix-table">
           <thead>
             <tr>
-              <th scope="col">Dimension</th>
-              <th scope="col">Bitcoin (BTC)</th>
-              <th scope="col">Ethereum (ETH)</th>
-              <th scope="col">Solana (SOL)</th>
-              <th scope="col">Bitcoin Cash / eCash</th>
-              <th scope="col">Lotus (XPI)</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.dimension') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.bitcoin') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.ethereum') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.solana') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.bchEcash') }}</th>
+              <th scope="col">{{ t('whyLotus.chainMatrix.columns.lotus') }}</th>
             </tr>
           </thead>
           <tbody>

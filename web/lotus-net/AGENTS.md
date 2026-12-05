@@ -1,0 +1,24 @@
+# `web/lotus-net` — Agent Guidelines & Translation Sync Policy
+
+## i18n & Translation Sync Policy
+
+`web/lotus-net` uses `vue-i18n` with `app/locales/en.json` as the canonical key schema and six supported locales:
+
+- `app/locales/en.json` (English — canonical schema)
+- `app/locales/es.json` (Español)
+- `app/locales/vi.json` (Tiếng Việt)
+- `app/locales/zh.json` (简体中文)
+- `app/locales/ja.json` (日本語)
+- `app/locales/fr.json` (Français)
+
+Rules for every PR touching `web/lotus-net`:
+
+1. **Use `vue-i18n` for user-facing copy:** Any new or modified user-facing copy in translated shells or pages MUST go through `t(...)` / `$t(...)` (`useI18n({ useScope: "global" })`) rather than hardcoded strings.
+2. **Keep all 6 locales in sync in the same PR:** Whenever you add, rename, or remove keys in `en.json`, update `es.json`, `vi.json`, `zh.json`, `ja.json`, and `fr.json` with natural, idiomatic translations in the same commit/PR.
+3. **Run the parity check before committing:** Always run:
+   ```sh
+   npm --prefix web/lotus-net run test:i18n
+   ```
+   `scripts/check-i18n.mjs` also runs automatically inside `prepare:site` (before `dev`, `build`, and `generate`) and fails the build if any locale has missing keys, extra/orphan keys, empty or non-string values, or mismatched `{placeholder}` variables.
+4. **Brand names & terminology:** Keep `Lotus`, `XPI`, `Vase`, `Rapture`, `Explorer`, `Snowstorm`, and `Lotusia` untranslated. Never introduce `V2` / `v2` prefixes in localized user-facing copy.
+5. **Locale registration:** `app/utils/locales.ts` is the single source of truth for `SUPPORTED_LOCALES` and `LOCALE_STORAGE_KEY`, shared between `app/plugins/i18n.ts` and `app/app.vue`.

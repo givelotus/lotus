@@ -1,0 +1,293 @@
+{
+  "navigation": {
+    "skip": "跳至正文",
+    "home": "Lotus 首页",
+    "backToLotus": "返回 Lotus.net",
+    "shop": "商店",
+    "main": "主导航",
+    "menu": "菜单",
+    "closeMenu": "关闭菜单",
+    "whyLotus": "为什么选择 Lotus",
+    "wallets": "钱包",
+    "learn": "了解",
+    "developers": "开发者",
+    "explorer": "Explorer",
+    "explorerStatus": "Explorer 状态",
+    "downloads": "下载",
+    "getStarted": "快速开始",
+    "citizens": "Citizens",
+    "citizensTitle": "Lotusia Citizens",
+    "siteLinks": "探索 Lotus",
+    "moreLinks": "更多关于 Lotus",
+    "rapture": "Rapture",
+    "research": "研究",
+    "writing": "文章",
+    "history": "历史",
+    "gameplan": "路线图",
+    "community": "社区",
+    "updates": "动态",
+    "legacy": "Legacy",
+    "ecosystem": "生态"
+  },
+  "language": {
+    "label": "语言",
+    "select": "选择语言"
+  },
+  "home": {
+    "pageTitle": "首页",
+    "metaTitle": "Lotus · 货币由我们共同定义。",
+    "metaDescription": "由你自己掌控的数字现金——即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
+    "hero": {
+      "headingPrefix": "货币由",
+      "headingEmphasis": "我们共同定义。",
+      "promise": "由你自己掌控的数字现金——即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
+      "ctaWallet": "打开 Vase Web",
+      "ctaWhy": "为什么选择 Lotus？",
+      "ctaDevelopers": "开发者入口"
+    },
+    "founder": {
+      "role": "Lotus 创始人",
+      "nextQuote": "下一条引言",
+      "quote1": "为什么给邻居付一笔钱，非得让我们俩都在同一家公司开户？",
+      "quote2": "当通信经由中心化平台流转，审查便轻而易举；当货币经由中心化渠道流通，排斥便司空见惯。",
+      "quote2Title": "比特币之后是什么"
+    },
+    "why": {
+      "heading": "为什么选择 Lotus？",
+      "more": "阅读完整论述 →",
+      "card1": {
+        "title": "签名前即明确结果",
+        "bodyBefore": "每枚币的花费规则、输出与最高手续费都会在你确认",
+        "bodyStrong": "之前",
+        "bodyAfter": "完成验证。告别盲签与意外盗刷，也绝不会为失败交易支付手续费。"
+      },
+      "card2": {
+        "title": "全球规模的并行支付",
+        "body": "彼此独立的支付在多核 CPU 上并行验证，并借助快速最终性轮询在数秒内结算——日常结账不必排在他人的拥堵之后。"
+      },
+      "card3": {
+        "title": "锚定真实算力的公开供应",
+        "body": "新增 XPI 遵循直接锚定可验证挖矿算力的公开规则，同时每笔手续费都会永久销毁一部分。没有央行、没有货币委员会，也没有暗箱印钞机。"
+      }
+    },
+    "products": {
+      "heading": "支付、交流并核对收据。",
+      "vase": {
+        "subtitle": "日常支付",
+        "body": "如日常支付应用般简洁，没有银行把关或公开社交动态——在你点击“发送”之前，清晰核验离开钱包的每一分钱。",
+        "cta": "打开 Vase Web"
+      },
+      "rapture": {
+        "subtitle": "私密聊天与支付",
+        "body": "端到端加密的私密消息与论坛，内置原生 XPI 支付与防垃圾邮票。",
+        "cta": "探索 Rapture"
+      },
+      "explorer": {
+        "subtitle": "追踪一笔支付",
+        "body": "实时查看测试网上的每一笔支付——核对精确金额、手续费与区块确认。",
+        "ctaPublic": "打开 Lotus Explorer",
+        "ctaRecorded": "查看示例支付记录"
+      }
+    },
+    "ecosystem": {
+      "heading": "构建于 Lotus 之上",
+      "more": "查看完整生态 →",
+      "intro": "真实应用正在基于 Lotus 支付、原生代币与契约（covenants）蓬勃发展——涵盖非托管交易所、密封竞价拍卖以及无垃圾信息的通信与社交应用。",
+      "padmaswap": {
+        "subtitle": "代币与现货交易 · 测试预览",
+        "body": "发行 Lotus 原生代币，并在非托管恒定乘积流动池与限价单上交易——直接由 Lotus 契约强制执行，无需任何包装合约。",
+        "cta": "打开测试预览 ↗"
+      },
+      "clearforecasts": {
+        "subtitle": "预测市场 · 测试预览",
+        "body": "由链上花费规则自动结算的非托管二元预测与有界期货——没有运营方密钥，也没有中间人托管资金。",
+        "cta": "打开测试预览 ↗"
+      },
+      "bidenvelope": {
+        "subtitle": "密封竞价拍卖 · 测试预览",
+        "body": "防压哨狙击、防托价的在线密封竞价拍卖：在倒计时结束前，任何人——包括主办方——都无法窥视出价。",
+        "cta": "打开测试预览 ↗"
+      },
+      "rapture": {
+        "subtitle": "私密消息与货币",
+        "body": "类似 Signal/Telegram 的加密私密聊天与社区论坛，集成原生 XPI 支付与防垃圾邮票——不靠广告和算法即可杜绝垃圾信息。",
+        "cta": "探索 Rapture →"
+      },
+      "pairamour": {
+        "subtitle": "交友 · 即将接入 Lotus",
+        "body": "注重效率的现代务实交友（“找到你的互补伴侣”），致力于快速直接的联结——即将加入原生 Lotus 支付。",
+        "cta": "访问 pairamour.com ↗"
+      }
+    },
+    "bridge": {
+      "heading": "准备亲自体验——或着手开发？",
+      "try": {
+        "eyebrow": "30 秒上手",
+        "title": "发出你的第一笔支付",
+        "body": "在任意浏览器中打开 Vase Web，领取免费测试 XPI，向朋友转一笔账或在链上观看结算——零安装、零注册。",
+        "ctaStart": "快速开始",
+        "ctaJoin": "加入 Lotusia",
+        "ctaClaim": "领取测试 XPI",
+        "ctaRecorded": "查看示例支付记录"
+      },
+      "build": {
+        "eyebrow": "为开发者打造",
+        "title": "打造钱包、代币与契约",
+        "body": "使用驱动 Vase 的同款 SDK、Chronik 索引器与静态成本智能合约语言进行构建，并在开放规范中查阅每一条共识规则。",
+        "ctaPortal": "开发者门户",
+        "ctaQuickstart": "运行快速入门"
+      }
+    },
+    "resources": {
+      "history": "从比特币到 Lotus",
+      "gameplan": "阅读路线图",
+      "learn": "了解 Lotus 原理",
+      "community": "加入社区",
+      "downloads": "下载与发行版"
+    }
+  },
+  "whyLotus": {
+    "pageTitle": "为什么选择 Lotus",
+    "metaDescription": "人们真正可以自主选择的货币：即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
+    "status": "公开测试网 · 测试 XPI 无现金价值",
+    "heading": "为什么选择 Lotus？",
+    "lead1": "货币是人类协作的操作系统——然而几乎没有人能决定自己辛勤赚来的钱该遵循什么规则。传统货币在别人操控印钞机时悄悄缩水；大多数加密货币曾承诺提供出路，却演变成缓慢且骗局频发的赌场，一次误点就可能清空积蓄。",
+    "lead2Strong": "Lotus (XPI)",
+    "lead2After": " 是从第一性原理出发、为全人类打造的数字现金：快到足以应对日常结账，诚实到无人能操控发行，安全到钱包在签名前就向你呈现完整事实——并以赠予的方式开启流通。",
+    "cta": {
+      "tryVase": "体验 Vase Web（免费测试 XPI）",
+      "whyNotBitcoin": "为什么不是比特币？",
+      "compareChains": "公链对比",
+      "history": "阅读从比特币到 Lotus 的历程"
+    },
+    "promises": {
+      "heading": "用通俗的话讲清 Lotus 的不同之处",
+      "card1": {
+        "title": "钱包在签名前说清全部事实",
+        "bodyBefore": "在许多智能合约链上，网站可能诱导你签署“无限授权”，或在预览与上链之间改变状态。在 Lotus 上，每枚币的花费规则和最高手续费都会在你点击“发送”",
+        "bodyStrong": "之前",
+        "bodyAfter": "完成验证。没有盲签，没有意外盗刷，也不会因为交易失败而白白损失手续费。"
+      },
+      "card2": {
+        "title": "没有人能操控印钞机",
+        "body": "新增 XPI 依据直接锚定可验证挖矿算力的公开规则进入流通，且每笔手续费都会永久销毁一部分。没有央行、没有货币委员会，也没有关起门来的内部预售印钞。"
+      },
+      "card3": {
+        "title": "买杯咖啡无需排长队",
+        "body": "两位邻居在不同商店付款，本就没有理由彼此等待。Lotus 在多核 CPU 上并行验证互不冲突的交易，并将挖矿与快速最终性轮询相结合，让日常支付在数秒内完成——无需苦等十分钟，也不会被别人的拥堵竞价推高手续费。"
+      },
+      "card4": {
+        "title": "始于赠予，而非抛售",
+        "body": "多数加密项目要求你先买代币，再慢慢想它的用途。Lotus 以赠予起步：直接将第一笔余额交到人们手中，让邻里、商户和社区从第一天起就能建立真实的交易循环。"
+      }
+    },
+    "whyNotBitcoin": {
+      "eyebrow": "协议工程",
+      "heading": "为什么不是比特币？",
+      "intro": "比特币证明了无需央行也能运行点对点电子现金。Lotus 保留了比特币最坚实的基石——无许可工作量证明（PoW）与 UTXO 记账模型——同时从零开始解决了比特币在不破坏向后兼容的前提下无法修复的结构性瓶颈："
+    },
+    "chainMatrix": {
+      "heading": "Lotus 与其他公链的对比",
+      "intro": "每条区块链都在工程上做出了真实取舍。下表围绕日常支付、钱包安全与智能合约的核心维度，客观对比 Lotus 与比特币、以太坊、Solana 以及 Bitcoin Cash / eCash：",
+      "columns": {
+        "dimension": "对比维度",
+        "bitcoin": "Bitcoin (BTC)",
+        "ethereum": "Ethereum (ETH)",
+        "solana": "Solana (SOL)",
+        "bchEcash": "Bitcoin Cash / eCash",
+        "lotus": "Lotus (XPI)"
+      }
+    }
+  },
+  "downloads": {
+    "pageTitle": "下载",
+    "metaDescription": "下载适用于 Linux x86-64 的 Lotus 测试网节点、Lotus Compiler、Vase Web Wallet 及协议测试向量，或在 macOS 与 ARM64 上从源码构建。",
+    "heading": "下载",
+    "lead": "运行 Lotus 测试网节点、编译智能合约、打开 Vase Web，或使用公开协议测试向量验证你的实现。",
+    "node": {
+      "tag": "节点 · 0.34.1-testnet.1",
+      "titlePrefix": "Lotus 节点（",
+      "titleSuffix": "）",
+      "body": "内置 Chronik 索引器与 WebSocket 节点互联的 Lotus 测试网全节点。提供 Linux x86-64 预编译包；macOS 与 ARM64 可从源码构建。",
+      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "发行说明",
+      "linuxSetup": "Linux 部署指南",
+      "sourceBuild": "macOS / ARM64 源码构建"
+    },
+    "compiler": {
+      "tag": "编译器 · v0.1.0 · 版本 \"2026.2\"",
+      "titlePrefix": "Lotus Compiler（",
+      "titleSuffix": "）",
+      "bodyBefore": "将 Lotus Language 合约与代币策略编译为 Lotus VM P03 字节码、MAST 树及带静态 ",
+      "bodyAfter": " 上限的类型化 ABI 绑定。",
+      "ctaNpm": "通过 npm 安装",
+      "ctaTarball": "压缩包 (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "发行说明",
+      "npmPackage": "npm 包 ↗",
+      "languageSpec": "语言规范",
+      "contractGallery": "合约示例库 ↗"
+    },
+    "wallet": {
+      "tag": "钱包 · 测试网",
+      "title": "Vase Web Wallet",
+      "body": "直接在浏览器中收发测试 XPI。iOS 与 Android 原生客户端正在开发中。",
+      "ctaOpen": "打开 Vase Web",
+      "ctaStatus": "Vase Web 状态",
+      "ctaNative": "Vase Native"
+    },
+    "vectors": {
+      "tag": "一致性 · rev 00505898",
+      "title": "规范与测试向量",
+      "body": "机器可读的签名向量、地址向量以及多链浏览器钱包连接规范。",
+      "linkPsbt": "交易格式测试向量 (JSON)",
+      "linkBrowserConnect": "多链钱包连接规范",
+      "linkDirectory": "一致性测试向量目录 (JSON)"
+    }
+  },
+  "getStarted": {
+    "pageTitle": "快速开始",
+    "metaDescription": "在浏览器中打开 Vase Web，注册 Citizens 挖掘测试 XPI，并完成你的第一笔 Lotus 支付。",
+    "status": "公开测试网 · 测试 XPI 无现金价值",
+    "heading": "开始使用 Lotus",
+    "lead": "直接在浏览器中打开 Vase Web（无需安装），注册 Citizens 挖掘测试 XPI，几秒内发出你的第一笔支付。",
+    "step1": {
+      "title": "在浏览器中打开 Vase Web",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " 是 Lotus 官方浏览器钱包——无需下载或安装。在任意现代桌面或移动浏览器中打开它，创建钱包并妥善保存恢复备份，即可连接 Citizens、PadmaSwap 与 Rapture。",
+      "ctaOpen": "打开 Vase Web ↗",
+      "ctaCompare": "对比钱包",
+      "previewCloud": "打开 Vase Web 云端预览",
+      "previewLocal": "打开 Vase Web 本地预览"
+    },
+    "step2": {
+      "title": "在 Citizens 挖矿获取 XPI",
+      "bodyBefore": "注册 ",
+      "bodyCitizens": "Citizens",
+      "bodyMiddle": "，绑定你的 ",
+      "bodyVase": "Vase",
+      "bodyAfter": " 地址，即可直接利用设备的图形硬件在浏览器中挖掘测试 XPI。挖矿奖励会直接发送至你的 Vase 钱包，并在网络完成区块最终确认后自动解锁。",
+      "ctaSignUp": "注册 Citizens 并开始挖 XPI",
+      "ctaConnect": "绑定 Vase 地址",
+      "friendLabel": "或向朋友索取：",
+      "friendBody": "从 Vase 复制你的收款地址，分享给已经拥有测试 XPI 的朋友。",
+      "nodeLabel": "或运行全节点：",
+      "nodeLink": "下载并运行 Lotus 测试网节点",
+      "requestReview": "从评审账户申请测试 XPI",
+      "tradeLink": "与小组尝试直接交易",
+      "tradeAfter": "（余额到账后即可开始）。"
+    },
+    "step3": {
+      "title": "向朋友发出一笔支付（或观看链上结算）",
+      "bodyBefore": "向朋友索要他们的 Lotus 收款地址，粘贴或扫码填入",
+      "bodySend": "发送",
+      "bodyAfter": "页面。Vase 会在你确认前核验对方收到的精确金额以及最高网络手续费。一旦链上确认，这笔支付即最终生效。",
+      "ctaExplorer": "在 Explorer 观看结算",
+      "ctaLearn": "了解支付如何结算"
+    },
+    "faq": {
+      "heading": "常见问题"
+    }
+  }
+}
