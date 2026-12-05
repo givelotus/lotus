@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -28,6 +29,7 @@ var (
 	errIdentity    = errors.New("source identity mismatch")
 	errStalePin    = errors.New("source pin expired or changed")
 	errBudget      = errors.New("fork exceeds reconciliation budget")
+	errSourceBusy  = errors.New("native source HTTP 503")
 )
 
 type binding struct {
@@ -83,7 +85,9 @@ type sourceStatus struct {
 	Binding    binding  `json:"binding"`
 	Coverage   coverage `json:"coverage"`
 	Caps       struct {
-		Blocks bool `json:"blocks"`
+		Blocks       bool `json:"blocks"`
+		Transactions bool `json:"transactions"`
+		Outputs      bool `json:"outputs"`
 	} `json:"capabilities"`
 }
 
@@ -121,6 +125,7 @@ type observation struct {
 	snapshot snapshot
 	token    string
 	height   int64
+	economic bool
 }
 
 func unsigned(value string, max uint64) (int64, bool) {
@@ -129,6 +134,25 @@ func unsigned(value string, max uint64) (int64, bool) {
 }
 
 func (s source) get(ctx context.Context, route string, query url.Values, out any) error {
+	// Native pinned reads are serialized by the index across clients. Brief
+	// contention with the Explorer is retriable within the polling deadline;
+	// never retry a stale pin or convert failed reads into qualified facts.
+	for retry := 0; ; retry++ {
+		err := s.getOnce(ctx, route, query, out)
+		if !errors.Is(err, errSourceBusy) || retry == 3 {
+			return err
+		}
+		timer := time.NewTimer(time.Duration(50<<retry) * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func (s source) getOnce(ctx context.Context, route string, query url.Values, out any) error {
 	u := s.base.ResolveReference(&url.URL{Path: sourcePrefix + route, RawQuery: query.Encode()})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -143,6 +167,8 @@ func (s source) get(ctx context.Context, route string, query url.Values, out any
 	switch res.StatusCode {
 	case http.StatusConflict:
 		return errStalePin
+	case http.StatusServiceUnavailable:
+		return errSourceBusy
 	case http.StatusOK:
 	default:
 		return fmt.Errorf("source %s returned HTTP %d", route, res.StatusCode)
@@ -171,7 +197,7 @@ func (s source) open(ctx context.Context) (observation, error) {
 		return observation{}, errors.New("source lacks a ready observation covering block one")
 	}
 	obs := observation{snapshot: snapshot{s.id.Binding, status.Indexed.Hash, status.Indexed.Height,
-		status.Epoch, status.Generation}, height: height}
+		status.Epoch, status.Generation}, height: height, economic: status.Caps.Transactions && status.Caps.Outputs}
 	checkpoint, token, err := s.page(ctx, obs, 1, 2)
 	if err != nil {
 		return observation{}, err

@@ -1,12 +1,19 @@
 import {createHash} from 'node:crypto';
 import {
-  DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS, computeEnergyPriceSnapshot,
+  DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS, METHODOLOGY_VERSION, computeEnergyPriceSnapshot,
   computeEnergyPriceHistory, computeNetworkStatsSnapshot, computeNetworkStatsHistory,
 } from './dist/oracle.js';
+import {bundledDatasets,datasets,schedules,qualify,validDate} from './economic-data.mjs';
+import {durableSeries,durableItems} from './durable-history.mjs';
 
-const oracleRoutes = new Set(['/stats', '/stats/history', '/price', '/price/history']);
+const oracleRoutes = new Set(['/stats', '/stats/history', '/price', '/price/history',
+  '/electricity/history','/mining/efficiency/history','/oracle/methodology']);
 export const isOracleRoute = route => oracleRoutes.has(route);
 const digits = /^(0|[1-9][0-9]*)$/;
+const nativeHistory = new Set(['/stats/history','/price/history']);
+const sourceHistory = new Set(['/electricity/history','/mining/efficiency/history']);
+const day = 86400000;
+const MAX_RESPONSE_BYTES = 262144;
 
 function result(status, data, observation) {
   const json = status === 200
@@ -16,86 +23,238 @@ function result(status, data, observation) {
         coverage: observation?.coverage ?? null};
   return {status, bytes: Buffer.from(JSON.stringify(json))};
 }
+const invalid = meaning => result(400,{code:'invalid_request',meaning});
+const unavailable = meaning => result(503,{code:'index_unavailable',meaning});
+const stale = (meaning,observation) => result(409,{code:'stale_snapshot',meaning},observation);
 
-function invalid(meaning) {
-  return result(400, {code: 'invalid_request', meaning});
+function queryValue(search,key,fallback,max) {
+  const raw=search.get(key);
+  if(raw===null)return fallback;
+  if(!digits.test(raw))return null;
+  const value=Number(raw);
+  return Number.isSafeInteger(value)&&value>=1&&value<=max?value:null;
 }
-
-function queryValue(search, key, fallback, max) {
-  const raw = search.get(key);
-  if (raw === null) return fallback;
-  if (!digits.test(raw)) return null;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 1 && value <= max ? value : null;
-}
-
-function tokenDigest(token) {
-  return createHash('sha256').update(token).digest('hex');
-}
-
-function cursorValue(cursor, token, route, interval) {
-  if (!cursor || cursor.length > 2048 || !token) return null;
+function digest(v){return createHash('sha256').update(v).digest('hex');}
+function decodeCursor(cursor) {
+  if(!cursor||cursor.length>2048)return null;
   try {
-    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (value.route !== route || value.interval !== interval || value.snapshot !== tokenDigest(token) ||
-        !Number.isSafeInteger(value.offset) || value.offset < 1 ||
-        value.offset >= MAX_WINDOW_BLOCKS) return null;
-    return value.offset;
-  } catch { return null; }
+    const v=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8'));
+    return v && typeof v.query==='string' && typeof v.snapshot==='string' &&
+      typeof v.revision==='string' && Number.isSafeInteger(v.offset) && v.offset>=1 && v.offset<=1200 &&
+      typeof v.from==='string' && typeof v.to==='string' ? v:null;
+  }catch{return null;}
 }
-
-export async function oracleRead(source, route, search, verified, signal, testnetReference) {
-  const history = route.endsWith('/history');
-  const allowed = new Set(history ? ['interval', 'page_size', 'cursor', 'snapshot_token'] : ['window_blocks', 'snapshot_token']);
-  for (const key of search.keys()) {
-    if (!allowed.has(key) || search.getAll(key).length !== 1) return invalid('Unsupported or repeated oracle query parameter.');
-  }
-  const token = search.get('snapshot_token');
-  if (token !== null && (!token || token.length > 2048)) return invalid('Invalid snapshot token.');
-  const windowBlocks = history ? MAX_WINDOW_BLOCKS : queryValue(search, 'window_blocks', DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS);
-  if (windowBlocks === null) return invalid('window_blocks must be in 1..720.');
-  const interval = search.get('interval') ?? '1d';
-  const pageSize = history ? queryValue(search, 'page_size', 100, 100) : 100;
-  if ((interval !== '1h' && interval !== '1d') || pageSize === null) return invalid('Use 1h or 1d and a page_size in 1..100.');
-  const cursor = search.get('cursor');
-  const offset = cursor === null ? 0 : cursorValue(cursor, token, route, interval);
-  if (offset === null) return invalid('Invalid history cursor.');
-
-  const observation = await source.collect({windowBlocks, signal});
-  const {snapshot, coverage, blocksAsc} = observation;
-  if (snapshot.service_epoch !== verified.service_epoch || snapshot.generation !== verified.generation ||
-      snapshot.tip !== verified.indexed_anchor?.block_id || snapshot.height !== verified.indexed_anchor?.height ||
-      snapshot.tip !== verified.authoritative_anchor?.block_id || !coverage.complete) {
-    return result(503, {code: 'index_unavailable', meaning: 'Chronik changed publication while calculating statistics.'});
-  }
-  if (token !== null && token !== observation.snapshot_token) {
-    return result(409, {code: 'stale_snapshot', meaning: 'The oracle snapshot changed.'}, observation);
-  }
-
-  // Native Chronik exposes exact outputs, but not full subsidy/fee allocation,
-  // monetary-state issuance or protocol burns. These values remain unknown.
-  const metrics = blocksAsc.map(block => ({
-    height: block.height, time: block.time, bits: block.bits,
-    nonCoinbaseTxCount: block.nonCoinbaseTxCount,
-    coinbasePayoutAtoms: block.height > 0n ? block.grossNativeCoinbasePayoutAtoms : null,
-    totalSubsidyAtoms: null, minerRewardAtoms: null, stakerRewardAtoms: null,
-    treasuryRewardAtoms: null, burnedAtoms: null,
+function dateTime(value, step) {
+  if (validDate(value)) value += 'T00:00:00Z';
+  if(typeof value!=='string'||value.slice(0,4)<'1970'||value.slice(0,4)>'2200'||!/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(value))return null;
+  const n=Date.parse(value);
+  return Number.isFinite(n)&&new Date(n).toISOString().replace('.000Z','Z')===value&&n%step===0?n:null;
+}
+function iso(n){return new Date(n).toISOString().replace('.000Z','Z');}
+function rangeFor(search, interval, cursor, now=Date.now()){
+  const step=interval==='1h'?3600000:day,limit=interval==='1h'?168:366;
+  const fromValue=search.get('from'),toValue=search.get('to');
+  const upper=toValue!==null?dateTime(toValue,step):cursor?dateTime(cursor.to,step):Math.floor(now/step)*step+step;
+  const lower=fromValue!==null?dateTime(fromValue,step):cursor?dateTime(cursor.from,step):upper===null?null:upper-limit*step;
+  return lower===null||upper===null||lower<Date.UTC(1970,0,1)||upper>=Date.UTC(2201,0,1)||lower>=upper||upper-lower>limit*step?null:{from:iso(lower),to:iso(upper),interval,limit};
+}
+function optionsFor(search,context){
+  const raw=search.get('as_known_at');
+  if(raw!==null&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(raw)||!Number.isFinite(Date.parse(raw))||
+    iso(Date.parse(raw))!==raw||raw<'1900-01-01T00:00:00Z'||Date.parse(raw)>(context.now?.()??Date.now())))return null;
+  return {asKnownAt:raw};
+}
+function isVerified(observation,verified){
+  const {snapshot,coverage}=observation;
+  return snapshot.service_epoch===verified.service_epoch&&snapshot.generation===verified.generation&&
+    snapshot.tip===verified.indexed_anchor?.block_id&&snapshot.height===verified.indexed_anchor?.height&&
+    snapshot.tip===verified.authoritative_anchor?.block_id&&snapshot.height===verified.authoritative_anchor?.height&&coverage.complete;
+}
+async function loadDatasets(context, signal, asKnownAt, sourceRange=null, allRevisions=false){
+  if(context.dataset) return context.dataset;
+  if(!context.readStats){if(allRevisions)throw new Error('Persistent source audit unavailable');return bundledDatasets();}
+  const query=new URLSearchParams();
+  if(asKnownAt)query.set('as_known_at',asKnownAt);
+  if(sourceRange){query.set('from',sourceRange.from);query.set('to',sourceRange.to);}
+  if(allRevisions)query.set('revisions','all');
+  const suffix=query.size?'?'+query:'';
+  const [electricity,efficiency]=await Promise.all([
+    context.readStats('/v1/stats/sources/electricity'+suffix,signal),
+    context.readStats('/v1/stats/sources/efficiency'+suffix,signal),
+  ]);
+  return datasets(electricity,efficiency);
+}
+function methodology(testnet,identity){
+  return {methodology_version:METHODOLOGY_VERSION,kind:'energy_spend_reference',market_price:false,
+    sources:{electricity:{series_id:'EIA-EPM-5.3-US-industrial-monthly',provider:'U.S. Energy Information Administration',unit:'USD/kWh',
+      source_url:'https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx',provenance_url:'https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_03',kind:'industrial retail, not wholesale'},
+      efficiency:{series_id:'lotus-blake3-nonce-trial-efficiency',unit:'J/GH',method:'Curated measured complete Lotus nonce trials and same-boundary energy, or separately labeled versioned testnet scenario; generic BLAKE3 and SHA-256 benchmarks are not comparable.'}},
+    network_qualification:{network:testnet?'testnet':'other',commercial_eligible:false,profile:identity?.profile??null,block_one:identity?.block_one??null},
+    formulas:{expected_work:'floor(2^256 / (target + 1)) complete Lotus PoW nonce trials',
+      energy_kwh:'sum(expected_work × efficiency_j_per_gh / 3600000000000000)',
+      avu_per_xpi:'energy_kwh × 1000000 / matching_reward_atoms',
+      usd_per_xpi:'sum(block_energy_kwh × dated_usd_per_kwh) × 1000000 / matching_reward_atoms'},
+    units:{avu:'1 kWh',xpi:'1000000 atoms',efficiency:'joules per billion complete Lotus PoW nonce trials'},
+    precision:'Exact integer/rational arithmetic, rounded once to 24 significant decimal digits, no exponent notation.',
+    historical_selection:'UTC native block timestamp; revised observations by default, optional as_known_at restricts to recorded verified availability. Latest prior observation is used with effective date and freshness visible; no future backfill.',
+    source_freshness:'Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Measured complete-trial efficiency requires curated source health and an effective date at most 365 days old. Model assumptions are not measured benchmarks.',
+    limits:'Gross native coinbase payout is a testnet proxy, excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.',
+    merchant_policy:'No market, guarantee, redemption, acceptance discount, markup, treasury limit or quote lock is set by this oracle. Public testnet is noncommercial.'};
+}
+function metricsFrom(blocksAsc){
+  return blocksAsc.map(block=>({
+    height:block.height,time:block.time,bits:block.bits,nonCoinbaseTxCount:block.nonCoinbaseTxCount,
+    coinbasePayoutAtoms:block.height>0n?block.grossNativeCoinbasePayoutAtoms:null,
+    totalSubsidyAtoms:null,minerRewardAtoms:null,stakerRewardAtoms:null,treasuryRewardAtoms:null,burnedAtoms:null,
   }));
-  const observedAt = new Date().toISOString();
-  const rewardBasis = testnetReference ? 'native_coinbase_payout' : 'verified_miner_reward';
-  let data;
-  if (route === '/stats') data = computeNetworkStatsSnapshot(metrics, {windowBlocks, observedAt});
-  else if (route === '/price') data = computeEnergyPriceSnapshot(metrics, {windowBlocks, observedAt, rewardBasis});
-  else {
-    const items = route === '/stats/history' ? computeNetworkStatsHistory(metrics, {interval})
-      : computeEnergyPriceHistory(metrics, {interval, rewardBasis});
-    if (offset >= items.length && offset !== 0) return invalid('History cursor exceeds the observation.');
-    const next = offset + pageSize;
-    const exhausted = next >= items.length;
-    data = {
-      items: items.slice(offset, next), exhausted,
-      next_cursor: exhausted ? null : Buffer.from(JSON.stringify({route, interval, offset: next, snapshot: tokenDigest(observation.snapshot_token)})).toString('base64url'),
-    };
+}
+export async function oracleRead(source,route,search,verified,signal,testnetReference,context={}){
+  const history=nativeHistory.has(route), observations=sourceHistory.has(route), paged=history||observations;
+  const allowed=new Set(route==='/oracle/methodology'?['snapshot_token']:paged
+    ?['interval','page_size','cursor','snapshot_token','from','to','as_known_at']
+    :route==='/stats'?['window_blocks','snapshot_token']:['window_blocks','snapshot_token','as_known_at','strict']);
+  if(observations)allowed.add('revisions');
+  for(const key of search.keys())if(!allowed.has(key)||search.getAll(key).length!==1)return invalid('Unsupported or repeated oracle query parameter.');
+  if(observations&&search.has('interval'))return invalid('Source observations are dated records, not interval aggregates.');
+  const selection=optionsFor(search,context);
+  if(!selection)return invalid('Invalid as_known_at UTC timestamp.');
+  const {asKnownAt}=selection;
+  const strict=search.get('strict');
+  if(strict!==null&&strict!=='true'&&strict!=='false')return invalid('strict must be true or false.');
+  const token=search.get('snapshot_token');
+  if(token!==null&&(!token||token.length>2048))return invalid('Invalid snapshot token.');
+  const interval=search.get('interval')??'1d';
+  const pageSize=paged?queryValue(search,'page_size',100,100):100;
+  if((interval!=='1h'&&interval!=='1d')||pageSize===null)return invalid('Use 1h or 1d and a page_size in 1..100.');
+  const cursorRaw=search.get('cursor'),cursor=cursorRaw===null?null:decodeCursor(cursorRaw);
+  if(cursorRaw!==null&&(!cursor||!token||cursor.snapshot!==digest(token)))return invalid('Invalid history cursor.');
+  const range=history?rangeFor(search,interval,cursor,context.now?.()??Date.now()):null;
+  if(history&&!range)return invalid('Use aligned UTC from/to between 1970 and 2200, at most 168 hours or 366 days; to is exclusive.');
+  const sourceFrom=observations?(search.get('from')??(cursor?.from||null)):null;
+  const sourceTo=observations?(search.get('to')??(cursor?.to||null)):null;
+  const allRevisions=observations&&search.get('revisions')==='all';
+  if(observations&&search.has('revisions')&&!allRevisions)return invalid('Use revisions=all for an explicit source audit.');
+  let sourceRange=null;
+  if(observations&&(sourceFrom!==null||sourceTo!==null)){
+    const valid=s=>validDate(s)&&s>='1900-01-01'&&s<='2200-12-31';
+    if(!valid(sourceFrom)||!valid(sourceTo)||sourceFrom>=sourceTo)return invalid('Use inclusive from and exclusive to UTC dates between 1900 and 2200.');
+    const start=new Date(sourceFrom),limit=new Date(start);
+    limit.setUTCFullYear(start.getUTCFullYear()+(allRevisions?2:20));
+    if(Date.parse(sourceTo)>limit.getTime())return invalid('Source range exceeds its bounded query interval.');
+    sourceRange={from:sourceFrom,to:sourceTo};
   }
-  return result(200, data, observation);
+  if(allRevisions&&(!sourceRange||asKnownAt))return invalid('All revisions require an explicit range up to two years without as_known_at.');
+  const requestedRange=search.has('from')||search.has('to');
+  const durable=history&&!!context.readStats;
+  // Preserve legacy recent-window history when no persistent source is configured.
+  // An explicit requested range must not silently return the recent window.
+  if(history&&requestedRange&&!durable)return unavailable('Durable chain history is not configured.');
+  const windowBlocks=history?(durable?1:MAX_WINDOW_BLOCKS):observations||route==='/oracle/methodology'?1:queryValue(search,'window_blocks',DEFAULT_WINDOW_BLOCKS,MAX_WINDOW_BLOCKS);
+  if(windowBlocks===null)return invalid('window_blocks must be in 1..720.');
+  const qkey=digest(JSON.stringify({route,interval,range:history?range:null,sourceFrom,sourceTo,allRevisions,asKnownAt,method:METHODOLOGY_VERSION}));
+  if(cursor&&cursor.query!==qkey)return invalid('History cursor does not match this query.');
+  const observation=await source.collect({windowBlocks,signal});
+  if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
+  if(token!==null&&token!==observation.snapshot_token)return stale('The oracle snapshot changed.',observation);
+  if(route==='/oracle/methodology')return result(200,methodology(testnetReference,context.identity),observation);
+  let dataset, data, items, historyCoverage, historyRevision;
+  const observedAt=new Date(context.now?.()??Date.now()).toISOString();
+  const rewardBasis=testnetReference?'native_coinbase_payout':'verified_miner_reward';
+  try{
+    if(durable){
+      const query=new URLSearchParams({from:range.from,to:range.to,interval});
+      if(asKnownAt)query.set('as_known_at',asKnownAt);
+      const raw=await context.readStats('/v1/stats/economic?'+query,signal);
+      const validated=durableSeries(raw,context.identity,observation.snapshot,range);
+      dataset=validated.sourceData;
+      historyRevision=raw.revision;
+      items=durableItems(raw,dataset,route,testnetReference,asKnownAt);
+      const step=interval==='1h'?3600000:day;
+      const earliest=Math.floor(Number(raw.timestamp_from)*1000/step)*step;
+      const latest=Math.floor(Number(raw.timestamp_through)*1000/step)*step;
+      const rangeObserved=Date.parse(range.from)>=earliest&&Date.parse(range.to)<=latest;
+      historyCoverage={scope:'canonical_timestamp_buckets',from:range.from,to:range.to,
+        complete:rangeObserved,chain_complete:true,
+        reason:rangeObserved?'Canonical nonempty native timestamp buckets; future blocks may carry earlier timestamps.'
+          :'Requested dates extend beyond observed complete timestamp buckets; canonical heights are covered, gaps are not zero values.',
+        timestamp_from:raw.timestamp_from,timestamp_through:raw.timestamp_through};
+    }else if(route==='/stats'){
+      data=computeNetworkStatsSnapshot(metricsFrom(observation.blocksAsc),{windowBlocks,observedAt});
+      data.accounting={scope:'bounded_native_window',reason:'Native reward allocation, protocol burns and reconciled monetary supply unavailable.'};
+      if(context.readStats){
+        const now=context.now?.()??Date.now();
+        const to=Math.floor(now/day)*day+day;
+        const range={from:iso(to-day),to:iso(to),interval:'1d',limit:1};
+        try{
+          const raw=await context.readStats('/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),signal);
+          durableSeries(raw,context.identity,observation.snapshot,range);
+          data.accounting={...data.accounting,history_revision:raw.revision,totals:raw.totals??null,scope:'genesis_reconciled_native_facts'};
+        }catch(error){
+          if(signal.aborted)throw error;
+          data.accounting.history_unavailable=true;
+        }
+      }
+    }else{
+      dataset=await loadDatasets(context,signal,asKnownAt,sourceRange,allRevisions);
+      if(observations){
+        const kind=route==='/electricity/history'?'electricity':'efficiency';
+        items=dataset[kind].filter(r=>(!sourceFrom||r.effective_from>=sourceFrom)&&(!sourceTo||r.effective_from<sourceTo)&&
+          (!asKnownAt||Date.parse(r.first_verified_at)<=Date.parse(asKnownAt)))
+          .sort((a,b)=>a.effective_from.localeCompare(b.effective_from)||a.first_verified_at.localeCompare(b.first_verified_at)||a.id.localeCompare(b.id));
+      }else{
+        const metrics=metricsFrom(observation.blocksAsc),options={...schedules(dataset,asKnownAt),rewardBasis};
+        if(route==='/price') {
+          data=computeEnergyPriceSnapshot(metrics,{...options,windowBlocks,observedAt});
+          data.qualification=qualify(data,testnetReference,dataset,context.now?.()??Date.now());
+          data.qualification.profile=context.identity?.profile??null;
+          data.qualification.block_one=context.identity?.block_one??null;
+          data.dataset_revision=dataset.revision;
+          data.mode=asKnownAt?'as_known':'revised';
+          data.as_known_at=asKnownAt;
+          data.source_health=dataset.health;
+          if(strict==='true'&&!data.qualification.strict_eligible)return unavailable('Strict verified commercial reference is unavailable.');
+        }else{
+          items=route==='/stats/history'?computeNetworkStatsHistory(metrics,{interval}):computeEnergyPriceHistory(metrics,{...options,interval});
+          const step=interval==='1h'?3600000:day;
+          historyCoverage={scope:'recent_window',
+            from:items.length?items[0].bucket_start:null,to:items.length?iso(Date.parse(items.at(-1).bucket_start)+step):null,complete:false,
+            reason:'Only a bounded recent canonical block window; not durable date-range history.',
+            from_height:metrics[0]?.height.toString()??null,through_height:metrics.at(-1)?.height.toString()??null};
+        }
+      }
+    }
+    if(context.recheck&&!(await context.recheck(observation.snapshot,signal)))return unavailable('Chronik changed publication while reading the economic data.');
+  }catch(error){
+    if(signal.aborted)throw error;
+    return unavailable('Qualified economic source or chain history is temporarily unavailable.');
+  }
+  if(paged){
+    const revision=digest(JSON.stringify({dataset:dataset?.revision??null,history:historyRevision??null,method:METHODOLOGY_VERSION,
+      content:digest(JSON.stringify(items))}));
+    if(cursor&&cursor.revision!==revision)return stale('The economic dataset revision changed.',observation);
+    const offset=cursor?.offset??0;
+    if(offset>=items.length&&offset!==0)return invalid('History cursor exceeds the observation.');
+    // A caller may ask for up to 100 items, but long provenance records
+    // cannot exceed the Explorer's bounded 256KiB response envelope.
+    let take=pageSize;
+    for(;;){
+      const next=offset+take,exhausted=next>=items.length;
+      const page={items:items.slice(offset,next),exhausted,next_cursor:exhausted?null:Buffer.from(JSON.stringify({
+        query:qkey,snapshot:digest(observation.snapshot_token),revision,offset:next,
+        from:history?range.from:sourceFrom??'',to:history?range.to:sourceTo??'',
+      })).toString('base64url'),
+        dataset_revision:dataset?.revision??null,history_revision:historyRevision??null,
+        mode:allRevisions?'all_revisions':asKnownAt?'as_known':'revised',as_known_at:asKnownAt};
+      if(history)Object.assign(page,{history_coverage:historyCoverage,source_health:dataset?.health??null,qualification:{network:testnetReference?'testnet':'other',commercial_eligible:false,chain:'qualified'}});
+      if(observations)Object.assign(page,{series:route==='/electricity/history'?'electricity':'efficiency',origin:dataset.origin,health:dataset.health});
+      const response=result(200,page,observation);
+      if(response.bytes.length<=MAX_RESPONSE_BYTES)return response;
+      if(take<=1)return unavailable('A source observation exceeds the public response bound.');
+      take=Math.max(1,Math.floor(take/2));
+    }
+  }
+  const response=result(200,data,observation);
+  if(response.bytes.length>MAX_RESPONSE_BYTES)return unavailable('Economic response exceeds its public size bound.');
+  return response;
+
 }

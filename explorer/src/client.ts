@@ -14,7 +14,7 @@ export type RequestAttempt={attempt:number;status:number|null;code:string|null;m
 export type RequestTrace={url:string;method:string;attempts:RequestAttempt[];outcome:'success'|'error'|'cancelled'|'deadline'};
 export type RetryPolicy={deadlineMs?:number;backoffMs?:readonly number[]};
 export const decimal = (value:unknown, max:bigint=340282366920938463463374607431768211455n):string => {
-  if(typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value) || value.length>39 || (max!==undefined && BigInt(value)>max)) throw new Error('Invalid canonical unsigned integer');
+  if(typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value) || value.length>max.toString().length || BigInt(value)>max) throw new Error('Invalid canonical unsigned integer');
   return value;
 };
 export const hash = (value:unknown):string => { if(typeof value!=='string'|| !/^[0-9a-f]{64}$/.test(value)) throw new Error('Invalid native-order identity'); return value; };
@@ -31,7 +31,7 @@ export function validateTree(value:unknown,key='',depth=0): asserts value is Jso
   if(key==='header_wire' && (typeof value!=='string'|| !/^[0-9a-f]{268}$/.test(value))) throw new Error('Invalid 134-byte header');
   if(key==='bytes_hex' && (typeof value!=='string'||value.length>65536|| !/^(?:[0-9a-f]{2})*$/.test(value))) throw new Error('Invalid wire chunk');
   if(Array.isArray(value)) { if(key==='branches'||key==='roots')value.forEach(hash); if(key==='matching_positions')value.forEach(v=>decimal(v,255n)); if(key==='paths')for(const path of value){if(!Array.isArray(path))throw new Error('Invalid ordered path');path.forEach(v=>decimal(v,255n));} if(value.length>4096) throw new Error('Array limit'); value.forEach(v=>validateTree(v,'',depth+1)); }
-  else if(value && typeof value==='object') { if(Object.keys(value).length>128) throw new Error('Object limit'); for(const [k,v] of Object.entries(value)) validateTree(v,k,depth+1); }
+  else if(value && typeof value==='object') { if(Object.keys(value).length>128) throw new Error('Object limit'); for(const [k,v] of Object.entries(value)) { const record=value as Record<string,unknown>; if(k==='value' && (record.series==='electricity'||record.series==='efficiency') && (record.unit==='USD/kWh'||record.unit==='J/GH')) decimalString(v); else validateTree(v,k,depth+1); } }
   else if(!['string','boolean'].includes(typeof value)&&value!==null) throw new Error('Invalid JSON value');
   if(typeof value==='string' && value.length>262144) throw new Error('String limit');
 }
@@ -144,7 +144,7 @@ export class PinnedView {
  }
 }
 
-const U8=255n,U32=4294967295n,U64=18446744073709551615n;
+const U8=255n,U32=4294967295n,U64=18446744073709551615n,U256=(1n<<256n)-1n;
 function requireFields(o:ObjectValue,fields:string[]){for(const f of fields)if(!(f in o))throw new Error('Missing response field: '+f);}
 function bool(v:unknown){if(typeof v!=='boolean')throw new Error('Expected boolean');}
 function literal(v:unknown,want:string|boolean|null){if(v!==want)throw new Error('Expected '+String(want));}
@@ -174,14 +174,16 @@ function asset(o:ObjectValue){hash(o.token_id);location(o.first_seen,true);field
 function event(o:ObjectValue){hash(o.token_id);location(o.location,true);for(const k of ['spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units'])decimal(o[k]);bool(o.has_mint_input);}
 function wire(o:ObjectValue,query:URLSearchParams){fields(o,['txid','txhash'],{total_bytes:U64,offset:U64});hex(o.bytes_hex);const length=BigInt(String(o.bytes_hex).length/2),offset=BigInt(String(o.offset)),total=BigInt(String(o.total_bytes));const requestedOffset=BigInt(decimal(query.get('offset')??'0',U64)),requestedLength=BigInt(decimal(query.get('length')??'32768',32768n));if(requestedLength===0n||offset!==requestedOffset||offset>total||length>requestedLength||offset+length>total)throw new Error('Invalid wire range');if(offset+length===total)literal(o.next_offset,null);else{u64(o.next_offset);if(length===0n||BigInt(String(o.next_offset))!==offset+length)throw new Error('Invalid wire continuation');}}
 function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
-const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>64) throw new Error('Invalid canonical decimal string'); return v; };
+const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>128) throw new Error('Invalid canonical decimal string'); return v; };
 function statsData(o:ObjectValue){
- text(o.observed_at,64); decimal(o.window_blocks,720n); decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
+ text(o.observed_at,64); decimal(o.window_blocks,720n); decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
  const s=object(o.supply);
  for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
  const r=object(o.rewards);
  for(const k of ['total_subsidy_atoms','miner_atoms','staker_atoms','treasury_atoms','burned_fees_atoms'])if(r[k]!==null)decimal(r[k]);
+ if('foundation_atoms' in r&&r.foundation_atoms!==null)decimal(r.foundation_atoms);
+ if('net_issuance_atoms' in r&&r.net_issuance_atoms!==null){if(typeof r.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(r.net_issuance_atoms))throw new Error('Invalid signed atom count');}
  if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
  decimal(object(o.activity).non_coinbase_tx_count);
  requireFields(o,['mempool','mining_pool']);
@@ -189,17 +191,19 @@ function statsData(o:ObjectValue){
  if(o.mining_pool!==null){const p=object(o.mining_pool);for(const k of ['fee_bps','active_workers','share_window_secs','blocks_found','payout_count'])decimal(p[k]);text(p.observed_at,64);}
 }
 function statsHistoryItem(o:ObjectValue){
- text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs);
+ text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256);
  decimal(o.non_coinbase_tx_count);
  for(const k of ['issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])if(o[k]!==null)decimal(o[k]);
+ for(const k of ['circulating_atoms','miner_atoms','foundation_atoms','treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
+ if('net_issuance_atoms' in o&&o.net_issuance_atoms!==null){if(typeof o.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(o.net_issuance_atoms))throw new Error('Invalid signed atom count');}
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);
  requireFields(o,['avu_per_xpi','usd_per_xpi']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block); if(o.hashrate_hs!==null)decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
- const a=object(o.assumptions); text(a.algorithm,64); text(a.hardware_profile,128); decimalString(a.efficiency_j_per_gh);
+ if(o.kwh_per_block!==null)decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block,U256); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
+ const a=object(o.assumptions); text(a.algorithm,64); text(a.hardware_profile,200); if(a.efficiency_j_per_gh!==null)decimalString(a.efficiency_j_per_gh);
  requireFields(a,['usd_per_kwh','rate_source','rate_effective_date']);
  if(a.usd_per_kwh!==null)decimalString(a.usd_per_kwh);
  if(a.rate_source!==null)text(a.rate_source,256);
@@ -210,7 +214,7 @@ function priceHistoryItem(o:ObjectValue){
  requireFields(o,['avu_per_xpi','usd_per_xpi','usd_per_kwh']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms); decimalString(o.efficiency_j_per_gh);
+ if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms); if(o.efficiency_j_per_gh!==null)decimalString(o.efficiency_j_per_gh);
  if(o.usd_per_kwh!==null)decimalString(o.usd_per_kwh);
 }
 export function validateRoute(route:string,data:ObjectValue){
@@ -220,6 +224,12 @@ export function validateRoute(route:string,data:ObjectValue){
  else if(path==='/stats/history'){for(const o of list(data))statsHistoryItem(o);}
  else if(path==='/price'){priceData(data);}
  else if(path==='/price/history'){for(const o of list(data))priceHistoryItem(o);}
+ else if(path==='/electricity/history'||path==='/mining/efficiency/history'){
+  const kind=path==='/electricity/history'?'electricity':'efficiency';
+  for(const o of list(data)){literal(o.series,kind);text(o.id,128);text(o.effective_from,10);decimalString(o.value);literal(o.unit,kind==='electricity'?'USD/kWh':'J/GH');text(o.first_verified_at,64);text(o.source_url,2048);}
+ }
+ else if(path==='/oracle/methodology'){text(data.methodology_version,64);literal(data.market_price,false);}
+
  else if((match=path.match(/^\/blocks\/(by-height\/)?([^/]+)$/))){block(data,true);if(match[1]){if(data.height!==match[2])throw new Error('Wrong block height');}else if(data.block_id!==match[2])throw new Error('Wrong block identity');}
  else if((match=path.match(/^\/blocks\/([^/]+)\/transactions$/))){for(const o of list(data)){transaction(o);if(object(o.location).block_id!==match[1])throw new Error('Wrong transaction block');}}
  else if((match=path.match(/^\/transactions\/by-(id|hash)\/([^/]+)$/))){transaction(data,true);if(data[match[1]==='id'?'txid':'txhash']!==match[2])throw new Error('Wrong transaction identity');}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -25,16 +26,17 @@ type store struct {
 }
 
 type state struct {
-	activeSlot              int16
-	rebuildPhase            string
-	retiredPending          bool
-	stagedHeight            int64
-	stagedHash              string
-	revision, attempt       int64
-	tipHeight, sourceHeight int64
-	tipHash, sourceHash     string
-	observed, validated     time.Time
-	freshness               string
+	activeSlot                             int16
+	rebuildPhase                           string
+	retiredPending                         bool
+	stagedHeight                           int64
+	stagedHash                             string
+	revision, attempt                      int64
+	tipHeight, sourceHeight                int64
+	tipHash, sourceHash                    string
+	observed, validated                    time.Time
+	freshness                              string
+	economicVersion, stagedEconomicVersion int16
 }
 
 func (v state) workPosition() (slot int16, height int64, hash string) {
@@ -49,9 +51,15 @@ type plan struct {
 	suffix              []block // Descending, with the new tip first.
 	source              observation
 	observed, validated time.Time
+	economic            map[int64]economicFact
 }
 
-func (s store) init(ctx context.Context) error {
+func (s store) init(ctx context.Context) error { return s.initManaged(ctx, "") }
+
+func (s store) initManaged(ctx context.Context, suffix string) error {
+	if suffix != "" && suffix != "stage" && suffix != "prod" {
+		return errors.New("STATS_MANAGED_ROLE_SUFFIX must be stage or prod")
+	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(108258, 117565)"); err != nil {
 			return err
@@ -65,8 +73,16 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
 			s.id.Profile, s.id.Binding.Genesis, s.id.Binding.ChainID, s.id.Binding.IndexProfile, s.id.BlockOne); err != nil {
 			return err
 		}
-		_, err := s.load(ctx, tx, false)
-		return err
+		if _, err := s.load(ctx, tx, false); err != nil {
+			return err
+		}
+		if err := s.initSources(ctx, tx); err != nil {
+			return err
+		}
+		if suffix != "" {
+			return grantManagedRoles(ctx, tx, suffix)
+		}
+		return nil
 	})
 }
 
@@ -76,7 +92,7 @@ SELECT profile, genesis, signing_chain, index_profile, block_one, revision, atte
        COALESCE(tip_height, -1), COALESCE(tip_hash, ''),
        COALESCE(source_height, -1), COALESCE(source_hash, ''),
        COALESCE(observed_at, 'epoch'), COALESCE(validated_at, 'epoch'), freshness, active_slot, rebuild_phase, retired_pending,
-       COALESCE(staged_height, -1), COALESCE(staged_hash, '')
+       COALESCE(staged_height, -1), COALESCE(staged_hash, ''), economic_version, staged_economic_version
   FROM lotus_stats.state WHERE singleton`
 	if lock {
 		query += " FOR UPDATE"
@@ -85,7 +101,7 @@ SELECT profile, genesis, signing_chain, index_profile, block_one, revision, atte
 	var v state
 	err := tx.QueryRow(ctx, query).Scan(&id.Profile, &id.Binding.Genesis, &id.Binding.ChainID, &id.Binding.IndexProfile,
 		&id.BlockOne, &v.revision, &v.attempt, &v.tipHeight, &v.tipHash, &v.sourceHeight, &v.sourceHash, &v.observed, &v.validated, &v.freshness,
-		&v.activeSlot, &v.rebuildPhase, &v.retiredPending, &v.stagedHeight, &v.stagedHash)
+		&v.activeSlot, &v.rebuildPhase, &v.retiredPending, &v.stagedHeight, &v.stagedHash, &v.economicVersion, &v.stagedEconomicVersion)
 	if err == nil && id != s.id {
 		return state{}, errors.New("statistics database belongs to a different source identity")
 	}
@@ -148,7 +164,7 @@ func (s store) resetStaging(ctx context.Context, old state) error {
 	result, err := s.db.Exec(ctx, `
 UPDATE lotus_stats.state
 SET attempt = attempt + 1, rebuild_phase = 'clearing', retired_pending = false,
-    staged_height = NULL, staged_hash = NULL, freshness = 'rebuilding'
+    staged_height = NULL, staged_hash = NULL, staged_economic_version = 0, freshness = 'rebuilding'
 WHERE singleton AND attempt = $1`, old.attempt)
 	if err == nil && result.RowsAffected() == 0 {
 		return errOtherWriter
@@ -185,8 +201,18 @@ DELETE FROM lotus_stats.daily WHERE ctid = ANY(ARRAY(
 		if err != nil {
 			return err
 		}
+		hours, err := tx.Exec(ctx, `
+DELETE FROM lotus_stats.economic_hourly WHERE ctid = ANY(ARRAY(
+    SELECT ctid FROM lotus_stats.economic_hourly WHERE slot = $1 ORDER BY utc_hour LIMIT $2
+))`, slot, blockBudget)
+		if err != nil {
+			return err
+		}
 		phase, retired := v.rebuildPhase, v.retiredPending
-		if blocks.RowsAffected() < blockBudget && days.RowsAffected() < blockBudget {
+		if blocks.RowsAffected() < blockBudget && days.RowsAffected() < blockBudget && hours.RowsAffected() < blockBudget {
+			if _, err := tx.Exec(ctx, "DELETE FROM lotus_stats.economic_totals WHERE slot=$1", slot); err != nil {
+				return err
+			}
 			if phase == "clearing" {
 				phase = "building"
 			}
@@ -214,9 +240,13 @@ func (s store) publish(ctx context.Context, old state, p plan) error {
 		}
 		slot, workHeight, workHash := current.workPosition()
 		if height != workHeight || hash != workHash {
-			if err := replaceSuffix(ctx, tx, slot, p.ancestor, p.suffix); err != nil {
+			if err := replaceSuffix(ctx, tx, slot, p.ancestor, p.suffix, p.economic); err != nil {
 				return err
 			}
+		}
+		economicVersion := int16(0)
+		if p.source.economic {
+			economicVersion = 1
 		}
 		freshness := "current"
 		if height != p.source.height {
@@ -224,14 +254,14 @@ func (s store) publish(ctx context.Context, old state, p plan) error {
 				_, err = tx.Exec(ctx, `
 UPDATE lotus_stats.state
 SET attempt = attempt + 1, staged_height = $1, staged_hash = $2,
-    source_height = $3, source_hash = $4, freshness = 'rebuilding'
-WHERE singleton`, height, hash, p.source.height, p.source.snapshot.Tip)
+    source_height = $3, source_hash = $4, staged_economic_version = $5, freshness = 'rebuilding'
+WHERE singleton`, height, hash, p.source.height, p.source.snapshot.Tip, economicVersion)
 				return err
 			}
 			freshness = "catching_up"
 		}
 		revision := current.revision
-		if height != current.tipHeight || hash != current.tipHash {
+		if height != current.tipHeight || hash != current.tipHash || economicVersion != current.economicVersion {
 			revision++
 		}
 		_, err = tx.Exec(ctx, `
@@ -241,23 +271,25 @@ SET revision = $1, attempt = attempt + 1, tip_height = $2, tip_hash = $3,
     observed_at = CASE WHEN revision = $1 THEN observed_at ELSE $6 END,
     freshness = $7, active_slot = $8, validated_at = $9,
     retired_pending = retired_pending OR active_slot <> $8,
-    rebuild_phase = 'idle', staged_height = NULL, staged_hash = NULL
-WHERE singleton`, revision, height, hash, p.source.height, p.source.snapshot.Tip, p.observed, freshness, slot, p.validated)
+    rebuild_phase = 'idle', staged_height = NULL, staged_hash = NULL, staged_economic_version = 0, economic_version = $10
+WHERE singleton`, revision, height, hash, p.source.height, p.source.snapshot.Tip, p.observed, freshness, slot, p.validated, economicVersion)
 		return err
 	})
 }
 
-func replaceSuffix(ctx context.Context, tx pgx.Tx, slot int16, ancestor int64, suffix []block) error {
-	detached, err := tx.Query(ctx, "DELETE FROM lotus_stats.blocks WHERE slot = $1 AND height > $2 RETURNING utc_day, transactions", slot, ancestor)
+func replaceSuffix(ctx context.Context, tx pgx.Tx, slot int16, ancestor int64, suffix []block, economic map[int64]economicFact) error {
+	detached, err := tx.Query(ctx, "DELETE FROM lotus_stats.blocks WHERE slot = $1 AND height > $2 RETURNING utc_day, transactions, utc_hour, height, expected_work::text, difficulty_scaled::text, gross_payout_atoms::text, explicit_burn_atoms::text", slot, ancestor)
 	if err != nil {
 		return err
 	}
 	type change struct {
 		day, blocks, transactions int64
+		hour, height              int64
+		fact                      economicFact
 	}
 	deltas, err := pgx.CollectRows(detached, func(row pgx.CollectableRow) (change, error) {
 		d := change{blocks: -1}
-		err := row.Scan(&d.day, &d.transactions)
+		err := row.Scan(&d.day, &d.transactions, &d.hour, &d.height, &d.fact.work, &d.fact.difficultyScaled, &d.fact.payout, &d.fact.explicitBurn)
 		d.transactions = -d.transactions
 		return d, err
 	})
@@ -266,16 +298,25 @@ func replaceSuffix(ctx context.Context, tx pgx.Tx, slot int16, ancestor int64, s
 	}
 	if len(suffix) != 0 {
 		_, err = tx.CopyFrom(ctx, pgx.Identifier{"lotus_stats", "blocks"},
-			[]string{"slot", "height", "hash", "parent", "timestamp_seconds", "transactions"},
+			[]string{"slot", "height", "hash", "parent", "timestamp_seconds", "transactions", "expected_work", "difficulty_scaled", "gross_payout_atoms", "explicit_burn_atoms", "bits"},
 			pgx.CopyFromSlice(len(suffix), func(i int) ([]any, error) {
 				b := suffix[i]
-				return []any{slot, b.height, b.hash, b.parent, b.timestamp, b.txs}, nil
+				fact := economic[b.height]
+				values := make([]pgtype.Numeric, 4)
+				for j, v := range []*string{fact.work, fact.difficultyScaled, fact.payout, fact.explicitBurn} {
+					if v != nil {
+						if err := values[j].Scan(*v); err != nil {
+							return nil, err
+						}
+					}
+				}
+				return []any{slot, b.height, b.hash, b.parent, b.timestamp, b.txs, values[0], values[1], values[2], values[3], fact.bits}, nil
 			}))
 		if err != nil {
 			return fmt.Errorf("store canonical blocks: %w", err)
 		}
 		for _, b := range suffix {
-			deltas = append(deltas, change{b.timestamp / 86400, 1, b.txs})
+			deltas = append(deltas, change{b.timestamp / 86400, 1, b.txs, b.timestamp / 3600, b.height, economic[b.height]})
 		}
 	}
 	days := make([]int64, 0, len(deltas))
@@ -303,6 +344,20 @@ ON CONFLICT (slot, utc_day) DO UPDATE SET blocks = EXCLUDED.blocks, transactions
 		days, blockCounts, transactionCounts, slot); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "DELETE FROM lotus_stats.daily WHERE slot = $1 AND utc_day = ANY($2) AND blocks = 0", slot, days)
-	return err
+	if _, err = tx.Exec(ctx, "DELETE FROM lotus_stats.daily WHERE slot = $1 AND utc_day = ANY($2) AND blocks = 0", slot, days); err != nil {
+		return err
+	}
+	if economic != nil {
+		changes := make(map[int64]*hourDelta)
+		for _, d := range deltas {
+			h := changes[d.hour]
+			if h == nil {
+				h = &hourDelta{}
+				changes[d.hour] = h
+			}
+			h.add(d.blocks, d.height, d.transactions, d.fact)
+		}
+		return updateHours(ctx, tx, slot, changes)
+	}
+	return nil
 }

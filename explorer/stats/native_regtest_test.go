@@ -118,10 +118,14 @@ func TestNativeRegtestFork(t *testing.T) {
 	dir := t.TempDir()
 	unpackNativeRegtest(t, archive, dir)
 	pg := newTestPostgres(t)
-	binary := filepath.Join(dir, "stats")
-	pgCommand(t, "go", "build", "-race", "-o", binary, ".")
+	binary := statsTestBinary(t)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 55*time.Second)
+	e2e := explorerE2E(t)
+	deadline := 55 * time.Second
+	if e2e {
+		deadline = 100 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), deadline)
 	defer cancel()
 	dataDir := filepath.Join(dir, "chain")
 	if err := os.Mkdir(dataDir, 0700); err != nil {
@@ -195,7 +199,7 @@ func TestNativeRegtestFork(t *testing.T) {
 		"79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96"}, checkpoint}
 	upstream := source{base, sourceClient(), id}
 	admin := pg.open(t, fixtureAdmin)
-	initStatsRoles(t, ctx, pg, admin, id)
+	owner := initStatsRoles(t, ctx, pg, admin, id)
 
 	chain := func() (observation, []block) {
 		t.Helper()
@@ -328,11 +332,52 @@ func TestNativeRegtestFork(t *testing.T) {
 		return result
 	}
 
+	readEconomic := func(endpoint, revision string, expectedBuckets int) {
+		t.Helper()
+		endpoint = strings.Split(endpoint, "/v1/stats/daily")[0] + "/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2026-12-02T00:00:00Z&interval=1d&revision=" + revision
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var result economicSeries
+		if err := json.NewDecoder(res.Body).Decode(&result); err != nil || res.StatusCode != 200 {
+			t.Fatalf("native economic HTTP %d: %v", res.StatusCode, err)
+		}
+		if result.Revision != revision || !result.Fresh || result.Totals.BlockCount != "4" || result.Totals.PricedBlockCount != "3" || result.Totals.BurnKnownBlocks != "4" || len(result.Items) != expectedBuckets {
+			t.Fatalf("native economic coverage failed: %+v", result)
+		}
+		assertDecimal(t, result.Totals.ExpectedWork, "6")
+		assertDecimal(t, result.Totals.GrossCoinbasePayoutAtoms, "14999999265")
+		assertDecimal(t, result.Totals.ExplicitBurnAtoms, "0")
+		if result.DifficultyScale != "1000000000000000000" {
+			t.Fatalf("unexpected difficulty scale %s", result.DifficultyScale)
+		}
+		for _, b := range result.Items {
+			count, err := strconv.ParseInt(b.BlockCount, 10, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertDecimal(t, b.SumDifficultyScaled, strconv.FormatInt(count*465654237, 10))
+		}
+	}
 	oldPin, old := chain()
 	api, endpoint := startAPI("serve")
 	writer := startStatsWriter(t, ctx, binary, pg.dsn(fixtureIngest), upstream)
 	assertSeries(waitSeries(endpoint, "1"), old, "1", []string{"2026-11-28", "2026-11-28", "2026-11-29"})
+	readEconomic(endpoint, "1", 2)
 	stopRegtestProcess(t, writer)
+	var node *exec.Cmd
+	var explorerURL string
+	cursorFile := filepath.Join(dir, "history-cursor.json")
+	if e2e {
+		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest")
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile, "baseline")
+	}
 
 	rpc("invalidateblock", rpc("getblockhash", "2"))
 	if rpc("getblockcount") != "1" {
@@ -352,14 +397,21 @@ func TestNativeRegtestFork(t *testing.T) {
 	afterFork := waitSeries(endpoint, "2")
 	newDates := []string{"2026-11-28", "2026-11-29", "2026-11-30"}
 	assertSeries(afterFork, replacement, "2", newDates)
-
+	readEconomic(endpoint, "2", 3)
 	stopRegtestProcess(t, writer)
+	if e2e {
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "baseline")
+		pollFreshEIAFixture(t, ctx, pg, admin, owner, id)
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "verified-poll")
+		stopRegtestProcess(t, node)
+	}
 	stopRegtestProcess(t, api)
 	pg.control(t, "restart")
 	admin = pg.open(t, fixtureAdmin)
 	api, endpoint = startAPI("serve-restarted")
 	reopened := waitSeries(endpoint, "2")
 	assertSeries(reopened, replacement, "2", newDates)
+	readEconomic(endpoint, "2", 3)
 	if !reopened.ObservedAt.Equal(afterFork.ObservedAt) || !reopened.ValidatedAt.Equal(afterFork.ValidatedAt) {
 		t.Fatal("restarted PostgreSQL changed the persisted observation")
 	}
