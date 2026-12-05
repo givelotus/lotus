@@ -355,14 +355,17 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
   }
   if ((query.from !== null && from !== query.from) || (query.to !== null && to !== query.to)) throw new Error('History response changed the requested range.');
   for (let page = 0; ; page++) {
-    if (page >= 4 || !Array.isArray(env.data.items)) throw new Error('History page bound exceeded.');
+    // Public API may shrink pages to keep long source provenance under
+    // 256KiB. The date and row bounds remain hard; allow a bounded number
+    // of adaptive continuations rather than assuming 100 rows per page.
+    if (page >= 16 || !Array.isArray(env.data.items)) throw new Error('History page bound exceeded.');
     if (JSON.stringify(env.data.history_coverage) !== JSON.stringify(first.data.history_coverage) ||
       env.data.dataset_revision !== first.data.dataset_revision || env.data.history_revision !== first.data.history_revision) throw new ApiError(409, 'stale_snapshot', 'History revision changed.');
     rows.push(...env.data.items.map(object));
     if (rows.length > 366) throw new Error('History row bound exceeded.');
     const cursor = env.data.next_cursor;
     if (cursor === null && env.data.exhausted === true) break;
-    if (typeof cursor !== 'string' || env.data.exhausted !== false || seen.has(cursor)) throw new Error('Invalid history continuation.');
+    if (typeof cursor !== 'string' || env.data.exhausted !== false || env.data.items.length===0 || seen.has(cursor)) throw new Error('Invalid history continuation.');
     seen.add(cursor);
     const url = new URL(query.route, 'http://local');
     url.searchParams.set('cursor', cursor);

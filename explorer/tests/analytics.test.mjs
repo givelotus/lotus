@@ -210,3 +210,14 @@ test('All available renders valid offline recent-window history without claiming
     assert.equal(calls.find(c=>c.path==='/price/history').params.has('from'),false);
   }finally{controller.abort();await win.happyDOM.close();}
 });
+
+test('All available accepts bounded adaptive pages with long provenance',async()=>{
+  const win=mount();const calls=[];const controller=new AbortController();
+  try{
+    const view=analyticsDetail('/price?metric=usd&range=all',clientFor(calls,{pageSize:50}),controller.signal,technical);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('.analytics-table'));
+    assert.equal(main.querySelectorAll('table tbody tr').length,366);
+    assert.equal(calls.filter(c=>c.path==='/price/history').length,8);
+  }finally{controller.abort();await win.happyDOM.close();}
+});
