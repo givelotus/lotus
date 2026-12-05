@@ -89,8 +89,8 @@ if (pinned) {
     /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') &&
     /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? '');
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
-    : canonicalHost ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
-    : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
+    : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
+    : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
   if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};

@@ -220,6 +220,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   const provenance = [
     q?.chain === 'qualified' ? 'Qualified chain observation.' : 'Chain qualification status not reported.',
     q?.assumptions === 'measured' ? 'Measured hardware input.' : q?.assumptions === 'model' ? 'Declared hardware model; not measured Lotus fleet efficiency.' : 'Hardware verification status not reported or unavailable.',
+    q?.source_origin === 'bundled' ? 'Bundled verified baseline; not a live provider poll.' : q?.source_origin === 'persistent' ? 'Persistent source history.' : '',
     q?.electricity === 'current' ? 'Electricity source current at last verification.' : q?.electricity === 'stale' ? 'Electricity source is stale.' : 'Electricity source freshness unverified or unavailable.',
     q?.strict_eligible === false || q?.reference_eligible === false ? 'Reference is not qualified for strict consumers.' : '',
     basis === 'native_coinbase_payout' ? 'Uses gross coinbase payout; miner allocation unavailable.' : basis === 'verified_miner_reward' ? 'Uses verified miner reward.' : 'Reward basis not reported.',
@@ -230,7 +231,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   source.className = 'analytics-source-line';
   const rate = assumptions?.rate_source;
   const effective = assumptions?.rate_effective_date;
-  if (typeof rate === 'string') source.append(document.createTextNode(' Electricity: ' + rate + (typeof effective === 'string' ? ' (effective ' + effective + ')' : '') + '.'));
+  if (typeof rate === 'string') source.append(document.createTextNode(' Electricity: ' + rate + (typeof effective === 'string' ? ' (effective ' + effective + ')' : '') + (assumptions?.rate_carried_forward===true?' — latest prior reported period.':'.')));
   return [notes, source, node('p', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.')];
 }
 function currentCards(env: Envelope, area: Area, selection?: Selection) {
@@ -378,13 +379,13 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     const row = byTime.get(time);
     const value = historyValue(row, selection.metric);
     const provisional = row?.provisional === true || time + step > now;
-    const status = !row ? 'No observation returned' : value === null ? 'Metric unavailable' : provisional ? 'Provisional' : row.provisional === false && coverage?.complete === true ? 'Reported' : 'Coverage not established';
+    const status = !row ? 'No observation returned' : value === null ? 'Metric unavailable' : provisional ? 'Provisional' : row.provisional === false && (coverage?.complete === true || coverage?.chain_complete === true) ? 'Reported' : 'Coverage not established';
     const rate = amount(row?.usd_per_kwh);
     const hardware = amount(row?.efficiency_j_per_gh);
     const basis = row?.reward_basis;
     const provenance = selection.area === 'price' && row ? [
-      rate !== null ? 'Electricity: ' + rate + ' USD/kWh.' : 'Electricity input unavailable.',
-      hardware !== null ? 'Hardware: ' + hardware + ' J per billion Lotus trials.' : 'Hardware input unavailable.',
+      rate !== null ? 'Electricity: ' + rate + ' USD/kWh' + (typeof row.rate_effective_date==='string'?' · effective '+row.rate_effective_date:'') + (row.rate_carried_forward===true?' · carried-forward prior period':'') + '.' : 'Electricity input unavailable.',
+      hardware !== null ? 'Hardware: ' + hardware + ' J per billion Lotus trials' + (row.energy_assumption_status==='scenario'?' · declared scenario':row.energy_assumption_status==='measured'?' · measured device':'') + '.' : 'Hardware input unavailable.',
       basis === 'native_coinbase_payout' ? 'Gross coinbase basis.' : basis === 'verified_miner_reward' ? 'Verified miner reward basis.' : '',
     ].filter(Boolean).join(' ') : '';
     points.push({ time, value, status, provisional, provenance });
@@ -547,6 +548,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     provenance.append(node('summary', 'History coverage and source revisions'));
     const historyCoverage = record(series.anchor.data.history_coverage);
     if (historyCoverage) provenance.append(technical(historyCoverage));
+    if (series.anchor.data.source_health) provenance.append(node('h4','Current source health (separate from historical applicability)'),technical(series.anchor.data.source_health));
     const revisions = node('dl');
     for (const [label, value] of [['History revision', series.anchor.data.history_revision], ['Dataset revision', series.anchor.data.dataset_revision]]) {
       revisions.append(node('dt', String(label)), node('dd', typeof value === 'string' ? value : 'Not reported'));

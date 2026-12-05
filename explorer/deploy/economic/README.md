@@ -32,7 +32,7 @@ Before a source merge that auto-promotes:
 
 ## Database role bootstrap
 
-The operator/admin creates distinct DBs and non-superuser logins before the
+The operator/admin creates distinct DBs named `lotus_stats_stage` and `lotus_stats_prod` and non-superuser logins before the
 automatic rollout. For suffix `stage` or `prod`, the four names are:
 
 - `lotus_stats_<suffix>_owner`: database/schema migration owner, no superuser,
@@ -78,7 +78,7 @@ a guessed or outdated historical checkpoint. Use the exact existing cluster
 origin and TLS policy; keep the stats service loopback-only. The TeamCity
 strategic-merge patch adds the same candidate digest to all four normal
 containers and schema owner init container, injects only the assigned DSN into
-each sidecar, and chooses the environment's managed role suffix explicitly.
+each sidecar, and chooses the environment's managed role suffix explicitly for every stats process. The service validates both the configured and actual database/login identity against that suffix before any read or write.
 The public Node container receives loopback URL only, no DB credential.
 
 All containers run non-root with RuntimeDefault seccomp, dropped capabilities,
