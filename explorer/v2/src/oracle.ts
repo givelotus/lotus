@@ -74,7 +74,7 @@ export interface BlockMetricInput {
   totalSubsidyAtoms: bigint | null;
   /** Miner share of subsidy + miner share of fees, in atoms. */
   minerRewardAtoms: bigint | null;
-  /** Only the qualified, single native coinbase payout is available from the public index. */
+  /** Only the qualified gross native coinbase payout is available from the public index. */
   coinbasePayoutAtoms?: bigint | null;
   /** Staker share in atoms (0n if none). */
   stakerRewardAtoms?: bigint | null;
@@ -110,7 +110,7 @@ export interface SupplyReconciliationInput {
   grossIssuanceAtoms: bigint | null;
 }
 
-export type RewardBasis = 'verified_miner_reward' | 'single_native_coinbase_payout';
+export type RewardBasis = 'verified_miner_reward' | 'native_coinbase_payout';
 
 export interface OracleScheduleOptions {
   rewardBasis?: RewardBasis;
@@ -232,7 +232,7 @@ export function computeEnergyPriceSnapshot(
   const avgExpectedHashes = totalExpectedHashes / count;
   const basis = options.rewardBasis ?? 'verified_miner_reward';
   const totalMinerRewardAtoms = sumKnown(windowSlice.map(b => b.minerRewardAtoms));
-  const totalPayoutAtoms = basis === 'single_native_coinbase_payout'
+  const totalPayoutAtoms = basis === 'native_coinbase_payout'
     ? sumKnown(windowSlice.map(b => b.coinbasePayoutAtoms ?? null))
     : totalMinerRewardAtoms;
   const avgMinerRewardAtoms = totalMinerRewardAtoms === null ? null : totalMinerRewardAtoms / count;
@@ -259,7 +259,7 @@ export function computeEnergyPriceSnapshot(
     expected_hashes_per_block: avgExpectedHashes.toString(),
     hashrate_hs: formatUint(hashrateHs),
     avg_miner_reward_atoms: atoms(avgMinerRewardAtoms),
-    ...(basis === 'single_native_coinbase_payout' ? {
+    ...(basis === 'native_coinbase_payout' ? {
       avg_coinbase_payout_atoms: totalPayoutAtoms === null ? null : (totalPayoutAtoms / count).toString(),
     } : {}),
     assumptions: {
@@ -323,7 +323,7 @@ export function computeEnergyPriceHistory(
       avg_difficulty: formatDecimal(avgDiff, 6),
       hashrate_hs: snap.hashrate_hs,
       avg_miner_reward_atoms: snap.avg_miner_reward_atoms,
-      ...(options.rewardBasis === 'single_native_coinbase_payout' ? {
+      ...(options.rewardBasis === 'native_coinbase_payout' ? {
         avg_coinbase_payout_atoms: snap.avg_coinbase_payout_atoms,
         reward_basis: options.rewardBasis,
       } : {}),

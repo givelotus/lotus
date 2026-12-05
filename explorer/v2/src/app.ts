@@ -1,3 +1,4 @@
+import { historyView } from './history.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
 import { assetList, blockSummary, blockTransactions, formatFieldLabel, indexStatusView, inputCard, link, networkOverview, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
@@ -20,9 +21,10 @@ try {
  }
 } catch { /* Local storage can be unavailable in private browsing. */ }
 const pageSections = $('#page-sections');
+const dailyStats = document.body.dataset.dailyStats === 'true';
 let renderedRoute = '';
 const areaLabels: Readonly<Record<string, string>> = {
- network: 'Network', stats: 'Network', price: 'Price Oracle', blocks: 'Blocks', transactions: 'Transactions', outputs: 'Transaction outputs',
+ network: 'Network', stats: 'Network', history: 'Network', price: 'Price Oracle', blocks: 'Blocks', transactions: 'Transactions', outputs: 'Transaction outputs',
  assets: 'Assets', watches: 'Watches', status: 'Index status', 'mining-cost': 'Mining cost', branches: 'Branch inspector',
 };
 function syncPageShell(route: string) {
@@ -31,7 +33,7 @@ function syncPageShell(route: string) {
  branchForm.hidden = area !== 'branches';
  $('#workspace-title').textContent = title ?? 'Explorer';
  for (const item of document.querySelectorAll<HTMLAnchorElement>('.primary-nav a[href^="#/"]')) {
-  if (item.hash === '#/' + (area === 'stats' ? 'network' : area)) item.setAttribute('aria-current', 'page');
+  if (item.hash === '#/' + (['stats', 'history'].includes(area) ? 'network' : area)) item.setAttribute('aria-current', 'page');
   else item.removeAttribute('aria-current');
  }
  const destinations: {label:string; target:HTMLElement; focus:HTMLElement}[] = [];
@@ -44,8 +46,9 @@ function syncPageShell(route: string) {
  const indexSummary = anchor.querySelector<HTMLElement>('summary');
  if (indexSummary && renderedRoute === route) destinations.push({label: 'Index details', target: anchor, focus: indexSummary});
  const focusedSection = pageSections.contains(document.activeElement) ? document.activeElement?.getAttribute('href') : null;
- const networkLinks = ['network', 'stats'].includes(area) ? [
+ const networkLinks = ['network', 'stats', 'history'].includes(area) ? [
   link('/network', 'Overview'), link('/stats', 'Statistics'),
+  ...(dailyStats ? [link('/history', 'Daily history')] : []),
  ] : [];
  for (const item of networkLinks) {
   if (item.hash === '#/' + area) item.setAttribute('aria-current', 'page');
@@ -74,6 +77,7 @@ function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  if(value===null)return node('span','Unknown / not applicable');
  if(Array.isArray(value)){const list=node('ol');if(!value.length)list.append(node('li','No records on this page.'));for(const v of value){const li=node('li');li.append(render(v));list.append(li);}return list;}
  if(typeof value==='object'){const dl=node('dl');for(const [k,v] of Object.entries(value)){const dd=node('dd');dd.append(render(v,k,value));dl.append(node('dt',formatFieldLabel(k)),dd);}return dl;}
+ if(key==='reward_basis'&&value==='native_coinbase_payout')return node('span','Gross native coinbase payout (testnet reference)');
  let prefix=key==='prev_txid'&&parent?.kind==='mint'?'/assets/':key==='txid'||key==='prev_txid'&&parent?.kind==='spend'?'/transactions/by-id/':key==='txhash'?'/transactions/by-hash/':key==='block_id'||key==='prev_id'?'/blocks/':key==='token_id'&&parent?.has_token!==false?'/assets/':null;
  if(prefix&&typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)&&!(prefix==='/blocks/'&&/^0{64}$/.test(value))){const a=node('a',value) as HTMLAnchorElement;a.href='#'+prefix+value;return a;}
  return node(key.includes('wire')||key.includes('hex')?'code':'span',String(value));
@@ -212,6 +216,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    const status=await client.status(own.signal);
    pending.append(node('h2','Index status'),...indexStatusView(status));
   }
+  else if(route==='/history'){pending.append(...historyView(dailyStats,own.signal));}
   else if(route==='/stats'||route.startsWith('/stats?')){
    pending.append(node('h2','Network statistics'),node('p','Canonical difficulty, hashrate, native-XPI supply, protocol burns, rewards, and read-only pool telemetry. Unavailable sources are labeled Unknown / not applicable, never zero.'));
    await load('Current network stats',route);
@@ -219,7 +224,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    await load('Daily stats history','/stats/history?interval=1d');
   }
   else if(route==='/price'||route.startsWith('/price?')){
-   pending.append(node('h2','Energy-spend XPI price oracle'),node('p','Thermodynamic PoW energy-spend reference (1 AVU = 1 kWh) derived from canonical block difficulty, miner reward, and declared hardware/electricity assumptions. Not an exchange spot orderbook.'));
+   pending.append(node('h2','Energy-spend XPI price oracle'),node('p','Proof-of-work energy-spend reference (1 AVU = 1 kWh) using canonical difficulty and declared hardware and electricity assumptions. On public testnet, the estimate uses total native coinbase payouts because reward allocation is unavailable. It does not establish a market price.'));
    await load('Current energy-spend reference',route);
    await load('Daily price history','/price/history?interval=1d');
   }
@@ -494,7 +499,7 @@ $('#branches').addEventListener('submit', e => {
   error(err);
  }
 });
-const knownRoutePattern = /^\/(network|stats|price|blocks|transactions|assets|outputs|watches|status|mining-cost|branches)(\/|\?|$)/;
+const knownRoutePattern = /^\/(network|stats|history|price|blocks|transactions|assets|outputs|watches|status|mining-cost|branches)(\/|\?|$)/;
 window.addEventListener('hashchange', async () => {
  if (suppressHash && location.hash === suppressHash) {
   suppressHash = '';

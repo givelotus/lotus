@@ -11,7 +11,7 @@ FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48
 WORKDIR /app
 COPY --from=build /build/dist ./dist
 COPY --from=profiles v1.json ./dist/network-profiles.json
-COPY index.html favicon.png icon-512.png manifest.webmanifest style.css server.mjs ./
+COPY index.html favicon.png icon-512.png manifest.webmanifest style.css server.mjs oracle-api.mjs oracle-source.mjs ./
 USER node
 EXPOSE 8080
 CMD ["node", "server.mjs", "--deployed"]
