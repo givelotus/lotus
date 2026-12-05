@@ -219,7 +219,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   const basis = assumptions?.reward_basis;
   const provenance = [
     q?.chain === 'qualified' ? 'Qualified chain observation.' : 'Chain qualification status not reported.',
-    q?.assumptions === 'measured' ? 'Measured hardware input.' : q?.assumptions === 'model' ? 'Declared hardware model; not measured Lotus fleet efficiency.' : 'Hardware verification status not reported or unavailable.',
+    q?.assumptions === 'measured' ? (q.hardware_freshness==='stale'?'Measured hardware input is stale.':'Measured hardware input.') : q?.assumptions === 'model' ? 'Declared hardware model; not measured Lotus fleet efficiency.' : 'Hardware verification status not reported or unavailable.',
     q?.source_origin === 'bundled' ? 'Bundled verified baseline; not a live provider poll.' : q?.source_origin === 'persistent' ? 'Persistent source history.' : '',
     q?.electricity === 'current' ? 'Electricity source current at last verification.' : q?.electricity === 'stale' ? 'Electricity source is stale.' : 'Electricity source freshness unverified or unavailable.',
     q?.strict_eligible === false || q?.reference_eligible === false ? 'Reference is not qualified for strict consumers.' : '',

@@ -8,7 +8,7 @@ function acceptedPrice(env, expected, now) {
   const q=env?.data?.qualification, s=env?.snapshot, d=env?.data;
   if (env?.api_version!=='1'||d?.kind!=='energy_spend_reference'||
       q?.strict_eligible!==true||q.commercial_eligible!==true||q.network!=='mainnet'||
-      q.chain!=='qualified'||q.assumptions!=='measured'||q.electricity!=='current'||
+      q.chain!=='qualified'||q.assumptions!=='measured'||q.hardware_freshness!=='current'||q.electricity!=='current'||
       q.source_origin!=='persistent'||q.profile!==expected.profile||q.block_one!==expected.blockOne||
       s?.chain_id!==expected.chainId||s?.genesis!==expected.genesis||s?.profile_id!==expected.indexProfile||
       env.coverage?.complete!==true||!env.snapshot_token) throw new Error('Unqualified reference');
