@@ -1,0 +1,3 @@
+# Provider artifacts are byte-pinned; never normalize line endings.
+*.html binary
+*.xlsx binary

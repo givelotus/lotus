@@ -68,8 +68,10 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
 			s.id.Profile, s.id.Binding.Genesis, s.id.Binding.ChainID, s.id.Binding.IndexProfile, s.id.BlockOne); err != nil {
 			return err
 		}
-		_, err := s.load(ctx, tx, false)
-		return err
+		if _, err := s.load(ctx, tx, false); err != nil {
+			return err
+		}
+		return s.initSources(ctx, tx)
 	})
 }
 

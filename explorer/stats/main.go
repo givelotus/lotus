@@ -26,8 +26,8 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve") {
-		return errors.New("usage: stats {init|ingest|serve}")
+	if len(args) == 0 || (args[0] == "sources-import-hardware" && len(args) != 3) || (args[0] != "sources-import-hardware" && (len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve" && args[0] != "sources-poll" && args[0] != "sources-poll-once"))) {
+		return errors.New("usage: stats {init|ingest|serve|sources-poll|sources-poll-once|sources-import-hardware manifest.json evidence}")
 	}
 	id := identity{Profile: os.Getenv("STATS_PROFILE"), BlockOne: os.Getenv("STATS_BLOCK_ONE"), Binding: binding{
 		ChainID: os.Getenv("STATS_SIGNING_CHAIN"), Genesis: os.Getenv("STATS_GENESIS"),
@@ -57,6 +57,12 @@ func run(ctx context.Context, args []string) error {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		return db.init(ctx)
+	case "sources-poll", "sources-poll-once":
+		return runSourcePollLoop(ctx, db, args[0] == "sources-poll-once")
+	case "sources-import-hardware":
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		return runHardwareImport(ctx, db, args[1], args[2])
 	case "ingest":
 		base, err := parseSource(os.Getenv("STATS_CHRONIK_ORIGIN"))
 		if err != nil {
