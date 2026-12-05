@@ -225,6 +225,7 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
   let usd: Rational | null = rational(0n);
   let payout: bigint | null = 0n;
   let hardwareKnown=0,electricityKnown=0;
+  const contributions=new Map<string,{efficiency:string|null;electricity:string|null;groups:bigint;work:bigint|null;payout:bigint|null}>();
   const efficiencies = new Map<string, EfficiencyScheduleEntry>();
   const rates = new Map<string, ElectricityRateEntry>();
   for (const group of groups) {
@@ -232,6 +233,17 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
     const rate = selectScheduleEntry(options.electricitySchedule ?? DEFAULT_ELECTRICITY_RATE_SCHEDULE, group.time);
     if (eff) efficiencies.set(eff.observationId ?? eff.effectiveDate, eff);
     if (rate) rates.set(rate.observationId ?? rate.effectiveDate, rate);
+    const efficiencyID=eff?(eff.observationId??eff.effectiveDate):null;
+    const electricityID=rate?(rate.observationId??rate.effectiveDate):null;
+    const key=JSON.stringify([efficiencyID,electricityID]);
+    let contribution=contributions.get(key);
+    if(!contribution){
+      contribution={efficiency:efficiencyID,electricity:electricityID,groups:0n,work:0n,payout:0n};
+      contributions.set(key,contribution);
+    }
+    contribution.groups++;
+    contribution.work=contribution.work!==null&&group.work!==null&&group.work>0n?contribution.work+group.work:null;
+    contribution.payout=contribution.payout!==null&&group.payoutAtoms!==null?contribution.payout+group.payoutAtoms:null;
     const e = eff ? (eff.exactRatio
       ? rational(BigInt(eff.exactRatio.numerator), BigInt(eff.exactRatio.denominator))
       : parseDecimal(eff.efficiencyJPerGh)) : null;
@@ -250,6 +262,8 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
     avu: energy && denominator ? decimalText(divide(energy, denominator)) : null,
     usd: usd && denominator ? decimalText(divide(usd, denominator)) : null,
     efficiencies: [...efficiencies.values()], rates: [...rates.values()],
+    contributions:[...contributions.values()].map(g=>({efficiency_observation_id:g.efficiency,electricity_observation_id:g.electricity,
+      group_count:g.groups.toString(),expected_work:g.work?.toString()??null,reward_atoms:g.payout?.toString()??null})),
   };
 }
 
@@ -267,7 +281,8 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
   const totalExpectedHashes = windowSlice.reduce((sum,b) => sum + expectedHashesPerBlock(b.bits), 0n);
   const count = BigInt(windowSlice.length);
   const priceCount = BigInt(groups.length);
-  const avgExpectedHashes = totalExpectedHashes / count;
+  const pricedWork=groups.reduce((sum,g)=>sum+(g.work??0n),0n);
+  const avgExpectedHashes = priceCount>0n?pricedWork/priceCount:0n;
   const minerReward = sumKnown(windowSlice.map(b => b.minerRewardAtoms));
   const hashrate = estimatedHashrate(windowSlice,totalExpectedHashes);
   const eff = reference.efficiencies.length === 1 ? reference.efficiencies[0]! : null;
@@ -284,8 +299,11 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
       work_known_blocks:String(groups.filter(g=>g.work!==null&&g.work>0n).length),
       payout_known_blocks:String(groups.filter(g=>g.payoutAtoms!==null).length),
       hardware_input_blocks:String(reference.hardwareKnown),electricity_input_blocks:String(reference.electricityKnown),
+      expected_work_sum:groups.every(g=>g.work!==null&&g.work>0n)?pricedWork.toString():null,
+      matching_reward_atoms:reference.payout?.toString()??null,
       complete_assumptions: reference.hardwareKnown===groups.length&&reference.electricityKnown===groups.length&&groups.length>0,
     },
+    calculation_inputs:reference.contributions,
     avu_per_xpi: reference.avu,
     usd_per_xpi: reference.usd,
     kwh_per_block: reference.energy && priceCount > 0n ? decimalText(divide(reference.energy, rational(priceCount))) : null,
@@ -368,6 +386,7 @@ export function computeEnergyPriceHistory(
       from_height: first.height.toString(),
       through_height: last.height.toString(),
       block_count: String(blocks.length),
+      calculation_coverage:snap.calculation_coverage,calculation_inputs:snap.calculation_inputs,
       avu_per_xpi: snap.avu_per_xpi,
       usd_per_xpi: snap.usd_per_xpi,
       avg_difficulty: avgDiff,

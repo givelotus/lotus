@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {decimalText, rational, parseDecimal} from '../dist/exact-decimal.js';
 import {computeReference,computeEnergyPriceHistory,computeNetworkStatsHistory,
-  selectScheduleEntry,computeNetworkStatsSnapshot} from '../dist/oracle.js';
+  selectScheduleEntry,computeNetworkStatsSnapshot,computeEnergyPriceSnapshot} from '../dist/oracle.js';
 const start = Date.UTC(2026,8,1)/1000;
 const next = start+86400;
 const efficiencySchedule = [
@@ -21,6 +21,9 @@ test('rational energy conversion uses per-block observations, not the latest rat
   assert.equal(r.avu,'2.5');
   assert.equal(r.usd,'0.4');
   assert.equal(r.rates.length,2);
+  assert.equal(r.contributions.length,2);
+  assert.equal(r.contributions[0].expected_work,'3600000000000000');
+  assert.equal(r.contributions[0].reward_atoms,'1000000');
 });
 test('future observation not retroactive, missing values not zero',()=>{
   assert.equal(selectScheduleEntry(efficiencySchedule,start-1),null);
@@ -57,4 +60,17 @@ test('difficulty and expected work remain canonical decimal strings at target ex
   const ls=computeNetworkStatsSnapshot([low]);
   assert.match(hs.difficulty,/^[0-9]+(?:\.[0-9]+)?$/);
   assert.ok(Number(ls.difficulty)>0);
+});
+
+test('testnet genesis is excluded from exact work and reward inputs even in a two-block window',()=>{
+  const block={height:1n,time:start,bits:0x1e7fffffn,totalSubsidyAtoms:null,minerRewardAtoms:null,coinbasePayoutAtoms:5000000000n};
+  const genesis={...block,height:0n,bits:0x207fffffn,coinbasePayoutAtoms:null};
+  const options={efficiencySchedule,electricitySchedule,rewardBasis:'native_coinbase_payout'};
+  const withGenesis=computeEnergyPriceSnapshot([genesis,block],options);
+  const without=computeEnergyPriceSnapshot([block],options);
+  assert.equal(withGenesis.avu_per_xpi,without.avu_per_xpi);
+  assert.equal(withGenesis.expected_hashes_per_block,without.expected_hashes_per_block);
+  assert.equal(withGenesis.calculation_coverage.priced_blocks,'1');
+  assert.equal(withGenesis.calculation_coverage.matching_reward_atoms,'5000000000');
+  assert.deepEqual(withGenesis.calculation_inputs,without.calculation_inputs);
 });
