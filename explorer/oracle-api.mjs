@@ -213,7 +213,9 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
           if(strict==='true'&&!data.qualification.strict_eligible)return unavailable('Strict verified commercial reference is unavailable.');
         }else{
           items=route==='/stats/history'?computeNetworkStatsHistory(metrics,{interval}):computeEnergyPriceHistory(metrics,{...options,interval});
-          historyCoverage={scope:'recent_window',from:null,to:null,complete:false,
+          const step=interval==='1h'?3600000:day;
+          historyCoverage={scope:'recent_window',
+            from:items.length?items[0].bucket_start:null,to:items.length?iso(Date.parse(items.at(-1).bucket_start)+step):null,complete:false,
             reason:'Only a bounded recent canonical block window; not durable date-range history.',
             from_height:metrics[0]?.height.toString()??null,through_height:metrics.at(-1)?.height.toString()??null};
         }

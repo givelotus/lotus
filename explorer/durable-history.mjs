@@ -60,7 +60,8 @@ export function durableItems(series, sourceData, route, testnet, asKnownAt) {
     const elapsed=integer(b.last_time)-integer(b.first_time);
     const contiguous = integer(b.last_height)-integer(b.first_height)+1n===count;
     const interval = contiguous && elapsed > 0n && count>1n ? fixed(elapsed,count-1n) : null;
-    const hashrate = interval!==null && work!==null && priced===count ? (work*(count-1n)/(count*elapsed)).toString() : null;
+    const hashrate = interval!==null && work!==null && priced===count
+      ? ((2n*work*(count-1n)+count*elapsed)/(2n*count*elapsed)).toString() : null;
     const common = {bucket_start:b.bucket_start, from_height:b.first_height, through_height:b.last_height,
       block_count:b.block_count,provisional:b.provisional,avg_difficulty:difficulty===null?null:fixed(difficulty,count*1_000_000_000_000_000_000n),
       hashrate_hs:hashrate,avg_block_interval_secs:interval,
