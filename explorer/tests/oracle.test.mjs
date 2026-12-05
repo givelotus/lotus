@@ -11,6 +11,10 @@ import {
 } from '../dist/oracle.js';
 import { validateEnvelope, validateRoute, validateStatus } from '../dist/client.js';
 
+const schedule = {
+  efficiencySchedule:[{effectiveDate:'2026-01-01',effectiveUnix:1767225600,algorithm:'BLAKE3',hardwareProfile:'test scenario',efficiencyJPerGh:'45.45'}],
+  electricitySchedule:[{effectiveDate:'2026-01-01',effectiveUnix:1767225600,rateSource:'synthetic',usdPerKwh:'0.0952'}],
+};
 const HEX_A = 'a'.repeat(64);
 const HEX_B = 'b'.repeat(64);
 
@@ -67,14 +71,14 @@ test('compactBitsToTarget, expectedHashesPerBlock, and difficultyFromBits match 
 
 test('computeEnergyPriceSnapshot produces schema-valid AVU/XPI and USD/XPI with exact dimensional math', () => {
   const blocks = makeSyntheticChain(144);
-  const price = computeEnergyPriceSnapshot(blocks, { windowBlocks: 144 });
+  const price = computeEnergyPriceSnapshot(blocks, { ...schedule, windowBlocks: 144 });
 
   const env = validateEnvelope(makeEnvelope(price));
   validateRoute('/price', env.data);
 
   assert.equal(price.asset, 'XPI');
   assert.equal(price.kind, 'energy_spend_reference');
-  assert.equal(price.methodology_version, 'pow-avu-v1');
+  assert.equal(price.methodology_version, 'pow-avu-v2');
   assert.equal(price.window_blocks, '144');
   assert.equal(price.avg_miner_reward_atoms, '5000000000');
 
@@ -88,8 +92,8 @@ test('computeEnergyPriceSnapshot produces schema-valid AVU/XPI and USD/XPI with 
 test('computeEnergyPriceHistory groups blocks into valid hourly and daily buckets', () => {
   // 720 blocks * 120s = 86,400s = 24 hours across 1 day / 24 hourly buckets
   const blocks = makeSyntheticChain(720);
-  const hourly = computeEnergyPriceHistory(blocks, { interval: '1h' });
-  const daily = computeEnergyPriceHistory(blocks, { interval: '1d' });
+  const hourly = computeEnergyPriceHistory(blocks, { ...schedule, interval: '1h' });
+  const daily = computeEnergyPriceHistory(blocks, { ...schedule, interval: '1d' });
 
   assert.equal(hourly.length, 24);
   assert.equal(daily.length, 1);
@@ -144,7 +148,7 @@ test('computeNetworkStatsHistory produces schema-valid cumulative issuance and b
   const items = computeNetworkStatsHistory(blocks, { interval: '1h' });
   assert.equal(items.length, 2);
   assert.equal(items[0].block_count, '30');
-  assert.equal(items[1].cumulative_burned_atoms, '30000000');
+  assert.equal(items[1].cumulative_burned_atoms, null); // recent window is not genesis coverage
 
   const env = validateEnvelope(makeEnvelope({ items, next_cursor: null, exhausted: true }, '60'));
   validateRoute('/stats/history?interval=1h', env.data);
@@ -191,7 +195,7 @@ test('public testnet coinbase payout reference preserves unknown accounting and 
   assert.equal(history[0].cumulative_issuance_atoms, null);
   assert.equal(history[0].burned_atoms, null);
 
-  const configured = {rewardBasis: 'native_coinbase_payout'};
+  const configured = {...schedule,rewardBasis: 'native_coinbase_payout'};
   assert.equal(computeEnergyPriceSnapshot(blocks).usd_per_xpi, null);
   const price = computeEnergyPriceSnapshot(blocks, configured);
   assert.equal(price.avg_miner_reward_atoms, null);
@@ -215,7 +219,7 @@ test('observed interval and hashrate are unknown without a positive timestamp sp
     assert.equal(stats.avg_block_interval_secs, null);
     assert.equal(stats.hashrate_hs, null);
     validateRoute('/stats', stats);
-    const price = computeEnergyPriceSnapshot(window);
+    const price = computeEnergyPriceSnapshot(window,schedule);
     assert.equal(price.hashrate_hs, null);
     assert.ok(Number(price.usd_per_xpi) > 0);
     validateRoute('/price', price);

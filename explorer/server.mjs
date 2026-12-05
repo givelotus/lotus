@@ -107,7 +107,7 @@ if (configuredApiPrefix !== undefined && !apiPrefixes.includes(configuredApiPref
 let activeUpstreamPrefix = configuredApiPrefix ?? apiPrefixes[0];
 const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
 const explorerReads = [
-  /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|blocks|assets|branches\/(?:outputs|utxos))$/,
+  /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|electricity\/history|mining\/efficiency\/history|oracle\/methodology|blocks|assets|branches\/(?:outputs|utxos))$/,
   /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64}(?:\/transactions)?)$/,
   /^\/transactions\/(?:by-hash\/[0-9a-f]{64}|by-id\/[0-9a-f]{64}(?:\/(?:inputs|outputs|witnesses|wire))?)$/,
   /^\/outputs\/[0-9a-f]{64}\/[0-9]+$/,
@@ -123,6 +123,7 @@ const assets = new Map([
   ['/dist/app.js', ['dist/app.js', 'text/javascript']],
   ['/dist/client.js', ['dist/client.js', 'text/javascript']],
   ['/dist/oracle.js', ['dist/oracle.js', 'text/javascript']],
+  ['/dist/exact-decimal.js', ['dist/exact-decimal.js', 'text/javascript']],
   ['/dist/history.js', ['dist/history.js', 'text/javascript']],
   ['/dist/records.js', ['dist/records.js', 'text/javascript']],
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
@@ -162,7 +163,7 @@ async function readUpstream(path, options, origin = api) {
   return pinned && origin === api ? nativeReadGate(options.signal, read) : read();
 }
 
-async function readResponse(path, options, origin) {
+async function readResponse(path, options, origin, maxBytes = 262144) {
   const remote = await fetch(new URL(path, origin), {...options, redirect: 'error'});
   if (!remote.body) return {status: remote.status, bytes: Buffer.alloc(0)};
   const reader = remote.body.getReader();
@@ -172,7 +173,7 @@ async function readResponse(path, options, origin) {
     const {done, value} = await reader.read();
     if (done) break;
     total += value.length;
-    if (total > 262144) {
+    if (total > maxBytes) {
       await reader.cancel();
       throw new Error('Upstream response limit');
     }
@@ -330,7 +331,21 @@ const server = http.createServer(async (req, res) => {
       const upstreamPrefix = readyResult?.prefix ?? activeUpstreamPrefix;
       if (oracleSource && isOracleRoute(routePath)) {
         const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
-          verified, upstreamOptions.signal, testnetReference);
+          verified, upstreamOptions.signal, testnetReference, {
+            identity: statsBinding,
+            ...(statsOrigin ? {readStats: async (path, signal) => {
+              const response = await readResponse(path, {signal}, statsOrigin, 2_097_152);
+              if (response.status !== 200) throw new Error('Statistics source unavailable');
+              return JSON.parse(response.bytes);
+            }} : {}),
+            recheck: async snapshot => {
+              const fresh = await ready();
+              return fresh?.state.service_epoch === snapshot.service_epoch &&
+                fresh.state.generation === snapshot.generation &&
+                fresh.state.indexed_anchor?.block_id === snapshot.tip &&
+                fresh.state.indexed_anchor?.height === snapshot.height;
+            },
+          });
         res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
         return;
       }
