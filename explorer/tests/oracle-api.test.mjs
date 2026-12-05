@@ -22,9 +22,14 @@ const source = {
       })).slice(-windowBlocks)};
   },
 };
+const dataset={revision:'fixture',origin:'test',health:{},electricity:[
+  {id:'rate',effective_from:'2026-09-01',first_verified_at:'2026-11-24T00:00:00Z',last_verified_at:'2026-12-01T00:00:00Z',value:'0.0952',status:'reported_preliminary',series_id:'fixture'}
+],efficiency:[
+  {id:'eff',effective_from:'2026-01-01',first_verified_at:'2026-01-01T00:00:00Z',value:'45.45',status:'scenario',hardware:'fixture',algorithm:'BLAKE3'}
+]};
 async function request(route, query = '', state = verified, reference = true) {
   const {status, bytes} = await oracleRead(source, route, new URLSearchParams(query),
-    state, new AbortController().signal, reference);
+    state, new AbortController().signal, reference,{dataset});
   return {status, body: JSON.parse(bytes)};
 }
 
@@ -82,4 +87,58 @@ test('bounded history uses a pinned cursor rather than dropping older buckets', 
   const prices = await request('/price/history');
   assert.equal(prices.status, 200);
   validateRoute('/price/history', prices.body.data);
+});
+
+test('durable history validates identity, revision, bounded dates and same-snapshot source vintages',async()=>{
+  const identity={profile:'testnet',genesis:hash,signing_chain_id:hash,index_profile_id:hash,block_one:hash};
+  let revision='1', rateRevision='source-1', badIdentity=false;
+  const sourceRows={electricity:[{id:'rate',series:'electricity',series_id:'synthetic',unit:'USD/kWh',value:'0.0952',
+    effective_from:'2026-09-01',effective_to:'2026-10-01',first_verified_at:'2026-11-24T00:00:00Z',last_verified_at:'2026-12-01T00:00:00Z',
+    status:'reported_preliminary',source_url:'https://example.invalid',sha256:hash}],
+    efficiency:[{id:'eff',series:'efficiency',unit:'J/GH',value:'45.4545',effective_from:'2026-01-01',
+      first_verified_at:'2026-12-01T00:00:00Z',last_verified_at:'2026-12-01T00:00:00Z',status:'scenario',
+      source_url:'https://example.invalid',sha256:hash,algorithm:'BLAKE3',hardware:'synthetic',numerator:'500',denominator:'11'}]};
+  const sourceEnvelope = kind=>({revision:rateRevision,observations:sourceRows[kind]});
+  const context={identity,now:()=>Date.parse('2026-12-05T19:00:00Z'),recheck:async()=>true,
+    readStats:async(path)=>{
+      const url=new URL(path,'http://localhost');
+      if(url.pathname.includes('/sources/'))return sourceEnvelope(url.pathname.split('/').at(-1));
+      const from=url.searchParams.get('from'),to=url.searchParams.get('to'),interval=url.searchParams.get('interval');
+      return {...identity,profile:badIdentity?'other':'testnet',from,to,interval,revision,as_of:{block_id:tip,height:'4'},fresh:true,
+        coverage:{complete:true,from_height:'0',through_height:'4'},timestamp_from:'1796420000',timestamp_through:'1796592800',
+        sources:{electricity:sourceEnvelope('electricity'),efficiency:sourceEnvelope('efficiency')},
+        items:['2026-12-03T00:00:00Z','2026-12-04T00:00:00Z'].map((bucket_start,i)=>({
+          bucket_start,first_height:String(i*2+1),last_height:String(i*2+2),first_time:String(1796420000+i*86400),last_time:String(1796420100+i*86400),
+          block_count:'2',priced_block_count:'2',work_known_blocks:'2',payout_known_blocks:'2',burn_known_blocks:'2',
+          expected_work:'262144',gross_coinbase_payout_atoms:'10000000000',explicit_burn_atoms:'2',sum_difficulty_micros:'2',
+          non_coinbase_tx_count:'1',provisional:false,
+        }))};
+    }};
+  async function get(route,query=''){
+    const r=await oracleRead(source,route,new URLSearchParams(query),verified,new AbortController().signal,true,context);
+    return {status:r.status,body:JSON.parse(r.bytes)};
+  }
+  const query='from=2026-12-03&to=2026-12-05&interval=1d&page_size=1';
+  const first=await get('/price/history',query);
+  assert.equal(first.status,200);
+  assert.equal(first.body.data.history_coverage.scope,'canonical_timestamp_buckets');
+  assert.ok(Number(first.body.data.items[0].usd_per_xpi)>0);
+  validateRoute('/price/history',first.body.data);
+  const continuation=query+'&snapshot_token=pinned&cursor='+first.body.data.next_cursor;
+  assert.equal((await get('/price/history',continuation)).status,200);
+  rateRevision='source-2';
+  assert.equal((await get('/price/history',continuation)).status,409);
+  rateRevision='source-1'; revision='2';
+  assert.equal((await get('/price/history',continuation)).status,409);
+  assert.equal((await get('/price/history','from=2025-01-01&to=2026-12-05')).status,400);
+  assert.equal((await get('/price/history','from=2026-12-03T01:00:00Z&to=2026-12-05')).status,400);
+  assert.equal((await get('/price','strict=true')).status,503);
+  const observation=await get('/electricity/history');
+  assert.equal(observation.status,200);
+  assert.equal(observation.body.data.items[0].value,'0.0952');
+  validateRoute('/electricity/history',observation.body.data);
+  const known=await get('/price','as_known_at=2026-11-01T00:00:00Z');
+  assert.equal(known.body.data.usd_per_xpi,null);
+  badIdentity=true;
+  assert.equal((await get('/price/history',query)).status,503);
 });

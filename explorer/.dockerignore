@@ -14,3 +14,7 @@
 !oracle-api.mjs
 !oracle-source.mjs
 !native-read-gate.mjs
+!economic-data.mjs
+!stats/
+!stats/source-baseline.json
+!durable-history.mjs
