@@ -1,7 +1,8 @@
 import { historyView } from './history.js';
+import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { assetList, blockSummary, blockTransactions, formatFieldLabel, indexStatusView, inputCard, link, networkOverview, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
+import { assetList, blockSummary, blockTransactions, formatFieldLabel, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
 import { nativeAddress } from './address-codec.js';
@@ -30,6 +31,7 @@ const areaLabels: Readonly<Record<string, string>> = {
 function syncPageShell(route: string) {
  const area = route.split('?')[0]?.split('/')[1] ?? '';
  const title = Object.hasOwn(areaLabels, area) ? areaLabels[area] : undefined;
+ pageSections.classList.toggle('analytics-page-sections', ['network','stats','price'].includes(area));
  branchForm.hidden = area !== 'branches';
  $('#workspace-title').textContent = title ?? 'Explorer';
  for (const item of document.querySelectorAll<HTMLAnchorElement>('.primary-nav a[href^="#/"]')) {
@@ -157,6 +159,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
  body=payload;
  syncPageShell(route);
  const pending=document.createDocumentFragment();
+ let startAnalytics: (() => void) | undefined;
  const load=(title:string,path:string,body?:ObjectValue,presentation?:(data:ObjectValue)=>HTMLElement[])=>
   section(title,path,body,presentation,pending);
  notice.classList.remove('error');
@@ -170,7 +173,9 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   if(route==='/network'){
    const env = await pinned.get('/blocks?page_size=12');
    const blocks = (env.data.items as Json[]).map(object);
-   pending.append(node('h2','Network overview'), networkOverview(blocks, env.snapshot.height));
+   const analytics = networkAnalytics(client, own.signal, env, blocks);
+   pending.append(node('h2','Network overview'), ...analytics.elements);
+   startAnalytics = analytics.start;
    const activity = node('section');
    activity.append(node('h3', 'Latest blocks'), ...recentBlockActivity(blocks));
    pending.append(activity);
@@ -217,16 +222,10 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    pending.append(node('h2','Index status'),...indexStatusView(status));
   }
   else if(route==='/history'){pending.append(...historyView(dailyStats,own.signal));}
-  else if(route==='/stats'||route.startsWith('/stats?')){
-   pending.append(node('h2','Network statistics'),node('p','Canonical difficulty, hashrate, native-XPI supply, protocol burns, rewards, and read-only pool telemetry. Unavailable sources are labeled Unknown / not applicable, never zero.'));
-   await load('Current network stats',route);
-   await load('Energy-spend XPI price reference','/price');
-   await load('Daily stats history','/stats/history?interval=1d');
-  }
-  else if(route==='/price'||route.startsWith('/price?')){
-   pending.append(node('h2','Energy-spend XPI price oracle'),node('p','Proof-of-work energy-spend reference (1 AVU = 1 kWh) using canonical difficulty and declared hardware and electricity assumptions. On public testnet, the estimate uses total native coinbase payouts because reward allocation is unavailable. It does not establish a market price.'));
-   await load('Current energy-spend reference',route);
-   await load('Daily price history','/price/history?interval=1d');
+  else if(route==='/stats'||route.startsWith('/stats?')||route==='/price'||route.startsWith('/price?')){
+   const analytics = analyticsDetail(route, client, own.signal, data => render(data));
+   pending.append(node('h2', route.startsWith('/price') ? 'Energy-spend XPI price oracle' : 'Network statistics'), ...analytics.elements);
+   startAnalytics = analytics.start;
   }
   else if(route.startsWith('/branches')){pending.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await load('Matching outputs',route,payload);}
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
@@ -274,6 +273,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   notice.classList.remove('loading-previous');
   syncPageShell(route);
   if(moveFocus)results.focus();
+  startAnalytics?.();
  }catch(e){
   if(own.signal.aborted)return;
   if(e instanceof ApiError&&e.status===409&&retry<1){
