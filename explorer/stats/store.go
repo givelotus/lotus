@@ -54,7 +54,12 @@ type plan struct {
 	economic            map[int64]economicFact
 }
 
-func (s store) init(ctx context.Context) error {
+func (s store) init(ctx context.Context) error { return s.initManaged(ctx, "") }
+
+func (s store) initManaged(ctx context.Context, suffix string) error {
+	if suffix != "" && suffix != "stage" && suffix != "prod" {
+		return errors.New("STATS_MANAGED_ROLE_SUFFIX must be stage or prod")
+	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(108258, 117565)"); err != nil {
 			return err
@@ -71,7 +76,13 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
 		if _, err := s.load(ctx, tx, false); err != nil {
 			return err
 		}
-		return s.initSources(ctx, tx)
+		if err := s.initSources(ctx, tx); err != nil {
+			return err
+		}
+		if suffix != "" {
+			return grantManagedRoles(ctx, tx, suffix)
+		}
+		return nil
 	})
 }
 
