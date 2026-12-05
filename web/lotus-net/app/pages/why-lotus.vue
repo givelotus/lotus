@@ -753,8 +753,7 @@ useHead({
     color: var(--ink);
   }
   .compare-table tbody td {
-    display: grid;
-    gap: 0.2rem;
+    display: block;
     padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--line);
   }
@@ -763,6 +762,8 @@ useHead({
   }
   .compare-table tbody td::before {
     content: attr(data-label);
+    display: block;
+    margin-bottom: 0.2rem;
     font-size: 0.78rem;
     font-weight: 800;
     text-transform: uppercase;
