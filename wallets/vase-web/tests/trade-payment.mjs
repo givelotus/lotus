@@ -27,7 +27,7 @@ export async function openTradePaymentProof() {
   const binaryHash = createHash('sha256').update(await readFile(binary)).digest('hex');
   assert.equal(binaryHash, profile.observed_lotusd_sha256, 'Expected the retained regtest daemon binary');
   const { checkIdentity, chronikUrl, rpc } = await import('../scripts/lab-node.mjs');
-  const { Client } = await import('../../../explorer/v2/dist/client.js');
+  const { Client } = await import('../../../explorer/dist/client.js');
   const [, , vasePort, explorerPort] = ports;
   const vase = `http://127.0.0.1:${vasePort}/live.html`;
   const explorerOrigin = `http://127.0.0.1:${explorerPort}`;

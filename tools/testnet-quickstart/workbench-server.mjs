@@ -21,7 +21,7 @@
  *      - `/api/burst`: Atomic batch burst via `testrawtxbatch` + `submitrawtxbatch` with live TPS.
  *      - `/api/mine`: Mine N blocks via `generatetoaddress` and verify 3-node P2P + Chronik sync.
  *   3. Implements the `/v2/explorer/v1/*` schema-1 JSON contract (forwarding to Chronik if
- *      natively mounted, or translating live from `lotusd` + Chronik) so `explorer/v2/server.mjs`
+ *      natively mounted, or translating live from `lotusd` + Chronik) so `explorer/server.mjs`
  *      can also connect to this server as its `--api` upstream.
  */
 
@@ -1471,7 +1471,7 @@ async function handleMine(body) {
 }
 
 // =============================================================================
-// `/v2/explorer/v1/*` Schema-1 Live Adapter for `explorer/v2`
+// `/v2/explorer/v1/*` Schema-1 Live Adapter for `explorer`
 // =============================================================================
 async function buildExplorerSnapshot(primary) {
   const [chainInfo, genesisHash] = await Promise.all([
@@ -1618,13 +1618,13 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   }
 
   if (sub === '/stats' || sub === '/stats/history' || sub === '/price' || sub === '/price/history') {
-    const oraclePath = resolve(__dirname, '../../explorer/v2/dist/oracle.js');
+    const oraclePath = resolve(__dirname, '../../explorer/dist/oracle.js');
     if (!existsSync(oraclePath)) {
       return {
         status: 503,
         json: {
           api_version: '1',
-          error: { code: 'index_unavailable', meaning: 'Explorer oracle module not built (run npm run build in explorer/v2)' },
+          error: { code: 'index_unavailable', meaning: 'Explorer oracle module not built (run npm run build in explorer)' },
           snapshot: ctx.snapshot,
           coverage: ctx.coverage,
         },
@@ -2137,7 +2137,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // Serve `/v1/explorer/*` (and legacy `/v2/explorer/v1/*` alias) for canonical explorer/v2 compatibility
+    // Serve `/v1/explorer/*` (and legacy `/v2/explorer/v1/*` alias) for canonical explorer compatibility
     if (pathname.startsWith('/v1/explorer/') || pathname.startsWith('/v2/explorer/v1/')) {
       const bodyBuf = req.method === 'POST' ? await readRequestBody(req) : Buffer.alloc(0);
       const { status, json } = await handleCanonicalExplorerV1(req, urlObj, bodyBuf);

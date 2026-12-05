@@ -1,4 +1,4 @@
-module github.com/givelotus/lotus/explorer/v2/stats
+module github.com/givelotus/lotus/explorer/stats
 
 go 1.25.0
 

@@ -51,7 +51,7 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
   let registryPath;
   let registry;
   try {
-    registry = JSON.parse(await readFile('../../docs/lotus-v2/network-profiles/v1.json', 'utf8'));
+    registry = JSON.parse(await readFile('../docs/lotus-v2/network-profiles/v1.json', 'utf8'));
   } catch {
     registry = {
       schema: 'lotus-v2/network-profiles/1',
@@ -139,7 +139,7 @@ test('pinned proxy falls back to /v2/explorer/v1 upstream and accepts both incom
   let registryPath;
   let registry;
   try {
-    registry = JSON.parse(await readFile('../../docs/lotus-v2/network-profiles/v1.json', 'utf8'));
+    registry = JSON.parse(await readFile('../docs/lotus-v2/network-profiles/v1.json', 'utf8'));
   } catch {
     registry = {
       schema: 'lotus-v2/network-profiles/1',

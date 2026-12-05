@@ -40,7 +40,7 @@ cmake -S "$NATIVE" -B "$NATIVE/build" -G Ninja \
   -DPython_EXECUTABLE="$PYTHON"
 cmake --build "$NATIVE/build" --target lotusd lotus-v2-wallet-client -j2
 (cd tools/lotus-v2-compiler && npm ci --ignore-scripts && npm run build)
-(cd explorer/v2 && npm ci --ignore-scripts && npm run build)
+(cd explorer && npm ci --ignore-scripts && npm run build)
 ```
 
 Chronik requires Rust, libclang and the Python/PyO3 build dependencies; on macOS
@@ -172,7 +172,7 @@ From another terminal on that host:
 
 ```sh
 curl --fail http://127.0.0.1:18331/v2/explorer/v1/status
-cd /absolute/lotus/explorer/v2
+cd /absolute/lotus/explorer
 node server.mjs --port 0 --api http://127.0.0.1:18331
 ```
 
