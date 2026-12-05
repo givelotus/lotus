@@ -55,6 +55,12 @@ function closeMenu(event) {
   menuOpen.value = false
   menuButton.value?.focus()
 }
+function resetWideMenu() {
+  if (menuOpen.value && !menuButton.value?.getClientRects().length) menuOpen.value = false
+}
+onMounted(() => window.addEventListener('resize', resetWideMenu))
+onBeforeUnmount(() => window.removeEventListener('resize', resetWideMenu))
+
 function toggleMenu() {
   menuOpen.value = !menuOpen.value
   menuButton.value?.focus()
@@ -285,7 +291,9 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 .menu-toggle[aria-expanded="true"] .menu-icon span:first-child { transform: translateY(7px) rotate(45deg); }
 .menu-toggle[aria-expanded="true"] .menu-icon span:nth-child(2) { opacity: 0; }
 .menu-toggle[aria-expanded="true"] .menu-icon span:last-child { transform: translateY(-7px) rotate(-45deg); }
+:global(html:has(.drawer-backdrop)) { overflow: hidden; }
 .drawer-backdrop {
+  touch-action: none;
   position: fixed;
   inset: 0;
   background: rgb(37 21 46 / .45);
@@ -299,6 +307,7 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   inline-size: min(24rem, 92vw);
   box-sizing: border-box;
   overflow-y: auto;
+  overscroll-behavior: contain;
   align-content: start;
   z-index: 31;
   gap: .65rem;
