@@ -112,7 +112,9 @@ export function qualify(data, testnet, dataset, now = Date.now()) {
   const rates = data.assumptions?.electricity_observations ?? [];
   const efficiencies = data.assumptions?.efficiency_observations ?? [];
   const latest = rates.map(r=>dataset.electricity.find(x=>x.id===r.id)).filter(Boolean);
-  const observed = latest.length > 0 && data.usd_per_xpi !== null;
+  // Source freshness describes the selected dated observations independently
+  // of whether the reward denominator or other calculation input is available.
+  const observed = latest.length > 0;
   const withinAge = latest.every(r => {
     const end = Date.parse(r.effective_to ?? '');
     const verifiedAt = Date.parse(r.last_verified_at);

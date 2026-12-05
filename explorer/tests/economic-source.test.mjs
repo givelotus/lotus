@@ -40,3 +40,13 @@ test('accepts valid max hardware text and provenance, rejects incompatible shape
   assert.equal(qualify(price,true,stale,now).hardware_freshness,'stale');
   assert.equal(qualify(price,true,stale,now).reference_eligible,false);
 });
+
+test('fresh electricity remains current when reward denominator is unknown',()=>{
+  const d=datasets(source([rate],healthy),source([scenario],{status:'baseline',fresh:false,failures:'0'}));
+  const price=computeEnergyPriceSnapshot([{...testBlock,coinbasePayoutAtoms:null}],{...schedules(d),rewardBasis:'native_coinbase_payout'});
+  assert.equal(price.usd_per_xpi,null);
+  const qualification=qualify(price,true,d,now);
+  assert.equal(qualification.electricity,'current');
+  assert.equal(qualification.hardware_freshness,'model');
+  assert.equal(qualification.reference_eligible,false);
+});
