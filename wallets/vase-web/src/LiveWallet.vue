@@ -33,6 +33,8 @@ const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'hom
 const balance = ref();
 const priceReference = ref(null);
 const receiveAddress = ref('');
+const paymentCodeAddress = ref('');
+const receiveMode = ref('standard');
 const recipient = ref('');
 const amount = ref('');
 const payment = ref();
@@ -156,6 +158,9 @@ async function sync() {
     const client = wallet ?? await openVaseWallet(props.seed);
     if (!mounted) return;
     wallet = client;
+    const codeAddress = typeof client.getPaymentCodeAddress === 'function'
+      ? client.getPaymentCodeAddress() : undefined;
+    paymentCodeAddress.value = typeof codeAddress === 'string' ? codeAddress : codeAddress?.raw ?? '';
     balance.value = await client.getBalance();
     await updateHistory();
     if (!paymentRequestConsumed && props.paymentRequest) {
@@ -254,14 +259,28 @@ function checkStatus(txid) {
   return wallet.getNativeTransactionStatus({ txHash: txid });
 }
 
-const checkRecipient = raw => parseLiveRecipient(raw, paymentChain);
+function checkRecipient(raw) {
+  if (wallet && typeof wallet.parseRecipient === 'function') {
+    const parsed = wallet.parseRecipient(raw);
+    if (!parsed?.raw) throw new Error('Enter a valid Lotus address for this network.');
+    return parsed.raw;
+  }
+  return parseLiveRecipient(raw, paymentChain);
+}
 
 async function receive() {
   if (!wallet || busy.value) return;
   // The wallet has already discovered its keys on this checkpoint. Use its
   // latest local address so Receive remains available if Chronik is slow.
   receiveAddress.value = wallet.localReceiveAddress().raw;
+  receiveMode.value = 'standard';
   await show('receive');
+}
+
+function selectReceiveMode(mode) {
+  if (!wallet) return;
+  receiveMode.value = mode;
+  if (mode === 'standard') receiveAddress.value = wallet.localReceiveAddress().raw;
 }
 
 function compose(address = '') {
@@ -450,7 +469,7 @@ onBeforeUnmount(() => {
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
           <p v-if="balance !== undefined && priceReference" class="small muted" aria-label="Estimated balance in US dollars">
-            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference estimate
+            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference, not a spot price
           </p>
           <p v-else-if="balance === undefined" role="status" class="muted">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         </div>
@@ -494,8 +513,15 @@ onBeforeUnmount(() => {
       <p v-if="error" role="alert" class="error">{{ error }}</p>
 
       <template v-if="screen === 'receive'">
-        <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Receiving address"
+        <div v-if="paymentCodeAddress" class="receive-modes" role="group" aria-label="Receive address type">
+          <button type="button" class="secondary" :aria-pressed="receiveMode === 'standard'" @click="selectReceiveMode('standard')">Standard address</button>
+          <button type="button" class="secondary" :aria-pressed="receiveMode === 'payment-code'" @click="selectReceiveMode('payment-code')">Payment code</button>
+        </div>
+        <ReceiveAddress v-if="receiveMode === 'payment-code' && paymentCodeAddress" :address="paymentCodeAddress" label="Reusable private payment code"
+          qr-label="QR code for the Lotus payment code" />
+        <ReceiveAddress v-else-if="receiveAddress" :address="receiveAddress" label="Receiving address"
           :qr-label="hostedPayments ? 'QR code for the testnet receive address' : 'QR code for the regtest receive address'" />
+        <p v-if="receiveMode === 'payment-code'" class="small muted">Share this code for repeat payments. The sender creates a fresh destination for each payment; Vase discovers matching payments from your wallet seed.</p>
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
@@ -523,7 +549,7 @@ onBeforeUnmount(() => {
         </div>
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
-          autocapitalize="off" maxlength="90" placeholder="txpi1…" :disabled="busy" required></textarea>
+          autocapitalize="off" maxlength="140" placeholder="Lotus address or payment code" :disabled="busy" required></textarea>
         <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
         <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
           autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
@@ -539,7 +565,7 @@ onBeforeUnmount(() => {
         </p>
         <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address />
         <p v-if="priceReference" class="small muted" role="note">
-          Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend estimate. Your payment amount and fee are fixed in XPI.
+          Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference, not a spot price. Your payment amount and fee are fixed in XPI.
         </p>
         <p class="review-reassurance">One-time payment. The fee is locked before you sign. Confirmed payments cannot be reversed.</p>
         <div class="actions">
@@ -818,6 +844,16 @@ onBeforeUnmount(() => {
 }
 .insufficient-callout a:hover { text-decoration: underline; }
 .send-form { display: grid; gap: .5rem; }
+.receive-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: .75rem;
+}
+.receive-modes button[aria-pressed="true"] {
+  border-color: rgba(232, 93, 153, .55);
+  color: #fbcfe8;
+}
 .send-form > label { margin: .35rem 0 0; }
 .send-form > textarea { resize: none; }
 .send-form > .actions { margin-top: .75rem; }
