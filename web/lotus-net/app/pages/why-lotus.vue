@@ -73,16 +73,26 @@ useHead({
       </p>
 
       <figure class="spending-chart">
-        <figcaption><strong>People you can pay or be paid by</strong><br>How a local circle of trade compounds</figcaption>
-        <div class="chart-plot" aria-hidden="true">
-          <svg viewBox="0 0 600 160" preserveAspectRatio="none" focusable="false">
-            <path d="M 8 142 C 152 142 207 134 300 80 S 448 18 592 18" vector-effect="non-scaling-stroke" />
+        <figcaption><strong>People you can pay or be paid by</strong><br>How a local circle of trade compounds into an economic rapture</figcaption>
+        <div class="chart-plot">
+          <svg viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="lotus-rapture-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#69007f" stop-opacity="0.22" />
+                <stop offset="100%" stop-color="#69007f" stop-opacity="0.02" />
+              </linearGradient>
+            </defs>
+            <line class="inflection-guide" x1="300" y1="12" x2="300" y2="214" vector-effect="non-scaling-stroke" />
+            <path class="curve-area" d="M 8 208 C 215 208 268 198 300 110 C 332 22 385 12 592 12 L 592 218 L 8 218 Z" />
+            <path class="curve-line" d="M 8 208 C 215 208 268 198 300 110 C 332 22 385 12 592 12" vector-effect="non-scaling-stroke" />
           </svg>
+          <span class="inflection-dot" aria-hidden="true"></span>
+          <span class="inflection-badge"><strong>Tipping point</strong> · Economic rapture</span>
         </div>
         <ol>
           <li><strong>At first</strong><span>You and a friend—a gift creates a first balance.</span></li>
-          <li><strong>Then</strong><span>Shops and neighbors join as more people spend nearby.</span></li>
-          <li><strong>Later</strong><span>A self-sustaining local economy that doesn’t need anyone’s permission.</span></li>
+          <li><strong>The inflection</strong><span>Enough shops and neighbors take Lotus that switching becomes sudden and self-reinforcing.</span></li>
+          <li><strong>Self-sustaining</strong><span>A local economy that runs on honest money and needs nobody’s permission.</span></li>
         </ol>
       </figure>
 
@@ -648,7 +658,8 @@ useHead({
   font-size: 1.25rem;
 }
 .chart-plot {
-  height: clamp(7rem, 24vw, 11rem);
+  position: relative;
+  height: clamp(10.5rem, 28vw, 14.5rem);
   margin-top: 1.2rem;
   border-inline-start: 1px solid #a68eae;
   border-bottom: 1px solid #a68eae;
@@ -658,10 +669,58 @@ useHead({
   display: block;
   width: 100%;
   height: 100%;
+}
+.chart-plot .curve-area {
+  fill: url(#lotus-rapture-fill);
+  stroke: none;
+}
+.chart-plot .curve-line {
   fill: none;
   stroke: var(--purple);
-  stroke-width: 4px;
+  stroke-width: 4.5px;
   stroke-linecap: round;
+}
+.chart-plot .inflection-guide {
+  stroke: #9b6fa8;
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 5;
+}
+.chart-plot .inflection-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  background: var(--purple);
+  border: 2.5px solid #fff;
+  box-shadow: 0 0 0 5px rgba(105, 0, 127, 0.22);
+  transform: translate(-50%, -50%);
+}
+.chart-plot .inflection-badge {
+  position: absolute;
+  left: calc(50% + 0.85rem);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #c9a7d4;
+  box-shadow: 0 2px 8px rgba(74, 0, 92, 0.12);
+  font-size: clamp(0.72rem, 1.8vw, 0.84rem);
+  line-height: 1.25;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.chart-plot .inflection-badge strong {
+  color: var(--purple);
+}
+@media (max-width: 34rem) {
+  .chart-plot .inflection-badge {
+    left: 50%;
+    top: calc(50% - 1.15rem);
+    transform: translate(-50%, -100%);
+  }
 }
 .spending-chart ol {
   display: grid;
