@@ -119,6 +119,22 @@ merchant pilot is represented by these checks.
   network/freshness safe; testnet remains noncommercial. No consumer policy
   change or deployment performed.
 
+## Final local review and regression checkpoint
+
+The integrated code at `4f18a8d5222c6fccf9252b1cec5ae1884885b7ae` passed
+independent source/persistence verification (original fail-before vintage
+reproduction and both race PG source regressions), full 148/148 Node suite,
+public-testnet build, Go vet and full native/PG/Node cross-service gates
+including the compiler-free prebuilt fixture runtime. Final Node/API/UI
+review at `65623bfeb8e7d53a40ce39fad0d0b0de52db5832` passed after
+two additional exact fixes: bounded adaptive chart pagination (valid 366-day
+data can require more than four pages when source provenance is long; now
+up to 16 pages, 366 rows, no repeated or empty nonterminal cursors), and
+validation of derived date bounds near 1970. Final 149/149 Node tests passed.
+No remaining confirmed product defects were reported by the independent
+reviewers at those reviewed code tips. Any future source rebase or product
+edit requires the exact-head review and applicable gates again.
+
 ## Deployment gates still open
 
 As of 2026-12-05, actual public Explorer price/stats/recent history endpoints

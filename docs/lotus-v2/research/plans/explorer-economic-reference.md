@@ -36,7 +36,7 @@ All claims initially open. Author's prompt fixes intent and acceptance. Independ
 
 ## IMPCD iteration 1 (accepted)
 
-Independent agent revisers A and B used inherited GPT-6.2 model (same model, independent contexts). Findings, severity/evidence class: 
+Independent agent revisers A and B used inherited GPT-6.2 model (same model, independent contexts). Findings, severity/evidence class:
 
 | Claim | A | B |
 |---|---|---|
