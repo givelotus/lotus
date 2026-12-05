@@ -122,6 +122,7 @@ const assets = new Map([
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
   ['/style.css', ['style.css', 'text/css']],
   ['/dist/app.js', ['dist/app.js', 'text/javascript']],
+  ['/dist/analytics.js', ['dist/analytics.js', 'text/javascript']],
   ['/dist/client.js', ['dist/client.js', 'text/javascript']],
   ['/dist/oracle.js', ['dist/oracle.js', 'text/javascript']],
   ['/dist/exact-decimal.js', ['dist/exact-decimal.js', 'text/javascript']],
