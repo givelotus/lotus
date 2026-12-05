@@ -168,12 +168,13 @@ export function SendView({ app, state }) {
       ${recipients.map((r, i) => html`
         <${Recipient} key=${r.id} app=${app} profile=${p} r=${r} index=${i} count=${recipients.length}
           onChange=${update(i)} onRemove=${remove(i)} onValidation=${onValidation} errors=${errors[r.id]} />`)}
+      ${p.wallet.nativeSending ? html`<p class="muted">Native payments use confirmed funds. Wait for pending payments and change to confirm before spending them.</p>` : null}
       <${ErrorText} error=${reviewError} />
       <div class="actions">
         <button type="button" class="secondary" onClick=${() => setRecipients((rs) => [...rs, blank()])}>Add recipient</button>
         <button type="button" class="secondary" onClick=${clear}>Clear all</button>
         <span class="spacer"></span>
-        <span class="muted">Available: <${Amount} value=${state.balances?.mine?.trusted} profile=${p} /></span>
+        <span class="muted">${p.wallet.nativeSending ? 'Wallet balance:' : 'Available:'} <${Amount} value=${state.balances?.mine?.trusted} profile=${p} /></span>
         <button type="submit" disabled=${reviewBusy}>${reviewBusy ? 'Preparing…' : 'Review'}</button>
       </div>
       ${confirm ? html`<${ConfirmSend} app=${app} state=${state} confirm=${confirm}
