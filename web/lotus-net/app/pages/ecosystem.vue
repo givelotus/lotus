@@ -93,18 +93,29 @@ useHead({
     </section>
 
     <section aria-labelledby="cat-commerce" class="eco-section">
-      <h2 id="cat-commerce">Commerce &amp; Auctions</h2>
+      <h2 id="cat-commerce">Everyday Commerce &amp; Learning</h2>
       <div class="eco-grid">
         <article class="eco-card">
           <div class="card-head">
-            <h3>BidEnvelope</h3>
-            <p class="card-subtitle">Sealed-bid online auctions · Staging preview</p>
+            <h3>LearnGains</h3>
+            <p class="card-subtitle">Learn &amp; earn XPI</p>
           </div>
           <p class="card-body">
-            Snipe-free, shill-proof sealed-bid auctions where nobody—not the seller, not snipers, and not
-            the host—can peek before the clock hits zero.
+            Free adaptive learning powered by spaced repetition and procedural math—with an optional
+            Earn XPI mode that rewards learners directly in Lotus as they study.
           </p>
-          <a href="https://staging.bidenvelope.com" target="_blank" rel="noopener noreferrer">Open staging.bidenvelope.com ↗</a>
+          <a href="https://learngains.com" target="_blank" rel="noopener noreferrer">Visit learngains.com ↗</a>
+        </article>
+        <article class="eco-card">
+          <div class="card-head">
+            <h3>Lotus Top Up</h3>
+            <p class="card-subtitle">Airtime, data &amp; gift cards · Coming soon</p>
+          </div>
+          <p class="card-body">
+            Account-free storefront for prepaid mobile airtime, mobile data, utilities, travel eSIMs,
+            and closed-loop gift cards—paid directly in XPI via Vase or any Lotus wallet.
+          </p>
+          <span class="card-status">Coming soon</span>
         </article>
         <article class="eco-card">
           <div class="card-head">
@@ -112,8 +123,8 @@ useHead({
             <p class="card-subtitle">Local &amp; community marketplace · Staging preview</p>
           </div>
           <p class="card-body">
-            Sister platform to BidEnvelope built for direct local buying, selling, and community trade
-            with built-in wallet connection and reputation.
+            Built for direct local buying, selling, and community trade with built-in Lotus wallet
+            connection and reputation.
           </p>
           <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">Open staging.fairclassifieds.com ↗</a>
         </article>
@@ -136,17 +147,6 @@ useHead({
             <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Visit rapture.im ↗</a>
             <NuxtLink class="secondary-link" to="/rapture/">How it works</NuxtLink>
           </div>
-        </article>
-        <article class="eco-card">
-          <div class="card-head">
-            <h3>PairAmour</h3>
-            <p class="card-subtitle">Pragmatic dating · Lotus coming soon</p>
-          </div>
-          <p class="card-body">
-            Modern pragmatic dating (“Find your complement”) built for fast, direct connections—adding
-            native Lotus payments.
-          </p>
-          <a href="https://pairamour.com" target="_blank" rel="noopener noreferrer">Visit pairamour.com ↗</a>
         </article>
       </div>
     </section>
@@ -248,6 +248,12 @@ useHead({
 .eco-card a {
   font-weight: 700;
   justify-self: start;
+}
+
+.card-status {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #6b5571;
 }
 
 .card-links {

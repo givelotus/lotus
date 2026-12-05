@@ -92,7 +92,7 @@
     "ecosystem": {
       "heading": "Dibangun di atas Lotus",
       "more": "Lihat seluruh ekosistem →",
-      "intro": "Aplikasi nyata sudah dibangun di atas pembayaran Lotus, token native, dan covenant—mulai dari bursa non-kustodian dan lelang penawaran tertutup hingga pesan bebas spam dan aplikasi sosial.",
+      "intro": "Aplikasi nyata yang dibangun di atas pembayaran, token asli, dan covenant Lotus—dari bursa non-kustodian dan pasar prediksi hingga pembelajaran, isi ulang pulsa, dan pesan pribadi.",
       "padmaswap": {
         "subtitle": "Token & spot · Staging",
         "body": "Luncurkan token native Lotus dan berdagang di pool constant-product non-kustodian serta limit order—ditegakkan langsung oleh covenant Lotus tanpa kontrak pembungkus.",
@@ -103,20 +103,20 @@
         "body": "Prediksi biner non-kustodian dan kontrak berjangka terbatas yang diselesaikan otomatis oleh aturan pengeluaran on-chain—tanpa kunci operator dan tanpa perantara yang menahan dana.",
         "cta": "Buka pratinjau staging ↗"
       },
-      "bidenvelope": {
-        "subtitle": "Lelang penawaran tertutup · Staging",
-        "body": "Lelang daring penawaran tertutup yang bebas sniping dan tahan penawaran palsu, di mana tidak seorang pun—bahkan penyelenggara—dapat mengintip tawaran sebelum waktu habis.",
-        "cta": "Buka pratinjau staging ↗"
+      "learngains": {
+        "subtitle": "Belajar & dapatkan XPI",
+        "body": "Pembelajaran adaptif gratis dengan pengulangan berjarak dan matematika prosedural—dengan mode opsional Earn XPI yang memberi hadiah Lotus langsung saat belajar.",
+        "cta": "Kunjungi learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Pesan privat & uang",
         "body": "Pesan terenkripsi privat bergaya Signal/Telegram dan forum komunitas dengan pembayaran XPI native serta perangko anti-spam—menghilangkan spam tanpa iklan atau algoritma.",
         "cta": "Jelajahi Rapture →"
       },
-      "pairamour": {
-        "subtitle": "Kencan · Lotus segera hadir",
-        "body": "Aplikasi kencan modern yang pragmatis (“Temukan pasangan pelengkapmu”) dirancang untuk koneksi cepat dan langsung—segera menambahkan pembayaran native Lotus.",
-        "cta": "Kunjungi pairamour.com ↗"
+      "topup": {
+        "subtitle": "Pulsa, data & kartu hadiah · Segera hadir",
+        "body": "Toko tanpa akun untuk pulsa prabayar, paket data, tagihan utilitas, eSIM perjalanan, dan kartu hadiah—dibayar langsung dengan XPI lewat Vase.",
+        "cta": "Segera hadir"
       }
     },
     "bridge": {

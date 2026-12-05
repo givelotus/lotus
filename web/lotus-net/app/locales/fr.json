@@ -92,7 +92,7 @@
     "ecosystem": {
       "heading": "Construit sur Lotus",
       "more": "Voir tout l’écosystème →",
-      "intro": "De vraies applications déjà bâties sur les paiements Lotus, les jetons natifs et les covenants — des échanges non dépositaires et enchères sous pli fermé jusqu’à la messagerie sans spam et aux applications sociales.",
+      "intro": "Des applications concrètes déjà construites sur les paiements, jetons natifs et covenants de Lotus — des échanges non dépositaires et marchés prédictifs à l’apprentissage, aux recharges mobiles et à la messagerie privée.",
       "padmaswap": {
         "subtitle": "Jetons et marché spot · Staging",
         "body": "Lancez des jetons natifs Lotus et échangez sur des pools à produit constant et des ordres à cours limité sans dépositaire — appliqués directement par des covenants Lotus sans contrats enveloppes.",
@@ -103,20 +103,20 @@
         "body": "Prévisions binaires et contrats à terme bornés sans dépositaire, réglés automatiquement par des règles de dépense sur la chaîne — sans clé d’opérateur ni intermédiaire détenant les fonds.",
         "cta": "Ouvrir l’aperçu ↗"
       },
-      "bidenvelope": {
-        "subtitle": "Enchères sous pli fermé · Staging",
-        "body": "Enchères en ligne sous pli fermé, à l’abri des offres factices et des enchères de dernière seconde, où personne — pas même l’organisateur — ne peut voir les offres avant la fin du compte à rebours.",
-        "cta": "Ouvrir l’aperçu ↗"
+      "learngains": {
+        "subtitle": "Apprendre et gagner des XPI",
+        "body": "Apprentissage adaptatif gratuit basé sur la répétition espacée et les mathématiques procédurales, avec un mode optionnel pour gagner des XPI directement en étudiant.",
+        "cta": "Visiter learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Messagerie privée et argent",
         "body": "Messagerie chiffrée et forums communautaires à la Signal/Telegram avec paiements natifs en XPI et timbres anti-spam — sans publicité ni algorithmes.",
         "cta": "Découvrir Rapture →"
       },
-      "pairamour": {
-        "subtitle": "Rencontres · Lotus bientôt intégré",
-        "body": "Application de rencontres pragmatique moderne (« Trouvez votre complément ») conçue pour des connexions rapides et directes — avec intégration prochaine des paiements natifs Lotus.",
-        "cta": "Visiter pairamour.com ↗"
+      "topup": {
+        "subtitle": "Recharges, données et cartes cadeaux · Bientôt",
+        "body": "Boutique sans compte pour recharges mobiles prépayées, données, factures, eSIM de voyage et cartes cadeaux — payées directement en XPI via Vase.",
+        "cta": "Bientôt disponible"
       }
     },
     "bridge": {
