@@ -36,7 +36,13 @@ export function decimalText(value: Rational, significant = 24): string {
     ? value.n < value.d * 10n ** BigInt(exponent)
     : value.n * 10n ** BigInt(-exponent) < value.d;
   if (compare) exponent--;
-  const places = Math.max(0, significant - 1 - exponent);
+  const places = significant - 1 - exponent;
+  if (places < 0) {
+    const scale = 10n ** BigInt(-places);
+    const unit = value.d * scale;
+    const rounded = (2n * value.n + unit) / (2n * unit);
+    return (rounded * scale).toString();
+  }
   const scale = 10n ** BigInt(places);
   const rounded = (2n * value.n * scale + value.d) / (2n * value.d);
   if (!places) return rounded.toString();

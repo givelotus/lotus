@@ -18,3 +18,8 @@
 !stats/
 !stats/source-baseline.json
 !durable-history.mjs
+!stats/go.mod
+!stats/go.sum
+!stats/*.go
+!stats/schema.sql
+!stats/source-schema.sql
