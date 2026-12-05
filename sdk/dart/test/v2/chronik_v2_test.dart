@@ -247,6 +247,61 @@ void main() {
     expect(() => c.branchUtxos([Uint8List(31)]), throwsArgumentError);
   });
 
+  test(
+    'a changed view in a later root batch restarts the entire scan',
+    () async {
+      final visited = <int>[];
+      final roots = [
+        for (var i = 0; i < 257; i++)
+          Uint8List(32)
+            ..[0] = i & 255
+            ..[1] = i >> 8,
+      ];
+      final client = ChronikV2Client(
+        'http://localhost',
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map;
+          final branch = (body['any_branch'] as List).first as String;
+          final batch = body['any_branch'].length as int;
+          visited.add(batch);
+          final current = visited.length == 1 ? 10 : 11;
+          return http.Response(
+            jsonEncode({
+              'version': 2,
+              'confirmed_only': true,
+              'snapshot': {
+                'chain_id': '00' * 32,
+                'profile_id': '11' * 32,
+                'height': '$current',
+                'tip': current == 10 ? 'dd' * 32 : 'ee' * 32,
+              },
+              'generation': '$current',
+              'outputs': [
+                {
+                  'record': _record(
+                    batch == 256 ? '01' * 32 : '02' * 32,
+                    0,
+                    branch,
+                    '$current',
+                  ),
+                },
+              ],
+              'cursor': null,
+            }),
+            200,
+          );
+        }),
+      );
+      final page = await client.branchUtxos(roots);
+      expect(visited, [256, 1, 256, 1]);
+      expect(page.tipHeight, 11);
+      expect(
+        page.utxos.map((u) => u.output.value),
+        everyElement(BigInt.from(11)),
+      );
+    },
+  );
+
   test('broadcast posts protobuf and returns the wire-order txid', () async {
     final client = MockClient((req) async {
       expect(req.url.path, '/broadcast-tx');
