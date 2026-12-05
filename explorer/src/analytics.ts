@@ -130,7 +130,7 @@ export function rangeRequest(selection: Selection, now = Date.now()): RangeReque
   return { route: '/' + selection.area + '/history?' + params, from, to: from === null ? null : to, interval };
 }
 function dateBound(value: unknown): number | null {
-  if (typeof value !== 'string' || value.startsWith('0000') || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:00:00(?:\.000)?Z)?$/.test(value)) return null;
+  if (typeof value !== 'string' || value.slice(0,4)<'1970' || value.slice(0,4)>'2200' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:00:00(?:\.000)?Z)?$/.test(value)) return null;
   const t = Date.parse(value);
   return Number.isFinite(t) && (value.length === 10 ? utcIso(t).slice(0, 10) === value : utcIso(t) === value.replace('.000Z', 'Z')) ? t : null;
 }
@@ -328,7 +328,7 @@ function chartOptions(selection: Selection) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     const chosen = validatedDates(from.value, to.value);
-    if (!chosen) { validation.textContent = 'Choose a UTC date range of 1–366 days, with the end date after the start.'; return; }
+    if (!chosen) { validation.textContent = 'Choose a UTC date range between 1970 and 2200, of 1–366 days, with the end date after the start.'; return; }
     validation.textContent = '';
     location.hash = routeFor(selection.area, selection.metric.id, 'custom', selection.window, chosen);
   });

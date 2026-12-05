@@ -46,7 +46,7 @@ function decodeCursor(cursor) {
 }
 function dateTime(value, step) {
   if (validDate(value)) value += 'T00:00:00Z';
-  if(typeof value!=='string'||value.startsWith('0000')||!/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(value))return null;
+  if(typeof value!=='string'||value.slice(0,4)<'1970'||value.slice(0,4)>'2200'||!/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(value))return null;
   const n=Date.parse(value);
   return Number.isFinite(n)&&new Date(n).toISOString().replace('.000Z','Z')===value&&n%step===0?n:null;
 }
@@ -129,7 +129,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const cursorRaw=search.get('cursor'),cursor=cursorRaw===null?null:decodeCursor(cursorRaw);
   if(cursorRaw!==null&&(!cursor||!token||cursor.snapshot!==digest(token)))return invalid('Invalid history cursor.');
   const range=history?rangeFor(search,interval,cursor,context.now?.()??Date.now()):null;
-  if(history&&!range)return invalid('Use aligned UTC from/to, at most 168 hours or 366 days; to is exclusive.');
+  if(history&&!range)return invalid('Use aligned UTC from/to between 1970 and 2200, at most 168 hours or 366 days; to is exclusive.');
   const sourceFrom=observations?(search.get('from')??(cursor?.from||null)):null;
   const sourceTo=observations?(search.get('to')??(cursor?.to||null)):null;
   const allRevisions=observations&&search.get('revisions')==='all';
