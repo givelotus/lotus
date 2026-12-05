@@ -123,7 +123,7 @@ export function MiningView({ app, state }) {
         </select>
       <//>
       <button type="button" class="secondary" onClick=${createNativeAddress} disabled=${busy || mining.running || state.wallet === null || !config.wallet?.nativeReceiving}>Create native payout address</button>
-      ${!config.wallet?.nativeReceiving ? html`<p>This node does not advertise native wallet receiving. Use a node with native receive support or provide an external native wallet address.</p>` : html`<p>Native receipts are owned by this wallet. Ordinary wallet Send does not yet spend native funds; native transaction signing requires a compatible native transaction provider.</p>`}` : html`<p>Provide a native address from a wallet you control. Ownership is your responsibility; this app cannot verify an external wallet.</p>`}
+      ${!config.wallet?.nativeReceiving ? html`<p>This node does not advertise native wallet receiving. Use a node with native receive support or provide an external native wallet address.</p>` : html`<p>Native receipts are owned by this wallet. ${config.wallet.nativeSending ? 'Use Send to spend confirmed native funds.' : 'This node does not advertise native wallet sending.'}</p>`}` : html`<p>Provide a native address from a wallet you control. Ownership is your responsibility; this app cannot verify an external wallet.</p>`}
       <${Field} label="Native payout address" id="pool-address">
         <input id="pool-address" value=${poolAddress} onInput=${(e) => { setPoolAddress(e.currentTarget.value); setAddressWallet(null); }} disabled=${busy || mining.running || payoutSource === 'wallet'} autocomplete="off" />
       <//>

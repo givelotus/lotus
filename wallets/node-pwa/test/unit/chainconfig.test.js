@@ -60,3 +60,17 @@ test('receiving address requests distinguish native Lotus and legacy eCash', asy
   assert.deepEqual(receivingAddressParams(new ChainConfig(raw), 'new'), ['new', 'native']);
   assert.deepEqual(receivingAddressParams(new ChainConfig(chainDiscovery()), 'new'), ['new']);
 });
+
+
+test('native sending must be explicitly advertised by a native receiving node', async () => {
+  const { ChainConfig } = await import('../../src/lib/chainconfig.js');
+  const raw = chainDiscovery({ native: true });
+  assert.equal(new ChainConfig(raw).wallet.nativeSending, false);
+  raw.wallet = { native_receiving: { available: true, address_type: 'native', format: 'xpiaddr', template: 'keyhash' }, native_sending: { available: true, method: 'walletcreatefundednativepsbt' } };
+  assert.equal(new ChainConfig(raw).wallet.nativeSending, true);
+  raw.wallet.native_sending.method = 'sendmany';
+  assert.throws(() => new ChainConfig(raw), /Unsupported native wallet sending/);
+  raw.wallet.native_sending.method = 'walletcreatefundednativepsbt';
+  raw.wallet.native_receiving.available = false;
+  assert.throws(() => new ChainConfig(raw), /Unsupported native wallet sending/);
+});

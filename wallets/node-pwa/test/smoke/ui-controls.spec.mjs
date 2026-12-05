@@ -28,6 +28,7 @@ async function mount(page, kind, config = {}) {
     const { WalletsView } = await import('/wallet/views/wallets.js');
     const { StatusBar, Sidebar, TopBar } = await import('/wallet/ui/layout.js');
     const { ReceiveView } = await import('/wallet/views/receive.js');
+    const { SendView } = await import('/wallet/views/send.js');
     const { MessagesView } = await import('/wallet/views/messages.js');
     const { MiningView } = await import('/wallet/views/mining.js');
     window.calls = [];
@@ -45,9 +46,9 @@ async function mount(page, kind, config = {}) {
     const discovered = new ChainConfig(discovery);
     const profile = config.disableGpu ? { ...discovered, mining: { supported: false, reason: 'GPU mining is unavailable for this configuration.' } }
       : config.pow ? { ...discovered, mining: { supported: true, descriptor: config.pow } } : discovered;
-    const state = { wallets: config.loaded ?? [], wallet: kind === 'receive' || kind === 'mining' || (kind === 'messages' && !config.noWallet) ? '' : null, net: { networkactive: true }, profile };
+    const state = { wallets: config.loaded ?? [], wallet: kind === 'receive' || kind === 'send' || kind === 'mining' || (kind === 'messages' && !config.noWallet) ? '' : null, net: { networkactive: true }, profile };
     const draw = () => {
-      const View = kind === 'wallets' ? WalletsView : kind === 'receive' ? ReceiveView : kind === 'messages' ? MessagesView : kind === 'mining' ? MiningView : StatusBar;
+      const View = kind === 'wallets' ? WalletsView : kind === 'receive' ? ReceiveView : kind === 'send' ? SendView : kind === 'messages' ? MessagesView : kind === 'mining' ? MiningView : StatusBar;
       const body = html`<${View} app=${app} state=${state} />${config.long ? Array.from({ length: 40 }, (_, i) => html`<section class="card"><h2>More wallet content ${i}</h2><p>Scrollable content with accessible controls.</p><button type="button" id=${`content-${i}`}>Content action ${i}</button></section>`) : null}`;
       render(config.shell ? html`<div class="shell"><${Sidebar} app=${app} state=${state} route=${{ view: kind }} /><div class="main-col"><${TopBar} app=${app} state=${state} /><main class="content" tabindex="0" aria-label="Wallet content">${body}</main><${StatusBar} app=${app} state=${state} /></div></div>` : body, document.getElementById('root'));
     };
@@ -59,6 +60,7 @@ async function mount(page, kind, config = {}) {
           window.generatedLabel = params[0];
           return 'ecregtest:qqtestaddress';
         }
+        if (method === 'walletcreatefundednativepsbt') return { psbt: 'reviewed-psbt', fee: config.missingFee ? undefined : '0.01', changepos: 1 };
         if (method === 'listreceivedbyaddress') return window.generatedLabel === undefined ? [] : [{ address: 'ecregtest:qqtestaddress', label: window.generatedLabel, amount: 0, confirmations: 0 }];
       },
       selectWallet(name) { window.selected = name; },
@@ -67,6 +69,10 @@ async function mount(page, kind, config = {}) {
       rpc: { async call(method, params, opts) {
         window.calls.push({ method, params, ...(opts ? { wallet: opts.wallet } : {}) });
         if (config.fail && method === config.fail) throw new Error(config.failureMessage ?? 'RPC denied');
+        if (method === 'validateaddress') return { isvalid: true, address: params[0] };
+        if (method === 'walletprocesspsbt') return { psbt: 'signed-psbt', complete: !config.incomplete };
+        if (method === 'finalizepsbt') return { hex: 'cafebabe', complete: true };
+        if (method === 'sendrawtransaction') return 'aa'.repeat(32);
         if (method === 'getrawunsolvedblock') return config.rawTemplate;
         if (method === 'getbestblockhash') return 'ab'.repeat(32);
         if (method === 'getblockchaininfo') return { chain: config.actualChain ?? config.chain ?? 'regtest' };
@@ -91,7 +97,11 @@ async function mount(page, kind, config = {}) {
     app.chainAdaptor.config = new ChainConfig(discovery);
     app.chainAdaptor.promise = Promise.resolve(app.chainAdaptor.config);
     draw();
-  }, { kind, config, discovery: chainDiscovery({ network: config.chain ?? 'regtest' }), compactSignature: COMPACT_SIGNATURE });
+  }, { kind, config, discovery: (() => {
+    const facts = chainDiscovery({ native: config.native ?? false, network: config.chain ?? 'regtest' });
+    if (config.native) facts.wallet = { native_receiving: { available: true, address_type: 'native', format: 'xpiaddr', template: 'keyhash' }, native_sending: { available: !config.noNativeSend, method: 'walletcreatefundednativepsbt' } };
+    return facts;
+  })(), compactSignature: COMPACT_SIGNATURE });
 }
 
 test('create default wallet passes empty name and selects it', async ({ page }) => {
@@ -356,4 +366,46 @@ test('GPU mining starts only on click and hiding the tab stops it without auto-r
   expect(await page.evaluate(() => window.workerStarts)).toBe(1);
   expect(await page.evaluate(() => window.workerStops)).toBe(1);
   await expect(page.getByRole('button', { name: 'Start GPU mining', exact: true })).toBeEnabled();
+});
+
+
+const nativeDestination = 'rxpi1p90pykajsz2qypfuf7upzatqy9jew6vs3hukz6dms8n0xa9x3fd4sv6wc0drg';
+async function nativeReview(page) {
+  await page.getByLabel('Pay to').fill(nativeDestination);
+  await expect(page.locator('.address-status')).toHaveText('✓ valid');
+  await page.getByLabel(/^Amount/).fill('1');
+  await page.getByRole('button', { name: 'Review' }).click();
+}
+test('native send signs the exact reviewed PSBT and broadcasts only after confirmation', async ({ page }) => {
+  await mount(page, 'send', { native: true });
+  await nativeReview(page);
+  await expect(page.getByRole('dialog', { name: 'Confirm payment' })).toBeVisible();
+  await expect(page.getByTestId('fee-preview')).toContainText('0.01');
+  const callsBefore = await page.evaluate(() => window.calls);
+  expect(callsBefore.find((c) => c.method === 'walletcreatefundednativepsbt').params).toEqual([[{ [nativeDestination]: '1.000000' }], []]);
+  expect(callsBefore.some((c) => c.method === 'walletprocesspsbt')).toBe(false);
+  await page.getByTestId('confirm-send').click();
+  await expect(page.getByTestId('sent-txid')).toHaveText('aa'.repeat(32));
+  const calls = await page.evaluate(() => window.calls);
+  expect(calls.find((c) => c.method === 'walletprocesspsbt').params).toEqual(['reviewed-psbt', true, 'DEFAULT']);
+  expect(calls.find((c) => c.method === 'finalizepsbt').params).toEqual(['signed-psbt']);
+  expect(calls.find((c) => c.method === 'sendrawtransaction').params).toEqual(['cafebabe']);
+  expect(calls.some((c) => c.method === 'sendmany')).toBe(false);
+});
+test('native send refuses missing capability and missing fee without signing', async ({ page }) => {
+  await mount(page, 'send', { native: true, noNativeSend: true });
+  await nativeReview(page);
+  await expect(page.getByRole('alert')).toContainText('does not advertise native wallet sending');
+  expect(await page.evaluate(() => window.calls.some((c) => c.method === 'walletcreatefundednativepsbt'))).toBe(false);
+  await mount(page, 'send', { native: true, missingFee: true });
+  await nativeReview(page);
+  await expect(page.getByRole('alert')).toContainText('did not return the reviewed fee');
+  expect(await page.evaluate(() => window.calls.some((c) => c.method === 'walletprocesspsbt'))).toBe(false);
+});
+test('native send never broadcasts an incomplete signature', async ({ page }) => {
+  await mount(page, 'send', { native: true, incomplete: true });
+  await nativeReview(page);
+  await page.getByTestId('confirm-send').click();
+  await expect(page.getByRole('alert')).toContainText('could not fully sign');
+  expect(await page.evaluate(() => window.calls.some((c) => c.method === 'sendrawtransaction'))).toBe(false);
 });
