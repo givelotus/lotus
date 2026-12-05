@@ -45,7 +45,7 @@ function decodeCursor(cursor) {
 }
 function dateTime(value, step) {
   if (validDate(value)) value += 'T00:00:00Z';
-  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(value))return null;
+  if(typeof value!=='string'||value.startsWith('0000')||!/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(value))return null;
   const n=Date.parse(value);
   return Number.isFinite(n)&&new Date(n).toISOString().replace('.000Z','Z')===value&&n%step===0?n:null;
 }
@@ -81,8 +81,12 @@ async function loadDatasets(context, signal, asKnownAt){
   ]);
   return datasets(electricity,efficiency);
 }
-function methodology(){
+function methodology(testnet,identity){
   return {methodology_version:METHODOLOGY_VERSION,kind:'energy_spend_reference',market_price:false,
+    sources:{electricity:{series_id:'EIA-EPM-5.3-US-industrial-monthly',provider:'U.S. Energy Information Administration',unit:'USD/kWh',
+      source_url:'https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx',provenance_url:'https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_03',kind:'industrial retail, not wholesale'},
+      efficiency:{series_id:'lotus-blake3-nonce-trial-efficiency',unit:'J/GH',method:'Curated measured complete Lotus nonce trials and same-boundary energy, or separately labeled versioned testnet scenario; generic BLAKE3 and SHA-256 benchmarks are not comparable.'}},
+    network_qualification:{network:testnet?'testnet':'other',commercial_eligible:false,profile:identity?.profile??null,block_one:identity?.block_one??null},
     formulas:{expected_work:'floor(2^256 / (target + 1)) complete Lotus PoW nonce trials',
       energy_kwh:'sum(expected_work × efficiency_j_per_gh / 3600000000000000)',
       avu_per_xpi:'energy_kwh × 1000000 / matching_reward_atoms',
@@ -90,7 +94,7 @@ function methodology(){
     units:{avu:'1 kWh',xpi:'1000000 atoms',efficiency:'joules per billion complete Lotus PoW nonce trials'},
     precision:'Exact integer/rational arithmetic, rounded once to 24 significant decimal digits, no exponent notation.',
     historical_selection:'UTC native block timestamp; revised observations by default, optional as_known_at restricts to recorded verified availability. Latest prior observation is used with effective date and freshness visible; no future backfill.',
-    source_freshness:'Monthly retail observation current if effective period age <=120 days and verified age <=45 days. Model assumptions are not measured benchmarks.',
+    source_freshness:'Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Model assumptions are not measured benchmarks.',
     limits:'Gross native coinbase payout is a testnet proxy, excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.',
     merchant_policy:'No market, guarantee, redemption, acceptance discount, markup, treasury limit or quote lock is set by this oracle. Public testnet is noncommercial.'};
 }
@@ -124,7 +128,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   if(history&&!range)return invalid('Use aligned UTC from/to, at most 168 hours or 366 days; to is exclusive.');
   const sourceFrom=observations?(search.get('from')??(cursor?.from||null)):null;
   const sourceTo=observations?(search.get('to')??(cursor?.to||null)):null;
-  if(observations&&((sourceFrom&&!validDate(sourceFrom))||(sourceTo&&!validDate(sourceTo))||(sourceFrom&&sourceTo&&sourceFrom>=sourceTo)))return invalid('Use UTC dates YYYY-MM-DD for observation ranges.');
+  if(observations&&((sourceFrom!==null&&!validDate(sourceFrom))||(sourceTo!==null&&!validDate(sourceTo))||(sourceFrom&&sourceTo&&sourceFrom>=sourceTo)))return invalid('Use UTC dates YYYY-MM-DD for observation ranges.');
   const requestedRange=search.has('from')||search.has('to');
   const durable=history&&!!context.readStats;
   // Preserve legacy recent-window history when no persistent source is configured.
@@ -137,7 +141,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const observation=await source.collect({windowBlocks,signal});
   if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
   if(token!==null&&token!==observation.snapshot_token)return stale('The oracle snapshot changed.',observation);
-  if(route==='/oracle/methodology')return result(200,methodology(),observation);
+  if(route==='/oracle/methodology')return result(200,methodology(testnetReference,context.identity),observation);
   let dataset, data, items, historyCoverage, historyRevision;
   const observedAt=new Date(context.now?.()??Date.now()).toISOString();
   const rewardBasis=testnetReference?'native_coinbase_payout':'verified_miner_reward';
@@ -216,7 +220,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
       from:history?range.from:sourceFrom??'',to:history?range.to:sourceTo??'',
     })).toString('base64url'),
       dataset_revision:dataset?.revision??null,history_revision:historyRevision??null,mode:asKnownAt?'as_known':'revised',as_known_at:asKnownAt};
-    if(history)Object.assign(page,{history_coverage:historyCoverage,qualification:{network:testnetReference?'testnet':'other',commercial_eligible:false,chain:'qualified'}});
+    if(history)Object.assign(page,{history_coverage:historyCoverage,source_health:dataset?.health??null,qualification:{network:testnetReference?'testnet':'other',commercial_eligible:false,chain:'qualified'}});
     if(observations)Object.assign(page,{series:route==='/electricity/history'?'electricity':'efficiency',origin:dataset.origin,health:dataset.health});
     data=page;
   }
