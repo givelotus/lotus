@@ -18,6 +18,7 @@ FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48
 WORKDIR /app
 COPY --from=build /build/dist ./dist
 COPY --from=stats-build /out/stats-service ./stats-service
+COPY --from=stats-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY stats/source-baseline.json ./stats/source-baseline.json
 COPY --from=profiles v1.json ./dist/network-profiles.json
 COPY index.html favicon.png icon-512.png manifest.webmanifest style.css server.mjs oracle-api.mjs oracle-source.mjs native-read-gate.mjs economic-data.mjs durable-history.mjs ./
