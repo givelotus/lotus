@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Mga Download",
-    "metaDescription": "I-download ang Lotus testnet node para sa Linux x86-64, Lotus Compiler, Vase Web Wallet, at mga protocol test vector—o mag-build mula sa source sa macOS at ARM64.",
+    "metaDescription": "I-download ang Lotus testnet node, Lotus Compiler, Vase Web Wallet at protocol test vectors.",
     "heading": "Mga Download",
     "lead": "Magpatakbo ng Lotus testnet node, mag-compile ng mga smart contract, buksan ang Vase Web, o i-verify ang iyong implementasyon gamit ang mga nakalathalang protocol test vector.",
     "node": {
-      "tag": "Node · 0.34.1-testnet.1",
+      "tag": "Node · 20.0.0-testnet.3",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Full node na may nakapaloob na Chronik indexer at WebSocket peering para sa Lotus testnet. Prebuilt para sa Linux x86-64; mag-build mula sa source sa macOS at ARM64.",
+      "body": "Full node para sa Lotus testnet na may native Chronik, WebSocket peering at built-in na lokal na browser wallet.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Mga tala ng release",
-      "linuxSetup": "Pag-setup sa Linux",
-      "sourceBuild": "Pag-build sa macOS / ARM64"
+      "linuxSetup": "I-set up ang node wallet",
+      "sourceBuild": "I-build mula sa source",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Compiler · v0.1.0 · edisyon \"2026.2\"",
@@ -253,6 +256,19 @@
       "linkPsbt": "Mga test vector ng format ng transaksyon (JSON)",
       "linkBrowserConnect": "Espesipikasyon ng multi-chain wallet connection",
       "linkDirectory": "Direktoryo ng conformance vector (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Buksan ang lokal na wallet ng node",
+      "intro": "Pinapalitan ng mga Lotusd release na may built-in na wallet ang dating Qt desktop wallet ng browser interface na direktang inihahatid ng tumatakbong node. Pagkatapos simulan ang node, patakbuhin ang command na ito sa ibang terminal.",
+      "commandLabel": "Kunin ang URL ng lokal na wallet",
+      "open": "Buksan sa browser ang URL na ibinalik ng command. Pansamantala ang link at nagbibigay ito ng access sa lokal na wallet; huwag itong ibahagi. Gumawa o magbukas ng wallet sa browser interface.",
+      "local": "Nananatili ang mga key ng wallet sa Lotusd sa sarili mong device. Para sa magaan na wallet para sa pang-araw-araw na pagbabayad, gamitin ang",
+      "testnet": "Walang halagang pera ang mga pondo sa testnet. Gumamit ng mga bagong test key.",
+      "unixHeading": "Linux at macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Matapos i-verify at i-extract ang archive para sa iyong platform na may built-in na wallet, magbukas ng terminal sa na-extract na directory. Simulan ang node gamit ang bagong testnet data directory:",
+      "secondTerminal": "Sa isa pang terminal sa parehong directory, kunin ang URL ng lokal na wallet:",
+      "verify": "I-download ang archive at SHA256SUMS sa parehong folder. I-verify ang checksum bago i-extract."
     }
   },
   "getStarted": {

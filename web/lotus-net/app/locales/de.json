@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Downloads",
-    "metaDescription": "Lade die Lotus-Testnet-Node für Linux x86-64, den Lotus Compiler, die Vase Web Wallet und Protokoll-Testvektoren herunter – oder baue sie auf macOS und ARM64 aus dem Quellcode.",
+    "metaDescription": "Laden Sie den Lotus-Testnet-Node, Lotus Compiler, Vase Web Wallet und Protokoll-Testvektoren herunter.",
     "heading": "Downloads",
     "lead": "Betreibe eine Lotus-Testnet-Node, kompiliere Smart Contracts, öffne Vase Web oder prüfe deine Implementierung gegen veröffentlichte Protokoll-Testvektoren.",
     "node": {
-      "tag": "Node · 0.34.1-testnet.1",
+      "tag": "Node · 20.0.0-testnet.3",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Full Node mit integriertem Chronik-Indexer und WebSocket-Peering für das Lotus-Testnet. Vorkompiliert für Linux x86-64; auf macOS und ARM64 aus dem Quellcode bauen.",
+      "body": "Full Node für das Lotus-Testnet mit nativem Chronik, WebSocket-Peering und integrierter lokaler Browser-Wallet.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Versionshinweise",
-      "linuxSetup": "Linux-Einrichtung",
-      "sourceBuild": "macOS- / ARM64-Build"
+      "linuxSetup": "Node-Wallet einrichten",
+      "sourceBuild": "Aus Quellcode bauen",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Compiler · v0.1.0 · Edition \"2026.2\"",
@@ -253,6 +256,19 @@
       "linkPsbt": "Testvektoren für das Transaktionsformat (JSON)",
       "linkBrowserConnect": "Spezifikation für Multi-Chain-Wallet-Verbindungen",
       "linkDirectory": "Verzeichnis der Konformitätsvektoren (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Lokale Node-Wallet öffnen",
+      "intro": "Lotusd-Versionen mit integrierter Wallet ersetzen die frühere Qt-Desktop-Wallet durch eine Browseroberfläche, die direkt vom laufenden Node bereitgestellt wird. Führen Sie nach dem Start des Nodes diesen Befehl in einem zweiten Terminal aus.",
+      "commandLabel": "URL der lokalen Wallet abrufen",
+      "open": "Öffnen Sie die vom Befehl ausgegebene URL im Browser. Der Link ist vorübergehend gültig und ermöglicht Zugriff auf Ihre lokale Wallet. Geben Sie ihn nicht weiter. Erstellen oder öffnen Sie eine Wallet in der Browseroberfläche.",
+      "local": "Ihre Wallet-Schlüssel bleiben in Lotusd auf Ihrem Gerät. Verwenden Sie für eine schlanke Wallet für alltägliche Zahlungen stattdessen",
+      "testnet": "Testnet-Guthaben hat keinen Geldwert. Verwenden Sie neue Testschlüssel.",
+      "unixHeading": "Linux und macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Überprüfen und entpacken Sie das Archiv für Ihre Plattform mit integrierter Wallet. Öffnen Sie ein Terminal im entpackten Verzeichnis und starten Sie den Node mit einem neuen Testnet-Datenverzeichnis:",
+      "secondTerminal": "Rufen Sie in einem zweiten Terminal im selben Verzeichnis die URL der lokalen Wallet ab:",
+      "verify": "Laden Sie das Archiv und SHA256SUMS in denselben Ordner. Überprüfen Sie die Prüfsumme vor dem Entpacken."
     }
   },
   "getStarted": {

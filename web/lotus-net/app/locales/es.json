@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Descargas",
-    "metaDescription": "Descarga el nodo de pruebas de Lotus para Linux x86-64, Lotus Compiler, Vase Web Wallet y vectores de prueba del protocolo, o compila desde el código fuente en macOS y ARM64.",
+    "metaDescription": "Descarga el nodo de pruebas Lotus, Lotus Compiler, Vase Web Wallet y vectores de prueba del protocolo.",
     "heading": "Descargas",
     "lead": "Ejecuta un nodo de pruebas de Lotus, compila contratos inteligentes, abre Vase Web o verifica tu implementación frente a los vectores de prueba publicados.",
     "node": {
-      "tag": "Nodo · 0.34.1-testnet.1",
+      "tag": "Nodo · 20.0.0-testnet.3",
       "titlePrefix": "Nodo Lotus (",
       "titleSuffix": ")",
-      "body": "Nodo completo con indexador Chronik integrado y conexión entre pares por WebSocket para la red de pruebas de Lotus. Precompilado para Linux x86-64; compila desde el código fuente en macOS y ARM64.",
+      "body": "Nodo completo para la red de pruebas Lotus con Chronik nativo, conexión WebSocket y cartera web local integrada.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notas de versión",
-      "linuxSetup": "Configuración en Linux",
-      "sourceBuild": "Compilación macOS / ARM64"
+      "linuxSetup": "Configurar cartera del nodo",
+      "sourceBuild": "Compilar desde código fuente",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Compilador · v0.1.0 · edición \"2026.2\"",
@@ -253,6 +256,19 @@
       "linkPsbt": "Vectores de prueba de formato de transacción (JSON)",
       "linkBrowserConnect": "Especificación de conexión de carteras multicadena",
       "linkDirectory": "Directorio de vectores de conformidad (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Abre la cartera local del nodo",
+      "intro": "Las versiones de Lotusd con la cartera integrada sustituyen la antigua cartera de escritorio Qt por una interfaz web que sirve tu propio nodo. Tras iniciar el nodo, ejecuta este comando en otra terminal.",
+      "commandLabel": "Obtener la URL de la cartera local",
+      "open": "Abre en el navegador la URL que devuelve el comando. El enlace es temporal y permite acceder a tu cartera local; no lo compartas. Crea o abre una cartera en la interfaz web.",
+      "local": "Las claves de tu cartera permanecen en Lotusd, en tu dispositivo. Si prefieres una cartera ligera para pagos cotidianos, utiliza",
+      "testnet": "Los fondos de la red de pruebas no tienen valor monetario. Usa claves nuevas de prueba.",
+      "unixHeading": "Linux y macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Después de verificar y extraer el archivo de tu plataforma con la cartera integrada, abre una terminal en el directorio extraído. Inicia el nodo con un directorio de datos de pruebas nuevo:",
+      "secondTerminal": "En otra terminal del mismo directorio, obtén la URL de la cartera local:",
+      "verify": "Descarga el archivo y SHA256SUMS en la misma carpeta. Verifica la suma antes de extraerlo."
     }
   },
   "getStarted": {

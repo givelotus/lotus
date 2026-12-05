@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "下载",
-    "metaDescription": "下载适用于 Linux x86-64 的 Lotus 测试网节点、Lotus Compiler、Vase Web Wallet 及协议测试向量，或在 macOS 与 ARM64 上从源码构建。",
+    "metaDescription": "下载 Lotus 测试网节点、Lotus Compiler、Vase Web Wallet 和协议测试向量。",
     "heading": "下载",
     "lead": "运行 Lotus 测试网节点、编译智能合约、打开 Vase Web，或使用公开协议测试向量验证你的实现。",
     "node": {
-      "tag": "节点 · 0.34.1-testnet.1",
+      "tag": "节点 · 20.0.0-testnet.3",
       "titlePrefix": "Lotus 节点（",
       "titleSuffix": "）",
-      "body": "内置 Chronik 索引器与 WebSocket 节点互联的 Lotus 测试网全节点。提供 Linux x86-64 预编译包；macOS 与 ARM64 可从源码构建。",
+      "body": "Lotus 测试网全节点，包含原生 Chronik、WebSocket 对等连接和内置本地浏览器钱包。",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "发行说明",
-      "linuxSetup": "Linux 部署指南",
-      "sourceBuild": "macOS / ARM64 源码构建"
+      "linuxSetup": "设置节点钱包",
+      "sourceBuild": "从源代码构建",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "编译器 · v0.1.0 · 版本 \"2026.2\"",
@@ -253,6 +256,19 @@
       "linkPsbt": "交易格式测试向量 (JSON)",
       "linkBrowserConnect": "多链钱包连接规范",
       "linkDirectory": "一致性测试向量目录 (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "打开本地节点钱包",
+      "intro": "内置钱包的 Lotusd 版本以运行中的节点直接提供的浏览器界面取代旧版 Qt 桌面钱包。启动节点后，在另一个终端运行以下命令。",
+      "commandLabel": "获取本地钱包网址",
+      "open": "在浏览器中打开命令返回的网址。该链接仅临时有效，可访问本地钱包，请勿分享。在浏览器界面中创建或打开钱包。",
+      "local": "钱包密钥保留在你自己设备上的 Lotusd 中。如需用于日常支付的轻量钱包，请使用",
+      "testnet": "测试网资金没有货币价值。请使用新的测试密钥。",
+      "unixHeading": "Linux 和 macOS",
+      "windowsHeading": "Windows（PowerShell）",
+      "archiveIntro": "验证并解压包含内置钱包的对应平台压缩包后，在解压目录打开终端。使用新的测试网数据目录启动节点：",
+      "secondTerminal": "在同一目录的另一个终端中获取本地钱包网址：",
+      "verify": "将压缩包和 SHA256SUMS 下载到同一目录，解压前验证校验和。"
     }
   },
   "getStarted": {

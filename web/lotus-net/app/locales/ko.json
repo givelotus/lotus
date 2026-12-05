@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "다운로드",
-    "metaDescription": "Linux x86-64용 Lotus 테스트넷 노드, Lotus 컴파일러, Vase Web 지갑, 프로토콜 테스트 벡터를 다운로드하거나 macOS 및 ARM64에서 소스로부터 빌드하세요.",
+    "metaDescription": "Lotus 테스트넷 노드, Lotus Compiler, Vase Web Wallet 및 프로토콜 테스트 벡터를 다운로드하세요.",
     "heading": "다운로드",
     "lead": "Lotus 테스트넷 노드를 실행하거나, 스마트 컨트랙트를 컴파일하거나, Vase Web을 열거나, 공개된 프로토콜 테스트 벡터로 구현체를 검증하세요.",
     "node": {
-      "tag": "노드 · 0.34.1-testnet.1",
+      "tag": "노드 · 20.0.0-testnet.3",
       "titlePrefix": "Lotus 노드 (",
       "titleSuffix": ")",
-      "body": "Lotus 테스트넷용 내장 Chronik 인덱서와 WebSocket 피어링을 포함한 풀 노드입니다. Linux x86-64용 사전 빌드 바이너리를 제공하며, macOS와 ARM64에서는 소스로부터 빌드할 수 있습니다.",
+      "body": "네이티브 Chronik, WebSocket 피어링, 내장 로컬 브라우저 지갑이 포함된 Lotus 테스트넷 풀 노드입니다.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "릴리스 노트",
-      "linuxSetup": "Linux 설정 가이드",
-      "sourceBuild": "macOS / ARM64 빌드"
+      "linuxSetup": "노드 지갑 설정",
+      "sourceBuild": "소스에서 빌드",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "컴파일러 · v0.1.0 · 에디션 \"2026.2\"",
@@ -253,6 +256,19 @@
       "linkPsbt": "트랜잭션 형식 테스트 벡터 (JSON)",
       "linkBrowserConnect": "멀티체인 지갑 연결 명세",
       "linkDirectory": "적합성 벡터 디렉터리 (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "로컬 노드 지갑 열기",
+      "intro": "지갑이 내장된 Lotusd 릴리스는 기존 Qt 데스크톱 지갑 대신 실행 중인 노드가 직접 제공하는 브라우저 화면을 사용합니다. 노드를 시작한 후 다른 터미널에서 다음 명령을 실행하세요.",
+      "commandLabel": "로컬 지갑 URL 가져오기",
+      "open": "명령이 반환한 URL을 브라우저에서 여세요. 이 링크는 일시적이며 로컬 지갑에 접근할 수 있으므로 공유하지 마세요. 브라우저 화면에서 지갑을 만들거나 여세요.",
+      "local": "지갑 키는 사용자 기기의 Lotusd에 남습니다. 일상 결제용 경량 지갑을 원한다면 다음 지갑을 사용하세요:",
+      "testnet": "테스트넷 자금에는 금전적 가치가 없습니다. 새 테스트 키를 사용하세요.",
+      "unixHeading": "Linux 및 macOS",
+      "windowsHeading": "Windows(PowerShell)",
+      "archiveIntro": "내장 지갑이 포함된 플랫폼용 압축 파일을 확인하고 푼 후, 해당 폴더에서 터미널을 여세요. 새 테스트넷 데이터 폴더로 노드를 시작합니다:",
+      "secondTerminal": "같은 폴더에서 다른 터미널을 열고 로컬 지갑 URL을 가져오세요:",
+      "verify": "압축 파일과 SHA256SUMS를 같은 폴더에 다운로드하고 압축을 풀기 전에 체크섬을 확인하세요."
     }
   },
   "getStarted": {

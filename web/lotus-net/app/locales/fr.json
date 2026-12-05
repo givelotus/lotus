@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Téléchargements",
-    "metaDescription": "Téléchargez le nœud testnet Lotus pour Linux x86-64, Lotus Compiler, Vase Web Wallet et les vecteurs de test du protocole, ou compilez depuis les sources sur macOS et ARM64.",
+    "metaDescription": "Téléchargez le nœud de test Lotus, Lotus Compiler, Vase Web Wallet et les vecteurs de test du protocole.",
     "heading": "Téléchargements",
     "lead": "Exécutez un nœud testnet Lotus, compilez des contrats intelligents, ouvrez Vase Web ou vérifiez votre implémentation grâce aux vecteurs de test publiés.",
     "node": {
-      "tag": "Nœud · 0.34.1-testnet.1",
+      "tag": "Nœud · 20.0.0-testnet.3",
       "titlePrefix": "Nœud Lotus (",
       "titleSuffix": ")",
-      "body": "Nœud complet avec indexeur Chronik intégré et appairage WebSocket pour le testnet Lotus. Précompilé pour Linux x86-64 ; compilation depuis les sources sur macOS et ARM64.",
+      "body": "Nœud complet pour le réseau de test Lotus avec Chronik natif, connexions WebSocket et portefeuille web local intégré.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notes de version",
-      "linuxSetup": "Installation Linux",
-      "sourceBuild": "Compilation macOS / ARM64"
+      "linuxSetup": "Configurer le portefeuille du nœud",
+      "sourceBuild": "Compiler depuis les sources",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Compilateur · v0.1.0 · édition \"2026.2\"",
@@ -253,6 +256,19 @@
       "linkPsbt": "Vecteurs de test de format de transaction (JSON)",
       "linkBrowserConnect": "Spécification de connexion de portefeuille multichaîne",
       "linkDirectory": "Répertoire des vecteurs de conformité (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Ouvrir le portefeuille local du nœud",
+      "intro": "Les versions de Lotusd avec portefeuille intégré remplacent l’ancien portefeuille de bureau Qt par une interface web servie directement par votre nœud en fonctionnement. Après avoir démarré le nœud, exécutez cette commande dans un autre terminal.",
+      "commandLabel": "Obtenir l’URL du portefeuille local",
+      "open": "Ouvrez dans votre navigateur l’URL renvoyée par la commande. Ce lien temporaire donne accès à votre portefeuille local : ne le partagez pas. Créez ou ouvrez un portefeuille dans l’interface web.",
+      "local": "Les clés restent dans Lotusd sur votre propre appareil. Pour un portefeuille léger destiné aux paiements quotidiens, utilisez plutôt",
+      "testnet": "Les fonds du réseau de test n’ont aucune valeur monétaire. Utilisez de nouvelles clés de test.",
+      "unixHeading": "Linux et macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Après avoir vérifié et extrait l’archive de votre plateforme avec le portefeuille intégré, ouvrez un terminal dans le dossier extrait. Démarrez le nœud avec un nouveau dossier de données de test :",
+      "secondTerminal": "Dans un autre terminal ouvert dans le même dossier, obtenez l’URL du portefeuille local :",
+      "verify": "Téléchargez l’archive et SHA256SUMS dans le même dossier. Vérifiez la somme avant extraction."
     }
   },
   "getStarted": {

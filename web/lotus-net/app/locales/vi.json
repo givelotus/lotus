@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Tải xuống",
-    "metaDescription": "Tải xuống nút testnet Lotus cho Linux x86-64, Lotus Compiler, Vase Web Wallet và các bộ vector kiểm thử giao thức — hoặc tự biên dịch từ mã nguồn trên macOS và ARM64.",
+    "metaDescription": "Tải nút mạng thử nghiệm Lotus, Lotus Compiler, Vase Web Wallet và các vectơ kiểm thử giao thức.",
     "heading": "Tải xuống",
     "lead": "Chạy nút testnet Lotus, biên dịch hợp đồng thông minh, mở Vase Web hoặc kiểm chứng triển khai của bạn với bộ vector kiểm thử giao thức đã công bố.",
     "node": {
-      "tag": "Nút mạng · 0.34.1-testnet.1",
+      "tag": "Nút mạng · 20.0.0-testnet.3",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
-      "body": "Nút đầy đủ tích hợp trình lập chỉ mục Chronik và kết nối ngang hàng WebSocket cho testnet Lotus. Đã biên dịch sẵn cho Linux x86-64; tự biên dịch từ mã nguồn trên macOS và ARM64.",
+      "body": "Nút đầy đủ cho mạng thử nghiệm Lotus với Chronik gốc, kết nối WebSocket và ví trình duyệt cục bộ tích hợp.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Ghi chú phát hành",
-      "linuxSetup": "Cài đặt trên Linux",
-      "sourceBuild": "Biên dịch macOS / ARM64"
+      "linuxSetup": "Thiết lập ví của nút",
+      "sourceBuild": "Biên dịch từ mã nguồn",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Trình biên dịch · v0.1.0 · ấn bản \"2026.2\"",
@@ -253,6 +256,19 @@
       "linkPsbt": "Vector kiểm thử định dạng giao dịch (JSON)",
       "linkBrowserConnect": "Đặc tả kết nối ví đa chuỗi",
       "linkDirectory": "Danh mục vector kiểm chuẩn (JSON)"
+    },
+    "nodeWallet": {
+      "heading": "Mở ví cục bộ của nút",
+      "intro": "Các bản Lotusd có ví tích hợp thay thế ví máy tính Qt cũ bằng giao diện trình duyệt do chính nút đang chạy phục vụ. Sau khi khởi động nút, chạy lệnh này trong một cửa sổ dòng lệnh khác.",
+      "commandLabel": "Lấy URL ví cục bộ",
+      "open": "Mở URL mà lệnh trả về trong trình duyệt. Liên kết chỉ có hiệu lực tạm thời và cấp quyền truy cập ví cục bộ; không chia sẻ liên kết. Tạo hoặc mở ví trong giao diện trình duyệt.",
+      "local": "Khóa ví luôn nằm trong Lotusd trên thiết bị của bạn. Nếu muốn ví nhẹ để thanh toán hằng ngày, hãy dùng",
+      "testnet": "Tiền trên mạng thử nghiệm không có giá trị tiền tệ. Hãy dùng khóa thử nghiệm mới.",
+      "unixHeading": "Linux và macOS",
+      "windowsHeading": "Windows (PowerShell)",
+      "archiveIntro": "Sau khi xác minh và giải nén gói cho nền tảng của bạn có ví tích hợp, mở cửa sổ dòng lệnh trong thư mục đã giải nén. Khởi động nút với thư mục dữ liệu mạng thử nghiệm mới:",
+      "secondTerminal": "Trong một cửa sổ dòng lệnh khác ở cùng thư mục, lấy URL của ví cục bộ:",
+      "verify": "Tải gói và SHA256SUMS vào cùng thư mục. Xác minh tổng kiểm trước khi giải nén."
     }
   },
   "getStarted": {

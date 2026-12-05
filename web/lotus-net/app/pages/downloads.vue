@@ -13,32 +13,58 @@ useHead({
 
 const { public: config } = useRuntimeConfig()
 const repository = 'https://github.com/givelotus/lotusd/releases'
-const testnetVersion = 'lotus-v2-0.34.1-testnet.1'
+// These immutable names are produced by the reviewed release staging job.
+// Keep this page in draft until the corresponding GitHub assets are verified.
+const testnetVersion = 'lotus-v20.0.0-testnet.3'
 const testnetRelease = repository + '/tag/' + testnetVersion
 const testnetAssets = repository + '/download/' + testnetVersion
-const testnetArchiveName = testnetVersion + '-linux-amd64.tar.gz'
-const testnetArchive = testnetAssets + '/' + testnetArchiveName
-const linuxDirectory = 'lotusd-5808431583dd-linux-amd64'
+const archiveUrl = (target, extension = 'tar.gz') => `${testnetAssets}/${testnetVersion}-${target}.${extension}`
+const testnetArchive = archiveUrl('x86_64-linux-gnu')
 
-const linuxStart = [
-  'sudo apt-get update &&',
-  'sudo apt-get install --no-install-recommends libprotobuf32t64 libssl3t64 libzstd1 zlib1g libstdc++6 &&',
+const linuxVerify = (target) => [
   'sha256sum --ignore-missing --check SHA256SUMS &&',
-  'tar -xzf ' + testnetArchiveName + ' &&',
-  'cd ' + linuxDirectory + ' &&',
-  'mkdir -p testnet-data &&',
-  './lotusd -testnet -datadir="$PWD/testnet-data" -listen=0',
+  `tar -xzf ${testnetVersion}-${target}.tar.gz &&`,
+  'cd lotus-20.0.0',
+].join('\n')
+const macVerify = [
+  'shasum -a 256 -c --ignore-missing SHA256SUMS &&',
+  `tar -xzf ${testnetVersion}-x86_64-apple-darwin.tar.gz &&`,
+  'cd lotus-20.0.0',
+].join('\n')
+const windowsVerify = [
+  `$file = "${testnetVersion}-win64.zip"`,
+  '$expected = ((Get-Content SHA256SUMS | Select-String -SimpleMatch "  $file").Line -split "\\s+")[0]',
+  'if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne $expected) { throw "SHA256 mismatch" }',
+  `Expand-Archive ${testnetVersion}-win64.zip`,
+  'cd lotus-v20.0.0-testnet.3-win64\\lotus-20.0.0',
 ].join('\n')
 
-const linuxCheck = [
-  './lotus-cli -testnet -datadir="$PWD/testnet-data" getpeerinfo',
-  './lotus-cli -testnet -datadir="$PWD/testnet-data" getblockcount',
+const unixWalletStart = [
+  'mkdir -p testnet-data',
+  './bin/lotusd -testnet -datadir="$PWD/testnet-data" -listen=0',
 ].join('\n')
+
+const unixWalletOpen = './bin/lotus-cli -testnet -datadir="$PWD/testnet-data" getwalletpwaurl'
+
+const windowsWalletStart = [
+  'New-Item -ItemType Directory -Force testnet-data',
+  '.\\bin\\lotusd.exe -testnet -datadir="$PWD\\testnet-data" -listen=0',
+].join('\n')
+
+const windowsWalletOpen = '.\\bin\\lotus-cli.exe -testnet -datadir="$PWD\\testnet-data" getwalletpwaurl'
 
 const buildFromSource = [
-  'git clone https://github.com/givelotus/lotusd.git',
-  'cd lotusd',
-  'cmake -B build -GNinja -DBUILD_LOTUS_CHRONIK=ON',
+  `git clone --branch ${testnetVersion} https://github.com/givelotus/lotusd.git`,
+  'git clone https://github.com/givelotus/lotus.git lotus-pwa-source',
+  'cd lotus-pwa-source',
+  'git checkout --detach "$(cat ../lotusd/contrib/teamcity/node-pwa-revision)"',
+  'cd wallets/node-pwa',
+  'npm ci && npm test && npm run pack',
+  'BUNDLE="$(pwd)/dist/node-pwa-0.1.0.tar.gz"',
+  `BUNDLE_SHA=$(shasum -a 256 "$BUNDLE" | cut -d' ' -f1)`,
+  'cd ../../../lotusd',
+  'cmake -B build -GNinja -DBUILD_CHRONIK=ON -DBUILD_WALLET=ON \\',
+  '  -DWALLET_PWA_BUNDLE="$BUNDLE" -DWALLET_PWA_BUNDLE_SHA256="$BUNDLE_SHA"',
   'cmake --build build --target lotusd lotus-cli',
 ].join('\n')
 
@@ -60,7 +86,7 @@ const compilerNpmInstall = [
 const compilerTarballVerify = [
   'curl -fsSLO ' + compilerArchive,
   'curl -fsSLO ' + compilerAssets + '/SHA256SUMS',
-  'sha256sum --ignore-missing --check SHA256SUMS',
+  'sha256sum --ignore-missing --check SHA256SUMS &&',
   'tar -xzf ' + compilerArchiveName,
 ].join('\n')
 
@@ -83,10 +109,13 @@ const compilerBuild = [
         <p>{{ t('downloads.node.body') }}</p>
         <div class="dl-actions">
           <a class="button" :href="testnetArchive">{{ t('downloads.node.ctaArchive') }}</a>
+          <a :href="archiveUrl('aarch64-linux-gnu')">{{ t('downloads.node.linuxArm64') }}</a>
+          <a :href="archiveUrl('x86_64-apple-darwin')">{{ t('downloads.node.macIntel') }}</a>
+          <a :href="archiveUrl('win64', 'zip')">{{ t('downloads.node.windowsZip') }}</a>
           <a :href="testnetAssets + '/SHA256SUMS'">{{ t('downloads.node.ctaChecksums') }}</a>
           <a :href="testnetRelease">{{ t('downloads.node.ctaReleaseNotes') }}</a>
         </div>
-        <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
+        <p class="dl-footnote"><a href="#node-wallet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
       </article>
 
       <article class="dl-card">
@@ -129,21 +158,30 @@ const compilerBuild = [
       </article>
     </div>
 
-    <h2 id="linux-testnet" tabindex="-1">Run the Linux x86-64 testnet node</h2>
-    <p>
-      Place the archive and <code>SHA256SUMS</code> in the same directory on Ubuntu 24.04 x86-64
-      (or compatible Linux), verify the checksum, unpack, and launch <code>lotusd</code>:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Verify, unpack and start the Lotus testnet node"><code>{{ linuxStart }}</code></pre>
-    <p>
-      In a second terminal inside <code>{{ linuxDirectory }}</code>, verify WebSocket peering
-      (<code>wss://testnet.lotus.net:11605/p2p/ws</code>) and block sync:
-    </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Check the connected peer and block count"><code>{{ linuxCheck }}</code></pre>
-    <p class="note">
-      Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik,
-      see <NuxtLink to="/developers/#testnet-api">the developer API guide</NuxtLink>.
-    </p>
+    <h2 id="node-wallet" tabindex="-1">{{ t('downloads.nodeWallet.heading') }}</h2>
+    <p>{{ t('downloads.nodeWallet.intro') }}</p>
+    <h3>{{ t('downloads.nodeWallet.unixHeading') }}</h3>
+    <p>{{ t('downloads.nodeWallet.verify') }}</p>
+    <h4>{{ t('downloads.node.ctaArchive') }}</h4>
+    <pre class="testnet-command" tabindex="0"><code>{{ linuxVerify('x86_64-linux-gnu') }}</code></pre>
+    <h4>{{ t('downloads.node.linuxArm64') }}</h4>
+    <pre class="testnet-command" tabindex="0"><code>{{ linuxVerify('aarch64-linux-gnu') }}</code></pre>
+    <h4>{{ t('downloads.node.macIntel') }}</h4>
+    <pre class="testnet-command" tabindex="0"><code>{{ macVerify }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.archiveIntro') }}</p>
+    <pre class="testnet-command" tabindex="0"><code>{{ unixWalletStart }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.secondTerminal') }}</p>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.commandLabel')"><code>{{ unixWalletOpen }}</code></pre>
+    <h3>{{ t('downloads.nodeWallet.windowsHeading') }}</h3>
+    <p>{{ t('downloads.nodeWallet.verify') }}</p>
+    <pre class="testnet-command" tabindex="0"><code>{{ windowsVerify }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.archiveIntro') }}</p>
+    <pre class="testnet-command" tabindex="0"><code>{{ windowsWalletStart }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.secondTerminal') }}</p>
+    <pre class="testnet-command" tabindex="0" :aria-label="t('downloads.nodeWallet.commandLabel')"><code>{{ windowsWalletOpen }}</code></pre>
+    <p>{{ t('downloads.nodeWallet.open') }}</p>
+    <p>{{ t('downloads.nodeWallet.local') }} <a href="https://wallet.lotus.net">Vase</a>.</p>
+    <p class="note">{{ t('downloads.nodeWallet.testnet') }}</p>
 
     <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h2>
     <p>
