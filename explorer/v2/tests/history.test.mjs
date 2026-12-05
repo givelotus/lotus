@@ -130,6 +130,17 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   assert.equal((await read(route)).status, 503);
 });
 
+test('daily proxy accepts the exact localhost alias and rejects a different port', async t => {
+  const {origin} = await fixture(t);
+  const port = new URL(origin).port;
+  const [allowed] = await once(http.get(origin + route, {headers: {Host: 'localhost:' + port}}), 'response');
+  assert.equal(allowed.statusCode, 200);
+  allowed.resume();
+  const [blocked] = await once(http.get(origin + route, {headers: {Host: 'localhost:1'}}), 'response');
+  assert.equal(blocked.statusCode, 421);
+  blocked.resume();
+});
+
 test('daily proxy stays dark without opt-in and rejects unpinned or public configuration', async t => {
   const {origin, calls} = await fixture(t, {pinned: true, disabled: true});
   assert.equal((await fetch(origin + route)).status, 404);

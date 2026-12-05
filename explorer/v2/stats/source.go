@@ -222,8 +222,9 @@ func (s source) page(ctx context.Context, obs observation, top int64, size int) 
 		height, validHeight := unsigned(item.Height, math.MaxInt64-1)
 		timestamp, validTime := unsigned(item.Time, 1<<48-1)
 		txs, validCount := unsigned(item.Txs, math.MaxUint32)
-		if !validHeight || height != top-int64(i) || !validTime || !validCount || item.Status != "confirmed" ||
-			!hashPattern.MatchString(item.Hash) || !hashPattern.MatchString(item.Parent) ||
+		if !validHeight || height != top-int64(i) || !validTime || !validCount || txs == 0 || item.Status != "confirmed" ||
+			!hashPattern.MatchString(item.Hash) || item.Hash == zeroHash || !hashPattern.MatchString(item.Parent) ||
+			(height > 0 && item.Parent == zeroHash) ||
 			(height == obs.height && item.Hash != obs.snapshot.Tip) ||
 			(height == 0 && (item.Hash != s.id.Binding.Genesis || item.Parent != zeroHash)) ||
 			(i > 0 && blocks[i-1].parent != item.Hash) {

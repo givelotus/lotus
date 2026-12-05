@@ -81,7 +81,12 @@ if (pinned) {
   testnetReference = registry.schema === 'lotus-v2/network-profiles/1' &&
     id === registry.active_profiles?.testnet && profile.status === 'implemented-testnet' &&
     profile.owner_approved === true && profile.release_eligible === true &&
-    profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi';
+    profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi' &&
+    profile.rpc_genesis_byte_order === 'native' && profile.genesis_rpc_hex === profile.genesis_chronik_hex &&
+    checkpoint === profile.block_1_rpc_hex &&
+    /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') &&
+    /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') &&
+    /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? '');
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
     : canonicalHost ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
     : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
@@ -253,7 +258,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (incoming.pathname === historyPath && statsOrigin) {
-      if (!deployed && !canonicalHost && req.headers.host !== '127.0.0.1:' + req.socket.localPort) {
+      if (!deployed && !canonicalHost && !['127.0.0.1:', 'localhost:'].some(host => req.headers.host === host + req.socket.localPort)) {
         res.writeHead(421).end(); return;
       }
       if (req.method !== 'GET') { res.writeHead(405, {Allow: 'GET'}).end(); return; }
@@ -361,7 +366,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (oracleSource && routePath === '/status' && remote.status === 200) {
         const state = JSON.parse(remote.bytes);
-        state.capabilities = {...state.capabilities, stats: true, price_oracle: true};
+        const nativeMetrics = state.capabilities?.blocks === true &&
+          state.capabilities?.transactions === true && state.capabilities?.outputs === true;
+        state.capabilities = {...state.capabilities, stats: nativeMetrics,
+          price_oracle: nativeMetrics && testnetReference};
         remote = {...remote, bytes: Buffer.from(JSON.stringify(state))};
       }
       res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);

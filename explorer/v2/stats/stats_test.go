@@ -108,6 +108,16 @@ func (f *fakeChronik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.mutation == "gap" && i == 2 {
 				block.height = 1
 			}
+			if i == 2 {
+				switch f.mutation {
+				case "empty_block":
+					block.txs = 0
+				case "zero_block":
+					block.hash = zeroHash
+				case "zero_parent":
+					block.parent = zeroHash
+				}
+			}
 			items = append(items, map[string]string{
 				"block_id": block.hash, "prev_id": block.parent, "height": strconv.FormatInt(block.height, 10),
 				"time": strconv.FormatInt(block.timestamp, 10), "tx_count": strconv.FormatInt(block.txs, 10),
@@ -154,6 +164,7 @@ func TestNativeSourceValidation(t *testing.T) {
 	}{
 		{"genesis", errIdentity}, {"signing", errIdentity}, {"index", errIdentity}, {"checkpoint", errIdentity},
 		{"expired", errStalePin}, {"mixed_epoch", errStalePin}, {"coverage", nil}, {"gap", nil},
+		{"empty_block", nil}, {"zero_block", nil}, {"zero_parent", nil},
 	} {
 		t.Run(failure.kind, func(t *testing.T) {
 			fixture.set(testChain(), failure.kind)
