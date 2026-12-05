@@ -196,6 +196,10 @@
       "card6": {
         "label": "Was sich geändert hat & warum:",
         "body": "Die festen Halvings von Bitcoin im Vierjahrestakt treiben die Block-Subvention unabhängig von der Netzwerknachfrage gegen null und setzen die Chain Fee-Sniping und langfristig instabiler Sicherheit aus, sobald Gebühren die Belohnungen überwiegen. Lotus zahlt eine Dauerbelohnung (Tail) auf die Quadratwurzel des Proof-of-Work, gemessen an seinem eigenen gleitenden Zweijahresdurchschnitt. So wirkt die Dauerbelohnung Schwankungen der Mining-Arbeit entgegen, ohne dauerhaft zu steigen, wenn die Hardware besser wird. Zudem verbrennt Lotus 50 % der Basisgebühren plus parabolische {cu}-Staugebühren – das richtet die Anreize der Miner an den Verifikationskosten aus, ganz ohne zentrales Komitee oder Preisorakel."
+      },
+      "card7": {
+        "label": "Was sich geändert hat und warum:",
+        "body": "Bitcoin-Light-Clients müssen jeden Header der Reihe nach laden oder fest einprogrammierten Checkpoints vertrauen, und verwaister Staub bleibt für immer im UTXO-Set. Jeder Lotus-Block legt sich über die State-Root in seinem 134-Byte-Header auf einen einzigen Merkle-Baum fester Form über alle früheren Block-Hashes fest ({historyRoot}). So lässt sich jeder frühere Block mit einem einzigen logarithmischen Pfad beweisen, ohne die Gipfel-Bündelungsbeweise, die eine Merkle Mountain Range braucht. Außerdem trägt jeder Output eine Lebensdauer, die mit der Gebühr der erzeugenden Transaktion bezahlt wird; nicht erneuerter Staub läuft ab und wird aus dem Set entfernt."
       }
     },
     "chainMatrix": {

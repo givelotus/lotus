@@ -196,6 +196,10 @@
       "card6": {
         "label": "O que mudou e por quê:",
         "body": "Os halvings fixos do Bitcoin, a cada quatro anos, levam o subsídio de bloco a zero independentemente da demanda da rede, expondo a rede ao fee sniping e a uma segurança instável no longo prazo quando as taxas passam a pesar mais que as recompensas. O Lotus paga uma recompensa de cauda permanente, calculada sobre a raiz quadrada do proof-of-work medido em relação à própria média móvel de dois anos, de modo que a cauda amortece as oscilações do trabalho de mineração sem subir para sempre quando o hardware melhora, e queima 50% das taxas base mais cobranças parabólicas de congestionamento em {cu} — alinhando os incentivos dos mineradores aos custos de verificação sem nenhum comitê central nem oráculo de preços."
+      },
+      "card7": {
+        "label": "O que mudou e por quê:",
+        "body": "Os clientes leves do Bitcoin precisam baixar todos os cabeçalhos em sequência ou confiar em checkpoints fixos no código, e a poeira abandonada fica para sempre no conjunto UTXO. Cada bloco do Lotus se compromete, por meio da raiz de estado do seu cabeçalho de 134 bytes, com uma única árvore de Merkle de formato fixo sobre todos os hashes de blocos anteriores ({historyRoot}); assim, qualquer bloco passado é provado com um único caminho logarítmico, sem as provas de agrupamento de picos que uma Merkle Mountain Range exige. Cada saída também carrega um tempo de vida pago pela taxa da transação que a criou, de modo que a poeira não renovada expira e é varrida do conjunto."
       }
     },
     "chainMatrix": {

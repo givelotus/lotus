@@ -196,6 +196,10 @@
       "card6": {
         "label": "Điều gì đã thay đổi và vì sao:",
         "body": "Các lần giảm một nửa cố định bốn năm một lần của Bitcoin đẩy trợ cấp khối về không bất kể nhu cầu của mạng, khiến chuỗi dễ bị fee-sniping và mất ổn định an ninh về lâu dài khi phí chiếm phần lớn phần thưởng. Lotus trả một phần thưởng đuôi lâu dài dựa trên căn bậc hai của bằng chứng công việc, đo so với đường trung bình động hai năm của chính nó, nên phần thưởng đuôi đi ngược các dao động của công việc khai thác mà không tăng vĩnh viễn khi phần cứng cải tiến, đồng thời đốt 50% phí cơ bản cùng các khoản phụ phí tắc nghẽn {cu} tăng theo đường parabol — gắn động lực của thợ đào với chi phí xác minh mà không cần ủy ban trung ương hay nguồn cấp giá nào."
+      },
+      "card7": {
+        "label": "Điều gì đã thay đổi và vì sao:",
+        "body": "Ví nhẹ của Bitcoin phải tải toàn bộ header theo thứ tự hoặc tin vào các checkpoint ghi cứng trong mã, còn bụi bị bỏ quên thì nằm mãi trong tập UTXO. Mỗi khối Lotus, thông qua state root trong header 134 byte, cam kết với một cây Merkle duy nhất có hình dạng cố định bao trùm mọi hash khối trước đó ({historyRoot}), nên bất kỳ khối nào trong quá khứ cũng được chứng minh bằng một đường dẫn logarit, không cần các bằng chứng gộp đỉnh mà Merkle Mountain Range đòi hỏi. Mỗi đầu ra còn mang một tuổi thọ được trả bằng phí của giao dịch tạo ra nó, nên bụi không được gia hạn sẽ hết hạn và bị quét khỏi tập."
       }
     },
     "chainMatrix": {

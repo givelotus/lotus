@@ -196,6 +196,10 @@
       "card6": {
         "label": "What changed & why:",
         "body": "Bitcoin’s fixed four-year halvings drive block subsidies to zero regardless of network demand, exposing the chain to fee-sniping and long-run security instability once fees dominate rewards. Lotus pays a lasting tail reward on the square root of proof-of-work measured against its own two-year moving average, so the tail leans against swings in mining work without rising permanently when hardware improves, and burns 50% of base fees plus parabolic {cu} congestion charges—aligning miner incentives with verification costs without any central committee or price oracle."
+      },
+      "card7": {
+        "label": "What changed & why:",
+        "body": "Bitcoin light clients must download every header in sequence or trust hard-coded checkpoints, and abandoned dust stays in the UTXO set forever. Every Lotus block commits, through the state root in its 134-byte header, to a single fixed-shape Merkle tree over all earlier block hashes ({historyRoot}), so any past block can be proven with one logarithmic path, with none of the peak-bagging proofs a Merkle Mountain Range needs. Every output also carries a lifespan paid for by the fee of the transaction that created it, so unrenewed dust expires and is swept from the set."
       }
     },
     "chainMatrix": {

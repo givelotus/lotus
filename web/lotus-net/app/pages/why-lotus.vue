@@ -387,13 +387,12 @@ useHead({
         </li>
 
         <li class="change-card">
-          <h3>7. Header history tree (<code>history_root</code>) &amp; fee-backed UTXO expiry</h3>
+          <h3>7. Header history tree (<code>history_root</code>) &amp; fee-backed output expiry</h3>
           <p>
-            <strong>What changed &amp; why:</strong> Bitcoin light clients must download all headers
-            linearly or trust hardcoded checkpoints, and abandoned dust outputs stay in the UTXO set
-            forever. Lotus commits an incremental Merkle Mountain Range (<code>history_root</code>)
-            into every 134-byte header for logarithmic light-client proofs, and attaches a deterministic
-            fee-backed lifespan to every UTXO so dead dust expires cleanly without affecting active coins.
+            <strong>{{ t('whyLotus.whyNotBitcoin.card7.label') }}</strong>
+            <i18n-t keypath="whyLotus.whyNotBitcoin.card7.body" tag="span" scope="global">
+              <template #historyRoot><code>history_root</code></template>
+            </i18n-t>
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong>

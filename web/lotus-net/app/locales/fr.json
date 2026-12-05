@@ -196,6 +196,10 @@
       "card6": {
         "label": "Ce qui a changé et pourquoi :",
         "body": "Les halvings fixes de Bitcoin, tous les quatre ans, ramènent la subvention de bloc à zéro quelle que soit la demande du réseau, ce qui expose la chaîne au fee sniping et à une sécurité instable à long terme dès que les frais l’emportent sur les récompenses. Lotus verse une récompense de traîne durable, calculée sur la racine carrée de la preuve de travail mesurée par rapport à sa propre moyenne mobile sur deux ans : la traîne amortit ainsi les variations du travail minier sans augmenter définitivement quand le matériel progresse. Lotus brûle en outre 50 % des frais de base ainsi que des pénalités de congestion paraboliques en {cu} — de quoi aligner les incitations des mineurs sur les coûts de vérification, sans comité central ni oracle de prix."
+      },
+      "card7": {
+        "label": "Ce qui a changé et pourquoi :",
+        "body": "Les clients légers de Bitcoin doivent télécharger tous les en-têtes dans l’ordre ou se fier à des points de contrôle codés en dur, et la poussière abandonnée reste à jamais dans l’ensemble UTXO. Chaque bloc Lotus engage, via la racine d’état de son en-tête de 134 octets, un unique arbre de Merkle de forme fixe couvrant tous les hachages de blocs antérieurs ({historyRoot}) : n’importe quel bloc passé se prouve par un seul chemin logarithmique, sans les preuves de regroupement de sommets qu’exige un Merkle Mountain Range. Chaque sortie porte aussi une durée de vie payée par les frais de la transaction qui l’a créée ; la poussière non renouvelée expire donc et est retirée de l’ensemble."
       }
     },
     "chainMatrix": {

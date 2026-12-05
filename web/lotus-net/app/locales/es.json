@@ -196,6 +196,10 @@
       "card6": {
         "label": "Qué cambió y por qué:",
         "body": "Los halvings fijos de Bitcoin, cada cuatro años, llevan el subsidio de bloque a cero sin importar la demanda de la red, lo que expone la cadena al fee sniping y a una seguridad inestable a largo plazo cuando las comisiones pesan más que las recompensas. Lotus paga una recompensa de cola permanente, calculada sobre la raíz cuadrada de la prueba de trabajo medida frente a su propio promedio móvil de dos años, de modo que la cola amortigua los vaivenes del trabajo de minería sin subir para siempre cuando mejora el hardware, y quema el 50% de las comisiones base más cargos parabólicos por congestión de {cu}, con lo que alinea los incentivos de los mineros con los costos de verificación sin ningún comité central ni oráculo de precios."
+      },
+      "card7": {
+        "label": "Qué cambió y por qué:",
+        "body": "Los clientes ligeros de Bitcoin deben descargar todas las cabeceras en orden o fiarse de puntos de control fijados en el código, y el polvo abandonado se queda para siempre en el conjunto UTXO. Cada bloque de Lotus compromete, mediante la raíz de estado de su cabecera de 134 bytes, un único árbol de Merkle de forma fija sobre todos los hashes de bloques anteriores ({historyRoot}), de modo que cualquier bloque pasado se demuestra con una sola ruta logarítmica, sin las pruebas de agrupación de picos que exige un Merkle Mountain Range. Además, cada salida lleva una vida útil pagada con la comisión de la transacción que la creó, así que el polvo que no se renueva caduca y se retira del conjunto."
       }
     },
     "chainMatrix": {

@@ -196,6 +196,10 @@
       "card6": {
         "label": "Apa yang berubah & mengapa:",
         "body": "Pemangkasan separuh Bitcoin yang tetap setiap empat tahun mendorong subsidi blok menuju nol tanpa memedulikan permintaan jaringan, sehingga chain rentan terhadap fee-sniping dan ketidakstabilan keamanan jangka panjang begitu biaya mendominasi imbalan. Lotus membayar imbalan ekor yang bertahan lama berdasarkan akar kuadrat proof-of-work yang diukur terhadap rata-rata bergerak dua tahunnya sendiri, sehingga imbalan ekor meredam ayunan kerja penambangan tanpa naik secara permanen ketika perangkat keras membaik, serta membakar 50% biaya dasar ditambah biaya kepadatan {cu} yang naik secara parabolik—menyelaraskan insentif penambang dengan biaya verifikasi tanpa komite pusat atau oracle harga apa pun."
+      },
+      "card7": {
+        "label": "Apa yang berubah dan mengapa:",
+        "body": "Klien ringan Bitcoin harus mengunduh semua header secara berurutan atau memercayai checkpoint yang ditanam di kode, dan debu yang ditinggalkan menetap selamanya di himpunan UTXO. Setiap blok Lotus berkomitmen, melalui state root di header 134 byte miliknya, pada satu pohon Merkle berbentuk tetap yang mencakup semua hash blok sebelumnya ({historyRoot}), sehingga blok lampau mana pun dapat dibuktikan dengan satu jalur logaritmik, tanpa bukti penggabungan puncak yang dibutuhkan Merkle Mountain Range. Setiap output juga membawa masa hidup yang dibayar dengan biaya transaksi pembuatnya, sehingga debu yang tidak diperpanjang akan kedaluwarsa dan disapu dari himpunan."
       }
     },
     "chainMatrix": {

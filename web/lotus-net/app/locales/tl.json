@@ -196,6 +196,10 @@
       "card6": {
         "label": "Ano ang nagbago at bakit:",
         "body": "Itinutulak ng nakapirming paghahati ng Bitcoin tuwing apat na taon ang block subsidy pababa sa zero anuman ang demand sa network, kaya nalalantad ang chain sa fee-sniping at sa pangmatagalang kawalang-tatag ng seguridad kapag bayarin na ang nangingibabaw sa gantimpala. Nagbabayad ang Lotus ng nananatiling tail na gantimpala batay sa square root ng proof-of-work na sinusukat laban sa sarili nitong dalawang-taong moving average, kaya sinasalungat ng tail ang pag-alon ng mining work nang hindi permanenteng tumataas kapag humusay ang hardware, at sinusunog nito ang 50% ng base fee at ang parabolikong singil sa congestion ng {cu}—iniaayon ang insentibo ng mga minero sa gastos ng beripikasyon nang walang sentral na komite o price oracle."
+      },
+      "card7": {
+        "label": "Ano ang nagbago at bakit:",
+        "body": "Kailangang i-download ng mga light client ng Bitcoin ang lahat ng header nang sunud-sunod o magtiwala sa mga checkpoint na naka-hardcode, at ang iniwang dust ay nananatili sa UTXO set habambuhay. Bawat block ng Lotus ay nagko-commit, sa pamamagitan ng state root sa 134-byte na header nito, sa iisang Merkle tree na may nakapirming hugis at sumasaklaw sa lahat ng naunang block hash ({historyRoot}), kaya mapapatunayan ang anumang nakaraang block gamit ang iisang logarithmic na path, nang wala ang mga peak-bagging proof na kailangan ng Merkle Mountain Range. Bawat output ay may lifespan din na binayaran ng fee ng transaksyong lumikha rito, kaya ang dust na hindi na-renew ay nag-e-expire at inaalis sa set."
       }
     },
     "chainMatrix": {
