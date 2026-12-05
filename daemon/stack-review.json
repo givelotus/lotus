@@ -7320,7 +7320,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "pending",
       "input_commit": "8c67fe1e85a602204a2ce65aa3b643469c2c3a1d",
-      "reviewed_reference_tip": "b78b0cac568f022b253f9b6502aef5bba7cca0e2",
+      "reviewed_reference_tip": "f3301e96bc273f474952795338a2d4aad4e7549e",
       "reviewed_reference_tree": "2f67d96795f6c3e6236fbb189838bc28e420a97e",
       "commits": [
         {
@@ -8400,6 +8400,195 @@
             "4af9bcdf20ea66d3d72a697d18854f442cf1123b"
           ],
           "subject": "Prepare Lotus 11.6.1 release metadata"
+        },
+        {
+          "commit": "788b70a1b4bb0c95a710cc4b8b395f79b5af4c0a",
+          "parents": [
+            "b78b0cac568f022b253f9b6502aef5bba7cca0e2"
+          ],
+          "subject": "test: import Any in blocktools.py"
+        },
+        {
+          "commit": "0d4929177cad5352613ebe2fb4db2ef87d16e86d",
+          "parents": [
+            "788b70a1b4bb0c95a710cc4b8b395f79b5af4c0a"
+          ],
+          "subject": "Restore the -nngrpc, -nngpub and -nngpubmsg options"
+        },
+        {
+          "commit": "aad296580f8204536aa9585b6685931c2020991a",
+          "parents": [
+            "0d4929177cad5352613ebe2fb4db2ef87d16e86d"
+          ],
+          "subject": "test: bring interface_nng.py up to date with the test framework"
+        },
+        {
+          "commit": "d2a49f1e95cb6bf45709c5c5700b57aca6160d8b",
+          "parents": [
+            "aad296580f8204536aa9585b6685931c2020991a"
+          ],
+          "subject": "Build the NNG interface against NNG 1.x and 2.x"
+        },
+        {
+          "commit": "ad92533e8ddc24ed6ff1a3b73bc0f8c7fd0dbff2",
+          "parents": [
+            "d2a49f1e95cb6bf45709c5c5700b57aca6160d8b"
+          ],
+          "subject": "depends: update NNG to 2.1.0"
+        },
+        {
+          "commit": "23e89e5022d7555c0225a73e399931cffcf4c463",
+          "parents": [
+            "ad92533e8ddc24ed6ff1a3b73bc0f8c7fd0dbff2"
+          ],
+          "subject": "Move the coinbase height check into its own function"
+        },
+        {
+          "commit": "259a50235cc981e2fb735dd4436490a19749597d",
+          "parents": [
+            "23e89e5022d7555c0225a73e399931cffcf4c463"
+          ],
+          "subject": "Restore the strict coinbase height commitment at 2nd Kings"
+        },
+        {
+          "commit": "2a0c04b5433852c5108524053fd37c51183f9f99",
+          "parents": [
+            "259a50235cc981e2fb735dd4436490a19749597d"
+          ],
+          "subject": "Activate the 2nd Kings epoch and schedule 1st Chronicles"
+        },
+        {
+          "commit": "2a0051a1a529ba34b5e18e09e5a81be640ded70f",
+          "parents": [
+            "2a0c04b5433852c5108524053fd37c51183f9f99"
+          ],
+          "subject": "nng: add the stratum mining template RPC and work-change topic"
+        },
+        {
+          "commit": "7663b619a4f709587ba8152d0a416cd7cf5dc130",
+          "parents": [
+            "2a0051a1a529ba34b5e18e09e5a81be640ded70f"
+          ],
+          "subject": "Point the license notice at the V1 maintainer's repository and website"
+        },
+        {
+          "commit": "815d54640e1806dab7a624d58de67bd5e4d6cd55",
+          "parents": [
+            "7663b619a4f709587ba8152d0a416cd7cf5dc130"
+          ],
+          "subject": "Use the Lotus DNS seeder on mainnet"
+        },
+        {
+          "commit": "962ff5bab2a161412b76255dc4ad2f11357bc317",
+          "parents": [
+            "815d54640e1806dab7a624d58de67bd5e4d6cd55"
+          ],
+          "subject": "Match the V1 maintainer's historical activation parameters"
+        },
+        {
+          "commit": "32fb9bc54c8c458b22b0f9f562941fb7211b4a01",
+          "parents": [
+            "962ff5bab2a161412b76255dc4ad2f11357bc317"
+          ],
+          "subject": "Set the Lotus daemon version to 12.7.1"
+        },
+        {
+          "commit": "90982ffc8698536b8af696d42905933e7acf04b2",
+          "parents": [
+            "32fb9bc54c8c458b22b0f9f562941fb7211b4a01"
+          ],
+          "subject": "Add Lotus 12.7.1 release notes"
+        },
+        {
+          "commit": "3f34873245f3acc49fee448f74cfa52dcdf6db4c",
+          "parents": [
+            "90982ffc8698536b8af696d42905933e7acf04b2"
+          ],
+          "subject": "coinbase: enforce the height commitment at every height, not from 2nd Kings"
+        },
+        {
+          "commit": "4012e337db5746aa062402564165d59767e1d923",
+          "parents": [
+            "3f34873245f3acc49fee448f74cfa52dcdf6db4c"
+          ],
+          "subject": "test: drop the 2nd Kings override from the coinbase block test"
+        },
+        {
+          "commit": "1ad23bedce83babcd73b069bbaf7fe0369ab9761",
+          "parents": [
+            "4012e337db5746aa062402564165d59767e1d923"
+          ],
+          "subject": "Set the Lotus daemon version to 12.7.2"
+        },
+        {
+          "commit": "f0f5a61a3ceb3687848a899881990d5e4579105e",
+          "parents": [
+            "1ad23bedce83babcd73b069bbaf7fe0369ab9761"
+          ],
+          "subject": "Add Lotus 12.7.2 release notes"
+        },
+        {
+          "commit": "11db94083b7cf4ecc3dd2900ddf9f582584ceb94",
+          "parents": [
+            "f0f5a61a3ceb3687848a899881990d5e4579105e"
+          ],
+          "subject": "test: spend the coinbase reward output in the replay protection tests"
+        },
+        {
+          "commit": "2a70bc4b7adef413cf6bc2a1999d31265cac56ab",
+          "parents": [
+            "11db94083b7cf4ecc3dd2900ddf9f582584ceb94"
+          ],
+          "subject": "consensus: commit signatures to the Lotus chain fork id from 2nd Kings"
+        },
+        {
+          "commit": "9f9b02475d5af895f6bc3781efdf6f1cb6ade923",
+          "parents": [
+            "2a70bc4b7adef413cf6bc2a1999d31265cac56ab"
+          ],
+          "subject": "wallet, rpc: sign and verify with the chain fork id"
+        },
+        {
+          "commit": "28b44445771e233ff2502e914c90fe582542a2d3",
+          "parents": [
+            "9f9b02475d5af895f6bc3781efdf6f1cb6ade923"
+          ],
+          "subject": "test: prove signatures do not cross the chain fork id boundary"
+        },
+        {
+          "commit": "32ecce9e1099ad5e39a5ed2bd2c01862adb4979c",
+          "parents": [
+            "28b44445771e233ff2502e914c90fe582542a2d3"
+          ],
+          "subject": "lotus-tx: sign with an explicit chain fork id"
+        },
+        {
+          "commit": "4bf116e6b7193ccaa419bdd093eca383812df52b",
+          "parents": [
+            "32ecce9e1099ad5e39a5ed2bd2c01862adb4979c"
+          ],
+          "subject": "Set the Lotus daemon version to 13.7.2"
+        },
+        {
+          "commit": "6a831d8400dde4d92a153a2243f3d10db9e61941",
+          "parents": [
+            "4bf116e6b7193ccaa419bdd093eca383812df52b"
+          ],
+          "subject": "Add Lotus 13.7.2 release notes"
+        },
+        {
+          "commit": "07177e05dd82e96b86b1464e21342be42129cb89",
+          "parents": [
+            "6a831d8400dde4d92a153a2243f3d10db9e61941"
+          ],
+          "subject": "Set the Lotus daemon version back to 12.7.2"
+        },
+        {
+          "commit": "f3301e96bc273f474952795338a2d4aad4e7549e",
+          "parents": [
+            "07177e05dd82e96b86b1464e21342be42129cb89"
+          ],
+          "subject": "Fold the chain fork id notes into the 12.7.2 release notes"
         }
       ],
       "review_note": "Reference uses exact published release metadata. Current generated 999 metadata is a separate pending variant; do not silently substitute it.",
