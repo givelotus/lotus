@@ -97,6 +97,7 @@ WHERE slot = $1 AND utc_day >= $2 AND utc_day < $3 ORDER BY utc_day`, v.activeSl
 func (s store) handler() http.Handler {
 	mux := http.NewServeMux()
 	active := make(chan struct{}, readConcurrency)
+	mux.HandleFunc("GET /v1/stats/economic", func(w http.ResponseWriter, r *http.Request) { s.serveEconomic(w, r, active) })
 	mux.HandleFunc("GET /v1/stats/daily", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		query, queryErr := url.ParseQuery(r.URL.RawQuery)
