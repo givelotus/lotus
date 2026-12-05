@@ -435,8 +435,9 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
         ephemeral,
         recognition,
       );
-      if (target == null || !seenEphemeral.add(_hex(ephemeral))) continue;
+      if (target == null) continue;
       active.add(outpoint);
+      if (!seenEphemeral.add(_hex(ephemeral))) continue;
       if (!known.contains(outpoint)) {
         uncachedTargets.add(_hex(target.destinationRoot));
       }
