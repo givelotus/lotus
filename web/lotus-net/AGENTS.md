@@ -2,19 +2,27 @@
 
 ## i18n & Translation Sync Policy
 
-`web/lotus-net` uses `vue-i18n` with `app/locales/en.json` as the canonical key schema and six supported locales:
+`web/lotus-net` uses `vue-i18n` with `app/locales/en.json` as the canonical key schema and fourteen supported locales:
 
 - `app/locales/en.json` (English — canonical schema)
 - `app/locales/es.json` (Español)
 - `app/locales/vi.json` (Tiếng Việt)
+- `app/locales/th.json` (ไทย)
+- `app/locales/tl.json` (Tagalog)
 - `app/locales/zh.json` (简体中文)
 - `app/locales/ja.json` (日本語)
+- `app/locales/ko.json` (한국어)
+- `app/locales/id.json` (Bahasa Indonesia)
+- `app/locales/pt.json` (Português)
+- `app/locales/ru.json` (Русский)
 - `app/locales/fr.json` (Français)
+- `app/locales/de.json` (Deutsch)
+- `app/locales/hi.json` (हिन्दी)
 
 Rules for every PR touching `web/lotus-net`:
 
 1. **Use `vue-i18n` for user-facing copy:** Any new or modified user-facing copy in translated shells or pages MUST go through `t(...)` / `$t(...)` (`useI18n({ useScope: "global" })`) rather than hardcoded strings.
-2. **Keep all 6 locales in sync in the same PR:** Whenever you add, rename, or remove keys in `en.json`, update `es.json`, `vi.json`, `zh.json`, `ja.json`, and `fr.json` with natural, idiomatic translations in the same commit/PR.
+2. **Keep all 14 locales in sync in the same PR:** Whenever you add, rename, or remove keys in `en.json`, update every locale file in `app/locales/` with natural, idiomatic translations in the same commit/PR.
 3. **Run the parity check before committing:** Always run:
    ```sh
    npm --prefix web/lotus-net run test:i18n

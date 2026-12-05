@@ -1,0 +1,302 @@
+{
+  "navigation": {
+    "skip": "Langsung ke konten",
+    "home": "Beranda Lotus",
+    "backToLotus": "Kembali ke Lotus.net",
+    "shop": "Toko",
+    "main": "Utama",
+    "menu": "Menu",
+    "closeMenu": "Tutup menu",
+    "whyLotus": "Mengapa Lotus",
+    "wallets": "Dompet",
+    "learn": "Pelajari",
+    "developers": "Pengembang",
+    "explorer": "Explorer",
+    "explorerStatus": "Status Explorer",
+    "downloads": "Unduhan",
+    "getStarted": "Mulai",
+    "citizens": "Citizens",
+    "citizensTitle": "Lotusia Citizens",
+    "siteLinks": "Jelajahi Lotus",
+    "moreLinks": "Lainnya dari Lotus",
+    "rapture": "Rapture",
+    "research": "Riset",
+    "writing": "Tulisan",
+    "history": "Sejarah",
+    "gameplan": "Rencana Aksi",
+    "community": "Komunitas",
+    "updates": "Pembaruan",
+    "legacy": "Warisan",
+    "ecosystem": "Ekosistem"
+  },
+  "language": {
+    "label": "Bahasa",
+    "select": "Pilih bahasa"
+  },
+  "home": {
+    "pageTitle": "Beranda",
+    "metaTitle": "Lotus · Uang adalah apa yang kita buat sendiri.",
+    "metaDescription": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+    "hero": {
+      "headingPrefix": "Uang adalah apa yang ",
+      "headingEmphasis": "kita buat sendiri.",
+      "promise": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+      "ctaWallet": "Buka Vase Web",
+      "ctaWhy": "Mengapa Lotus?",
+      "ctaDevelopers": "Untuk Pengembang"
+    },
+    "founder": {
+      "role": "Pendiri Lotus",
+      "nextQuote": "Kutipan berikutnya",
+      "quote1": "Mengapa membayar tetangga harus mengharuskan kita berdua membuka akun di perusahaan yang sama?",
+      "quote2": "Ketika komunikasi dimediasi oleh platform terpusat, sensor menjadi mudah. Ketika uang dimediasi oleh jalur terpusat, pengucilan menjadi hal sepele.",
+      "quote2Title": "Apa yang Datang Setelah Bitcoin"
+    },
+    "why": {
+      "heading": "Mengapa Lotus?",
+      "more": "Baca penjelasan lengkapnya →",
+      "card1": {
+        "title": "Kepastian dompet sebelum Anda menandatangani",
+        "bodyBefore": "Aturan pengeluaran setiap koin, output, dan biaya maksimum diverifikasi ",
+        "bodyStrong": "sebelum",
+        "bodyAfter": " Anda menyetujuinya. Tanpa persetujuan buta, tanpa pengurasan saldo mendadak, dan Anda tidak pernah membayar biaya untuk transaksi yang gagal."
+      },
+      "card2": {
+        "title": "Pembayaran paralel berskala planet",
+        "body": "Pembayaran yang saling independen diverifikasi secara paralel di berbagai inti CPU dan tuntas dalam hitungan detik berkat polling finalitas cepat—sehingga pembayaran sehari-hari tidak pernah menunggu antrean lalu lintas orang lain."
+      },
+      "card3": {
+        "title": "Suplai terbuka yang ditambatkan pada kerja nyata",
+        "body": "XPI baru mengikuti aturan terbuka yang terikat langsung pada kerja penambangan yang dapat diverifikasi, dengan sebagian dari setiap biaya dibakar secara permanen. Tanpa bank sentral, tanpa komite moneter, dan tanpa mesin cetak tersembunyi."
+      }
+    },
+    "products": {
+      "heading": "Bayar, berbincang, dan periksa bukti transaksi.",
+      "vase": {
+        "subtitle": "Pembayaran sehari-hari",
+        "body": "Kesederhanaan setara Cash App untuk pembayaran konsumen sehari-hari tanpa perantara bank atau umpan sosial publik—memverifikasi secara tepat apa yang keluar dari dompet Anda sebelum Anda mengklik Kirim.",
+        "cta": "Buka Vase Web"
+      },
+      "rapture": {
+        "subtitle": "Obrolan privat & uang",
+        "body": "Pesan terenkripsi privat dan forum dengan pembayaran XPI native serta perangko anti-spam.",
+        "cta": "Jelajahi Rapture"
+      },
+      "explorer": {
+        "subtitle": "Lacak pembayaran",
+        "body": "Periksa pembayaran testnet secara langsung—cek jumlah persis, biaya, dan konfirmasi bloknya.",
+        "ctaPublic": "Buka Lotus Explorer",
+        "ctaRecorded": "Lacak pembayaran tercatat"
+      }
+    },
+    "ecosystem": {
+      "heading": "Dibangun di atas Lotus",
+      "more": "Lihat seluruh ekosistem →",
+      "intro": "Aplikasi nyata sudah dibangun di atas pembayaran Lotus, token native, dan covenant—mulai dari bursa non-kustodian dan lelang penawaran tertutup hingga pesan bebas spam dan aplikasi sosial.",
+      "padmaswap": {
+        "subtitle": "Token & spot · Staging",
+        "body": "Luncurkan token native Lotus dan berdagang di pool constant-product non-kustodian serta limit order—ditegakkan langsung oleh covenant Lotus tanpa kontrak pembungkus.",
+        "cta": "Buka pratinjau staging ↗"
+      },
+      "clearforecasts": {
+        "subtitle": "Pasar prediksi · Staging",
+        "body": "Prediksi biner non-kustodian dan kontrak berjangka terbatas yang diselesaikan otomatis oleh aturan pengeluaran on-chain—tanpa kunci operator dan tanpa perantara yang menahan dana.",
+        "cta": "Buka pratinjau staging ↗"
+      },
+      "bidenvelope": {
+        "subtitle": "Lelang penawaran tertutup · Staging",
+        "body": "Lelang daring penawaran tertutup yang bebas sniping dan tahan penawaran palsu, di mana tidak seorang pun—bahkan penyelenggara—dapat mengintip tawaran sebelum waktu habis.",
+        "cta": "Buka pratinjau staging ↗"
+      },
+      "rapture": {
+        "subtitle": "Pesan privat & uang",
+        "body": "Pesan terenkripsi privat bergaya Signal/Telegram dan forum komunitas dengan pembayaran XPI native serta perangko anti-spam—menghilangkan spam tanpa iklan atau algoritma.",
+        "cta": "Jelajahi Rapture →"
+      },
+      "pairamour": {
+        "subtitle": "Kencan · Lotus segera hadir",
+        "body": "Aplikasi kencan modern yang pragmatis (“Temukan pasangan pelengkapmu”) dirancang untuk koneksi cepat dan langsung—segera menambahkan pembayaran native Lotus.",
+        "cta": "Kunjungi pairamour.com ↗"
+      }
+    },
+    "bridge": {
+      "heading": "Siap mencobanya—atau membangun di atasnya?",
+      "try": {
+        "eyebrow": "Mulai dalam 30 detik",
+        "title": "Kirim pembayaran pertama Anda",
+        "body": "Buka Vase Web di peramban mana saja, klaim XPI uji gratis, lalu kirim pembayaran ke teman atau saksikan penyelesaiannya secara on-chain—tanpa pemasangan dan tanpa pendaftaran.",
+        "ctaStart": "Mulai",
+        "ctaJoin": "Gabung Lotusia",
+        "ctaClaim": "Klaim XPI uji",
+        "ctaRecorded": "Lacak pembayaran tercatat"
+      },
+      "build": {
+        "eyebrow": "Dibuat untuk pembangun",
+        "title": "Luncurkan dompet, token, dan covenant",
+        "body": "Bangun dengan SDK, pengindeks Chronik, dan bahasa kontrak pintar berbiaya statis yang sama seperti yang menggerakkan Vase. Periksa setiap aturan konsensus di spesifikasi terbuka.",
+        "ctaPortal": "Portal pengembang",
+        "ctaQuickstart": "Jalankan panduan cepat"
+      }
+    },
+    "resources": {
+      "history": "Dari Bitcoin ke Lotus",
+      "gameplan": "Baca Rencana Aksi",
+      "learn": "Pelajari cara kerja Lotus",
+      "community": "Kenali komunitasnya",
+      "downloads": "Unduhan & rilis"
+    }
+  },
+  "whyLotus": {
+    "pageTitle": "Mengapa Lotus",
+    "metaDescription": "Uang yang benar-benar bisa dipilih orang: instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+    "status": "Testnet publik · XPI uji tidak memiliki nilai tunai",
+    "heading": "Mengapa Lotus?",
+    "lead1": "Uang adalah sistem operasi kerja sama manusia—dan hampir tidak ada seorang pun yang bisa memilih aturan uang yang mereka perjuangkan. Uang tradisional diam-diam menyusut di kantong Anda sementara pihak lain mengendalikan mesin cetaknya. Sebagian besar kripto menjanjikan jalan keluar, lalu berubah menjadi kasino lambat penuh penipuan di mana satu klik keliru bisa menguras tabungan Anda.",
+    "lead2Strong": "Lotus (XPI)",
+    "lead2After": " adalah uang tunai digital yang dibangun dari prinsip dasar untuk seluruh dunia: cukup cepat untuk pembayaran sehari-hari, cukup jujur sehingga tidak ada yang mengendalikan penerbitan, cukup aman sehingga dompet Anda memberi tahu kebenaran persisnya sebelum Anda menandatangani—dan dimulai dengan membagikannya secara gratis.",
+    "cta": {
+      "tryVase": "Coba Vase Web (XPI uji gratis)",
+      "whyNotBitcoin": "Mengapa bukan Bitcoin?",
+      "compareChains": "Bandingkan chain",
+      "history": "Baca kisah dari Bitcoin ke Lotus"
+    },
+    "promises": {
+      "heading": "Apa yang membuat Lotus berbeda dalam bahasa sederhana",
+      "card1": {
+        "title": "Dompet Anda menyampaikan kebenaran persisnya",
+        "bodyBefore": "Aturan pengeluaran setiap koin, output, dan biaya maksimum diverifikasi ",
+        "bodyStrong": "sebelum",
+        "bodyAfter": " Anda mengklik Kirim. Tanpa persetujuan buta, tanpa pengurasan saldo mendadak."
+      },
+      "card2": {
+        "title": "Tidak pernah membayar transaksi yang gagal",
+        "body": "Batas eksekusi statis membuat dompet Anda tahu apakah pembayaran akan berhasil sebelum disiarkan—tidak pernah kehilangan biaya akibat transaksi batal di tengah jalan."
+      },
+      "card3": {
+        "title": "Tidak ada yang mengendalikan mesin cetak",
+        "body": "XPI baru mengikuti aturan terbuka yang ditambatkan pada kerja penambangan terverifikasi, dengan sebagian dari setiap biaya dibakar permanen. Tanpa bank sentral, komite, atau prapenjualan orang dalam."
+      },
+      "card4": {
+        "title": "Kopi Anda tidak perlu menunggu antrean",
+        "body": "Pembayaran independen diverifikasi paralel di berbagai inti CPU dan tuntas dalam hitungan detik berkat polling finalitas cepat—bukan sepuluh menit."
+      },
+      "card5": {
+        "title": "Biaya di bawah satu sen, bahkan saat sibuk",
+        "body": "Tanpa hambatan buatan 7 TPS atau lelang biaya shared-state. Pembayaran sehari-hari tetap murah meski pasar sedang ramai."
+      },
+      "card6": {
+        "title": "Dimulai dengan memberi, bukan menjual rugi",
+        "body": "Alih-alih meminta Anda membeli lebih dulu, Lotus dimulai dengan hadiah—meletakkan saldo pertama di tangan orang-orang untuk membangun perdagangan lokal nyata sejak hari pertama."
+      }
+    },
+    "whyNotBitcoin": {
+      "eyebrow": "Rekayasa protokol",
+      "heading": "Mengapa bukan Bitcoin?",
+      "intro": "Bitcoin membuktikan bahwa uang tunai elektronik peer-to-peer dapat bekerja tanpa bank sentral. Lotus mempertahankan fondasi terkuat Bitcoin—PoW tanpa izin dan akuntansi UTXO—sambil melakukan perbaikan dari awal terhadap batas struktural yang tidak dapat diubah Bitcoin tanpa merusak kompatibilitas mundur:"
+    },
+    "chainMatrix": {
+      "heading": "Perbandingan Lotus dengan chain lain",
+      "intro": "Setiap blockchain memiliki kompromi rekayasa yang nyata. Berikut perbandingan faktual Lotus terhadap Bitcoin, Ethereum, Solana, dan Bitcoin Cash / eCash pada aspek-aspek yang penting untuk pembayaran sehari-hari, dompet, dan kontrak pintar:",
+      "columns": {
+        "network": "Jaringan / sistem",
+        "tps": "TPS teoretis",
+        "fee": "Biaya umum",
+        "finality": "Finalitas",
+        "consensus": "Konsensus",
+        "walletSafety": "Keamanan dompet & kontrak",
+        "monetaryPolicy": "Kebijakan moneter"
+      }
+    }
+  },
+  "downloads": {
+    "pageTitle": "Unduhan",
+    "metaDescription": "Unduh node testnet Lotus untuk Linux x86-64, Kompiler Lotus, Dompet Vase Web, dan vektor uji protokol—atau bangun dari kode sumber di macOS dan ARM64.",
+    "heading": "Unduhan",
+    "lead": "Jalankan node testnet Lotus, kompilasi kontrak pintar, buka Vase Web, atau verifikasi implementasi Anda terhadap vektor uji protokol yang dipublikasikan.",
+    "node": {
+      "tag": "Node · 0.34.1-testnet.1",
+      "titlePrefix": "Node Lotus (",
+      "titleSuffix": ")",
+      "body": "Node penuh dengan pengindeks Chronik tersemat dan peering WebSocket untuk testnet Lotus. Tersedia siap pakai untuk Linux x86-64; bangun dari kode sumber di macOS dan ARM64.",
+      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Catatan rilis",
+      "linuxSetup": "Panduan Linux",
+      "sourceBuild": "Build macOS / ARM64"
+    },
+    "compiler": {
+      "tag": "Kompiler · v0.1.0 · edisi \"2026.2\"",
+      "titlePrefix": "Kompiler Lotus (",
+      "titleSuffix": ")",
+      "bodyBefore": "Mengompilasi kontrak Lotus Language dan kebijakan token menjadi bytecode Lotus VM P03, pohon MAST, serta binding ABI bertipe dengan batas ",
+      "bodyAfter": " statis.",
+      "ctaNpm": "Pasang lewat npm",
+      "ctaTarball": "Tarball (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Catatan rilis",
+      "npmPackage": "Paket npm ↗",
+      "languageSpec": "Spesifikasi bahasa",
+      "contractGallery": "Galeri kontrak ↗"
+    },
+    "wallet": {
+      "tag": "Dompet · Testnet",
+      "title": "Dompet Vase Web",
+      "body": "Kirim dan terima XPI uji langsung di peramban. Versi native iOS dan Android sedang dalam pengembangan.",
+      "ctaOpen": "Buka Vase Web",
+      "ctaStatus": "Status Vase Web",
+      "ctaNative": "Vase Native"
+    },
+    "vectors": {
+      "tag": "Kesesuaian · rev 00505898",
+      "title": "Spesifikasi & Vektor Uji",
+      "body": "Vektor penandatanganan yang dapat dibaca mesin, vektor alamat, serta spesifikasi koneksi peramban multi-chain.",
+      "linkPsbt": "Vektor uji format transaksi (JSON)",
+      "linkBrowserConnect": "Spesifikasi koneksi dompet multi-chain",
+      "linkDirectory": "Direktori vektor kesesuaian (JSON)"
+    }
+  },
+  "getStarted": {
+    "pageTitle": "Mulai",
+    "metaDescription": "Buka Vase Web di peramban Anda, daftar di Citizens untuk menambang XPI uji, dan kirim pembayaran Lotus pertama Anda.",
+    "status": "Testnet publik · XPI uji tidak memiliki nilai tunai",
+    "heading": "Mulai menggunakan Lotus",
+    "lead": "Buka Vase Web langsung di peramban Anda—tanpa perlu memasang apa pun—daftar di Citizens untuk menambang XPI uji, dan kirim pembayaran pertama Anda dalam hitungan detik.",
+    "step1": {
+      "title": "Buka Vase Web di peramban Anda",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " adalah dompet peramban resmi untuk Lotus—tidak perlu mengunduh atau memasang apa pun. Buka di peramban desktop atau seluler modern mana saja, buat dompet Anda, lalu simpan cadangan pemulihan agar Anda dapat terhubung ke Citizens, PadmaSwap, dan Rapture.",
+      "ctaOpen": "Buka Vase Web ↗",
+      "ctaCompare": "Bandingkan dompet",
+      "previewCloud": "Buka pratinjau cloud Vase Web",
+      "previewLocal": "Buka pratinjau lokal Vase Web"
+    },
+    "step2": {
+      "title": "Dapatkan XPI dengan menambang di Citizens",
+      "bodyBefore": "Daftar di ",
+      "bodyCitizens": "Citizens",
+      "bodyMiddle": ", hubungkan alamat ",
+      "bodyVase": "Vase",
+      "bodyAfter": " Anda, lalu mulai menambang XPI uji langsung di peramban menggunakan perangkat keras grafis perangkat Anda. Imbalan penambangan dikirim langsung ke dompet Vase Anda dan otomatis terbuka setelah jaringan memfinalisasi blok yang ditambang.",
+      "ctaSignUp": "Daftar Citizens & tambang XPI",
+      "ctaConnect": "Hubungkan alamat Vase",
+      "friendLabel": "Atau minta ke teman:",
+      "friendBody": "salin alamat penerima dari Vase dan bagikan kepada seseorang yang sudah memiliki XPI uji.",
+      "nodeLabel": "Atau jalankan node penuh:",
+      "nodeLink": "unduh dan jalankan node testnet Lotus",
+      "requestReview": "Minta XPI uji dari akun ulasan Anda",
+      "tradeLink": "Coba transaksi langsung dengan grup Anda",
+      "tradeAfter": " setelah saldo Anda masuk."
+    },
+    "step3": {
+      "title": "Kirim pembayaran ke teman (atau saksikan penyelesaiannya)",
+      "bodyBefore": "Minta alamat penerima Lotus dari teman Anda, lalu tempel atau pindai di menu ",
+      "bodySend": "Kirim",
+      "bodyAfter": ". Vase memverifikasi jumlah persis yang akan mereka terima dan biaya jaringan maksimum sebelum Anda menyetujuinya. Setelah terkonfirmasi di on-chain, pembayaran bersifat final.",
+      "ctaExplorer": "Saksikan penyelesaiannya di Explorer",
+      "ctaLearn": "Lihat cara pembayaran diselesaikan"
+    },
+    "faq": {
+      "heading": "Pertanyaan yang sering diajukan"
+    }
+  }
+}

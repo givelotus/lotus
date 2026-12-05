@@ -1,0 +1,302 @@
+{
+  "navigation": {
+    "skip": "Lumaktaw sa nilalaman",
+    "home": "Tahanan ng Lotus",
+    "backToLotus": "Bumalik sa Lotus.net",
+    "shop": "Tindahan",
+    "main": "Pangunahin",
+    "menu": "Menu",
+    "closeMenu": "Isara ang menu",
+    "whyLotus": "Bakit Lotus",
+    "wallets": "Mga Wallet",
+    "learn": "Matuto",
+    "developers": "Mga Developer",
+    "explorer": "Explorer",
+    "explorerStatus": "Status ng Explorer",
+    "downloads": "Mga Download",
+    "getStarted": "Magsimula",
+    "citizens": "Citizens",
+    "citizensTitle": "Lotusia Citizens",
+    "siteLinks": "Tuklasin ang Lotus",
+    "moreLinks": "Higit pa mula sa Lotus",
+    "rapture": "Rapture",
+    "research": "Pananaliksik",
+    "writing": "Mga Sulatin",
+    "history": "Kasaysayan",
+    "gameplan": "Plano",
+    "community": "Komunidad",
+    "updates": "Mga Update",
+    "legacy": "Legacy",
+    "ecosystem": "Ecosystem"
+  },
+  "language": {
+    "label": "Wika",
+    "select": "Pumili ng wika"
+  },
+  "home": {
+    "pageTitle": "Tahanan",
+    "metaTitle": "Lotus · Ang pera ay kung ano ang ginagawa natin dito.",
+    "metaDescription": "Digital na pera na ikaw mismo ang may hawak—mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
+    "hero": {
+      "headingPrefix": "Ang pera ay kung ano ang ",
+      "headingEmphasis": "ginagawa natin dito.",
+      "promise": "Digital na pera na ikaw mismo ang may hawak—mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
+      "ctaWallet": "Buksan ang Vase Web",
+      "ctaWhy": "Bakit Lotus?",
+      "ctaDevelopers": "Para sa mga Developer"
+    },
+    "founder": {
+      "role": "Tagapagtatag ng Lotus",
+      "nextQuote": "Susunod na sipi",
+      "quote1": "Bakit kailangan pang pareho kaming magbukas ng account sa iisang kumpanya para lang makabayad ako sa kapitbahay ko?",
+      "quote2": "Kapag dumadaan ang komunikasyon sa mga sentralisadong platform, madaling mag-sensor. Kapag dumadaan ang pera sa mga sentralisadong sistema, napakadaling mang-etsapwera.",
+      "quote2Title": "Ano ang Susunod Pagkatapos ng Bitcoin"
+    },
+    "why": {
+      "heading": "Bakit Lotus?",
+      "more": "Basahin ang buong paliwanag →",
+      "card1": {
+        "title": "Katiyakan sa wallet bago ka pumirma",
+        "bodyBefore": "Sinusuri ang mga panuntunan sa paggastos, output, at pinakamataas na bayarin ng bawat coin ",
+        "bodyStrong": "bago",
+        "bodyAfter": " mo ito aprubahan. Walang bulag na pag-apruba, walang biglaang pagkaubos ng pondo, at hindi ka kailanman magbabayad ng bayarin para sa nabigong transaksyon."
+      },
+      "card2": {
+        "title": "Sabayang pagbabayad na pang-buong mundo",
+        "body": "Sabayang bineberipika ang mga independiyenteng pagbabayad sa iba't ibang CPU core at natatapos sa loob ng ilang segundo gamit ang mabilis na finality polling—kaya hindi naghihintay ang pang-araw-araw na bayaran sa pila ng ibang tao."
+      },
+      "card3": {
+        "title": "Bukas na suplay na nakabatay sa totoong trabaho",
+        "body": "Sumusunod ang bagong XPI sa isang bukas na panuntunan na direktang nakaugnay sa nabeberipikang mining work, at permanenteng sinusunog ang bahagi ng bawat bayarin. Walang bangko sentral, walang komite sa pananalapi, at walang tagong imprenta."
+      }
+    },
+    "products": {
+      "heading": "Magbayad, makipag-usap, at tingnan ang resibo.",
+      "vase": {
+        "subtitle": "Pang-araw-araw na pagbabayad",
+        "body": "Kasingsimple ng Cash App para sa pang-araw-araw na pagbabayad nang walang tagapagbantay na bangko o pampublikong social feed—bineberipika ang eksaktong lalabas sa iyong wallet bago mo i-click ang Ipadala.",
+        "cta": "Buksan ang Vase Web"
+      },
+      "rapture": {
+        "subtitle": "Pribadong chat at pera",
+        "body": "Pribadong naka-encrypt na pagmemensahe at mga forum na may built-in na bayarang XPI at mga anti-spam stamp.",
+        "cta": "Tuklasin ang Rapture"
+      },
+      "explorer": {
+        "subtitle": "Sundan ang isang pagbabayad",
+        "body": "Suriin ang live na mga pagbabayad sa testnet—tingnan ang eksaktong halaga, bayarin, at kumpirmasyon ng block.",
+        "ctaPublic": "Buksan ang Lotus Explorer",
+        "ctaRecorded": "Sundan ang nakarekord na pagbabayad"
+      }
+    },
+    "ecosystem": {
+      "heading": "Itinayo sa Lotus",
+      "more": "Tingnan ang buong ecosystem →",
+      "intro": "Mga totoong aplikasyon na itinatayo na sa mga pagbabayad, native token, at covenant ng Lotus—mula sa mga non-custodial exchange at sealed-bid auction hanggang sa mga messaging at social app na walang spam.",
+      "padmaswap": {
+        "subtitle": "Mga token at spot · Staging",
+        "body": "Maglunsad ng mga native Lotus token at makipagkalakalan sa mga non-custodial constant-product pool at limit order—direktang ipinatutupad ng mga covenant ng Lotus nang walang wrapper contract.",
+        "cta": "Buksan ang staging preview ↗"
+      },
+      "clearforecasts": {
+        "subtitle": "Mga prediction market · Staging",
+        "body": "Mga non-custodial na binary forecast at bounded futures na awtomatikong nase-settle ng mga on-chain spending rule—walang operator key at walang tagapamagitan na humahawak ng pondo.",
+        "cta": "Buksan ang staging preview ↗"
+      },
+      "bidenvelope": {
+        "subtitle": "Mga sealed-bid auction · Staging",
+        "body": "Mga online sealed-bid auction na ligtas sa sniping at shill bidding, kung saan walang sinuman—kahit ang host—ang makakasilip sa mga bid bago maubos ang oras.",
+        "cta": "Buksan ang staging preview ↗"
+      },
+      "rapture": {
+        "subtitle": "Pribadong pagmemensahe at pera",
+        "body": "Pribadong naka-encrypt na pagmemensahe at mga forum ng komunidad na parang Signal/Telegram na may native XPI na pagbabayad at anti-spam stamp—tinatanggal ang spam nang walang mga ad o algorithm.",
+        "cta": "Tuklasin ang Rapture →"
+      },
+      "pairamour": {
+        "subtitle": "Dating · Malapit nang dumating sa Lotus",
+        "body": "Moderno at praktikal na dating (“Hanapin ang kapareha mo”) na ginawa para sa mabilis at direktang koneksyon—nagdaragdag na ng native na pagbabayad gamit ang Lotus.",
+        "cta": "Bisitahin ang pairamour.com ↗"
+      }
+    },
+    "bridge": {
+      "heading": "Handa ka nang subukan ito—o bumuo rito?",
+      "try": {
+        "eyebrow": "Magsimula sa loob ng 30 segundo",
+        "title": "Ipadala ang una mong pagbabayad",
+        "body": "Buksan ang Vase Web sa anumang browser, kumuha ng libreng test XPI, at magpadala ng bayad sa isang kaibigan o panoorin itong ma-settle on-chain—walang i-install at walang pag-sign up.",
+        "ctaStart": "Magsimula",
+        "ctaJoin": "Sumali sa Lotusia",
+        "ctaClaim": "Kumuha ng test XPI",
+        "ctaRecorded": "Sundan ang nakarekord na pagbabayad"
+      },
+      "build": {
+        "eyebrow": "Ginawa para sa mga builder",
+        "title": "Maglunsad ng mga wallet, token, at covenant",
+        "body": "Bumuo gamit ang parehong mga SDK, Chronik indexer, at static-cost na wika ng smart contract na nagpapagana sa Vase. Suriin ang bawat panuntunan ng consensus sa bukas na espesipikasyon.",
+        "ctaPortal": "Portal ng developer",
+        "ctaQuickstart": "Patakbuhin ang quickstart"
+      }
+    },
+    "resources": {
+      "history": "Mula Bitcoin hanggang Lotus",
+      "gameplan": "Basahin ang Plano",
+      "learn": "Alamin kung paano gumagana ang Lotus",
+      "community": "Kilalanin ang komunidad",
+      "downloads": "Mga download at release"
+    }
+  },
+  "whyLotus": {
+    "pageTitle": "Bakit Lotus",
+    "metaDescription": "Perang tunay na mapipili ng mga tao: mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
+    "status": "Pampublikong testnet · walang halagang pera ang test XPI",
+    "heading": "Bakit Lotus?",
+    "lead1": "Ang pera ang operating system ng pagtutulungan ng sangkatauhan—ngunit halos walang sinumang nabubuhay ang nakakapili ng mga panuntunan ng perang pinagpapaguran nila. Tahimik na lumiliit ang halaga ng tradisyonal na pera sa iyong bulsa habang iba ang may hawak ng imprenta. Karamihan sa crypto ay nangako ng kalayaan, ngunit nauwi sa isang mabagal at puno ng scam na pasugalan kung saan isang maling click lang ay mauubos na ang ipon mo.",
+    "lead2Strong": "Lotus (XPI)",
+    "lead2After": " ay digital na pera na binuo mula sa pinakabatayang prinsipyo para sa buong mundo: sapat ang bilis para sa pang-araw-araw na pagbabayad, sapat ang katapatan kaya walang sinumang may kontrol sa pag-iisyu, sapat ang kaligtasan kaya ipinapakita ng wallet mo ang eksaktong katotohanan bago ka pumirma—at nagsimula sa pamamagitan ng pamimigay nito.",
+    "cta": {
+      "tryVase": "Subukan ang Vase Web (libreng test XPI)",
+      "whyNotBitcoin": "Bakit hindi Bitcoin?",
+      "compareChains": "Ihambing ang mga chain",
+      "history": "Basahin ang kwento mula Bitcoin hanggang Lotus"
+    },
+    "promises": {
+      "heading": "Ano ang nagpapaiba sa Lotus sa simpleng salita",
+      "card1": {
+        "title": "Sinasabi ng wallet mo ang eksaktong katotohanan",
+        "bodyBefore": "Sinusuri ang mga panuntunan sa paggastos, output, at pinakamataas na bayarin ng bawat coin ",
+        "bodyStrong": "bago",
+        "bodyAfter": " mo i-click ang Ipadala. Walang bulag na pag-apruba, walang biglaang pagkaubos ng pondo."
+      },
+      "card2": {
+        "title": "Huwag kailanman magbayad para sa nabigong transaksyon",
+        "body": "Dahil sa mga static na hangganan ng pagpapatupad, alam na ng wallet mo kung magtatagumpay ang pagbabayad bago pa ito i-broadcast—hindi ka na mawawalan ng bayarin dahil sa naputol na revert."
+      },
+      "card3": {
+        "title": "Walang may kontrol sa imprenta",
+        "body": "Sumusunod ang bagong XPI sa isang bukas na panuntunan na nakabatay sa nabeberipikang mining work, at permanenteng sinusunog ang bahagi ng bawat bayarin. Walang bangko sentral, komite, o insider presale."
+      },
+      "card4": {
+        "title": "Hindi kailangang pumila ng kape mo",
+        "body": "Sabayang bineberipika ang mga independiyenteng pagbabayad sa iba't ibang CPU core at natatapos sa loob ng ilang segundo gamit ang mabilis na finality polling—hindi sampung minuto."
+      },
+      "card5": {
+        "title": "Mas mababa sa isang sentimo ang bayarin, kahit abala ang network",
+        "body": "Walang artipisyal na 7 TPS na sagabal o shared-state fee auction. Nananatiling mura ang pang-araw-araw na pagbabayad kahit mataas ang aktibidad sa merkado."
+      },
+      "card6": {
+        "title": "Nagsimula sa pamimigay, hindi sa pagbebenta agad",
+        "body": "Sa halip na pilitin kang bumili muna, nagsisimula ang Lotus sa isang regalo—naglalagay ng unang balanse sa kamay ng mga tao upang makabuo ng totoong lokal na kalakalan mula sa unang araw."
+      }
+    },
+    "whyNotBitcoin": {
+      "eyebrow": "Inhinyeriya ng protocol",
+      "heading": "Bakit hindi Bitcoin?",
+      "intro": "Pinatunayan ng Bitcoin na gumagana ang peer-to-peer na elektronikong pera nang walang bangko sentral. Pinapanatili ng Lotus ang pinakamatibay na pundasyon ng Bitcoin—ang walang-pahintulot na Proof-of-Work at UTXO accounting—habang gumagawa ng malinis na solusyon mula sa simula para sa mga limitasyong pang-istruktura na hindi kayang baguhin ng Bitcoin nang hindi nasisira ang backwards compatibility:"
+    },
+    "chainMatrix": {
+      "heading": "Paano maihahambing ang Lotus sa ibang mga chain",
+      "intro": "Bawat blockchain ay may totoong engineering tradeoff. Narito ang patas na paghahambing ng Lotus laban sa Bitcoin, Ethereum, Solana, at Bitcoin Cash / eCash sa mga katangiang mahalaga para sa pang-araw-araw na pagbabayad, wallet, at smart contract:",
+      "columns": {
+        "network": "Network / sistema",
+        "tps": "Teoretikal na TPS",
+        "fee": "Karaniwang bayarin",
+        "finality": "Finality",
+        "consensus": "Consensus",
+        "walletSafety": "Kaligtasan ng wallet at mga kontrata",
+        "monetaryPolicy": "Patakarang pananalapi"
+      }
+    }
+  },
+  "downloads": {
+    "pageTitle": "Mga Download",
+    "metaDescription": "I-download ang Lotus testnet node para sa Linux x86-64, Lotus Compiler, Vase Web Wallet, at mga protocol test vector—o mag-build mula sa source sa macOS at ARM64.",
+    "heading": "Mga Download",
+    "lead": "Magpatakbo ng Lotus testnet node, mag-compile ng mga smart contract, buksan ang Vase Web, o i-verify ang iyong implementasyon gamit ang mga nakalathalang protocol test vector.",
+    "node": {
+      "tag": "Node · 0.34.1-testnet.1",
+      "titlePrefix": "Lotus Node (",
+      "titleSuffix": ")",
+      "body": "Full node na may nakapaloob na Chronik indexer at WebSocket peering para sa Lotus testnet. Prebuilt para sa Linux x86-64; mag-build mula sa source sa macOS at ARM64.",
+      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Mga tala ng release",
+      "linuxSetup": "Pag-setup sa Linux",
+      "sourceBuild": "Pag-build sa macOS / ARM64"
+    },
+    "compiler": {
+      "tag": "Compiler · v0.1.0 · edisyon \"2026.2\"",
+      "titlePrefix": "Lotus Compiler (",
+      "titleSuffix": ")",
+      "bodyBefore": "Kino-compile ang mga kontrata ng Lotus Language at mga patakaran ng token sa Lotus VM P03 bytecode, mga MAST tree, at typed ABI bindings na may static na hangganan ng ",
+      "bodyAfter": ".",
+      "ctaNpm": "I-install gamit ang npm",
+      "ctaTarball": "Tarball (.tar.gz)",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Mga tala ng release",
+      "npmPackage": "npm package ↗",
+      "languageSpec": "Espesipikasyon ng wika",
+      "contractGallery": "Galeriya ng kontrata ↗"
+    },
+    "wallet": {
+      "tag": "Wallet · Testnet",
+      "title": "Vase Web Wallet",
+      "body": "Magpadala at tumanggap ng test XPI nang direkta sa browser. Nasa proseso na ng pagbuo ang mga native iOS at Android build.",
+      "ctaOpen": "Buksan ang Vase Web",
+      "ctaStatus": "Status ng Vase Web",
+      "ctaNative": "Vase Native"
+    },
+    "vectors": {
+      "tag": "Conformance · rev 00505898",
+      "title": "Mga Espesipikasyon at Test Vector",
+      "body": "Mga signing vector na nababasa ng makina, mga address vector, at espesipikasyon ng multi-chain na koneksyon sa browser.",
+      "linkPsbt": "Mga test vector ng format ng transaksyon (JSON)",
+      "linkBrowserConnect": "Espesipikasyon ng multi-chain wallet connection",
+      "linkDirectory": "Direktoryo ng conformance vector (JSON)"
+    }
+  },
+  "getStarted": {
+    "pageTitle": "Magsimula",
+    "metaDescription": "Buksan ang Vase Web sa iyong browser, mag-sign up sa Citizens upang magmina ng test XPI, at ipadala ang una mong pagbabayad sa Lotus.",
+    "status": "Pampublikong testnet · walang halagang pera ang test XPI",
+    "heading": "Magsimula sa Lotus",
+    "lead": "Buksan ang Vase Web mismo sa iyong browser—walang kailangang i-install—mag-sign up sa Citizens upang magmina ng test XPI, at ipadala ang una mong pagbabayad sa loob ng ilang segundo.",
+    "step1": {
+      "title": "Buksan ang Vase Web sa iyong browser",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " ang opisyal na browser wallet para sa Lotus—walang kailangang i-download o i-install. Buksan ito sa anumang modernong desktop o mobile browser, gumawa ng wallet, at i-save ang iyong recovery backup para makakonekta ka sa Citizens, PadmaSwap, at Rapture.",
+      "ctaOpen": "Buksan ang Vase Web ↗",
+      "ctaCompare": "Ihambing ang mga wallet",
+      "previewCloud": "Buksan ang cloud preview ng Vase Web",
+      "previewLocal": "Buksan ang local preview ng Vase Web"
+    },
+    "step2": {
+      "title": "Kumuha ng XPI sa pamamagitan ng pagmimina sa Citizens",
+      "bodyBefore": "Mag-sign up sa ",
+      "bodyCitizens": "Citizens",
+      "bodyMiddle": ", ikonekta ang iyong ",
+      "bodyVase": "Vase",
+      "bodyAfter": " address, at simulan ang pagmimina ng test XPI nang direkta sa iyong browser gamit ang graphics hardware ng iyong device. Direktang ipinapadala ang mga gantimpala sa pagmimina sa iyong Vase wallet at awtomatikong naa-unlock kapag na-finalize na ng network ang mga na-mine na block.",
+      "ctaSignUp": "Mag-sign up sa Citizens at magmina ng XPI",
+      "ctaConnect": "Ikonekta ang Vase address",
+      "friendLabel": "O humingi sa isang kaibigan:",
+      "friendBody": "kopyahin ang iyong receiving address mula sa Vase at ibahagi ito sa isang taong mayroon nang test XPI.",
+      "nodeLabel": "O magpatakbo ng full node:",
+      "nodeLink": "mag-download at magpatakbo ng Lotus testnet node",
+      "requestReview": "Humingi ng test XPI mula sa iyong review account",
+      "tradeLink": "Subukan ang direktang pakikipagpalitan sa iyong grupo",
+      "tradeAfter": " kapag dumating na ang iyong balanse."
+    },
+    "step3": {
+      "title": "Magpadala ng bayad sa isang kaibigan (o panoorin itong ma-settle)",
+      "bodyBefore": "Hingin ang Lotus receiving address ng isang kaibigan at i-paste o i-scan ito sa ",
+      "bodySend": "Ipadala",
+      "bodyAfter": ". Sinusuri ng Vase ang eksaktong halagang matatanggap nila at ang pinakamataas na bayarin sa network bago mo ito aprubahan. Kapag nakumpirma na on-chain, pinal na ang pagbabayad.",
+      "ctaExplorer": "Panoorin itong ma-settle sa Explorer",
+      "ctaLearn": "Tingnan kung paano nase-settle ang pagbabayad"
+    },
+    "faq": {
+      "heading": "Mga madalas itanong"
+    }
+  }
+}
