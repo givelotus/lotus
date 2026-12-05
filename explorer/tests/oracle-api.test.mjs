@@ -91,7 +91,7 @@ test('bounded history uses a pinned cursor rather than dropping older buckets', 
 
 test('durable history validates identity, revision, bounded dates and same-snapshot source vintages',async()=>{
   const identity={profile:'testnet',genesis:hash,signing_chain_id:hash,index_profile_id:hash,block_one:hash};
-  let revision='1', rateRevision='source-1', badIdentity=false, sourceFresh=true;
+  let revision='1', rateRevision='source-1', badIdentity=false, sourceFresh=true, sourceAuditSeen=false;
   const sourceRows={electricity:[{id:'1'.repeat(64),series:'electricity',series_id:'EIA-EPM-5.3-US-industrial-monthly',kind:'industrial_retail',region:'US (50 states and DC)',unit:'USD/kWh',value:'0.0952',
     effective_from:'2026-09-01',effective_to:'2026-10-01',first_verified_at:'2026-11-24T00:00:00Z',last_verified_at:'2026-12-01T00:00:00Z',
     status:'reported_preliminary',source_url:'https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx',sha256:hash}],
@@ -102,7 +102,10 @@ test('durable history validates identity, revision, bounded dates and same-snaps
   const context={identity,now:()=>Date.parse('2026-12-05T19:00:00Z'),recheck:async()=>true,
     readStats:async(path)=>{
       const url=new URL(path,'http://localhost');
-      if(url.pathname.includes('/sources/'))return sourceEnvelope(url.pathname.split('/').at(-1));
+      if(url.pathname.includes('/sources/')){
+        if(url.searchParams.get('revisions')==='all')sourceAuditSeen=true;
+        return sourceEnvelope(url.pathname.split('/').at(-1));
+      }
       const from=url.searchParams.get('from'),to=url.searchParams.get('to'),interval=url.searchParams.get('interval');
       return {...identity,profile:badIdentity?'other':'testnet',from,to,interval,revision,economic_version:'1',source_revision:rateRevision,difficulty_scale:'1000000000000000000',as_of:{block_id:tip,height:'4'},last_observed_source_tip:{block_id:tip,height:'4'},fresh:true,
         coverage:{complete:true,scope:'canonical_confirmed',from_height:'0',through_height:'4'},timestamp_from:'1796420000',timestamp_through:'1796592800',
@@ -129,7 +132,11 @@ test('durable history validates identity, revision, bounded dates and same-snaps
   assert.equal((await get('/price/history',continuation)).status,200);
   rateRevision='source-2';
   assert.equal((await get('/price/history',continuation)).status,409);
-  rateRevision='source-1'; revision='2';
+  rateRevision='source-1';
+  sourceRows.electricity[0].id='3'.repeat(64);
+  assert.equal((await get('/price/history',continuation)).status,409);
+  sourceRows.electricity[0].id='1'.repeat(64);
+  revision='2';
   assert.equal((await get('/price/history',continuation)).status,409);
   assert.equal((await get('/price/history','from=2025-01-01&to=2026-12-05')).status,400);
   assert.equal((await get('/price/history','from=2026-12-03T01:00:00Z&to=2026-12-05')).status,400);
@@ -148,8 +155,33 @@ test('durable history validates identity, revision, bounded dates and same-snaps
   assert.equal(observation.status,200);
   assert.equal(observation.body.data.items[0].value,'0.0952');
   validateRoute('/electricity/history',observation.body.data);
+  assert.equal((await get('/electricity/history','from=')).status,400);
+  assert.equal((await get('/electricity/history','from=2026-09-01')).status,400);
+  assert.equal((await get('/electricity/history','revisions=all')).status,400);
+  const audit=await get('/electricity/history','from=2026-09-01&to=2026-10-01&revisions=all');
+  assert.equal(audit.status,200);
+  assert.equal(audit.body.data.mode,'all_revisions');
+  assert.equal(sourceAuditSeen,true);
   const known=await get('/price','as_known_at=2026-11-01T00:00:00Z');
   assert.equal(known.body.data.usd_per_xpi,null);
   badIdentity=true;
   assert.equal((await get('/price/history',query)).status,503);
+});
+
+test('public observation pages shrink to preserve byte bound and continue exactly',async()=>{
+  const data={revision:'synthetic-many',origin:'test',health:{},electricity:[],
+    efficiency:Array.from({length:100},(_,i)=>({id:String(i).padStart(4,'0'),
+      effective_from:'2026-01-01',first_verified_at:'2026-01-01T00:00:00Z',methodology:'x'.repeat(4096)}))};
+  const request=async query=>{
+    const result=await oracleRead(source,'/mining/efficiency/history',new URLSearchParams(query),
+      verified,new AbortController().signal,true,{dataset:data});
+    assert.equal(result.status,200);
+    assert.ok(result.bytes.length<=262144);
+    return JSON.parse(result.bytes);
+  };
+  const first=await request('page_size=100');
+  assert.ok(first.data.items.length<100);
+  assert.equal(first.data.exhausted,false);
+  const second=await request('page_size=100&snapshot_token=pinned&cursor='+first.data.next_cursor);
+  assert.equal(second.data.items[0].id,String(first.data.items.length).padStart(4,'0'));
 });
