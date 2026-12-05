@@ -75,7 +75,8 @@ a:hover { color: var(--accent-dark); }
 .primary-nav a[aria-current="page"] { background: var(--soft); color: var(--accent-dark); }
 .app-rail :focus-visible { outline-color: #e5b6fa; }
 .rail-links { border-block-start: 1px solid #5f4969; padding-block-start: .45rem; font-size: .88rem; }
-.rail-links a { color: #f7edf8; }
+.rail-links a { color: #f7edf8; border-radius: .45rem; font-size: .92rem; font-weight: 630; text-decoration: none; }
+.rail-links a:hover { background: #493350; }
 
 .workspace {
   display: grid;
@@ -101,23 +102,6 @@ a:hover { color: var(--accent-dark); }
   background: #faf6fb;
 }
 .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .75rem; }
-.return-button {
-  display: inline-flex;
-  gap: .5rem;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 44px;
-  max-inline-size: 100%;
-  padding: .55rem .85rem;
-  border: 1px solid var(--accent);
-  border-radius: .65rem;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 650;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.return-button:hover { background: var(--accent-dark); color: #fff; }
 h1, h2, h3, h4 { margin-block: 0; color: var(--plum); line-height: 1.25; }
 h1 { font-size: clamp(1.22rem, 2.25vw, 1.7rem); letter-spacing: -.022em; }
 h2 { font-size: 1.35rem; letter-spacing: -.015em; }
@@ -287,9 +271,9 @@ footer p { margin: 0; }
   .rail-links { display: none; border-block-start: 0; padding-block-start: 0; }
   .app-header { min-block-size: auto; padding-block: .45rem; gap: .4rem .75rem; }
   .header-actions { inline-size: 100%; justify-content: space-between; }
-  .return-button { padding: .4rem .7rem; font-size: .88rem; }
+
   main { padding-block-start: .55rem; }
-  .footer-links { display: flex; flex-wrap: wrap; gap: 0 .7rem; }
+  .footer-links { display: grid; justify-items: start; gap: 0 .7rem; }
   .footer-links a { padding-inline: 0; min-block-size: 44px; }
 }
 
@@ -309,3 +293,5 @@ footer p { margin: 0; }
   .primary-nav a { padding-inline: .38rem; }
   button { overflow-wrap: anywhere; }
 }
+
+.page-sections a[aria-current="page"] { color: var(--accent-dark); text-decoration-color: currentColor; }

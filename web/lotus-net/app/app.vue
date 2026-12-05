@@ -51,9 +51,33 @@ watch(() => route.fullPath, () => { menuOpen.value = false })
 
 function closeMenu(event) {
   if (!menuOpen.value) return
-  event.preventDefault()
+  event?.preventDefault()
   menuOpen.value = false
   menuButton.value?.focus()
+}
+function resetWideMenu() {
+  if (menuOpen.value && !menuButton.value?.getClientRects().length) menuOpen.value = false
+}
+onMounted(() => window.addEventListener('resize', resetWideMenu))
+onBeforeUnmount(() => window.removeEventListener('resize', resetWideMenu))
+
+function toggleMenu() {
+  menuOpen.value = !menuOpen.value
+  menuButton.value?.focus()
+}
+
+function trapDrawerFocus(event) {
+  if (!menuOpen.value || !menuButton.value?.getClientRects().length) return
+  const links = document.querySelectorAll('#main-navigation a[href], #main-navigation select:not(:disabled)')
+  const last = links[links.length - 1]
+  if (!last) return
+  if (event.shiftKey && document.activeElement === menuButton.value) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    menuButton.value.focus()
+  }
 }
 const destinationLinks = computed(() => {
   const explorerUrl = config.publicExplorer ||
@@ -113,7 +137,7 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
         </div>
       </header>
       <header v-else id="site-masthead" class="public-masthead">
-        <div class="bar" @keydown.esc="closeMenu">
+        <div class="bar" @keydown.esc="closeMenu" @keydown.tab="trapDrawerFocus">
           <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
           </NuxtLink>
@@ -123,9 +147,13 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
             class="menu-toggle"
             aria-controls="main-navigation"
             :aria-expanded="menuOpen"
+            :aria-label="t(menuOpen ? 'navigation.closeMenu' : 'navigation.menu')"
             :disabled="!menuReady"
-            @click="menuOpen = !menuOpen"
-          >{{ t(menuOpen ? 'navigation.closeMenu' : 'navigation.menu') }}</button>
+            @click="toggleMenu"
+          >
+            <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+          </button>
+          <div v-if="menuOpen" class="drawer-backdrop" aria-hidden="true" @click="closeMenu" />
           <nav id="main-navigation" :class="{ 'menu-open': menuOpen }" :aria-label="t('navigation.main')">
             <div class="destination-links">
               <NuxtLink v-for="link in destinationLinks" :key="link.to" :to="link.to"
@@ -222,7 +250,11 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   display: inline-flex;
   align-items: center;
   min-block-size: 44px;
-  padding: .4em .75em;
+  justify-content: center;
+  inline-size: 44px;
+  padding: 0;
+  position: relative;
+  z-index: 32;
   border: 1px solid var(--purple);
   border-radius: .65rem;
   background: var(--paper);
@@ -245,13 +277,44 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   border-color: var(--nav-line);
 }
 
+.menu-icon {
+  display: grid;
+  gap: 5px;
+  inline-size: 20px;
+}
+.menu-icon span {
+  display: block;
+  block-size: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.menu-toggle[aria-expanded="true"] .menu-icon span:first-child { transform: translateY(7px) rotate(45deg); }
+.menu-toggle[aria-expanded="true"] .menu-icon span:nth-child(2) { opacity: 0; }
+.menu-toggle[aria-expanded="true"] .menu-icon span:last-child { transform: translateY(-7px) rotate(-45deg); }
+:global(html:has(.drawer-backdrop)) { overflow: hidden; }
+.drawer-backdrop {
+  touch-action: none;
+  position: fixed;
+  inset: 0;
+  background: rgb(37 21 46 / .45);
+  z-index: 30;
+}
 #main-navigation {
   display: none;
-  grid-column: 1 / -1;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: min(24rem, 92vw);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+  z-index: 31;
   gap: .65rem;
   margin: 0;
-  padding-block: .6rem .15rem;
-  border-block-start: 1px solid var(--nav-line);
+  padding: 4.5rem 1rem 1.25rem;
+  background: var(--nav-surface);
+  box-shadow: 0 0 2rem rgb(37 21 46 / .2);
 }
 
 #main-navigation.menu-open {
@@ -261,7 +324,7 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 .destination-links,
 .account-links {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.5em, 22%)), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: .35rem;
 }
 
@@ -344,20 +407,25 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   outline-offset: 2px;
 }
 
-@container lotus-masthead (min-width: 76rem) {
+@container lotus-masthead (min-width: 60rem) {
   .public-masthead .bar {
-    gap: 0 1rem;
+    width: min(96%, 78rem);
+    gap: 0 .65rem;
     grid-template-columns: max-content minmax(0, 1fr);
     padding-block: .75rem;
   }
 
-  .public-masthead .menu-toggle {
+  .public-masthead .menu-toggle, .drawer-backdrop {
     display: none;
   }
 
   #main-navigation,
   #main-navigation.menu-open {
     display: flex;
+    position: static;
+    inline-size: auto;
+    overflow: visible;
+    box-shadow: none;
     grid-column: auto;
     justify-content: flex-end;
     align-items: center;
@@ -365,6 +433,8 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     padding: 0;
     border: 0;
   }
+
+  #main-navigation a { font-size: .9rem; padding-inline: .4em; }
 
   .destination-links,
   .account-links {
