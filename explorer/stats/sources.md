@@ -73,7 +73,9 @@ before that retrieval. The earlier month's final/revised observations are
 available in `revised` mode; `as_known` requires an observation first verified
 by the explicit cutoff. It is empty before the baseline was actually verified.
 A revision gets a new immutable content record ID; duplicates only refresh the
-last-verified column. Historical query health is explicitly current series-wide
+last-verified column. The verified poll-event ledger retains the most recent
+publication vintage even when unchanged values preserve their original IDs;
+responses older than any successful verified release are rejected transactionally. Historical query health is explicitly current series-wide
 health, independent of selected historical dates. If the latest validation is
 after an as-known cutoff, the API conservatively shows only the immutable first
 verified time, rather than inventing an intermediate validation time.

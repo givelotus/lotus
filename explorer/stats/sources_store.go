@@ -122,6 +122,20 @@ func publishSourceBatch(ctx context.Context, tx pgx.Tx, series string, records [
 		if latest.EffectiveFrom < previous.EffectiveFrom || latest.SourceRelease < previous.SourceRelease {
 			return errors.New("EIA publication older than stored release")
 		}
+		// Unchanged values intentionally retain their first verified release
+		// and ID. The electricity-only poll ledger records newer verified
+		// publication vintages even when no semantic observation changes.
+		// Compare against the maximum successful release, not merely the last
+		// poll (which could be a failure or an older, pre-upgrade response).
+		// The source-state row lock above serializes this guard with publication;
+		// finishSourcePoll records the verified event in the same transaction.
+		var verifiedRelease string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(source_release),'') FROM lotus_stats.source_poll_events WHERE outcome='verified'`).Scan(&verifiedRelease); err != nil {
+			return err
+		}
+		if verifiedRelease != "" && latest.SourceRelease < verifiedRelease {
+			return errors.New("EIA publication older than verified poll release")
+		}
 	}
 	changed := false
 	keys := map[string]bool{}
