@@ -40,7 +40,7 @@ how `-s ours` bridges work.
 
 ## Website i18n & Translation Sync Policy (`web/lotus-net`)
 
-- Any new or modified user-facing copy in `web/lotus-net` MUST use `vue-i18n` (`t(...)` / `$t(...)`) and update **all** locale files in `web/lotus-net/app/locales/` (`en.json`, `es.json`, `vi.json`, `zh.json`, `ja.json`, `fr.json`) in the same PR.
+- Any new or modified user-facing copy in `web/lotus-net` MUST use `vue-i18n` (`t(...)` / `$t(...)`) and update **all** locale files in `web/lotus-net/app/locales/` (`en.json`, `es.json`, `vi.json`, `th.json`, `tl.json`, `zh.json`, `ja.json`, `ko.json`, `id.json`, `pt.json`, `ru.json`, `fr.json`, `de.json`, `hi.json`) in the same PR.
 - Always run `npm --prefix web/lotus-net run test:i18n` before committing (also enforced automatically during `npm run generate` / `npm run build` via `prepare:site`).
 - Keep protocol and product brand names (`Lotus`, `XPI`, `Vase`, `Rapture`, `Explorer`, `Snowstorm`, `Lotusia`) untranslated, write natural idiomatic copy, and never introduce `V2` / `v2` prefixes in localized text. See `web/lotus-net/AGENTS.md` for details.
 
