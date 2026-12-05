@@ -13,6 +13,7 @@ const digits = /^(0|[1-9][0-9]*)$/;
 const nativeHistory = new Set(['/stats/history','/price/history']);
 const sourceHistory = new Set(['/electricity/history','/mining/efficiency/history']);
 const day = 86400000;
+const MAX_RESPONSE_BYTES = 262144;
 
 function result(status, data, observation) {
   const json = status === 200
@@ -60,7 +61,7 @@ function rangeFor(search, interval, cursor, now=Date.now()){
 function optionsFor(search,context){
   const raw=search.get('as_known_at');
   if(raw!==null&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(raw)||!Number.isFinite(Date.parse(raw))||
-    iso(Date.parse(raw))!==raw||Date.parse(raw)>(context.now?.()??Date.now())))return null;
+    iso(Date.parse(raw))!==raw||raw<'1900-01-01T00:00:00Z'||Date.parse(raw)>(context.now?.()??Date.now())))return null;
   return {asKnownAt:raw};
 }
 function isVerified(observation,verified){
@@ -69,11 +70,13 @@ function isVerified(observation,verified){
     snapshot.tip===verified.indexed_anchor?.block_id&&snapshot.height===verified.indexed_anchor?.height&&
     snapshot.tip===verified.authoritative_anchor?.block_id&&snapshot.height===verified.authoritative_anchor?.height&&coverage.complete;
 }
-async function loadDatasets(context, signal, asKnownAt){
+async function loadDatasets(context, signal, asKnownAt, sourceRange=null, allRevisions=false){
   if(context.dataset) return context.dataset;
-  if(!context.readStats)return bundledDatasets();
+  if(!context.readStats){if(allRevisions)throw new Error('Persistent source audit unavailable');return bundledDatasets();}
   const query=new URLSearchParams();
   if(asKnownAt)query.set('as_known_at',asKnownAt);
+  if(sourceRange){query.set('from',sourceRange.from);query.set('to',sourceRange.to);}
+  if(allRevisions)query.set('revisions','all');
   const suffix=query.size?'?'+query:'';
   const [electricity,efficiency]=await Promise.all([
     context.readStats('/v1/stats/sources/electricity'+suffix,signal),
@@ -110,6 +113,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const allowed=new Set(route==='/oracle/methodology'?['snapshot_token']:paged
     ?['interval','page_size','cursor','snapshot_token','from','to','as_known_at']
     :['window_blocks','snapshot_token','as_known_at','strict']);
+  if(observations)allowed.add('revisions');
   for(const key of search.keys())if(!allowed.has(key)||search.getAll(key).length!==1)return invalid('Unsupported or repeated oracle query parameter.');
   if(observations&&search.has('interval'))return invalid('Source observations are dated records, not interval aggregates.');
   const selection=optionsFor(search,context);
@@ -128,7 +132,18 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   if(history&&!range)return invalid('Use aligned UTC from/to, at most 168 hours or 366 days; to is exclusive.');
   const sourceFrom=observations?(search.get('from')??(cursor?.from||null)):null;
   const sourceTo=observations?(search.get('to')??(cursor?.to||null)):null;
-  if(observations&&((sourceFrom!==null&&!validDate(sourceFrom))||(sourceTo!==null&&!validDate(sourceTo))||(sourceFrom&&sourceTo&&sourceFrom>=sourceTo)))return invalid('Use UTC dates YYYY-MM-DD for observation ranges.');
+  const allRevisions=observations&&search.get('revisions')==='all';
+  if(observations&&search.has('revisions')&&!allRevisions)return invalid('Use revisions=all for an explicit source audit.');
+  let sourceRange=null;
+  if(observations&&(sourceFrom!==null||sourceTo!==null)){
+    const valid=s=>validDate(s)&&s>='1900-01-01'&&s<='2200-12-31';
+    if(!valid(sourceFrom)||!valid(sourceTo)||sourceFrom>=sourceTo)return invalid('Use inclusive from and exclusive to UTC dates between 1900 and 2200.');
+    const start=new Date(sourceFrom),limit=new Date(start);
+    limit.setUTCFullYear(start.getUTCFullYear()+(allRevisions?2:20));
+    if(Date.parse(sourceTo)>limit.getTime())return invalid('Source range exceeds its bounded query interval.');
+    sourceRange={from:sourceFrom,to:sourceTo};
+  }
+  if(allRevisions&&(!sourceRange||asKnownAt))return invalid('All revisions require an explicit range up to two years without as_known_at.');
   const requestedRange=search.has('from')||search.has('to');
   const durable=history&&!!context.readStats;
   // Preserve legacy recent-window history when no persistent source is configured.
@@ -136,7 +151,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   if(history&&requestedRange&&!durable)return unavailable('Durable chain history is not configured.');
   const windowBlocks=history?(durable?1:MAX_WINDOW_BLOCKS):observations||route==='/oracle/methodology'?1:queryValue(search,'window_blocks',DEFAULT_WINDOW_BLOCKS,MAX_WINDOW_BLOCKS);
   if(windowBlocks===null)return invalid('window_blocks must be in 1..720.');
-  const qkey=digest(JSON.stringify({route,interval,range:history?range:null,sourceFrom,sourceTo,asKnownAt,method:METHODOLOGY_VERSION}));
+  const qkey=digest(JSON.stringify({route,interval,range:history?range:null,sourceFrom,sourceTo,allRevisions,asKnownAt,method:METHODOLOGY_VERSION}));
   if(cursor&&cursor.query!==qkey)return invalid('History cursor does not match this query.');
   const observation=await source.collect({windowBlocks,signal});
   if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
@@ -180,7 +195,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
         }
       }
     }else{
-      dataset=await loadDatasets(context,signal,asKnownAt);
+      dataset=await loadDatasets(context,signal,asKnownAt,sourceRange,allRevisions);
       if(observations){
         const kind=route==='/electricity/history'?'electricity':'efficiency';
         items=dataset[kind].filter(r=>(!sourceFrom||r.effective_from>=sourceFrom)&&(!sourceTo||r.effective_from<sourceTo)&&
@@ -210,19 +225,32 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
     return unavailable('Qualified economic source or chain history is temporarily unavailable.');
   }
   if(paged){
-    const revision=digest(JSON.stringify({dataset:dataset?.revision??null,history:historyRevision??null,method:METHODOLOGY_VERSION}));
+    const revision=digest(JSON.stringify({dataset:dataset?.revision??null,history:historyRevision??null,method:METHODOLOGY_VERSION,
+      content:digest(JSON.stringify(items))}));
     if(cursor&&cursor.revision!==revision)return stale('The economic dataset revision changed.',observation);
     const offset=cursor?.offset??0;
     if(offset>=items.length&&offset!==0)return invalid('History cursor exceeds the observation.');
-    const next=offset+pageSize,exhausted=next>=items.length;
-    const page={items:items.slice(offset,next),exhausted,next_cursor:exhausted?null:Buffer.from(JSON.stringify({
-      query:qkey,snapshot:digest(observation.snapshot_token),revision,offset:next,
-      from:history?range.from:sourceFrom??'',to:history?range.to:sourceTo??'',
-    })).toString('base64url'),
-      dataset_revision:dataset?.revision??null,history_revision:historyRevision??null,mode:asKnownAt?'as_known':'revised',as_known_at:asKnownAt};
-    if(history)Object.assign(page,{history_coverage:historyCoverage,source_health:dataset?.health??null,qualification:{network:testnetReference?'testnet':'other',commercial_eligible:false,chain:'qualified'}});
-    if(observations)Object.assign(page,{series:route==='/electricity/history'?'electricity':'efficiency',origin:dataset.origin,health:dataset.health});
-    data=page;
+    // A caller may ask for up to 100 items, but long provenance records
+    // cannot exceed the Explorer's bounded 256KiB response envelope.
+    let take=pageSize;
+    for(;;){
+      const next=offset+take,exhausted=next>=items.length;
+      const page={items:items.slice(offset,next),exhausted,next_cursor:exhausted?null:Buffer.from(JSON.stringify({
+        query:qkey,snapshot:digest(observation.snapshot_token),revision,offset:next,
+        from:history?range.from:sourceFrom??'',to:history?range.to:sourceTo??'',
+      })).toString('base64url'),
+        dataset_revision:dataset?.revision??null,history_revision:historyRevision??null,
+        mode:allRevisions?'all_revisions':asKnownAt?'as_known':'revised',as_known_at:asKnownAt};
+      if(history)Object.assign(page,{history_coverage:historyCoverage,source_health:dataset?.health??null,qualification:{network:testnetReference?'testnet':'other',commercial_eligible:false,chain:'qualified'}});
+      if(observations)Object.assign(page,{series:route==='/electricity/history'?'electricity':'efficiency',origin:dataset.origin,health:dataset.health});
+      const response=result(200,page,observation);
+      if(response.bytes.length<=MAX_RESPONSE_BYTES)return response;
+      if(take<=1)return unavailable('A source observation exceeds the public response bound.');
+      take=Math.max(1,Math.floor(take/2));
+    }
   }
-  return result(200,data,observation);
+  const response=result(200,data,observation);
+  if(response.bytes.length>MAX_RESPONSE_BYTES)return unavailable('Economic response exceeds its public size bound.');
+  return response;
+
 }
