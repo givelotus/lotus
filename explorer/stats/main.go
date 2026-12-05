@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -44,19 +45,41 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return errors.New("invalid STATS_DATABASE_URL")
 	}
+	suffix := os.Getenv("STATS_MANAGED_ROLE_SUFFIX")
+	target, err := managedDatabaseTarget(suffix, args[0])
+	if err != nil {
+		return err
+	}
+	if err := target.validate(config.ConnConfig.Database, config.ConnConfig.User); err != nil {
+		return err
+	}
+	if suffix != "" {
+		config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error { return target.verify(ctx, conn) }
+	}
 	config.MaxConns = 4
 	config.ConnConfig.ConnectTimeout = 3 * time.Second
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
+		if suffix != "" {
+			return errors.New("could not configure managed statistics database connection")
+		}
 		return err
 	}
 	defer pool.Close()
+	if suffix != "" {
+		verifyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := pool.Ping(verifyCtx) // Opens a new connection and runs the identity fence.
+		cancel()
+		if err != nil {
+			return errors.New("managed statistics database identity verification failed")
+		}
+	}
 	db := store{pool, id}
 	switch args[0] {
 	case "init":
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		return db.initManaged(ctx, os.Getenv("STATS_MANAGED_ROLE_SUFFIX"))
+		return db.initManaged(ctx, suffix)
 	case "sources-poll", "sources-poll-once":
 		return runSourcePollLoop(ctx, db, args[0] == "sources-poll-once")
 	case "sources-import-hardware":
