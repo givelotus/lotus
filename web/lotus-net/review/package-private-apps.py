@@ -36,7 +36,7 @@ registry = Path('docs/lotus-v2/network-profiles/v1.json')
 # Match the server's runtime import and static asset closure; the archive
 # must boot independently of the source checkout.
 runtime = [explorer / file for file in [
-    'server.mjs', 'oracle-api.mjs', 'oracle-source.mjs', 'native-read-gate.mjs',
+    'package.json', 'server.mjs', 'oracle-api.mjs', 'oracle-source.mjs', 'native-read-gate.mjs',
     'style.css', 'index.html', 'favicon.png', 'icon-512.png',
     'manifest.webmanifest', 'dist/app.js', 'dist/client.js', 'dist/oracle.js',
     'dist/history.js', 'dist/records.js', 'dist/miner-message.js',

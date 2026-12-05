@@ -11,7 +11,8 @@ const config = useRuntimeConfig().public
 
 const localExplorerCommands = `git clone https://github.com/givelotus/lotus.git
 cd lotus/explorer && npm ci
-CHRONIK_URL=http://127.0.0.1:18331 npm run dev`
+npm run build
+node server.mjs --port 32181 --api http://127.0.0.1:18331`
 </script>
 
 <template>
