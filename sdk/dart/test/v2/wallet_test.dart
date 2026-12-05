@@ -151,6 +151,48 @@ void main() {
       expect(built.txid, decoded.identities(V2Network.regtest.chainId).txid);
     });
 
+    test('accounts for and signs an indexed notification burn output', () {
+      final burn = V2Output(
+        flags: V2OutputFlags.isBurn,
+        value: BigInt.zero,
+        branches: [
+          Uint8List.fromList(List.filled(32, 4)),
+          Uint8List.fromList(List.filled(32, 5)),
+          Uint8List.fromList(List.filled(32, 6)),
+        ],
+        paths: const [],
+      );
+      final built = buildV2Payment(
+        network: V2Network.regtest,
+        coins: [coin],
+        recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
+        extraOutputs: [burn],
+        changeBranchRoot: change.branchRoot,
+        tipHeight: 200,
+        auxRand: () => _zeroAux,
+      );
+      expect(built.wire.length, 394);
+      expect(built.fee, BigInt.from(394000));
+      expect(built.tx.outputs[1].isBurn, isTrue);
+      expect(built.tx.outputs[1].branches, burn.branches);
+      final decoded = V2Transaction.decode(built.wire);
+      final message = v2SignatureMessage(
+        tx: decoded,
+        chainId: V2Network.regtest.chainId,
+        coins: [coin.output],
+        inputIndex: 0,
+        witnessIndex: 0,
+      );
+      expect(
+        verifyV2Signature(
+          decoded.inputs.single.witnesses.single.arguments.first,
+          message,
+          key.xOnlyPublicKey,
+        ),
+        isTrue,
+      );
+    });
+
     test('drops change below the dust limit into the fee', () {
       final amount =
           BigInt.from(5000000000) - BigInt.from(246000) - BigInt.from(500000);
