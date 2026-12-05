@@ -179,7 +179,9 @@ def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryStat
     record = monetary.to_bytes()
     payload = bytes([0]) + chain_id + height.to_bytes(8, "little") + root
     payload += bytes([len(record)]) + record
-    if len(payload) != 130:
+    # 130 bytes with the 56-byte record of tail formula version 1, 174 with
+    # the 100-byte record of version 2 (P02).
+    if len(payload) not in (130, 174):
         raise ValueError("state root preimage width")
     return tagged("Lotus/v2/state", payload)
 
