@@ -181,7 +181,8 @@ function statsData(o:ObjectValue){
  for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
  const r=object(o.rewards);
- for(const k of ['total_subsidy_atoms','miner_atoms','staker_atoms','treasury_atoms','burned_fees_atoms'])decimal(r[k]);
+ for(const k of ['total_subsidy_atoms','miner_atoms','staker_atoms','treasury_atoms','burned_fees_atoms'])if(r[k]!==null)decimal(r[k]);
+ if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
  decimal(object(o.activity).non_coinbase_tx_count);
  requireFields(o,['mempool','mining_pool']);
  if(o.mempool!==null){const m=object(o.mempool);for(const k of ['tx_count','bytes','min_fee_per_kb_atoms'])decimal(m[k]);}
@@ -189,14 +190,15 @@ function statsData(o:ObjectValue){
 }
 function statsHistoryItem(o:ObjectValue){
  text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); decimalString(o.avg_difficulty); decimal(o.hashrate_hs);
- for(const k of ['non_coinbase_tx_count','issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])decimal(o[k]);
+ decimal(o.non_coinbase_tx_count);
+ for(const k of ['issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])if(o[k]!==null)decimal(o[k]);
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);
  requireFields(o,['avu_per_xpi','usd_per_xpi']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block); decimal(o.hashrate_hs); decimal(o.avg_miner_reward_atoms);
+ decimalString(o.kwh_per_block); decimal(o.expected_hashes_per_block); decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms);
  const a=object(o.assumptions); text(a.algorithm,64); text(a.hardware_profile,128); decimalString(a.efficiency_j_per_gh);
  requireFields(a,['usd_per_kwh','rate_source','rate_effective_date']);
  if(a.usd_per_kwh!==null)decimalString(a.usd_per_kwh);
@@ -208,7 +210,7 @@ function priceHistoryItem(o:ObjectValue){
  requireFields(o,['avu_per_xpi','usd_per_xpi','usd_per_kwh']);
  if(o.avu_per_xpi!==null)decimalString(o.avu_per_xpi);
  if(o.usd_per_xpi!==null)decimalString(o.usd_per_xpi);
- decimalString(o.avg_difficulty); decimal(o.hashrate_hs); decimal(o.avg_miner_reward_atoms); decimalString(o.efficiency_j_per_gh);
+ decimalString(o.avg_difficulty); decimal(o.hashrate_hs); if(o.avg_miner_reward_atoms!==null)decimal(o.avg_miner_reward_atoms); if('avg_coinbase_payout_atoms' in o&&o.avg_coinbase_payout_atoms!==null)decimal(o.avg_coinbase_payout_atoms); decimalString(o.efficiency_j_per_gh);
  if(o.usd_per_kwh!==null)decimalString(o.usd_per_kwh);
 }
 export function validateRoute(route:string,data:ObjectValue){

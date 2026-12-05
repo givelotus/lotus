@@ -71,15 +71,17 @@ export interface BlockMetricInput {
   /** Compact target nBits (u32). */
   bits: bigint;
   /** Total coinbase subsidy in atoms (miner + staker + treasury). */
-  totalSubsidyAtoms: bigint;
+  totalSubsidyAtoms: bigint | null;
   /** Miner share of subsidy + miner share of fees, in atoms. */
-  minerRewardAtoms: bigint;
+  minerRewardAtoms: bigint | null;
+  /** Only the qualified, single native coinbase payout is available from the public index. */
+  coinbasePayoutAtoms?: bigint | null;
   /** Staker share in atoms (0n if none). */
-  stakerRewardAtoms?: bigint;
+  stakerRewardAtoms?: bigint | null;
   /** Treasury share in atoms (0n if none). */
-  treasuryRewardAtoms?: bigint;
+  treasuryRewardAtoms?: bigint | null;
   /** Protocol-burned native XPI in this block (50% base fee burn + explicit native burn + expiry sweeps), in atoms. */
-  burnedAtoms?: bigint;
+  burnedAtoms?: bigint | null;
   /** Number of non-coinbase transactions in this block. */
   nonCoinbaseTxCount?: number;
 }
@@ -108,7 +110,10 @@ export interface SupplyReconciliationInput {
   grossIssuanceAtoms: bigint | null;
 }
 
+export type RewardBasis = 'verified_miner_reward' | 'single_native_coinbase_payout';
+
 export interface OracleScheduleOptions {
+  rewardBasis?: RewardBasis;
   efficiencySchedule?: readonly EfficiencyScheduleEntry[];
   electricitySchedule?: readonly ElectricityRateEntry[];
   observedAt?: string;
@@ -163,6 +168,25 @@ function formatDecimal(value: number, decimals: number): string {
   return value.toFixed(decimals);
 }
 
+// Keep small positive testnet estimates distinguishable from a zero price.
+function formatEnergyDecimal(value: number): string {
+  const formatted = formatDecimal(value, 8);
+  return value > 0 && Number(formatted) === 0 ? formatDecimal(value, 32) : formatted;
+}
+
+function sumKnown(values: readonly (bigint | null)[]): bigint | null {
+  let total = 0n;
+  for (const value of values) {
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
+}
+
+function atoms(value: bigint | null): string | null {
+  return value === null ? null : value.toString();
+}
+
 function formatUint(value: number | bigint): string {
   if (typeof value === 'bigint') return (value < 0n ? 0n : value).toString();
   if (!Number.isFinite(value) || value <= 0) return '0';
@@ -200,15 +224,18 @@ export function computeEnergyPriceSnapshot(
   const rate = selectScheduleEntry(rateSchedule, tip.time);
 
   let totalExpectedHashes = 0n;
-  let totalMinerRewardAtoms = 0n;
   for (const b of windowSlice) {
     totalExpectedHashes += expectedHashesPerBlock(b.bits);
-    totalMinerRewardAtoms += b.minerRewardAtoms;
   }
 
   const count = BigInt(windowSlice.length);
   const avgExpectedHashes = totalExpectedHashes / count;
-  const avgMinerRewardAtoms = totalMinerRewardAtoms / count;
+  const basis = options.rewardBasis ?? 'verified_miner_reward';
+  const totalMinerRewardAtoms = sumKnown(windowSlice.map(b => b.minerRewardAtoms));
+  const totalPayoutAtoms = basis === 'single_native_coinbase_payout'
+    ? sumKnown(windowSlice.map(b => b.coinbasePayoutAtoms ?? null))
+    : totalMinerRewardAtoms;
+  const avgMinerRewardAtoms = totalMinerRewardAtoms === null ? null : totalMinerRewardAtoms / count;
   const avgIntervalSecs = computeAvgIntervalSecs(windowSlice);
   const hashrateHs = Number(avgExpectedHashes) / avgIntervalSecs;
 
@@ -216,8 +243,8 @@ export function computeEnergyPriceSnapshot(
   const hashesPerKwh = (JOULES_PER_KWH * 1e9) / eff.efficiencyJPerGh;
   const totalKwh = Number(totalExpectedHashes) / hashesPerKwh;
   const kwhPerBlock = totalKwh / windowSlice.length;
-  const totalMinerXpi = Number(totalMinerRewardAtoms) / Number(ATOMS_PER_XPI);
-  const avuPerXpi = totalMinerXpi > 0 ? totalKwh / totalMinerXpi : null;
+  const totalPayoutXpi = totalPayoutAtoms === null ? 0 : Number(totalPayoutAtoms) / Number(ATOMS_PER_XPI);
+  const avuPerXpi = totalPayoutXpi > 0 ? totalKwh / totalPayoutXpi : null;
   const usdPerXpi = avuPerXpi !== null && rate ? avuPerXpi * rate.usdPerKwh : null;
 
   return {
@@ -226,13 +253,17 @@ export function computeEnergyPriceSnapshot(
     methodology_version: METHODOLOGY_VERSION,
     observed_at: options.observedAt ?? isoUtc(tip.time),
     window_blocks: String(windowSlice.length),
-    avu_per_xpi: avuPerXpi === null ? null : formatDecimal(avuPerXpi, 8),
-    usd_per_xpi: usdPerXpi === null ? null : formatDecimal(usdPerXpi, 8),
-    kwh_per_block: formatDecimal(kwhPerBlock, 8),
+    avu_per_xpi: avuPerXpi === null ? null : formatEnergyDecimal(avuPerXpi),
+    usd_per_xpi: usdPerXpi === null ? null : formatEnergyDecimal(usdPerXpi),
+    kwh_per_block: formatEnergyDecimal(kwhPerBlock),
     expected_hashes_per_block: avgExpectedHashes.toString(),
     hashrate_hs: formatUint(hashrateHs),
-    avg_miner_reward_atoms: avgMinerRewardAtoms.toString(),
+    avg_miner_reward_atoms: atoms(avgMinerRewardAtoms),
+    ...(basis === 'single_native_coinbase_payout' ? {
+      avg_coinbase_payout_atoms: totalPayoutAtoms === null ? null : (totalPayoutAtoms / count).toString(),
+    } : {}),
     assumptions: {
+      reward_basis: basis,
       algorithm: eff.algorithm,
       hardware_profile: eff.hardwareProfile,
       efficiency_j_per_gh: formatDecimal(eff.efficiencyJPerGh, 4),
@@ -279,6 +310,7 @@ export function computeEnergyPriceHistory(
       efficiencySchedule: effSchedule,
       electricitySchedule: rateSchedule,
       windowBlocks: Math.min(blocks.length, MAX_WINDOW_BLOCKS),
+      ...(options.rewardBasis ? { rewardBasis: options.rewardBasis } : {}),
       observedAt: isoUtc(last.time),
     });
     const avgDiff = blocks.reduce((acc, b) => acc + difficultyFromBits(b.bits), 0) / blocks.length;
@@ -291,6 +323,10 @@ export function computeEnergyPriceHistory(
       avg_difficulty: formatDecimal(avgDiff, 6),
       hashrate_hs: snap.hashrate_hs,
       avg_miner_reward_atoms: snap.avg_miner_reward_atoms,
+      ...(options.rewardBasis === 'single_native_coinbase_payout' ? {
+        avg_coinbase_payout_atoms: snap.avg_coinbase_payout_atoms,
+        reward_basis: options.rewardBasis,
+      } : {}),
       efficiency_j_per_gh: snap.assumptions.efficiency_j_per_gh,
       usd_per_kwh: snap.assumptions.usd_per_kwh,
     };
@@ -317,13 +353,11 @@ export function computeNetworkStatsSnapshot(
   const avgIntervalSecs = computeAvgIntervalSecs(windowSlice);
 
   let totalExpectedHashes = 0n;
-  let windowSubsidyAtoms = 0n;
-  let windowBurnedAtoms = 0n;
+  const windowSubsidyAtoms = sumKnown(windowSlice.map(b => b.totalSubsidyAtoms));
+  const windowBurnedAtoms = sumKnown(windowSlice.map(b => b.burnedAtoms === undefined ? 0n : b.burnedAtoms));
   let nonCoinbaseTxCount = 0;
   for (const b of windowSlice) {
     totalExpectedHashes += expectedHashesPerBlock(b.bits);
-    windowSubsidyAtoms += b.totalSubsidyAtoms;
-    windowBurnedAtoms += b.burnedAtoms ?? 0n;
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
   const avgExpectedHashes = totalExpectedHashes / BigInt(windowSlice.length);
@@ -337,7 +371,7 @@ export function computeNetworkStatsSnapshot(
   };
 
   let annualizedInflationPct: string | null = null;
-  if (supply.circulatingAtoms !== null && supply.circulatingAtoms > 0n) {
+  if (supply.circulatingAtoms !== null && supply.circulatingAtoms > 0n && windowSubsidyAtoms !== null && windowBurnedAtoms !== null) {
     const windowSecs = Math.max(1, avgIntervalSecs * windowSlice.length);
     const netWindowAtoms = Number(windowSubsidyAtoms - windowBurnedAtoms);
     const secsPerYear = 365.25 * 86400;
@@ -359,11 +393,12 @@ export function computeNetworkStatsSnapshot(
       annualized_inflation_pct: annualizedInflationPct,
     },
     rewards: {
-      total_subsidy_atoms: tip.totalSubsidyAtoms.toString(),
-      miner_atoms: tip.minerRewardAtoms.toString(),
-      staker_atoms: (tip.stakerRewardAtoms ?? 0n).toString(),
-      treasury_atoms: (tip.treasuryRewardAtoms ?? 0n).toString(),
-      burned_fees_atoms: (tip.burnedAtoms ?? 0n).toString(),
+      total_subsidy_atoms: atoms(tip.totalSubsidyAtoms),
+      miner_atoms: atoms(tip.minerRewardAtoms),
+      staker_atoms: atoms(tip.stakerRewardAtoms === undefined ? 0n : tip.stakerRewardAtoms),
+      treasury_atoms: atoms(tip.treasuryRewardAtoms === undefined ? 0n : tip.treasuryRewardAtoms),
+      burned_fees_atoms: atoms(tip.burnedAtoms === undefined ? 0n : tip.burnedAtoms),
+      ...(tip.coinbasePayoutAtoms !== undefined ? { coinbase_payout_atoms: atoms(tip.coinbasePayoutAtoms) } : {}),
     },
     activity: {
       non_coinbase_tx_count: String(nonCoinbaseTxCount),
@@ -392,23 +427,21 @@ export function computeNetworkStatsHistory(
   blocksAsc: readonly BlockMetricInput[],
   options: { interval: HistoryInterval },
 ) {
-  let cumulativeIssuance = 0n;
-  let cumulativeBurned = 0n;
+  let cumulativeIssuance: bigint | null = 0n;
+  let cumulativeBurned: bigint | null = 0n;
   return groupIntoBuckets(blocksAsc, options.interval).map(({ bucketStart, blocks }) => {
     const first = blocks[0]!;
     const last = blocks[blocks.length - 1]!;
-    let bucketIssuance = 0n;
-    let bucketBurned = 0n;
+    const bucketIssuance = sumKnown(blocks.map(b => b.totalSubsidyAtoms));
+    const bucketBurned = sumKnown(blocks.map(b => b.burnedAtoms === undefined ? 0n : b.burnedAtoms));
     let bucketNonCoinbaseTx = 0;
     let totalExpectedHashes = 0n;
     for (const b of blocks) {
-      bucketIssuance += b.totalSubsidyAtoms;
-      bucketBurned += b.burnedAtoms ?? 0n;
       bucketNonCoinbaseTx += b.nonCoinbaseTxCount ?? 0;
       totalExpectedHashes += expectedHashesPerBlock(b.bits);
     }
-    cumulativeIssuance += bucketIssuance;
-    cumulativeBurned += bucketBurned;
+    cumulativeIssuance = sumKnown([cumulativeIssuance, bucketIssuance]);
+    cumulativeBurned = sumKnown([cumulativeBurned, bucketBurned]);
     const avgIntervalSecs = computeAvgIntervalSecs(blocks);
     const avgExpectedHashes = totalExpectedHashes / BigInt(blocks.length);
     const hashrateHs = Number(avgExpectedHashes) / avgIntervalSecs;
@@ -421,10 +454,10 @@ export function computeNetworkStatsHistory(
       avg_difficulty: formatDecimal(avgDiff, 6),
       hashrate_hs: formatUint(hashrateHs),
       non_coinbase_tx_count: String(bucketNonCoinbaseTx),
-      issuance_atoms: bucketIssuance.toString(),
-      burned_atoms: bucketBurned.toString(),
-      cumulative_issuance_atoms: cumulativeIssuance.toString(),
-      cumulative_burned_atoms: cumulativeBurned.toString(),
+      issuance_atoms: atoms(bucketIssuance),
+      burned_atoms: atoms(bucketBurned),
+      cumulative_issuance_atoms: atoms(cumulativeIssuance),
+      cumulative_burned_atoms: atoms(cumulativeBurned),
     };
   });
 }
