@@ -373,12 +373,12 @@
       "alt": "Diagram area XPI yang dibayarkan per blok. Imbalan awal bermula di sekitar {first} XPI per blok dan berkurang separuh kira-kira setiap sebelas tahun. Imbalan ekor bertahan di {tail} XPI per blok."
     },
     "leap": {
-      "title": "Terobosan cip tidak dapat mendilusi pemegang",
-      "moving": "Acuan bergerak (diterima)",
-      "fixed": "Acuan tetap (digantikan)",
+      "title": "Tahan ASIC: chip yang lebih cepat tidak mengencerkan pemegang",
+      "moving": "Lotus",
+      "fixed": "Imbalan yang terikat pada perangkat keras saat peluncuran",
       "event": "Cip menjadi 100× lebih efisien",
-      "note": "Harga setelah lompatan cip 100×, sebagai bagian dari harga tanpa lompatan itu.",
-      "alt": "Diagram garis harga simulasi setelah cip menjadi 100 kali lebih efisien, sebagai bagian dari harga tanpa lompatan itu. Dengan acuan bergerak, harga bertahan di dekat {moving}. Dengan acuan tetap, harga turun ke sekitar {fixed}."
+      "note": "Chip penambangan yang lebih baik mengerjakan lebih banyak dengan biaya yang sama. Lotus membandingkan penambangan dengan rata-rata terbarunya sendiri, sehingga generasi chip baru tidak membuka koin tambahan. Garis menunjukkan harga setelah lompatan chip 100×, sebagai bagian dari harga tanpa lompatan itu.",
+      "alt": "Grafik garis harga simulasi setelah chip menjadi 100 kali lebih efisien, sebagai bagian dari harga tanpa lompatan itu. Dengan Lotus harga bertahan di dekat {moving}. Dengan imbalan yang terikat pada perangkat keras saat peluncuran, harga turun ke sekitar {fixed}."
     },
     "loop": {
       "label": "Lingkaran yang menghidupi dirinya sendiri",

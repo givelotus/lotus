@@ -373,12 +373,12 @@
       "alt": "Area chart ng XPI na ibinabayad bawat block. Nagsisimula ang bootstrap sa mga {first} XPI bawat block at nangangalahati halos tuwing labing-isang taon. Nananatili ang tail sa {tail} XPI bawat block."
     },
     "leap": {
-      "title": "Hindi kayang palabnawin ng chip breakthrough ang hawak ng mga may-ari",
-      "moving": "Gumagalaw na batayan (tinanggap)",
-      "fixed": "Nakapirming batayan (pinalitan)",
+      "title": "Matibay laban sa ASIC: hindi nadi-dilute ng mas mabilis na chip ang mga may hawak",
+      "moving": "Lotus",
+      "fixed": "Reward na nakatali sa hardware noong launch",
       "event": "Nagiging 100× na mas mahusay ang mga chip",
-      "note": "Presyo pagkatapos ng 100× na lukso ng chip, bilang bahagi ng presyo kung wala ito.",
-      "alt": "Line chart ng simulated na presyo matapos maging 100 beses na mas mahusay ang mga chip, bilang bahagi ng presyo kung wala ang luksong iyon. Sa gumagalaw na batayan, nananatili ito malapit sa {moving}. Sa nakapirming batayan, bumabagsak ito sa mga {fixed}."
+      "note": "Mas maraming trabaho ang nagagawa ng mas mahusay na mining chip sa parehong gastos. Ikinukumpara ng Lotus ang pagmimina sa sarili nitong kamakailang average, kaya walang dagdag na coin na nabubuksan ang bagong henerasyon ng chip. Ipinapakita ng mga linya ang presyo pagkatapos ng 100× na talon sa chip, bilang bahagi ng presyo kung wala ito.",
+      "alt": "Line chart ng simulated na presyo pagkatapos maging 100 beses na mas mahusay ang mga chip, bilang bahagi ng presyo kung wala ang talong iyon. Sa Lotus, nananatili ito malapit sa {moving}. Sa reward na nakatali sa hardware noong launch, bumabagsak ito sa humigit-kumulang {fixed}."
     },
     "loop": {
       "label": "Ang ikot na nagpapakain sa sarili",

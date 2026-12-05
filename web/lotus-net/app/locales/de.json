@@ -373,12 +373,12 @@
       "alt": "Flächendiagramm der pro Block ausgezahlten XPI. Der Anschub beginnt bei etwa {first} XPI pro Block und halbiert sich ungefähr alle elf Jahre. Die Dauerbelohnung bleibt bei {tail} XPI pro Block."
     },
     "leap": {
-      "title": "Ein Chip-Durchbruch kann Halter nicht verwässern",
-      "moving": "Gleitende Referenz (angenommen)",
-      "fixed": "Feste Referenz (ersetzt)",
+      "title": "ASIC-robust: Schnellere Chips verwässern Halter nicht",
+      "moving": "Lotus",
+      "fixed": "Belohnung an die Hardware vom Start gebunden",
       "event": "Chips werden 100× effizienter",
-      "note": "Preis nach einem 100×-Chip-Sprung, als Anteil am Preis ohne ihn.",
-      "alt": "Liniendiagramm des simulierten Preises, nachdem Chips 100-mal effizienter geworden sind, als Anteil am Preis ohne diesen Sprung. Mit der gleitenden Referenz bleibt er nahe {moving}. Mit der festen Referenz fällt er auf etwa {fixed}."
+      "note": "Bessere Mining-Chips leisten mehr Arbeit zu gleichen Kosten. Lotus vergleicht das Mining mit seinem eigenen jüngsten Durchschnitt, daher schaltet eine neue Chip-Generation keine zusätzlichen Coins frei. Die Linien zeigen den Preis nach einem 100×-Chipsprung als Anteil des Preises ohne ihn.",
+      "alt": "Liniendiagramm des simulierten Preises, nachdem Chips 100-mal effizienter geworden sind, als Anteil des Preises ohne diesen Sprung. Mit Lotus bleibt er nahe {moving}. Mit einer an die Start-Hardware gebundenen Belohnung fällt er auf etwa {fixed}."
     },
     "loop": {
       "label": "Der Kreislauf, der sich selbst antreibt",

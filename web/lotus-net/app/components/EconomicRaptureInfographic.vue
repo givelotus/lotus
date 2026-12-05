@@ -141,21 +141,25 @@ const charts = computed(() => [
   },
 ])
 
+// The loop: five cards on an ellipse. The ring is drawn whole behind the cards,
+// which cover it where they sit, with one arrowhead midway between each pair.
+const RING = { cx: 50, cy: 57.5, rx: 33, ry: 44.85 }
+const ringAngle = i => -Math.PI / 2 + i * 2 * Math.PI / 5
 const loop = computed(() => [1, 2, 3, 4, 5].map((step, i) => {
-  const angle = -Math.PI / 2 + i * 2 * Math.PI / 5
+  const angle = ringAngle(i)
   return {
     step,
     title: k(`loop.step${step}.title`),
     body: k(`loop.step${step}.body`),
-    style: { left: `${50 + 32 * Math.cos(angle)}%`, top: `${50 + 39 * Math.sin(angle)}%` },
+    style: { left: `${RING.cx + RING.rx * Math.cos(angle)}%`, top: `${50 + 39 * Math.sin(angle)}%` },
   }
 }))
-// Arcs between the five loop cards, in a 100 x 115 box that matches the ring's shape.
-const loopArcs = [0, 1, 2, 3, 4].map(i => {
-  const point = angle => `${(50 + 32 * Math.cos(angle)).toFixed(2)} ${(57.5 + 44.85 * Math.sin(angle)).toFixed(2)}`
-  const from = -Math.PI / 2 + i * 2 * Math.PI / 5 + 0.56
-  const to = -Math.PI / 2 + (i + 1) * 2 * Math.PI / 5 - 0.56
-  return `M${point(from)}A32 44.85 0 0 1 ${point(to)}`
+const loopArrows = [0, 1, 2, 3, 4].map(i => {
+  const angle = ringAngle(i + 0.5)
+  const x = RING.cx + RING.rx * Math.cos(angle)
+  const y = RING.cy + RING.ry * Math.sin(angle)
+  const turn = Math.atan2(RING.ry * Math.cos(angle), -RING.rx * Math.sin(angle)) * 180 / Math.PI
+  return `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${turn.toFixed(1)})`
 })
 
 const phases = computed(() => [
@@ -220,13 +224,9 @@ const phases = computed(() => [
         <section class="ri-loop" :aria-label="k('loop.label')">
           <div class="ri-ring">
             <svg viewBox="0 0 100 115" aria-hidden="true" focusable="false">
-              <defs>
-                <marker id="ri-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
-                  <path d="M0 0L10 5L0 10z" />
-                </marker>
-              </defs>
-              <ellipse cx="50" cy="69" rx="17" ry="9" />
-              <path v-for="arc in loopArcs" :key="arc" :d="arc" marker-end="url(#ri-arrow)" />
+              <ellipse class="ri-ring-centre-wash" cx="50" cy="57.5" rx="17" ry="9" />
+              <ellipse class="ri-ring-track" cx="50" cy="57.5" rx="33" ry="44.85" />
+              <path v-for="arrow in loopArrows" :key="arrow" class="ri-ring-arrow" d="M-2.6 -2.4L2.6 0L-2.6 2.4z" :transform="arrow" />
             </svg>
             <ol>
               <li v-for="item in loop" :key="item.step" :style="item.style">
@@ -571,25 +571,23 @@ const phases = computed(() => [
     width: 100%;
     height: 100%;
   }
-  .ri-ring svg ellipse {
+  .ri-ring svg .ri-ring-centre-wash {
     fill: var(--ri-wash);
   }
-  .ri-ring svg path {
+  .ri-ring svg .ri-ring-track {
     fill: none;
     stroke: var(--purple);
-    stroke-width: 0.9;
-    stroke-linecap: round;
+    stroke-width: 0.7;
   }
-  .ri-ring svg marker path {
+  .ri-ring svg .ri-ring-arrow {
     fill: var(--purple);
-    stroke: none;
   }
   .ri-ring ol {
     display: block;
   }
   .ri-ring li {
     position: absolute !important;
-    width: 36%;
+    width: 33%;
     padding: 0.4rem 0.3rem;
     transform: translate(-50%, -50%);
     text-align: center;
@@ -604,7 +602,7 @@ const phases = computed(() => [
   .ri .ri-ring-centre {
     position: absolute;
     left: 50%;
-    top: 60%;
+    top: 50%;
     width: 30%;
     margin: 0;
     transform: translate(-50%, -50%);

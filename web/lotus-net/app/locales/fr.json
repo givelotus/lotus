@@ -373,12 +373,12 @@
       "alt": "Graphique en aires des XPI versés par bloc. L’amorçage commence à environ {first} XPI par bloc et diminue de moitié tous les onze ans environ. La traîne reste à {tail} XPI par bloc."
     },
     "leap": {
-      "title": "Une percée des puces ne peut pas diluer les détenteurs",
-      "moving": "Référence mobile (acceptée)",
-      "fixed": "Référence fixe (remplacée)",
+      "title": "Robuste face aux ASIC : des puces plus rapides ne diluent pas les détenteurs",
+      "moving": "Lotus",
+      "fixed": "Récompense liée au matériel du lancement",
       "event": "Les puces deviennent 100× plus efficaces",
-      "note": "Prix après un bond de 100× des puces, en proportion du prix sans ce bond.",
-      "alt": "Graphique en courbes du prix simulé après que les puces sont devenues 100 fois plus efficaces, en proportion du prix sans ce bond. Avec la référence mobile, il reste proche de {moving}. Avec la référence fixe, il tombe à environ {fixed}."
+      "note": "De meilleures puces de minage font plus de travail pour le même coût. Lotus compare le minage à sa propre moyenne récente : une nouvelle génération de puces ne débloque donc pas de pièces supplémentaires. Les courbes montrent le prix après un bond de 100× des puces, en proportion du prix sans ce bond.",
+      "alt": "Graphique en courbes du prix simulé après que les puces deviennent 100 fois plus efficaces, en proportion du prix sans ce bond. Avec Lotus il reste proche de {moving}. Avec une récompense liée au matériel du lancement il tombe à environ {fixed}."
     },
     "loop": {
       "label": "La boucle qui s’alimente elle-même",

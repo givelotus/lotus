@@ -373,12 +373,12 @@
       "alt": "Biểu đồ vùng về lượng XPI trả cho mỗi khối. Phần thưởng khởi đầu bắt đầu ở khoảng {first} XPI mỗi khối và giảm một nửa sau khoảng mỗi mười một năm. Phần thưởng đuôi giữ ở mức {tail} XPI mỗi khối."
     },
     "leap": {
-      "title": "Đột phá về chip không thể pha loãng người nắm giữ",
-      "moving": "Mốc tham chiếu động (được chấp nhận)",
-      "fixed": "Mốc tham chiếu cố định (đã thay thế)",
+      "title": "Vững trước ASIC: chip nhanh hơn không pha loãng người nắm giữ",
+      "moving": "Lotus",
+      "fixed": "Phần thưởng gắn với phần cứng lúc ra mắt",
       "event": "Chip hiệu quả hơn 100 lần",
-      "note": "Giá sau khi chip nhảy vọt 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy đó.",
-      "alt": "Biểu đồ đường về giá mô phỏng sau khi chip hiệu quả hơn 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy vọt đó. Với mốc tham chiếu động, giá giữ quanh {moving}. Với mốc tham chiếu cố định, giá giảm còn khoảng {fixed}."
+      "note": "Chip đào tốt hơn làm được nhiều việc hơn với cùng chi phí. Lotus so việc đào với mức trung bình gần đây của chính nó, nên một thế hệ chip mới không mở khóa thêm coin. Các đường cho thấy giá sau khi chip hiệu quả hơn 100×, tính theo tỷ lệ so với giá khi không có bước nhảy đó.",
+      "alt": "Biểu đồ đường về giá mô phỏng sau khi chip hiệu quả hơn 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy đó. Với Lotus, giá giữ gần {moving}. Với phần thưởng gắn với phần cứng lúc ra mắt, giá rơi xuống khoảng {fixed}."
     },
     "loop": {
       "label": "Vòng lặp tự nuôi chính nó",

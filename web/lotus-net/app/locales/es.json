@@ -373,12 +373,12 @@
       "alt": "Gráfico de áreas de los XPI pagados por bloque. El arranque empieza en unos {first} XPI por bloque y se reduce a la mitad aproximadamente cada once años. La cola se mantiene en {tail} XPI por bloque."
     },
     "leap": {
-      "title": "Un salto en los chips no puede diluir a los tenedores",
-      "moving": "Referencia móvil (aceptada)",
-      "fixed": "Referencia fija (reemplazada)",
+      "title": "Robusto frente a ASIC: chips más rápidos no diluyen a los tenedores",
+      "moving": "Lotus",
+      "fixed": "Recompensa atada al hardware del lanzamiento",
       "event": "Los chips se vuelven 100× más eficientes",
-      "note": "Precio tras un salto de 100× en los chips, como proporción del precio sin él.",
-      "alt": "Gráfico de líneas del precio simulado después de que los chips se vuelven 100 veces más eficientes, como proporción del precio sin ese salto. Con la referencia móvil se mantiene cerca de {moving}. Con la referencia fija cae a cerca de {fixed}."
+      "note": "Los mejores chips de minería hacen más trabajo por el mismo coste. Lotus compara la minería con su propia media reciente, así que una nueva generación de chips no libera monedas extra. Las líneas muestran el precio tras un salto de 100× en los chips, como proporción del precio sin él.",
+      "alt": "Gráfico de líneas del precio simulado después de que los chips se vuelven 100 veces más eficientes, como proporción del precio sin ese salto. Con Lotus se mantiene cerca de {moving}. Con una recompensa atada al hardware del lanzamiento cae a cerca de {fixed}."
     },
     "loop": {
       "label": "El ciclo que se alimenta solo",
