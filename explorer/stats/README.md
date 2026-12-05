@@ -104,7 +104,9 @@ To qualify a block's explicit-burn total, every transaction/output must be
 verified. Bounded traversal supports up to 16 transactions and 512 outputs per
 block, with 256 outputs maximum per transaction. If the block exceeds these
 limits, the explicit-burn metric remains unknown; independently qualified
-coinbase work/payout may still be available. A malformed pinned record or
+coinbase work/payout may still be available. Native detail reads are serialized to respect the single-read admission gate;
+brief 503 contention is retried up to three times (50, 100, 200 ms delays)
+within the polling deadline. A malformed pinned record or
 transport/pin failure fails the observation rather than publishing partial
 amounts. The limits are operational, not protocol limits.
 
@@ -223,7 +225,8 @@ height two and mines a replacement suffix across UTC days. Both observations
 compare snapshot-pinned Chronik blocks to RPC headers by full hash, parent,
 time and transaction count. The real `stats ingest` and `stats serve`
 processes use separate PostgreSQL logins. The gate checks published
-revisions and buckets over HTTP and verifies every stored canonical hash.
+revisions and daily/economic buckets over HTTP, exact work and gross payout,
+explicit burn and every stored canonical hash.
 It then reopens the same disposable PostgreSQL cluster, reads the persisted
 revision before ingest resumes, and checks that a repeat poll preserves
 the revision and counts. Teardown stops the test services and removes the
