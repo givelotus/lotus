@@ -180,6 +180,8 @@ export interface LotusV2ChainDescriptor extends ChainIdentity {
   readonly format: 'lotus-v2'
   /** 32-byte ChainID, hex in digest order. Committed in every TxID, TxHash and signature message. */
   readonly chainId: string
+  /** 32-byte genesis block hash as reported by Chronik (digest byte order). */
+  readonly genesisHash: string
   /** The only transaction version (P01). */
   readonly transactionVersion: 7
   /** `H_name(x) = BLAKE3(tagPrefix + name || 00 || x)` (P02 hash registry). */
