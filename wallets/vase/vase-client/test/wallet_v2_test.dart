@@ -1,9 +1,15 @@
 import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hex/hex.dart';
-import 'package:lotus_dart/nakamoto.dart' show deriveLotusPaymentCodeKeys;
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeBinding,
+        LotusPaymentCodeNetwork,
+        createLotusPaymentCodePayment,
+        deriveLotusPaymentCodeKeys;
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as config;
@@ -14,6 +20,39 @@ import 'support/fake_chronik.dart';
 import 'support/v2_fixture.dart';
 
 Uint8List _txid(int n) => Uint8List(32)..[0] = n;
+
+class _MemoryPaymentStorage extends FlutterSecureStorage {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read({
+    required String key,
+    AndroidOptions? aOptions,
+    AppleOptions? iOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => values[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AndroidOptions? aOptions,
+    AppleOptions? iOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+}
 
 class _UnavailablePaymentStorage extends FlutterSecureStorage {
   var readAvailable = false;
@@ -76,6 +115,7 @@ void main() {
     wallet = Wallet(
       keys,
       chronik: chronik.client,
+      paymentCodeHttpClient: chronik.paymentCodeHttpClient,
       socketFactory: (_) async => socket,
       auxRand: () => Uint8List(32),
       balanceUpdateHandler: updates.add,
@@ -210,6 +250,142 @@ void main() {
       );
     },
   );
+
+  test('recovered payment-code output is added as a spendable coin', () async {
+    await wallet.close();
+    final paymentKeys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+    keys = fixtureKeys(paymentCodeKeys: paymentKeys);
+    wallet = Wallet(
+      keys,
+      chronik: chronik.client,
+      paymentCodeHttpClient: chronik.paymentCodeHttpClient,
+      auxRand: () => Uint8List(32),
+    );
+    final descriptor = LotusPaymentCodeNetwork.regtest;
+    final binding = LotusPaymentCodeBinding.forNetwork(descriptor);
+    final target = createLotusPaymentCodePayment(
+      descriptor,
+      binding,
+      paymentKeys.code,
+      Uint8List(32)..[31] = 7,
+    );
+    chronik.explorerHistory[HEX.encode(target.notificationMarker)] = [
+      {
+        'outpoint': {'txid': HEX.encode(_txid(54)), 'out_idx': 0},
+        'record': {
+          'is_burn': true,
+          'txid': HEX.encode(_txid(54)),
+          'out_idx': 0,
+          'branches': [
+            HEX.encode(target.notificationMarker),
+            HEX.encode(target.ephemeralPublicKey),
+            HEX.encode(target.recognitionTag),
+          ],
+        },
+      },
+    ];
+    chronik.explorerHistory[HEX.encode(target.destinationRoot)] = [
+      {
+        'record': {
+          'branches': [HEX.encode(target.destinationRoot)],
+        },
+      },
+    ];
+    chronik.confirmed.add(
+      FakeCoin(
+        _txid(55),
+        1,
+        V2Output.payment(xpi * BigInt.two, target.destinationRoot),
+        20,
+        1,
+      ),
+    );
+
+    await refresh();
+
+    expect(wallet.balanceSatoshis(), xpi * BigInt.two);
+    expect(wallet.spendableCoins, hasLength(1));
+    final recovered = wallet.spendableCoins.single;
+    expect(recovered.key.branchRoot, target.destinationRoot);
+    expect(recovered.outpointKey, '${txidToRpcHex(_txid(55))}:1');
+    final payment = wallet.constructTransaction([V2Recipient(payee, xpi)]);
+    expect(payment.spent.single.key.branchRoot, target.destinationRoot);
+    expect(
+      chronik.requestedRoots.last,
+      contains(HEX.encode(target.destinationRoot)),
+    );
+    for (final branch in target.notificationBranches) {
+      expect(branch, hasLength(32));
+    }
+    target.destroy();
+    paymentKeys.destroy();
+  });
+
+  test('notification cache is replaced when a reorg removes a burn', () async {
+    await wallet.close();
+    final paymentKeys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+    keys = fixtureKeys(paymentCodeKeys: paymentKeys);
+    final storage = _MemoryPaymentStorage();
+    wallet = Wallet(
+      keys,
+      chronik: chronik.client,
+      paymentCodeHttpClient: chronik.paymentCodeHttpClient,
+      paymentStorage: storage,
+      auxRand: () => Uint8List(32),
+    );
+    final descriptor = LotusPaymentCodeNetwork.regtest;
+    final binding = LotusPaymentCodeBinding.forNetwork(descriptor);
+    final target = createLotusPaymentCodePayment(
+      descriptor,
+      binding,
+      paymentKeys.code,
+      Uint8List(32)..[31] = 7,
+    );
+    final notification = {
+      'outpoint': {'txid': HEX.encode(_txid(56)), 'out_idx': 0},
+      'record': {
+        'is_burn': true,
+        'txid': HEX.encode(_txid(56)),
+        'out_idx': 0,
+        'branches': [
+          HEX.encode(target.notificationMarker),
+          HEX.encode(target.ephemeralPublicKey),
+          HEX.encode(target.recognitionTag),
+        ],
+      },
+    };
+    final marker = HEX.encode(target.notificationMarker);
+    chronik.explorerHistory[marker] = [notification];
+    chronik.confirmed.add(
+      FakeCoin(
+        _txid(57),
+        1,
+        V2Output.payment(xpi, target.destinationRoot),
+        20,
+        1,
+      ),
+    );
+
+    await refresh();
+    final cached = storage.values.values
+        .map((value) => jsonDecode(value))
+        .whereType<Map>()
+        .firstWhere((record) => record['outpoints'] != null);
+    expect(cached['outpoints'], ['${HEX.encode(_txid(56))}:0']);
+    expect(wallet.balanceSatoshis(), xpi);
+
+    chronik.explorerHistory.remove(marker);
+    chronik.confirmed.clear();
+    await refresh();
+    final reconciled = storage.values.values
+        .map((value) => jsonDecode(value))
+        .whereType<Map>()
+        .firstWhere((record) => record['outpoints'] != null);
+    expect(reconciled['outpoints'], isEmpty);
+    expect(wallet.balanceSatoshis(), BigInt.zero);
+    target.destroy();
+    paymentKeys.destroy();
+  });
 
   test('a rejected broadcast leaves coins spendable for a retry', () async {
     chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
