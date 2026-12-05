@@ -81,6 +81,123 @@ useHead({
       </ul>
     </section>
 
+    <section aria-labelledby="real-world-flywheel" class="flywheel-section">
+      <p class="eyebrow">Open utility in practice</p>
+      <h2 id="real-world-flywheel">How Lotus works in the real world</h2>
+      <p>
+        An open currency sticks when someone can earn a small balance on an ordinary phone, hold their
+        own keys without a bank account, and spend that balance on something they actually need.
+        Independent apps and open-source tools across the Lotus ecosystem connect those four steps:
+      </p>
+
+      <figure class="flywheel-figure">
+        <picture>
+          <source srcset="/assets/gameplan/lotus-real-world-flywheel.avif" type="image/avif" />
+          <source srcset="/assets/gameplan/lotus-real-world-flywheel.webp" type="image/webp" />
+          <img
+            src="/assets/gameplan/lotus-real-world-flywheel.jpg"
+            alt="Diagram of how Lotus works in the real world: 1. Earn by learning and contributing on apps like LearnGains; 2. Hold and pay in one tap with non-custodial Lotus Vase wallets; 3. Spend on everyday prepaid essentials like mobile data, electricity, and travel eSIMs; 4. Open web commerce and x402 pay-per-call AI APIs."
+            width="1376"
+            height="768"
+            loading="lazy"
+            decoding="async"
+          />
+        </picture>
+        <figcaption>
+          Four stages of an open, everyday digital economy built around the Lotus network—each tool
+          independent or open-source so anyone can run or integrate it.
+        </figcaption>
+      </figure>
+
+      <details class="flywheel-transcript">
+        <summary>Read full text description of the diagram</summary>
+        <ol>
+          <li>
+            <strong>Earn by learning &amp; contributing:</strong> Free 3G learning apps like
+            LearnGains reward students in XPI for mastering math, English, and digital skills, funded
+            by study sponsors, opt-in research, and AI datasets.
+          </li>
+          <li>
+            <strong>Hold &amp; pay in 1 tap:</strong> Non-custodial wallets (Lotus Vase on web and
+            mobile) keep keys on the user’s own phone—no bank account or international Visa card
+            required.
+          </li>
+          <li>
+            <strong>Spend on everyday essentials:</strong> Open-source, white-label merchant tools
+            let independent operators sell prepaid mobile data and airtime (such as Econet, Roshan,
+            and Safaricom), prepaid electricity (such as ZESA), and travel eSIMs for XPI.
+          </li>
+          <li>
+            <strong>Open web commerce &amp; AI APIs:</strong> HTTP 402 (<code>x402</code>)
+            pay-per-call APIs and AI credits for developers and agents, alongside independent
+            publishers, classifieds, and auctions (FairGazette, FairClassifieds, BidEnvelope).
+          </li>
+        </ol>
+      </details>
+
+      <ol class="flywheel-cards">
+        <li>
+          <div class="flywheel-card-head">
+            <h3>1. Earn by learning &amp; contributing</h3>
+            <span class="status-pill status-live">Live today</span>
+          </div>
+          <p>
+            <a href="https://learngains.com" rel="noopener noreferrer">LearnGains</a> is a free,
+            lightweight 3G spaced-repetition web app (math, English, science, and digital literacy).
+            Learners who opt in earn a floating share of XPI funded by research tasks, AI labeling
+            datasets, and community study sponsors—never a paywall on learning.
+          </p>
+        </li>
+        <li>
+          <div class="flywheel-card-head">
+            <h3>2. Hold &amp; pay on an ordinary phone</h3>
+            <span class="status-pill status-live">Live today</span>
+          </div>
+          <p>
+            <strong>Lotus Vase</strong> (web and mobile) and <NuxtLink to="/rapture/">Rapture</NuxtLink>
+            let people keep their own keys and pay directly without a bank account or international
+            card. <NuxtLink to="/developers/">Explorer v2</NuxtLink> publishes open chain data and
+            reference metrics anyone can verify.
+          </p>
+        </li>
+        <li>
+          <div class="flywheel-card-head">
+            <h3>3. Spend on everyday digital essentials</h3>
+            <span class="status-pill status-roadmap">Open-source roadmap</span>
+          </div>
+          <p>
+            An open-source, self-hostable white-label top-up app (dual MIT/Apache-2.0) is in
+            development so independent merchants can sell prepaid mobile data, airtime, prepaid
+            electricity tokens, and travel eSIMs directly for XPI—strictly prepaid digital goods,
+            never cash remittance.
+          </p>
+        </li>
+        <li>
+          <div class="flywheel-card-head">
+            <h3>4. Open web commerce &amp; pay-per-call APIs</h3>
+            <span class="status-pill status-mixed">Live &amp; roadmap</span>
+          </div>
+          <p>
+            Independent apps already live today include
+            <a href="https://bidenvelope.com" rel="noopener noreferrer">BidEnvelope</a> (sealed-bid
+            auctions with optional XPI settlement via <code>lotus-connect/1</code>) and
+            <a href="https://fairgazette.com" rel="noopener noreferrer">FairGazette</a> (zero-tracking
+            global &amp; local news; optional XPI support on roadmap). In progress:
+            <strong>FairClassifieds</strong> (beta, with an XPI listing discount) and
+            <strong><code>x402</code> pay-per-call middleware</strong> so developers and AI agents can
+            pay per API request in XPI without accounts or credit cards.
+          </p>
+        </li>
+      </ol>
+
+      <p class="honest-limit">
+        <strong>Honest limits:</strong> XPI’s buying power varies, test XPI has no cash value, and
+        learning pools float with actual research or sponsor funding rather than promising a fixed
+        wage. Every app listed above is independent or open-source software; Lotus.net never holds
+        your keys and makes no price forecasts.
+      </p>
+    </section>
+
     <section aria-labelledby="help-more-people-join">
       <h2 id="help-more-people-join">The six stages of the Gameplan</h2>
       <ol class="stages">
@@ -328,5 +445,122 @@ useHead({
 }
 .sustainability h2 {
   margin-top: 0;
+}
+.flywheel-section {
+  margin: 2.2rem 0 2.6rem;
+}
+.flywheel-section h2 {
+  margin-top: 0;
+}
+.flywheel-figure {
+  margin: 1.25rem 0 0.85rem;
+}
+.flywheel-figure picture {
+  display: block;
+}
+.flywheel-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  background: #0f172a;
+}
+.flywheel-figure figcaption {
+  margin-top: 0.55rem;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: var(--ink);
+  opacity: 0.85;
+}
+.flywheel-transcript {
+  margin: 0.65rem 0 1.45rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: #fcf9fd;
+  font-size: 0.92rem;
+}
+.flywheel-transcript summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--purple);
+}
+.flywheel-transcript ol {
+  margin: 0.75rem 0 0.15rem;
+  padding-inline-start: 1.3rem;
+}
+.flywheel-transcript li + li {
+  margin-top: 0.45rem;
+}
+.flywheel-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+  gap: 1rem;
+  margin: 1.1rem 0 1.35rem;
+  padding: 0;
+  list-style: none;
+}
+.flywheel-cards li {
+  min-width: 0;
+  margin: 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: #fcf9fd;
+}
+.flywheel-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.6rem;
+  margin-bottom: 0.5rem;
+}
+.flywheel-cards h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: var(--purple);
+}
+.flywheel-cards p {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.52;
+  overflow-wrap: anywhere;
+}
+.status-pill {
+  display: inline-block;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.status-live {
+  background: #e6f6ec;
+  color: #14532d;
+  border: 1px solid #a7dfc0;
+}
+.status-roadmap {
+  background: #f3e8ff;
+  color: #581c87;
+  border: 1px solid #d8b4fe;
+}
+.status-mixed {
+  background: #e0f2fe;
+  color: #0c4a6e;
+  border: 1px solid #bae6fd;
+}
+.honest-limit {
+  margin: 0;
+  padding: 0.9rem 1.1rem;
+  border-inline-start: 4px solid var(--purple);
+  background: #f6edf8;
+  border-radius: 0 0.75rem 0.75rem 0;
+  font-size: 0.91rem;
+  line-height: 1.5;
 }
 </style>
