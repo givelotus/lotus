@@ -247,3 +247,35 @@ requires the canonical explorer Host header and serves only read routes.
 Readiness requires Chronik to match the profile, checkpoint and current
 authoritative tip. The private `--hosted-review` mode remains available for
 testing an exact provisional profile.
+
+### Network statistics and energy-spend reference
+
+For a pinned Explorer, the hosted API computes current statistics and recent
+history from verified native Chronik observations. A read pins the network,
+checkpoint, snapshot token and canonical ancestry; verified block metrics
+are cached by immutable block ID. It refuses an incomplete window instead of
+returning an estimate over partial data. Current queries use a configurable
+1–720 block window (default 144). History covers the latest 720 blocks, groups
+by UTC hour or day and uses snapshot-bound pagination of up to 100 buckets.
+
+Native Chronik provides canonical block work, timestamps, transaction counts
+and native coinbase output amounts. Its public accounting API does not establish
+gross subsidy, fee burns, circulating supply or allocation of payouts to miner,
+staker and treasury roles; those fields are explicitly null. On the approved
+public testnet only, the energy-spend reference uses the complete, qualified
+native coinbase payout as its denominator and identifies that basis in the
+response. This is a testnet energy reference, not a market or fiat redemption
+price. A payout outside the qualified output format leaves the estimate null.
+Other profiles require qualified miner reward evidence. Unavailable or changed
+native observations return the canonical API error envelope.
+
+For longer daily activity ranges, the recovered [Go/PostgreSQL service](stats/README.md)
+provides canonical block and transaction counts, including reward transactions.
+Configure its separate writer and reader roles, initialize its dedicated
+database, and run the ingest and read-only API processes. The API binds to
+loopback; place its reader alongside the Explorer proxy and set
+`STATS_API_ORIGIN=http://127.0.0.1:8091` (or `--stats-api` for an isolated
+pinned development instance). This enables Network → Daily history.
+The proxy forwards only bounded, explicit UTC date ranges and verifies the
+configured network identity and block-one checkpoint. Historical series
+display their own revision and freshness, including partial catch-up.

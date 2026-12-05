@@ -1,5 +1,8 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {createOracleSource} from './oracle-source.mjs';
+import {isOracleRoute, oracleRead} from './oracle-api.mjs';
+import {historyPath, validDailyRange} from './dist/history.js';
 
 const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
@@ -25,10 +28,21 @@ if (api && !deployed && (api.protocol !== 'http:' || !loopback.includes(api.host
 }
 
 const pinned = deployed || canonicalHost || args.includes('--pinned');
+const statsIndex = args.indexOf('--stats-api');
+const statsEndpoint = statsIndex >= 0 ? args[statsIndex + 1] : process.env.STATS_API_ORIGIN;
+const statsOrigin = statsEndpoint ? new URL(statsEndpoint) : undefined;
+if (statsOrigin && (!pinned || !['http:', 'https:'].includes(statsOrigin.protocol)
+    || statsOrigin.username || statsOrigin.password || statsOrigin.pathname !== '/'
+    || statsOrigin.search || statsOrigin.hash
+    || (!deployed && !loopback.includes(statsOrigin.hostname)))) {
+  throw new Error('Daily statistics require a pinned Explorer and a trusted HTTP(S) origin.');
+}
+let statsBinding;
 let binding;
 let networkLabel;
 let watchHrp;
 let checkpointWire;
+let testnetReference = false;
 if (pinned) {
   if (publicTestnet && process.env.LOTUS_PROFILE_REGISTRY) {
     throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
@@ -63,6 +77,10 @@ if (pinned) {
         checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
+  testnetReference = registry.schema === 'lotus-v2/network-profiles/1' &&
+    id === registry.active_profiles?.testnet && profile.status === 'implemented-testnet' &&
+    profile.owner_approved === true && profile.release_eligible === true &&
+    profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi';
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
     : canonicalHost ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
     : !deployed && profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
@@ -71,6 +89,8 @@ if (pinned) {
     profile_id: profile.chronik_index_profile_id};
   const bytes = Buffer.from(checkpoint, 'hex');
   checkpointWire = (profile.rpc_genesis_byte_order === 'reverse-native' ? bytes.reverse() : bytes).toString('hex');
+  statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
+    index_profile_id: binding.profile_id, block_one: checkpointWire};
 }
 
 const apiPrefixes = ['/v1/explorer', '/v2/explorer/v1'];
@@ -97,6 +117,7 @@ const assets = new Map([
   ['/dist/app.js', ['dist/app.js', 'text/javascript']],
   ['/dist/client.js', ['dist/client.js', 'text/javascript']],
   ['/dist/oracle.js', ['dist/oracle.js', 'text/javascript']],
+  ['/dist/history.js', ['dist/history.js', 'text/javascript']],
   ['/dist/records.js', ['dist/records.js', 'text/javascript']],
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
   ['/dist/mining-cost.js', ['dist/mining-cost.js', 'text/javascript']],
@@ -111,24 +132,25 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
     content: pinned && file === 'index.html' ? content
       .replace('LOTUS EXPLORER', networkLabel)
       .replace('data-watch-hrp=""', 'data-watch-hrp="' + (watchHrp ?? '') + '"')
+      .replace('data-daily-stats=""', 'data-daily-stats="' + (statsOrigin ? 'true' : '') + '"')
       .replace('data-watch-scope=""', 'data-watch-scope="' + Object.values(binding).join(':') + '"')
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
   }];
 })));
 const connectPolicy = pinned ? "'self'" : "'self' http://127.0.0.1:* http://localhost:*";
 
-function unavailable(res, meaning) {
+function unavailable(res, meaning, code = 'index_unavailable') {
   if (!res.headersSent) res.writeHead(503, {'Content-Type': 'application/json'});
   res.end(JSON.stringify({
     api_version: '1',
-    error: {code: 'index_unavailable', meaning},
+    error: {code, meaning},
     snapshot: null,
     coverage: null,
   }));
 }
 
-async function readUpstream(path, options) {
-  const remote = await fetch(new URL(path, api), {...options, redirect: 'error'});
+async function readUpstream(path, options, origin = api) {
+  const remote = await fetch(new URL(path, origin), {...options, redirect: 'error'});
   if (!remote.body) return {status: remote.status, bytes: Buffer.alloc(0)};
   const reader = remote.body.getReader();
   const parts = [];
@@ -184,6 +206,15 @@ async function ready() {
   return valid ? {state, prefix} : null;
 }
 
+const oracleSource = pinned ? createOracleSource({
+  binding, blockOne: checkpointWire,
+  read: async (route, signal) => {
+    const response = await readUpstream(activeUpstreamPrefix + route, {signal});
+    if (response.status !== 200) throw new Error('Native oracle source unavailable');
+    return JSON.parse(response.bytes);
+  },
+}) : null;
+
 const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -212,6 +243,30 @@ const server = http.createServer(async (req, res) => {
         else unavailable(res, 'Chronik is unready or its network binding differs from the configured binding');
         return;
       }
+    }
+    if (incoming.pathname === historyPath && statsOrigin) {
+      if (!deployed && !canonicalHost && req.headers.host !== '127.0.0.1:' + req.socket.localPort) {
+        res.writeHead(421).end(); return;
+      }
+      if (req.method !== 'GET') { res.writeHead(405, {Allow: 'GET'}).end(); return; }
+      if (req.headers['transfer-encoding'] || (req.headers['content-length'] ?? '0') !== '0') {
+        res.writeHead(400, {Connection: 'close'}).end(); return;
+      }
+      const {searchParams} = incoming;
+      const from = searchParams.get('from'), to = searchParams.get('to');
+      if (!/^\?(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}&(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(incoming.search)
+          || [...searchParams.keys()].length !== 2 || !from || !to || !validDailyRange(from, to)) {
+        res.writeHead(400).end(); return;
+      }
+      const remote = await readUpstream(historyPath + '?' + new URLSearchParams({from, to}),
+        {signal: AbortSignal.timeout(15000)}, statsOrigin);
+      if (remote.status !== 200) { unavailable(res, 'Daily chain history is temporarily unavailable'); return; }
+      const series = JSON.parse(remote.bytes);
+      if (!Object.entries(statsBinding).every(([key, value]) => series?.[key] === value)
+          || series.from !== from || series.to !== to) {
+        unavailable(res, 'Daily statistics network, checkpoint or range differs', 'stats_identity_mismatch'); return;
+      }
+      res.writeHead(200, {'Content-Type': 'application/json'}).end(remote.bytes); return;
     }
     const matchedPrefix = apiPrefixes.find(prefix => incoming.pathname.startsWith(prefix + '/'));
     if (matchedPrefix && api) {
@@ -260,6 +315,12 @@ const server = http.createServer(async (req, res) => {
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
       };
       const upstreamPrefix = readyResult?.prefix ?? activeUpstreamPrefix;
+      if (oracleSource && isOracleRoute(routePath)) {
+        const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
+          verified, upstreamOptions.signal, testnetReference);
+        res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
+        return;
+      }
       let remote = await readUpstream(upstreamPrefix + routePath + incoming.search, upstreamOptions);
       if (!pinned && !configuredApiPrefix && remote.status === 404) {
         const resolved = await readStatusWithPrefix(upstreamOptions.signal);
@@ -289,6 +350,11 @@ const server = http.createServer(async (req, res) => {
             return;
           }
         }
+      }
+      if (oracleSource && routePath === '/status' && remote.status === 200) {
+        const state = JSON.parse(remote.bytes);
+        state.capabilities = {...state.capabilities, stats: true, price_oracle: true};
+        remote = {...remote, bytes: Buffer.from(JSON.stringify(state))};
       }
       res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
       return;

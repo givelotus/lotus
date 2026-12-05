@@ -11,3 +11,5 @@
 !manifest.webmanifest
 !style.css
 !server.mjs
+!oracle-api.mjs
+!oracle-source.mjs
