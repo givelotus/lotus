@@ -286,19 +286,18 @@ void main() {
         binding,
         keys,
         client: client,
+        knownNotificationOutpoints: ['${'01' * 32}:0'],
       );
-      expect(calls.map((request) => request.method), [
-        'GET',
-        'POST',
-        'POST',
-        'POST',
-      ]);
+      expect(calls.map((request) => request.method), ['GET', 'POST', 'POST']);
       expect(result.snapshotToken, 'snapshot-a');
       expect(result.notifications, hasLength(1));
       expect(result.targets, hasLength(1));
       expect(result.targets.single.notificationOutpoint, '${'01' * 32}:0');
       expect(result.activeNotificationOutpoints, ['${'01' * 32}:0']);
-      expect(result.outputs, hasLength(1));
+      // Cached notifications still yield their one-time spend key for the
+      // wallet's snapshot-pinned UTXO query, but do not refetch output history.
+      expect(result.targets.single.destinationSecret, isNotNull);
+      expect(result.outputs, isEmpty);
     },
   );
 }
