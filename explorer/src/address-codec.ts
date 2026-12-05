@@ -1,5 +1,5 @@
 import { blake3 } from '@noble/hashes/blake3';
-import { decodeTyped } from '../../../wallets/node-pwa/src/lib/xpiaddr.js';
+import { decodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 
 export function nativeAddress(value: string, hrp: string): { address: string; root: string } {
   try {

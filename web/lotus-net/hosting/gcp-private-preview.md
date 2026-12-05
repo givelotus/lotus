@@ -4,7 +4,7 @@
 
 ## Starting point and ownership
 
-Use the approved `lotus-network` project. The November 26 inventory found zero GKE clusters. The marketing site already serves lotus.net through Cloudflare Pages. The explorer has a tested linux/amd64 container, Deployment, ClusterIP Service, readiness checks and Kustomize overlay. Its Terraform root currently defines only an optional private GCS export bucket. Vase’s live server is a Vite preview process that trusts fixed loopback origins, reads a local RPC cookie and expects a specific block-1 checkpoint. The working Mac daemon is evidence for the source pin; GKE needs a separately built, tested Linux image. [Hosting inventory and Terraform ownership](README.md) · [Explorer deployment guide](../../../explorer/v2/README.md) · [Wallet runbook](../../../wallets/vase-web/README.md)
+Use the approved `lotus-network` project. The November 26 inventory found zero GKE clusters. The marketing site already serves lotus.net through Cloudflare Pages. The explorer has a tested linux/amd64 container, Deployment, ClusterIP Service, readiness checks and Kustomize overlay. Its Terraform root currently defines only an optional private GCS export bucket. Vase’s live server is a Vite preview process that trusts fixed loopback origins, reads a local RPC cookie and expects a specific block-1 checkpoint. The working Mac daemon is evidence for the source pin; GKE needs a separately built, tested Linux image. [Hosting inventory and Terraform ownership](README.md) · [Explorer deployment guide](../../../explorer/README.md) · [Wallet runbook](../../../wallets/vase-web/README.md)
 
 | Component | First private deployment | Owner |
 | --- | --- | --- |
