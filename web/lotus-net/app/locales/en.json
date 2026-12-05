@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Downloads",
-    "metaDescription": "Download the Lotus testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.",
+    "metaDescription": "Download the Lotus testnet node, Lotus Compiler, Vase Web Wallet and protocol test vectors.",
     "heading": "Downloads",
     "lead": "Run a Lotus testnet node, compile smart contracts, open Vase Web, or verify your implementation against published protocol test vectors.",
     "node": {
-      "tag": "Node · 0.34.1-testnet.1",
+      "tag": "Node · 20.0.0-testnet.3",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Full node with embedded Chronik indexer and WebSocket peering for the Lotus testnet. Prebuilt for Linux x86-64; build from source on macOS and ARM64.",
+      "body": "Full node for the Lotus testnet with native Chronik, WebSocket peering and its embedded local browser wallet.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Release notes",
-      "linuxSetup": "Linux setup",
-      "sourceBuild": "macOS / ARM64 build"
+      "linuxSetup": "Node wallet setup",
+      "sourceBuild": "Build from source",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Compiler · v0.1.0 · edition \"2026.2\"",
@@ -264,7 +267,8 @@
       "unixHeading": "Linux and macOS",
       "windowsHeading": "Windows (PowerShell)",
       "archiveIntro": "After verifying and extracting the platform archive with an embedded wallet, open a terminal in the extracted directory. Start the node with a fresh testnet data directory:",
-      "secondTerminal": "In a second terminal in the same directory, get the local wallet URL:"
+      "secondTerminal": "In a second terminal in the same directory, get the local wallet URL:",
+      "verify": "Download the archive and SHA256SUMS to the same folder. Verify the checksum before extracting."
     }
   },
   "getStarted": {

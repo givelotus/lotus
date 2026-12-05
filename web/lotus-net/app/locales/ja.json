@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "ダウンロード",
-    "metaDescription": "Linux x86-64 向け Lotus テストネットノード、Lotus Compiler、Vase Web Wallet、プロトコルテストベクターをダウンロード。macOS と ARM64 ではソースからビルドできます。",
+    "metaDescription": "Lotus テストネットノード、Lotus Compiler、Vase Web Wallet、プロトコルのテストベクトルをダウンロードします。",
     "heading": "ダウンロード",
     "lead": "Lotus テストネットノードの起動、スマートコントラクトのコンパイル、Vase Web の利用、または公開テストベクターによる実装検証を行えます。",
     "node": {
-      "tag": "ノード · 0.34.1-testnet.1",
+      "tag": "ノード · 20.0.0-testnet.3",
       "titlePrefix": "Lotus ノード（",
       "titleSuffix": "）",
-      "body": "Chronik インデクサー内蔵・WebSocket ピアリング対応の Lotus テストネットフルノード。Linux x86-64 向けバイナリを提供し、macOS / ARM64 ではソースからビルドできます。",
+      "body": "ネイティブ Chronik、WebSocket ピアリング、ローカルブラウザーウォレットを内蔵した Lotus テストネットのフルノードです。",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "リリースノート",
-      "linuxSetup": "Linux セットアップ",
-      "sourceBuild": "macOS / ARM64 ビルド"
+      "linuxSetup": "ノードウォレットを設定",
+      "sourceBuild": "ソースからビルド",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "コンパイラ · v0.1.0 · エディション \"2026.2\"",
@@ -264,7 +267,8 @@
       "unixHeading": "Linux と macOS",
       "windowsHeading": "Windows（PowerShell）",
       "archiveIntro": "内蔵ウォレット付きのプラットフォーム用アーカイブを検証して展開したら、展開先でターミナルを開きます。新しいテストネット用データディレクトリでノードを起動します：",
-      "secondTerminal": "同じディレクトリの別のターミナルでローカルウォレットの URL を取得します："
+      "secondTerminal": "同じディレクトリの別のターミナルでローカルウォレットの URL を取得します：",
+      "verify": "アーカイブと SHA256SUMS を同じフォルダーにダウンロードし、展開前にチェックサムを検証します。"
     }
   },
   "getStarted": {

@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Downloads",
-    "metaDescription": "Baixe o nó da testnet do Lotus para Linux x86-64, o Lotus Compiler, a Vase Web Wallet e os vetores de teste do protocolo — ou compile a partir do código-fonte no macOS e ARM64.",
+    "metaDescription": "Baixe o nó da rede de testes Lotus, Lotus Compiler, Vase Web Wallet e vetores de teste do protocolo.",
     "heading": "Downloads",
     "lead": "Execute um nó da testnet do Lotus, compile contratos inteligentes, abra a Vase Web ou verifique sua implementação com os vetores de teste publicados do protocolo.",
     "node": {
-      "tag": "Nó · 0.34.1-testnet.1",
+      "tag": "Nó · 20.0.0-testnet.3",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Nó completo com indexador Chronik integrado e conexão WebSocket para a testnet do Lotus. Pré-compilado para Linux x86-64; compile do código-fonte no macOS e ARM64.",
+      "body": "Nó completo para a rede de testes Lotus com Chronik nativo, conexão WebSocket e carteira local integrada no navegador.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notas de lançamento",
-      "linuxSetup": "Instalação no Linux",
-      "sourceBuild": "Compilação macOS / ARM64"
+      "linuxSetup": "Configurar a carteira do nó",
+      "sourceBuild": "Compilar a partir do código-fonte",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Compilador · v0.1.0 · edição \"2026.2\"",
@@ -264,7 +267,8 @@
       "unixHeading": "Linux e macOS",
       "windowsHeading": "Windows (PowerShell)",
       "archiveIntro": "Após verificar e extrair o arquivo da sua plataforma com a carteira integrada, abra um terminal no diretório extraído. Inicie o nó com um novo diretório de dados da rede de testes:",
-      "secondTerminal": "Em outro terminal no mesmo diretório, obtenha o URL da carteira local:"
+      "secondTerminal": "Em outro terminal no mesmo diretório, obtenha o URL da carteira local:",
+      "verify": "Baixe o arquivo e SHA256SUMS na mesma pasta. Verifique a soma antes de extrair."
     }
   },
   "getStarted": {

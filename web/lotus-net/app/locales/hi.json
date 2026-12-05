@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "डाउनलोड्स",
-    "metaDescription": "Linux x86-64 के लिए Lotus टेस्टनेट नोड, Lotus Compiler, Vase Web Wallet और प्रोटोकॉल टेस्ट वेक्टर्स डाउनलोड करें—या macOS और ARM64 पर सोर्स से बिल्ड करें।",
+    "metaDescription": "Lotus टेस्टनेट नोड, Lotus Compiler, Vase Web Wallet और प्रोटोकॉल टेस्ट वेक्टर डाउनलोड करें।",
     "heading": "डाउनलोड्स",
     "lead": "Lotus टेस्टनेट नोड चलाएँ, स्मार्ट कॉन्ट्रैक्ट्स कम्पाइल करें, Vase Web खोलें, या प्रकाशित प्रोटोकॉल टेस्ट वेक्टर्स के साथ अपने इम्प्लीमेंटेशन को सत्यापित करें।",
     "node": {
-      "tag": "नोड · 0.34.1-testnet.1",
+      "tag": "नोड · 20.0.0-testnet.3",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Lotus टेस्टनेट के लिए एम्बेडेड Chronik इंडेक्सर और WebSocket पीयरिंग के साथ फ़ुल नोड। Linux x86-64 के लिए प्रीबिल्ट; macOS और ARM64 पर सोर्स से बिल्ड करें।",
+      "body": "नेटिव Chronik, WebSocket पीयरिंग और अंतर्निहित स्थानीय ब्राउज़र वॉलेट वाला Lotus टेस्टनेट फुल नोड।",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "रिलीज़ नोट्स",
-      "linuxSetup": "Linux सेटअप",
-      "sourceBuild": "macOS / ARM64 बिल्ड"
+      "linuxSetup": "नोड वॉलेट सेटअप",
+      "sourceBuild": "स्रोत से बनाएँ",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "कम्पाइलर · v0.1.0 · संस्करण \"2026.2\"",
@@ -264,7 +267,8 @@
       "unixHeading": "Linux और macOS",
       "windowsHeading": "Windows (PowerShell)",
       "archiveIntro": "अंतर्निहित वॉलेट वाला प्लेटफ़ॉर्म आर्काइव जाँचकर निकालें और निकाली गई डायरेक्टरी में टर्मिनल खोलें। नई टेस्टनेट डेटा डायरेक्टरी के साथ नोड शुरू करें:",
-      "secondTerminal": "उसी डायरेक्टरी के दूसरे टर्मिनल में स्थानीय वॉलेट का URL प्राप्त करें:"
+      "secondTerminal": "उसी डायरेक्टरी के दूसरे टर्मिनल में स्थानीय वॉलेट का URL प्राप्त करें:",
+      "verify": "आर्काइव और SHA256SUMS एक ही फ़ोल्डर में डाउनलोड करें। निकालने से पहले चेकसम सत्यापित करें।"
     }
   },
   "getStarted": {

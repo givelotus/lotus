@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "Unduhan",
-    "metaDescription": "Unduh node testnet Lotus untuk Linux x86-64, Kompiler Lotus, Dompet Vase Web, dan vektor uji protokol—atau bangun dari kode sumber di macOS dan ARM64.",
+    "metaDescription": "Unduh node jaringan uji Lotus, Lotus Compiler, Vase Web Wallet, dan vektor uji protokol.",
     "heading": "Unduhan",
     "lead": "Jalankan node testnet Lotus, kompilasi kontrak pintar, buka Vase Web, atau verifikasi implementasi Anda terhadap vektor uji protokol yang dipublikasikan.",
     "node": {
-      "tag": "Node · 0.34.1-testnet.1",
+      "tag": "Node · 20.0.0-testnet.3",
       "titlePrefix": "Node Lotus (",
       "titleSuffix": ")",
-      "body": "Node penuh dengan pengindeks Chronik tersemat dan peering WebSocket untuk testnet Lotus. Tersedia siap pakai untuk Linux x86-64; bangun dari kode sumber di macOS dan ARM64.",
+      "body": "Node penuh untuk jaringan uji Lotus dengan Chronik native, peering WebSocket, dan dompet peramban lokal bawaan.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Catatan rilis",
-      "linuxSetup": "Panduan Linux",
-      "sourceBuild": "Build macOS / ARM64"
+      "linuxSetup": "Siapkan dompet node",
+      "sourceBuild": "Bangun dari kode sumber",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "Kompiler · v0.1.0 · edisi \"2026.2\"",
@@ -264,7 +267,8 @@
       "unixHeading": "Linux dan macOS",
       "windowsHeading": "Windows (PowerShell)",
       "archiveIntro": "Setelah memverifikasi dan mengekstrak arsip platform dengan dompet bawaan, buka terminal di direktori hasil ekstraksi. Mulai node dengan direktori data jaringan uji yang baru:",
-      "secondTerminal": "Di terminal lain dalam direktori yang sama, dapatkan URL dompet lokal:"
+      "secondTerminal": "Di terminal lain dalam direktori yang sama, dapatkan URL dompet lokal:",
+      "verify": "Unduh arsip dan SHA256SUMS ke folder yang sama. Verifikasi checksum sebelum mengekstrak."
     }
   },
   "getStarted": {

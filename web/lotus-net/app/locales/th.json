@@ -210,19 +210,22 @@
   },
   "downloads": {
     "pageTitle": "ดาวน์โหลด",
-    "metaDescription": "ดาวน์โหลดโหนดเทสต์เน็ต Lotus สำหรับ Linux x86-64, Lotus Compiler, Vase Web Wallet และชุดเวกเตอร์ทดสอบโปรโตคอล—หรือคอมไพล์จากซอร์สโค้ดบน macOS และ ARM64",
+    "metaDescription": "ดาวน์โหลดโหนดเครือข่ายทดสอบ Lotus, Lotus Compiler, Vase Web Wallet และเวกเตอร์ทดสอบโปรโตคอล",
     "heading": "ดาวน์โหลด",
     "lead": "รันโหนดเทสต์เน็ต Lotus คอมไพล์สมาร์ตคอนแทรกต์ เปิด Vase Web หรือตรวจสอบการพัฒนาของคุณเทียบกับชุดเวกเตอร์ทดสอบโปรโตคอลที่เผยแพร่ไว้",
     "node": {
-      "tag": "โหนด · 0.34.1-testnet.1",
+      "tag": "โหนด · 20.0.0-testnet.3",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "ฟูลโหนดพร้อมตัวทำดัชนี Chronik ในตัวและการเชื่อมต่อเพียร์ผ่าน WebSocket สำหรับเทสต์เน็ต Lotus มีไฟล์พร้อมใช้งานสำหรับ Linux x86-64 ส่วนบน macOS และ ARM64 สามารถคอมไพล์จากซอร์สโค้ดได้",
+      "body": "ฟูลโหนดสำหรับเครือข่ายทดสอบ Lotus พร้อม Chronik แบบเนทีฟ การเชื่อมต่อ WebSocket และกระเป๋าเงินเบราว์เซอร์ในเครื่อง",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "บันทึกประจำรุ่น",
-      "linuxSetup": "การติดตั้งบน Linux",
-      "sourceBuild": "การคอมไพล์บน macOS / ARM64"
+      "linuxSetup": "ตั้งค่ากระเป๋าเงินโหนด",
+      "sourceBuild": "สร้างจากซอร์สโค้ด",
+      "linuxArm64": "Linux ARM64 (.tar.gz)",
+      "macIntel": "macOS Intel (.tar.gz)",
+      "windowsZip": "Windows x86-64 (.zip)"
     },
     "compiler": {
       "tag": "คอมไพเลอร์ · v0.1.0 · รุ่น \"2026.2\"",
@@ -264,7 +267,8 @@
       "unixHeading": "Linux และ macOS",
       "windowsHeading": "Windows (PowerShell)",
       "archiveIntro": "หลังจากตรวจสอบและแตกไฟล์สำหรับแพลตฟอร์มที่มีกระเป๋าเงินในตัว ให้เปิดเทอร์มินัลในโฟลเดอร์ที่แตกไฟล์แล้ว เริ่มโหนดด้วยโฟลเดอร์ข้อมูลเครือข่ายทดสอบใหม่:",
-      "secondTerminal": "ในเทอร์มินัลอีกหน้าต่างหนึ่งของโฟลเดอร์เดียวกัน ให้รับ URL ของกระเป๋าเงินในเครื่อง:"
+      "secondTerminal": "ในเทอร์มินัลอีกหน้าต่างหนึ่งของโฟลเดอร์เดียวกัน ให้รับ URL ของกระเป๋าเงินในเครื่อง:",
+      "verify": "ดาวน์โหลดไฟล์และ SHA256SUMS ไปยังโฟลเดอร์เดียวกัน ตรวจสอบเช็กซัมก่อนแตกไฟล์"
     }
   },
   "getStarted": {
