@@ -405,6 +405,7 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
     final seenEphemeral = <String>{};
     final known = knownNotificationOutpoints.toSet();
     final active = <String>{};
+    final uncachedTargets = <String>{};
     for (final item in notificationHistory.items) {
       final record = item['record'];
       if (record is! Map || record['is_burn'] != true) continue;
@@ -424,10 +425,6 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
       final outpoint = '${txid.toLowerCase()}:$outIdx';
       if (outIdx is! String && outIdx is! int) continue;
       if (!RegExp(r'^(0|[1-9][0-9]*)$').hasMatch('$outIdx')) continue;
-      if (known.contains(outpoint)) {
-        active.add(outpoint);
-        continue;
-      }
       final ephemeral = _fromHex(branches[1] as String);
       final recognition = _fromHex(branches[2] as String);
       if (ephemeral.length != 32 || recognition.length != 32) continue;
@@ -440,6 +437,9 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
       );
       if (target == null || !seenEphemeral.add(_hex(ephemeral))) continue;
       active.add(outpoint);
+      if (!known.contains(outpoint)) {
+        uncachedTargets.add(_hex(target.destinationRoot));
+      }
       final targetWithOutpoint = LotusPaymentCodeTarget(
         notificationMarker: target.notificationMarker,
         ephemeralPublicKey: target.ephemeralPublicKey,
@@ -455,12 +455,10 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
     }
 
     final recoveredOutputs = <Map<String, Object?>>[];
-    for (var start = 0; start < targets.length; start += 32) {
-      final end = (start + 32).clamp(0, targets.length);
-      final roots = targets
-          .sublist(start, end)
-          .map((target) => _hex(target.destinationRoot))
-          .toList();
+    final rootsToFetch = uncachedTargets.toList()..sort();
+    for (var start = 0; start < rootsToFetch.length; start += 32) {
+      final end = (start + 32).clamp(0, rootsToFetch.length);
+      final roots = rootsToFetch.sublist(start, end);
       final history = await _fetchPaymentCodeHistory(
         httpClient,
         outputsUri,
