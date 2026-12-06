@@ -52,13 +52,30 @@ class BlockWireTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 complete_transaction_root(txs, TX, CHAIN)
         # Same TxID despite different arguments, no output insertion to catch it.
-        a, b = ordinary(), ordinary(arguments=(b'x',))
-        with self.assertRaisesRegex(ValueError, 'duplicate transaction id'):
-            complete_transaction_root((cb(), a, b), TX, CHAIN)
         burned = Output(2, 0, None, (bytes(32),), ())
         with self.assertRaisesRegex(ValueError, 'duplicate transaction id'):
             complete_transaction_root((cb(), ordinary(outputs=(burned,)),
                 ordinary(arguments=(b'x',), outputs=(burned,))), TX, CHAIN)
+
+    def test_every_transaction_has_an_output(self):
+        # C06: a transaction with no outputs is invalid, ordinary or coinbase.
+        # One that should carry nothing forward uses a burn output.
+        from lotus_v2_reference.signing import SigningError, _output_bytes, decode_transaction
+        burned = Output(2, 0, None, (bytes(32),), ())
+        empty = ordinary()
+        with self.assertRaisesRegex(SigningError, 'transaction header'):
+            encode_transaction(empty, TX)
+        with self.assertRaisesRegex(SigningError, 'transaction header'):
+            encode_transaction(replace(cb(), outputs=()), TX)
+        with self.assertRaisesRegex(ValueError, 'transaction header'):
+            complete_transaction_root((cb(), empty), TX, CHAIN)
+        wire = encode_transaction(ordinary(outputs=(burned,)), TX)
+        self.assertEqual(decode_transaction(wire, TX).outputs, (burned,))
+        # The same bytes with the output count set to zero and the output cut.
+        self.assertEqual(wire[14:16], b"\x01\x00")
+        stripped = wire[:14] + b"\x00\x00" + wire[16:len(wire) - len(_output_bytes(burned))]
+        with self.assertRaisesRegex(ValueError, 'transaction count'):
+            decode_transaction(stripped, TX)
 
     def test_frame_mutations(self):
         wire = framed((cb(),))
