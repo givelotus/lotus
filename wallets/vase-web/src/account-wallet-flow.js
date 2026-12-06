@@ -1,4 +1,4 @@
-import { createBackupClient, sameWalletScope, matchWalletChain } from './account-backup-client.js';
+import { createBackupClient,createBackupAssertionPool, sameWalletScope, matchWalletChain } from './account-backup-client.js';
 import {
   createWalletEnvelope, unlockWalletEnvelope, enrollWalletWrap, removeWalletWrap, deriveAccountWalletId, walletEnvelopeDigest,
 } from './account-wallet-envelope.js';
@@ -68,8 +68,8 @@ export async function openLocalPasskeyWallet(authority, record, mapping) {
 }
 export async function inspectCloudWallets(authority, auth, chain) {
   const api=createBackupClient(authority,auth,chain);
-  await api.qualify();
-  return api.list();
+  try {await api.qualify(); return await api.list();}
+  finally {api.close();}
 }
 
 // Caller holds the wallet's exclusive Web Lock. The current check is made
@@ -169,15 +169,19 @@ export async function openAccountWallet({action, auth, credential, authority, ch
     }
     throw new Error('Unknown account wallet action.');
   } catch(error) {clearUnlocked(opened);throw error;}
+  finally {api.close();}
 }
 
 // Writes are explicit and use a scope bound to the local authenticated wallet.
 // Never use server revision from a list to force-overwrite divergent ciphertext.
-async function eligibleWalletEnvelope(record,unlocked,authority,auth) {
+async function eligibleCredentialIds(authority,auth) {
   const account=await authority.account();
   if(account.accountId!==auth.accountId||account.credentialEpoch!==auth.credentialEpoch||!account.opaqueCredentialId)throw new Error('The account credentials changed. Sign in again.');
   const passkeys=await authority.listPasskeys();
-  const allowed=new Set([account.opaqueCredentialId,...passkeys.map(key=>key.credentialId)]);
+  return new Set([account.opaqueCredentialId,...passkeys.map(key=>key.credentialId)]);
+}
+async function eligibleWalletEnvelope(record,unlocked,authority,auth,knownAllowed) {
+  const allowed=knownAllowed??await eligibleCredentialIds(authority,auth);
   let envelope=record.envelope;
   for(const wrap of envelope.Wraps.slice()) {
     if(!allowed.has(wrap.CredentialID))envelope=await removeWalletWrap(record.scope,envelope,unlocked,wrap.CredentialID);
@@ -185,12 +189,13 @@ async function eligibleWalletEnvelope(record,unlocked,authority,auth) {
   return envelope;
 }
 export async function manageAccountWallet({action,auth,credential,authority,chain,checkpoint,seed,
-  ensureCurrent,confirm=false,passkey,removeCredentialId,newPassword,email}) {
-  const api=createBackupClient(authority,auth,chain);
-  const prior=inspectAccountWallet(checkpoint);
-  assertAccountRecord(prior,auth,chain);
+  ensureCurrent,confirm=false,passkey,removeCredentialId,newPassword,email,rotationClock=()=>globalThis.performance.now()}) {
+  const assertionPool=createBackupAssertionPool(authority,auth);
+  const api=createBackupClient(authority,auth,chain,{assertionPool});
   let unlocked,saved;
   try {
+    const prior=inspectAccountWallet(checkpoint);
+    assertAccountRecord(prior,auth,chain);
     unlocked=await unlockWalletEnvelope(prior.scope,prior.envelope,credential);
     if(!equalSeed(unlocked.seed,seed)) throw new Error('This account does not unlock the open wallet.');
     ensureCurrent();
@@ -239,13 +244,18 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       // current credential and match the trusted release profile. No partial
       // account activation occurs when any wallet fails this check.
       const others=[];
+      const clients=new Map([[prior.scope.ProfileID,api]]);
       for(const item of records.filter(item=>!item.deleted&&!sameWalletScope(item.scope,prior.scope))) {
         ensureCurrent();
         const profile=qualifiedHistoricalBackupProfile(item.scope.ProfileID,item.scope.Checkpoint);
         const otherChain={ProfileID:item.scope.ProfileID,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex};
         if(!matchWalletChain(item.scope,otherChain))throw new Error('An account wallet backup does not belong to a trusted network.');
-        const otherApi=createBackupClient(authority,auth,otherChain);
-        await otherApi.qualify();
+        let otherApi=clients.get(item.scope.ProfileID);
+        if(!otherApi) {
+          otherApi=createBackupClient(authority,auth,otherChain,{assertionPool});
+          await otherApi.qualify();
+          clients.set(item.scope.ProfileID,otherApi);
+        }
         const remote=await otherApi.get(item.scope);
         if(remote.revision!==item.revision)throw new Error('Another backup changed. Refresh before changing your password.');
         const proof=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
@@ -261,13 +271,20 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       // old wrapper and persist a tested independent candidate before activation.
       let candidate,verified,activationAttempted=false;
       try {
+        const allowed=await eligibleCredentialIds(authority,auth);
+        const deadline=rotationClock()+165_000;
+        const rotationCheck=()=>{
+          ensureCurrent();
+          if(rotationClock()>=deadline)throw new Error('Password change preparation timed out. The current password remains active. Try again on a stable connection.');
+        };
         candidate=await authority.prepareOpaqueRegistration(newPassword,{purpose:'change'});
+        rotationCheck();
         if(candidate.accountId!==auth.accountId||candidate.credentialEpoch!==auth.credentialEpoch+1)throw new Error('Account changed during password setup.');
         const nextCredential=walletCredential(candidate,'opaque-export');
-        ensureCurrent();
-        const eligible=await eligibleWalletEnvelope(prior,unlocked,authority,auth);
+        rotationCheck();
+        const eligible=await eligibleWalletEnvelope(prior,unlocked,authority,auth,allowed);
         const envelope=await enrollWalletWrap(prior.scope,eligible,unlocked,nextCredential);
-        ensureCurrent();
+        rotationCheck();
         saved=await saveAccountWallet(prior.scope,envelope,credential,{expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
         clearUnlocked(saved); saved=null;
         // Re-read and decrypt the persisted candidate with the new wrapping
@@ -277,7 +294,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
         if(!equalSeed(verified.seed,seed))throw new Error('The new password wrapper did not open the same wallet.');
         clearUnlocked(verified);verified=null;
         if(remoteSummary&&!remoteSummary.deleted) {
-          ensureCurrent();
+          rotationCheck();
           const written=await api.put(current.scope,current.revision,current.envelope);
           const readback=await api.get(current.scope);
           if(readback.revision!==written.revision)throw new Error('The remote backup changed. The current password remains active.');
@@ -286,18 +303,18 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
           verified=await unlockWalletEnvelope(readback.scope,readback.envelope,nextCredential);
           if(!equalSeed(verified.seed,seed))throw new Error('The new backup wrapper did not open the same wallet.');
           clearUnlocked(verified);verified=null;
-          ensureCurrent();
+          rotationCheck();
           saved=await saveAccountWallet(current.scope,readback.envelope,credential,{expected:current,revision:readback.revision,synced:true});
           clearUnlocked(saved);saved=null;
         }
         for(const {api:otherApi,remote} of others) {
-          ensureCurrent();
+          rotationCheck();
           let otherUnlocked,otherProof;
           try {
             otherUnlocked=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
-            const eligible=await eligibleWalletEnvelope(remote,otherUnlocked,authority,auth);
+            const eligible=await eligibleWalletEnvelope(remote,otherUnlocked,authority,auth,allowed);
             const next=await enrollWalletWrap(remote.scope,eligible,otherUnlocked,nextCredential);
-            ensureCurrent();
+            rotationCheck();
             const written=await otherApi.put(remote.scope,remote.revision,next);
             const readback=await otherApi.get(remote.scope);
             if(readback.revision!==written.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(next))throw new Error('Another wallet backup changed during password preparation.');
@@ -305,8 +322,9 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
             if(!equalSeed(otherProof.seed,otherUnlocked.seed))throw new Error('Another wallet backup could not be verified under the new password.');
           }finally{clearUnlocked(otherUnlocked);clearUnlocked(otherProof);}
         }
-        ensureCurrent();
+        rotationCheck();
         activationAttempted=true;
+        assertionPool.clear();
         try {await candidate.activate({recoveryAcknowledged:true});}
         catch {throw new Error('Password activation outcome is uncertain. Both wrappers are retained. Check sign-in with the new password before retrying.');}
         let confirmed;
@@ -376,5 +394,5 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       return remote.revision;
     }
     throw new Error('Unknown account backup action.');
-  }finally{clearUnlocked(unlocked);clearUnlocked(saved);}
+  }finally{assertionPool.clear();clearUnlocked(unlocked);clearUnlocked(saved);}
 }

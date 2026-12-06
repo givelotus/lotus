@@ -72,7 +72,8 @@ function dispose() {
 function showError(failure) {
   // SDK errors never include server-supplied messages or secret material.
   const code=failure?.data?.code;
-  if(code==='AUTHENTICATION_FAILED') error.value='Could not sign in. Check your Lotus account credentials.';
+  if(failure?.statusCode===429 || failure?.status===429) error.value='The Lotus account service is temporarily rate limited. Wait before trying again.';
+  else if(code==='AUTHENTICATION_FAILED') error.value='Could not sign in. Check your Lotus account credentials.';
   else if(code==='ACCOUNT_UNAVAILABLE') error.value='The Lotus account service is unavailable.';
   else if(code?.startsWith('PASSKEY_')) error.value='Could not use this passkey. Use your Lotus account password or recovery code.';
   else error.value=failure instanceof Error ? failure.message : 'Could not complete the wallet action.';
