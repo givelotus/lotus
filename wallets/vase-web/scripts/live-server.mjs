@@ -2,7 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
-import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount } from './shared-account-proxy.mjs';
+import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast } from './shared-account-proxy.mjs';
 import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
 
 const host = '127.0.0.1';
@@ -140,7 +140,7 @@ async function gateway(request, response, next, origin, account) {
   const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
   const query = request.method === 'POST' && (nativeBranch || (!hosted && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path)));
   const broadcast = request.method === 'POST' && path === '/broadcast-tx'
-    && account?.mode !== 'local' && account?.mode !== 'stage';
+    && allowQualifiedBroadcast(accountRuntime);
   if (!read && !query && !broadcast) {
     send(response, 404, { error: 'Chronik route unavailable in the lab.' });
     return;

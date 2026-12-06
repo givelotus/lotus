@@ -135,6 +135,8 @@ const authRoutes = new Set([
   'POST /api/auth/passkey/register/finish',
   'POST /api/auth/passkey/remove',
   'POST /api/auth/vase-assertion',
+  'POST /api/auth/email-change/start',
+  'POST /api/auth/email-change/finish',
   'POST /api/auth/start-enrollment',
   'POST /api/auth/complete-enrollment',
   'POST /api/auth/enrollment-details',
@@ -143,6 +145,12 @@ const authRoutes = new Set([
   'POST /api/auth/request-password-reset',
   'POST /api/auth/reset-password',
 ]);
+
+// Stage retains a separate ordinary HTTP listener for readiness; neither
+// listener may broadcast synthetic qualification transactions.
+export function allowQualifiedBroadcast(runtime) {
+  return runtime?.mode !== 'stage' && runtime?.mode !== 'local';
+}
 
 export function sharedRoute(method, path) {
   if (typeof path !== 'string' || path.length > 2_048 || path.includes('?') || path.includes('%')) return null;

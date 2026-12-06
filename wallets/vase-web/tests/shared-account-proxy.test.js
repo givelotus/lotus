@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:https';
 import { Readable } from 'node:stream';
 import { sharedAccountBuildMarker, sharedAccountRuntime, sharedRoute,
-  trustedVisitor, proxySharedAccount } from '../scripts/shared-account-proxy.mjs';
+  trustedVisitor, proxySharedAccount, allowQualifiedBroadcast } from '../scripts/shared-account-proxy.mjs';
 
 test('shared accounts are qualified by the hosted wallet build and exact route', () => {
   assert.equal(sharedAccountBuildMarker({}), null);
@@ -21,6 +21,13 @@ test('shared accounts are qualified by the hosted wallet build and exact route',
     '/api/auth/opaque/login/finish?scope=other', '/api/auth/%6fpaque/login/finish']) {
     assert.equal(sharedRoute('POST', p), null);
   }
+});
+
+test('stage primary and secondary listeners share the no-broadcast environment policy', () => {
+  assert.equal(allowQualifiedBroadcast(null), true); // legacy release
+  assert.equal(allowQualifiedBroadcast({ mode: 'prod' }), true);
+  assert.equal(allowQualifiedBroadcast({ mode: 'stage' }), false);
+  assert.equal(allowQualifiedBroadcast({ mode: 'local' }), false);
 });
 
 test('only the connected client and pinned forwarding rule are trusted from the GFE', () => {
