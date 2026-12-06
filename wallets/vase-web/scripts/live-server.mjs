@@ -2,7 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
-import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast } from './shared-account-proxy.mjs';
+import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } from './shared-account-proxy.mjs';
 import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
 
 const host = '127.0.0.1';
@@ -73,7 +73,7 @@ async function gateway(request, response, next, origin, account) {
   // Requests for wallet data and Chronik continue to require a same-origin context.
   const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html' || request.url === launcherEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
-  if (request.headers.host !== originHost || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+  if (!exactRequestHost(request, originHost) || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
@@ -198,7 +198,7 @@ async function stageSiteGateway(request, response, next, account) {
   response.setHeader('x-content-type-options', 'nosniff');
   response.setHeader('cache-control', 'no-store');
   response.setHeader('x-robots-tag', 'noindex, nofollow');
-  if (request.headers.host !== 'localhost:18444'
+  if (!exactRequestHost(request, 'localhost:18444')
       || (request.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(request.headers['sec-fetch-site']))) {
     send(response, 403, { error: 'Open the private Citizens qualification site at its configured origin.' });
     return;
