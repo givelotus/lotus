@@ -1,5 +1,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
+import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
+import MemberAccountSecurity from './MemberAccountSecurity.vue'
 import LotusiaCard from './LotusiaCard.vue'
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
@@ -10,7 +12,10 @@ import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invi
 
 useHead({ title: 'Lotusia Citizens' })
 const route = useRoute()
-const { hostedReview: reviewBuild, publicCitizens, localMemberPilot, firstFundsPilot, mailboxEnrollment } = useRuntimeConfig().public
+const router = useRouter()
+// Mailbox proof is transient: never retain it in browser storage or show it in markup.
+const emailChangeToken = shallowRef('')
+const { hostedReview: reviewBuild, publicCitizens, localMemberPilot, firstFundsPilot, mailboxEnrollment, sharedAccountAuth } = useRuntimeConfig().public
 const hostedReview = reviewBuild || publicCitizens
 if (publicCitizens) useHead({ script: [{
   key: 'citizens-entry',
@@ -26,10 +31,12 @@ const walletAddressHash = '#vase-address'
 const miningDestination = computed(() => route.hash === miningHash)
 const walletAddressDestination = computed(() => route.hash === walletAddressHash)
 const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
-const accountDestination = computed(() => firstFundsDestination.value ? firstFundsHash
+const accountDestination = computed(() => sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security') ? '#account-security'
+  : firstFundsDestination.value ? firstFundsHash
   : [walletAddressHash, miningHash].includes(route.hash) ? route.hash
   : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
 const activePanel = computed(() => {
+  if (sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security')) return 'security'
   if (route.hash === miningHash && publicCitizens) return 'mining'
   if (route.hash === walletAddressHash || route.hash === miningHash) return 'wallet'
   if (emailDestination.value) return 'email'
@@ -37,16 +44,21 @@ const activePanel = computed(() => {
   return 'overview'
 })
 const showPanel = panel => !publicCitizens || activePanel.value === panel
-const sections = [
+const { t } = useI18n({ useScope: 'global' })
+const sections = computed(() => [
   ['overview', '#overview', 'Overview'],
   ['wallet', walletAddressHash, 'Receiving address'],
   ['mining', miningHash, 'Mining Pool'],
   ['email', '#email-preferences', 'Email'],
   ['membership', '#membership', 'Membership'],
-]
-const sectionLabel = computed(() => sections.find(([panel]) => panel === activePanel.value)?.[2])
+  ...(sharedAccountAuth ? [['security', '#account-security', t('accountSecurity.heading')]] : []),
+])
+const sectionLabel = computed(() => sections.value.find(([panel]) => panel === activePanel.value)?.[2])
 
-const { t } = useI18n({ useScope: 'global' })
+const accountClient = createSharedAccountClient()
+const passkeyAvailable = ref(false)
+onMounted(() => { passkeyAvailable.value = supportsPasskey() })
+const legacyMigration = ref(false)
 const mode = ref(publicCitizens ? 'signin' : 'signup')
 const dualEntry = computed(() => publicCitizens && mailboxEnrollment && mode.value === 'signin')
 const signupEmail = ref('')
@@ -229,6 +241,28 @@ async function accountSessionChanged() {
   if (document.activeElement === document.body) authHeading.value?.focus()
 }
 
+function readEmailChangeLink() {
+  if (!sharedAccountAuth || !location.hash.startsWith('#email-change=')) return false
+  const match = /^#email-change=([a-zA-Z0-9_-]{43})$/.exec(location.hash)
+  history.replaceState(history.state, '', location.pathname + location.search)
+  void router.replace({ hash: '#account-security' })
+  emailChangeToken.value = match?.[1] ?? ''
+  if (!match) error.value = t('accountSecurity.emailLinkInvalid')
+  else message.value = t('accountSecurity.emailLinkNotice')
+  return true
+}
+function dismissEmailChangeLink() {
+  emailChangeToken.value = ''
+}
+async function emailChanged() {
+  dismissEmailChangeLink()
+  try {
+    showMember(await $fetch('/api/member', { retry: 0 }))
+    message.value = t('accountSecurity.emailChanged')
+    void router.replace({ hash: '#account-security' })
+  } catch { await accountSessionChanged() }
+}
+
 function readEnrollmentLink() {
   if (!mailboxEnrollment || !location.hash.startsWith('#enroll=')) return false
   const match = /^#enroll=([A-Za-z0-9_-]{43})$/.exec(location.hash)
@@ -249,6 +283,7 @@ function readEnrollmentLink() {
 }
 
 async function handleEnrollmentHash() {
+  if (readEmailChangeLink()) return
   if (readEnrollmentLink() && !loading.value) {
     await resolveEnrollmentEmail()
     await nextTick()
@@ -279,6 +314,7 @@ onBeforeUnmount(() => {
 onNuxtReady(async () => {
   const root = document.documentElement
   const knownGuest = publicCitizens && root.hasAttribute('data-citizens-guest')
+  readEmailChangeLink()
   const fromEnrollmentLink = readEnrollmentLink()
   if (mailboxEnrollment) window.addEventListener('hashchange', handleEnrollmentHash)
   const entry = new URL(location.href)
@@ -390,6 +426,7 @@ function closeDrawerFromKeyboard(event) {
 
 const citizensPanelHashes = new Set(['', '#overview', '#membership', walletAddressHash, miningHash, sponsorshipHash, ...emailHashes])
 if (firstFundsPilot) citizensPanelHashes.add(firstFundsHash)
+if (sharedAccountAuth) citizensPanelHashes.add('#account-security')
 watch(() => route.hash, (hash) => {
   if (!publicCitizens || !member.value) return
   drawerOpen.value = false
@@ -418,6 +455,7 @@ function clearTradeInvitation() {
 
 function setMode(next) {
   mode.value = next
+  legacyMigration.value = false
   enrollmentToken = ''
   enrollmentEmail.value = ''
   showPassword.value = false
@@ -458,17 +496,31 @@ async function submit(event, signupCard = false) {
         error.value = 'The passwords must match.'
         return
       }
-      await $fetch('/api/auth/complete-enrollment', {
-        method: 'POST',
-        retry: 0,
-        body: {
-          token: enrollmentToken, password: password.value,
-          ...(publicCitizens && { lotusUpdates: event.submitter?.value !== 'account-only' }),
-        },
-      })
-      if (publicCitizens) email.value = enrollmentEmail.value
-      await switchMode('signin')
-      message.value = 'Account created. Sign in with the password you just chose.'
+      if (sharedAccountAuth) {
+        const session = await accountClient.registerOpaque(password.value, {
+          purpose: 'enroll', token: enrollmentToken,
+          lotusUpdates: event.submitter?.value !== 'account-only',
+        })
+        session.exportKey.fill(0)
+        password.value = ''
+        enrollmentToken = ''
+        enrollmentEmail.value = ''
+        showMember(await $fetch('/api/member'))
+        mode.value = 'signin'
+        message.value = t('accountSecurity.enrolled')
+      } else {
+        await $fetch('/api/auth/complete-enrollment', {
+          method: 'POST',
+          retry: 0,
+          body: {
+            token: enrollmentToken, password: password.value,
+            ...(publicCitizens && { lotusUpdates: event.submitter?.value !== 'account-only' }),
+          },
+        })
+        if (publicCitizens) email.value = enrollmentEmail.value
+        await switchMode('signin')
+        message.value = 'Account created. Sign in with the password you just chose.'
+      }
     } else if (mailboxEnrollment && (submittedMode === 'signup' || submittedMode === 'verify')) {
       const address = (signupCard ? signupEmail.value : email.value).trim()
       if (address.toLowerCase() === requestedEmail.value.toLowerCase() && Date.now() - requestedAt < 120_000) {
@@ -497,10 +549,18 @@ async function submit(event, signupCard = false) {
       setMode('signin')
       message.value = 'Follow the verification link before signing in.'
     } else {
-      await $fetch('/api/auth/sign-in/email', {
-        method: 'POST',
-        body: { email: email.value.trim(), password: password.value },
-      })
+      if (sharedAccountAuth && !legacyMigration.value) {
+        const session = await accountClient.loginOpaque(email.value, password.value)
+        session.exportKey.fill(0)
+      } else if (sharedAccountAuth) {
+        const session = await accountClient.migrateLegacy(email.value, password.value)
+        session.exportKey.fill(0)
+      } else {
+        await $fetch('/api/auth/sign-in/email', {
+          method: 'POST',
+          body: { email: email.value.trim(), password: password.value },
+        })
+      }
       showMember(await $fetch('/api/member'))
       password.value = ''
       await nextTick()
@@ -526,7 +586,26 @@ async function submit(event, signupCard = false) {
     } else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
     else if (submittedMode === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
     else if (submittedMode === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
-    else error.value = submittedMode === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
+    else error.value = submittedMode === 'signin' ? (sharedAccountAuth ? t('accountSecurity.signinFailed') : 'Sign-in failed. Check your email and password.') : 'The account could not be created. Try again.'
+  } finally {
+    if (sharedAccountAuth) password.value = ''
+    busy.value = false
+  }
+}
+
+async function signInPasskey() {
+  if (busy.value || !passkeyAvailable.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const session = await accountClient.loginPasskey()
+    session.prfKey?.fill(0)
+    password.value = ''
+    showMember(await $fetch('/api/member'))
+    await nextTick()
+    if (accountDestination.value) focusAccountDestination()
+  } catch {
+    error.value = t('accountSecurity.passkeyFailed')
   } finally {
     busy.value = false
   }
@@ -590,6 +669,7 @@ async function signOut() {
     tradeCode.value = ''
     email.value = ''
     signupEmail.value = ''
+    dismissEmailChangeLink()
     setMode('signin')
     message.value = 'You signed out.'
     await nextTick()
@@ -887,6 +967,8 @@ async function changeSponsorRecognition(event) {
         <MemberMeetupEmail v-if="canUseMeetups" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
           @session-changed="accountSessionChanged" />
       </section>
+      <MemberAccountSecurity v-if="sharedAccountAuth && showPanel('security')" :key="member.email" :email="member.email" :email-change-token="emailChangeToken"
+        @session-changed="accountSessionChanged" @email-changed="emailChanged" @dismiss-email-change="dismissEmailChangeLink" />
       <MemberWalletAddress v-if="member.canLinkWallet" ref="walletPanel" :key="member.email" :email="member.email"
         :separate-mining="publicCitizens" :show-wallet="showPanel('wallet')" :show-mining="showPanel('mining')"
         @session-changed="accountSessionChanged"
@@ -972,8 +1054,13 @@ async function changeSponsorRecognition(event) {
       </template>
       <button v-else type="submit" :disabled="busy">{{ ({
         recover: 'Request a reset link', verify: 'Send verification link',
-        signup: mailboxEnrollment ? t('citizensAuth.emailLink') : 'Create account', signin: t('citizensAuth.signIn'), enroll: 'Create account',
+        signup: mailboxEnrollment ? t('citizensAuth.emailLink') : 'Create account', signin: legacyMigration ? t('accountSecurity.migrate') : t('citizensAuth.signIn'), enroll: 'Create account',
       })[mode] }}</button>
+      <template v-if="sharedAccountAuth && mode === 'signin'">
+        <button v-if="passkeyAvailable" class="secondary-action" type="button" :disabled="busy" @click="signInPasskey">{{ t('accountSecurity.passkeySignin') }}</button>
+        <button class="quiet-action" type="button" :aria-pressed="legacyMigration" :disabled="busy" @click="legacyMigration = !legacyMigration">{{ t(legacyMigration ? 'accountSecurity.useOpaque' : 'accountSecurity.legacySignin') }}</button>
+        <p v-if="legacyMigration">{{ t('accountSecurity.legacyWarning') }}</p>
+      </template>
       <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">{{ t('citizensAuth.forgotPassword') }}</button>
       <button v-if="mode === 'signin' && !dualEntry" class="secondary-action" type="button" :disabled="busy" @click="switchMode(mailboxEnrollment ? 'signup' : 'verify')">
         {{ mailboxEnrollment ? 'Request a new account link' : 'Request a new verification link' }}

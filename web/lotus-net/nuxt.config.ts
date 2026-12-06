@@ -6,6 +6,12 @@ const hostedReview = process.env.LOTUS_HOSTED_REVIEW === "1"
 if (publicBuild && hostedReview) {
   throw new Error('Choose either the public marketing build or the hosted reviewer build.')
 }
+const opaqueServerKeys = JSON.parse(process.env.LOTUS_OPAQUE_SERVER_KEYS ?? '{}')
+if (!opaqueServerKeys || Array.isArray(opaqueServerKeys) || typeof opaqueServerKeys !== 'object') throw new Error('Invalid OPAQUE server key configuration.')
+for (const [origin, pin] of Object.entries(opaqueServerKeys)) {
+  const parsed = new URL(origin)
+  if (parsed.origin !== origin || (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1')) || typeof pin !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(pin)) throw new Error('Invalid OPAQUE server key configuration.')
+}
 const hostedWallet = 'https://wallet.lotus.net/live.html'
 const hostedExplorer = 'https://explorer.lotus.net/'
 const peerTestnetReview = integratedReview && process.env.LOTUS_PEER_TESTNET_REVIEW === "1"
@@ -127,6 +133,8 @@ export default defineNuxtConfig({
       firstFundsPilot: memberPilot && process.env.LOTUS_MEMBER_FIRST_FUNDS === "1",
       publicCitizens,
       publicMining,
+      opaqueServerKeys,
+      sharedAccountAuth: publicCitizens && process.env.LOTUS_SHARED_ACCOUNT_AUTH === "1",
       mailboxEnrollment: publicCitizens || (memberPilot && process.env.LOTUS_CITIZENS_MAILBOX_ENROLLMENT === "1"),
       hostedReview,
     },
