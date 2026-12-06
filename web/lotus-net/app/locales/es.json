@@ -51,9 +51,10 @@
     "metaTitle": "Lotus · El dinero es lo que hacemos de él.",
     "metaDescription": "Efectivo digital bajo tu control: instantáneo, seguro al hacer clic, imposible de inflar en secreto y lanzado regalándolo.",
     "hero": {
+      "eyebrow": "Dinero sólido para todas las personas de la Tierra",
       "headingPrefix": "El dinero es lo que ",
       "headingEmphasis": "hacemos de él.",
-      "promise": "Efectivo digital bajo tu control: instantáneo, seguro al hacer clic, imposible de inflar en secreto y lanzado regalándolo.",
+      "promise": "El dinero roto grava en silencio cada hora de trabajo humano. Lotus (XPI) es efectivo digital abierto construido desde cero para reemplazarlo: instantáneo, imposible de inflar en secreto, seguro al firmar y distribuido empezando por regalarlo.",
       "ctaWallet": "Abrir Vase Web",
       "ctaWhy": "¿Por qué Lotus?",
       "ctaDevelopers": "Para desarrolladores"
@@ -137,7 +138,7 @@
       "try": {
         "eyebrow": "Empieza en 30 segundos",
         "title": "Envía tu primer pago",
-        "body": "Abre Vase Web en cualquier navegador, solicita XPI de prueba gratis y envía un pago a una amistad o míralo confirmarse en cadena: sin instalar nada ni registrarte.",
+        "body": "Abre Vase Web en cualquier navegador —sin instalación ni registro—, luego mina XPI de prueba gratis en Citizens o pídele a una amistad que te envíe un primer regalo y míralo liquidarse en segundos.",
         "ctaStart": "Primeros pasos",
         "ctaJoin": "Únete a Lotusia",
         "ctaClaim": "Solicitar XPI de prueba",
@@ -389,10 +390,10 @@
     "sub": "Un círculo de personas que se pagan entre sí en Lotus crece despacio y, luego, de golpe.",
     "open": "Ver en pantalla completa",
     "highlight": {
-      "free": "Lotus todavía es prácticamente gratis.",
-      "act": "Consigue algunos pronto. Trae a todos los que puedas.",
-      "body": "Con los datos que tenemos, quienes llegan antes del punto de inflexión reciben la mayor parte de la oferta, y cada persona que sumas acerca ese punto.",
-      "disclaimer": "Son simulaciones. Esto no constituye asesoramiento financiero."
+      "free": "Toda red monetaria empieza en cero—",
+      "act": "y da el salto de golpe cuando suficientes vecinos la aceptan.",
+      "body": "En Lotus no hay preminado de capital de riesgo ni banco central: las primeras comunidades que crean círculos reales de comercio distribuyen la oferta antes del punto de inflexión.",
+      "disclaimer": "Modelo ilustrativo — simulaciones actualizadas en curso. No es asesoramiento financiero."
     },
     "units": {
       "cents": "{n}¢",

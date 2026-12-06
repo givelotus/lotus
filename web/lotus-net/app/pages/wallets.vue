@@ -34,7 +34,7 @@ useHead({
       </p>
       <div class="hero-actions">
         <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
-        <NuxtLink class="btn-secondary" to="/get-started/#get-xpi">Claim free test XPI</NuxtLink>
+        <NuxtLink class="btn-secondary" to="/get-started/#get-xpi">Get test XPI</NuxtLink>
         <NuxtLink class="text-link" to="/learn/payment/">Follow a recorded payment</NuxtLink>
       </div>
       <div class="pwa-tip">

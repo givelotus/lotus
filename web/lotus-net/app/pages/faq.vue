@@ -16,7 +16,7 @@ const faqItems = computed(() => [
 ])
 
 useHead({
-  title: 'Frequently Asked Questions · Lotus',
+  title: 'Frequently Asked Questions',
   meta: [{
     name: 'description',
     content: 'Answers to common questions about Lotus (XPI), wallets, testnet, quantum resistance, monetary policy, and Lotus Legacy.',
@@ -32,7 +32,7 @@ useHead({
       Straight answers about using Lotus, trying the public testnet, quantum resistance, and how the protocol works.
     </p>
 
-    <LotusAccordion :items="faqItems" :default-open="['quantum-resistant', 'cash-out']">
+    <LotusAccordion :items="faqItems" :default-open="['cash-out']">
       <template #cash-out>
         <p>
           The public testnet is for trying wallets, payments, and apps—there is no cash redemption for
@@ -92,7 +92,8 @@ useHead({
     <LotusCard as="section" tone="tinted" class="faq-cta">
       <h2>Ready to try Lotus in 30 seconds?</h2>
       <p>
-        Open Vase Web on the public testnet, claim free test XPI, and send your first payment—zero install and zero signup.
+        Open Vase Web in any browser—zero install, zero signup—then mine free test XPI in Citizens
+        or ask a friend to send you a first gift and watch it settle in seconds.
       </p>
       <div class="faq-cta-actions">
         <LotusButton to="/get-started/" variant="primary">Get started</LotusButton>
@@ -122,6 +123,11 @@ useHead({
   font-size: clamp(1.04rem, 1.4vw, 1.18rem);
   line-height: 1.55;
   margin-bottom: 1.75rem;
+}
+
+.faq-page :deep(.lotus-accordion-body p),
+.faq-page :deep(.lotus-accordion-body li) {
+  max-width: none;
 }
 
 .faq-points {

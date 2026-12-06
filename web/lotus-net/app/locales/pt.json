@@ -51,9 +51,10 @@
     "metaTitle": "Lotus · O dinheiro é o que fazemos dele.",
     "metaDescription": "Dinheiro digital sob seu próprio controle — instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e lançado sendo doado.",
     "hero": {
+      "eyebrow": "Dinheiro sólido para todas as pessoas na Terra",
       "headingPrefix": "O dinheiro é o que ",
       "headingEmphasis": "fazemos dele.",
-      "promise": "Dinheiro digital sob seu próprio controle — instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e lançado sendo doado.",
+      "promise": "O dinheiro quebrado tributa silenciosamente cada hora de trabalho humano. Lotus (XPI) é dinheiro digital aberto construído a partir dos primeiros princípios para substituí-lo—instantâneo, impossível de inflacionar em segredo, seguro para assinar e iniciado oferecendo-o como presente.",
       "ctaWallet": "Abrir Vase Web",
       "ctaWhy": "Por que Lotus?",
       "ctaDevelopers": "Para desenvolvedores"
@@ -137,7 +138,7 @@
       "try": {
         "eyebrow": "Comece em 30 segundos",
         "title": "Envie seu primeiro pagamento",
-        "body": "Abra a Vase Web em qualquer navegador, resgate XPI de teste gratuitos e envie um pagamento a um amigo ou acompanhe a liquidação on-chain — sem instalação e sem cadastro.",
+        "body": "Abra a Vase Web em qualquer navegador—sem instalação e sem cadastro—depois minere XPI de teste grátis no Citizens ou peça a um amigo para enviar um primeiro presente e veja a liquidação acontecer em segundos.",
         "ctaStart": "Começar",
         "ctaJoin": "Entrar na Lotusia",
         "ctaClaim": "Resgatar XPI de teste",
@@ -389,10 +390,10 @@
     "sub": "Um círculo de pessoas que pagam umas às outras em Lotus cresce devagar e, depois, de uma vez.",
     "open": "Ver em tela cheia",
     "highlight": {
-      "free": "O Lotus ainda é praticamente de graça.",
-      "act": "Pegue um pouco cedo. Traga todo mundo que puder.",
-      "body": "Pelos dados que temos, quem chega antes do ponto de virada recebe a maior parte da oferta, e cada pessoa que você traz aproxima esse ponto.",
-      "disclaimer": "São simulações. Isto não é aconselhamento financeiro."
+      "free": "Toda rede monetária começa do zero—",
+      "act": "e vira de uma vez quando vizinhos suficientes passam a aceitá-la.",
+      "body": "No Lotus, não existe pré-mineração para investidores nem banco central: as primeiras comunidades que constroem círculos reais de comércio distribuem a oferta antes do ponto de virada.",
+      "disclaimer": "Modelo ilustrativo — simulações atualizadas em andamento. Isto não é aconselhamento financeiro."
     },
     "units": {
       "cents": "{n}¢",

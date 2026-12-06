@@ -235,7 +235,7 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
       <div>
         <h2>Explore &amp; download</h2>
         <p>
-          Inspect transactions in the <NuxtLink to="/developers/explorer/">Lotus Explorer</NuxtLink>,
+          Inspect transactions in the <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">Lotus Explorer</a>,
           scope listing requirements in <NuxtLink to="/developers/exchanges/">Exchange integration</NuxtLink>,
           or grab binaries on <NuxtLink to="/downloads/">Downloads</NuxtLink>.
         </p>

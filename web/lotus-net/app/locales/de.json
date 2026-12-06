@@ -51,9 +51,10 @@
     "metaTitle": "Lotus · Geld ist, was wir daraus machen.",
     "metaDescription": "Digitales Bargeld in deiner eigenen Hand – sofortig, sicher beim Klicken, unmöglich still zu verwässern und gestartet durch Verschenken.",
     "hero": {
+      "eyebrow": "Solides Geld für jeden Menschen auf der Erde",
       "headingPrefix": "Geld ist, was ",
       "headingEmphasis": "wir daraus machen.",
-      "promise": "Digitales Bargeld in deiner eigenen Hand – sofortig, sicher beim Klicken, unmöglich still zu verwässern und gestartet durch Verschenken.",
+      "promise": "Kaputtes Geld besteuert still jede einzelne Stunde menschlicher Arbeit. Lotus (XPI) ist offenes digitales Bargeld, von Grund auf neu entwickelt, um es zu ersetzen – sofortig, unmöglich heimlich aufzublähen, sicher zu signieren und gestartet, indem man es verschenkt.",
       "ctaWallet": "Vase Web öffnen",
       "ctaWhy": "Warum Lotus?",
       "ctaDevelopers": "Für Entwickler"
@@ -137,7 +138,7 @@
       "try": {
         "eyebrow": "In 30 Sekunden startklar",
         "title": "Sende deine erste Zahlung",
-        "body": "Öffne Vase Web in jedem Browser, hol dir kostenlose Test-XPI und sende eine Zahlung an Freunde oder verfolge sie live On-Chain – ohne Installation und ohne Registrierung.",
+        "body": "Öffne Vase Web in jedem Browser – ohne Installation, ohne Anmeldung – schürfe dann kostenlose Test-XPI in Citizens oder bitte jemanden um ein erstes Geschenk und sieh zu, wie die Zahlung in Sekunden ankommt.",
         "ctaStart": "Loslegen",
         "ctaJoin": "Lotusia beitreten",
         "ctaClaim": "Test-XPI anfordern",
@@ -389,10 +390,10 @@
     "sub": "Ein Kreis von Menschen, die einander in Lotus bezahlen, wächst erst langsam, dann schlagartig.",
     "open": "Im Vollbild ansehen",
     "highlight": {
-      "free": "Lotus ist noch so gut wie kostenlos.",
-      "act": "Hol dir früh etwas. Bring alle mit, die du kannst.",
-      "body": "Nach den Daten, die wir haben, erhalten diejenigen, die vor dem Kipppunkt dazukommen, den Großteil des Angebots, und jeder Mensch, den du dazuholst, rückt diesen Punkt näher.",
-      "disclaimer": "Dies sind Simulationen. Dies ist keine Finanzberatung."
+      "free": "Jedes Geldnetzwerk beginnt bei null –",
+      "act": "und kippt auf einmal, sobald genug Nachbarn es annehmen.",
+      "body": "Bei Lotus gibt es weder ein Venture-Premine noch eine Zentralbank: Die ersten Gemeinschaften, die echte Handelskreise aufbauen, verteilen das Angebot vor dem Kipppunkt.",
+      "disclaimer": "Veranschaulichendes Modell – aktualisierte Simulationen laufen. Keine Finanzberatung."
     },
     "units": {
       "cents": "{n} ¢",
