@@ -93,6 +93,8 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 		subject, action, path = "Verify your Lotus account", "Verify your email", verifyPath
 	case "password-reset":
 		subject, action, path = "Reset your Lotus password", "Reset your password", resetPagePath
+	case "email-change":
+		subject, action, path = "Confirm your new Lotus email", "Confirm your email change", "/citizens/"
 	case enrollmentMailKind:
 		subject, action, path = "Finish setting up your Lotus account", "Finish creating your account", "/citizens/"
 	default:

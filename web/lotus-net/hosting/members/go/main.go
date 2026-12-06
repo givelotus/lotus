@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -20,6 +24,10 @@ func main() {
 	switch {
 	case len(os.Args) == 1:
 		err = run(ctx)
+	case len(os.Args) == 3 && os.Args[1] == "opaque-public-key":
+		err = opaquePublicKey(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "generate-opaque-setup":
+		err = generateOpaqueSetup(os.Args[2])
 	case len(os.Args) == 2 && os.Args[1] == "migrate":
 		err = runMigrations(ctx)
 	case len(os.Args) == 2 && os.Args[1] == "migrate-test-funds":
@@ -27,7 +35,7 @@ func main() {
 	case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
 		err = runNewsletterWorker(ctx)
 	default:
-		err = errors.New("usage: citizens [migrate|migrate-test-funds|reconcile-newsletter]")
+		err = errors.New("usage: citizens [migrate|migrate-test-funds|reconcile-newsletter|generate-opaque-setup <new-file>]")
 	}
 	if err != nil {
 		log.Print(err)
@@ -59,7 +67,7 @@ func runMigrations(ctx context.Context) error {
 		return errors.New("could not initialize the PostgreSQL migration pool")
 	}
 	defer pool.Close()
-	if err := migrateSignup(ctx, pool); err != nil {
+	if err := migrateSignupWithRole(ctx, pool, os.Getenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE")); err != nil {
 		return errors.New("Citizens schema migration failed")
 	}
 	return nil
@@ -122,6 +130,24 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
+	shared, err := sharedAuthFromEnvironment()
+	if err != nil {
+		return err
+	}
+	if shared != nil && hosted != nil && shared.rotation == nil {
+		return errors.New("shared authority requires Vase rotation service")
+	}
+	if shared != nil && hosted == nil && privateSignup == nil {
+		return errors.New("shared authority requires an account service")
+	}
+	tlsCert, tlsKey := os.Getenv("LOTUS_CITIZENS_INTERNAL_TLS_CERT"), os.Getenv("LOTUS_CITIZENS_INTERNAL_TLS_KEY")
+	if (tlsCert == "") != (tlsKey == "") || (shared != nil && hosted != nil && tlsCert == "") {
+		return errors.New("shared authority requires qualified internal TLS")
+	}
+	if shared == nil && (tlsCert != "" || os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN") != "") {
+		return errors.New("wallet authority setup is required")
+	}
+	var authority *signup
 	routes := http.NewServeMux()
 	if privateSignup != nil {
 		privateSignup.pool = pool
@@ -136,6 +162,25 @@ func run(ctx context.Context) error {
 		privateSignup.registerRecovery(routes, func(_ context.Context, entry outboxEntry) error {
 			return writeOutbox(privateSignup.outbox, entry)
 		})
+		if shared != nil {
+			if err := privateSignup.configureLocalWalletOrigin(os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN")); err != nil {
+				return err
+			}
+			privateSignup.registerHostedEnrollment(routes, func(_ context.Context, _ pgx.Tx, entry outboxEntry) (bool, error) {
+				err := writeOutbox(privateSignup.outbox, entry)
+				return err == nil, err
+			})
+			privateSignup.registerSharedAuthority(routes, shared.vaseSecret)
+			if err := shared.bindSetup(ctx, pool); err != nil {
+				return err
+			}
+			privateSignup.registerOpaque(routes, shared)
+			privateSignup.registerAuthorityEmail(routes, shared, func(_ context.Context, _ pgx.Tx, e outboxEntry) (bool, error) {
+				err := writeOutbox(privateSignup.outbox, e)
+				return err == nil, err
+			})
+			authority = privateSignup
+		}
 	}
 	if hosted != nil {
 		probe, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -152,7 +197,16 @@ func run(ctx context.Context) error {
 				return err
 			}
 		}
-		hosted.register(routes, pool, miningControl)
+		if shared != nil {
+			if err := hosted.edge.configureWalletOrigin(os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN")); err != nil {
+				return err
+			}
+			if err := shared.bindSetup(ctx, pool); err != nil {
+				return err
+			}
+			hosted.sharedAuth = shared
+		}
+		authority = hosted.register(routes, pool, miningControl)
 		worker, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() {
@@ -176,14 +230,61 @@ func run(ctx context.Context) error {
 		WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 	}
 
-	result := make(chan error, 1)
+	result := make(chan error, 2)
+	var internal *http.Server
+	if shared != nil && authority != nil {
+		ctx, stop := context.WithCancel(ctx)
+		defer stop()
+		go authority.reconcileRotations(ctx, shared)
+		if tlsCert != "" {
+			pair, err := tls.LoadX509KeyPair(tlsCert, tlsKey)
+			if err != nil {
+				return errors.New("internal authority TLS configuration unavailable")
+			}
+			internalListen := os.Getenv("LOTUS_CITIZENS_INTERNAL_TLS_LISTEN")
+			if internalListen == "" {
+				internalListen = "0.0.0.0:8443"
+				if privateSignup != nil {
+					internalListen = "127.0.0.1:8443"
+				}
+			}
+			if privateSignup != nil {
+				host, port, err := net.SplitHostPort(internalListen)
+				if err != nil || host != "127.0.0.1" || !validPort(port) {
+					return errors.New("private internal TLS listener must bind loopback")
+				}
+			}
+			internalRoutes := http.NewServeMux()
+			authority.registerInternalAuthority(internalRoutes, shared.vaseSecret)
+			internalRoutes.Handle("/api/auth/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/api/auth/") {
+					routes.ServeHTTP(w, r)
+					return
+				}
+				http.NotFound(w, r)
+			}))
+			internal = &http.Server{Addr: internalListen, Handler: internalRoutes, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}},
+				ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
+			go func() { result <- internal.ListenAndServeTLS("", "") }()
+			defer internal.Close()
+		} else if privateSignup != nil {
+			// Explicit loopback+Unix-socket fixture only; production introspection is TLS-only.
+			authority.registerInternalAuthority(routes, shared.vaseSecret)
+		}
+	}
 	go func() { result <- server.ListenAndServe() }()
+	defer server.Close()
 	select {
 	case err := <-result:
 		return err
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		if internal != nil {
+			if err := internal.Shutdown(shutdown); err != nil {
+				return err
+			}
+		}
 		if err := server.Shutdown(shutdown); err != nil {
 			_ = server.Close()
 			return err
