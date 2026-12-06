@@ -40,6 +40,8 @@ const balance = ref();
 const balanceFresh = ref(false);
 const priceReference = ref(null);
 const receiveAddress = ref('');
+const paymentCodeAddress = ref('');
+const receiveMode = ref('standard');
 const recipient = ref('');
 const amount = ref('');
 const payment = ref();
@@ -158,6 +160,7 @@ function onRecipientInput() {
       const result = await resolveVaseHandle(handle, {
         apiUrl: handleApiUrl,
         chain: paymentChain,
+        parseRecipient: raw => wallet?.parseRecipient?.(raw),
         signal: controller.signal,
       });
       if (generation !== handleLookupGeneration || !mounted) return;
@@ -279,6 +282,9 @@ async function sync() {
     if (!mounted) return;
     wallet = client;
     walletReady.value = true;
+    const codeAddress = typeof client.getPaymentCodeAddress === 'function'
+      ? client.getPaymentCodeAddress() : undefined;
+    paymentCodeAddress.value = typeof codeAddress === 'string' ? codeAddress : codeAddress?.raw ?? '';
     const nextBalance = await client.getBalance();
     if (!mounted) return;
     balance.value = nextBalance;
@@ -414,7 +420,14 @@ function checkStatus(txid) {
   return wallet.getNativeTransactionStatus({ txHash: txid });
 }
 
-const checkRecipient = raw => parseLiveRecipient(raw, paymentChain);
+function checkRecipient(raw) {
+  if (wallet && typeof wallet.parseRecipient === 'function') {
+    const parsed = wallet.parseRecipient(raw);
+    if (!parsed?.raw) throw new Error('Enter a valid Lotus address for this network.');
+    return parsed.raw;
+  }
+  return parseLiveRecipient(raw, paymentChain);
+}
 
 function decodeScannedPayment(raw) {
   const request = parseLotusPaymentUri(raw);
@@ -452,7 +465,14 @@ async function receive() {
   // Reuse the locally derived address while the coin and history reads run.
   consumePaymentRequest();
   receiveAddress.value = wallet.localReceiveAddress().raw;
+  receiveMode.value = 'standard';
   await show('receive');
+}
+
+function selectReceiveMode(mode) {
+  if (!wallet) return;
+  receiveMode.value = mode;
+  if (mode === 'standard') receiveAddress.value = wallet.localReceiveAddress().raw;
 }
 
 function compose(address = '') {
@@ -486,6 +506,7 @@ function home() {
   amount.value = '';
   payment.value = undefined;
   receiveAddress.value = '';
+  receiveMode.value = 'standard';
   externalRequest.value = false;
   paymentIntent.value = null;
   manualCheckoutReturn.value = null;
@@ -711,7 +732,7 @@ onBeforeUnmount(() => {
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
           <p v-if="balance !== undefined && priceReference" class="small muted" aria-label="Estimated balance in US dollars">
-            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference estimate
+            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference, not a spot price
           </p>
           <p v-if="balance !== undefined && (syncing || !balanceFresh)" role="status" class="small muted">
             {{ syncing ? 'Syncing balance and payments…' : 'Last known balance — refresh to update.' }}
@@ -767,8 +788,15 @@ onBeforeUnmount(() => {
       </p>
 
       <template v-if="screen === 'receive'">
-        <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Receiving address"
+        <div v-if="paymentCodeAddress" class="receive-modes" role="group" aria-label="Receive address type">
+          <button type="button" class="secondary" :aria-pressed="receiveMode === 'standard'" @click="selectReceiveMode('standard')">Standard address</button>
+          <button type="button" class="secondary" :aria-pressed="receiveMode === 'payment-code'" @click="selectReceiveMode('payment-code')">Payment code</button>
+        </div>
+        <ReceiveAddress v-if="receiveMode === 'payment-code' && paymentCodeAddress" :address="paymentCodeAddress" label="Reusable private payment code"
+          item-name="payment code" full-label="Full payment code" qr-label="QR code for the Lotus payment code" />
+        <ReceiveAddress v-else-if="receiveAddress" :address="receiveAddress" label="Receiving address"
           :qr-label="hostedPayments ? 'QR code for the testnet receive address' : 'QR code for the regtest receive address'" />
+        <p v-if="receiveMode === 'payment-code'" class="small muted">Share this code for repeat payments. The sender creates a fresh destination for each payment; Vase discovers matching payments from your wallet seed.</p>
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
@@ -801,7 +829,7 @@ onBeforeUnmount(() => {
         </div>
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
-          autocapitalize="off" maxlength="90" :placeholder="hostedPayments ? 'txpi1… or @handle' : 'rxpi1… or @handle'" :disabled="busy" required
+          autocapitalize="off" maxlength="140" :placeholder="hostedPayments ? 'txpi1…, payment code, or @handle' : 'rxpi1…, payment code, or @handle'" :disabled="busy" required
           @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
         <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
@@ -832,7 +860,7 @@ onBeforeUnmount(() => {
         <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address
           :always-show-address="Boolean(paymentIntent)" />
         <p v-if="priceReference" class="small muted" role="note">
-          Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend estimate. Your payment amount and fee are fixed in XPI.
+          Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference, not a spot price. Your payment amount and fee are fixed in XPI.
         </p>
         <p v-if="paymentNote.trim()" class="small muted">Private note: {{ paymentNote }} · saved only in this browser</p>
         <p v-if="paymentIntent?.returnTo" class="review-reassurance return-notice">
@@ -1152,6 +1180,16 @@ onBeforeUnmount(() => {
 }
 .insufficient-callout a:hover { text-decoration: underline; }
 .send-form { display: grid; gap: .5rem; }
+.receive-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: .75rem;
+}
+.receive-modes button[aria-pressed="true"] {
+  border-color: rgba(232, 93, 153, .55);
+  color: #fbcfe8;
+}
 .send-form > label { margin: .35rem 0 0; }
 .send-form > textarea { resize: none; }
 .send-form > .actions { margin-top: .75rem; }

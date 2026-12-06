@@ -9,6 +9,8 @@ const props = defineProps({
   address: { type: String, required: true },
   label: { type: String, required: true },
   qrLabel: { type: String, required: true },
+  itemName: { type: String, default: 'address' },
+  fullLabel: { type: String, default: 'Full receiving address' },
   showQrByDefault: { type: Boolean, default: true },
 });
 const qr = ref('');
@@ -85,7 +87,7 @@ watch([paymentUri, showQr], async ([address, visible], _, onCleanup) => {
     const rendered = await QRCode.toDataURL(address, { errorCorrectionLevel: 'M', width: 256 });
     if (current) qr.value = rendered;
   } catch {
-    if (current) qrStatus.value = 'QR code unavailable. You can still copy the address.';
+    if (current) qrStatus.value = `QR code unavailable. You can still copy the ${props.itemName}.`;
   }
 }, { immediate: true });
 
@@ -94,12 +96,12 @@ updatePaymentRequest();
 async function copyAddress() {
   try {
     await navigator.clipboard.writeText(props.address);
-    copyStatus.value = 'Address copied.';
+    copyStatus.value = `${props.itemName[0].toUpperCase()}${props.itemName.slice(1)} copied.`;
   } catch {
     showFull.value = true;
     await nextTick();
     fullAddress.value?.focus();
-    copyStatus.value = 'Select and copy the full address.';
+    copyStatus.value = `Select and copy the full ${props.itemName}.`;
   }
 }
 </script>
@@ -111,13 +113,13 @@ async function copyAddress() {
       <div class="address-value">
         <CompactAddress v-if="!showFull" :address="address" />
         <textarea v-else id="receive-address" ref="fullAddress" :value="address" readonly rows="3"
-          aria-label="Full receiving address" @focus="$event.target.select()"></textarea>
+          :aria-label="fullLabel" @focus="$event.target.select()"></textarea>
       </div>
       <p role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
       <div class="actions">
-        <button type="button" @click="copyAddress">Copy address</button>
+        <button type="button" @click="copyAddress">Copy {{ itemName }}</button>
         <button type="button" class="text-button" :aria-expanded="showFull" @click="showFull = !showFull">
-          {{ showFull ? 'Show shortened address' : 'Show full address' }}
+          {{ showFull ? `Show shortened ${itemName}` : `Show full ${itemName}` }}
         </button>
         <button v-if="!showQrByDefault" type="button" class="text-button" :aria-expanded="showQr" @click="showQr = !showQr">
           {{ showQr ? 'Hide QR code' : 'Show QR code' }}
