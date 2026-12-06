@@ -127,20 +127,26 @@ export function createAccountClient({
     return opaquePromise
   }
   async function request(path, body) {
-    let response
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 20_000)
     try {
-      response = await fetchImpl(base + '/api/auth/' + path, {
-        method: body === undefined ? 'GET' : 'POST',
-        mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
-        redirect: 'error', referrerPolicy: 'no-referrer',
-        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-      })
-    } catch { throw new AccountError(503, 'ACCOUNT_UNAVAILABLE') }
-    let result
-    try { result = await response.json() } catch {}
-    if (!response.ok) throw new AccountError(response.status, result?.code)
-    if (!result || typeof result !== 'object') throw new AccountError(502, 'ACCOUNT_UNAVAILABLE')
-    return result
+      let response
+      try {
+        response = await fetchImpl(base + '/api/auth/' + path, {
+          method: body === undefined ? 'GET' : 'POST',
+          mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
+          redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal,
+          ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        })
+      } catch { throw new AccountError(503, 'ACCOUNT_UNAVAILABLE') }
+      let result
+      try { result = await response.json() } catch {}
+      if (!response.ok) throw new AccountError(response.status, result?.code)
+      if (!result || typeof result !== 'object') throw new AccountError(502, 'ACCOUNT_UNAVAILABLE')
+      return result
+    } finally {
+      clearTimeout(timer)
+    }
   }
   function checkServerKey(key) {
     if (expectedServerKey !== undefined) {

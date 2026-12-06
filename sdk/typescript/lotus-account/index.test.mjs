@@ -23,6 +23,7 @@ test('real OPAQUE library interoperates with client protocol; no plaintext passw
     assert.equal(init.mode, 'same-origin')
     assert.equal(init.credentials, 'same-origin')
     assert.equal(init.redirect, 'error')
+    assert.ok(init.signal instanceof AbortSignal)
     assert.equal(init.cache, 'no-store')
     const body = init.body ? JSON.parse(init.body) : undefined
     if (body) bodies.push(body)
