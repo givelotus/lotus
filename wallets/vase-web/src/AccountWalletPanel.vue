@@ -13,6 +13,8 @@ const recoveryCode=ref('');
 const recovering=ref(false);
 const refreshingLocked=ref(false);
 const confirmPrevious=ref(false);
+const confirmRemoteRecovery=ref(false);
+const confirmUnreadableReplacement=ref(false);
 const confirmRefresh=ref(false);
 const label=ref('');
 const confirmBackup=ref(false);
@@ -41,7 +43,7 @@ function accountClient(){return authority??=newAccountClient();}
 let operation=0,timer;
 const localWallet=computed(()=>Boolean(props.record));
 const availableBackups=computed(()=>backups.value.filter(row=>!row.deleted));
-const selectedBackup=computed(()=>availableBackups.value.find(row=>row.scope.WalletID===selected.value));
+const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
 const localWraps=computed(()=>props.record?.envelope?.Wraps?.filter(w=>w.Kind==='webauthn-prf') || []);
 const canPasskey=supportsPasskey();
 
@@ -52,6 +54,7 @@ function clearCredentials() {
   password.value=legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value='';
   confirmPasswordChange.value=false;
   confirmBackup.value=confirmDelete.value=confirmRefresh.value=confirmPrevious.value=false;
+  confirmRemoteRecovery.value=confirmUnreadableReplacement.value=false;
   confirmation.value='';
   accountSettingsLoaded.value=false;
   accountPasskeys.value=[];accountSessions.value=[];
@@ -121,8 +124,8 @@ function authenticate(method) {
       } else if(!props.unlocked) {
         backups.value=await inspectCloudWallets(authority,auth.value,props.chain);
         check();
-        selected.value=availableBackups.value[0]?.scope.WalletID || '';
-        status.value=availableBackups.value.length
+        selected.value=(recovering.value?backups.value:availableBackups.value)[0]?.scope.WalletID || '';
+        status.value=(recovering.value?backups.value:availableBackups.value).length
           ? 'Choose the encrypted wallet you want to restore.'
           : 'No encrypted backups exist on this network.';
       } else if(localWallet.value) {
@@ -150,14 +153,15 @@ function action(name) {
   return run(async(check)=>{
     const args={auth:auth.value,authority,credential:getCredential(),check,selected:selectedBackup.value,
       legacyPassword:legacyPassword.value,recoveryCode:recoveryCode.value,
-      confirm:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
+      confirm:name==='recover-account-server'?confirmRemoteRecovery.value:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
+      allowUnreadableReplacement:confirmUnreadableReplacement.value,
       email:email.value,newPassword:newPassword.value,reportProgress:text=>{check();status.value=text;},
       passkey:label.value,removeCredentialId:removeCredentialId.value};
     legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value='';
     try {
       const result=await props.perform(name,args);
       check();
-      if(['create','restore','migrate','recover-account','restore-current','recover-previous'].includes(name)) {
+      if(['create','restore','migrate','recover-account','recover-account-server','restore-current','recover-previous'].includes(name)) {
         dispose();
       } else {
         status.value=name==='backup'? 'Encrypted backup verified (revision '+result+').'
@@ -280,7 +284,7 @@ onBeforeUnmount(dispose);
       </form>
       <template v-if="auth && !pending">
         <template v-if="walletKeyAvailable&&previous&&!unlocked">
-          <p role="alert">The active wallet record cannot be read or is missing. Your previous encrypted copy has not been replaced. This explicitly restores that older local copy, not necessarily the latest backup.</p>
+          <p role="alert">The active wallet record cannot be read or is missing. Your previous encrypted copy has not been replaced. This explicitly restores that older local copy, not necessarily the latest backup. If its old credential is no longer available, keep this encrypted copy and use a clean device or browser with your private recovery code.</p>
           <label class="backup-consent"><input v-model="confirmPrevious" type="checkbox"> I want to restore the verified previous encrypted local copy.</label>
           <button type="button" data-testid="lotus-wallet-recover-previous" :disabled="busy||!confirmPrevious" @click="action('recover-previous')">Restore previous encrypted local copy</button>
         </template>
@@ -301,16 +305,25 @@ onBeforeUnmount(dispose);
             @click="action('create')">Create account wallet</button>
         </template>
         <template v-if="walletKeyAvailable && !unlocked && recovering && freshPassword && !previous">
-          <template v-if="!record && availableBackups.length">
+          <template v-if="!record && backups.length">
             <label for="lotus-recover-selection">Wallet to recover</label>
             <select id="lotus-recover-selection" v-model="selected">
-              <option v-for="item in availableBackups" :key="item.scope.WalletID" :value="item.scope.WalletID">Wallet {{ item.scope.WalletID.slice(0,8) }} · revision {{ item.revision }}</option>
+              <option v-for="item in backups" :key="item.scope.WalletID" :value="item.scope.WalletID">Wallet {{ item.scope.WalletID.slice(0,8) }} · revision {{ item.revision }}{{item.deleted?' · deleted backup':''}}</option>
             </select>
           </template>
           <p>Your recovery code or shares are never sent to the account service. Recovery preserves the encrypted prior record, and does not replace an unrelated wallet.</p>
           <label for="lotus-private-recovery-code">Vase recovery code</label>
           <textarea id="lotus-private-recovery-code" v-model="recoveryCode" rows="3" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
           <button type="button" data-testid="lotus-wallet-recover" :disabled="busy||!recoveryCode||(!record&&!selectedBackup)" @click="action('recover-account')">Recover account wallet from code</button>
+          <p class="small muted">This first option recovers locally without changing your server backup. After an account reset, a newer encrypted server copy may still need updating with your new credential.</p>
+          <details>
+            <summary>Recover and reconcile the latest server backup</summary>
+            <p>Vase will verify that your recovery code belongs to this exact wallet, read the latest server revision and retain readable previous encrypted copies before updating the backup. A previously deleted backup stays deleted unless you later opt in again.</p>
+            <label class="backup-consent"><input v-model="confirmRemoteRecovery" type="checkbox"> I choose to update this wallet’s existing encrypted server backup using my verified recovery code.</label>
+            <label class="backup-consent"><input v-model="confirmUnreadableReplacement" type="checkbox" :disabled="!confirmRemoteRecovery"> If the exact server backup cannot be read, I also confirm deleting that unreadable encrypted record and recreating it only after local recovery succeeds.</label>
+            <p class="small muted">Deletion is not a retry: the unreadable encrypted server copy may be lost permanently. Leave this unchecked to keep it unchanged and try again later.</p>
+            <button type="button" data-testid="lotus-wallet-recover-server" :disabled="busy||!confirmRemoteRecovery||!recoveryCode||(!record&&!selectedBackup)" @click="action('recover-account-server')">Recover and update encrypted server backup</button>
+          </details>
         </template>
         <template v-if="walletKeyAvailable && unlocked && !record && freshPassword">
           <p>Connect this already-unlocked wallet to your Lotus account without changing its keys. Your existing wallet password is required.</p>

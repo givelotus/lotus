@@ -43,6 +43,7 @@ const busy = ref(false);
 const walletBusy = ref(false);
 const accountBusy = ref(false);
 const accountRecord = shallowRef(null);
+const accountNotice = ref('');
 const accountPrevious = ref(false);
 const accountChain = shallowRef(null);
 let accountTask;
@@ -88,6 +89,7 @@ async function init() {
   } catch { mode.value=''; error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.'; }
 }
 function lock() {
+  accountNotice.value='';
   generation++;
   clearTimeout(timer);
   seed.value?.fill(0);
@@ -167,14 +169,14 @@ async function performAccount(action,args) {
     try{return await task;}finally{if(accountTask===task)accountTask=undefined;}
   }
   if(!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-  if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(action==='recover-account'&&accountRecord.value) && mode.value!=='create') throw new Error('This browser already has a wallet. Open it first; account restore never replaces it.');
+  if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && mode.value!=='create') throw new Error('This browser already has a wallet. Open it first; account restore never replaces it.');
   await new Promise((resolve,reject)=>{
     void navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
       if(!lease)throw new Error('Lock the wallet in the other tab first.');
       let opened;
       try {
         check();
-        if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(action==='recover-account'&&accountRecord.value) && vaultStatus(checkpoint.value)!=='create')throw new Error('Wallet storage changed. Reload Vase.');
+        if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && vaultStatus(checkpoint.value)!=='create')throw new Error('Wallet storage changed. Reload Vase.');
         if(action==='offline-passkey'){
           const current=inspectAccountWallet(checkpoint.value);
           if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');
@@ -182,12 +184,19 @@ async function performAccount(action,args) {
         }else opened=await openAccountWallet({...base,action});
         check();
         inspectMode();
+        accountNotice.value=opened.notice||'';
         seed.value=opened.seed;
         opened.dek?.fill(0);
         opened=undefined;
         resetTimer();
         resolve();
         await new Promise(done=>{release=done;});
+      }catch(failure){
+        // A failed server CAS may occur after verified local recovery. Refresh
+        // the active mode from storage so that local wallet remains available
+        // rather than leaving a stale create/restore screen.
+        try{inspectMode();}catch{mode.value='';error.value='Cannot verify wallet storage. Nothing has been replaced automatically.';}
+        throw failure;
       }finally{clearUnlocked(opened);}
     }).catch(reject);
   });
@@ -266,6 +275,7 @@ onBeforeUnmount(() => {
       @click="updateWhenLocked">Update Vase</button>
   </aside>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
+    <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :external-busy="accountBusy" @busy-change="walletBusy = $event"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null">
       <template #settings>

@@ -1,9 +1,9 @@
-import { createBackupClient,createBackupAssertionPool,createBackupRequestPacer, sameWalletScope, matchWalletChain } from './account-backup-client.js';
+import { createBackupClient,createBackupAssertionPool,createBackupRequestPacer, BackupServiceError, sameWalletScope, matchWalletChain } from './account-backup-client.js';
 import {
   createWalletEnvelope, unlockWalletEnvelope, enrollWalletWrap, removeWalletWrap, deriveAccountWalletId, walletEnvelopeDigest,
 } from './account-wallet-envelope.js';
 import {
-  inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
+  inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, recoverAccountWalletFromRemote, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
 } from './account-wallet-local.js';
 import { qualifiedHistoricalBackupProfile } from './testnet-review-profile.js';
 import { decodeRecoveryCode } from './recovery-code.js';
@@ -63,10 +63,111 @@ export async function inspectCloudWallets(authority, auth, chain) {
   finally {api.close();}
 }
 
+// A recovery code authenticates the immutable wallet identity, not the
+// current account credential or a stale local backup revision. Explicitly
+// reconcile the trusted server revision and preserve encrypted prior copies
+// before any recovered-credential CAS. A deletion tombstone is not a backup.
+async function confirmRecoveryIdentity(scope,recovered) {
+  if(await deriveAccountWalletId(scope,recovered)!==scope.WalletID) {
+    throw new Error('This recovery code belongs to a different wallet or Lotus account.');
+  }
+}
+async function verifyRecoveredUpload(api, scope, recovered, credential, ensureCurrent) {
+  const current=inspectAccountWallet(scope.Checkpoint);
+  if(!current||!sameWalletScope(scope,current.scope))throw new Error('The recovered wallet changed. Reload Vase.');
+  let proof,saved;
+  try {
+    proof=await unlockWalletEnvelope(scope,current.envelope,credential);
+    if(!equalSeed(proof.seed,recovered))throw new Error('The recovered wallet differs from your recovery code.');
+    ensureCurrent();
+    const written=await api.put(scope,current.revision,current.envelope);
+    const readback=await api.get(scope);
+    if(readback.revision!==written.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(current.envelope)) {
+      throw new Error('The updated encrypted backup could not be verified.');
+    }
+    ensureCurrent();
+    saved=await saveAccountWallet(scope,readback.envelope,credential,{expected:current,revision:readback.revision,synced:true});
+    ensureCurrent();
+    return saved;
+  }catch(failure){clearUnlocked(saved);throw failure;}
+  finally{clearUnlocked(proof);}
+}
+async function recoverLocalFromCode(scope,prior,recovered,credential) {
+  if(prior)return recoverAccountWallet(scope,prior,recovered,credential);
+  const envelope=await createWalletEnvelope(scope,recovered,credential);
+  return saveAccountWallet(scope,envelope,credential,{expected:null,revision:0,synced:false});
+}
+async function recoverAndUpdateServer({api,prior,selected,auth,chain,recovered,credential,
+  ensureCurrent,confirm,allowUnreadableReplacement}) {
+  if(!confirm)throw new Error('Confirm recovery and updating the encrypted server backup.');
+  const anchor=prior??selected;
+  assertAccountRecord(anchor,auth,chain);
+  const scope=anchor.scope;
+  await confirmRecoveryIdentity(scope,recovered);
+  ensureCurrent();
+  await api.qualify();
+  // Refresh metadata; never reuse a stale selected list revision for DELETE
+  // or PUT. An unexpected absence is not permission to recreate data.
+  const latest=(await api.listAllScopes()).find(item=>sameWalletScope(item.scope,scope));
+  if(!latest)throw new Error('No current server backup of this wallet was found. Recover locally and opt in to a new backup separately.');
+  if(latest.revision<anchor.revision || (prior&&latest.revision===prior.revision&&latest.deleted!==prior.deleted)) {
+    throw new Error('The server backup revision is older or inconsistent. Nothing has been replaced.');
+  }
+  let localOpened,synced;
+  try {
+    if(latest.deleted) {
+      // Recovery does not silently reverse a user's previous backup deletion.
+      await assertRemoteWalletRevision(prior,scope,null,latest.revision,{deleted:true});
+      ensureCurrent();
+      localOpened=await recoverAccountWalletFromRemote(scope,prior,null,latest.revision,recovered,credential,{deleted:true});
+      ensureCurrent();
+      return {...localOpened,notice:'Wallet recovered locally. The server backup remains deleted; choose to back up again in settings if you want.'};
+    }
+    let remote;
+    try {remote=await api.get(scope);}
+    catch(failure){
+      if(!(failure instanceof BackupServiceError)||failure.status!==503)throw failure;
+      if(!allowUnreadableReplacement)throw new Error('The server backup is unreadable or unavailable. Recover locally, or explicitly confirm deletion and recreation of the unreadable backup.');
+      // The old encrypted server record cannot be read. First ensure a
+      // verified local recovery exists. Only then delete the exact fresh
+      // listed revision on the user's separate destructive confirmation.
+      ensureCurrent();
+      localOpened=await recoverLocalFromCode(scope,prior,recovered,credential);
+      ensureCurrent();
+      const tombstone=await api.delete(scope,latest.revision);
+      if(!tombstone.deleted||tombstone.revision!==latest.revision+1)throw new Error('The unreadable backup deletion could not be verified.');
+      ensureCurrent();
+      const current=inspectAccountWallet(scope.Checkpoint);
+      synced=await saveAccountWallet(scope,current.envelope,credential,{expected:current,revision:tombstone.revision,synced:true,deleted:true});
+      clearUnlocked(synced);synced=null;
+      ensureCurrent();
+      synced=await verifyRecoveredUpload(api,scope,recovered,credential,ensureCurrent);
+      clearUnlocked(localOpened);localOpened=null;
+      ensureCurrent();
+      return {...synced,notice:'Wallet recovered. The explicitly deleted unreadable server backup was recreated and verified.'};
+    }
+    // Do not replace a record that changed between the fresh list and GET.
+    if(remote.revision!==latest.revision)throw new Error('The server backup changed while checking it. Repeat recovery to verify the latest copy.');
+    await assertRemoteWalletRevision(prior,scope,remote.envelope,remote.revision);
+    ensureCurrent();
+    localOpened=await recoverAccountWalletFromRemote(scope,prior,remote.envelope,remote.revision,recovered,credential);
+    ensureCurrent();
+    synced=await verifyRecoveredUpload(api,scope,recovered,credential,ensureCurrent);
+    clearUnlocked(localOpened);localOpened=null;
+    ensureCurrent();
+    return {...synced,notice:'Wallet recovered and the latest encrypted server backup updated and verified.'};
+  }catch(failure){
+    clearUnlocked(localOpened);clearUnlocked(synced);
+    // No blind retry after a conflicting revision or ambiguous mutation.
+    // Verified local recovery/archives remain available if already saved.
+    throw failure;
+  }
+}
+
 // Caller holds the wallet's exclusive Web Lock. The current check is made
 // before every persistent transition, including after network round trips.
 export async function openAccountWallet({action, auth, credential, authority, chain, checkpoint,
-  selected,legacyPassword,legacySeed,recoveryCode,ensureCurrent,confirm=false}) {
+  selected,legacyPassword,legacySeed,recoveryCode,ensureCurrent,confirm=false,allowUnreadableReplacement=false}) {
   const api=createBackupClient(authority,auth,chain);
   let prior,opened;
   try {
@@ -98,22 +199,46 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       ensureCurrent();
       return opened;
     }
-    if(action==='recover-account') {
+    if(action==='recover-account'||action==='recover-account-server') {
       if(credential.kind!=='opaque-export') throw new Error('Sign in with your Lotus account password to recover this wallet.');
       const recovered=decodeRecoveryCode(recoveryCode,checkpoint);
       try {
+        if(action==='recover-account-server') {
+          opened=await recoverAndUpdateServer({api,prior,selected,auth,chain,recovered,credential,
+            ensureCurrent,confirm,allowUnreadableReplacement});
+          ensureCurrent();
+          return opened;
+        }
         if(prior) {
           assertAccountRecord(prior,auth,chain);
           ensureCurrent();
           opened=await recoverAccountWallet(prior.scope,prior,recovered,credential);
         }else{
           await api.qualify();
-          if(!selected || selected.deleted) throw new Error('Choose the existing wallet backup to recover.');
+          if(!selected) throw new Error('Choose the existing wallet backup to recover.');
           assertAccountRecord(selected,auth,chain);
-          const remote=await api.get(selected.scope);
-          if(remote.revision<selected.revision)throw new Error('The backup service returned an older revision.');
+          await confirmRecoveryIdentity(selected.scope,recovered);
           ensureCurrent();
-          opened=await recoverRemoteAccountWallet(remote.scope,remote.envelope,remote.revision,recovered,credential);
+          if(selected.deleted) {
+            const latest=(await api.listAllScopes()).find(item=>sameWalletScope(item.scope,selected.scope));
+            if(!latest||!latest.deleted||latest.revision<selected.revision)throw new Error('The server backup changed. Choose the latest backup again.');
+            opened=await recoverAccountWalletFromRemote(latest.scope,null,null,latest.revision,recovered,credential,{deleted:true});
+          }else{
+            let remote;
+            try{remote=await api.get(selected.scope);}
+            catch(failure){
+              if(!(failure instanceof BackupServiceError)||failure.status!==503)throw failure;
+              // The code still proves the exact selected wallet identity.
+              // No deletion or server write is implied by local recovery.
+              ensureCurrent();
+              opened=await recoverLocalFromCode(selected.scope,null,recovered,credential);
+            }
+            if(remote){
+              if(remote.revision<selected.revision)throw new Error('The backup service returned an older revision.');
+              ensureCurrent();
+              opened=await recoverRemoteAccountWallet(remote.scope,remote.envelope,remote.revision,recovered,credential);
+            }
+          }
         }
         await finalizeInterruptedMigration(checkpoint,opened.seed,inspectAccountWallet(checkpoint));
         ensureCurrent();
