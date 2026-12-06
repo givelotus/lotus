@@ -221,7 +221,7 @@ A TxID-based proof is not a substitute: a TxID with its transaction-tree path an
 
 Limits of this candidate. Proof size is about one sibling per doubling of the coin set (about 27 siblings at 10^8 coins, 1 to 1.8 KB per input with the Coin). A proof expires when its anchor leaves the window; any state-holding node can reissue it and need not be trusted. Checking a block's new state_root without state additionally needs the paths of every key the block inserts; these are absence proofs (presence 2 or 3) for each inserted key against the parent root, from which the verifier rebuilds the new root. All outputs of a transaction share a 224-bit `txid` prefix and are co-located on the shard owning that prefix; the levels of that prefix where no other coin's key splits off contain no node, so a transaction's outputs add hashed nodes only where they split from one another or from other coins. Block producers need the coin set or a complete set of proofs.
 
-## Full state root and canonical `MonetaryState` (`100B` at Genesis, `132B` at $h \ge 1$)
+## Full state root and canonical `MonetaryState` (`132B` at every height)
 
 A UTXO root alone omits the protocol's stateful issuance, dynamic fee-burn recurrences, and historical header accumulator ([P05](resources-and-parameters.md), [P06](issuance-and-time.md), [Header History Tree](../header-history-tree.md)). Commit a versioned state envelope:
 
@@ -232,14 +232,13 @@ CoreMonetaryState = bootstrap_reserve:u128    # R_n (remaining unissued bootstra
                     || ref_work_acc:u288      # acc_{n-1} (36-byte little-endian carried average of work << k_ref, P06)
                     || ema_block_cost:u64     # E_n (rolling integer EMA of block cost units, P05)
 
-MonetaryState(h)  = CoreMonetaryState                         (100 bytes at Genesis h = 0, where history_root == 0x00^32)
-                  | CoreMonetaryState || history_root:h32     (132 bytes at every post-genesis height h >= 1)
+MonetaryState(h)  = CoreMonetaryState || history_root:h32     (132 bytes at every height; history_root == 0x00^32 at Genesis h = 0 only)
 
 StateRoot         = H_state(00 || ChainID || height:u64
                             || UtxoRoot:h32 || Bytes(MonetaryState(h)))
 ```
 
-`CoreMonetaryState` is a canonical fixed-width **100-byte** record (`16 + 8 + 32 + 36 + 8 = 100` bytes). At Genesis ($h = 0$, `count == 0`, `history_root == 0x00^32`), `MonetaryState` is 100 bytes (`Bytes(MonetaryState) = 0x64 || CoreMonetaryState`, making the `StateRoot` preimage `174` bytes after the domain tag). At every post-genesis block ($h \ge 1$, `count = h >= 1`), the non-zero 32-byte `history_root` (`HeaderHistoryRoot` over blocks $0 \dots h - 1$) is appended, making `MonetaryState` **132 bytes** (`Bytes(MonetaryState) = 0x84 || CoreMonetaryState || history_root`, and the `StateRoot` preimage `206` bytes after the domain tag). It retains bootstrap/EMA continuation state, checked tail/work redundancy, and the authenticated header history root (D11 uses Avalanche coordination policy, so no faucet or treasury state exists):
+`CoreMonetaryState` is a canonical fixed-width **100-byte** record (`16 + 8 + 32 + 36 + 8 = 100` bytes). `MonetaryState` is **132 bytes** at every height (`Bytes(MonetaryState) = 0x84 || CoreMonetaryState || history_root`, and the `StateRoot` preimage is `206` bytes after the domain tag): the 32-byte `history_root` always follows the core record. At Genesis ($h = 0$, `count == 0`) it is written explicitly as `0x00^32`; at every post-genesis block ($h \ge 1$, `count = h >= 1`) it is the non-zero `HeaderHistoryRoot` over blocks $0 \dots h - 1$. A zero `history_root` is valid at height 0 only, and no encoding omits the field (owner decision 2026-12-05; the earlier encoding omitted a zero root, so Genesis was 100 bytes with a `174`-byte preimage). The development profile's version 1 record keeps its earlier encoding (56 bytes at Genesis, 88 after). It retains bootstrap/EMA continuation state, checked tail/work redundancy, and the authenticated header history root (D11 uses Avalanche coordination policy, so no faucet or treasury state exists):
 
 1. `bootstrap_reserve:u128` ($R_n$): remaining unissued bootstrap reserve in native atoms (128 bits because $R_0 = 4.2 \times 10^{19}$ atoms is past `u64`); issuance step $n$ emits $B_n = \max(1, R_n \gg k_{\text{boot}})$ when $R_n > 0$ (or $0$ when $R_n = 0$) and updates $R_{n+1} = R_n - B_n$ ([P06](issuance-and-time.md)).
 2. `tail_subsidy:u64` ($T_n$), checked cache of `isqrt(T_g^2 * prev_work // (ref_work_acc >> k_ref))`: issuance step $n$'s adaptive tail subsidy in native atoms (total issuance step $n$ subsidy entitlement is $S_n = B_n + T_n$); after accepting issuance step $n$ with per-block work $W_n$, updates to $T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$, which never exceeds $724\,T_g$ and so always fits ([P06](issuance-and-time.md)).

@@ -175,13 +175,24 @@ def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
     return utxo_tree.root(coin.encode() for coin in coins.values())
 
 
-def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState) -> bytes:
+def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState,
+               history_root: bytes = bytes(32)) -> bytes:
     record = monetary.to_bytes()
+    if len(record) == 100:
+        # Tail formula version 2: the committed state is the 100-byte record
+        # followed by the header history root at every height, 32 zero bytes
+        # at genesis, so the preimage is always 206 bytes (P02).
+        # This is the hash only: the rule that a zero root is valid at height
+        # 0 alone belongs to header-history validation.
+        if len(history_root) != 32:
+            raise ValueError("header history root")
+        record += history_root
+    elif history_root != bytes(32):
+        raise ValueError("version 1 record carries no history root here")
     payload = bytes([0]) + chain_id + height.to_bytes(8, "little") + root
     payload += bytes([len(record)]) + record
-    # 130 bytes with the 56-byte record of tail formula version 1, 174 with
-    # the 100-byte record of version 2 (P02).
-    if len(payload) not in (130, 174):
+    # 130 bytes with the 56-byte record of tail formula version 1.
+    if len(payload) not in (130, 206):
         raise ValueError("state root preimage width")
     return tagged("Lotus/v2/state", payload)
 

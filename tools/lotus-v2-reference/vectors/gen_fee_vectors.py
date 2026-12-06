@@ -649,12 +649,13 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
     cb_cost = m.transaction_cost(cb_linear, PROFILE)
     frames_own = len(encode_compact_size(cb_size))
     frames = frames_own + len(encode_compact_size(size))
-    env_own = r.envelope_cost(1, frames_own, SCHEDULE)
-    env = r.envelope_cost(2, frames, SCHEDULE)
+    # No charge for the header, the count, the frames or the trees, and no
+    # linear charge or byte fee on the coinbase (owner decision 2026-12-05).
+    env_own = env = 0
     own = env_own + cb_cost
     block = env + cb_cost + cost
     assert block == m.block_cost(env, (cb_linear, linear), PROFILE)
-    l_own = (own * price_cu) >> PROFILE.linear_shift
+    l_own = 0
     x_txs = ((block - own) * price_cu) >> PROFILE.linear_shift
     l_txs = m.indexed_linear(x_txs, index, PROFILE)
     q = m.concentration(block, index.subsidy, PROFILE)
@@ -683,7 +684,7 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
     # The block check: the reference monetary transition accepts it.
     remaining = fee - token_burn
     burned = remaining - remaining // 2
-    k = m.byte_fee(cb_size + 134 + 4 + frames, PROFILE)
+    k = 0
     required = max(k, max(0, floor - burned))
     entitlement = index.subsidy + remaining // 2
     payout = entitlement - required
@@ -697,7 +698,7 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
         enforce_own_cost=own, fee_index=byte_index)
     assert transition.required_underclaim == required
     assert transition.burned_fees == burned and transition.token_burn == token_burn
-    k_own = m.byte_fee(cb_size + 134 + 4 + frames_own, PROFILE)
+    k_own = 0
     floor_own = m.required_block_burn(own, own, ema, index, PROFILE)
     required_own = max(k_own, floor_own)
 

@@ -292,10 +292,11 @@ def block_cost(envelope_cost: int, tx_linear_costs: tuple[int, ...], profile: Pr
 
 def required_block_burn(own_cost: int, cost: int, ema: int, index: FeeIndex,
                         profile: Profile) -> int:
-    """P05 floor R = L_own + L_tx + Q for the block priced by its own `index`.
+    """P05 floor R = L_tx + Q for the block priced by its own `index`.
 
-    `own_cost` is the coinbase-only envelope plus the coinbase's C_tx; it is
-    never indexed. A block of 2^64 cu or more is invalid: Q alone is at least
+    `own_cost` is the coinbase's C_tx. It counts in `cost` for Q and the EMA
+    but carries no linear charge: the miner is not billed for the coinbase,
+    the header or any block framing (owner decision 2026-12-05). A block of 2^64 cu or more is invalid: Q alone is at least
     2^96, above anything a block can burn (P05 precheck), so it is rejected
     before the u384 square root."""
     cost = uint(cost, U128, "block_cost")
@@ -306,8 +307,11 @@ def required_block_burn(own_cost: int, cost: int, ema: int, index: FeeIndex,
     if cost > U64:
         raise ValueError("block cost of 2^64 cu or more cannot be paid")
     price = max(ema, profile.ema_min)
-    own = (own_cost * price) >> profile.linear_shift
     txs = indexed_linear(((cost - own_cost) * price) >> profile.linear_shift, index, profile)
+    # A profile that names no index_tail (the development profile) is frozen
+    # with its original rule, which also bills the coinbase and envelope
+    # linearly.
+    own = 0 if profile.index_tail else (own_cost * price) >> profile.linear_shift
     return own + txs + concentration(cost, index.subsidy, profile)
 
 
@@ -391,15 +395,19 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     reserve = parent.bootstrap_reserve - bootstrap
     subsidy = uint(bootstrap + paid_tail, U64, "subsidy")
     entitlement = uint(subsidy + remaining // 2 + bounty, U128, "coinbase entitlement")
-    # 134-byte header, 4-byte tx count, all CompactSize frame prefixes.
-    overhead = checked_sum((134, 4, uint(tx_frame_prefix_bytes, U64, "frame prefixes")),
-                           U64, "overhead bytes")
-    charged_bytes = checked_sum((uint(coinbase_bytes, U64, "coinbase bytes"), overhead),
-                                U64, "coinbase charged bytes")
-    k = byte_fee(charged_bytes, profile)
+    # The coinbase pays no byte fee and the header and framing are not
+    # charged (owner decision 2026-12-05). The two byte counts are still
+    # range-checked so callers keep supplying real values.
+    uint(tx_frame_prefix_bytes, U64, "frame prefixes")
+    uint(coinbase_bytes, U64, "coinbase bytes")
     floor = required_block_burn(enforce_own_cost, enforce, parent.ema_block_cost,
                                 FeeIndex(subsidy, parent.prev_work), profile)
-    required = max(k, max(0, floor - burned_fees))
+    required = max(0, floor - burned_fees)
+    if not profile.index_tail:
+        # Frozen rule of profiles that name no index_tail (development): a byte fee K on the coinbase and the
+        # 134-byte header, 4-byte count and frame prefixes.
+        required = max(byte_fee(checked_sum((coinbase_bytes, 138, tx_frame_prefix_bytes),
+                                            U64, "coinbase charged bytes"), profile), required)
     if required > entitlement:
         raise ValueError("insufficient coinbase entitlement for mandatory deduction")
     payout = uint(coinbase_native_outputs, U128, "coinbase outputs")

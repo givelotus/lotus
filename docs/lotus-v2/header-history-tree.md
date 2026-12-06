@@ -97,7 +97,7 @@ HeaderCountBinding(ChainID, count: u64, tree_root: h32) -> h32:
 ### 3.2 Computing `HeaderHistoryRoot` from `HeaderHistoryFrontier`
 
 Given `frontier` with `count` committed prior headers:
-- **Genesis (`count == 0`, height $H = 0$):** Returns `NULL_HASH` (`0x00^32`). In `StateRoot`, `history_root` is omitted when `history_root == NULL_HASH` so the Genesis block's `hashStateRoot` and PoW nonce are preserved verbatim. A null root is only valid at height 0: a node derives the root for a fast-sync pivot from its own headers and rejects any other value, including null.
+- **Genesis (`count == 0`, height $H = 0$):** Returns `NULL_HASH` (`0x00^32`). In `StateRoot` the Genesis `history_root` is written explicitly as 32 zero bytes, so the committed `MonetaryState` is 132 bytes at every height (owner decision 2026-12-05). The earlier rule omitted a `NULL_HASH` root to keep an already-mined Genesis; the genesis blocks have since been re-mined and nothing has launched. The development profile's version 1 record still omits it. A null root is only valid at height 0: a node derives the root for a fast-sync pivot from its own headers and rejects any other value, including null.
 - **Post-Genesis (`count >= 1`, height $H \ge 1$):**
   Let $k_0 = \text{ctz}(\text{count})$ be the index of the lowest set bit of `count` and $L = 63 - \text{clz}(\text{count})$ be the index of the highest set bit of `count`:
   - **Exact power of two ($k_0 == L$):** `tree_root = frontier.peaks[L]` (the tree is a single complete binary tree of height $L$).
