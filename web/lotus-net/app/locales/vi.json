@@ -342,7 +342,27 @@
       "ctaLearn": "Xem cách một giao dịch hoàn tất"
     },
     "faq": {
-      "heading": "Câu hỏi thường gặp"
+      "heading": "Câu hỏi thường gặp",
+      "quantum": {
+        "question": "Lotus có chống được máy tính lượng tử không?",
+        "lead": "Có, đối với các đồng coin đang nằm yên, và thiết kế vẫn chừa chỗ để bổ sung chữ ký kháng lượng tử mà không cần hard fork.",
+        "hashedKeys": {
+          "label": "Khóa được băm.",
+          "body": "Địa chỉ tiêu chuẩn chỉ chứa mã băm BLAKE3 của khóa công khai, nên khóa không xuất hiện trên chuỗi cho đến khi bạn chi tiêu. Khi chi tiêu, khóa mới lộ ra và chỉ bị phơi trong lúc khoản thanh toán đó chưa được xác nhận; dùng địa chỉ mới cho mỗi khoản thanh toán sẽ giới hạn rủi ro trong khoảng thời gian ấy."
+        },
+        "signatures": {
+          "label": "Chữ ký hiện nay.",
+          "body": "Lotus ký bằng chữ ký Schnorr, vốn không kháng lượng tử. Chưa có lược đồ thay thế nào được chọn; đến nay vẫn chưa có giải pháp rõ ràng."
+        },
+        "largeNumbers": {
+          "label": "Số lớn trong script.",
+          "body": "Script tính toán được với số nguyên tới 8.192 bit và xử lý phần tử tới 8.192 byte, kích thước được chọn để một chữ ký hậu lượng tử nằm gọn trong một phần tử. Đó là những khối cơ bản để xác minh chữ ký như vậy ngay trong hợp đồng."
+        },
+        "opcodes": {
+          "label": "Opcode dự trữ.",
+          "body": "Còn 30 opcode một byte và 256 opcode hai byte chưa được gán, nên có thể kích hoạt cách kiểm tra chữ ký mới bằng soft fork."
+        }
+      }
     }
   },
   "research": {

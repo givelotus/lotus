@@ -342,7 +342,27 @@
       "ctaLearn": "See how a payment settles"
     },
     "faq": {
-      "heading": "Frequently asked questions"
+      "heading": "Frequently asked questions",
+      "quantum": {
+        "question": "Is Lotus quantum resistant?",
+        "lead": "Yes for coins at rest, and the design leaves room to add quantum-resistant signatures without a hard fork.",
+        "hashedKeys": {
+          "label": "Hashed keys.",
+          "body": "A standard address holds only a BLAKE3 hash of your public key, so the key stays off the chain until you spend. Spending reveals it, so it is exposed only while that payment is unconfirmed, and using a new address for each payment keeps it to that."
+        },
+        "signatures": {
+          "label": "Today’s signatures.",
+          "body": "Lotus signs with Schnorr signatures, which are not post-quantum. No replacement scheme has been chosen yet; there is no clear-cut solution so far."
+        },
+        "largeNumbers": {
+          "label": "Large numbers in script.",
+          "body": "Script does arithmetic on integers up to 8,192 bits and handles items up to 8,192 bytes, a size chosen so that a post-quantum signature fits in one item. Those are the building blocks for verifying one inside a contract."
+        },
+        "opcodes": {
+          "label": "Reserved opcodes.",
+          "body": "Thirty one-byte opcodes and 256 two-byte opcodes are left unassigned, so a new signature check can be switched on by soft fork."
+        }
+      }
     }
   },
   "research": {

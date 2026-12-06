@@ -342,7 +342,27 @@
       "ctaLearn": "Voir comment un paiement se règle"
     },
     "faq": {
-      "heading": "Questions fréquentes"
+      "heading": "Questions fréquentes",
+      "quantum": {
+        "question": "Lotus résiste-t-il à l’informatique quantique ?",
+        "lead": "Oui pour les fonds au repos, et la conception laisse la place d’ajouter des signatures résistantes au quantique sans hard fork.",
+        "hashedKeys": {
+          "label": "Clés hachées.",
+          "body": "Une adresse standard ne contient qu’un hachage BLAKE3 de votre clé publique : la clé n’apparaît donc pas sur la chaîne tant que vous ne dépensez pas. La dépense la révèle, et elle n’est exposée que tant que ce paiement n’est pas confirmé ; utiliser une nouvelle adresse pour chaque paiement limite l’exposition à cet intervalle."
+        },
+        "signatures": {
+          "label": "Les signatures actuelles.",
+          "body": "Lotus signe avec des signatures Schnorr, qui ne sont pas post-quantiques. Aucun schéma de remplacement n’a encore été choisi ; il n’existe pas de solution évidente pour l’instant."
+        },
+        "largeNumbers": {
+          "label": "Grands nombres dans le script.",
+          "body": "Le script calcule sur des entiers allant jusqu’à 8 192 bits et manipule des éléments allant jusqu’à 8 192 octets, une taille choisie pour qu’une signature post-quantique tienne dans un seul élément. Ce sont les briques nécessaires pour en vérifier une dans un contrat."
+        },
+        "opcodes": {
+          "label": "Opcodes réservés.",
+          "body": "Trente opcodes d’un octet et 256 opcodes de deux octets restent non attribués : une nouvelle vérification de signature peut donc être activée par soft fork."
+        }
+      }
     }
   },
   "research": {

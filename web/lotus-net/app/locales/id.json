@@ -342,7 +342,27 @@
       "ctaLearn": "Lihat cara pembayaran diselesaikan"
     },
     "faq": {
-      "heading": "Pertanyaan yang sering diajukan"
+      "heading": "Pertanyaan yang sering diajukan",
+      "quantum": {
+        "question": "Apakah Lotus tahan terhadap komputer kuantum?",
+        "lead": "Ya untuk koin yang tidak digerakkan, dan desainnya memberi ruang untuk menambahkan tanda tangan tahan kuantum tanpa hard fork.",
+        "hashedKeys": {
+          "label": "Kunci yang di-hash.",
+          "body": "Alamat standar hanya memuat hash BLAKE3 dari kunci publik Anda, sehingga kunci itu tidak muncul di rantai sampai Anda membelanjakan koin. Saat dibelanjakan, kunci terungkap dan hanya terekspos selama pembayaran itu belum terkonfirmasi; memakai alamat baru untuk setiap pembayaran membatasi risikonya pada rentang waktu itu."
+        },
+        "signatures": {
+          "label": "Tanda tangan saat ini.",
+          "body": "Lotus menandatangani dengan tanda tangan Schnorr, yang tidak tahan kuantum. Skema penggantinya belum dipilih; sejauh ini belum ada solusi yang jelas."
+        },
+        "largeNumbers": {
+          "label": "Bilangan besar di script.",
+          "body": "Script dapat berhitung dengan bilangan bulat hingga 8.192 bit dan menangani item hingga 8.192 byte, ukuran yang dipilih agar satu tanda tangan pasca-kuantum muat dalam satu item. Itulah bahan dasar untuk memverifikasinya di dalam kontrak."
+        },
+        "opcodes": {
+          "label": "Opcode cadangan.",
+          "body": "Ada 30 opcode satu byte dan 256 opcode dua byte yang belum dialokasikan, sehingga pemeriksaan tanda tangan baru dapat diaktifkan lewat soft fork."
+        }
+      }
     }
   },
   "research": {

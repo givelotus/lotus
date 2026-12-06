@@ -342,7 +342,27 @@
       "ctaLearn": "Tingnan kung paano nase-settle ang pagbabayad"
     },
     "faq": {
-      "heading": "Mga madalas itanong"
+      "heading": "Mga madalas itanong",
+      "quantum": {
+        "question": "Ligtas ba ang Lotus laban sa quantum computer?",
+        "lead": "Oo para sa mga coin na hindi ginagalaw, at may puwang ang disenyo para maidagdag ang mga quantum-resistant na lagda nang walang hard fork.",
+        "hashedKeys": {
+          "label": "Mga naka-hash na key.",
+          "body": "BLAKE3 hash lang ng iyong public key ang laman ng karaniwang address, kaya hindi lumalabas sa chain ang key hangga’t hindi ka gumagastos. Nalalantad ito kapag gumastos ka, kaya nakalantad lang ito habang hindi pa kumpirmado ang bayad na iyon; kapag bagong address ang gamit mo sa bawat bayad, doon lang nalilimitahan ang panganib."
+        },
+        "signatures": {
+          "label": "Ang mga lagda ngayon.",
+          "body": "Mga Schnorr signature ang gamit ng Lotus sa paglagda, at hindi post-quantum ang mga iyon. Wala pang napipiling kapalit na scheme; sa ngayon ay wala pang malinaw na solusyon."
+        },
+        "largeNumbers": {
+          "label": "Malalaking numero sa script.",
+          "body": "Kayang magkuwenta ng script gamit ang mga integer na hanggang 8,192 bit at humawak ng mga item na hanggang 8,192 byte, laking pinili para magkasya ang isang post-quantum na lagda sa iisang item. Ito ang mga sangkap para ma-verify ang ganoong lagda sa loob ng isang kontrata."
+        },
+        "opcodes": {
+          "label": "Mga nakareserbang opcode.",
+          "body": "May 30 one-byte na opcode at 256 two-byte na opcode na hindi pa nakatalaga, kaya maaaring i-activate ang bagong pag-verify ng lagda sa pamamagitan ng soft fork."
+        }
+      }
     }
   },
   "research": {

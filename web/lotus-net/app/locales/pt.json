@@ -342,7 +342,27 @@
       "ctaLearn": "Ver como um pagamento é liquidado"
     },
     "faq": {
-      "heading": "Perguntas frequentes"
+      "heading": "Perguntas frequentes",
+      "quantum": {
+        "question": "O Lotus é resistente à computação quântica?",
+        "lead": "Sim para moedas em repouso, e o design deixa espaço para adicionar assinaturas resistentes à computação quântica sem um hard fork.",
+        "hashedKeys": {
+          "label": "Chaves em hash.",
+          "body": "Um endereço padrão contém apenas um hash BLAKE3 da sua chave pública, por isso a chave fica fora da cadeia até você gastar. Gastar revela a chave, que fica exposta apenas enquanto esse pagamento não é confirmado; usar um endereço novo a cada pagamento limita a exposição a esse intervalo."
+        },
+        "signatures": {
+          "label": "As assinaturas de hoje.",
+          "body": "O Lotus assina com assinaturas Schnorr, que não são pós-quânticas. Ainda não foi escolhido um esquema substituto; por enquanto não há uma solução clara."
+        },
+        "largeNumbers": {
+          "label": "Números grandes no script.",
+          "body": "O script faz aritmética com inteiros de até 8.192 bits e lida com itens de até 8.192 bytes, tamanho escolhido para que uma assinatura pós-quântica caiba em um único item. São as peças necessárias para verificar uma dentro de um contrato."
+        },
+        "opcodes": {
+          "label": "Opcodes reservados.",
+          "body": "Há 30 opcodes de um byte e 256 de dois bytes ainda não atribuídos, de modo que uma nova verificação de assinatura pode ser ativada por soft fork."
+        }
+      }
     }
   },
   "research": {

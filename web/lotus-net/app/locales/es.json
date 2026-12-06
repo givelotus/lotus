@@ -342,7 +342,27 @@
       "ctaLearn": "Ver cómo se liquida un pago"
     },
     "faq": {
-      "heading": "Preguntas frecuentes"
+      "heading": "Preguntas frecuentes",
+      "quantum": {
+        "question": "¿Es Lotus resistente a la computación cuántica?",
+        "lead": "Sí para las monedas en reposo, y el diseño deja margen para añadir firmas resistentes a la computación cuántica sin un hard fork.",
+        "hashedKeys": {
+          "label": "Claves bajo hash.",
+          "body": "Una dirección estándar solo contiene un hash BLAKE3 de tu clave pública, de modo que la clave no aparece en la cadena hasta que gastas. Al gastar se revela, así que solo queda expuesta mientras ese pago está sin confirmar; usar una dirección nueva para cada pago limita la exposición a ese intervalo."
+        },
+        "signatures": {
+          "label": "Las firmas actuales.",
+          "body": "Lotus firma con firmas Schnorr, que no son poscuánticas. Todavía no se ha elegido un esquema que las sustituya; por ahora no hay una solución clara."
+        },
+        "largeNumbers": {
+          "label": "Números grandes en script.",
+          "body": "El script opera con enteros de hasta 8192 bits y maneja elementos de hasta 8192 bytes, un tamaño elegido para que una firma poscuántica quepa en un solo elemento. Son las piezas necesarias para verificar una dentro de un contrato."
+        },
+        "opcodes": {
+          "label": "Opcodes reservados.",
+          "body": "Quedan sin asignar 30 opcodes de un byte y 256 de dos bytes, de modo que una nueva verificación de firmas puede activarse mediante un soft fork."
+        }
+      }
     }
   },
   "research": {
