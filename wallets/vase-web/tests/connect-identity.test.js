@@ -270,6 +270,21 @@ test('the loopback gateway picks up new RPC authentication after a daemon restar
     authorization.push(options.headers.authorization);
     return Response.json({ error: null, result: 'regtest' });
   });
+  for (const name of [
+    'VITE_VASE_HOSTED_TESTNET',
+    'VITE_VASE_TESTNET_REVIEW_PROFILE',
+    'VITE_VASE_TESTNET_REVIEW_CHECKPOINT',
+    'VASE_NODE_RELAY_ORIGIN',
+    'VASE_TESTNET_COOKIE',
+    'VASE_TESTNET_CHECKPOINT',
+  ]) {
+    const previous = process.env[name];
+    delete process.env[name];
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
   for (const [name, value] of Object.entries({
     VASE_RPC_PORT: '42457',
     VASE_REGTEST_COOKIE: cookie,
