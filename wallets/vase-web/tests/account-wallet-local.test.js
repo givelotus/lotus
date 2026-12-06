@@ -6,7 +6,7 @@ import {
 import {
   inspectAccountWallet, saveAccountWallet, accountWalletBackup, assertRemoteWalletRevision,
   archiveAccountWallet, recoverAccountWallet, recoverRemoteAccountWallet, unlockAccountWallet,
-  finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
+  finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet, recoverAccountWalletFromRemote,
 } from '../src/account-wallet-local.js';
 
 const network = { AccountID: '11111111-1111-4111-8111-111111111111', ProfileID: 'lotus-devnet',
@@ -288,4 +288,105 @@ test('a second failed write preserves the original usable witness; explicit arch
   assert.ok(archives.some(item => JSON.stringify(item) === JSON.stringify(current)));
   clear(await unlockWalletEnvelope(original.scope, original.envelope, opaque));
   clear(opened);
+});
+
+
+test('post-reset stale-local recovery adopts trusted latest remote revision only after scoped seed verification', async () => {
+  const original = await createWalletEnvelope(scope, seed, opaque);
+  clear(await saveAccountWallet(scope, original, opaque, { revision: 2 }));
+  const stale = inspectAccountWallet(cp);
+  const oldRemote = await createWalletEnvelope(scope, seed, opaque);
+  const archiveCount = () => [...storage.keys()].filter(k => k.includes('archived')).length;
+  await assert.rejects(recoverAccountWalletFromRemote(scope, stale, oldRemote, 3, new Uint8Array(32), next), /Invalid or unsupported/);
+  await assert.rejects(recoverAccountWalletFromRemote(scope, stale, oldRemote, 1, seed, next), /conflicts/);
+  await assert.rejects(recoverAccountWalletFromRemote(scope, stale, oldRemote, 2, seed, next), /conflicts/);
+  const otherScope = { ...scope, AccountID: '12345678-1234-4123-8123-123456789abc' };
+  await assert.rejects(recoverAccountWalletFromRemote(otherScope, stale, oldRemote, 3, seed, next), /conflicts/);
+  await assert.rejects(recoverAccountWalletFromRemote(scope, stale, null, 3, seed, next), /Invalid or unsupported/);
+  await assert.rejects(recoverAccountWalletFromRemote(scope, stale, oldRemote, 3, seed, next, { deleted: true }), /invalid or unsupported/);
+  assert.deepEqual(inspectAccountWallet(cp), stale);
+  assert.equal(archiveCount(), 0);
+
+  const restored = await recoverAccountWalletFromRemote(scope, stale, oldRemote, 3, seed, next);
+  assert.deepEqual(restored.seed, seed);
+  clear(restored);
+  const current = inspectAccountWallet(cp);
+  assert.equal(current.revision, 3); // current service revision, not stale local 2 or uncommitted 4
+  assert.notEqual(current.remoteDigest, stale.remoteDigest);
+  assert.equal(current.deleted, false);
+  assert.notEqual(current.envelope.SeedCiphertext, oldRemote.SeedCiphertext);
+  assert.equal(await assertRemoteWalletRevision(current, scope, oldRemote, 3), current.remoteDigest);
+  await assert.rejects(assertRemoteWalletRevision(current, scope, current.envelope, 3), /conflicts/);
+  assert.equal(archiveCount(), 2);
+  const archived = [...storage.entries()].filter(([key]) => key.includes('archived')).map(([, value]) => JSON.parse(value));
+  assert.ok(archived.some(r => r.revision === 2 && JSON.stringify(r.envelope) === JSON.stringify(stale.envelope)));
+  assert.ok(archived.some(r => r.revision === 3 && JSON.stringify(r.envelope) === JSON.stringify(oldRemote)));
+  await assert.rejects(recoverAccountWalletFromRemote(scope, stale, oldRemote, 3, seed, next), /storage changed/);
+});
+
+test('post-reset recovery uses exact newer deletion tombstone without inventing remote ciphertext or resetting revision', async () => {
+  const original = await createWalletEnvelope(scope, seed, opaque);
+  clear(await saveAccountWallet(scope, original, opaque, { revision: 2 }));
+  const stale = inspectAccountWallet(cp);
+  const restored = await recoverAccountWalletFromRemote(scope, stale, null, 5, seed, next, { deleted: true });
+  assert.deepEqual(restored.seed, seed);
+  const local = inspectAccountWallet(cp);
+  assert.equal(local.revision, 5);
+  assert.equal(local.deleted, true);
+  assert.equal(local.remoteDigest, null);
+  assert.equal(await assertRemoteWalletRevision(local, scope, null, 5, { deleted: true }), null);
+  await assert.rejects(assertRemoteWalletRevision(local, scope, original, 5), /conflicts/);
+  // Verified local encryption remains usable; remote CAS must use revision 5.
+  clear(await unlockAccountWallet(cp, next, local));
+  clear(restored);
+  storage.clear();
+  const cleanDevice = await recoverAccountWalletFromRemote(scope, null, null, 5, seed, next, { deleted: true });
+  assert.deepEqual(cleanDevice.seed, seed);
+  assert.equal(inspectAccountWallet(cp).revision, 5);
+  assert.equal(inspectAccountWallet(cp).deleted, true);
+  assert.equal([...storage.keys()].filter(k => k.includes('archived')).length, 0);
+  clear(cleanDevice);
+});
+
+test('remote malformed record cannot mutate local recovery state; structurally valid but corrupt ciphertext is archived explicitly', async () => {
+  const original = await createWalletEnvelope(scope, seed, opaque);
+  clear(await saveAccountWallet(scope, original, opaque, { revision: 2 }));
+  const stale = inspectAccountWallet(cp);
+  await assert.rejects(recoverAccountWalletFromRemote(scope, stale, { ...original, SeedCiphertext: 'not ciphertext' }, 3, seed, next), /Invalid or unsupported/);
+  assert.deepEqual(inspectAccountWallet(cp), stale);
+  assert.ok(![...storage.keys()].some(k => k.includes('archived')));
+  const corrupt = JSON.parse(JSON.stringify(original));
+  const cipher = Buffer.from(corrupt.SeedCiphertext, 'base64');
+  cipher[0] ^= 1;
+  corrupt.SeedCiphertext = cipher.toString('base64');
+  // Reset lost old credential; a user-confirmed, typed remote record can
+  // itself have corrupted ciphertext. Independent seed identity is required,
+  // not a false claim that the replacement encrypted/decrypted old bytes.
+  const restored = await recoverAccountWalletFromRemote(scope, stale, corrupt, 3, seed, next);
+  assert.deepEqual(restored.seed, seed);
+  const current = inspectAccountWallet(cp);
+  assert.equal(current.revision, 3);
+  assert.equal(await assertRemoteWalletRevision(current, scope, corrupt, 3), current.remoteDigest);
+  const archives = [...storage.entries()].filter(([key]) => key.includes('archived')).map(([, value]) => JSON.parse(value));
+  assert.ok(archives.some(record => JSON.stringify(record.envelope) === JSON.stringify(corrupt)));
+  clear(restored);
+});
+
+
+test('remote recovery retains an existing distinct previous-write witness as well as local and remote ciphertext', async () => {
+  const original = await createWalletEnvelope(scope, seed, opaque);
+  clear(await saveAccountWallet(scope, original, opaque, { revision: 2 }));
+  const prior = inspectAccountWallet(cp);
+  const previousEnvelope = await createWalletEnvelope(scope, seed, opaque);
+  const previous = { ...prior, envelope: previousEnvelope, revision: 1, remoteDigest: 'aa'.repeat(32) };
+  storage.set(previousKey, JSON.stringify(previous));
+  const remote = await createWalletEnvelope(scope, seed, opaque);
+  clear(await recoverAccountWalletFromRemote(scope, prior, remote, 3, seed, next));
+  const archives = [...storage.entries()].filter(([key]) => key.includes('archived')).map(([, value]) => JSON.parse(value));
+  assert.equal(archives.length, 3);
+  assert.ok(archives.some(record => JSON.stringify(record) === JSON.stringify(previous)));
+  assert.ok(archives.some(record => JSON.stringify(record) === JSON.stringify(prior)));
+  assert.ok(archives.some(record => JSON.stringify(record.envelope) === JSON.stringify(remote)));
+  assert.equal(inspectPreviousAccountWallet(cp), null);
+  assert.equal(inspectAccountWallet(cp).revision, 3);
 });

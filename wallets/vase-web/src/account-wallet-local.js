@@ -374,15 +374,58 @@ export async function recoverAccountWallet(scope, priorRecord, seed, credential)
     synced: false, deleted: prior.deleted, passkeyCredentials: [] });
 }
 
-/** Trusted service recovery into an otherwise empty browser/device. */
-export async function recoverRemoteAccountWallet(scope, priorEnvelope, revision, seed, credential) {
+/**
+ * Explicit post-reset recovery anchored to a trusted current remote record.
+ *
+ * The caller must confirm the user selected this exact account wallet and
+ * that the remote envelope or tombstone and revision belong to this scope.
+ * A stale local copy is not a usable CAS witness for a subsequent upload.
+ * Verify the remote revision against known local history, prove recovered
+ * seed identity, preserve all distinct validated ciphertext, then save a
+ * new *local-only* envelope anchored to the observed remote revision.
+ * No HTTP request, remote overwrite, or remote deletion is performed here.
+ */
+export async function recoverAccountWalletFromRemote(scope, priorRecord, remoteEnvelope, remoteRevision, seed, credential,
+  { deleted = false } = {}) {
   scope = validateWalletScope(scope);
-  if (inspectAccountWallet(scope.Checkpoint) !== null || hasLegacyWallet(scope.Checkpoint)) throw changed();
-  const oldEnvelope = validateWalletEnvelope(priorEnvelope);
-  const remoteDigest = await assertRemoteWalletRevision(null, scope, oldEnvelope, revision);
-  const anchor = normalizeRecord({ version: recordFormat, scope, envelope: oldEnvelope, revision,
-    remoteDigest, deleted: false, passkeyCredentials: [] }, scope.Checkpoint);
+  const checkpoint = scope.Checkpoint;
+  const prior = assertExpected(checkpoint, priorRecord);
+  if (prior && !sameScope(scope, prior.scope)) throw conflict();
+  if (!prior && hasLegacyWallet(checkpoint)) throw changed();
+  if (typeof deleted !== 'boolean' || (deleted && remoteEnvelope !== null)) throw invalid();
+  // A tombstone intentionally has no ciphertext. Malformed non-tombstone
+  // envelopes cannot be retained as validated ciphertext or accepted as
+  // evidence; the caller must separately resolve corruption with the server.
+  const oldEnvelope = deleted ? null : validateWalletEnvelope(remoteEnvelope);
+  const remoteDigest = await assertRemoteWalletRevision(prior, scope, oldEnvelope, remoteRevision, { deleted });
+  const anchor = { revision: remoteRevision, remoteDigest, deleted };
+  const remoteRecord = oldEnvelope === null ? null : normalizeRecord({ version: recordFormat, scope,
+    envelope: oldEnvelope, ...anchor, passkeyCredentials: [] }, checkpoint);
   const envelope = await createWalletEnvelope(scope, seed, credential);
-  archiveCopy(scope.Checkpoint, anchor);
-  return saveInternal(scope, envelope, credential, { expected: null, revision, synced: false, remoteAnchor: anchor });
+  // Creation proves the recovered seed's account/chain-scoped wallet identity.
+  // No copies or state are changed if proof fails or local storage changed.
+  assertExpected(checkpoint, prior);
+  if (!prior && hasLegacyWallet(checkpoint)) throw changed();
+  const witness = inspectPreviousAccountWallet(checkpoint);
+  if (witness && (!prior || !sameScope(witness.scope, scope) || witness.revision > prior.revision)) throw conflict();
+  // Retain distinct validated copies of previous-write witness, current local
+  // active record and remote record before replacing the active slot. This
+  // recovery explicitly preserves old ciphertext even across credential reset.
+  const retained = new Set();
+  for (const record of [witness, prior, remoteRecord]) {
+    if (!record) continue;
+    const encoded = JSON.stringify(record);
+    if (retained.has(encoded)) continue;
+    archiveCopy(checkpoint, record);
+    retained.add(encoded);
+  }
+  return saveInternal(scope, envelope, credential, {
+    expected: prior, revision: remoteRevision, synced: false, deleted,
+    remoteAnchor: anchor, passkeyCredentials: [],
+  });
+}
+
+/** Trusted service recovery into an otherwise empty browser/device. */
+export function recoverRemoteAccountWallet(scope, priorEnvelope, revision, seed, credential) {
+  return recoverAccountWalletFromRemote(scope, null, priorEnvelope, revision, seed, credential);
 }

@@ -172,7 +172,18 @@ Require proof of a remaining wrap or independent recovery before deleting
 a wrapper the user relies on. Recovery from independent Codex32 shares
 validates the network checkpoint and scoped wallet ID, makes a new DEK
 envelope, retains the previous encrypted copy, and cannot decrypt the old
-ciphertext with a reset account credential.
+ciphertext with a reset account credential. If a known local record
+pre-dates the latest service record, the recovery UI explicitly confirms
+the selected scope and latest revision before calling
+`recoverAccountWalletFromRemote`. It verifies the recovered seed
+identity, rejects rollback or same-revision equivocation against known
+local history, archives distinct validated local and remote ciphertext,
+and produces an unsynced local envelope anchored to the observed remote
+revision. A confirmed deletion tombstone has no ciphertext to archive;
+its revision is preserved. This helper performs no server mutation.
+A malformed remote response cannot be retained as validated ciphertext:
+require separate explicit corruption handling and a version-checked
+deletion before using the confirmed tombstone as the next CAS anchor.
 
 `recovery-code.js` retains the existing single `ms10vases...` code and adds
 SDK-backed threshold shares with a random group identifier. Paste exactly
