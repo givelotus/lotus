@@ -309,7 +309,7 @@
       "sourceBuild": "Pag-build sa macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compiler · v0.1.0 · edisyon \"2026.2\"",
+      "tag": "Compiler · v0.2.0 · edisyon \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Kino-compile ang mga kontrata ng Lotus Language at mga patakaran ng token sa Lotus VM P03 bytecode, mga MAST tree, at typed ABI bindings na may static na hangganan ng ",
@@ -404,7 +404,27 @@
       "ctaLearn": "Tingnan kung paano nase-settle ang pagbabayad"
     },
     "faq": {
-      "heading": "Mga madalas itanong"
+      "heading": "Mga madalas itanong",
+      "quantum": {
+        "question": "Ligtas ba ang Lotus laban sa quantum computer?",
+        "lead": "Oo para sa mga coin na hindi ginagalaw, at may puwang ang disenyo para maidagdag ang mga quantum-resistant na lagda nang walang hard fork.",
+        "hashedKeys": {
+          "label": "Mga naka-hash na key.",
+          "body": "BLAKE3 hash lang ng iyong public key ang laman ng karaniwang address, kaya hindi lumalabas sa chain ang key hangga’t hindi ka gumagastos. Nalalantad ito kapag gumastos ka, kaya nakalantad lang ito habang hindi pa kumpirmado ang bayad na iyon; kapag bagong address ang gamit mo sa bawat bayad, doon lang nalilimitahan ang panganib."
+        },
+        "signatures": {
+          "label": "Ang mga lagda ngayon.",
+          "body": "Mga Schnorr signature ang gamit ng Lotus sa paglagda, at hindi post-quantum ang mga iyon. Wala pang napipiling kapalit na scheme; sa ngayon ay wala pang malinaw na solusyon."
+        },
+        "largeNumbers": {
+          "label": "Malalaking numero sa script.",
+          "body": "Kayang magkuwenta ng script gamit ang mga integer na hanggang 8,192 bit at humawak ng mga item na hanggang 8,192 byte, laking pinili para magkasya ang isang post-quantum na lagda sa iisang item. Ito ang mga sangkap para ma-verify ang ganoong lagda sa loob ng isang kontrata."
+        },
+        "opcodes": {
+          "label": "Mga nakareserbang opcode.",
+          "body": "May 30 one-byte na opcode at 256 two-byte na opcode na hindi pa nakatalaga, kaya maaaring i-activate ang bagong pag-verify ng lagda sa pamamagitan ng soft fork."
+        }
+      }
     }
   },
   "research": {
@@ -441,7 +461,7 @@
       "reserve": "XPI para sa mga maagang kalahok. Kalahati ang naibibigay sa unang labing-isang taon.",
       "window": "kung kailan pinakamadalas dumating ang tipping point sa mga simulation.",
       "before": "ang halaga ng isang XPI bago ang unang isang milyong tao.",
-      "after": "kung saan pumipirmi ang presyo sa simulation pagkatapos ng pagsirit."
+      "after": "ang presyo sa simulation apatnapung taon matapos ang launch, habang sinusunog ng gastos sa atensyon ang XPI."
     },
     "adoption": {
       "title": "Dahan-dahan, tapos biglaan",
@@ -456,8 +476,28 @@
       "early": "Maaga",
       "typical": "Karaniwan",
       "late": "Huli",
-      "note": "US cents bawat XPI. Bawat hakbang pataas ay sampung beses ng nauna.",
-      "alt": "Line chart ng simulated na presyo ng isang XPI sa US cents, sa iskalang bawat hakbang ay sampung beses ng nauna. Nagsisimula ito nang malayong mas mababa sa {start}, umaabot sa mga {tip} sa karaniwang tipping point, tumataas hanggang malapit sa {peak} at pumipirmi malapit sa {settle}."
+      "noBurn": "Walang gastos sa atensyon",
+      "note": "US cents bawat XPI. Bawat hakbang pataas ay sampung beses ng nauna. Putol-putol na linya: ang parehong mga landas kung walang gastos sa atensyon.",
+      "alt": "Line chart ng simulated na presyo ng isang XPI sa US cents, sa iskalang bawat hakbang ay sampung beses ng nauna. Nagsisimula ito nang malayong mas mababa sa {start}, umaabot sa mga {tip} sa karaniwang tipping point, umaabot sa rurok malapit sa {peak} sa pagsirit at nasa mga {settle} apatnapung taon matapos ang launch. Ipinapakita ng mga putol-putol na linya ang parehong mga landas kung walang gastos sa atensyon; mas mababa ang kinahihinatnan ng mga ito."
+    },
+    "balance": {
+      "title": "Bakit nakakahanap ng antas ang presyo",
+      "lead": "Sa Lotus, bumibili ang mga tao ng atensyon sa pagsunog ng XPI, at dolyar ang badyet nila para rito. Hinihila nito ang presyo patungo sa isang antas.",
+      "high": {
+        "title": "Kapag mataas ang presyo",
+        "body": "Mas kaunting coin ang nasusunog ng parehong dolyar kaysa sa inilalabas ng mga minero. Lumalaki ang supply at dahan-dahang bumababa ang presyo."
+      },
+      "low": {
+        "title": "Kapag mababa ang presyo",
+        "body": "Mas maraming coin ang nasusunog ng parehong dolyar kaysa sa inilalabas ng mga minero. Lumiliit ang supply at dahan-dahang tumataas ang presyo."
+      },
+      "level": {
+        "title": "Kung saan ito pumipirmi",
+        "body": "Pantay ang dolyar na nasusunog sa isang taon at ang dolyar na inilalabas. Hindi nababawasan ang halaga ng hawak ng mga may XPI, at mula roon, tumataas lang ang presyo kasimbilis ng paglaki ng gastos sa atensyon."
+      },
+      "assumption": "Ang palagay: pagsapit ng {year}, gumagastos ang bawat tao ng mga {usd} kada taon sa atensyon, mula sa mga {start} sa launch at lumalaki nang {growth} kada taon lampas sa inflation. Ang {usd} ang break-even na halaga sa simulation na walang pagsunog: isang taon ng tail na gantimpala, mga {tail} XPI sa {price} bawat isa, na hinati sa {users} katao.",
+      "result": "Sa palagay na iyon, tumataas ang presyo sa simulation nang median na {burn} kada taon mula {from} hanggang {to}. Kung walang gastos sa atensyon, bumababa ito nang {none} kada taon. Ginagabayan ng balanseng ito ang pangmatagalang direksyon; hindi nito inaalis ang mga pag-alon.",
+      "caveat": "Simulation ito sa ilalim ng isang nakasaad na palagay, hindi forecast."
     },
     "issuance": {
       "title": "Sino ang binabayaran, at kailan",
@@ -523,7 +563,7 @@
       "settle": {
         "name": "Pagpirmi",
         "when": "Ang mga sumunod na dekada",
-        "point1": "Nananatili ang presyo malapit sa {price}",
+        "point1": "Presyong malapit sa {price} pagkaraan ng apatnapung taon, {later} pagkaraan ng animnapu",
         "point2": "Naglaho na ang bootstrap; ang tail ang nagbabayad sa seguridad"
       }
     },

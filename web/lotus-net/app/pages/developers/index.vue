@@ -49,7 +49,7 @@ contract RateLimitedVault<owner: PublicKey, cap: Amount> {
 const stack = [
   {
     title: 'Lotus Compiler & Standard Contracts',
-    meta: '@givelotus/compiler v0.1.0 · edition "2026.2"',
+    meta: '@givelotus/compiler v0.2.0 · edition "2026.2"',
     body: 'Statically typed contract language compiling to P03 bytecode, MAST policy trees, and typed ABI bindings. Install via npm or standalone tarball, including audited std/ templates with compile-time staticInvocationCu bounds.',
     href: '/developers/specs/lotus-language/',
     linkLabel: 'Language reference',

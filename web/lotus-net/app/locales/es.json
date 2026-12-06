@@ -309,7 +309,7 @@
       "sourceBuild": "Compilación macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compilador · v0.1.0 · edición \"2026.2\"",
+      "tag": "Compilador · v0.2.0 · edición \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Compila contratos en Lotus Language y políticas de tokens a bytecode de Lotus VM P03, árboles MAST y enlaces ABI tipados con límites estáticos de ",
@@ -404,7 +404,27 @@
       "ctaLearn": "Ver cómo se liquida un pago"
     },
     "faq": {
-      "heading": "Preguntas frecuentes"
+      "heading": "Preguntas frecuentes",
+      "quantum": {
+        "question": "¿Es Lotus resistente a la computación cuántica?",
+        "lead": "Sí para las monedas en reposo, y el diseño deja margen para añadir firmas resistentes a la computación cuántica sin un hard fork.",
+        "hashedKeys": {
+          "label": "Claves bajo hash.",
+          "body": "Una dirección estándar solo contiene un hash BLAKE3 de tu clave pública, de modo que la clave no aparece en la cadena hasta que gastas. Al gastar se revela, así que solo queda expuesta mientras ese pago está sin confirmar; usar una dirección nueva para cada pago limita la exposición a ese intervalo."
+        },
+        "signatures": {
+          "label": "Las firmas actuales.",
+          "body": "Lotus firma con firmas Schnorr, que no son poscuánticas. Todavía no se ha elegido un esquema que las sustituya; por ahora no hay una solución clara."
+        },
+        "largeNumbers": {
+          "label": "Números grandes en script.",
+          "body": "El script opera con enteros de hasta 8192 bits y maneja elementos de hasta 8192 bytes, un tamaño elegido para que una firma poscuántica quepa en un solo elemento. Son las piezas necesarias para verificar una dentro de un contrato."
+        },
+        "opcodes": {
+          "label": "Opcodes reservados.",
+          "body": "Quedan sin asignar 30 opcodes de un byte y 256 de dos bytes, de modo que una nueva verificación de firmas puede activarse mediante un soft fork."
+        }
+      }
     }
   },
   "research": {
@@ -441,7 +461,7 @@
       "reserve": "XPI para los primeros participantes. La mitad se reparte en los primeros once años.",
       "window": "cuando más a menudo llega el punto de inflexión en las simulaciones.",
       "before": "lo que vale un XPI antes del primer millón de personas.",
-      "after": "donde se asienta el precio simulado tras la subida."
+      "after": "el precio simulado cuarenta años después del lanzamiento, con el gasto en atención quemando XPI."
     },
     "adoption": {
       "title": "Despacio y, luego, de golpe",
@@ -456,8 +476,28 @@
       "early": "Temprano",
       "typical": "Típico",
       "late": "Tardío",
-      "note": "Centavos de dólar por XPI. Cada escalón es diez veces el anterior.",
-      "alt": "Gráfico de líneas del precio simulado de un XPI en centavos de dólar, en una escala donde cada escalón es diez veces el anterior. Empieza muy por debajo de {start}, llega a unos {tip} en el punto de inflexión típico, alcanza un máximo cerca de {peak} y se asienta cerca de {settle}."
+      "noBurn": "Sin gasto en atención",
+      "note": "Centavos de dólar por XPI. Cada escalón es diez veces el anterior. Líneas discontinuas: las mismas trayectorias sin gasto en atención.",
+      "alt": "Gráfico de líneas del precio simulado de un XPI en centavos de dólar, en una escala donde cada escalón es diez veces el anterior. Empieza muy por debajo de {start}, llega a unos {tip} en el punto de inflexión típico, alcanza un máximo cerca de {peak} durante la subida y ronda los {settle} cuarenta años después del lanzamiento. Las líneas discontinuas muestran las mismas trayectorias sin gasto en atención; terminan más abajo."
+    },
+    "balance": {
+      "title": "Por qué el precio encuentra un nivel",
+      "lead": "En Lotus la atención se compra quemando XPI, y la gente la presupuesta en dólares. Eso atrae el precio hacia un nivel.",
+      "high": {
+        "title": "Cuando el precio está alto",
+        "body": "Los mismos dólares queman menos monedas de las que emiten los mineros. La oferta crece y el precio baja poco a poco."
+      },
+      "low": {
+        "title": "Cuando el precio está bajo",
+        "body": "Los mismos dólares queman más monedas de las que emiten los mineros. La oferta se reduce y el precio sube poco a poco."
+      },
+      "level": {
+        "title": "Dónde se asienta",
+        "body": "Los dólares quemados en un año igualan a los dólares emitidos. Quienes tienen XPI no se diluyen, y desde ahí el precio solo sube al ritmo al que crece el gasto en atención."
+      },
+      "assumption": "El supuesto: cada persona gasta unos {usd} al año en atención hacia {year}, partiendo de unos {start} en el lanzamiento y creciendo un {growth} anual por encima de la inflación. {usd} es el punto de equilibrio en la simulación sin quema: un año de recompensas de cola, unos {tail} de XPI a {price} cada uno, repartidos entre {users} de personas.",
+      "result": "Con ese supuesto, el precio simulado sube una mediana del {burn} anual entre {from} y {to}. Sin gasto en atención baja un {none} anual. El equilibrio orienta la tendencia a largo plazo; no elimina los vaivenes.",
+      "caveat": "Es una simulación bajo un supuesto declarado, no un pronóstico."
     },
     "issuance": {
       "title": "A quién se paga y cuándo",
@@ -523,7 +563,7 @@
       "settle": {
         "name": "Asentamiento",
         "when": "Las décadas siguientes",
-        "point1": "El precio se mantiene cerca de {price}",
+        "point1": "Precio cerca de {price} a los cuarenta años y de {later} a los sesenta",
         "point2": "El arranque se ha agotado; la cola paga la seguridad"
       }
     },

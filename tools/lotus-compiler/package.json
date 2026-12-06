@@ -1,6 +1,6 @@
 {
   "name": "@givelotus/compiler",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lotus (XPI) smart-contract compiler featuring a Pratt parser, Forth IR, nominal hash types, static compute-unit (cu) bounds, and the Edition 2026.2 std/ library.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
@@ -27,6 +27,7 @@
   "files": [
     "dist/",
     "std/",
+    "std-pkg/",
     "*.schema.json",
     "README.md"
   ],
@@ -43,7 +44,8 @@
     "./semantic-ir": "./dist/semantic-ir.js",
     "./ecash": "./dist/ecash.js",
     "./target-compiler": "./dist/target-compiler.js",
-    "./std": "./dist/std.js"
+    "./std": "./dist/std.js",
+    "./token-metadata": "./dist/token-metadata.js"
   },
   "bin": {
     "lotus-compile": "dist/cli.js",
@@ -51,7 +53,8 @@
     "lotus-contract-compile": "dist/generic-cli.js",
     "lotus-package-lock": "dist/package-lock-cli.js",
     "lotus-package-fetch": "dist/package-fetch-cli.js",
-    "lotus-package-update": "dist/package-update-cli.js"
+    "lotus-package-update": "dist/package-update-cli.js",
+    "lotus-token": "dist/token-cli.js"
   },
   "scripts": {
     "build": "tsc -p .",

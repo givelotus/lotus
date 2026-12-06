@@ -309,7 +309,7 @@
       "sourceBuild": "macOS / ARM64 build"
     },
     "compiler": {
-      "tag": "Compiler · v0.1.0 · edition \"2026.2\"",
+      "tag": "Compiler · v0.2.0 · edition \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Compiles Lotus Language contracts and token policies to Lotus VM P03 bytecode, MAST trees, and typed ABI bindings with static ",
@@ -404,7 +404,27 @@
       "ctaLearn": "See how a payment settles"
     },
     "faq": {
-      "heading": "Frequently asked questions"
+      "heading": "Frequently asked questions",
+      "quantum": {
+        "question": "Is Lotus quantum resistant?",
+        "lead": "Yes for coins at rest, and the design leaves room to add quantum-resistant signatures without a hard fork.",
+        "hashedKeys": {
+          "label": "Hashed keys.",
+          "body": "A standard address holds only a BLAKE3 hash of your public key, so the key stays off the chain until you spend. Spending reveals it, so it is exposed only while that payment is unconfirmed, and using a new address for each payment keeps it to that."
+        },
+        "signatures": {
+          "label": "Today’s signatures.",
+          "body": "Lotus signs with Schnorr signatures, which are not post-quantum. No replacement scheme has been chosen yet; there is no clear-cut solution so far."
+        },
+        "largeNumbers": {
+          "label": "Large numbers in script.",
+          "body": "Script does arithmetic on integers up to 8,192 bits and handles items up to 8,192 bytes, a size chosen so that a post-quantum signature fits in one item. Those are the building blocks for verifying one inside a contract."
+        },
+        "opcodes": {
+          "label": "Reserved opcodes.",
+          "body": "Thirty one-byte opcodes and 256 two-byte opcodes are left unassigned, so a new signature check can be switched on by soft fork."
+        }
+      }
     }
   },
   "research": {
@@ -441,7 +461,7 @@
       "reserve": "XPI for early participants. Half is paid out in the first eleven years.",
       "window": "when the tipping point most often comes in the simulations.",
       "before": "what one XPI is worth before the first million people.",
-      "after": "where the simulated price settles after the surge."
+      "after": "the simulated price forty years after launch, with attention spending burning XPI."
     },
     "adoption": {
       "title": "Slowly, then all at once",
@@ -456,8 +476,28 @@
       "early": "Early",
       "typical": "Typical",
       "late": "Late",
-      "note": "US cents per XPI. Each step up is ten times the last.",
-      "alt": "Line chart of the simulated price of one XPI in US cents, on a scale where each step is ten times the last. It starts far below {start}, reaches about {tip} at the typical tipping point, peaks near {peak} and settles near {settle}."
+      "noBurn": "No attention spending",
+      "note": "US cents per XPI. Each step up is ten times the last. Dashed lines: the same paths with no attention spending.",
+      "alt": "Line chart of the simulated price of one XPI in US cents, on a scale where each step is ten times the last. It starts far below {start}, reaches about {tip} at the typical tipping point, peaks near {peak} in the surge and is near {settle} forty years after launch. Dashed lines show the same paths with no attention spending; they end lower."
+    },
+    "balance": {
+      "title": "Why the price finds a level",
+      "lead": "People buy attention on Lotus by burning XPI, and they budget for it in dollars. That pulls the price towards a level.",
+      "high": {
+        "title": "When the price is high",
+        "body": "The same dollars burn fewer coins than miners issue. Supply grows and the price drifts down."
+      },
+      "low": {
+        "title": "When the price is low",
+        "body": "The same dollars burn more coins than miners issue. Supply shrinks and the price drifts up."
+      },
+      "level": {
+        "title": "Where it settles",
+        "body": "Dollars burned in a year equal dollars issued. Holders are not diluted, and the price then rises only as fast as attention spending grows."
+      },
+      "assumption": "The assumption: each person spends about {usd} a year on attention by {year}, up from about {start} at launch and growing {growth} a year after inflation. {usd} is the break-even amount in the run with no burning: a year of tail rewards, about {tail} XPI at {price} each, shared among {users} people.",
+      "result": "Under that assumption the simulated price rises by a median of {burn} a year from {from} to {to}. With no attention spending it falls by {none} a year. The balance steers the long-run trend; it does not remove the swings.",
+      "caveat": "A simulation under a stated assumption, not a forecast."
     },
     "issuance": {
       "title": "Who is paid, and when",
@@ -523,7 +563,7 @@
       "settle": {
         "name": "Settle",
         "when": "The decades after",
-        "point1": "Price holds near {price}",
+        "point1": "Price near {price} after forty years, {later} after sixty",
         "point2": "The bootstrap has faded; the tail pays for security"
       }
     },

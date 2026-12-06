@@ -309,7 +309,7 @@
       "sourceBuild": "Compilation macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compilateur · v0.1.0 · édition \"2026.2\"",
+      "tag": "Compilateur · v0.2.0 · édition \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Compile les contrats Lotus Language et politiques de jetons en bytecode Lotus VM P03, arbres MAST et interfaces ABI typées avec bornes statiques de ",
@@ -404,7 +404,27 @@
       "ctaLearn": "Voir comment un paiement se règle"
     },
     "faq": {
-      "heading": "Questions fréquentes"
+      "heading": "Questions fréquentes",
+      "quantum": {
+        "question": "Lotus résiste-t-il à l’informatique quantique ?",
+        "lead": "Oui pour les fonds au repos, et la conception laisse la place d’ajouter des signatures résistantes au quantique sans hard fork.",
+        "hashedKeys": {
+          "label": "Clés hachées.",
+          "body": "Une adresse standard ne contient qu’un hachage BLAKE3 de votre clé publique : la clé n’apparaît donc pas sur la chaîne tant que vous ne dépensez pas. La dépense la révèle, et elle n’est exposée que tant que ce paiement n’est pas confirmé ; utiliser une nouvelle adresse pour chaque paiement limite l’exposition à cet intervalle."
+        },
+        "signatures": {
+          "label": "Les signatures actuelles.",
+          "body": "Lotus signe avec des signatures Schnorr, qui ne sont pas post-quantiques. Aucun schéma de remplacement n’a encore été choisi ; il n’existe pas de solution évidente pour l’instant."
+        },
+        "largeNumbers": {
+          "label": "Grands nombres dans le script.",
+          "body": "Le script calcule sur des entiers allant jusqu’à 8 192 bits et manipule des éléments allant jusqu’à 8 192 octets, une taille choisie pour qu’une signature post-quantique tienne dans un seul élément. Ce sont les briques nécessaires pour en vérifier une dans un contrat."
+        },
+        "opcodes": {
+          "label": "Opcodes réservés.",
+          "body": "Trente opcodes d’un octet et 256 opcodes de deux octets restent non attribués : une nouvelle vérification de signature peut donc être activée par soft fork."
+        }
+      }
     }
   },
   "research": {
@@ -441,7 +461,7 @@
       "reserve": "XPI pour les premiers participants. La moitié est versée au cours des onze premières années.",
       "window": "période où le point de bascule survient le plus souvent dans les simulations.",
       "before": "ce que vaut un XPI avant le premier million de personnes.",
-      "after": "niveau où le prix simulé se stabilise après la poussée."
+      "after": "prix simulé quarante ans après le lancement, quand les dépenses d’attention brûlent des XPI."
     },
     "adoption": {
       "title": "Lentement, puis d’un seul coup",
@@ -456,8 +476,28 @@
       "early": "Précoce",
       "typical": "Typique",
       "late": "Tardif",
-      "note": "Cents américains par XPI. Chaque palier vaut dix fois le précédent.",
-      "alt": "Graphique en courbes du prix simulé d’un XPI en cents américains, sur une échelle où chaque palier vaut dix fois le précédent. Il part de très en dessous de {start}, atteint environ {tip} au point de bascule typique, culmine près de {peak} et se stabilise près de {settle}."
+      "noBurn": "Sans dépenses d’attention",
+      "note": "Cents américains par XPI. Chaque palier vaut dix fois le précédent. Tirets : les mêmes trajectoires sans dépenses d’attention.",
+      "alt": "Graphique en courbes du prix simulé d’un XPI en cents américains, sur une échelle où chaque palier vaut dix fois le précédent. Il part de très en dessous de {start}, atteint environ {tip} au point de bascule typique, culmine près de {peak} pendant la poussée et se situe près de {settle} quarante ans après le lancement. Les lignes en tirets montrent les mêmes trajectoires sans dépenses d’attention ; elles finissent plus bas."
+    },
+    "balance": {
+      "title": "Pourquoi le prix trouve un niveau",
+      "lead": "Sur Lotus, on achète de l’attention en brûlant des XPI, et ce budget se fixe en dollars. Cela ramène le prix vers un niveau.",
+      "high": {
+        "title": "Quand le prix est haut",
+        "body": "Les mêmes dollars brûlent moins de pièces que les mineurs n’en émettent. L’offre augmente et le prix glisse vers le bas."
+      },
+      "low": {
+        "title": "Quand le prix est bas",
+        "body": "Les mêmes dollars brûlent plus de pièces que les mineurs n’en émettent. L’offre diminue et le prix remonte peu à peu."
+      },
+      "level": {
+        "title": "Là où il se stabilise",
+        "body": "Les dollars brûlés en un an égalent les dollars émis. Les détenteurs ne sont pas dilués, et le prix ne monte ensuite qu’au rythme des dépenses d’attention."
+      },
+      "assumption": "L’hypothèse : chaque personne dépense environ {usd} par an en attention d’ici {year}, contre environ {start} au lancement, avec une hausse de {growth} par an hors inflation. {usd} est le seuil d’équilibre dans la simulation sans brûlage : un an de récompenses de traîne, soit environ {tail} de XPI à {price} pièce, répartis entre {users} de personnes.",
+      "result": "Sous cette hypothèse, le prix simulé monte d’une médiane de {burn} par an de {from} à {to}. Sans dépenses d’attention, il baisse de {none} par an. L’équilibre oriente la tendance de long terme ; il n’efface pas les à-coups.",
+      "caveat": "C’est une simulation sous une hypothèse déclarée, pas une prévision."
     },
     "issuance": {
       "title": "Qui est payé, et quand",
@@ -523,7 +563,7 @@
       "settle": {
         "name": "Stabilisation",
         "when": "Les décennies suivantes",
-        "point1": "Le prix se maintient près de {price}",
+        "point1": "Prix près de {price} après quarante ans, de {later} après soixante",
         "point2": "L’amorçage s’est éteint ; la traîne paie la sécurité"
       }
     },

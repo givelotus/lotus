@@ -1,0 +1,131 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Stateful fungible token with transfer, 1-to-2 split, and 2-to-1 UTXO merge.
+
+state inline TokenState {
+    weight: Int,
+    min_lock_height: Int,
+}
+
+export contract StatefulTokenRules {
+    function transfer(weight: Int, lock_h: Int) {
+        require(weight >= 0);
+        require(lock_h >= 0);
+        require(TokenState.verify(weight, lock_h));
+
+        in_count = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                in_count += 1;
+            }
+        }
+        require(in_count == 1);
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                out_count += 1;
+                require(output.value == this.coin.value);
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, weight, lock_h));
+            }
+        }
+        require(out_count == 1);
+    }
+
+    function split(weight_in: Int, weight_0: Int, weight_1: Int, lock_h: Int) {
+        require(weight_0 >= 0);
+        require(weight_1 >= 0);
+        require(weight_0 + weight_1 == weight_in);
+        require(lock_h >= 0);
+        require(TokenState.verify(weight_in, lock_h));
+
+        in_count = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                in_count += 1;
+            }
+        }
+        require(in_count == 1);
+
+        out_count = 0;
+        out_value = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                out_value += output.value;
+                if out_count == 0 {
+                    require(TokenState.matches(output, weight_0, lock_h));
+                } else {
+                    require(TokenState.matches(output, weight_1, lock_h));
+                }
+                out_count += 1;
+            }
+        }
+        require(out_count == 2);
+        require(out_value == this.coin.value);
+    }
+
+    function merge(weight_a: Int, lock_a: Int, weight_b: Int, lock_b: Int) {
+        require(weight_a >= 0);
+        require(weight_b >= 0);
+        require(lock_a >= 0);
+        require(lock_b >= 0);
+
+        in_count = 0;
+        total_value = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
+                if in_count == 0 {
+                    require(input.coin.state_root == TokenState.hash(weight_a, lock_a));
+                } else {
+                    require(input.coin.state_root == TokenState.hash(weight_b, lock_b));
+                }
+                total_value += input.coin.value;
+                in_count += 1;
+            }
+        }
+        require(in_count == 2);
+
+        merged_lock = lock_a;
+        if lock_b > lock_a {
+            merged_lock = lock_b;
+        }
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                out_count += 1;
+                require(output.value == total_value);
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, weight_a + weight_b, merged_lock));
+            }
+        }
+        require(out_count == 1);
+    }
+}
+
+export token StatefulToken<issuer: PublicKey> {
+    function issue(amount: Amount, init_weight: Int, init_lock: Int, signature: Signature) {
+        require(checksig(signature, issuer));
+        require(init_weight >= 0);
+        require(init_lock >= 0);
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                out_count += 1;
+                require(output.value == amount);
+                require(output.requires_branch(contract_root(StatefulTokenRules)));
+                require(!output.exclusive_branch(contract_root(StatefulTokenRules)));
+                require(TokenState.matches(output, init_weight, init_lock));
+            }
+        }
+        require(out_count == 1);
+    }
+}

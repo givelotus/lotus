@@ -309,7 +309,7 @@
       "sourceBuild": "Build macOS / ARM64"
     },
     "compiler": {
-      "tag": "Kompiler · v0.1.0 · edisi \"2026.2\"",
+      "tag": "Kompiler · v0.2.0 · edisi \"2026.2\"",
       "titlePrefix": "Kompiler Lotus (",
       "titleSuffix": ")",
       "bodyBefore": "Mengompilasi kontrak Lotus Language dan kebijakan token menjadi bytecode Lotus VM P03, pohon MAST, serta binding ABI bertipe dengan batas ",
@@ -404,7 +404,27 @@
       "ctaLearn": "Lihat cara pembayaran diselesaikan"
     },
     "faq": {
-      "heading": "Pertanyaan yang sering diajukan"
+      "heading": "Pertanyaan yang sering diajukan",
+      "quantum": {
+        "question": "Apakah Lotus tahan terhadap komputer kuantum?",
+        "lead": "Ya untuk koin yang tidak digerakkan, dan desainnya memberi ruang untuk menambahkan tanda tangan tahan kuantum tanpa hard fork.",
+        "hashedKeys": {
+          "label": "Kunci yang di-hash.",
+          "body": "Alamat standar hanya memuat hash BLAKE3 dari kunci publik Anda, sehingga kunci itu tidak muncul di rantai sampai Anda membelanjakan koin. Saat dibelanjakan, kunci terungkap dan hanya terekspos selama pembayaran itu belum terkonfirmasi; memakai alamat baru untuk setiap pembayaran membatasi risikonya pada rentang waktu itu."
+        },
+        "signatures": {
+          "label": "Tanda tangan saat ini.",
+          "body": "Lotus menandatangani dengan tanda tangan Schnorr, yang tidak tahan kuantum. Skema penggantinya belum dipilih; sejauh ini belum ada solusi yang jelas."
+        },
+        "largeNumbers": {
+          "label": "Bilangan besar di script.",
+          "body": "Script dapat berhitung dengan bilangan bulat hingga 8.192 bit dan menangani item hingga 8.192 byte, ukuran yang dipilih agar satu tanda tangan pasca-kuantum muat dalam satu item. Itulah bahan dasar untuk memverifikasinya di dalam kontrak."
+        },
+        "opcodes": {
+          "label": "Opcode cadangan.",
+          "body": "Ada 30 opcode satu byte dan 256 opcode dua byte yang belum dialokasikan, sehingga pemeriksaan tanda tangan baru dapat diaktifkan lewat soft fork."
+        }
+      }
     }
   },
   "research": {
@@ -441,7 +461,7 @@
       "reserve": "XPI untuk peserta awal. Separuhnya dibayarkan dalam sebelas tahun pertama.",
       "window": "saat titik balik paling sering terjadi dalam simulasi.",
       "before": "nilai satu XPI sebelum satu juta orang pertama.",
-      "after": "tempat harga simulasi menetap setelah lonjakan."
+      "after": "harga simulasi empat puluh tahun setelah peluncuran, dengan belanja atensi yang membakar XPI."
     },
     "adoption": {
       "title": "Perlahan, lalu sekaligus",
@@ -456,8 +476,28 @@
       "early": "Awal",
       "typical": "Tipikal",
       "late": "Lambat",
-      "note": "Sen AS per XPI. Setiap langkah naik bernilai sepuluh kali langkah sebelumnya.",
-      "alt": "Diagram garis harga simulasi satu XPI dalam sen AS, pada skala yang setiap langkahnya bernilai sepuluh kali langkah sebelumnya. Harga bermula jauh di bawah {start}, mencapai sekitar {tip} pada titik balik tipikal, memuncak di dekat {peak}, dan menetap di dekat {settle}."
+      "noBurn": "Tanpa belanja atensi",
+      "note": "Sen AS per XPI. Setiap langkah naik bernilai sepuluh kali langkah sebelumnya. Garis putus-putus: jalur yang sama tanpa belanja atensi.",
+      "alt": "Diagram garis harga simulasi satu XPI dalam sen AS, pada skala yang setiap langkahnya bernilai sepuluh kali langkah sebelumnya. Harga bermula jauh di bawah {start}, mencapai sekitar {tip} pada titik balik tipikal, memuncak di dekat {peak} saat lonjakan, dan berada di dekat {settle} empat puluh tahun setelah peluncuran. Garis putus-putus menunjukkan jalur yang sama tanpa belanja atensi; ujungnya lebih rendah."
+    },
+    "balance": {
+      "title": "Mengapa harga menemukan tingkatnya",
+      "lead": "Di Lotus, orang membeli atensi dengan membakar XPI, dan anggarannya dihitung dalam dolar. Itu menarik harga menuju satu tingkat.",
+      "high": {
+        "title": "Saat harga tinggi",
+        "body": "Dolar yang sama membakar lebih sedikit koin daripada yang diterbitkan penambang. Pasokan bertambah dan harga perlahan turun."
+      },
+      "low": {
+        "title": "Saat harga rendah",
+        "body": "Dolar yang sama membakar lebih banyak koin daripada yang diterbitkan penambang. Pasokan menyusut dan harga perlahan naik."
+      },
+      "level": {
+        "title": "Tempat harga menetap",
+        "body": "Nilai dolar yang dibakar dalam setahun sama dengan nilai dolar yang diterbitkan. Pemegang tidak terdilusi, dan sejak itu harga hanya naik secepat pertumbuhan belanja atensi."
+      },
+      "assumption": "Asumsinya: pada {year}, setiap orang membelanjakan sekitar {usd} per tahun untuk atensi, naik dari sekitar {start} saat peluncuran dan tumbuh {growth} per tahun di atas inflasi. {usd} adalah titik impas pada simulasi tanpa pembakaran: imbalan ekor setahun, sekitar {tail} XPI seharga {price} per XPI, dibagi di antara {users} orang.",
+      "result": "Dengan asumsi itu, harga simulasi naik dengan median {burn} per tahun dari {from} hingga {to}. Tanpa belanja atensi, harga turun {none} per tahun. Keseimbangan ini mengarahkan tren jangka panjang; ia tidak menghapus naik-turunnya harga.",
+      "caveat": "Ini simulasi dengan asumsi yang dinyatakan, bukan prakiraan."
     },
     "issuance": {
       "title": "Siapa yang dibayar, dan kapan",
@@ -523,7 +563,7 @@
       "settle": {
         "name": "Stabil",
         "when": "Dekade-dekade sesudahnya",
-        "point1": "Harga bertahan di dekat {price}",
+        "point1": "Harga di dekat {price} setelah empat puluh tahun, {later} setelah enam puluh tahun",
         "point2": "Imbalan awal telah memudar; imbalan ekor membayar keamanan"
       }
     },

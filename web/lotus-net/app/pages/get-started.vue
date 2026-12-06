@@ -123,6 +123,17 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
       </article>
 
       <article class="faq-item">
+        <h3 id="quantum-resistant">{{ t('getStarted.faq.quantum.question') }}</h3>
+        <p>{{ t('getStarted.faq.quantum.lead') }}</p>
+        <ul class="faq-points">
+          <li v-for="point in ['hashedKeys', 'signatures', 'largeNumbers', 'opcodes']" :key="point">
+            <strong>{{ t(`getStarted.faq.quantum.${point}.label`) }}</strong>
+            {{ t(`getStarted.faq.quantum.${point}.body`) }}
+          </li>
+        </ul>
+      </article>
+
+      <article class="faq-item">
         <h3 id="try-with-someone">How do I start a local circle with people I know?</h3>
         <p>
           Start with a payment you already make together—say a neighbor fixes your bike or shares fresh
@@ -282,6 +293,16 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 
 .faq-item p {
   margin: 0;
+}
+
+.faq-points {
+  margin: 0.6rem 0 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.faq-points li + li {
+  margin-block-start: 0.45rem;
 }
 
 @media (max-width: 560px) {

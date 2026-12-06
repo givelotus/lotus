@@ -171,7 +171,7 @@ Milestones on the way, medians over the modest and fast paths toward 1 billion p
 
 Per-XPI prices are a tenth of the earlier table's at the same market value, because the accepted set issues ten times the XPI.
 
-Three versions of the site's adoption chart, each the median of a fifth of the tipping paths (earliest, middle, latest), and [the infographic page](../monetary-sim/economic-rapture.html) built from the same paths:
+Three versions of the site's adoption chart, each the median of a fifth of the tipping paths (earliest, middle, latest), and [the infographic page](../monetary-sim/economic-rapture.html) built from the same paths. The table and milestones above are the run with no attention burn; since section 4d the charts and the page are drawn from the same paths with the attention burn, and the page keeps the no-burn price as dashed lines:
 
 ![Early](../monetary-sim/rapture-early.svg)
 ![Typical](../monetary-sim/rapture-typical.svg)
@@ -243,6 +243,44 @@ Charts: [`reference-charts.html`](../monetary-sim/reference-charts.html) (open i
 | Atom-denominated fee, dust and stake constants | unchanged. They were sized for an XPI near 2¢, and the accepted set puts XPI near 1¢ at a billion users, so scaling them tenfold would have made everything ten times dearer than designed |
 
 At this scale a 2-dollar purchase at year 100 costs about 1,800, 160 and 22 XPI at 100 million, 1 billion and 8 billion users with no voluntary burning, and fewer with it.
+
+## 4d. Attention burn (5 December 2026)
+
+**Why.** People buy attention on Lotus by burning XPI, and they budget for it in dollars. At a high price the same dollars burn fewer coins than the tail issues, supply grows and the price drifts down; at a low price they burn more than is issued and the price drifts up. The price is pulled towards the level where dollars burned per year equal dollars issued per year, and from there it can rise only as fast as attention spending grows. Every run above leaves this out: its only burns are the fee burn at the minimum fee and the small `burn_frac` prior.
+
+**Method.** `simulate()` takes `ad_usd`, dollars burned for attention per user per year (so `ad_usd · N / P` XPI a year), and `ad_growth`, its real growth rate. Both default to zero, which reproduces every earlier output. Trends are measured per path from year 25 to year 60 as log slopes; burn over tail is the mean from year 40; medians are over the paths that end above 25% of the ceiling (first table) or that tip (second table).
+
+Sensitivity, modest regime, 1 billion ceiling, 96 draws, accepted constants:
+
+| Attention spending per user per year | Burn / tail issuance | Net supply | Price trend (median) |
+| --- | --- | --- | --- |
+| $0 | 0.30 | +1.09%/yr | −0.18%/yr |
+| $1 | 0.42 | +1.00%/yr | −0.13%/yr |
+| $5 | 0.62 | +0.89%/yr | +0.16%/yr |
+| $20 | 1.06 | +0.52%/yr | +0.76%/yr |
+| $5 at launch, growing 2%/yr | 1.04 | +0.65%/yr | +0.72%/yr |
+| $20 at launch, growing 2%/yr | 1.62 | −0.26%/yr | +2.37%/yr |
+
+Net supply still grows at burn / tail above 1 because the bootstrap is not exhausted in years 25 to 60.
+
+**The published case** (`lotus_monetary_rapture.py`; `rapture.json`, `rapture-paths.json`). Break-even is the spending whose burn equals the tail issuance. In the no-burn run of the published paths (modest and fast, 1 billion ceiling, the 134 paths that tip) at year 40 the tail issues 639 billion XPI a year, the median price is 2.12¢ and the median user count is 726 million: $18.65 per user per year, rounded to **$19**. The published paths assume $19 per user per year at year 40 (2066), growing 2% a year in real terms: $8.54 at launch and $28.34 at year 60. The draws, seeds and the early, typical and late groups are those of the no-burn run, so the burn is the only difference. `--ad-usd-at-maturity` and `--ad-growth` change the assumption; the JSON records it under `attention_burn`.
+
+| Published paths that tip | No burn | With the attention burn |
+| --- | --- | --- |
+| Burn / tail issuance, from year 40 | 0.28 | 1.37 |
+| Net supply, years 25 to 60 | +1.09%/yr | +0.37%/yr |
+| Price trend, years 25 to 60 (median; 10th to 90th percentile) | −0.30%/yr; −3.35 to +16.33 | +1.15%/yr; −2.16 to +16.13 |
+| Median price at 20, 40, 60 years | 2.23¢, 2.12¢, 2.23¢ | 2.60¢, 2.72¢, 3.34¢ |
+| Surge peak (highest price in the ten years after tipping), median | 10.4¢, 2.4 years after | 12.0¢, 2.7 years after |
+| Typical tipping year (early, typical, late group) | 2032, 2038, 2063 | 2032, 2038, 2062 |
+
+**Limits.**
+
+- The balancing is slow. It acts at roughly attention spending divided by market value per year: a median of 1.15% of market value a year from year 40 in the published case. It steers the long-run trend and does not remove swings: the surge and the fall after it are still there, and the spread of path trends is as wide as before.
+- One dollar figure is applied to every path, while break-even differs by path (middle half $6 to $42 at year 40), so some paths burn more than their tail and some less.
+- Spending per user is an assumption, not a measurement, and is applied from launch at the same growth rate. No figure for advertising spending per internet user is in this repository, so none is compared.
+- Fee burn in the model is only at the minimum fee: congestion and priority fees, which also burn, are not modelled.
+- The burn does not feed back into adoption or usage except through price.
 
 ## 5. Pre-rapture window
 
@@ -356,6 +394,8 @@ python3 docs/lotus-v2/tools/lotus_monetary_scale.py             # scale.json (ab
 ```
 
 Outputs are in [`../monetary-sim/`](../monetary-sim/). Every random draw comes from a fixed seed. These scripts replace the prototype `lotus_reflexive_sim.py` and `lotus_consensus_sweep.py`, which used one parameter set per regime, a smooth 8%/yr hardware trend, and no selling pressure, shutdown hysteresis or ensemble.
+
+`python3 docs/lotus-v2/tools/lotus_monetary_rapture.py` writes the tipping-point timing and the published paths with and without the attention burn of section 4d (a few minutes); `lotus_monetary_rapture_infographic.py` then rebuilds the infographic pages, and `node scripts/economic-rapture-data.mjs` in `web/lotus-net` the site's data.
 
 The revision adds two runs: `python3 docs/lotus-v2/tools/lotus_monetary_sweep.py 24 --fine` (writes `sweep-fine.json` and `heatmap-fine.svg`, about two minutes) and `python3 docs/lotus-v2/tools/lotus_monetary_scale.py 22 1000000 700` (stress of one constant set: `k_boot`, `B_0` and `T_g` in XPI).
 

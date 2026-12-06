@@ -2,7 +2,8 @@
 // infographic (app/components/EconomicRaptureInfographic.vue).
 //
 // Inputs are the monetary-simulation outputs in docs/lotus-v2/research/monetary-sim:
-//   rapture-paths.json    adoption and price paths on the accepted issuance rules
+//   rapture-paths.json    adoption and price paths on the accepted issuance rules, with the
+//                         attention burn it names (attention_burn) and without it (no_burn)
 //   reference-paths.json  fixed against moving reference under a forced 100x hardware leap
 // The issuance constants are the accepted set in docs/lotus-v2/decisions/issuance-and-time.md.
 //
@@ -48,6 +49,8 @@ for (const [name, curve] of Object.entries(paths.curves)) {
     t: curve.t.filter((_, i) => i % 3 === 0).map(t => Number((launch + t).toFixed(2))),
     users: { low: thin(curve.N[0]), median: thin(curve.N[1]), high: thin(curve.N[2]) },
     price: thin(curve.P[1], { log: true }),
+    // the same paths with no attention spending burned
+    priceNoBurn: thin(paths.no_burn.curves[name].P[1], { log: true }),
   }
 }
 
@@ -60,6 +63,8 @@ for (const rule of ['fixed', 'moving']) {
 }
 
 const m = paths.milestones
+const burn = paths.attention_burn
+const even = burn.break_even_no_burn
 const median = key => ({ year: sig(launch + m[key].year[1], 6), price: sig(m[key].price[1]) })
 const data = {
   launch: sig(launch, 7),
@@ -69,14 +74,31 @@ const data = {
   baseTail: BASE_TAIL_XPI,
   bootstrapTauYears: sig(2 ** BOOTSTRAP_SHIFT * BLOCK_SECONDS / YEAR_SECONDS, 6),
   leapYear: LEAP_YEAR,
+  // The assumption behind the price paths: dollars burned for attention per person per year.
+  attentionBurn: {
+    usdAtMaturity: burn.ad_usd_at_maturity,
+    maturityYear: sig(launch + burn.maturity_year, 6),
+    growth: burn.ad_growth,
+    usdAtLaunch: sig(burn.ad_usd_at_launch, 3),
+    breakEven: { tailXpiPerYear: sig(even.tail_xpi_per_year, 3), price: sig(even.price_usd), users: sig(even.users, 3) },
+  },
+  // Median yearly change of the price over the paths that tip, late in the run.
+  trend: {
+    from: sig(launch + paths.trend.from_year, 6),
+    to: sig(launch + paths.trend.to_year, 6),
+    pricePerYear: sig(paths.trend.price_per_year[1], 4),
+    pricePerYearNoBurn: sig(paths.no_burn.trend.price_per_year[1], 4),
+  },
   curves,
   leap,
   milestones: {
     million: median('1 million'),
     tenMillion: median('10 million'),
     hundredMillion: median('100 million'),
-    peak: { price: sig(m['price peak'].price[1]), yearsAfterTipping: sig(m['price peak'].years_after_tipping, 3) },
+    peak: { price: sig(m['surge peak'].price[1]), yearsAfterTipping: sig(m['surge peak'].years_after_tipping, 3) },
     year40Price: sig(m['year 40'].price[1]),
+    year60Price: sig(m['year 60'].price[1]),
+    noBurn: { year40Price: sig(paths.no_burn.milestones['year 40'].price[1]), year60Price: sig(paths.no_burn.milestones['year 60'].price[1]) },
   },
 }
 
