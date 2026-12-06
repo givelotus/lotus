@@ -140,6 +140,7 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
     type,
     content: pinned && file === 'index.html' ? content
       .replace('LOTUS EXPLORER', networkLabel)
+      .replace('aria-label="Network" hidden', testnetReference ? 'aria-label="Network"' : 'aria-label="Network" hidden')
       .replace('data-watch-hrp=""', 'data-watch-hrp="' + (watchHrp ?? '') + '"')
       .replace('data-daily-stats=""', 'data-daily-stats="' + (statsOrigin ? 'true' : '') + '"')
       .replace('data-watch-scope=""', 'data-watch-scope="' + Object.values(binding).join(':') + '"')

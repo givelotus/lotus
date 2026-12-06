@@ -168,6 +168,9 @@ async function checkPublicReads(t, deployed) {
   const indexHtml = index.body.toString();
   assert.match(indexHtml, /<title>Lotus · Explorer<\/title>/);
   assert.match(indexHtml, /TESTNET · LOTUS · TEST FUNDS ONLY/);
+  assert.match(indexHtml, /aria-label="Network">/);
+  assert.match(indexHtml, /aria-pressed="true">Testnet/);
+  assert.match(indexHtml, /disabled aria-describedby="mainnet-unavailable">Mainnet/);
   assert.doesNotMatch(indexHtml, /lotus v2/i);
   assert.match(indexHtml, /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
   assert.match(indexHtml, /<a href="https:\/\/lotus\.net\/">/);
