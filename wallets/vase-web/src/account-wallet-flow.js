@@ -1,4 +1,4 @@
-import { createBackupClient,createBackupAssertionPool, sameWalletScope, matchWalletChain } from './account-backup-client.js';
+import { createBackupClient,createBackupAssertionPool,createBackupRequestPacer, sameWalletScope, matchWalletChain } from './account-backup-client.js';
 import {
   createWalletEnvelope, unlockWalletEnvelope, enrollWalletWrap, removeWalletWrap, deriveAccountWalletId, walletEnvelopeDigest,
 } from './account-wallet-envelope.js';
@@ -189,9 +189,13 @@ async function eligibleWalletEnvelope(record,unlocked,authority,auth,knownAllowe
   return envelope;
 }
 export async function manageAccountWallet({action,auth,credential,authority,chain,checkpoint,seed,
-  ensureCurrent,confirm=false,passkey,removeCredentialId,newPassword,email,rotationClock=()=>globalThis.performance.now()}) {
+  ensureCurrent,confirm=false,passkey,removeCredentialId,newPassword,email,rotationClock=()=>globalThis.performance.now(),rotationPacing={},reportProgress=()=>{}}) {
   const assertionPool=createBackupAssertionPool(authority,auth);
-  const api=createBackupClient(authority,auth,chain,{assertionPool});
+  let rotationGuard=ensureCurrent;
+  const requestPacer=action==='change-password'
+    ? createBackupRequestPacer({...rotationPacing,check:()=>rotationGuard()})
+    : undefined;
+  const api=createBackupClient(authority,auth,chain,{assertionPool,requestPacer});
   let unlocked,saved;
   try {
     const prior=inspectAccountWallet(checkpoint);
@@ -233,6 +237,24 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       if(credential.kind!=='opaque-export'||!confirm||typeof newPassword!=='string'||newPassword.length<12) {
         throw new Error('Use your current account password and confirm a new password of at least 12 characters.');
       }
+      const session=await authority.account();
+      if(session.accountId!==auth.accountId||session.credentialEpoch!==auth.credentialEpoch)throw new Error('Account credentials changed. Sign in again.');
+      const authenticatedAt=Date.parse(session.authenticatedAt);
+      if(!Number.isFinite(authenticatedAt))throw new Error('Cannot verify the fresh account session. Sign in again.');
+      // Mutation authorization expires five minutes after strong sign-in.
+      // Reserve margin for activation and bound the whole action, not merely
+      // the 3-minute pending-registration window. Never silently refresh into
+      // a different authenticated session mid-operation.
+      const age=Math.max(0,Date.now()-authenticatedAt);
+      const available=Math.min(240_000,290_000-age);
+      if(available<30_000)throw new Error('Authenticate again before changing your account password.');
+      const totalDeadline=rotationClock()+available;
+      const totalCheck=()=>{
+        ensureCurrent();
+        if(rotationClock()>=totalDeadline)throw new Error('Account session is nearing expiry. The current password remains active. Authenticate again.');
+      };
+      rotationGuard=totalCheck;
+      reportProgress('Checking account wallet backups before preparing a new password…');
       await api.qualify();
       const records=await api.listAllScopes();
       const remoteSummary=records.find(item=>sameWalletScope(item.scope,prior.scope));
@@ -243,16 +265,18 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       // asking for a prospective credential. Every one must decrypt with the
       // current credential and match the trusted release profile. No partial
       // account activation occurs when any wallet fails this check.
+      const activeCount=records.filter(item=>!item.deleted).length;
+      let checkedCount=0,updatedCount=0;
       const others=[];
       const clients=new Map([[prior.scope.ProfileID,api]]);
       for(const item of records.filter(item=>!item.deleted&&!sameWalletScope(item.scope,prior.scope))) {
-        ensureCurrent();
+        totalCheck();
         const profile=qualifiedHistoricalBackupProfile(item.scope.ProfileID,item.scope.Checkpoint);
         const otherChain={ProfileID:item.scope.ProfileID,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex};
         if(!matchWalletChain(item.scope,otherChain))throw new Error('An account wallet backup does not belong to a trusted network.');
         let otherApi=clients.get(item.scope.ProfileID);
         if(!otherApi) {
-          otherApi=createBackupClient(authority,auth,otherChain,{assertionPool});
+          otherApi=createBackupClient(authority,auth,otherChain,{assertionPool,requestPacer});
           await otherApi.qualify();
           clients.set(item.scope.ProfileID,otherApi);
         }
@@ -261,11 +285,21 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
         const proof=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
         clearUnlocked(proof);
         others.push({api:otherApi,remote});
+        reportProgress('Verified '+(++checkedCount)+' of '+activeCount+' encrypted backups.');
       }
       if(remoteSummary&&!remoteSummary.deleted) {
         const ownRemote=await api.get(prior.scope);
         await assertRemoteWalletRevision(prior,ownRemote.scope,ownRemote.envelope,ownRemote.revision);
         if(ownRemote.revision!==prior.revision)throw new Error('Refresh the verified server backup before changing your password.');
+        reportProgress('Verified '+(++checkedCount)+' of '+activeCount+' encrypted backups.');
+      }
+      // There are exactly two paced calls per live server backup in the
+      // pending phase (CAS + readback), plus local verification and authority
+      // activation. Avoid starting an impossible preparation after a slow
+      // preflight or a nearly expired strong session.
+      const minimumPendingBudget=activeCount*2*260+15_000;
+      if(totalDeadline-rotationClock()<minimumPendingBudget) {
+        throw new Error('Authenticate again before preparing the new password. Current backups and password are unchanged.');
       }
       // A pending registration does not change the account yet. Retain the
       // old wrapper and persist a tested independent candidate before activation.
@@ -274,9 +308,11 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
         const allowed=await eligibleCredentialIds(authority,auth);
         const deadline=rotationClock()+165_000;
         const rotationCheck=()=>{
-          ensureCurrent();
+          totalCheck();
           if(rotationClock()>=deadline)throw new Error('Password change preparation timed out. The current password remains active. Try again on a stable connection.');
         };
+        rotationGuard=rotationCheck;
+        reportProgress('Preparing the new password while retaining the current credential…');
         candidate=await authority.prepareOpaqueRegistration(newPassword,{purpose:'change'});
         rotationCheck();
         if(candidate.accountId!==auth.accountId||candidate.credentialEpoch!==auth.credentialEpoch+1)throw new Error('Account changed during password setup.');
@@ -306,6 +342,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
           rotationCheck();
           saved=await saveAccountWallet(current.scope,readback.envelope,credential,{expected:current,revision:readback.revision,synced:true});
           clearUnlocked(saved);saved=null;
+          reportProgress('Updated and verified '+(++updatedCount)+' of '+activeCount+' encrypted backups.');
         }
         for(const {api:otherApi,remote} of others) {
           rotationCheck();
@@ -320,9 +357,11 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
             if(readback.revision!==written.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(next))throw new Error('Another wallet backup changed during password preparation.');
             otherProof=await unlockWalletEnvelope(remote.scope,readback.envelope,nextCredential);
             if(!equalSeed(otherProof.seed,otherUnlocked.seed))throw new Error('Another wallet backup could not be verified under the new password.');
+            reportProgress('Updated and verified '+(++updatedCount)+' of '+activeCount+' encrypted backups.');
           }finally{clearUnlocked(otherUnlocked);clearUnlocked(otherProof);}
         }
         rotationCheck();
+        reportProgress('All wallet backups are verified. Activating the new password…');
         activationAttempted=true;
         assertionPool.clear();
         try {await candidate.activate({recoveryAcknowledged:true});}

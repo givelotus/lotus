@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createBackupClient,createBackupAssertionPool,BackupServiceError} from '../src/account-backup-client.js';
+import {createBackupClient,createBackupAssertionPool,createBackupRequestPacer,BackupServiceError} from '../src/account-backup-client.js';
 const accountId='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const scope={AccountID:accountId,WalletID:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',ProfileID:'lotus-test',
   ChainID:'12'.repeat(32),Genesis:'34'.repeat(32),Checkpoint:'56'.repeat(32)};
@@ -92,4 +92,26 @@ test('401 and rate backpressure close cached assertions with no automatic reques
     await assert.rejects(api.get(scope),/session changed/);
     assert.equal(attempts,1);
   }
+});
+
+test('rotation pacing serializes requests across clients and checks cancellation after a wait',async()=>{
+  let now=0,cancelled=false;
+  const pacer=createBackupRequestPacer({clock:()=>now,sleep:async ms=>{now+=ms;},check:()=>{
+    if(cancelled)throw new Error('cancelled');
+  }});
+  const starts=[];
+  const pool=createBackupAssertionPool(owner,identity);
+  const opts={assertionPool:pool,requestPacer:pacer,fetchImpl:async()=>{
+    starts.push(now);
+    return json(result);
+  }};
+  const first=createBackupClient(owner,identity,chain,opts);
+  const second=createBackupClient(owner,identity,chain,opts);
+  await first.get(scope);
+  await Promise.all([first.get(scope),second.get(scope),second.get(scope)]);
+  assert.deepEqual(starts,[0,260,520,780]);
+  cancelled=true;
+  await assert.rejects(second.get(scope),/cancelled/);
+  assert.equal(starts.length,4);
+  pool.clear();
 });

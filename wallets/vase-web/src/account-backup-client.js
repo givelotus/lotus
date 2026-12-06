@@ -121,18 +121,64 @@ export function createBackupAssertionPool(authority, identity, {
   }
   return Object.freeze({ get, clear, matches: (owner, account) => owner === authority && account === identity });
 }
-export function createBackupClient(authority, identity, chain, {fetchImpl = globalThis.fetch, assertionPool} = {}) {
+// The verified-account backup budget is 5 requests/second, burst 20.
+// Account-wide rotation deliberately uses at most four request starts per
+// second and does not depend on idle burst capacity. One pacer is shared
+// across preflight, all profile clients, writes and explicit readback. It
+// never retries denied or ambiguous mutations.
+export function createBackupRequestPacer({
+  clock = () => globalThis.performance.now(),
+  sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)),
+  check = () => {},
+} = {}) {
+  // A small scheduling margin preserves a full 250 ms between actual fetch
+  // starts even when browser dispatch overhead varies.
+  const minimumInterval = 260;
+  let nextStartAt = -Infinity;
+  let tail = Promise.resolve();
+  return Object.freeze({
+    run(action) {
+      const turn = tail.then(async () => {
+        check();
+        // Recheck after waking: browsers can suspend a timer in background
+        // tabs, and early timer delivery must not shrink the interval.
+        for (;;) {
+          const remaining = nextStartAt - clock();
+          if (remaining <= 0) break;
+          await sleep(Math.ceil(remaining));
+          check();
+        }
+        check();
+        // Invoke the fetch in this very turn and anchor the interval after
+        // dispatch, rather than resolving a timer and leaving a scheduling
+        // gap before the caller's fetch. A delayed dispatch must not bunch
+        // the next request immediately behind it.
+        let dispatched;
+        try { dispatched = action(); }
+        finally { nextStartAt = clock() + minimumInterval; }
+        return dispatched;
+      });
+      // A cancelled turn does not poison the queue. Later turns still have
+      // their own guards and cannot turn cancellation into another request.
+      tail = turn.catch(() => {});
+      return turn;
+    },
+  });
+}
+export function createBackupClient(authority, identity, chain, {fetchImpl = globalThis.fetch, assertionPool, requestPacer} = {}) {
   const pool = assertionPool ?? createBackupAssertionPool(authority, identity);
   if (!pool.matches(authority,identity)) throw new Error('Invalid account assertion scope.');
 
   async function request(action, path, method='GET', body) {
     const token = await pool.get(actionScope[action]);
-    let response;
-    try {
-      response = await fetchImpl(path, { method, cache:'no-store', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(20_000),
-        headers:{Authorization:'Bearer '+token,...(body && {'Content-Type':'application/json'})},
-        ...(body && {body:JSON.stringify(body)}) });
-    } catch { throw new Error('The encrypted backup service is unavailable.'); }
+    const dispatch = async () => {
+      try {
+        return await fetchImpl(path, { method, cache:'no-store', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(20_000),
+          headers:{Authorization:'Bearer '+token,...(body && {'Content-Type':'application/json'})},
+          ...(body && {body:JSON.stringify(body)}) });
+      } catch { throw new Error('The encrypted backup service is unavailable.'); }
+    };
+    const response = requestPacer ? await requestPacer.run(dispatch) : await dispatch();
     if (!response.ok) {
       if ([401,403,429].includes(response.status)) pool.clear();
       throw new BackupServiceError(response.status);
