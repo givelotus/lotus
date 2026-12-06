@@ -175,12 +175,16 @@ function accountCookiesOnly(header) {
 }
 
 function onlyAccountSetCookies(headers) {
-  return (headers ?? []).filter(value => typeof value === 'string'
+  const candidates = (headers ?? []).filter(value => typeof value === 'string'
     && [sessionCookie, ceremonyCookie].some(name => value.startsWith(name + '='))
     && !/;\s*domain=/i.test(value)
     && /;\s*secure\s*(?:;|$)/i.test(value) && /;\s*httponly\s*(?:;|$)/i.test(value)
     && /;\s*path=\/\s*(?:;|$)/i.test(value)
     && (!value.startsWith(ceremonyCookie + '=') || /;\s*samesite=strict\s*(?:;|$)/i.test(value)));
+  return [sessionCookie, ceremonyCookie].flatMap(name => {
+    const values = candidates.filter(value => value.startsWith(name + '='));
+    return values.length === 1 ? values : [];
+  });
 }
 
 async function readBounded(stream, limit) {
