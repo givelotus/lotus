@@ -1,5 +1,69 @@
 [
   {
+    "id": "lotus-compiler-v0-2-0-and-lrc20-standard",
+    "date": "2026-12-05",
+    "title": "Lotus Compiler v0.2.0, built-in std library & LRC-20 token standard",
+    "summary": "@givelotus/compiler v0.2.0 is live on npm with a zero-config built-in std@0.2.0 package, canonical LRC-20 token metadata commitments, the lotus-token CLI, and stateful split/merge & in-place upgrade contracts.",
+    "items": [
+      {
+        "text": "Any lotus.toml project can now depend on std@0.2.0 with zero network fetch and import std::lrc20, std::stateful_token, and std::upgradable while staying pinned by content digests in lotus.lock.",
+        "label": "Read the Lotus Language Reference",
+        "path": "/developers/specs/lotus-language/"
+      },
+      {
+        "text": "The new lotus-token CLI and lotus/token-metadata/1 schema commit canonical BLAKE3 token metadata directly into token_id so wallets and Explorer can verify name, symbol, and decimals without trusting a central registry.",
+        "label": "Install @givelotus/compiler v0.2.0",
+        "path": "/downloads/"
+      },
+      {
+        "text": "Added compile-verified examples for stateful token splits and 2-to-1 UTXO merges (StatefulTokenRules) plus asynchronous in-place governance contract upgrades (UpgradableRules).",
+        "label": "Open the Developer Portal",
+        "path": "/developers/"
+      }
+    ]
+  },
+  {
+    "id": "lotus-net-14-languages-and-ecosystem",
+    "date": "2026-12-05",
+    "title": "Lotus.net in 14 languages, Why Lotus comparison & ecosystem expansion",
+    "summary": "Lotus.net now supports 14 world languages with automatic browser detection, adds a full head-to-head comparison against fiat and top cryptocurrencies, and expands the Built on Lotus ecosystem.",
+    "items": [
+      {
+        "text": "Added Spanish, Vietnamese, Thai, Tagalog, Chinese, Japanese, Korean, Indonesian, Portuguese, Russian, French, German, and Hindi alongside English with automated parity checks on every build.",
+        "label": "Explore Why Lotus",
+        "path": "/why-lotus/"
+      },
+      {
+        "text": "Published the Economic Rapture monetary and adoption breakdown alongside expanded protocol comparisons covering 8,192-bit VM math, static cu bounds, Snowstorm finality, and difficulty-governed issuance.",
+        "label": "Read about the Economic Rapture",
+        "path": "/economic-rapture/"
+      },
+      {
+        "text": "Featured LearnGains and Lotus Top Up in the Built on Lotus directory alongside PadmaSwap, ClearForecasts, Rapture, and FairClassifieds.",
+        "label": "View the Lotus ecosystem",
+        "path": "/ecosystem/"
+      }
+    ]
+  },
+  {
+    "id": "rust-sdk-and-covenant-treasury",
+    "date": "2026-12-04",
+    "title": "Pure-Rust Lotus SDK & open-source covenant treasury",
+    "summary": "Shipped the zero-C-dependency Rust SDK (lotus-core, lotus-chronik, lotus-rpc) and launched the open-source lotus-treasury covenant vault suite.",
+    "items": [
+      {
+        "text": "The standalone Rust SDK provides native types, Chronik indexing client, and RPC bindings with zero C++ build dependencies for wallets, bots, and backend services.",
+        "label": "Browse developer tools",
+        "path": "/developers/"
+      },
+      {
+        "text": "Released public givelotus/lotus-treasury with compile-verified unvault-window, XPI treasury, and token-treasury covenant contracts paired with an ACID Rust policy engine.",
+        "label": "Explore wallets and custody",
+        "path": "/wallets/"
+      }
+    ]
+  },
+  {
     "id": "a-gameplan-for-the-first-meetup",
     "date": "2026-11-27",
     "title": "A gameplan for the first meetup",
