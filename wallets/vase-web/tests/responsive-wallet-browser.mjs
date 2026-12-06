@@ -22,7 +22,7 @@ const shop = 'http://localhost:42733';
 const receipt = shop + '/r/' + Buffer.alloc(32, 9).toString('base64url');
 const checkout = origin + '/send?' + new URLSearchParams({ to: incomingAddress, amount: '2.5', return: receipt });
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.webmanifest': 'application/manifest+json', '.otf': 'font/otf', '.svg': 'image/svg+xml' };
+  '.webmanifest': 'application/manifest+json', '.otf': 'font/otf', '.svg': 'image/svg+xml', '.png': 'image/png' };
 let fixture;
 
 const json = (response, value) =>
@@ -34,7 +34,7 @@ const server = createServer(async (request, response) => {
     return response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store',
       'referrer-policy': 'no-referrer' }).end(shell);
   }
-  if (/^\/(?:live\.html|sw\.js|(?:assets|icons)\/[\w.-]+|[\w-]+\.webmanifest)$/.test(pathname)) {
+  if (/^\/(?:live\.html|sw\.js|lotus-icon\.png|(?:assets|icons)\/[\w.-]+|[\w-]+\.webmanifest)$/.test(pathname)) {
     const file = await readFile(resolve(output, '.' + pathname)).catch(() => null);
     if (!file) return response.writeHead(404).end();
     return response.writeHead(200, { 'content-type': types[extname(pathname)] ?? 'application/octet-stream' }).end(file);

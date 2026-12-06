@@ -114,6 +114,15 @@ async function copyAddress() {
           aria-label="Full receiving address" @focus="$event.target.select()"></textarea>
       </div>
       <p role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
+      <div class="actions">
+        <button type="button" @click="copyAddress">Copy address</button>
+        <button type="button" class="text-button" :aria-expanded="showFull" @click="showFull = !showFull">
+          {{ showFull ? 'Show shortened address' : 'Show full address' }}
+        </button>
+        <button v-if="!showQrByDefault" type="button" class="text-button" :aria-expanded="showQr" @click="showQr = !showQr">
+          {{ showQr ? 'Hide QR code' : 'Show QR code' }}
+        </button>
+      </div>
       <div class="request-amount">
         <label class="request-toggle"><input v-model="amountEnabled" type="checkbox" @change="updatePaymentRequest"> Request a specific amount</label>
         <template v-if="amountEnabled">
@@ -129,15 +138,6 @@ async function copyAddress() {
         </template>
         <button type="button" :disabled="!paymentHash" @click="shareRequest">Share Vase request</button>
         <p class="small request-feedback" role="status">{{ shareStatus }}</p>
-      </div>
-      <div class="actions">
-        <button type="button" @click="copyAddress">Copy address</button>
-        <button type="button" class="text-button" :aria-expanded="showFull" @click="showFull = !showFull">
-          {{ showFull ? 'Show shortened address' : 'Show full address' }}
-        </button>
-        <button v-if="!showQrByDefault" type="button" class="text-button" :aria-expanded="showQr" @click="showQr = !showQr">
-          {{ showQr ? 'Hide QR code' : 'Show QR code' }}
-        </button>
       </div>
     </div>
     <div v-if="showQr" class="receive-code">
