@@ -194,10 +194,36 @@ if (hosted) {
   }
 }
 await checkIdentity();
-async function startPreview(origin, listenPort, tls, account) {
+async function stageSiteGateway(request, response, next, account) {
+  response.setHeader('x-content-type-options', 'nosniff');
+  response.setHeader('cache-control', 'no-store');
+  response.setHeader('x-robots-tag', 'noindex, nofollow');
+  if (request.headers.host !== 'localhost:18444'
+      || (request.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(request.headers['sec-fetch-site']))) {
+    send(response, 403, { error: 'Open the private Citizens qualification site at its configured origin.' });
+    return;
+  }
+  if (request.url.startsWith('/api/')) {
+    // Exact stage-only member projection and account routes; no wallet backup
+    // or introspection authority exposed from the Citizens qualification site.
+    if (request.url.startsWith('/api/v1/')) {
+      send(response, 404, { error: 'Private qualification route unavailable.' });
+      return;
+    }
+    await proxySharedAccount(request, response, account);
+    return;
+  }
+  if (!['GET', 'HEAD'].includes(request.method) || request.url.startsWith('/chronik/')) {
+    send(response, 404, { error: 'Private qualification route unavailable.' });
+    return;
+  }
+  next();
+}
+
+async function startPreview(origin, listenPort, tls, account, stageSite = false) {
   await preview({
     // The hosted release already contains the built assets and is read-only.
-    ...(hosted ? { configFile: false, base: './', build: { outDir: output } }
+    ...(hosted ? { configFile: false, base: './', build: { outDir: stageSite ? 'account-site' : output } }
       : { configFile: 'vite.live.config.js' }),
     appType: 'mpa',
     preview: {
@@ -209,7 +235,9 @@ async function startPreview(origin, listenPort, tls, account) {
       name: 'vase-lab-loopback-gateway',
       configurePreviewServer(server) {
         server.middlewares.use((request, response, next) => {
-          gateway(request, response, next, origin, account).catch(() => {
+          const handle = stageSite ? stageSiteGateway(request, response, next, account)
+            : gateway(request, response, next, origin, account);
+          handle.catch(() => {
             if (!response.headersSent) send(response, 500, { error: 'The local lab failed.' });
           });
         });
@@ -224,4 +252,9 @@ if (accountRuntime?.mode === 'stage') {
   // Preserve the existing candidate's private HTTP readiness and smoke test.
   // Only the separate, private TLS listener offers the account endpoints.
   await startPreview(accountRuntime.browserOrigin, accountRuntime.stagePort, accountRuntime.tls, accountRuntime);
+  // The exact static Pages artifact is bundled as stage-only qualification
+  // assets; the production listener never serves this directory.
+  await access(resolve('account-site', 'citizens', 'index.html'));
+  await startPreview('https://localhost:18444', accountRuntime.stageSitePort, accountRuntime.tls,
+    { ...accountRuntime, browserOrigin: 'https://localhost:18444', site: true }, true);
 }

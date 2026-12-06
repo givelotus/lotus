@@ -1,4 +1,4 @@
-FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS runtime
 WORKDIR /app/wallets/vase-web
 
 COPY --chmod=0644 wallets/vase-web/package.json wallets/vase-web/package-lock.json ./
@@ -20,3 +20,12 @@ RUN node --check scripts/live-server.mjs && node --check scripts/lab-node.mjs \
     && node --check scripts/shared-account-proxy.mjs && node --check scripts/private-node-relay.mjs && test -r dist-live/live.html
 EXPOSE 8080
 CMD ["node", "scripts/live-server.mjs"]
+
+# Build context account_site is the exact immutable Pages tar's extracted
+# staging qualification assets. This listener is disabled in production.
+FROM runtime AS shared-account
+COPY --from=account_site --chown=node:node . ./account-site/
+RUN test -r account-site/citizens/index.html
+
+# Keep legacy builds independent of the optional stage companion context.
+FROM runtime AS default-runtime

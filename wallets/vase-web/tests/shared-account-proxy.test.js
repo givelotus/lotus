@@ -16,6 +16,11 @@ test('shared accounts are qualified by the hosted wallet build and exact route',
     VITE_VASE_SHARED_ACCOUNT: '1', VITE_VASE_HOSTED_TESTNET: '1', VITE_VASE_HOSTED_PAYMENTS: '1',
   }), '<meta name="vase-shared-account" content="1">');
   assert.equal(sharedRoute('POST', '/api/auth/opaque/login/finish'), 'auth');
+  assert.equal(sharedRoute('POST', '/api/auth/opaque/register/cancel'), 'auth');
+  assert.equal(sharedRoute('GET', '/api/auth/sessions'), 'auth');
+  assert.equal(sharedRoute('POST', '/api/auth/sessions/revoke'), 'auth');
+  assert.equal(sharedRoute('GET', '/api/member'), null);
+  assert.equal(sharedRoute('GET', '/api/member', true), 'auth');
   assert.equal(sharedRoute('GET', '/api/v1/backup-profiles'), 'backup');
   for (const p of ['/api/internal/vase-assertion/introspect', '/api/auth/unregistered',
     '/api/auth/opaque/login/finish?scope=other', '/api/auth/%6fpaque/login/finish']) {
