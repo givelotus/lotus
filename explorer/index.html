@@ -57,6 +57,11 @@
           <p id="query-error" role="status" hidden></p>
         </form>
         <div class="header-actions">
+          <div class="network-switch" role="group" aria-label="Network" hidden>
+            <button type="button" aria-pressed="true">Testnet</button>
+            <button type="button" disabled aria-describedby="mainnet-unavailable">Mainnet</button>
+            <span id="mainnet-unavailable" class="network-unavailable">Mainnet not configured</span>
+          </div>
           <p class="network-label">LOTUS EXPLORER</p>
         </div>
         <form id="connect">

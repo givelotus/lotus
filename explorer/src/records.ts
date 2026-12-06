@@ -66,18 +66,35 @@ export function recentBlockActivity(blocks: ObjectValue[]) {
 }
 
 function blockRows(items: ObjectValue[]) {
-  const list = node('ul');
-  list.className = 'block-list';
-  for (const block of items) {
-    const row = node('li');
-    const id = String(block.block_id);
-    row.append(link('/blocks/' + id, 'Block ' + String(block.height)),
-      node('span', String(block.tx_count) + (block.tx_count === '1' ? ' transaction' : ' transactions')),
-      node('span', blockTime(block.time)),
-      node('code', id));
-    list.append(row);
+  const table = node('table');
+  table.className = 'block-list';
+  table.setAttribute('aria-label', 'Blocks');
+  const head = node('thead');
+  const headings = node('tr');
+  for (const label of ['Height', 'Transactions', 'Time (UTC)', 'Block hash']) {
+    const cell = node('th', label);
+    cell.setAttribute('scope', 'col');
+    headings.append(cell);
   }
-  return list;
+  head.append(headings);
+  const body = node('tbody');
+  for (const block of items) {
+    const row = node('tr');
+    const id = String(block.block_id);
+    const height = node('td');
+    const anchor = link('/blocks/' + id, String(block.height));
+    anchor.setAttribute('aria-label', 'Block ' + String(block.height));
+    height.append(anchor);
+    const hash = node('td');
+    const code = node('code', id);
+    code.title = id;
+    hash.append(code);
+    row.append(height, node('td', String(block.tx_count)),
+      node('td', blockTime(block.time).replace(/ UTC$/, '')), hash);
+    body.append(row);
+  }
+  table.append(head, body);
+  return table;
 }
 
 export function blockSummary(record: ObjectValue) {

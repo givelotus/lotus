@@ -69,6 +69,10 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  const go=async route=>{win.location.hash=route;await wait();};
  await wait();assert.match(win.document.querySelector('#results').textContent,/Latest blocks/);
  assert.match(win.document.querySelector('#results').textContent, /1 block shown · 1 transaction including block rewards/);
+ const table=win.document.querySelector('.block-list');
+ assert.deepEqual([...table.querySelectorAll('th')].map(x=>x.textContent),['Height','Transactions','Time (UTC)','Block hash']);
+ assert.deepEqual([...table.querySelectorAll('tbody td')].map(x=>x.textContent),['0','1','1970-01-01 00:00:01',h]);
+ assert.equal(table.querySelector('a').getAttribute('aria-label'),'Block 0');
  await go('/blocks');assert.match(win.document.querySelector('#results').textContent,/Canonical blocks/);assert.ok(win.document.querySelector('a[href="#/blocks/'+h+'"]'));
  await go('/blocks/'+h);assert.match(win.document.querySelector('#results').textContent,/Transactions/);
  const blockResult = win.document.querySelector('#results');
