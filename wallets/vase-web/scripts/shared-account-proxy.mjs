@@ -95,8 +95,9 @@ export async function sharedAccountRuntime(env, { hosted, paymentMarker, bindHos
   let browserOrigin = 'https://wallet.lotus.net';
   let tls;
   let stagePort;
+  let stageSitePort;
   if (mode === 'prod') {
-    if (env.VASE_ACCOUNT_LOCAL_QUALIFICATION || env.VASE_ACCOUNT_ORIGIN || env.VASE_ACCOUNT_STAGE_TLS_PORT
+    if (env.VASE_ACCOUNT_LOCAL_QUALIFICATION || env.VASE_ACCOUNT_ORIGIN || env.VASE_ACCOUNT_STAGE_TLS_PORT || env.VASE_ACCOUNT_STAGE_SITE_TLS_PORT
       || !isIP(env.VASE_ACCOUNT_GATEWAY_IP ?? '')) throw new Error('Invalid production shared account configuration.');
   } else {
     browserOrigin = exactHttpsLocalOrigin(env.VASE_ACCOUNT_ORIGIN);
@@ -110,6 +111,11 @@ export async function sharedAccountRuntime(env, { hosted, paymentMarker, bindHos
       if (!Number.isInteger(stagePort) || stagePort < 1024 || stagePort > 65535 || stagePort === port) {
         throw new Error('Stage requires a separate private TLS listener.');
       }
+      stageSitePort = Number(env.VASE_ACCOUNT_STAGE_SITE_TLS_PORT);
+      if (!Number.isInteger(stageSitePort) || stageSitePort < 1024 || stageSitePort > 65535
+          || stageSitePort === port || stageSitePort === stagePort) {
+        throw new Error('Stage requires an independent private Citizens TLS listener.');
+      }
     }
   }
   const auth = privateOrigin(env.VASE_ACCOUNT_AUTH_ORIGIN, mode, 'citizens-account-private');
@@ -119,12 +125,14 @@ export async function sharedAccountRuntime(env, { hosted, paymentMarker, bindHos
   if (!validSecret(edgeSecret) || !(mode === 'local' ? (qualifiedHost(upstreamHost) || upstreamHost === auth.host || upstreamHost === new URL(browserOrigin).host) : qualifiedHost(upstreamHost))) throw new Error('Invalid shared account edge credentials.');
   const authCA = await requiredFile(env, 'VASE_ACCOUNT_AUTH_CA_FILE');
   const backupCA = await requiredFile(env, 'VASE_BACKUP_CA_FILE');
-  return { mode, browserOrigin, tls, stagePort, auth, backup, edgeSecret, upstreamHost,
+  return { mode, browserOrigin, tls, stagePort, stageSitePort, auth, backup, edgeSecret, upstreamHost,
     authCA, backupCA, gatewayIP: env.VASE_ACCOUNT_GATEWAY_IP };
 }
 
 const authRoutes = new Set([
   'GET /api/auth/account',
+  'GET /api/auth/sessions',
+  'POST /api/auth/sessions/revoke',
   'GET /api/auth/passkey/list',
   'POST /api/auth/opaque/login/start',
   'POST /api/auth/opaque/login/finish',
@@ -154,9 +162,10 @@ export function allowQualifiedBroadcast(runtime) {
   return runtime?.mode !== 'stage' && runtime?.mode !== 'local';
 }
 
-export function sharedRoute(method, path) {
+export function sharedRoute(method, path, stageSite = false) {
   if (typeof path !== 'string' || path.length > 2_048 || path.includes('?') || path.includes('%')) return null;
   if (authRoutes.has(method + ' ' + path)) return 'auth';
+  if (stageSite && method === 'GET' && path === '/api/member') return 'auth';
   if (path === '/api/v1/backup-profiles' && method === 'GET') return 'backup';
   if (path === '/api/v1/backups' && method === 'GET') return 'backup';
   if (['GET', 'PUT', 'DELETE'].includes(method) && /^\/api\/v1\/backups\/[a-z0-9][a-z0-9._-]{0,127}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(path)) return 'backup';
@@ -206,7 +215,7 @@ function json(response, code, error) {
 }
 
 export async function proxySharedAccount(request, response, runtime) {
-  const route = sharedRoute(request.method, request.url);
+  const route = sharedRoute(request.method, request.url, runtime?.mode === 'stage' && runtime?.site === true);
   if (!runtime || !route) {
     json(response, 404, 'Shared account route unavailable.');
     return;
