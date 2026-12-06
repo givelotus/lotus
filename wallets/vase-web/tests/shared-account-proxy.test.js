@@ -91,11 +91,16 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
     const key = await readFile(keyFile), cert = await readFile(certFile);
     let observed;
     let redirect = false;
+    let upstreamStatus = 200;
     server = createServer({ key, cert }, async (req, res) => {
       const parts = [];
       for await (const chunk of req) parts.push(chunk);
       observed = { headers: req.headers, url: req.url, body: Buffer.concat(parts).toString() };
       if (redirect) { res.writeHead(302, { location: '/elsewhere' }).end(); return; }
+      if (upstreamStatus === 503) {
+        res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":"internal-corrupt-detail"}');
+        return;
+      }
       res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': [
         '__Host-lotus.citizens_session=abc; Path=/; HttpOnly; Secure; SameSite=Strict',
         '__Host-lotus.passkey_ceremony=good; Path=/; HttpOnly; Secure; SameSite=Strict',
@@ -176,6 +181,16 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
       await new Promise(resolve => h2.close(resolve));
     }
     redirect = true;
+    out = response();
+    await proxySharedAccount(request('GET', '/api/auth/account', headers), out, runtime);
+    assert.equal(out.code, 502);
+    redirect = false;
+    upstreamStatus = 503;
+    out = response();
+    await proxySharedAccount(request('GET', '/api/v1/backups/default/00000000-0000-4000-8000-000000000001', headers), out, runtime);
+    assert.equal(out.code, 503);
+    assert.equal(out.headers['cache-control'], 'no-store');
+    assert.equal(JSON.parse(out.payload).error, 'Backup service unavailable.');
     out = response();
     await proxySharedAccount(request('GET', '/api/auth/account', headers), out, runtime);
     assert.equal(out.code, 502);

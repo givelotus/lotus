@@ -300,6 +300,10 @@ export async function proxySharedAccount(request, response, runtime) {
       outgoing.end(body);
     });
     const payload = await readBounded(incoming, maxResponseBytes);
+    if (route === 'backup' && incoming.statusCode === 503) {
+      json(response, 503, 'Backup service unavailable.');
+      return;
+    }
     if (incoming.statusCode < 200 || incoming.statusCode >= 500
       || (incoming.statusCode >= 300 && incoming.statusCode < 400)) {
       json(response, 502, 'Account service unavailable.');
