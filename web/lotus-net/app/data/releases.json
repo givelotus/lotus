@@ -19,33 +19,33 @@
       ]
     },
     "legacy": {
-      "tag": "v12.7.2",
-      "name": "v12.7.2",
+      "tag": "v12.8.2",
+      "name": "Lotus v12.8.2",
       "repository": "givelotus/lotusd",
-      "url": "https://github.com/givelotus/lotusd/releases/tag/v12.7.2",
+      "url": "https://github.com/givelotus/lotusd/releases/tag/v12.8.2",
       "published": "2026-12-06",
       "prerelease": false,
-      "checksums": "https://github.com/givelotus/lotusd/releases/download/v12.7.2/SHA256SUMS",
+      "checksums": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/SHA256SUMS",
       "files": [
         {
-          "name": "lotus-v12.7.2-arm64-apple-darwin.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/v12.7.2/lotus-v12.7.2-arm64-apple-darwin.tar.gz",
-          "size": 19209746,
-          "sha256": "8abd24a8805b33a8eb65434110a6556c0cedc83791ad14574f497c31050bf8bc",
+          "name": "lotus-v12.8.2-arm64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/lotus-v12.8.2-arm64-apple-darwin.tar.gz",
+          "size": 15704593,
+          "sha256": "94b97d16ec69e7e1d4e3cf27fb021ecc1bd32d85b1b4596dd7cb112a467f3091",
           "platform": "macOS ARM64"
         },
         {
-          "name": "lotus-v12.7.2-source.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/v12.7.2/lotus-v12.7.2-source.tar.gz",
-          "size": 35358914,
-          "sha256": "960210259e2347e13dcc099cc7cb81eaf4d23d4fff95508ce3c921f044397d78",
+          "name": "lotus-v12.8.2-source.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/lotus-v12.8.2-source.tar.gz",
+          "size": 38676060,
+          "sha256": "2ad27de761d759690abc7c39e9064a78eba9b9b93e63a669a46b12bf2a582527",
           "platform": "Source"
         },
         {
-          "name": "lotus-v12.7.2-x86_64-linux-gnu.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/v12.7.2/lotus-v12.7.2-x86_64-linux-gnu.tar.gz",
-          "size": 16916104,
-          "sha256": "d689e4bce53ada8cac561a4e8b3e4769238592ea143cb7f4a027a76a78f6934a",
+          "name": "lotus-v12.8.2-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/v12.8.2/lotus-v12.8.2-x86_64-linux-gnu.tar.gz",
+          "size": 10015837,
+          "sha256": "3a524ca617cba59fd691eb3e3788ae76321e237543ff4611ba0bfc8f9ab24349",
           "platform": "Linux x86-64"
         }
       ]
