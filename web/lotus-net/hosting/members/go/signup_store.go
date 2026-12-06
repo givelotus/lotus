@@ -7,6 +7,8 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,12 +32,12 @@ const signupSchemaProbe = `
 const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
 	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe +
 	";\n" + newsletterProjectionSchemaProbe + ";\n" +
-	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe
+	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe + ";\n" + sharedAuthoritySchemaProbe
 
 var citizensMigrations = []string{
 	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
 	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
-	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, walletLinkMigration,
+	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, walletLinkMigration, sharedAuthorityMigration,
 }
 
 func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {
@@ -58,6 +60,17 @@ func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
+	return migrateSignupWithRole(ctx, pool, "")
+}
+
+var authorityRolePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// Only explicit migration mode can grant the new authority tables to a
+// configured application role. The runtime role never acquires schema DDL.
+func migrateSignupWithRole(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error {
+	if runtimeRole != "" && (!authorityRolePattern.MatchString(runtimeRole) || strings.HasPrefix(runtimeRole, "pg_") || runtimeRole == "postgres" || runtimeRole == "public") {
+		return errors.New("invalid Citizens authority runtime role")
+	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1082598740, 1)"); err != nil {
 			return err
@@ -89,8 +102,34 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 		}
 		// An incomplete restore can preserve the version records without the tables.
-		_, err := tx.Exec(ctx, citizensSchemaProbe)
-		return err
+		if _, err := tx.Exec(ctx, citizensSchemaProbe); err != nil {
+			return err
+		}
+		if runtimeRole != "" {
+			identifier := pgx.Identifier{runtimeRole}.Sanitize()
+			for _, table := range []string{"opaque_credentials", "opaque_flows", "authority_rate_limits", "vase_assertions", "email_changes", "passkeys", "passkey_ceremonies"} {
+				var exists bool
+				if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "citizens."+table).Scan(&exists); err != nil {
+					return err
+				}
+				if !exists {
+					continue
+				} // passkey migration in separate reviewed lane
+				if _, err := tx.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+pgx.Identifier{"citizens", table}.Sanitize()+" TO "+identifier); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(ctx, "GRANT SELECT, INSERT ON citizens.authority_setup TO "+identifier); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "GRANT SELECT(credential_epoch), UPDATE(credential_epoch) ON citizens.accounts TO "+identifier); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "GRANT SELECT(auth_method), INSERT(auth_method) ON citizens.sessions TO "+identifier); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

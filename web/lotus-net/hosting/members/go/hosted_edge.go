@@ -18,6 +18,7 @@ const (
 
 type hostedEdge struct {
 	browserOrigin *url.URL
+	walletOrigin  *url.URL
 	upstreamHost  string
 	secret        [32]byte
 }
@@ -77,8 +78,24 @@ func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
 	if len(origins) == 0 && r.Method == http.MethodGet {
 		return visitor.Unmap(), true
 	}
-	if len(origins) == 1 && origins[0] == edge.browserOrigin.String() {
+	if len(origins) == 1 && edge.originAllowed(origins[0]) {
 		return visitor.Unmap(), true
 	}
 	return netip.Addr{}, false
+}
+
+func (edge *hostedEdge) originAllowed(origin string) bool {
+	return origin == edge.browserOrigin.String() || (edge.walletOrigin != nil && origin == edge.walletOrigin.String())
+}
+
+func (edge *hostedEdge) configureWalletOrigin(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || raw != "https://"+u.Host || !hostname(u.Host) || u.Host == edge.browserOrigin.Host || u.Host == edge.upstreamHost {
+		return errors.New("Citizens requires an exact separate HTTPS wallet origin")
+	}
+	edge.walletOrigin = u
+	return nil
 }

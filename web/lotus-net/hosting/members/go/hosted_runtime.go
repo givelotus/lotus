@@ -21,6 +21,7 @@ type hostedCitizens struct {
 	payoutIndex      *miningPayoutIndex
 	miningWorker     *miningActionWorker
 	testFundsEnabled bool
+	sharedAuth       *sharedAuthConfig
 }
 
 func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
@@ -80,9 +81,14 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
-func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) {
+func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) *signup {
 	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil, testFundsEnabled: c.testFundsEnabled}
 	service.registerSessions(mux)
+	if c.sharedAuth != nil {
+		service.registerSharedAuthority(mux, c.sharedAuth.vaseSecret)
+		service.registerOpaque(mux, c.sharedAuth)
+		service.registerAuthorityEmail(mux, c.sharedAuth, c.queue.Enqueue)
+	}
 	if c.walletProfile != nil {
 		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
 		if c.testFundsEnabled {
@@ -106,6 +112,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 				return err
 			}))
 	}
+	return service
 }
 
 func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {

@@ -232,7 +232,7 @@ func (s *signup) sessionDigest(r *http.Request) ([32]byte, bool) {
 }
 
 func (s *signup) sessionCookieName() string {
-	if s.edge != nil {
+	if s.edge != nil || s.origin.Scheme == "https" {
 		return hostedSessionCookie
 	}
 	return sessionCookie
