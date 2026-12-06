@@ -139,6 +139,7 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 		t.Fatal("fixture did not assume restricted runtime role")
 	}
 	c := testAuthoritySetup(t)
+	s.authorityConfig = c
 	if err = c.bindSetup(ctx, s.pool); err != nil {
 		t.Fatal(err)
 	}
@@ -453,6 +454,7 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 	if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM citizens.authority_rate_limits WHERE rate_key=$1)`, before[:]).Scan(&allocated); err != nil || allocated {
 		t.Fatal("global denial allocated a new subject row")
 	}
+	post("/api/auth/sign-in/email", map[string]any{"email": legacyEmail, "password": legacyPassword}, false, 429)
 }
 
 func TestHostedSharedAuthorityQualification(t *testing.T) {

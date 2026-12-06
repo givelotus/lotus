@@ -51,6 +51,7 @@ type signup struct {
 	canLinkWallet     bool
 	testFundsEnabled  bool
 	sharedAuthEnabled bool
+	authorityConfig   *sharedAuthConfig
 }
 
 func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPath string) (*signup, error) {
