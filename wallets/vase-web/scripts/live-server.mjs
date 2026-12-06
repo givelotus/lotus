@@ -1,7 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
-import { checkIdentity, checkpoint, chronikUrl, fetchChronik, hasNodeRelay, testnetProfileId } from './lab-node.mjs';
+import { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, testnetProfileId } from './lab-node.mjs';
 import { attachChronikWsProxy } from './chronik-ws-proxy.mjs';
 import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } from './shared-account-proxy.mjs';
 import { retryNativeIndexRead } from './loopback-node-fetch.mjs';
@@ -257,10 +257,10 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
             if (!response.headersSent) send(response, 500, { error: 'The local lab failed.' });
           });
         });
-        if (!stageSite && !hasNodeRelay && !(testnetProfileId && !paymentMarker)) {
+        if (!stageSite && !(testnetProfileId && !paymentMarker)) {
           attachChronikWsProxy(server.httpServer, {
             origin,
-            upstreamUrl: chronikUrl,
+            upstreamUrl: chronikWsUpstreamUrl,
           });
         }
       },

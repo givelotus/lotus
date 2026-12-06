@@ -16,6 +16,7 @@ const relay = relayAddress
   ? await configuredNodeRelay(relayAddress, process.env.VASE_NODE_RELAY_SECRET_FILE)
   : null;
 export const hasNodeRelay = Boolean(relay);
+export const chronikWsUpstreamUrl = relay ? new URL(relayAddress).origin : chronikUrl;
 
 export function fetchChronik(path, options) {
   return relay ? relay(path, options) : fetchNode(chronikUrl + path, options);
