@@ -1211,3 +1211,231 @@ contract AmmPoolV2<
     }
 }
 ```
+
+
+### 8.5 Stateful Token Merges & In-Place Contract Upgrades
+
+#### 16. `StatefulTokenRules` — Stateful Token with Split & Merge
+
+Each token UTXO carries both a fungible token `value` and an inline state commitment `TokenState { weight, min_lock_height }`. On `split`, both `value` and `weight` are conserved across the two outputs while inheriting `min_lock_height`. On `merge`, two stateful token UTXOs of the same `token_id` combine into one output whose additive `weight` is summed (`weight_a + weight_b`) and whose monotonic `min_lock_height` takes `max(lock_a, lock_b)`—so merging an unlocked UTXO with a locked UTXO cannot bypass the stricter lock.
+
+*(Compile-verified source: `tools/lotus-compiler/examples/gallery/stateful-token-merge.lotus`.)*
+
+```lotus
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+state inline TokenState {
+    weight: Int,
+    min_lock_height: Int,
+}
+
+contract StatefulTokenWallet<owner: PublicKey> {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+contract StatefulTokenRules {
+    function transfer(weight: Int, lock_h: Int) {
+        require(weight >= 0);
+        require(lock_h >= 0);
+        require(TokenState.verify(weight, lock_h));
+
+        in_count = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                in_count += 1;
+            }
+        }
+        require(in_count == 1);
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                out_count += 1;
+                require(output.value == this.coin.value);
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, weight, lock_h));
+            }
+        }
+        require(out_count == 1);
+    }
+
+    function split(weight_in: Int, weight_0: Int, weight_1: Int, lock_h: Int) {
+        require(weight_0 >= 0);
+        require(weight_1 >= 0);
+        require(weight_0 + weight_1 == weight_in);
+        require(lock_h >= 0);
+        require(TokenState.verify(weight_in, lock_h));
+
+        in_count = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                in_count += 1;
+            }
+        }
+        require(in_count == 1);
+
+        out_count = 0;
+        out_value = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                out_value += output.value;
+                if out_count == 0 {
+                    require(TokenState.matches(output, weight_0, lock_h));
+                } else {
+                    require(TokenState.matches(output, weight_1, lock_h));
+                }
+                out_count += 1;
+            }
+        }
+        require(out_count == 2);
+        require(out_value == this.coin.value);
+    }
+
+    function merge(weight_a: Int, lock_a: Int, weight_b: Int, lock_b: Int) {
+        require(weight_a >= 0);
+        require(weight_b >= 0);
+        require(lock_a >= 0);
+        require(lock_b >= 0);
+
+        in_count = 0;
+        total_value = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
+                if in_count == 0 {
+                    require(input.coin.state_root == TokenState.hash(weight_a, lock_a));
+                } else {
+                    require(input.coin.state_root == TokenState.hash(weight_b, lock_b));
+                }
+                total_value += input.coin.value;
+                in_count += 1;
+            }
+        }
+        require(in_count == 2);
+
+        merged_lock = lock_a;
+        if lock_b > lock_a {
+            merged_lock = lock_b;
+        }
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                out_count += 1;
+                require(output.value == total_value);
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, weight_a + weight_b, merged_lock));
+            }
+        }
+        require(out_count == 1);
+    }
+}
+
+token StatefulToken<issuer: PublicKey> {
+    function issue(amount: Amount, init_weight: Int, init_lock: Int, signature: Signature) {
+        require(checksig(signature, issuer));
+        require(init_weight >= 0);
+        require(init_lock >= 0);
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                out_count += 1;
+                require(output.value == amount);
+                require(output.requires_branch(contract_root(StatefulTokenRules)));
+                require(!output.exclusive_branch(contract_root(StatefulTokenRules)));
+                require(TokenState.matches(output, init_weight, init_lock));
+            }
+        }
+        require(out_count == 1);
+    }
+}
+```
+
+#### 17. `UpgradableRules` — In-Place Token Contract Upgrade (Same `token_id`)
+
+Instead of burning an old token ID to mint a replacement asset, a token can keep its exact `token_id` and upgrade its governing rules covenant in place. Governance signs **one** reusable off-chain `checkdatasig` attestation over `blake3(token_id || new_rules || upgrade_version)`, and any holder can asynchronously migrate their UTXOs to `new_rules` alongside their wallet signature while conserving supply and wallet ownership.
+
+*(Compile-verified source: `tools/lotus-compiler/examples/gallery/upgradable-token-rules.lotus`.)*
+
+```lotus
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+contract UpgradableTokenWallet<owner: PublicKey> {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+contract UpgradableRules<governance: PublicKey> {
+    function transfer() {
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+            }
+        }
+    }
+
+    function upgrade_contract(
+        new_rules: ContractRootHash,
+        upgrade_version: Int,
+        gov_sig: Signature
+    ) {
+        require(upgrade_version > 0);
+        require(new_rules != this.root);
+
+        require(
+            checkdatasig(
+                gov_sig,
+                blake3(
+                    cat(
+                        bytes32(this.coin.token_id),
+                        cat(bytes32(new_rules), num2bin(upgrade_version, 8))
+                    )
+                ),
+                governance,
+                0
+            )
+        );
+
+        in_total = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
+                in_total += input.coin.value;
+            }
+        }
+
+        out_total = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(new_rules));
+                require(!output.exclusive_branch(new_rules));
+                out_total += output.value;
+            }
+        }
+        require(out_total == in_total);
+    }
+}
+
+token UpgradableToken<issuer: PublicKey, initial_rules: ContractRootHash> {
+    function issue(amount: Amount, signature: Signature) {
+        require(checksig(signature, issuer));
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(initial_rules));
+                require(!output.exclusive_branch(initial_rules));
+            }
+        }
+    }
+}
+```
