@@ -109,11 +109,17 @@ async function lock(page) {
   await home(page); await settings(page); await exact(page, 'Lock wallet').click();
   await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
 }
+async function openAccountWalletReady(page, testid) {
+  const action = page.getByTestId(testid);
+  await action.waitFor();
+  const opened = page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok());
+  await action.click(); assert.ok((await opened).ok(), 'Independent wallet network open missing.');
+  await exact(page, 'Receive').waitFor();
+}
 async function unlock(page) {
   const open = page.getByTestId('lotus-account-open');
   if (await open.isVisible()) await open.click();
-  await page.getByTestId('lotus-wallet-passkey-unlock').click();
-  await exact(page, 'Receive').waitFor();
+  await openAccountWalletReady(page, 'lotus-wallet-passkey-unlock');
 }
 async function accountRequest(page, path, body) {
   return page.evaluate(async ({ path, body }) => {
@@ -135,7 +141,7 @@ try {
   assert.equal(originalAccount.status, 200);
   const accountId = originalAccount.data.accountId;
   assert.ok(accountId);
-  await a.page.getByTestId('lotus-wallet-create').click();
+  await openAccountWalletReady(a.page, 'lotus-wallet-create');
   const identity = await receive(a.page);
   await settings(a.page);
   await a.page.getByText('Recovery code', { exact: true }).click();
@@ -167,7 +173,7 @@ try {
   const select = b.page.getByLabel('Encrypted wallet to restore');
   await select.waitFor();
   assert.equal(await select.locator('option').count(), 1, 'Smoke account must have created exactly one test backup.');
-  await b.page.getByTestId('lotus-wallet-restore').click();
+  await openAccountWalletReady(b.page, 'lotus-wallet-restore');
   assert.ok((await receive(b.page)) === identity, 'Restored wallet identity differs.');
   await passkey(b.page, '-B'); await backUp(b.page);
 
