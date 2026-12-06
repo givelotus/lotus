@@ -1,0 +1,267 @@
+// Device-local encrypted storage. Callers hold the same exclusive Vase wallet
+// Web Lock used by the legacy vault while inspecting or mutating active state.
+import {
+  validateWalletScope, validateWalletEnvelope, unlockWalletEnvelope, createWalletEnvelope, walletEnvelopeDigest,
+} from './account-wallet-envelope.js';
+
+const recordFormat = 1;
+const recordKeys = ['version', 'scope', 'envelope', 'revision', 'remoteDigest', 'deleted', 'passkeyCredentials'];
+const digestPattern = /^[0-9a-f]{64}$/;
+const digest = value => typeof value === 'string' && digestPattern.test(value);
+const revisionOK = value => Number.isSafeInteger(value) && value >= 0;
+const recordKey = checkpoint => 'vase-account-vault:1:' + checkpoint;
+const previousKey = checkpoint => 'vase-account-vault-previous:1:' + checkpoint;
+const legacyKey = checkpoint => 'vase-regtest-disposable-seed:' + checkpoint;
+const previousVaultKey = checkpoint => 'vase-vault:1:' + checkpoint;
+const MAX_RECORD_LENGTH = 65536;
+const invalid = () => new Error('Account wallet storage is invalid or unsupported. Restore or recover explicitly.');
+const changed = () => new Error('Wallet storage changed. Reload before continuing.');
+const conflict = () => new Error('The remote backup conflicts with this device. Do not overwrite either copy automatically.');
+
+function checkCheckpoint(checkpoint) {
+  if (!digest(checkpoint)) throw invalid();
+}
+function sameKeys(record, expected) {
+  return record && typeof record === 'object' && !Array.isArray(record)
+    && Object.keys(record).length === expected.length && expected.every(k => Object.hasOwn(record, k));
+}
+function sameScope(left, right) {
+  return JSON.stringify(validateWalletScope(left)) === JSON.stringify(validateWalletScope(right));
+}
+function canonicalCredentialId(value) {
+  if (typeof value !== 'string' || value.length < 2 || value.length > 1366 || !/^[A-Za-z0-9_-]+$/.test(value)) return false;
+  try {
+    const decoded = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4));
+    return decoded.length > 0 && decoded.length <= 1024
+      && btoa(decoded).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') === value;
+  } catch { return false; }
+}
+function normalizePasskeys(values, envelope) {
+  if (!Array.isArray(values) || values.length > 16) throw invalid();
+  const wrappers = new Set(envelope.Wraps.filter(w => w.Kind === 'webauthn-prf').map(w => w.CredentialID));
+  const seen = new Set();
+  const publicIds = new Set();
+  return values.map(item => {
+    if (!sameKeys(item, ['credentialId', 'publicCredentialId']) || !wrappers.has(item.credentialId)
+        || seen.has(item.credentialId) || !canonicalCredentialId(item.publicCredentialId)
+        || publicIds.has(item.publicCredentialId)) throw invalid();
+    seen.add(item.credentialId);
+    publicIds.add(item.publicCredentialId);
+    return { credentialId: item.credentialId, publicCredentialId: item.publicCredentialId };
+  });
+}
+function normalizeRecord(record, checkpoint) {
+  checkCheckpoint(checkpoint);
+  if (!sameKeys(record, recordKeys) || record.version !== recordFormat || !revisionOK(record.revision)
+      || typeof record.deleted !== 'boolean' || (record.revision === 0 && (record.deleted || record.remoteDigest !== null))
+      || (record.revision > 0 && (record.deleted ? record.remoteDigest !== null : !digest(record.remoteDigest)))) throw invalid();
+  const scope = validateWalletScope(record.scope);
+  if (scope.Checkpoint !== checkpoint) throw invalid();
+  const envelope = validateWalletEnvelope(record.envelope);
+  return { version: recordFormat, scope, envelope, revision: record.revision,
+    remoteDigest: record.remoteDigest, deleted: record.deleted,
+    passkeyCredentials: normalizePasskeys(record.passkeyCredentials, envelope) };
+}
+
+export function inspectAccountWallet(checkpoint) {
+  checkCheckpoint(checkpoint);
+  const raw = localStorage.getItem(recordKey(checkpoint));
+  if (raw === null) {
+    // A missing active slot with an interrupted write witness isn't a fresh
+    // wallet; preserve it for explicit recovery.
+    if (localStorage.getItem(previousKey(checkpoint)) !== null) throw invalid();
+    return null;
+  }
+  if (typeof raw !== 'string' || raw.length > MAX_RECORD_LENGTH) throw invalid();
+  try { return normalizeRecord(JSON.parse(raw), checkpoint); } catch { throw invalid(); }
+}
+
+// Export only ciphertext and local metadata; this is not a portable password
+// file for the original PBKDF2 vault. Import requires scope and credential
+// verification, never direct localStorage insertion.
+export function accountWalletBackup(checkpoint) {
+  const record = inspectAccountWallet(checkpoint);
+  if (!record) throw new Error('The encrypted account wallet is unavailable.');
+  return JSON.stringify(record);
+}
+
+function assertExpected(checkpoint, expected) {
+  const actual = inspectAccountWallet(checkpoint);
+  if (expected === null ? actual !== null
+    : actual === null || JSON.stringify(actual) !== JSON.stringify(normalizeRecord(expected, checkpoint))) throw changed();
+  return actual;
+}
+function hasLegacyWallet(checkpoint) {
+  return localStorage.getItem(legacyKey(checkpoint)) !== null || localStorage.getItem(previousVaultKey(checkpoint)) !== null;
+}
+
+// Verify what can be known on this device about the trusted service revision.
+// AEAD verifies ciphertext integrity, not freshness; a clean device without a
+// prior revision cannot detect a malicious valid rollback by the service.
+export async function assertRemoteWalletRevision(local, scope, envelope, revision, { deleted = false } = {}) {
+  scope = validateWalletScope(scope);
+  if (!revisionOK(revision) || revision === 0 || typeof deleted !== 'boolean') throw invalid();
+  const remoteDigest = deleted ? null : await walletEnvelopeDigest(envelope);
+  if (local === null) return remoteDigest;
+  local = normalizeRecord(local, scope.Checkpoint);
+  if (!sameScope(local.scope, scope) || revision < local.revision) throw conflict();
+  if (revision === local.revision && (local.deleted !== deleted || local.remoteDigest !== remoteDigest)) throw conflict();
+  return remoteDigest;
+}
+
+function archiveCopy(checkpoint, record) {
+  const copy = JSON.stringify(record);
+  const key = 'vase-account-vault-archived:1:' + checkpoint + ':' + crypto.randomUUID();
+  if (localStorage.getItem(key) !== null) throw changed();
+  localStorage.setItem(key, copy);
+  if (localStorage.getItem(key) !== copy) throw new Error('Could not archive the encrypted account wallet.');
+  return key;
+}
+
+// Non-destructive switch/reset: preserve encrypted copy before removing active
+// record. The UI must make this an explicit, confirmed action.
+export function archiveAccountWallet(checkpoint, expected) {
+  const actual = assertExpected(checkpoint, expected);
+  if (!actual) return null;
+  const archived = archiveCopy(checkpoint, actual);
+  assertExpected(checkpoint, actual);
+  localStorage.removeItem(previousKey(checkpoint));
+  if (localStorage.getItem(previousKey(checkpoint)) !== null) throw changed();
+  localStorage.removeItem(recordKey(checkpoint));
+  if (localStorage.getItem(recordKey(checkpoint)) !== null) throw changed();
+  return archived;
+}
+
+async function saveInternal(scope, envelope, credential, {
+  expected = null, revision = 0, synced = revision > 0, passkeyCredentials,
+  deleted = false, allowLegacy = false, remoteAnchor = null,
+} = {}) {
+  scope = validateWalletScope(scope);
+  envelope = validateWalletEnvelope(envelope);
+  if (!revisionOK(revision) || typeof synced !== 'boolean' || typeof deleted !== 'boolean') throw invalid();
+  const checkpoint = scope.Checkpoint;
+  const prior = assertExpected(checkpoint, expected);
+  if (!prior && !allowLegacy && hasLegacyWallet(checkpoint)) throw changed();
+  if (prior && !sameScope(prior.scope, scope)) throw conflict();
+  let remoteDigest;
+  if (synced) {
+    if (!revision) throw invalid();
+    remoteDigest = await assertRemoteWalletRevision(prior, scope, envelope, revision, { deleted });
+  } else {
+    // Local-only wrapper updates keep the last server witness. The caller may
+    // not counterfeit an unobserved future revision.
+    const anchor = remoteAnchor ?? prior;
+    if (revision !== (anchor?.revision ?? 0) || deleted !== (anchor?.deleted ?? false)) throw conflict();
+    remoteDigest = anchor?.remoteDigest ?? null;
+  }
+  const mappings = passkeyCredentials ?? (prior?.passkeyCredentials ?? []).filter(item =>
+    envelope.Wraps.some(w => w.Kind === 'webauthn-prf' && w.CredentialID === item.credentialId));
+  const record = normalizeRecord({ version: recordFormat, scope, envelope, revision, remoteDigest,
+    deleted, passkeyCredentials: mappings }, checkpoint);
+  // Verify actual access before touching active storage, including the seed's
+  // scoped identity commitment. Return bytes only after readback verification.
+  const unlocked = await unlockWalletEnvelope(scope, envelope, credential);
+  let readback;
+  try {
+    assertExpected(checkpoint, prior);
+    if (!prior && !allowLegacy && hasLegacyWallet(checkpoint)) throw changed();
+    const encoded = JSON.stringify(record);
+    if (encoded.length > MAX_RECORD_LENGTH) throw invalid();
+    if (prior) {
+      // Retain one verified previous encrypted record before replacing active
+      // storage. A failed write/readback must not erase the last known copy.
+      const previous = JSON.stringify(prior);
+      localStorage.setItem(previousKey(checkpoint), previous);
+      if (localStorage.getItem(previousKey(checkpoint)) !== previous) throw changed();
+    }
+    localStorage.setItem(recordKey(checkpoint), encoded);
+    const stored = inspectAccountWallet(checkpoint);
+    if (JSON.stringify(stored) !== encoded) throw changed();
+    readback = await unlockWalletEnvelope(stored.scope, stored.envelope, credential);
+    assertExpected(checkpoint, stored);
+    if (prior) {
+      // The previous encrypted copy survives interruption, but don't retain
+      // obsolete wraps indefinitely after verified replacement.
+      localStorage.removeItem(previousKey(checkpoint));
+      if (localStorage.getItem(previousKey(checkpoint)) !== null) throw changed();
+    }
+    return readback;
+  } catch (failure) {
+    readback?.seed.fill(0);
+    readback?.dek.fill(0);
+    // The caller should report a persistence error and re-inspect storage.
+    // Do not turn any error into uninitialized state or erase prior wallets.
+    throw failure;
+  } finally {
+    unlocked.seed.fill(0);
+    unlocked.dek.fill(0);
+  }
+}
+
+export function saveAccountWallet(scope, envelope, credential, options = {}) {
+  // Only the explicit legacy migration/recovery adapters can use these
+  // privileged options; ordinary restore never overwrites a legacy vault.
+  const { expected, revision, synced, passkeyCredentials, deleted } = options;
+  return saveInternal(scope, envelope, credential, { expected, revision, synced, passkeyCredentials, deleted });
+}
+
+/** Existing PBKDF2 wallet or legacy active key: preserve entropy and archive. */
+export async function migrateAccountWallet(checkpoint, password, scope, credential, expectedSeed) {
+  checkCheckpoint(checkpoint);
+  scope = validateWalletScope(scope);
+  if (scope.Checkpoint !== checkpoint || inspectAccountWallet(checkpoint) !== null) throw changed();
+  const { readVaultForAccountMigration, finalizeVaultAccountMigration } = await import('./vault.js');
+  const source = await readVaultForAccountMigration(checkpoint, password);
+  let unlocked;
+  try {
+    if (expectedSeed !== undefined) {
+      if (!(expectedSeed instanceof Uint8Array) || expectedSeed.length !== 32) throw invalid();
+      let difference = 0;
+      for (let i = 0; i < 32; i++) difference |= expectedSeed[i] ^ source.seed[i];
+      if (difference) throw changed();
+    }
+    const envelope = await createWalletEnvelope(scope, source.seed, credential);
+    // Old stored record is still present; only this adapter may make a
+    // verified account slot while it exists.
+    unlocked = await saveInternal(scope, envelope, credential, { expected: null, allowLegacy: true });
+    finalizeVaultAccountMigration(checkpoint, source);
+    return unlocked;
+  } catch (failure) {
+    unlocked?.seed.fill(0);
+    unlocked?.dek.fill(0);
+    throw failure;
+  } finally { source.seed.fill(0); }
+}
+
+/**
+ * Recover after losing the old credential, from independently recovered seed
+ * bytes and the exact scoped identity. Caller must know the user selected this
+ * wallet, not choose based merely on account email. New wrapping keys do not
+ * decrypt old ciphertext. Retain the prior encrypted copy before replacement.
+ *
+ * A prior local record is required; a remote-only caller may first verify a
+ * trusted service record via assertRemoteWalletRevision and call the separate
+ * remote recovery adapter below.
+ */
+export async function recoverAccountWallet(scope, priorRecord, seed, credential) {
+  scope = validateWalletScope(scope);
+  const prior = assertExpected(scope.Checkpoint, priorRecord);
+  if (!prior || !sameScope(scope, prior.scope)) throw conflict();
+  const envelope = await createWalletEnvelope(scope, seed, credential);
+  archiveCopy(scope.Checkpoint, prior);
+  return saveInternal(scope, envelope, credential, { expected: prior, revision: prior.revision,
+    synced: false, deleted: prior.deleted, passkeyCredentials: [] });
+}
+
+/** Trusted service recovery into an otherwise empty browser/device. */
+export async function recoverRemoteAccountWallet(scope, priorEnvelope, revision, seed, credential) {
+  scope = validateWalletScope(scope);
+  if (inspectAccountWallet(scope.Checkpoint) !== null || hasLegacyWallet(scope.Checkpoint)) throw changed();
+  const oldEnvelope = validateWalletEnvelope(priorEnvelope);
+  const remoteDigest = await assertRemoteWalletRevision(null, scope, oldEnvelope, revision);
+  const anchor = normalizeRecord({ version: recordFormat, scope, envelope: oldEnvelope, revision,
+    remoteDigest, deleted: false, passkeyCredentials: [] }, scope.Checkpoint);
+  const envelope = await createWalletEnvelope(scope, seed, credential);
+  archiveCopy(scope.Checkpoint, anchor);
+  return saveInternal(scope, envelope, credential, { expected: null, revision, synced: false, remoteAnchor: anchor });
+}
