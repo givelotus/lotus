@@ -235,6 +235,7 @@ try {
   const trafficA = observeWalletTraffic(a.context, origins, secretsA);
   await openWallet(a.page);
   await walletPassword(a.page, fixture);
+  const firstFixtureLoginAt = Date.now();
   step('create account wallet without upload', a.page);
   await openAccountWalletReady(a.page, 'lotus-wallet-create');
   const firstAddress = await address(a.page);
@@ -408,6 +409,14 @@ try {
   stage = 'session revocation';
   await signOutCitizens(revisionDevice);
   await backupGet(revisionDevice.context, path, freshWrite.token, 401);
+
+  // Production OPAQUE login rate limit is 10 requests/minute per subject.
+  // Wait for the initial fixture subject window to roll over before exercising
+  // password rotation and verified email change without loosening production limits.
+  const rateWindowRemainingMs = firstFixtureLoginAt + 62_000 - Date.now();
+  if (rateWindowRemainingMs > 0) {
+    await new Promise(resolve => setTimeout(resolve, rateWindowRemainingMs));
+  }
 
   // A previously unlocked device must explicitly accept the newer verified
   // revision, then use the wallet-aware password rotation path.
