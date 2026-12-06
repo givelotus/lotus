@@ -315,18 +315,19 @@ func (s *signup) introspectVaseAssertion(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	claims := vaseAssertionClaims{Issuer: authorityIssuer, Audience: vaseAudience, Credentials: make([]authorityWrappingCredential, 0)}
-	var opaqueIDs, pendingIDs []string
+	var opaqueIDs, pendingIDs, passkeyIDs []string
 	err := s.pool.QueryRow(r.Context(), `
       SELECT a.id::text,v.scopes,v.expires_at,a.credential_epoch,s.created_at,
         ARRAY(SELECT o.credential_id::text FROM citizens.opaque_credentials o WHERE o.account_id=a.id),
         ARRAY(SELECT f.credential_id::text FROM citizens.opaque_flows f WHERE f.account_id=a.id AND f.kind='change'
-              AND f.epoch=a.credential_epoch+1 AND f.purpose_digest=v.session_digest AND f.expires_at>clock_timestamp())
+              AND f.epoch=a.credential_epoch+1 AND f.purpose_digest=v.session_digest AND f.expires_at>clock_timestamp()),
+        ARRAY(SELECT p.id::text FROM citizens.passkeys p WHERE p.account_id=a.id AND p.rp_id=$2 ORDER BY p.id)
       FROM citizens.vase_assertions v
       JOIN citizens.sessions s ON s.token_digest=v.session_digest AND s.account_id=v.account_id
       JOIN citizens.accounts a ON a.id=v.account_id
       WHERE v.token_digest=$1 AND v.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp()
       AND s.auth_method='strong' AND a.email_verified_at IS NOT NULL AND a.credential_epoch=v.credential_epoch
-    `, digest[:]).Scan(&claims.Subject, &claims.Scopes, &claims.ExpiresAt, &claims.CredentialEpoch, &claims.AuthenticatedAt, &opaqueIDs, &pendingIDs)
+    `, digest[:], s.passkeyRPID).Scan(&claims.Subject, &claims.Scopes, &claims.ExpiresAt, &claims.CredentialEpoch, &claims.AuthenticatedAt, &opaqueIDs, &pendingIDs, &passkeyIDs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		memberUnauthorized(w)
 		return
@@ -344,6 +345,9 @@ func (s *signup) introspectVaseAssertion(w http.ResponseWriter, r *http.Request)
 	}
 	for _, id := range pendingIDs {
 		claims.Credentials = append(claims.Credentials, authorityWrappingCredential{"opaque-export", id, 1, true})
+	}
+	for _, id := range passkeyIDs {
+		claims.Credentials = append(claims.Credentials, authorityWrappingCredential{"webauthn-prf", id, passkeyKeyEpoch, false})
 	}
 	claims.ExpiresAt = claims.ExpiresAt.UTC()
 	claims.AuthenticatedAt = claims.AuthenticatedAt.UTC()

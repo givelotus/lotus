@@ -32,12 +32,12 @@ const signupSchemaProbe = `
 const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
 	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe +
 	";\n" + newsletterProjectionSchemaProbe + ";\n" +
-	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe + ";\n" + sharedAuthoritySchemaProbe
+	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe + ";\n" + sharedAuthoritySchemaProbe + ";\n" + passkeySchemaProbe
 
 var citizensMigrations = []string{
 	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
 	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
-	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, walletLinkMigration, sharedAuthorityMigration,
+	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, walletLinkMigration, sharedAuthorityMigration, passkeyMigration,
 }
 
 func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {
@@ -107,7 +107,7 @@ func migrateSignupWithRole(ctx context.Context, pool *pgxpool.Pool, runtimeRole 
 		}
 		if runtimeRole != "" {
 			identifier := pgx.Identifier{runtimeRole}.Sanitize()
-			for _, table := range []string{"opaque_credentials", "opaque_flows", "authority_rate_limits", "vase_assertions", "email_changes", "passkeys", "passkey_ceremonies"} {
+			for _, table := range []string{"opaque_credentials", "opaque_flows", "authority_rate_limits", "vase_assertions", "email_changes", "passkeys", "passkey_ceremonies", "passkey_rate"} {
 				var exists bool
 				if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "citizens."+table).Scan(&exists); err != nil {
 					return err

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,6 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -29,7 +29,7 @@ const (
 	passkeyTestOrigin = "https://lotus.example.test"
 	passkeyTestWallet = "https://wallet.lotus.example.test"
 	passkeyTestRPID   = "lotus.example.test"
-	testAuthCookie    = "test_shared_auth"
+	testAuthCookie    = hostedSessionCookie
 )
 
 // A disposable software authenticator with synthetic keys, used only by
@@ -172,55 +172,27 @@ func (a *syntheticPasskey) assertion(t *testing.T, origin string, begin passkeyB
 	return passkeyFinishRequest{ChallengeID: begin.ChallengeID, Credential: response}
 }
 
+func passkeyTestAuthority(pool *pgxpool.Pool) *signup {
+	origin, _ := url.Parse(passkeyTestOrigin)
+	return &signup{pool: pool, origin: origin, passkeyRPID: passkeyTestRPID}
+}
+
 func passkeyTestHooks(pool *pgxpool.Pool) passkeyHooks {
-	digest := func(r *http.Request) ([32]byte, bool) {
-		cookie, err := r.Cookie(testAuthCookie)
-		if err != nil {
-			return [32]byte{}, false
-		}
-		return passkeyDigest(cookie.Value)
-	}
+	authority := passkeyTestAuthority(pool)
 	return passkeyHooks{
 		current: func(ctx context.Context, r *http.Request, fresh bool) (passkeyPrincipal, error) {
-			hash, ok := digest(r)
-			if !ok {
-				return passkeyPrincipal{}, errPasskeyAuth
-			}
-			principal := passkeyPrincipal{Digest: hash}
-			err := pool.QueryRow(ctx, `
-				SELECT a.id, a.credential_epoch FROM citizens.accounts a
-				JOIN citizens.sessions s ON s.account_id = a.id
-				WHERE s.token_digest=$1 AND s.expires_at>statement_timestamp() AND a.email_verified_at IS NOT NULL
-				  AND (NOT $2 OR s.created_at >= statement_timestamp() - interval '5 minutes')`,
-				hash[:], fresh).Scan(&principal.AccountID, &principal.Epoch)
-			return principal, err
-		},
-		login: func(ctx context.Context, tx pgx.Tx, account pgtype.UUID, epoch int64, previous *[32]byte) (string, error) {
-			_, current, err := lockPasskeyAccount(ctx, tx, account)
-			if err != nil || current != epoch {
-				return "", errPasskeyAuth
-			}
-			if previous != nil {
-				if _, err := tx.Exec(ctx, "DELETE FROM citizens.sessions WHERE token_digest=$1", previous[:]); err != nil {
-					return "", err
-				}
-			}
-			token, hash, err := newPasskeyHandle()
+			session, err := authority.authSession(ctx, r, fresh)
 			if err != nil {
-				return "", err
+				return passkeyPrincipal{}, err
 			}
-			_, err = tx.Exec(ctx, `
-				INSERT INTO citizens.sessions(token_digest,account_id,created_at,expires_at)
-				VALUES ($1,$2,statement_timestamp(),statement_timestamp()+interval '1 hour')`, hash[:], account)
-			return token, err
+			return passkeyPrincipal{AccountID: session.AccountID, Epoch: session.CredentialEpoch, Digest: session.Digest}, nil
 		},
+		login: newAuthoritySession,
 		setCookie: func(w http.ResponseWriter, token string) {
-			http.SetCookie(w, &http.Cookie{Name: testAuthCookie, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			authority.setSessionCookie(w, token, int(sessionLifetime/time.Second))
 		},
-		clearCookie: func(w http.ResponseWriter) {
-			http.SetCookie(w, &http.Cookie{Name: testAuthCookie, Path: "/", MaxAge: -1})
-		},
-		previousDigest: digest,
+		clearCookie:    func(w http.ResponseWriter) { authority.setSessionCookie(w, "", -1) },
+		previousDigest: authority.sessionDigest,
 		authorize: func(r *http.Request, origin string) ([32]byte, bool) {
 			if r.Header.Get("Test-Trusted-Edge") != "yes" {
 				return [32]byte{}, false
@@ -247,22 +219,17 @@ func newPasskeyTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	// No destructive schema cleanup; the fixture requires an empty dedicated DB.
-	if err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		for _, statement := range []string{
-			"CREATE SCHEMA citizens", signupMigration, sessionMigration,
-			"ALTER TABLE citizens.accounts ADD COLUMN credential_epoch bigint NOT NULL DEFAULT 1",
-			"CREATE TABLE citizens.opaque_credentials(account_id uuid PRIMARY KEY REFERENCES citizens.accounts(id), record bytea NOT NULL)",
-			"CREATE TABLE citizens.opaque_flows(account_id uuid NOT NULL, kind text NOT NULL, expires_at timestamptz NOT NULL)",
-			passkeyMigration, passkeySchemaProbe,
-		} {
-			if _, err := tx.Exec(ctx, statement); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
+	// Exercise the actual ordered migration and prepared schema, not a
+	// hand-built approximation. No destructive cleanup: require a new DB.
+	var empty bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('citizens.accounts') IS NULL`).Scan(&empty); err != nil || !empty {
+		t.Fatal("passkey integration fixture is not empty", err)
+	}
+	if err = migrateSignup(ctx, pool); err != nil {
 		t.Fatal("prepare isolated passkey schema:", err)
+	}
+	if err := preparedCitizensSchema(ctx, pool); err != nil {
+		t.Fatal("check isolated passkey schema:", err)
 	}
 	return pool
 }
@@ -449,6 +416,36 @@ func TestPasskeyPostgreSQLCeremonies(t *testing.T) {
 	}
 	requirePasskeyStatus(t, secondBrowser.request(http.MethodPost, "login/finish", assertion), http.StatusBadRequest)
 
+	// The passkey login must produce a strong session in the single account
+	// authority, with a Vase assertion exposing its stable wrapper identity.
+	authority := passkeyTestAuthority(pool)
+	issueReq := httptest.NewRequest(http.MethodPost, passkeyTestWallet+"/api/auth/vase/assertion", strings.NewReader(`{"scopes":["wallet-backup:write"]}`))
+	issueReq.AddCookie(secondBrowser.cookies[testAuthCookie])
+	issueRes := httptest.NewRecorder()
+	authority.issueVaseAssertion(issueRes, issueReq)
+	requirePasskeyStatus(t, issueRes, http.StatusOK)
+	var issued struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(issueRes.Body.Bytes(), &issued); err != nil || issued.Token == "" {
+		t.Fatal("missing wallet assertion", err)
+	}
+	introspect := func() *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"token": issued.Token})
+		req := httptest.NewRequest(http.MethodPost, "https://internal.example.test/api/internal/vase-assertion/introspect", bytes.NewReader(body))
+		res := httptest.NewRecorder()
+		authority.introspectVaseAssertion(res, req)
+		return res
+	}
+	claimsRes := introspect()
+	requirePasskeyStatus(t, claimsRes, http.StatusOK)
+	var claims vaseAssertionClaims
+	if err := json.Unmarshal(claimsRes.Body.Bytes(), &claims); err != nil || claims.Subject != first.AccountID ||
+		claims.CredentialEpoch != first.CredentialEpoch || len(claims.Credentials) != 1 ||
+		claims.Credentials[0] != (authorityWrappingCredential{"webauthn-prf", first.CredentialID, 1, false}) {
+		t.Fatal("shared authority did not attest enrolled passkey", err)
+	}
+
 	// An expired ceremony and an assertion signed at the wrong allowed
 	// origin must fail even when the request's Origin header is trusted.
 	expired := beginPasskey(t, secondBrowser, false)
@@ -535,7 +532,16 @@ func TestPasskeyPostgreSQLCeremonies(t *testing.T) {
 	go func() {
 		status <- accountBrowser.request(http.MethodPost, "remove", map[string]string{"credentialId": first.CredentialID})
 	}()
-	if _, err := tx.Exec(ctx, `INSERT INTO citizens.opaque_flows VALUES ($1, 'change', clock_timestamp()-interval '1 second')`, accountID); err != nil {
+	_, pendingDigest, err := newPasskeyHandle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pendingID, err := newPasskeyID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO citizens.opaque_flows (token_digest,kind,account_id,credential_id,epoch,origin,expires_at)
+		VALUES ($1,'change',$2,$3,2,$4,clock_timestamp()-interval '1 second')`, pendingDigest[:], accountID, pendingID, passkeyTestOrigin); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -555,12 +561,24 @@ func TestPasskeyPostgreSQLCeremonies(t *testing.T) {
 	if _, err := pool.Exec(ctx, `DELETE FROM citizens.opaque_flows WHERE account_id=$1`, accountID); err != nil {
 		t.Fatal(err)
 	}
+	// Issue an assertion from this current session immediately before
+	// removal, so its later rejection proves the epoch/session mutation.
+	freshIssue := httptest.NewRequest(http.MethodPost, passkeyTestOrigin+"/api/auth/vase/assertion", strings.NewReader(`{"scopes":["wallet-backup:read"]}`))
+	freshIssue.AddCookie(accountBrowser.cookies[testAuthCookie])
+	freshResponse := httptest.NewRecorder()
+	authority.issueVaseAssertion(freshResponse, freshIssue)
+	requirePasskeyStatus(t, freshResponse, http.StatusOK)
+	if err := json.Unmarshal(freshResponse.Body.Bytes(), &issued); err != nil {
+		t.Fatal(err)
+	}
+	requirePasskeyStatus(t, introspect(), http.StatusOK)
 	oldRegistration := beginPasskey(t, accountBrowser, true)
 	thirdAuth := newSyntheticPasskey(t)
 	oldFinish := thirdAuth.registration(t, passkeyTestOrigin, oldRegistration)
 	requirePasskeyStatus(t, accountBrowser.request(http.MethodPost, "remove", map[string]string{"credentialId": first.CredentialID}), http.StatusOK)
 	requirePasskeyStatus(t, accountBrowser.request(http.MethodPost, "register/finish", oldFinish), http.StatusUnauthorized)
 	requirePasskeyStatus(t, secondBrowser.request(http.MethodGet, "list", nil), http.StatusUnauthorized)
+	requirePasskeyStatus(t, introspect(), http.StatusUnauthorized)
 	// Revoked credential fails, remaining credential succeeds at new epoch.
 	denied := authenticator.assertion(t, passkeyTestWallet, beginPasskey(t, secondBrowser, false))
 	requirePasskeyStatus(t, secondBrowser.request(http.MethodPost, "login/finish", denied), http.StatusBadRequest)
@@ -581,4 +599,51 @@ func TestPasskeyPostgreSQLCeremonies(t *testing.T) {
 		t.Fatal(err)
 	}
 	requirePasskeyStatus(t, accountBrowser.request(http.MethodPost, "remove", map[string]string{"credentialId": second.CredentialID}), http.StatusConflict)
+	// Real route adapter must verify the authenticated hosted edge before
+	// starting any ceremony; exact RP-origin set is shared with the authority.
+	var syntheticEdgeSecret [32]byte
+	if _, err := rand.Read(syntheticEdgeSecret[:]); err != nil {
+		t.Fatal(err)
+	}
+	edge, err := newHostedEdge(passkeyTestOrigin, "internal.auth.example.test", tokenEncoding.EncodeToString(syntheticEdgeSecret[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edge.configureWalletOrigin(passkeyTestWallet); err != nil {
+		t.Fatal(err)
+	}
+	adapted := &signup{pool: pool, origin: edge.browserOrigin, edge: edge}
+	adapterMux := http.NewServeMux()
+	if err := adapted.registerPasskeys(adapterMux, &sharedAuthConfig{rateKey: bytes.Repeat([]byte{7}, 32)}, passkeyTestRPID); err != nil {
+		t.Fatal(err)
+	}
+	adapterRequest := func(origin string, authenticated bool) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, "https://internal.auth.example.test"+passkeyPrefix+"login/begin", strings.NewReader("{}"))
+		request.Header.Set("Origin", origin)
+		request.Header.Set("Content-Type", "application/json")
+		if authenticated {
+			request.Header.Set(hostedEdgeHeader, tokenEncoding.EncodeToString(syntheticEdgeSecret[:]))
+			request.Header.Set(hostedVisitorHeader, "192.0.2.23")
+		}
+		response := httptest.NewRecorder()
+		adapterMux.ServeHTTP(response, request)
+		return response
+	}
+	requirePasskeyStatus(t, adapterRequest(passkeyTestWallet, false), http.StatusForbidden)
+	requirePasskeyStatus(t, adapterRequest("https://other.lotus.example.test", true), http.StatusForbidden)
+	response := adapterRequest(passkeyTestWallet, true)
+	requirePasskeyStatus(t, response, http.StatusOK)
+	var begin passkeyBeginResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &begin); err != nil {
+		t.Fatal(err)
+	}
+	options := decodePasskeyOptions(t, begin)
+	if options.RelyingPartyID != passkeyTestRPID {
+		t.Fatal("wrong adapter RP")
+	}
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "__Host-lotus.passkey_ceremony" || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].Domain != "" || cookies[0].Path != "/" {
+		t.Fatal("invalid challenge binding cookie")
+	}
+
 }
