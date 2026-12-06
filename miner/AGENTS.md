@@ -24,8 +24,9 @@
   denied passed. The separate compile-only OpenCL test passed on Apple M5 Max.
   Full archive extraction, CLI/GUI `--help`, checksum, and `.app` signature
   checks passed. No live mining, block submission or GUI interaction was tested.
-  Linux and macOS Intel builds are provided by `build-miner.yml`; do not claim
-  they passed before CI does. Docker is installed locally but its daemon is off.
+  The Linux x86_64 build is provided by the TeamCity job `1. Lotus CI checks`;
+  do not claim it passed before CI does. No CI builds macOS, so a macOS Intel
+  build is unverified until someone runs it on that hardware. Docker is installed locally but its daemon is off.
 - Keep the existing GUI API for this reversible toolchain/package repair.
   Upgrading its old eframe major version is separate work. The old `block`
   dependency emits a future-compatibility notice on Rust 1.99, but compiles.

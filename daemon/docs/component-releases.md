@@ -1,10 +1,9 @@
 # Daemon component releases
 
-Namespaced component tags build both supported release targets and publish a
-GitHub Release from those same-run artifacts. A pushed component tag is the
-publication trigger; no component release has yet been published through it.
-Historical `v11.6.0` and `v11.6.1` tags/assets and their workflow remain
-immutable. Namespaced tags do not require a major version bump;
+Namespaced component tags identify a reviewed component manifest. A release is
+published only from artifacts built for that exact manifest, after the
+[publication guards](#publication-guards) pass. Historical `v11.6.0` and
+`v11.6.1` tags and assets remain immutable. Namespaced tags do not require a major version bump;
 for example, a future reviewed maintenance candidate can use `lotusd-v11.6.2`.
 Preparing an example version does not schedule or authorize that release.
 
@@ -86,71 +85,72 @@ BCHN/Core Chronik host adapters are selected as explicit features. Their
 manifests pin the host profile and ABC provider export; release CI exports that
 source, verifies the host profile, applies the adapter and runs fresh regtest
 behavior checks before packaging. ABC remains the provider and is not a network
-release target. The tag workflow refuses manifests without Chronik enabled.
+release target. The publication guard refuses manifests without Chronik enabled.
 
 ## Validation and publication
 
-Component macOS builds select Xcode16.4 on macos-15. The pinned Bitcoin Core
-source requires Xcode command-line tools16.2 or newer; the initial macos-14
-AppleClang15 runner failed its aggregate CTAD check. The updated macOS
-artifact job passes. Historical Lotus release CI and assets are unchanged.
+This repository has no GitHub Actions workflows. CI and releases run on TeamCity
+(`https://ci.chancellor.dev`), defined in `chancellordev/chancellor.dev` under
+`infra/ci/.teamcity/`. Node releases are published to the releases of the
+daemon's own repository, `givelotus/lotusd` for Lotus and Lotus Legacy and
+`givelotus/ecashd` for eCashd, and never to `givelotus/lotus`.
 
-
-Commit the reviewed candidate normally, then run artifact-only CI for its exact
-commit. The new workflow reads only the requested component's reviewed manifest:
+The TeamCity job `1. Lotus CI checks` (`Lotus_SourceLayout`) runs the offline
+release tooling tests on every change to `daemon/scripts/`, `daemon/tests/`,
+`daemon/releases/` or `daemon/components.json` on `main`:
 
 ```sh
-gh workflow run release-components.yml --repo givelotus/lotus \
-  --ref REVIEW_BRANCH -f component=bitcoin-core
+python3 -m unittest discover -s daemon/scripts -p 'test*release*.py' -v
+python3 -m unittest discover -s daemon/scripts/tests -p test_upstream_refresh.py -v
+python3 -m unittest discover -s daemon/tests -p test_prepare_network_release.py -v
+python3 -m unittest discover -s daemon/tests -p test_feature_plan.py -v
 ```
 
-The macOS arm64 job and the component-specific Linux job fetch only the exact
-upstream pin, replay selected patches, verify manifests/archives, build daemon/CLI
-and tests, run C++ suites (Rust checks when Chronik is ON), check packaged versions,
-and smoke the Linux container without networking. Lotus Linux uses two independent
-Guix builders and a byte-for-byte archive comparison; BCHN, Doged and Bitcoin Core
-use their native Linux build jobs. macOS libraries are bundled and signed natively.
-Artifacts use the same component tag in filenames and carry COPYING, manifest,
-release notes, actual compiler/tool versions, binary version output and checksums.
-Source archives/checksums are deterministic for source identity; binary
-reproducibility, synchronization and host-specific behavior require separate evidence.
+Lotus and eCashd release archives are built by the TeamCity daemon release
+jobs from the release tag in the daemon's repository, using that source's own
+`contrib/guix` build for Linux x86-64 and ARM64, Windows and Intel macOS.
+TeamCity has only Linux agents and the Guix build does not target ARM macOS, so
+no arm64 macOS archive is produced by CI. `component-build.py` and
+`guix-build.sh` remain the local build, test and packaging entrypoints for a
+component manifest.
 
-For Lotus, the matched Guix Linux archive also produces an amd64 `.deb` and
-x86-64 `.rpm`. Release CI verifies install, daemon/CLI version output and package
-removal in Ubuntu 24.04, Debian 12 and Fedora 44 containers while checking that
-pre-existing node-data directories survive. These packages install binaries and
-documentation only; package metadata and container tests are not included in
-the independent Guix binary comparison. Other daemon components continue to
-publish their native Linux archives until their Guix build paths are validated.
+### Publication guards
 
-After the reviewed manifest and all required source changes reach `origin/main`,
-create and push its exact component tag (for example `bchn-v29.2.2`). The
-tag workflow verifies manifest/tag identity, confirms the tagged commit is
-reachable from `main`, and refuses a release unless the manifest explicitly
-builds Chronik. It builds/tests Linux x86_64 and macOS arm64, smoke-tests the
-Linux container, checks both same-run artifact sets and checksums, then publishes
-those artifacts, source archive, notes and manifest as one GitHub Release. A
-`workflow_dispatch` run remains artifact-only. Existing tags/releases are never
+Whatever job publishes a component release runs
+`daemon/scripts/component-release-guard.py` and stops if either check fails:
+
+```sh
+python3 daemon/scripts/component-release-guard.py tag \
+  --tag bchn-v29.2.2 --commit FULL_40_CHARACTER_COMMIT --repository OWNER/NAME
+python3 daemon/scripts/component-release-guard.py assets \
+  --tag bchn-v29.2.2 --assets release-assets \
+  --target x86_64-linux-gnu --target aarch64-linux-gnu
+```
+
+`tag` requires that the tag names exactly one release-enabled component, that
+the reviewed manifest carries that component and tag and builds Chronik, that
+the commit is reachable from `main`, and that the destination repository has no release for
+the tag. `assets` requires the staged `manifest.json` to be byte-identical to
+the reviewed manifest, an archive and build info for every named target, the
+Debian and RPM packages for Lotus, and a verifying checksum for every archive;
+it then writes the combined `SHA256SUMS`. Existing tags and releases are never
 overwritten; use a new distributor version for changes. No container registry
-push or production deployment is implied. Lotus releases additionally publish a
-`*-guix-source.tar.gz` archive for the exact build-overlay tree beside the normal
-component source archive.
+push or production deployment is implied.
 
-`component-release.py --publish` remains an optional stricter preflight helper:
-it can require a successful artifact-only run before creating the tag. Direct
-tag pushes use the same build/test gates and publish only after those gates pass.
+`component-release.py --publish` and `prepare-release.py --publish` were written
+for the removed workflows: they require a successful GitHub Actions run and push
+a tag that no workflow now builds. Do not use them to publish.
 
 ## Current tag readiness
 
-The legacy `v*` workflow remains for Lotus V1. The component workflow publishes
-only `lotusd-v*`, `bchn-v*`, `doged-v*`, and `bitcoin-core-v*`. Bitcoin ABC is
-the pinned source provider for the BCHN/Core Chronik adapters and is deliberately
-excluded from network release tags. Prepared candidates are `lotusd-v11.6.1`,
-`bchn-v29.2.1`, `doged-v0.4.1`, and `bitcoin-core-v32.99.0`; tags are immutable,
-so use a new distributor version if a candidate changes. No component release
-has been published by this workflow. Run artifact-only CI first; successful
-artifact-only runs are a useful preflight, but tag CI itself remains the final
-publication gate.
+The BCHN, Doged and Bitcoin Core development snapshots (`bchn-v29.2.1`,
+`doged-v0.4.1`, `bitcoin-core-v32.99.0`) were published once, in October 2026, to
+the releases of `givelotus/lotus` by the removed component workflow, which built
+Linux x86-64 and native arm64 macOS archives on GitHub-hosted runners. No
+TeamCity job builds or publishes these three components yet. Bitcoin ABC is the
+pinned source provider for the BCHN/Core Chronik adapters and is deliberately
+excluded from network release tags. Tags are immutable, so use a new distributor
+version if a candidate changes.
 
 ## Build-label audit and Guix release path
 
@@ -166,13 +166,13 @@ helper is not a release-build consumer and must run against its own library hist
 Build materialization uses a private repository with no inherited tags, so old
 monorepo `v11` or unrelated Vase/miner tags cannot select native release identity.
 
-The Guix workflow/wrapper is scoped to Lotus. Its build-only overlay is not applied
-to ABC/BCHN/Doged/Core. The Lotus tag release calls the workflow with the exact
-component manifest, compares two independent binaries, and stages the verified
-`lotusd-vVERSION` archive using the same asset naming scheme as the other targets.
-The earlier `v11.6.0` run establishes reproducibility for that source only; each
-new Lotus tag must pass its own Guix build before publication. The validated Guix
-workflow runs directly on hosted Linux runners and does not need a Docker socket.
+The Guix wrapper is scoped to Lotus. Its build-only overlay is not applied
+to ABC/BCHN/Doged/Core. A Lotus release compares two independent Guix builds of
+the exact component manifest and stages the verified `lotusd-vVERSION` archive
+using the same asset naming scheme as the other targets. The earlier `v11.6.0`
+run establishes reproducibility for that source only; each new Lotus tag must
+pass its own Guix build before publication. The TeamCity Guix jobs are listed in
+[Guix builds](guix-builds.md).
 
 ## Optional BCHN and Bitcoin Core Chronik hosts
 
