@@ -151,7 +151,7 @@ function action(name) {
     const args={auth:auth.value,authority,credential:getCredential(),check,selected:selectedBackup.value,
       legacyPassword:legacyPassword.value,recoveryCode:recoveryCode.value,
       confirm:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
-      email:email.value,newPassword:newPassword.value,
+      email:email.value,newPassword:newPassword.value,reportProgress:text=>{check();status.value=text;},
       passkey:label.value,removeCredentialId:removeCredentialId.value};
     legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value='';
     try {
