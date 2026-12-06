@@ -187,7 +187,7 @@ contract OutpointVoucher<
 | Requirement | `require(expr);` | Evaluates `expr: Bool` and aborts if false (`VERIFY`). Top-level `require(a && b)` is split into sequential requirements so `CHECKSIG`/`EQUAL`/`NUMEQUAL` fuse cleanly into `*VERIFY` opcodes. |
 | Conditional | `if expr { ... } [else { ... }]` | `expr` must be `Bool` (`E0404`). Lowers to `IF ... ELSE ... ENDIF`. Parentheses around `expr` are optional. |
 | Bounded loop | `for inp in tx.inputs { ... }` / `for out in tx.outputs { ... }` | Lowers to `TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE` or `TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE`. Maximum **2 nested loops** (`E0108`), bounded by consensus C06 (`<= 256` inputs/outputs). Loop variable has type `InputIndex` or `OutputIndex` and cannot shadow an existing binding (`E0206`). |
-| Early loop exit | `break;` | Allowed only inside a `for` loop (`E0124`) as the final statement of its block. Drops block-local stack items and emits `N(1) N(1) BREAK`. |
+| Early loop exit | `break;` | Allowed only inside a `for` loop (`E0124`) as the final statement of its block. Drops block-local stack items and emits `N(1) BREAK` (depth 1; `BREAK` pops the depth only). |
 | Multi-return binding | `let (a, b) = builtin(...);` | Binds the two stack outputs of `mul128_wide`, `add_carry`, `sub_carry`, `split`, `less_swap`, or `tx_token_balance` (`E0125`). Cannot shadow an existing binding (`E0208`). |
 | Numeric local init/update | `x = expr;`, `x += expr;`, `x -= expr;` | `x` must be `Int` or `Amount` (`E0408`). A new local **must be initialized at method top level** with `=` (`E0410`) so its stack slot exists across branches and loops; updates inside `if`/`for` mutate that slot via `PICK`/`ADD`/`SUB`/`ROLL`. |
 

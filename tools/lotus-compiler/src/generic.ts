@@ -1775,9 +1775,9 @@ class Compiler {
               if (idx !== body.length - 1) this.fatal('E0124', 'unreachable statement after break', body[idx + 1]!.span);
               const savedHeight = emitter.height;
               for (let d = emitter.height - loopBaseHeight; d > 0; d--) emitter.op('DROP', stmt.span, undefined, -1);
+              // P03: BREAK (0x6b) pops N(depth) only and always exits.
               emitter.number(1n, stmt.span);
-              emitter.number(1n, stmt.span);
-              emitter.op('BREAK', stmt.span, undefined, -2);
+              emitter.op('BREAK', stmt.span, undefined, -1);
               emitter.height = savedHeight;
               continue;
             }
