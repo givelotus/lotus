@@ -106,7 +106,11 @@ class LotusPaymentCodeKeys {
   final Uint8List spendSecret;
   LotusPaymentCodeKeys(this.code, List<int> scanSecret, List<int> spendSecret)
     : scanSecret = Uint8List.fromList(scanSecret),
-      spendSecret = Uint8List.fromList(spendSecret);
+      spendSecret = Uint8List.fromList(spendSecret) {
+    if (this.scanSecret.length != 32 || this.spendSecret.length != 32) {
+      throw FormatException('Payment-code secrets must be 32 bytes');
+    }
+  }
 
   void destroy() {
     scanSecret.fillRange(0, scanSecret.length, 0);
@@ -142,7 +146,17 @@ class LotusPaymentCodeTarget {
        destinationRoot = Uint8List.fromList(destinationRoot),
        destinationSecret = destinationSecret == null
            ? null
-           : Uint8List.fromList(destinationSecret);
+           : Uint8List.fromList(destinationSecret) {
+    if (this.notificationMarker.length != 32 ||
+        this.ephemeralPublicKey.length != 32 ||
+        this.recognitionTag.length != 32 ||
+        this.destinationKey.length != 32 ||
+        this.destinationRoot.length != 32 ||
+        (this.destinationSecret != null &&
+            this.destinationSecret!.length != 32)) {
+      throw FormatException('Payment-code target keys must be 32 bytes');
+    }
+  }
 
   void destroy() => destinationSecret?.fillRange(0, 32, 0);
 
@@ -206,7 +220,7 @@ String encodeLotusPaymentCodeAddress(
   final payload = code.payload;
   var packed = _integer(payload) << 3;
   final groups = <int>[];
-  for (var i = 0; i < 104; i++) {
+  for (var i = 0; i < 103; i++) {
     groups.insert(0, (packed & BigInt.from(31)).toInt());
     packed >>= 5;
   }
@@ -234,7 +248,7 @@ LotusPaymentCode decodeLotusPaymentCodeAddress(
     throw FormatException('Wrong Lotus payment-code network');
   }
   final body = text.substring(separator + 1);
-  if (body.length != 113) {
+  if (body.length != 112) {
     throw FormatException('Invalid payment-code address length');
   }
   final values = body.split('').map(_alphabet.indexOf).toList();
@@ -246,7 +260,7 @@ LotusPaymentCode decodeLotusPaymentCodeAddress(
   }
   if (values.first != 2) throw FormatException('Address is not a payment code');
   var packed = BigInt.zero;
-  for (final value in values.skip(1).take(104)) {
+  for (final value in values.skip(1).take(103)) {
     packed = (packed << 5) | BigInt.from(value);
   }
   if ((packed & BigInt.from(7)) != BigInt.zero) {
@@ -321,10 +335,12 @@ LotusPaymentCodeTarget? recoverLotusPaymentCodeNotification(
   Uint8List recognitionTag,
 ) {
   _validateBinding(chain, binding);
-  if (!_equal(keys.code.scanPublicKey, _publicX(keys.scanSecret)) ||
-      !_equal(keys.code.spendPublicKey, _publicX(keys.spendSecret))) {
-    throw FormatException('Payment-code secrets do not match public code');
+  if (ephemeralXOnly.length != 32 || recognitionTag.length != 32) {
+    throw FormatException(
+      'Ephemeral public key and recognition tag must be 32 bytes',
+    );
   }
+  _validatePaymentCodeKeys(keys);
   final shared = curve.ecdh(keys.scanSecret, ephemeralXOnly);
   final expected = lotusPaymentCodeRecognitionTag(binding, shared);
   if (!_equal(expected, recognitionTag)) return null;
@@ -358,6 +374,7 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
   List<String> knownNotificationOutpoints = const [],
 }) async {
   _validateBinding(chain, binding);
+  _validatePaymentCodeKeys(keys);
   final ownsClient = client == null;
   final httpClient = client ?? http.Client();
   final base = Uri.parse(apiBase.endsWith('/') ? apiBase : '$apiBase/');
@@ -403,7 +420,9 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
     final targets = <LotusPaymentCodeTarget>[];
     final notifications = <Map<String, Object?>>[];
     final seenEphemeral = <String>{};
-    final known = knownNotificationOutpoints.toSet();
+    final known = knownNotificationOutpoints
+        .map((entry) => entry.toLowerCase())
+        .toSet();
     final active = <String>{};
     final uncachedTargets = <String>{};
     for (final item in notificationHistory.items) {
@@ -417,17 +436,30 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
           branches[2] is! String) {
         continue;
       }
-      final txid = record['txid'];
-      final outIdx = record['out_idx'];
-      if (txid is! String || !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(txid)) {
+      final outpoint = _paymentCodeOutpoint(record['txid'], record['out_idx']);
+      if (outpoint == null) continue;
+      final Uint8List ephemeral;
+      final Uint8List recognition;
+      try {
+        ephemeral = _fromHex(branches[1] as String);
+        recognition = _fromHex(branches[2] as String);
+      } on FormatException {
         continue;
       }
-      final outpoint = '${txid.toLowerCase()}:$outIdx';
-      if (outIdx is! String && outIdx is! int) continue;
-      if (!RegExp(r'^(0|[1-9][0-9]*)$').hasMatch('$outIdx')) continue;
-      final ephemeral = _fromHex(branches[1] as String);
-      final recognition = _fromHex(branches[2] as String);
       if (ephemeral.length != 32 || recognition.length != 32) continue;
+      final Uint8List shared;
+      try {
+        shared = curve.ecdh(keys.scanSecret, ephemeral);
+      } catch (_) {
+        // A malformed/unrelated indexed ephemeral point must not block wallet recovery.
+        continue;
+      }
+      final recognized = _equal(
+        lotusPaymentCodeRecognitionTag(binding, shared),
+        recognition,
+      );
+      shared.fillRange(0, shared.length, 0);
+      if (!recognized) continue;
       final target = recoverLotusPaymentCodeNotification(
         chain,
         binding,
@@ -436,11 +468,6 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
         recognition,
       );
       if (target == null) continue;
-      active.add(outpoint);
-      if (!seenEphemeral.add(_hex(ephemeral))) continue;
-      if (!known.contains(outpoint)) {
-        uncachedTargets.add(_hex(target.destinationRoot));
-      }
       final targetWithOutpoint = LotusPaymentCodeTarget(
         notificationMarker: target.notificationMarker,
         ephemeralPublicKey: target.ephemeralPublicKey,
@@ -451,6 +478,11 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
         destinationSecret: target.destinationSecret,
         notificationOutpoint: outpoint,
       );
+      active.add(outpoint);
+      if (!seenEphemeral.add(_hex(ephemeral))) continue;
+      if (!known.contains(outpoint)) {
+        uncachedTargets.add(_hex(target.destinationRoot));
+      }
       targets.add(targetWithOutpoint);
       notifications.add(item);
     }
@@ -471,7 +503,8 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
       final rootSet = roots.toSet();
       for (final item in history.items) {
         final record = item['record'];
-        final branches = record is Map ? record['branches'] : null;
+        if (record is! Map || record['is_burn'] == true) continue;
+        final branches = record['branches'];
         if (branches is List && branches.any(rootSet.contains)) {
           recoveredOutputs.add(item);
         }
@@ -505,6 +538,7 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
 }) async {
   if (branches.isEmpty) throw ArgumentError('At least one branch is required');
   String? cursor;
+  final seenCursors = <String>{};
   String? pinnedToken = snapshotToken;
   final items = <Map<String, Object?>>[];
   do {
@@ -527,7 +561,7 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
             'any_branch': branches,
             'page_size': '100',
             'include_burn': includeBurn,
-            ?'cursor': cursor,
+            'cursor': ?cursor,
           }),
         )
         .timeout(timeout);
@@ -562,6 +596,9 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
       throw FormatException('Chronik page omitted its continuation cursor');
     }
     cursor = exhausted ? null : nextCursor as String;
+    if (cursor != null && !seenCursors.add(cursor)) {
+      throw FormatException('Chronik repeated a payment-code scan cursor');
+    }
   } while (cursor != null);
   return _PaymentCodeHistoryPage(items, pinnedToken);
 }
@@ -656,9 +693,40 @@ void _validateBinding(
   }
 }
 
+void _validatePaymentCodeKeys(LotusPaymentCodeKeys keys) {
+  if (keys.code.scanPublicKey.length != 32 ||
+      keys.code.spendPublicKey.length != 32 ||
+      keys.scanSecret.length != 32 ||
+      keys.spendSecret.length != 32 ||
+      !_equal(keys.code.scanPublicKey, _publicX(keys.scanSecret)) ||
+      !_equal(keys.code.spendPublicKey, _publicX(keys.spendSecret))) {
+    throw FormatException('Payment-code secrets do not match public code');
+  }
+}
+
+String? _paymentCodeOutpoint(Object? txid, Object? outIdx) {
+  if (txid is! String || !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(txid)) {
+    return null;
+  }
+  final String index;
+  if (outIdx is int) {
+    if (outIdx < 0 || outIdx > 0xffffffff) return null;
+    index = '$outIdx';
+  } else if (outIdx is String && RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(outIdx)) {
+    if (BigInt.parse(outIdx) > BigInt.from(0xffffffff)) return null;
+    index = outIdx;
+  } else {
+    return null;
+  }
+  return '${txid.toLowerCase()}:$index';
+}
+
 Uint8List _publicX(Uint8List secret) =>
     ChainKey.fromBytes(_evenSecret(secret)).publicKey.sublist(1);
 Uint8List _evenSecret(Uint8List secret) {
+  if (secret.length != 32) {
+    throw FormatException('Secret key must be 32 bytes');
+  }
   final key = ChainKey.fromBytes(secret);
   return key.publicKey.first == 2
       ? Uint8List.fromList(secret)

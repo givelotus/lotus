@@ -39,15 +39,176 @@ void main() {
     );
   });
 
-  test('selector-2 payment-code address round-trips and is not spendable', () {
-    final chain = LotusPaymentCodeNetwork.testnet;
+  test('selector-2 payment-code address round-trips and matches canonical TS vectors', () {
     final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
-    final address = encodeLotusPaymentCodeAddress(chain, keys.code);
-    expect(address, startsWith('txpi1'));
-    expect(address.length, 118); // txpi + separator + selector/payload/checksum
-    final decoded = decodeLotusPaymentCodeAddress(chain, address);
+    const mainnet = LotusPaymentCodeNetwork(
+      protocolId: 'lotus-v2-mainnet',
+      chainId:
+          '0000000000000000000000000000000000000000000000000000000000000000',
+      genesisHash:
+          '0000000000000000000000000000000000000000000000000000000000000000',
+      hrp: 'xpi',
+      checksumConstantHex: 'b70061479e',
+    );
+
+    final mainnetAddress = encodeLotusPaymentCodeAddress(mainnet, keys.code);
+    expect(mainnetAddress.length, 116); // xpi1 (4) + 112-symbol body
+    expect(
+      mainnetAddress,
+      'xpi1z8mt7mxmvp0nj05kt3xk8xrsny895y30hdshwzdl0zpvjsennsmserml7lq05w8wu30xyydvfnhrjtuej0yp8l4zlf49dswkmv6kw2ucndwj2vw3',
+    );
+
+    final testnetAddress = encodeLotusPaymentCodeAddress(
+      LotusPaymentCodeNetwork.testnet,
+      keys.code,
+    );
+    expect(testnetAddress, startsWith('txpi1'));
+    expect(testnetAddress.length, 117); // txpi1 (5) + 112-symbol body
+    expect(
+      testnetAddress,
+      'txpi1z8mt7mxmvp0nj05kt3xk8xrsny895y30hdshwzdl0zpvjsennsmserml7lq05w8wu30xyydvfnhrjtuej0yp8l4zlf49dswkmv6kw2ucsxr5kcr6',
+    );
+
+    final regtestAddress = encodeLotusPaymentCodeAddress(
+      LotusPaymentCodeNetwork.regtest,
+      keys.code,
+    );
+    expect(regtestAddress.length, 117); // rxpi1 (5) + 112-symbol body
+    expect(
+      regtestAddress,
+      'rxpi1z8mt7mxmvp0nj05kt3xk8xrsny895y30hdshwzdl0zpvjsennsmserml7lq05w8wu30xyydvfnhrjtuej0yp8l4zlf49dswkmv6kw2uc45hlq2ev',
+    );
+
+    final decoded = decodeLotusPaymentCodeAddress(
+      LotusPaymentCodeNetwork.testnet,
+      testnetAddress,
+    );
     expect(hex(decoded.scanPublicKey), hex(keys.code.scanPublicKey));
     expect(hex(decoded.spendPublicKey), hex(keys.code.spendPublicKey));
+  });
+
+  test('P1-1: rejects 113-symbol body (104 payload symbols) and nonzero padding bits', () {
+    const alphabet = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+    BigInt polymod40(List<int> values) {
+      const generators = [
+        0x98f2bc8e61,
+        0x79b76d99e2,
+        0xf33e5fb3c4,
+        0xae2eabe2a8,
+        0x1e4f43e470,
+      ];
+      var checksum = BigInt.one;
+      for (final value in values) {
+        final top = checksum >> 35;
+        checksum =
+            ((checksum & BigInt.parse('07ffffffff', radix: 16)) << 5) ^
+            BigInt.from(value);
+        for (var i = 0; i < generators.length; i++) {
+          if (((top >> i) & BigInt.one) != BigInt.zero) {
+            checksum ^= BigInt.from(generators[i]);
+          }
+        }
+      }
+      return checksum;
+    }
+
+    String encodeRaw(LotusPaymentCodeNetwork chain, List<int> data) {
+      final mod =
+          polymod40([...data, ...List.filled(8, 0)]) ^ chain.checksumConstant;
+      final out = [...data];
+      for (var i = 0; i < 8; i++) {
+        out.add(((mod >> (5 * (7 - i))) & BigInt.from(31)).toInt());
+      }
+      return '${chain.hrp}1${out.map((v) => alphabet[v]).join()}';
+    }
+
+    final chain = LotusPaymentCodeNetwork.regtest;
+    final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+    final valid = encodeLotusPaymentCodeAddress(chain, keys.code);
+
+    // 113-symbol body (selector 2 + 104 payload symbols + 8 checksum) with valid checksum.
+    final overlong = encodeRaw(chain, [2, ...List.filled(104, 0)]);
+    expect(overlong.substring('rxpi1'.length).length, 113);
+    expect(
+      () => decodeLotusPaymentCodeAddress(chain, overlong),
+      throwsA(isA<FormatException>()),
+    );
+
+    // 112-symbol body with nonzero low-3 padding bit and valid checksum.
+    final dataSymbols = valid
+        .substring('rxpi1'.length, valid.length - 8)
+        .split('')
+        .map(alphabet.indexOf)
+        .toList();
+    dataSymbols[dataSymbols.length - 1] |= 1;
+    final badPadding = encodeRaw(chain, dataSymbols);
+    expect(
+      () => decodeLotusPaymentCodeAddress(chain, badPadding),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('P1-4: rejects 31-byte and 33-byte public keys, secrets, and ephemeral keys', () {
+    final chain = LotusPaymentCodeNetwork.regtest;
+    final binding = LotusPaymentCodeBinding.forNetwork(chain);
+    final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+    final sent = createLotusPaymentCodePayment(
+      chain,
+      binding,
+      keys.code,
+      bytes('00' * 31 + '07'),
+    );
+    final short31 = Uint8List.fromList(List.filled(31, 1));
+    final long33 = Uint8List.fromList(List.filled(33, 2));
+
+    for (final bad in [short31, long33]) {
+      expect(
+        () => LotusPaymentCode(
+          scanPublicKey: bad,
+          spendPublicKey: keys.code.spendPublicKey,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => LotusPaymentCode(
+          scanPublicKey: keys.code.scanPublicKey,
+          spendPublicKey: bad,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => LotusPaymentCodeKeys(keys.code, bad, keys.spendSecret),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => LotusPaymentCodeKeys(keys.code, keys.scanSecret, bad),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => createLotusPaymentCodePayment(chain, binding, keys.code, bad),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => recoverLotusPaymentCodeNotification(
+          chain,
+          binding,
+          keys,
+          bad,
+          sent.recognitionTag,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => recoverLotusPaymentCodeNotification(
+          chain,
+          binding,
+          keys,
+          sent.ephemeralPublicKey,
+          bad,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    }
   });
 
   test(
@@ -298,6 +459,246 @@ void main() {
       // wallet's snapshot-pinned UTXO query, but do not refetch output history.
       expect(result.targets.single.destinationSecret, isNotNull);
       expect(result.outputs, isEmpty);
+    },
+  );
+
+  test(
+    'P1-2: Stage-1 pagination rejects snapshot_token change and repeated cursors',
+    () async {
+      final chain = LotusPaymentCodeNetwork.regtest;
+      final binding = LotusPaymentCodeBinding.forNetwork(chain);
+      final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+
+      var pageCalls = 0;
+      final snapshotDriftClient = MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'ready': true,
+              'binding': {
+                'chain_id': binding.chainId,
+                'genesis': binding.genesis,
+              },
+              'capabilities': {'branches': true, 'outputs': true},
+            }),
+            200,
+          );
+        }
+        pageCalls++;
+        return http.Response(
+          jsonEncode({
+            'snapshot_token': pageCalls == 1 ? 'snap-1' : 'snap-2',
+            'data': {
+              'items': [],
+              'exhausted': pageCalls != 1,
+              'next_cursor': pageCalls == 1 ? 'cursor-2' : null,
+            },
+          }),
+          200,
+        );
+      });
+
+      await expectLater(
+        fetchLotusPaymentCodeRecovery(
+          'https://chronik.example',
+          chain,
+          binding,
+          keys,
+          client: snapshotDriftClient,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(pageCalls, 2);
+
+      var cursorCalls = 0;
+      final repeatedCursorClient = MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'ready': true,
+              'binding': {
+                'chain_id': binding.chainId,
+                'genesis': binding.genesis,
+              },
+              'capabilities': {'branches': true, 'outputs': true},
+            }),
+            200,
+          );
+        }
+        cursorCalls++;
+        return http.Response(
+          jsonEncode({
+            'snapshot_token': 'snap-1',
+            'data': {
+              'items': [],
+              'exhausted': false,
+              'next_cursor': 'same-cursor',
+            },
+          }),
+          200,
+        );
+      });
+
+      await expectLater(
+        fetchLotusPaymentCodeRecovery(
+          'https://chronik.example',
+          chain,
+          binding,
+          keys,
+          client: repeatedCursorClient,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(cursorCalls, 2);
+    },
+  );
+
+  test(
+    'P1-3: fetchLotusPaymentCodeRecovery validates secrets against code before querying Chronik',
+    () async {
+      final chain = LotusPaymentCodeNetwork.regtest;
+      final binding = LotusPaymentCodeBinding.forNetwork(chain);
+      final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+      final other = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x2b);
+      var httpCalls = 0;
+      final client = MockClient((request) async {
+        httpCalls++;
+        throw StateError('HTTP client must not be called on mismatched keys');
+      });
+
+      await expectLater(
+        fetchLotusPaymentCodeRecovery(
+          'https://chronik.example',
+          chain,
+          binding,
+          LotusPaymentCodeKeys(keys.code, keys.scanSecret, other.spendSecret),
+          client: client,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      await expectLater(
+        fetchLotusPaymentCodeRecovery(
+          'https://chronik.example',
+          chain,
+          binding,
+          LotusPaymentCodeKeys(keys.code, other.scanSecret, keys.spendSecret),
+          client: client,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(httpCalls, 0);
+    },
+  );
+
+  test(
+    'P2-2 & P2-5: Stage 2 uses include_burn: false, filters burn outputs, skips bad points, and normalizes known outpoint case',
+    () async {
+      final chain = LotusPaymentCodeNetwork.regtest;
+      final binding = LotusPaymentCodeBinding.forNetwork(chain);
+      final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+      final sent = createLotusPaymentCodePayment(
+        chain,
+        binding,
+        keys.code,
+        bytes('00' * 31 + '07'),
+      );
+      final marker = hex(lotusPaymentCodeNotificationMarker(binding));
+      final stageBodies = <Map<String, dynamic>>[];
+
+      final client = MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'ready': true,
+              'binding': {
+                'chain_id': binding.chainId,
+                'genesis': binding.genesis,
+              },
+              'capabilities': {'branches': true, 'outputs': true},
+            }),
+            200,
+          );
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        stageBodies.add(body);
+        final branches = (body['any_branch'] as List).cast<String>();
+        final isNotification = branches.single == marker;
+        return http.Response(
+          jsonEncode({
+            'snapshot_token': 'snap-burn-filter',
+            'data': {
+              'items': isNotification
+                  ? [
+                      // Invalid secp256k1 point (all 0xff) must be skipped, not fail recovery.
+                      {
+                        'record': {
+                          'is_burn': true,
+                          'txid': 'de' * 32,
+                          'out_idx': '2',
+                          'branches': [marker, 'ff' * 32, '00' * 32],
+                        },
+                      },
+                      {
+                        'record': {
+                          'is_burn': true,
+                          'txid': 'ab' * 32,
+                          'out_idx': '0',
+                          'branches': [
+                            marker,
+                            hex(sent.ephemeralPublicKey),
+                            hex(sent.recognitionTag),
+                          ],
+                        },
+                      },
+                    ]
+                  : [
+                      // Burn output returned by a misbehaving indexer must be filtered out.
+                      {
+                        'record': {
+                          'is_burn': true,
+                          'branches': [hex(sent.destinationRoot)],
+                        },
+                      },
+                      {
+                        'record': {
+                          'is_burn': false,
+                          'branches': [hex(sent.destinationRoot)],
+                        },
+                      },
+                    ],
+              'exhausted': true,
+              'next_cursor': null,
+            },
+          }),
+          200,
+        );
+      });
+
+      final first = await fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        chain,
+        binding,
+        keys,
+        client: client,
+      );
+      expect(stageBodies[0]['include_burn'], isTrue);
+      expect(stageBodies[1]['include_burn'], isFalse);
+      expect(first.outputs, hasLength(1));
+      expect(first.activeNotificationOutpoints, ['${'ab' * 32}:0']);
+
+      // Uppercase known outpoint matches lowercase and skips Stage-2 query.
+      final second = await fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        chain,
+        binding,
+        keys,
+        client: client,
+        knownNotificationOutpoints: ['${'AB' * 32}:0'],
+      );
+      expect(stageBodies, hasLength(3)); // only Stage 1 ran on second call
+      expect(second.outputs, isEmpty);
+      expect(second.activeNotificationOutpoints, ['${'ab' * 32}:0']);
+      expect(second.targets, hasLength(1));
     },
   );
 }

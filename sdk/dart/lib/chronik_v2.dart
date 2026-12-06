@@ -440,7 +440,7 @@ class ChronikV2Client {
             'any_branch': batch,
             'page_size': '100',
             'include_burn': false,
-            ?'cursor': cursor,
+            'cursor': ?cursor,
           },
         );
         final snapshot = page['snapshot'];
