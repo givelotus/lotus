@@ -247,7 +247,7 @@
       "sourceBuild": "Build macOS / ARM64"
     },
     "compiler": {
-      "tag": "Kompiler · v0.1.0 · edisi \"2026.2\"",
+      "tag": "Kompiler · v0.2.0 · edisi \"2026.2\"",
       "titlePrefix": "Kompiler Lotus (",
       "titleSuffix": ")",
       "bodyBefore": "Mengompilasi kontrak Lotus Language dan kebijakan token menjadi bytecode Lotus VM P03, pohon MAST, serta binding ABI bertipe dengan batas ",

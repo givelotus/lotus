@@ -247,7 +247,7 @@
       "sourceBuild": "การคอมไพล์บน macOS / ARM64"
     },
     "compiler": {
-      "tag": "คอมไพเลอร์ · v0.1.0 · รุ่น \"2026.2\"",
+      "tag": "คอมไพเลอร์ · v0.2.0 · รุ่น \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "คอมไพล์สัญญา Lotus Language และนโยบายโทเคนเป็นไบต์โค้ด Lotus VM P03, โครงสร้าง MAST และ ABI bindings แบบมีชนิดข้อมูล พร้อมขอบเขตค่า ",

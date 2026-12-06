@@ -247,7 +247,7 @@
       "sourceBuild": "macOS / ARM64 ビルド"
     },
     "compiler": {
-      "tag": "コンパイラ · v0.1.0 · エディション \"2026.2\"",
+      "tag": "コンパイラ · v0.2.0 · エディション \"2026.2\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
       "bodyBefore": "Lotus Language のコントラクトとトークンポリシーを、静的な ",

@@ -247,7 +247,7 @@
       "sourceBuild": "macOS / ARM64 बिल्ड"
     },
     "compiler": {
-      "tag": "कम्पाइलर · v0.1.0 · संस्करण \"2026.2\"",
+      "tag": "कम्पाइलर · v0.2.0 · संस्करण \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Lotus भाषा के कॉन्ट्रैक्ट्स और टोकन नीतियों को स्थिर ",
