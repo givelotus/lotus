@@ -9,9 +9,9 @@ writes both, so don't hand-edit them.
 
 | Tier | Checkout | Repository | Branch | Builds on |
 |---|---|---|---|---|
-| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/ecashd` | `main` | Bitcoin ABC (`upstream` remote) |
-| Lotus V2 | `daemon/lotusd` | `givelotus/lotusd` | `main` | The `ecashd` tip |
-| Lotus V1 | `daemon/lotusv1` | `givelotus/lotusd` | `lotusv1` | Its own ABC pin, independent of V2 |
+| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/ecashd` | `main` | Bitcoin ABC (`upstream` remote); `shared_base` sits below the eCash-only binary rename and `~/.ecashd` datadir commits |
+| Lotus (`lotusd`) | `daemon/lotusd` | `givelotus/lotusd` | `main` | `ecashd` `shared_base` |
+| Lotus Legacy (`lotusv1`) | `daemon/lotusv1` | `givelotus/lotusd` | `lotusv1` | `ecashd` `shared_base` |
 | Doged, Core, BCHN | `daemon/doged`, `bitcoind`, `bitcoincashd` | `givelotus/<name>` | `master` | Upstream pins |
 
 Snowstorm is a separate project on `snowstorm/*` branches of `lotusd`. It doesn't go

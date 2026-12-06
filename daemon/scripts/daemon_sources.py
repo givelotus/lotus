@@ -141,8 +141,18 @@ class Project:
             parent = source['parent_series']
             if parent:
                 stage = self.review['stages'][name]
-                if stage['input_commit'] != self.review['stages'][parent]['reviewed_reference_tip']:
-                    raise RuntimeError(f'{name} must start at the exact reviewed {parent} tip')
+                parent_src = self.sources[parent]
+                parent_stage = self.review['stages'][parent]
+                shared_base = parent_src.get('shared_base')
+                if shared_base:
+                    parent_commits = {row['commit'] for row in parent_stage.get('commits', [])}
+                    if shared_base != parent_stage['reviewed_reference_tip'] and shared_base not in parent_commits:
+                        raise RuntimeError(f'{parent} shared_base {shared_base[:12]} is not in reviewed {parent} commits')
+                    expected_input = shared_base
+                else:
+                    expected_input = parent_stage['reviewed_reference_tip']
+                if stage['input_commit'] != expected_input:
+                    raise RuntimeError(f'{name} must start at the exact reviewed {parent} base ({expected_input[:12]})')
 
     def save_model_and_review(self):
         review_bytes = (json.dumps(self.review, indent=2) + '\n').encode('utf-8')
@@ -178,7 +188,8 @@ class Project:
     def input_sha(self, name):
         name, source, _ = self.source(name)
         if source['parent_series']:
-            return self.sources[source['parent_series']]['pin']
+            parent_src = self.sources[source['parent_series']]
+            return parent_src.get('shared_base') or parent_src['pin']
         return self.base_sha(name)
 
     def branch(self, name):
@@ -268,7 +279,8 @@ class Project:
             _, engine, engine_path = self.verify(source['parent_series'])
             if engine['state'] != 'stacked':
                 raise RuntimeError('Shared engine has not been promoted')
-            git(path, 'merge-base', '--is-ancestor', engine['pin'], source['pin'])
+            engine_base = engine.get('shared_base') or engine['pin']
+            git(path, 'merge-base', '--is-ancestor', engine_base, source['pin'])
         return name, source, path
 
     def plan(self, name):
@@ -408,7 +420,7 @@ class Project:
             if source['parent_series']:
                 parent_key = source['parent_series']
                 _, parent_src, parent_path = self.source(parent_key)
-                start_sha = parent_src['pin']
+                start_sha = parent_src.get('shared_base') or parent_src['pin']
                 if not ref_exists(path, start_sha):
                     git(path, 'fetch', str(parent_path), start_sha)
                 if not is_ancestor(path, start_sha, 'HEAD'):
@@ -457,8 +469,9 @@ class Project:
             stage['commits'] = rows
 
             git(self.root, 'update-index', '--add', '--cacheinfo', f'160000,{head_sha},{source["path"]}')
-            if old_tip != head_sha:
-                self._cascade_children(key, old_tip, head_sha)
+            child_target = source.get('shared_base') or head_sha
+            if old_tip != child_target:
+                self._cascade_children(key, old_tip, child_target)
 
             if push:
                 git(path, 'push', 'origin', f'HEAD:refs/heads/{self.branch(key)}')
