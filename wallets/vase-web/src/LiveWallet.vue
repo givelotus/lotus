@@ -16,6 +16,7 @@ import Scanner from './Scanner.vue';
 import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
 import { getPaymentNote, savePaymentNote, NOTE_MAX_LENGTH } from './notes.js';
+import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
@@ -28,6 +29,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
+const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
 const title = ref(null);
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
@@ -53,6 +55,8 @@ const contactStatus = ref('');
 const savedContacts = ref([]);
 const contactsByAddress = ref({});
 const contactNickname = ref('');
+const handleStatus = ref('');
+const verifiedHandle = ref('');
 const receiptNickname = ref('');
 const paymentNote = ref('');
 const receiptNote = ref('');
@@ -75,6 +79,7 @@ let mounted = true;
 let paymentRequestConsumed = false;
 
 const normalizedRecipient = computed(() => recipient.value.trim().toLowerCase());
+const recipientNeedsHandleResolution = computed(() => recipient.value.trim().startsWith('@'));
 const reviewContactLabel = computed(() => {
   const address = payment.value?.recipient?.toLowerCase();
   return address ? (contactsByAddress.value[address] ?? '') : '';
@@ -112,7 +117,62 @@ function payAgain(record) {
   amount.value = formatAtomsInput(record.value);
 }
 
+let handleLookupTimer;
+let handleLookupController;
+let handleLookupGeneration = 0;
+
+function cancelHandleLookup() {
+  handleLookupGeneration++;
+  clearTimeout(handleLookupTimer);
+  handleLookupController?.abort();
+  handleLookupController = undefined;
+}
+
+function onRecipientInput() {
+  cancelHandleLookup();
+  verifiedHandle.value = '';
+  handleStatus.value = '';
+  const value = recipient.value.trim();
+  if (!value.startsWith('@')) return;
+  if (!handleApiUrl) {
+    handleStatus.value = 'Handle lookup is not configured.';
+    return;
+  }
+
+  let handle;
+  try {
+    handle = normalizeVaseHandle(value);
+  } catch {
+    handleStatus.value = 'Enter a valid @handle.';
+    return;
+  }
+  const generation = handleLookupGeneration;
+  handleStatus.value = `Looking up @${handle}…`;
+  handleLookupTimer = setTimeout(async () => {
+    const controller = new AbortController();
+    handleLookupController = controller;
+    try {
+      const result = await resolveVaseHandle(handle, {
+        apiUrl: handleApiUrl,
+        chain: paymentChain,
+        signal: controller.signal,
+      });
+      if (generation !== handleLookupGeneration || !mounted) return;
+      recipient.value = result.address;
+      contactNickname.value = getContactLabel(props.checkpoint, result.address);
+      verifiedHandle.value = result.handle;
+      handleStatus.value = `Verified @${result.handle}`;
+    } catch (failure) {
+      if (generation !== handleLookupGeneration || failure.name === 'AbortError' || !mounted) return;
+      handleStatus.value = failure.message;
+    }
+  }, 250);
+}
+
 function selectContact(contact) {
+  cancelHandleLookup();
+  handleStatus.value = '';
+  verifiedHandle.value = '';
   recipient.value = contact.address;
   contactNickname.value = contact.label;
   error.value = '';
@@ -357,6 +417,9 @@ function pastePaymentUri(event) {
   const raw = event.clipboardData?.getData('text/plain') ?? '';
   if (!/^lotus:/i.test(raw.trim())) return;
   event.preventDefault();
+  cancelHandleLookup();
+  handleStatus.value = '';
+  verifiedHandle.value = '';
   try {
     const request = decodeScannedPayment(raw);
     recipient.value = request.recipient;
@@ -384,6 +447,9 @@ function compose(address = '') {
   if (!walletReady.value || busy.value || unresolved.value) return;
   consumePaymentRequest();
   recipient.value = address;
+  cancelHandleLookup();
+  handleStatus.value = '';
+  verifiedHandle.value = '';
   contactNickname.value = address ? getContactLabel(props.checkpoint, address) : '';
   amount.value = '';
   paymentNote.value = '';
@@ -604,6 +670,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   mounted = false;
+  cancelHandleLookup();
   wallet = undefined;
   cacheIdentity = undefined;
   payment.value = undefined;
@@ -705,8 +772,9 @@ onBeforeUnmount(() => {
         </div>
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
-          autocapitalize="off" maxlength="90" :placeholder="hostedPayments ? 'txpi1…' : 'rxpi1…'" :disabled="busy" required
-          @paste="pastePaymentUri"></textarea>
+          autocapitalize="off" maxlength="90" :placeholder="hostedPayments ? 'txpi1… or @handle' : 'rxpi1… or @handle'" :disabled="busy" required
+          @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
+        <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
         <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
         <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
           autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
@@ -715,7 +783,7 @@ onBeforeUnmount(() => {
           autocomplete="off" placeholder="Dinner" :disabled="busy">
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="actions">
-          <button type="submit" :disabled="chainBusy || !!unresolved || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
+          <button type="submit" :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
@@ -849,6 +917,7 @@ onBeforeUnmount(() => {
 .payment-check { display: inline-grid; place-items: center; width: 1.65rem; height: 1.65rem; margin-right: .35rem; border-radius: 50%; color: #07130f; background: #34d399; animation: payment-check-in .32s cubic-bezier(.2, .8, .25, 1.2) both; }
 @keyframes payment-check-in { from { transform: scale(.35); opacity: .2; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .payment-check { animation: none; } }
+.handle-verified { margin: .35rem 0; color: #34d399; font-size: .88rem; font-weight: 650; }
 
 .wallet-overview {
   display: grid;

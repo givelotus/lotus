@@ -97,6 +97,33 @@ func CanonicalHandleMessage(handle, paymentCode string, seq uint64, timestamp in
 		strconv.FormatInt(timestamp, 10)
 }
 
+// CanonicalHandleAddressMessage binds both the reusable payment code and the
+// network-specific Lotus payment address in the version 2 record.
+func CanonicalHandleAddressMessage(handle, paymentCode, paymentAddress string, seq uint64, timestamp int64) string {
+	return "vase-handle/2\n" + handle + "\n" + paymentCode + "\n" + paymentAddress + "\n" +
+		strconv.FormatUint(seq, 10) + "\n" + strconv.FormatInt(timestamp, 10)
+}
+
+func canonicalRecordMessage(rec storage.HandleRecord) (string, error) {
+	switch rec.Version {
+	case 0, 1:
+		if rec.PaymentAddress != "" {
+			return "", errors.New("version 1 record cannot contain a payment address")
+		}
+		return CanonicalHandleMessage(rec.Handle, rec.PaymentCode, rec.Seq, rec.Timestamp), nil
+	case 2:
+		if err := ValidatePaymentCode(rec.PaymentCode); err != nil {
+			return "", err
+		}
+		if err := ValidatePaymentCode(rec.PaymentAddress); err != nil {
+			return "", errors.New("invalid payment address")
+		}
+		return CanonicalHandleAddressMessage(rec.Handle, rec.PaymentCode, rec.PaymentAddress, rec.Seq, rec.Timestamp), nil
+	default:
+		return "", errors.New("unsupported handle record version")
+	}
+}
+
 // VerifyHandleSignature verifies that rec.SignatureHex is a valid secp256k1 ECDSA
 // signature by the compressed 33-byte public key rec.PubkeyHex over SHA-256 of
 // CanonicalHandleMessage(rec.Handle, rec.PaymentCode, rec.Seq, rec.Timestamp).
@@ -124,7 +151,11 @@ func VerifyHandleSignature(rec storage.HandleRecord) error {
 		return ErrInvalidSignature
 	}
 
-	digest := sha256.Sum256([]byte(CanonicalHandleMessage(rec.Handle, rec.PaymentCode, rec.Seq, rec.Timestamp)))
+	message, err := canonicalRecordMessage(rec)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256([]byte(message))
 	if !sig.Verify(digest[:], pubKey) {
 		return ErrInvalidSignature
 	}
@@ -149,7 +180,11 @@ func parseECDSASignature(sigBytes []byte) (*ecdsa.Signature, error) {
 // populating PubkeyHex (33-byte compressed hex) and SignatureHex (64-byte compact r||s hex).
 func SignHandleRecordCompact(priv *secp256k1.PrivateKey, rec storage.HandleRecord) storage.HandleRecord {
 	rec.PubkeyHex = hex.EncodeToString(priv.PubKey().SerializeCompressed())
-	digest := sha256.Sum256([]byte(CanonicalHandleMessage(rec.Handle, rec.PaymentCode, rec.Seq, rec.Timestamp)))
+	message, err := canonicalRecordMessage(rec)
+	if err != nil {
+		panic(err)
+	}
+	digest := sha256.Sum256([]byte(message))
 	sig := ecdsa.Sign(priv, digest[:])
 	r := sig.R()
 	s := sig.S()
@@ -164,7 +199,11 @@ func SignHandleRecordCompact(priv *secp256k1.PrivateKey, rec storage.HandleRecor
 // populating PubkeyHex (33-byte compressed hex) and SignatureHex (DER hex).
 func SignHandleRecordDER(priv *secp256k1.PrivateKey, rec storage.HandleRecord) storage.HandleRecord {
 	rec.PubkeyHex = hex.EncodeToString(priv.PubKey().SerializeCompressed())
-	digest := sha256.Sum256([]byte(CanonicalHandleMessage(rec.Handle, rec.PaymentCode, rec.Seq, rec.Timestamp)))
+	message, err := canonicalRecordMessage(rec)
+	if err != nil {
+		panic(err)
+	}
+	digest := sha256.Sum256([]byte(message))
 	sig := ecdsa.Sign(priv, digest[:])
 	rec.SignatureHex = hex.EncodeToString(sig.Serialize())
 	return rec
