@@ -1,8 +1,8 @@
 // Prepares the Frank wallet modules the extension vault uses, from a pinned Frank commit:
 //
 // - packages/wallet/lotus/commitment.ts: the x402 lotus-xpi commitment output (zero-value
-//   IS_BURN whose only branch is the quote commitment) and the payment output order. It is on
-//   Frank branch `wallet-commitment-output` and has no runtime imports.
+//   IS_BURN whose only branch is the quote commitment) and the payment output order. It landed
+//   on Frank main in givelotus/rapture#2184 and has no runtime imports.
 // - packages/codex32/src: the BIP-93 codec behind Vase's `ms10vases…` recovery code (byte-identical
 //   to the copy the live wallet's lab snapshot carries).
 //
@@ -11,16 +11,15 @@
 // and #frank-codex32 for Node tests and the extension build. The live wallet build keeps its own
 // #frank-codex32 alias to the lab snapshot.
 //
-// Source: VASE_FRANK_REPO, or ../../../frank. That checkout must contain the pinned commit; until
-// the branch is merged, fetch it from the Frank checkout that has it, for example:
-//   git -C <frank> fetch /path/to/frank-wallet-commitment-output wallet-commitment-output
+// Source: VASE_FRANK_REPO, or ../../../frank. That checkout must contain the pinned commit (Frank
+// main at or after it); `git -C <frank> fetch origin main` brings it in.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
 
-const revision = 'e2307465ab8fa51078ad4b4bbb3b6667321487ee';
+const revision = '257b82418151510607fbb01c03c2e40e105114d5';
 const pinned = {
   'packages/wallet/lotus/commitment.ts': '18ad56f47c8080f24c95e8ba40f82315d3d72669',
   'packages/codex32/src': '6c40a99dd61b3846665e6f9f74e857d45535ba1c',
@@ -40,7 +39,7 @@ const hasRevision = () => {
   try { git(repo, 'cat-file', '-e', `${revision}^{commit}`); return true; } catch { return false; }
 };
 if (!existsSync(repo) || !hasRevision()) {
-  throw new Error(`The extension vault needs Frank ${revision} (branch wallet-commitment-output). `
+  throw new Error(`The extension vault needs Frank ${revision} (Frank main, rapture#2184). `
     + 'Set VASE_FRANK_REPO to a Frank checkout that contains it.');
 }
 for (const [path, object] of Object.entries(pinned)) {
