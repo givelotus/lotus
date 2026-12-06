@@ -206,7 +206,7 @@ function clearReceiptContact() {
 }
 
 const screenTitle = computed(() => ({
-  receive: 'Receive', send: 'Send', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
+  receive: 'Receive', send: 'Send', contacts: 'Contacts', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
 })[screen.value]);
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
 const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
@@ -714,6 +714,88 @@ async function refreshPriceReference() {
     if (mounted) priceReference.value = null;
   }
 }
+const newContactLabel = ref('');
+const newContactAddress = ref('');
+const contactFormError = ref('');
+const contactFormStatus = ref('');
+const scannedContactHint = ref(false);
+
+const PRIMARY_TABS = ['home', 'send', 'receive', 'contacts', 'settings'];
+let swipeStartX = 0;
+let swipeStartY = 0;
+let swipeTracking = false;
+
+function onBodyTouchStart(event) {
+  if (!mobile.value || event.touches.length !== 1) { swipeTracking = false; return; }
+  const target = event.target;
+  if (target instanceof Element && target.closest('input, textarea, select, [data-no-swipe]')) {
+    swipeTracking = false;
+    return;
+  }
+  swipeStartX = event.touches[0].clientX;
+  swipeStartY = event.touches[0].clientY;
+  swipeTracking = true;
+}
+
+function onBodyTouchEnd(event) {
+  if (!swipeTracking || !event.changedTouches.length) return;
+  swipeTracking = false;
+  const dx = event.changedTouches[0].clientX - swipeStartX;
+  const dy = event.changedTouches[0].clientY - swipeStartY;
+  if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+  const currentTab = screen.value === 'history' ? 'home' : screen.value;
+  const index = PRIMARY_TABS.indexOf(currentTab);
+  if (index === -1) return;
+  const nextTab = PRIMARY_TABS[index + (dx < 0 ? 1 : -1)];
+  if (!nextTab) return;
+  navigatePrimaryTab(nextTab);
+}
+
+function navigatePrimaryTab(tab) {
+  if (tab === 'home') { home(); return; }
+  if (tab === 'send') { if (walletReady.value && !busy.value && !unresolved.value) compose(); return; }
+  if (tab === 'receive') { if (walletReady.value && !busy.value) receive(); return; }
+  if (tab === 'contacts') { contactFormError.value = ''; contactFormStatus.value = ''; show('contacts'); return; }
+  if (tab === 'settings') { show('settings'); }
+}
+
+function addContactFromTab() {
+  contactFormError.value = '';
+  contactFormStatus.value = '';
+  try {
+    const cleanAddr = checkRecipient(newContactAddress.value);
+    const saved = saveContact(props.checkpoint, cleanAddr, newContactLabel.value);
+    if (!saved) {
+      contactFormError.value = 'Enter a nickname for this contact.';
+      return;
+    }
+    refreshContacts();
+    newContactLabel.value = '';
+    newContactAddress.value = '';
+    contactFormStatus.value = `Saved ${saved}.`;
+  } catch (failure) {
+    contactFormError.value = failure.message;
+  }
+}
+
+function deleteContactFromTab(contact) {
+  removeContact(props.checkpoint, contact.address);
+  refreshContacts();
+  contactFormStatus.value = `Removed ${contact.label}.`;
+}
+
+function payContact(contact) {
+  compose({ recipient: contact.address });
+}
+
+function formatBalanceParts(atoms) {
+  const raw = formatXpi(atoms);
+  const [num, unit = 'XPI'] = raw.split(' ');
+  const [whole, frac] = num.split('.');
+  const formattedWhole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return { whole: formattedWhole, frac: frac ? `.${frac}` : '', unit };
+}
+
 onMounted(() => {
   didMount=true;
   refreshContacts();
@@ -731,18 +813,68 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="wallet live-wallet">
+  <main class="wallet live-wallet vase-shell">
+    <aside class="vase-rail" aria-label="Wallet navigation">
+      <div class="vase-rail-brand">
+        <button type="button" class="rail-logo-btn" aria-label="Vase Home" @click="home">
+          <img src="/lotus-icon.png" alt="Lotus" width="32" height="32">
+        </button>
+      </div>
+      <nav class="vase-nav" aria-label="Primary">
+        <button type="button" class="nav-item" :class="{ active: screen === 'home' || screen === 'history' || screen === 'receipt' }" :aria-current="screen === 'home' ? 'page' : undefined" @click="home">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </span>
+          <span class="nav-label">History</span>
+        </button>
+        <button type="button" class="nav-item" :class="{ active: screen === 'send' || screen === 'review' || screen === 'intent' }" :aria-current="screen === 'send' ? 'page' : undefined" :disabled="!walletReady || busy || !!unresolved" @click="compose()">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+          </span>
+          <span class="nav-label">Send</span>
+        </button>
+        <button type="button" class="nav-item" :class="{ active: screen === 'receive' }" :aria-current="screen === 'receive' ? 'page' : undefined" :disabled="!walletReady || busy" @click="receive">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+          </span>
+          <span class="nav-label">Receive</span>
+        </button>
+        <button type="button" class="nav-item" :class="{ active: screen === 'contacts' }" :aria-current="screen === 'contacts' ? 'page' : undefined" @click="navigatePrimaryTab('contacts')">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span class="nav-label">Contacts</span>
+        </button>
+        <button type="button" class="nav-item" :class="{ active: screen === 'settings' }" :aria-current="screen === 'settings' ? 'page' : undefined" @click="show('settings')">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </nav>
+    </aside>
+
+    <div class="vase-workspace">
     <header class="desktop-wallet-header">
-      <p class="wallet-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img src="/lotus-icon.png" alt="" width="28" height="28"><span>Lotus</span></p>
-      <p class="wallet-network network-pill">{{ networkLabel }}</p>
+      <p class="wallet-brand"><img src="/lotus-icon.png" alt="" width="24" height="24"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><span class="brand-sub">Lotus</span></p>
+      <div class="header-right">
+        <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <p class="wallet-network network-pill">{{ networkLabel }}</p>
+      </div>
     </header>
+    <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
     <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
       <div class="overview-card">
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
-          <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-          <p v-if="balance !== undefined && priceReference" class="small muted" aria-label="Estimated balance in US dollars">
-            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference, not a spot price
+          <p v-if="balance !== undefined" id="live-balance" class="balance">
+            <span class="balance-whole">{{ formatBalanceParts(balance).whole }}</span><span class="balance-frac">{{ formatBalanceParts(balance).frac }}</span>
+            <span class="balance-unit">{{ formatBalanceParts(balance).unit }}</span>
+          </p>
+          <p v-if="balance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
+            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
           </p>
           <p v-if="balance !== undefined && (syncing || !balanceFresh)" role="status" class="small muted">
             {{ syncing ? 'Syncing balance and payments…' : 'Last known balance — refresh to update.' }}
@@ -752,13 +884,11 @@ onBeforeUnmount(() => {
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="wallet-actions">
-          <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send</button>
-          <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive</button>
+          <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send XPI</button>
+          <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive XPI</button>
         </div>
-        <div class="home-links">
-          <button type="button" class="text-button" :disabled="chainBusy" @click="sync">Refresh balance</button>
-          <button v-if="unresolved" type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
-          <button type="button" class="text-button" @click="show('settings')">Settings</button>
+        <div v-if="unresolved" class="home-links">
+          <button type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
         </div>
         <aside v-if="balanceFresh && balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
@@ -810,6 +940,8 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
+        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
+        <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
         <p v-if="syncing" role="status" class="small muted">Checking balance and payments…</p>
         <p v-if="balance !== undefined" class="send-balance">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatXpi(balance) }}</strong></p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
@@ -854,6 +986,32 @@ onBeforeUnmount(() => {
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
+
+      <section v-else-if="screen === 'contacts'" class="contacts-screen" aria-label="Contacts">
+        <form class="contact-add-form" @submit.prevent="addContactFromTab">
+          <label for="new-contact-name">Contact nickname</label>
+          <input id="new-contact-name" v-model="newContactLabel" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH" placeholder="e.g. Alex, Coffee Shop" required>
+          <label for="new-contact-addr">Lotus address or payment code</label>
+          <input id="new-contact-addr" v-model="newContactAddress" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" :placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'" required>
+          <p v-if="contactFormError" role="alert" class="error small">{{ contactFormError }}</p>
+          <p v-if="contactFormStatus" role="status" class="small handle-verified">{{ contactFormStatus }}</p>
+          <button type="submit">Add contact</button>
+        </form>
+        <ul v-if="savedContacts.length" class="contacts-list">
+          <li v-for="contact in savedContacts" :key="contact.address" class="contact-row">
+            <span class="contact-row-avatar" aria-hidden="true">{{ contact.label.slice(0, 2).toUpperCase() }}</span>
+            <span class="contact-row-info">
+              <strong>{{ contact.label }}</strong>
+              <code class="contact-row-addr">{{ contact.address }}</code>
+            </span>
+            <span class="contact-row-actions">
+              <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="payContact(contact)">Pay</button>
+              <button type="button" class="text-button" @click="deleteContactFromTab(contact)">Remove</button>
+            </span>
+          </li>
+        </ul>
+        <p v-else class="muted small">No saved contacts yet. Add one above or scan someone’s QR code on Send.</p>
+      </section>
 
       <template v-else-if="screen === 'intent'">
         <p v-if="busy" role="status" class="muted">Checking the payment and network fee…</p>
@@ -960,31 +1118,143 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </section>
+    </div>
+    </div>
   </main>
 </template>
 
 <style scoped>
+/* Full-bleed PairAmour/Rapture-style app shell */
+.vase-shell {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-block-size: 100dvh;
+  background: #0c1018;
+  display: flex;
+  flex-direction: column;
+}
+.vase-workspace {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vase-body {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-block-end: calc(4.75rem + env(safe-area-inset-bottom));
+}
+
+/* Mobile fixed bottom tab bar (switches to left icon rail on desktop) */
+.vase-rail {
+  position: fixed;
+  z-index: 30;
+  inset-inline: 0;
+  inset-block-end: 0;
+  background: rgba(15, 20, 31, 0.96);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border-subtle);
+  padding: .25rem .35rem calc(.35rem + env(safe-area-inset-bottom));
+}
+.vase-rail-brand { display: none; }
+.vase-nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .15rem;
+}
+.vase-nav .nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .2rem;
+  min-block-size: 48px;
+  padding: .3rem .15rem;
+  border: 0;
+  border-radius: .65rem;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .7rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  box-shadow: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+.vase-nav .nav-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+.vase-nav .nav-item .nav-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 1.65rem;
+  border-radius: 999px;
+  transition: background-color 140ms ease;
+}
+.vase-nav .nav-item.active {
+  color: #f8fafc;
+}
+.vase-nav .nav-item.active .nav-icon {
+  background: rgba(232, 93, 153, 0.22);
+  color: #f9a8d4;
+}
+.vase-nav .nav-label {
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .desktop-wallet-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: .75rem;
-  flex-wrap: wrap;
-  padding: max(.85rem, env(safe-area-inset-top)) 1rem .75rem;
+  min-block-size: 3.35rem;
+  padding: max(.6rem, env(safe-area-inset-top)) 1rem .6rem;
+  background: #101622;
   border-bottom: 1px solid var(--border-subtle);
 }
+.header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+.icon-action-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+.icon-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+}
+@keyframes vase-spin { to { transform: rotate(360deg); } }
+.icon-action-btn .spinning { animation: vase-spin .9s linear infinite; }
 .wallet-brand {
   margin: 0;
-  font-size: 1.3rem;
-  font-weight: 800;
-  letter-spacing: -.02em;
+  font-size: 1.05rem;
+  font-weight: 750;
+  letter-spacing: -.015em;
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
+  gap: .45rem;
 }
 .wallet-brand img { display: block; object-fit: contain; }
 .brand-divider { color: var(--text-secondary); font-weight: 500; }
+.brand-sub { color: var(--text-secondary); font-weight: 600; }
 .wallet-network { margin: 0; }
 .quick-amounts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; margin: .35rem 0 .8rem; }
 .quick-amounts button { min-height: 44px; padding-inline: .3rem; }
@@ -993,56 +1263,91 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) { .payment-check { animation: none; } }
 .handle-verified { margin: .35rem 0; color: #34d399; font-size: .88rem; font-weight: 650; }
 
+/* Home split layout: crisp hairline-divided panes instead of floating boxes */
 .wallet-overview {
   display: grid;
-  gap: 1rem;
-  padding: 1rem 1rem max(1.25rem, env(safe-area-inset-bottom));
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
 }
 .overview-card, .recent-payments {
   min-width: 0;
-  padding: 1.25rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 1rem;
-  box-shadow: var(--shadow-card);
+  padding: 1.35rem 1.1rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   overflow-wrap: anywhere;
 }
 .overview-card {
-  background: linear-gradient(155deg, #1b2232 0%, #121722 72%);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(28, 36, 54, 0.55) 0%, rgba(12, 16, 24, 0) 100%);
+  border-bottom: 1px solid var(--border-subtle);
 }
+.balance-bar h1 {
+  margin: 0 0 .35rem;
+  font-size: .82rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text-secondary);
+}
+.live-wallet .balance {
+  margin: 0 0 .3rem;
+  font-size: clamp(1.75rem, 6.2vw, 2.35rem);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.balance-frac {
+  opacity: .72;
+  font-weight: 650;
+}
+.balance-unit {
+  margin-left: .3rem;
+  font-size: .56em;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--text-secondary);
+  vertical-align: baseline;
+}
+.balance-fiat { margin: 0 0 .25rem; }
 .wallet-overview .wallet-actions, .home-links {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: .55rem;
-  margin-top: .85rem;
+  margin-top: 1rem;
 }
 .wallet-overview .wallet-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 5.5rem;
+  min-width: 6.5rem;
+  padding: .65rem 1.15rem;
+  border-radius: 999px;
+  font-weight: 700;
 }
 .wallet-overview .wallet-actions button:not(.secondary) {
   background: #f8fafc;
   color: #0b0e14;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
 }
 .wallet-overview .wallet-actions button:not(.secondary):hover:not(:disabled) {
   background: #ffffff;
   color: #0b0e14;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 16px rgba(0, 0, 0, 0.36);
 }
 .wallet-overview .wallet-actions button.secondary {
-  background: var(--bg-secondary);
+  background: rgba(255, 255, 255, 0.06);
   color: #f1f5f9;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 .wallet-overview .wallet-actions button.secondary:hover:not(:disabled) {
-  background: var(--bg-secondary-hover);
+  background: rgba(255, 255, 255, 0.11);
   border-color: rgba(255, 255, 255, 0.24);
 }
 .recent-payments > header {
@@ -1051,15 +1356,17 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: .5rem;
-  margin-bottom: .35rem;
+  padding-bottom: .65rem;
+  margin-bottom: .15rem;
+  border-bottom: 1px solid var(--border-subtle);
 }
-.recent-payments h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.recent-payments h2 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .01em; }
 .history-preview-hint { margin-block: .75rem 0; }
 .history-pagination { display: grid; gap: .5rem; margin-top: .85rem; }
 .history-pagination p { margin: 0; text-align: center; }
 .home-links button { font-size: .85rem; padding: .4rem .8rem; min-height: 44px; }
 .empty-onboarding {
-  margin-top: 1rem;
+  margin-top: 1.15rem;
   padding: .95rem 1rem;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.04);
@@ -1101,39 +1408,142 @@ onBeforeUnmount(() => {
 .empty-onboarding-actions button { font-size: .88rem; padding: .45rem .85rem; }
 
 .live-wallet .panel {
-  min-height: calc(100svh - 3.6rem);
-  background: var(--bg-surface);
-  padding: 1rem clamp(1rem, 4vw, 1.5rem) max(1.5rem, env(safe-area-inset-bottom));
+  min-height: 0;
+  background: transparent;
+  padding: 1.15rem clamp(1rem, 4vw, 1.75rem) 1.75rem;
 }
 
 @media (min-width: 52rem) {
-  .live-wallet { max-width: 64rem; padding: 1.5rem; }
-  .desktop-wallet-header { padding: 0 .1rem 1rem; }
-  .wallet-brand { font-size: 1.45rem; }
+  .vase-shell {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+  .vase-rail {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: .9rem .45rem;
+    background: #101622;
+    border-top: 0;
+    border-right: 1px solid var(--border-subtle);
+    backdrop-filter: none;
+  }
+  .vase-rail-brand {
+    display: flex;
+    justify-content: center;
+    padding-bottom: .35rem;
+  }
+  .rail-logo-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+  }
+  .rail-logo-btn:hover { background: rgba(255, 255, 255, 0.06); }
+  .vase-nav {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: .35rem;
+  }
+  .vase-nav .nav-item {
+    width: 100%;
+    padding: .4rem .2rem;
+    font-size: .72rem;
+  }
+  .vase-workspace {
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+  .desktop-wallet-header {
+    padding: .75rem 1.5rem;
+  }
+  .vase-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding-block-end: 0;
+  }
   .wallet-overview {
-    grid-template-columns: minmax(15rem, 2fr) minmax(0, 3fr);
-    align-items: start;
-    gap: 1.25rem;
-    padding: 1.45rem 0 .75rem;
+    grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
+    min-block-size: 100%;
+    align-items: stretch;
   }
-  .overview-card, .recent-payments { padding: 1.5rem; }
-  .live-wallet .balance { font-size: 2.5rem; line-height: 1.15; margin: .15rem 0 .4rem; }
+  .overview-card {
+    padding: 1.75rem 1.6rem;
+    border-bottom: 0;
+    border-right: 1px solid var(--border-subtle);
+  }
+  .recent-payments {
+    padding: 1.5rem 1.75rem;
+  }
+  .live-wallet .balance {
+    font-size: clamp(1.85rem, 2.5vw, 2.35rem);
+  }
   .live-wallet .panel {
-    min-height: 0;
-    max-width: 41rem;
-    margin: 1.45rem auto 0;
-    border: 1px solid var(--border-subtle);
-    border-radius: 1rem;
-    background: var(--bg-surface);
-    box-shadow: var(--shadow-card);
-    padding: 1.35rem 1.75rem 1.75rem;
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 1.5rem 2rem 2.25rem;
   }
-  .live-wallet .receive-panel { max-width: 48rem; }
-  .live-wallet .toolbar { margin-bottom: .8rem; }
-  .live-wallet .toolbar h1 { font-size: 1.55rem; }
-  .live-wallet .send-form { max-width: 32rem; margin: 0 auto; }
+  .live-wallet .receive-panel { max-width: 50rem; }
+  .live-wallet .toolbar { margin-bottom: 1rem; }
+  .live-wallet .toolbar h1 { font-size: 1.35rem; }
+  .live-wallet .send-form { max-width: 34rem; }
   .live-wallet .panel .actions { display: flex; flex-wrap: wrap; }
 }
+.contacts-screen { display: grid; gap: 1.25rem; min-inline-size: 0; }
+.contact-add-form {
+  display: grid;
+  gap: .5rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.contacts-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-row {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .8rem .25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.contact-row:last-child { border-bottom: 0; }
+.contact-row-avatar {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: rgba(232, 93, 153, 0.2);
+  color: #f9a8d4;
+  font-size: .8rem;
+  font-weight: 750;
+}
+.contact-row-info { display: grid; min-inline-size: 0; gap: .15rem; }
+.contact-row-addr {
+  font: .78rem/1.4 ui-monospace, monospace;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contact-row-actions { display: inline-flex; align-items: center; gap: .35rem; }
+.contact-row-actions button { min-height: 36px; padding: .35rem .75rem; font-size: .84rem; }
 
 .live-wallet .toolbar {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
