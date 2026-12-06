@@ -2,7 +2,7 @@
   "schema": 1,
   "phase": "promoted",
   "stack_review": "daemon/stack-review.json",
-  "stack_review_sha256": "9a3396475f466befe6b642c60e8a1bbcc7ca51ebc4600dbb7462e5bdacf3574a",
+  "stack_review_sha256": "ac694d386b7a4de89b13453970a1ac2052c541e2990e5534aa1c94f93b5739cb",
   "sources": {
     "ecash": {
       "path": "daemon/ecashd",
@@ -31,9 +31,9 @@
     "v1": {
       "path": "daemon/lotusv1",
       "url": "git@github.com:givelotus/lotusd.git",
-      "pin": "7c66abe46be41ef5cb52fb48c241147cb34300ab",
+      "pin": "40a04b328e86eb82fbdd92e37c5a142d3e8ac8fe",
       "base_pin_file": "daemon/bitcoin-abc-v1-version",
-      "tree": "11c92a8242bb7e61aca803aa1e2368f668965a2b",
+      "tree": "52ce7987ce3e1a1061b02866d5ba20c74a2bdeb3",
       "state": "stacked",
       "parent_series": null,
       "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",

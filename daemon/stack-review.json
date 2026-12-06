@@ -7320,7 +7320,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "pending",
       "input_commit": "bbb7b6ceb5717ee0c3c3d97b4668f8715c9fa68a",
-      "reviewed_reference_tip": "7c66abe46be41ef5cb52fb48c241147cb34300ab",
+      "reviewed_reference_tip": "40a04b328e86eb82fbdd92e37c5a142d3e8ac8fe",
       "reviewed_reference_tree": "2f67d96795f6c3e6236fbb189838bc28e420a97e",
       "commits": [
         {
@@ -8668,26 +8668,33 @@
           "subject": "test: drop the SnapSync end-to-end handler test"
         },
         {
-          "commit": "a872116d7beaf8496773f8d113f4007b4a4ed503",
+          "commit": "42224ffe6de212da334af2305ca759e3fdd55bdd",
           "parents": [
             "df663f33e8cc696e07bf823bc29c48eba9b035df"
+          ],
+          "subject": "test: let the small-stack mempool tests start on glibc"
+        },
+        {
+          "commit": "f270a86fe1c005d4b143c89fec0bef49c34c9bfe",
+          "parents": [
+            "42224ffe6de212da334af2305ca759e3fdd55bdd"
           ],
           "subject": "Set the Lotus daemon version to 12.8.2"
         },
         {
-          "commit": "bff81b51b0baea101aa5309e49ae1a586e125c01",
+          "commit": "ee0e7147b15a2d7133208c0959531f19dd2a0675",
           "parents": [
-            "a872116d7beaf8496773f8d113f4007b4a4ed503"
+            "f270a86fe1c005d4b143c89fec0bef49c34c9bfe"
           ],
           "subject": "Add release notes for Lotus 12.8.2"
         },
         {
-          "commit": "7c66abe46be41ef5cb52fb48c241147cb34300ab",
+          "commit": "40a04b328e86eb82fbdd92e37c5a142d3e8ac8fe",
           "parents": [
-            "bff81b51b0baea101aa5309e49ae1a586e125c01",
-            "b7acd2494bc38e18d0fd6a676867b34e266df059"
+            "ee0e7147b15a2d7133208c0959531f19dd2a0675",
+            "7c66abe46be41ef5cb52fb48c241147cb34300ab"
           ],
-          "subject": "chore(v1): bridge historical pin b7acd2494bc3 via -s ours",
+          "subject": "chore(v1): bridge historical pin 7c66abe46be4 via -s ours",
           "bridge_ours": true
         }
       ],
