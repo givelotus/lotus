@@ -367,6 +367,22 @@
       "eyebrow": "Mga Sagot",
       "heading": "Mga madalas itanong",
       "lead": "Diretsong mga sagot tungkol sa paggamit ng Lotus, pagsubok sa public testnet, quantum resistance, at kung paano gumagana ang protocol.",
+      "whatIsLotus": {
+        "question": "Ano ang Lotus (XPI)?",
+        "body": "Ang Lotus (XPI) ay isang peer-to-peer Proof-of-Work digital cash network na ginawa para sa pang-araw-araw na bayaran, native tokens, at ligtas na smart contracts. Umaabot sa wala pang isang segundong finality ang mga transaksyon sa pamamagitan ng Snowstorm, pinamamahalaan ng mining difficulty ang issuance sa halip na isang sentral na komite, at sinusuri ng iyong wallet ang bawat spending rule bago ka pumirma."
+      },
+      "vsBitcoin": {
+        "question": "Paano naiiba ang Lotus sa Bitcoin?",
+        "body": "Pinapanatili ng Lotus ang Proof-of-Work UTXO na pundasyon ng Bitcoin habang nilulutas ang mga limitasyon nito sa bayaran, security budget, at programmability: sub-second Snowstorm finality sa halip na 10 minutong paghihintay, adaptive difficulty-governed issuance sa halip na biglaang halving cliff, native UTXO tokens, at composable MAST smart contracts na may deterministic compute-unit fees."
+      },
+      "howToGetXpi": {
+        "question": "Paano ako makakakuha o makakapag-mine ng XPI?",
+        "body": "Sa public testnet, maaari kang makatanggap ng unang regalo ng test XPI mula sa isang kaibigan sa Vase Web, o mag-sign up para sa libreng Citizens account upang mag-mine ng test XPI nang direkta sa iyong browser. Maaari ring magpatakbo ang mga developer at node operator ng open-source Lotus node mula sa pahina ng Downloads."
+      },
+      "whichWallet": {
+        "question": "Anong wallet ang dapat kong gamitin para sa Lotus (XPI)?",
+        "body": "Direktang tumatakbo ang Vase Web sa anumang modernong browser nang walang kailangang i-install at nananatili ang iyong mga susi sa sarili mong device. Nasa aktibong pag-develop ang Vase Mobile (iOS at Android) at Rapture (desktop at web)—tingnan ang pahina ng Wallets para sa kasalukuyang estado."
+      },
       "cashOut": {
         "question": "Maipapalit ko ba ang Lotus sa cash?",
         "body": "Ang public testnet ay para sa pagsubok ng mga wallet, bayad, at app—walang cash redemption ang test XPI. Kapag nakikipagpalitan ng totoong produkto o serbisyo sa mga kapitbahay, pag-usapan muna kung aling bahagi ang babayaran sa Lotus at alin ang nangangailangan ng lokal na pera para sa mga piyesa o gamit."

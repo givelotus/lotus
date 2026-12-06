@@ -367,6 +367,22 @@
       "eyebrow": "Giải đáp",
       "heading": "Câu hỏi thường gặp",
       "lead": "Những câu trả lời thẳng thắn về việc sử dụng Lotus, trải nghiệm mạng thử nghiệm công khai, khả năng kháng lượng tử và cách giao thức hoạt động.",
+      "whatIsLotus": {
+        "question": "Lotus (XPI) là gì?",
+        "body": "Lotus (XPI) là mạng tiền mặt kỹ thuật số ngang hàng dùng Proof-of-Work, được xây dựng cho thanh toán hằng ngày, token gốc và hợp đồng thông minh an toàn. Giao dịch đạt tính chung cuộc dưới một giây nhờ Snowstorm, nguồn cung được điều tiết theo độ khó khai thác thay vì ủy ban trung ương, và ví của bạn xác minh mọi quy tắc chi tiêu trước khi ký."
+      },
+      "vsBitcoin": {
+        "question": "Lotus khác gì so với Bitcoin?",
+        "body": "Lotus giữ nền tảng Proof-of-Work UTXO của Bitcoin nhưng khắc phục các giới hạn về thanh toán, ngân sách bảo mật và khả năng lập trình: tính chung cuộc dưới một giây với Snowstorm thay vì chờ 10 phút, phát hành thích ứng theo độ khó thay vì cú giảm đột ngột halving, token UTXO gốc và hợp đồng thông minh MAST có thể ghép nối với phí tính theo đơn vị tính toán xác định."
+      },
+      "howToGetXpi": {
+        "question": "Làm sao để nhận hoặc khai thác XPI?",
+        "body": "Trên testnet công khai, bạn có thể nhận món quà XPI thử nghiệm đầu tiên từ bạn bè qua Vase Web, hoặc đăng ký tài khoản Citizens miễn phí để khai thác XPI thử nghiệm ngay trên trình duyệt. Nhà phát triển và người vận hành node cũng có thể chạy Lotus node mã nguồn mở từ trang Tải xuống."
+      },
+      "whichWallet": {
+        "question": "Tôi nên dùng ví nào cho Lotus (XPI)?",
+        "body": "Vase Web chạy trực tiếp trên mọi trình duyệt hiện đại mà không cần cài đặt và giữ khóa ngay trên thiết bị của bạn. Vase Mobile (iOS và Android) cùng Rapture (máy tính và web) đang được phát triển tích cực—xem trang Ví để biết trạng thái mới nhất."
+      },
       "cashOut": {
         "question": "Tôi có thể đổi Lotus ra tiền mặt không?",
         "body": "Mạng thử nghiệm công khai dùng để thử nghiệm ví, thanh toán và ứng dụng — XPI thử nghiệm không có giá trị quy đổi ra tiền mặt. Khi trao đổi hàng hóa hoặc dịch vụ thực tế với hàng xóm, hãy thống nhất trước phần nào thanh toán bằng Lotus và phần nào cần tiền địa phương để mua vật tư."

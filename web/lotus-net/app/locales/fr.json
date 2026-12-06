@@ -367,6 +367,22 @@
       "eyebrow": "Réponses",
       "heading": "Questions fréquentes",
       "lead": "Des réponses claires sur l’utilisation de Lotus, l’essai du testnet public, la résistance quantique et le fonctionnement du protocole.",
+      "whatIsLotus": {
+        "question": "Qu’est-ce que Lotus (XPI) ?",
+        "body": "Lotus (XPI) est un réseau d’espèces numériques pair-à-pair en Proof-of-Work conçu pour les paiements du quotidien, les jetons natifs et les contrats intelligents sûrs. Les transactions atteignent une finalité en moins d’une seconde grâce à Snowstorm, l’émission est régie par la difficulté de minage plutôt que par un comité central, et votre portefeuille vérifie chaque règle de dépense avant que vous ne signiez."
+      },
+      "vsBitcoin": {
+        "question": "En quoi Lotus est-il différent de Bitcoin ?",
+        "body": "Lotus conserve les fondations Proof-of-Work et UTXO de Bitcoin tout en levant ses limites en matière de paiements, de budget de sécurité et de programmabilité : finalité Snowstorm en moins d’une seconde au lieu de 10 minutes d’attente, émission adaptative régie par la difficulté plutôt qu’une chute brutale par halving, jetons UTXO natifs et contrats intelligents MAST composables aux frais déterministes par unité de calcul."
+      },
+      "howToGetXpi": {
+        "question": "Comment obtenir ou miner des XPI ?",
+        "body": "Sur le testnet public, vous pouvez recevoir un premier don de XPI de test d’un proche dans Vase Web, ou créer un compte Citizens gratuit pour miner des XPI de test directement dans votre navigateur. Les développeurs et opérateurs de nœuds peuvent également exécuter le nœud open source Lotus depuis la page Téléchargements."
+      },
+      "whichWallet": {
+        "question": "Quel portefeuille utiliser pour Lotus (XPI) ?",
+        "body": "Vase Web fonctionne directement dans tout navigateur moderne sans installation et conserve vos clés sur votre appareil. Vase Mobile (iOS et Android) et Rapture (ordinateur et web) sont en développement actif : consultez la page Portefeuilles pour suivre leur avancement."
+      },
       "cashOut": {
         "question": "Puis-je convertir des Lotus en espèces ?",
         "body": "Le testnet public sert à tester les portefeuilles, les paiements et les applications : les XPI de test ne peuvent pas être convertis en espèces. Lorsque vous échangez de vrais biens ou services avec des voisins, convenez à l’avance de la part réglée en Lotus et de celle qui nécessite de la monnaie locale pour les pièces ou fournitures."

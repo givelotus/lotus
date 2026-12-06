@@ -367,6 +367,22 @@
       "eyebrow": "Respostas",
       "heading": "Perguntas frequentes",
       "lead": "Respostas diretas sobre como usar Lotus, experimentar a testnet pública, resistência quântica e como o protocolo funciona.",
+      "whatIsLotus": {
+        "question": "O que é o Lotus (XPI)?",
+        "body": "Lotus (XPI) é uma rede de dinheiro digital peer-to-peer com Proof-of-Work criada para pagamentos do dia a dia, tokens nativos e contratos inteligentes seguros. As transações atingem finalidade em menos de um segundo com o Snowstorm, a emissão é regida pela dificuldade de mineração em vez de um comitê central, e sua carteira verifica cada regra de gasto antes de você assinar."
+      },
+      "vsBitcoin": {
+        "question": "Como o Lotus é diferente do Bitcoin?",
+        "body": "O Lotus mantém a base Proof-of-Work e UTXO do Bitcoin enquanto resolve seus limites em pagamentos, orçamento de segurança e programabilidade: finalidade em menos de um segundo via Snowstorm em vez de esperas de 10 minutos, emissão adaptativa guiada pela dificuldade em vez de um corte brusco de halving, tokens UTXO nativos e contratos inteligentes MAST componíveis com taxas determinísticas por unidade de computação."
+      },
+      "howToGetXpi": {
+        "question": "Como posso obter ou minerar XPI?",
+        "body": "Na testnet pública, você pode receber um primeiro presente de XPI de teste de um amigo no Vase Web ou criar uma conta gratuita do Citizens para minerar XPI de teste diretamente no navegador. Desenvolvedores e operadores de nós também podem executar o nó open-source do Lotus na página de Downloads."
+      },
+      "whichWallet": {
+        "question": "Qual carteira devo usar para o Lotus (XPI)?",
+        "body": "O Vase Web funciona diretamente em qualquer navegador moderno sem instalação e mantém suas chaves no seu próprio dispositivo. O Vase Mobile (iOS e Android) e o Rapture (desktop e web) estão em desenvolvimento ativo — veja a página de Carteiras para acompanhar o status atual."
+      },
       "cashOut": {
         "question": "Posso trocar Lotus por dinheiro?",
         "body": "A testnet pública serve para testar carteiras, pagamentos e aplicativos—não há resgate em dinheiro para XPI de teste. Ao negociar bens ou serviços reais com vizinhos, combine antes qual parte do trabalho será paga em Lotus e qual parte precisa de moeda local para peças ou suprimentos."

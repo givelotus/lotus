@@ -7,6 +7,10 @@ import LotusCard from '../components/ui/LotusCard.vue'
 const { t } = useI18n({ useScope: 'global' })
 
 const faqItems = computed(() => [
+  { id: 'what-is-lotus', question: t('getStarted.faq.whatIsLotus.question') },
+  { id: 'vs-bitcoin', question: t('getStarted.faq.vsBitcoin.question') },
+  { id: 'how-to-get-xpi', question: t('getStarted.faq.howToGetXpi.question') },
+  { id: 'which-wallet', question: t('getStarted.faq.whichWallet.question') },
   { id: 'cash-out', question: t('getStarted.faq.cashOut.question') },
   { id: 'lotus-legacy', question: t('getStarted.faq.lotusLegacy.question') },
   { id: 'quantum-resistant', question: t('getStarted.faq.quantum.question') },
@@ -19,6 +23,38 @@ const faqStructuredData = computed(() => ({
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
   mainEntity: [
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.whatIsLotus.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.whatIsLotus.body'),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.vsBitcoin.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.vsBitcoin.body'),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.howToGetXpi.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.howToGetXpi.body'),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.whichWallet.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.whichWallet.body'),
+      },
+    },
     {
       '@type': 'Question',
       name: t('getStarted.faq.cashOut.question'),
@@ -105,7 +141,23 @@ useHead(() => ({
       {{ t('getStarted.faq.lead') }}
     </p>
 
-    <LotusAccordion :items="faqItems" :default-open="['cash-out']">
+    <LotusAccordion :items="faqItems" :default-open="['what-is-lotus']">
+      <template #what-is-lotus>
+        <p>{{ t('getStarted.faq.whatIsLotus.body') }}</p>
+      </template>
+
+      <template #vs-bitcoin>
+        <p>{{ t('getStarted.faq.vsBitcoin.body') }}</p>
+      </template>
+
+      <template #how-to-get-xpi>
+        <p>{{ t('getStarted.faq.howToGetXpi.body') }}</p>
+      </template>
+
+      <template #which-wallet>
+        <p>{{ t('getStarted.faq.whichWallet.body') }}</p>
+      </template>
+
       <template #cash-out>
         <p>{{ t('getStarted.faq.cashOut.body') }}</p>
       </template>
