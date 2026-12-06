@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
 import { LOTUS_V2_DUST_ATOMS, LOTUS_V2_FEE_PER_BYTE, LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
@@ -13,10 +13,16 @@ import {
 } from './contacts.js';
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
+import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
+import { getPaymentNote, savePaymentNote, NOTE_MAX_LENGTH } from './notes.js';
+import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
+import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wallet-profile.js';
+import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
+import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
@@ -25,11 +31,14 @@ const props = defineProps({
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
+const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
 const title = ref(null);
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
 const balance = ref();
+const balanceFresh = ref(false);
+const priceReference = ref(null);
 const receiveAddress = ref('');
 const recipient = ref('');
 const amount = ref('');
@@ -38,6 +47,7 @@ const history = ref();
 const historyFresh = ref(false);
 const recentPayments = computed(() => history.value?.slice(0, 4));
 const paymentId = ref(reportedPaymentId);
+const contactFilter = ref('');
 const hasFilteredPayments = ref(Boolean(reportedPaymentId));
 const receipt = ref();
 const receiptIdField = ref(null);
@@ -48,17 +58,31 @@ const contactStatus = ref('');
 const savedContacts = ref([]);
 const contactsByAddress = ref({});
 const contactNickname = ref('');
+const handleStatus = ref('');
+const verifiedHandle = ref('');
 const receiptNickname = ref('');
+const paymentNote = ref('');
+const receiptNote = ref('');
+const noteStatus = ref('');
+const notesByTxid = ref({});
 const unresolved = ref('');
 const externalRequest = ref(false);
+const paymentIntent = ref(null);
+const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
 const busy = ref(false);
+const syncing = ref(false);
+const walletReady = ref(false);
 const error = ref('');
+const syncError = ref('');
+const chainBusy = computed(() => busy.value || syncing.value);
 let wallet;
+let cacheIdentity;
 let mounted = true;
 let paymentRequestConsumed = false;
 
 const normalizedRecipient = computed(() => recipient.value.trim().toLowerCase());
+const recipientNeedsHandleResolution = computed(() => recipient.value.trim().startsWith('@'));
 const reviewContactLabel = computed(() => {
   const address = payment.value?.recipient?.toLowerCase();
   return address ? (contactsByAddress.value[address] ?? '') : '';
@@ -73,7 +97,85 @@ function refreshContacts() {
   contactsByAddress.value = getContactsMap(props.checkpoint);
 }
 
+function refreshNotes() {
+  const notes = {};
+  for (const record of history.value ?? []) {
+    const note = getPaymentNote(props.checkpoint, record.txid);
+    if (note) notes[record.txid] = note;
+  }
+  notesByTxid.value = notes;
+}
+
+function saveReceiptNote() {
+  if (!receipt.value?.txid) return;
+  const saved = savePaymentNote(props.checkpoint, receipt.value.txid, receiptNote.value);
+  receiptNote.value = getPaymentNote(props.checkpoint, receipt.value.txid);
+  refreshNotes();
+  noteStatus.value = saved ? 'Private note saved in this browser.' : 'Could not save this note in browser storage.';
+}
+
+function payAgain(record) {
+  if (!record?.recipient) return;
+  compose(record.recipient);
+  amount.value = formatAtomsInput(record.value);
+}
+
+let handleLookupTimer;
+let handleLookupController;
+let handleLookupGeneration = 0;
+
+function cancelHandleLookup() {
+  handleLookupGeneration++;
+  clearTimeout(handleLookupTimer);
+  handleLookupController?.abort();
+  handleLookupController = undefined;
+}
+
+function onRecipientInput() {
+  cancelHandleLookup();
+  verifiedHandle.value = '';
+  handleStatus.value = '';
+  const value = recipient.value.trim();
+  if (!value.startsWith('@')) return;
+  if (!handleApiUrl) {
+    handleStatus.value = 'Handle lookup is not configured.';
+    return;
+  }
+
+  let handle;
+  try {
+    handle = normalizeVaseHandle(value);
+  } catch {
+    handleStatus.value = 'Enter a valid @handle.';
+    return;
+  }
+  const generation = handleLookupGeneration;
+  handleStatus.value = `Looking up @${handle}…`;
+  handleLookupTimer = setTimeout(async () => {
+    const controller = new AbortController();
+    handleLookupController = controller;
+    try {
+      const result = await resolveVaseHandle(handle, {
+        apiUrl: handleApiUrl,
+        chain: paymentChain,
+        signal: controller.signal,
+      });
+      if (generation !== handleLookupGeneration || !mounted) return;
+      recipient.value = result.address;
+      contactNickname.value = getContactLabel(props.checkpoint, result.address);
+      verifiedHandle.value = result.handle;
+      handleStatus.value = `Verified @${result.handle}`;
+    } catch (failure) {
+      if (generation !== handleLookupGeneration || failure.name === 'AbortError' || !mounted) return;
+      handleStatus.value = failure.message;
+    }
+  }, 250);
+}
+
 function selectContact(contact) {
+  cancelHandleLookup();
+  handleStatus.value = '';
+  verifiedHandle.value = '';
   recipient.value = contact.address;
   contactNickname.value = contact.label;
   error.value = '';
@@ -98,16 +200,26 @@ function clearReceiptContact() {
 }
 
 const screenTitle = computed(() => ({
-  receive: 'Receive', send: 'Send', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
+  receive: 'Receive', send: 'Send', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
 })[screen.value]);
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
 const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
 const visiblePayments = computed(() => {
-  if (!normalizedPaymentId.value) return history.value;
-  return validPaymentId.value ? history.value?.filter(({ txid }) => txid === normalizedPaymentId.value) : [];
+  if (!validPaymentId.value && normalizedPaymentId.value) return [];
+  return history.value?.filter((record) => (!normalizedPaymentId.value || record.txid === normalizedPaymentId.value)
+    && (!contactFilter.value || record.recipient?.toLowerCase() === contactFilter.value));
 });
+const historyLimit = ref(HISTORY_PAGE_SIZE);
+const paginatedPayments = computed(() => paginatePayments(visiblePayments.value, historyLimit.value));
+watch([paymentId, contactFilter], () => {
+  historyLimit.value = HISTORY_PAGE_SIZE;
+});
+function showMorePayments() {
+  historyLimit.value = nextHistoryLimit(historyLimit.value);
+}
 const historyStatus = computed(() => {
-  if (busy.value) return 'Checking for payments…';
+  if (syncing.value && history.value) return 'Refreshing payments… Showing the last loaded history.';
+  if (chainBusy.value) return 'Checking for payments…';
   if (!history.value) return 'Payment history is unavailable. Try refreshing.';
   if (historyFresh.value) return '';
   return history.value.length ? 'Showing the last loaded payments.' : 'Couldn’t refresh. The last check found no payments.';
@@ -124,13 +236,14 @@ async function show(next) {
   error.value = '';
   copyStatus.value = '';
   contactStatus.value = '';
+  if (next === 'history') historyLimit.value = HISTORY_PAGE_SIZE;
   screen.value = next;
   await nextTick();
   title.value?.focus();
 }
 
 async function update(action) {
-  if (busy.value || !mounted) return;
+  if (chainBusy.value || !mounted) return;
   busy.value = true;
   error.value = '';
   emit('busy-change', true);
@@ -149,23 +262,58 @@ async function update(action) {
 }
 
 async function sync() {
-  await update(async () => {
-    historyFresh.value = false;
-    const client = wallet ?? await openVaseWallet(props.seed);
+  if (chainBusy.value || !mounted) return;
+  syncing.value = true;
+  balanceFresh.value = false;
+  error.value = '';
+  syncError.value = '';
+  historyFresh.value = false;
+  let refreshed = false;
+  try {
+    const client = wallet ?? await openVaseWallet(props.seed, identity => {
+      if (!mounted) return;
+      if (identity.checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
+      cacheIdentity = identity;
+      balance.value = cachedBalance(identity);
+    });
     if (!mounted) return;
     wallet = client;
-    balance.value = await client.getBalance();
+    walletReady.value = true;
+    const nextBalance = await client.getBalance();
+    if (!mounted) return;
+    balance.value = nextBalance;
+    balanceFresh.value = true;
+    if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
     await updateHistory();
-    if (!paymentRequestConsumed && props.paymentRequest) {
-      await applyPaymentRequest(props.paymentRequest);
+    refreshed = true;
+  } catch (failure) {
+    if (mounted) {
+      syncError.value = failure instanceof LotusV2SnapshotExpired
+        ? 'The network changed while Vase was checking the wallet. Try again.'
+        : failure.message;
     }
-  });
+  } finally {
+    syncing.value = false;
+  }
+  if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
+    await update(() => applyPaymentRequest(props.paymentRequest));
+  }
+}
+
+function consumePaymentRequest() {
+  if (paymentRequestConsumed || !props.paymentRequest) return;
+  paymentRequestConsumed = true;
+  emit('consume-payment-request');
 }
 
 async function applyPaymentRequest(request) {
-  paymentRequestConsumed = true;
-  emit('consume-payment-request');
+  consumePaymentRequest();
   if (unresolved.value) return;
+  if (request.source === 'intent') {
+    paymentIntent.value = request;
+    await preparePaymentIntent();
+    return;
+  }
   let validRecipient;
   try {
     validRecipient = checkRecipient(request.recipient ?? '');
@@ -224,18 +372,41 @@ async function applyPaymentRequest(request) {
   }
 }
 
+async function preparePaymentIntent() {
+  if (!paymentIntent.value) return;
+  const { recipient: address, amount } = paymentIntent.value;
+  await show('intent');
+  const destination = checkRecipient(address);
+  const amountAtoms = checkIntentAmount(amount);
+  const fee = await wallet.estimateFee(requestFor({ recipient: destination, amountAtoms }));
+  if (!mounted) return;
+  payment.value = paymentDetails(destination, amountAtoms, fee);
+  await show('review');
+}
+
+function checkIntentAmount(raw) {
+  const atoms = parseLiveAmount(raw);
+  if (atoms < LOTUS_V2_DUST_ATOMS) throw new Error('Amount is below the minimum payment on this network.');
+  return atoms;
+}
+
 async function updateHistory() {
   historyFresh.value = false;
   const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
-  history.value = readActivity(transfers);
-  unresolved.value = '';
-  for (const record of history.value) {
-    if (!mounted) return;
+  if (!mounted) return;
+  const activity = readActivity(transfers);
+  let unknownPayment = '';
+  for (const record of activity) {
     if (record.direction === 'sent' && record.state === 'pending' && await checkStatus(record.txid) === 'unknown') {
-      unresolved.value = record.txid;
+      unknownPayment = record.txid;
       break;
     }
+    if (!mounted) return;
   }
+  if (!mounted) return;
+  history.value = activity;
+  refreshNotes();
+  unresolved.value = unknownPayment;
   historyFresh.value = true;
 }
 
@@ -245,23 +416,67 @@ function checkStatus(txid) {
 
 const checkRecipient = raw => parseLiveRecipient(raw, paymentChain);
 
+function decodeScannedPayment(raw) {
+  const request = parseLotusPaymentUri(raw);
+  if (!request) return { recipient: checkRecipient(raw), amount: '' };
+  return {
+    recipient: checkRecipient(request.recipient),
+    amount: request.amount ? formatAtomsInput(checkIntentAmount(request.amount)) : '',
+  };
+}
+
+function pastePaymentUri(event) {
+  const raw = event.clipboardData?.getData('text/plain') ?? '';
+  if (!/^lotus:/i.test(raw.trim())) return;
+  event.preventDefault();
+  cancelHandleLookup();
+  handleStatus.value = '';
+  verifiedHandle.value = '';
+  try {
+    const request = decodeScannedPayment(raw);
+    recipient.value = request.recipient;
+    amount.value = request.amount;
+    contactNickname.value = getContactLabel(props.checkpoint, request.recipient);
+    externalRequest.value = Boolean(request.amount);
+    insufficientBalanceHint.value = false;
+    error.value = '';
+  } catch (failure) {
+    recipient.value = amount.value = contactNickname.value = '';
+    insufficientBalanceHint.value = false;
+    error.value = failure.message;
+  }
+}
+
 async function receive() {
-  if (!wallet || busy.value) return;
-  // The wallet has already discovered its keys on this checkpoint. Use its
-  // latest local address so Receive remains available if Chronik is slow.
+  if (!walletReady.value || busy.value) return;
+  // Reuse the locally derived address while the coin and history reads run.
+  consumePaymentRequest();
   receiveAddress.value = wallet.localReceiveAddress().raw;
   await show('receive');
 }
 
 function compose(address = '') {
-  if (!wallet || busy.value || unresolved.value) return;
+  if (!walletReady.value || busy.value || unresolved.value) return;
+  consumePaymentRequest();
   recipient.value = address;
+  cancelHandleLookup();
+  handleStatus.value = '';
+  verifiedHandle.value = '';
   contactNickname.value = address ? getContactLabel(props.checkpoint, address) : '';
   amount.value = '';
+  paymentNote.value = '';
+  noteStatus.value = '';
   payment.value = undefined;
   externalRequest.value = false;
   insufficientBalanceHint.value = false;
   show('send');
+}
+
+function composeScanned(request) {
+  if (!wallet || busy.value || unresolved.value) return;
+  compose(request.recipient);
+  amount.value = request.amount;
+  externalRequest.value = Boolean(request.amount);
 }
 
 function home() {
@@ -272,12 +487,14 @@ function home() {
   payment.value = undefined;
   receiveAddress.value = '';
   externalRequest.value = false;
+  paymentIntent.value = null;
+  manualCheckoutReturn.value = null;
   insufficientBalanceHint.value = false;
   show('home');
 }
 
 function fillMaxAmount() {
-  if (!wallet || busy.value || balance.value === undefined || balance.value <= 0n) return;
+  if (!wallet || chainBusy.value || !balanceFresh.value || balance.value === undefined || balance.value <= 0n) return;
   error.value = '';
   insufficientBalanceHint.value = false;
   const candidates = wallet.coins()
@@ -339,16 +556,38 @@ async function openReceipt(txid) {
   const record = history.value?.find((item) => item.txid === txid);
   const details = record?.direction === 'sent' ? receiptDetails(record) : undefined;
   receipt.value = { txid, status: 'checking', record, payment: details };
+  receiptNote.value = getPaymentNote(props.checkpoint, txid);
+  noteStatus.value = '';
   receiptNickname.value = details?.recipient ? getContactLabel(props.checkpoint, details.recipient) : '';
   await show('receipt');
+  if (syncing.value) return;
   await update(() => readReceipt(txid));
 }
 
-async function send() {
+async function hasOfflineReceiptShell() {
+  if (!navigator.serviceWorker) return false;
+  try {
+    const walletEntry = new URL('/live.html', location.origin).href;
+    const registration = await navigator.serviceWorker.getRegistration(walletEntry);
+    if (registration?.active?.state !== 'activated') return false;
+    const module = document.querySelector('script[type="module"][src]');
+    if (!module) return false;
+    const cacheOptions = { ignoreVary: true };
+    const shell = await caches.match(walletEntry, cacheOptions);
+    return Boolean(shell && (await shell.text()).includes(new URL(module.src).pathname)
+      && await caches.match(module.src, cacheOptions));
+  } catch {
+    return false;
+  }
+}
+
+async function send(event) {
+  if (paymentIntent.value && !event?.isTrusted) return;
   await update(async () => {
     if (screen.value !== 'review' || !payment.value || unresolved.value) return;
     const client = wallet;
     const quoted = payment.value;
+    const returnTo = paymentIntent.value?.returnTo;
     let signedId;
     try {
       const result = await client.sendNative({
@@ -356,18 +595,40 @@ async function send() {
         expectedFee: quoted.feeAtoms,
         onSigned: async ({ txHash }) => {
           signedId = txHash;
+          if (paymentNote.value.trim() && !savePaymentNote(props.checkpoint, txHash, paymentNote.value)) {
+            noteStatus.value = 'Payment sent, but the private note could not be saved in browser storage.';
+          }
+          paymentNote.value = '';
           if (!mounted) return;
+          balanceFresh.value = false;
           unresolved.value = txHash;
           receipt.value = { txid: txHash, status: 'unknown' };
           payment.value = undefined;
+          paymentIntent.value = null;
           await show('receipt');
         },
       });
-      if (mounted) await readReceipt(result.txHash);
+      if (!mounted) return;
+      if (returnTo) {
+        receipt.value = { txid: result.txHash, status: 'pending', payment: quoted };
+        // The checkout capability stays in memory. Keep only the acknowledged public
+        // transaction ID available to the wallet shell when Back opens it offline.
+        if (rememberSubmittedReceipt(result.txHash) && await hasOfflineReceiptShell()) {
+          if (!mounted) return;
+          try {
+            window.history.replaceState(null, '', `/live.html#payments=${result.txHash}`);
+            location.assign(returnTo.href);
+            return;
+          } catch { /* The local receipt remains available. */ }
+        }
+        manualCheckoutReturn.value = returnTo.href;
+        return;
+      }
+      await readReceipt(result.txHash);
     } catch (failure) {
       if (!signedId && mounted && failure instanceof LotusV2SnapshotExpired) {
         payment.value = undefined;
-        await show('send');
+        await show(paymentIntent.value ? 'intent' : 'send');
         throw new Error('The network changed. Your payment wasn’t sent. Review it again to continue.');
       }
       if (!signedId && mounted && failure instanceof LotusV2FeeChangedError) {
@@ -414,14 +675,26 @@ async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
 
+async function refreshPriceReference() {
+  try {
+    const price = await fetchXpiReferencePrice(explorerOrigin);
+    if (mounted) priceReference.value = price;
+  } catch {
+    if (mounted) priceReference.value = null;
+  }
+}
+
 onMounted(() => {
   refreshContacts();
+  void refreshPriceReference();
   if (screen.value === 'history') title.value?.focus();
   sync();
 });
 onBeforeUnmount(() => {
   mounted = false;
+  cancelHandleLookup();
   wallet = undefined;
+  cacheIdentity = undefined;
   payment.value = undefined;
 });
 </script>
@@ -429,7 +702,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="wallet live-wallet">
     <header class="desktop-wallet-header">
-      <p class="wallet-brand">Vase</p>
+      <p class="wallet-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img src="/lotus-icon.png" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="wallet-network network-pill">{{ networkLabel }}</p>
     </header>
     <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
@@ -437,46 +710,61 @@ onBeforeUnmount(() => {
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-          <p v-else role="status" class="muted">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+          <p v-if="balance !== undefined && priceReference" class="small muted" aria-label="Estimated balance in US dollars">
+            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference estimate
+          </p>
+          <p v-if="balance !== undefined && (syncing || !balanceFresh)" role="status" class="small muted">
+            {{ syncing ? 'Syncing balance and payments…' : 'Last known balance — refresh to update.' }}
+          </p>
+          <p v-if="balance === undefined" role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         </div>
-        <p v-if="error" role="alert" class="error">{{ error }}</p>
+        <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="wallet-actions">
-          <button type="button" :disabled="!wallet || busy || !!unresolved" @click="compose()">Send</button>
-          <button type="button" class="secondary" :disabled="!wallet || busy" @click="receive">Receive</button>
+          <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send</button>
+          <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive</button>
         </div>
         <div class="home-links">
-          <button type="button" class="text-button" :disabled="busy" @click="sync">Refresh balance</button>
-          <button v-if="unresolved" type="button" class="text-button" :disabled="busy" @click="openReceipt(unresolved)">Check payment</button>
-          <button type="button" class="text-button" :disabled="busy" @click="show('settings')">Settings</button>
+          <button type="button" class="text-button" :disabled="chainBusy" @click="sync">Refresh balance</button>
+          <button v-if="unresolved" type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
+          <button type="button" class="text-button" @click="show('settings')">Settings</button>
         </div>
-        <aside v-if="balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
+        <aside v-if="balanceFresh && balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
           <p class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
           <div class="empty-onboarding-actions">
             <a class="citizens-cta" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get test XPI in Citizens ↗</a>
-            <button type="button" class="secondary" :disabled="!wallet || busy" @click="receive">Show receiving address</button>
+            <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Show receiving address</button>
           </div>
         </aside>
       </div>
       <section class="recent-payments" aria-labelledby="recent-payments">
         <header>
           <h2 id="recent-payments">Recent payments</h2>
-          <button type="button" class="text-button" :disabled="busy && !history" @click="show('history')">Payments</button>
+          <button type="button" class="text-button" @click="show('history')">All payments</button>
         </header>
         <p v-if="historyStatus" role="status" class="small muted">{{ historyStatus }}</p>
-        <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
-          :unresolved-payment="unresolved" :contacts="contactsByAddress" @open="openReceipt" />
+        <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments"
+          :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
+        <p v-if="history && history.length > recentPayments.length" class="small muted history-preview-hint">
+          Showing the {{ recentPayments.length }} most recent of {{ history.length }} payments. Select All payments to view your full private history.
+        </p>
       </section>
-      <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="checkRecipient" @recipient="compose" />
+      <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
     </section>
 
     <section v-else class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
       <header class="toolbar">
-        <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
+        <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p v-if="error || (screen === 'send' && syncError)" role="alert" class="error">
+        {{ error || syncError }}
+      </p>
 
       <template v-if="screen === 'receive'">
         <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Receiving address"
@@ -484,17 +772,22 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
-        <p v-if="balance !== undefined" class="send-balance">Spendable balance: <strong>{{ formatXpi(balance) }}</strong></p>
+        <p v-if="syncing" role="status" class="small muted">Checking balance and payments…</p>
+        <p v-if="balance !== undefined" class="send-balance">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatXpi(balance) }}</strong></p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance.
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
         <div class="amount-header">
           <label for="live-amount">Amount in XPI</label>
-          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="busy" @click="fillMaxAmount">Max</button>
+          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="chainBusy || !balanceFresh" @click="fillMaxAmount">Max</button>
         </div>
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
           autocomplete="off" placeholder="0.00" :disabled="busy" required @input="insufficientBalanceHint = false">
+        <div class="quick-amounts" aria-label="Quick amounts">
+          <button v-for="quick in ['1', '5', '10', '25']" :key="quick" type="button" class="secondary"
+            :aria-pressed="amount === quick" :disabled="busy" @click="amount = quick">{{ quick }} XPI</button>
+        </div>
         <AmountCalculator v-if="mobile" v-model="amount" />
         <div v-if="savedContacts.length" class="saved-contacts" role="region" aria-label="Saved contacts">
           <p class="saved-contacts-label">Saved contacts</p>
@@ -508,57 +801,99 @@ onBeforeUnmount(() => {
         </div>
         <label for="live-recipient">Recipient address</label>
         <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
-          autocapitalize="off" maxlength="90" placeholder="txpi1…" :disabled="busy" required></textarea>
+          autocapitalize="off" maxlength="90" :placeholder="hostedPayments ? 'txpi1… or @handle' : 'rxpi1… or @handle'" :disabled="busy" required
+          @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
+        <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
         <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
         <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
           autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
+        <label for="live-payment-note">Private payment note <span class="muted">(only in this browser)</span></label>
+        <input id="live-payment-note" v-model="paymentNote" type="text" :maxlength="NOTE_MAX_LENGTH"
+          autocomplete="off" placeholder="Dinner" :disabled="busy">
+        <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="actions">
-          <button type="submit" :disabled="busy || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
+          <button type="submit" :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
 
+      <template v-else-if="screen === 'intent'">
+        <p v-if="busy" role="status" class="muted">Checking the payment and network fee…</p>
+        <div class="actions">
+          <button type="button" :disabled="busy" @click="update(preparePaymentIntent)">Check payment again</button>
+          <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
+        </div>
+      </template>
+
       <template v-else-if="screen === 'review'">
-        <p v-if="externalRequest" role="note" class="external-request-banner">
+        <p v-if="externalRequest || paymentIntent" role="note" class="external-request-banner">
           External payment request — verify the recipient and amount carefully
         </p>
-        <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address />
+        <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address
+          :always-show-address="Boolean(paymentIntent)" />
+        <p v-if="priceReference" class="small muted" role="note">
+          Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend estimate. Your payment amount and fee are fixed in XPI.
+        </p>
+        <p v-if="paymentNote.trim()" class="small muted">Private note: {{ paymentNote }} · saved only in this browser</p>
+        <p v-if="paymentIntent?.returnTo" class="review-reassurance return-notice">
+          After sending, Vase will open the receipt at <strong dir="ltr">{{ paymentIntent.returnTo.origin }}</strong>.
+          Confirm only if you recognize this site.
+        </p>
         <p class="review-reassurance">One-time payment. The fee is locked before you sign. Confirmed payments cannot be reversed.</p>
         <div class="actions">
           <button type="button" :disabled="busy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
-          <button type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
+          <button v-if="!paymentIntent" type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
         </div>
       </template>
 
       <template v-else-if="screen === 'history'">
-        <p class="small muted">Incoming payments appear here after the network confirms them.</p>
-        <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
+        <p class="small muted">Your sent and received payments appear here as the network indexes them. This history is private to this wallet.</p>
+        <button type="button" class="text-button" :disabled="syncing" @click="sync">Refresh payments</button>
         <p role="status" class="small muted">{{ historyStatus || 'Payment history is up to date.' }}</p>
         <label for="payment-id-filter">Find by transaction ID</label>
         <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
           autocomplete="off" autocapitalize="off" placeholder="Paste 64-character transaction ID…" @input="hasFilteredPayments = true">
+        <label v-if="savedContacts.length" for="payment-contact-filter">Filter by contact</label>
+        <select v-if="savedContacts.length" id="payment-contact-filter" v-model="contactFilter">
+          <option value="">All contacts</option>
+          <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">{{ contact.label }}</option>
+        </select>
         <p role="status" class="inline-status small muted">
           <template v-if="normalizedPaymentId">
             <template v-if="!validPaymentId">Enter all 64 characters of the transaction ID.</template>
             <template v-else-if="visiblePayments?.length">One matching payment.</template>
-            <template v-else-if="!busy && history">{{ historyFresh ? 'No payment in this wallet matches that ID.' : 'No match in the last loaded history.' }}</template>
+            <template v-else-if="!chainBusy && history">{{ historyFresh ? 'No payment in this wallet matches that ID.' : 'No match in the last loaded history.' }}</template>
           </template>
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
-        <ActivityList v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
-          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" :contacts="contactsByAddress" @open="openReceipt" />
+        <ActivityList v-if="paginatedPayments.items && (paginatedPayments.items.length || (historyFresh && !normalizedPaymentId))"
+          :records="paginatedPayments.items" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
+        <div v-if="paginatedPayments.hasMore" class="history-pagination">
+          <p class="small muted">Showing {{ paginatedPayments.items.length }} of {{ visiblePayments.length }} payments.</p>
+          <button type="button" class="secondary" @click="showMorePayments">Show more</button>
+        </div>
       </template>
 
       <slot v-else-if="screen === 'settings'" name="settings" />
 
       <template v-else-if="screen === 'receipt'">
-        <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">{{ statusText[receipt.status] }}</p>
+        <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">
+          <span v-if="receipt.status === 'pending' || receipt.status === 'confirmed'" :key="receipt.status" class="payment-check" aria-hidden="true">✓</span>
+          {{ statusText[receipt.status] }}
+        </p>
+        <a v-if="manualCheckoutReturn" :href="manualCheckoutReturn" target="_blank" rel="noopener noreferrer">Open checkout receipt</a>
         <label for="live-txid">Transaction ID</label>
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
         <button type="button" class="text-button copy-btn" @click="copyTransactionId">Copy transaction ID</button>
         <p role="status" class="inline-status small muted">{{ copyStatus }}</p>
         <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" :contact-label="receiptContactLabel" allow-full-address />
+        <form v-if="receipt.record?.direction === 'sent'" class="receipt-contact-form" @submit.prevent="saveReceiptNote">
+          <label for="receipt-note">Private note <span class="muted">(only in this browser)</span></label>
+          <div class="receipt-contact-row"><input id="receipt-note" v-model="receiptNote" type="text" :maxlength="NOTE_MAX_LENGTH" placeholder="Dinner" :disabled="busy">
+            <button type="submit" class="secondary" :disabled="busy">Save note</button></div>
+          <p v-if="noteStatus" class="small muted" role="status">{{ noteStatus }}</p>
+        </form>
         <form v-if="receipt.payment?.recipient" class="receipt-contact-form" @submit.prevent="saveReceiptContact">
           <label for="receipt-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
           <div class="receipt-contact-row">
@@ -581,6 +916,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="actions">
           <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
+          <button v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
+            type="button" class="secondary" :disabled="busy || !!unresolved" @click="payAgain(receipt.record)">Pay again</button>
           <button type="button" class="secondary" :disabled="busy" @click="show('history')">Back to payments</button>
         </div>
       </template>
@@ -604,8 +941,19 @@ onBeforeUnmount(() => {
   font-weight: 800;
   letter-spacing: -.02em;
   color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
 }
+.wallet-brand img { display: block; object-fit: contain; }
+.brand-divider { color: var(--text-secondary); font-weight: 500; }
 .wallet-network { margin: 0; }
+.quick-amounts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; margin: .35rem 0 .8rem; }
+.quick-amounts button { min-height: 44px; padding-inline: .3rem; }
+.payment-check { display: inline-grid; place-items: center; width: 1.65rem; height: 1.65rem; margin-right: .35rem; border-radius: 50%; color: #07130f; background: #34d399; animation: payment-check-in .32s cubic-bezier(.2, .8, .25, 1.2) both; }
+@keyframes payment-check-in { from { transform: scale(.35); opacity: .2; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .payment-check { animation: none; } }
+.handle-verified { margin: .35rem 0; color: #34d399; font-size: .88rem; font-weight: 650; }
 
 .wallet-overview {
   display: grid;
@@ -668,6 +1016,9 @@ onBeforeUnmount(() => {
   margin-bottom: .35rem;
 }
 .recent-payments h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.history-preview-hint { margin-block: .75rem 0; }
+.history-pagination { display: grid; gap: .5rem; margin-top: .85rem; }
+.history-pagination p { margin: 0; text-align: center; }
 .home-links button { font-size: .85rem; padding: .4rem .8rem; min-height: 44px; }
 .empty-onboarding {
   margin-top: 1rem;
@@ -753,6 +1104,7 @@ onBeforeUnmount(() => {
 .live-wallet .toolbar button {
   position: static;
   width: 44px;
+  height: 44px;
   padding: 0;
 }
 .live-wallet .toolbar h1 { text-align: center; overflow-wrap: anywhere; }
@@ -856,6 +1208,7 @@ onBeforeUnmount(() => {
   font-size: .86rem;
   color: var(--text-secondary);
 }
+.return-notice { overflow-wrap: anywhere; }
 .receipt-contact-form {
   display: grid;
   gap: .45rem;

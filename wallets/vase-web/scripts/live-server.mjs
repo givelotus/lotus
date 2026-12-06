@@ -2,6 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
+import { retryNativeIndexRead } from './loopback-node-fetch.mjs';
 import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
 
 const host = '127.0.0.1';
@@ -64,9 +65,16 @@ async function gateway(request, response, next) {
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
+  const paymentEntry = request.url.split('?', 1)[0] === '/send';
+  if (paymentEntry) {
+    response.setHeader('cache-control', 'no-store');
+    response.setHeader('referrer-policy', 'no-referrer');
+    response.setHeader('x-robots-tag', 'noindex');
+  }
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
-  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html' || request.url === launcherEntry)
+  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html'
+      || request.url === launcherEntry || paymentEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
   if (request.headers.host !== originHost || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
@@ -74,6 +82,22 @@ async function gateway(request, response, next) {
   }
   if (request.method === 'GET' && request.url === '/') {
     response.writeHead(302, { location: '/live.html' }).end();
+    return;
+  }
+  if (paymentEntry) {
+    if (testnetProfileId && !paymentMarker) {
+      send(response, 404, { error: 'This testnet preview serves network status only.' });
+      return;
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.setHeader('allow', 'GET, HEAD');
+      send(response, 405, { error: 'Open the payment link in Vase.' });
+      return;
+    }
+    // Serve the live shell directly. The handoff query is never reflected or forwarded.
+    const html = await readFile(resolve(output, 'live.html'));
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
+    response.end(request.method === 'GET' ? html : undefined);
     return;
   }
   if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
@@ -153,13 +177,16 @@ async function gateway(request, response, next) {
   }
   try {
     if (broadcast) await checkIdentity();
-    const upstream = await fetchChronik(path, {
+    const signal = AbortSignal.timeout(10_000);
+    const fetchFromNode = () => fetchChronik(path, {
       method: request.method,
       body,
       headers: read ? undefined : { 'content-type': contentType },
       redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+      signal,
     });
+    const nativeIndexRead = (read && path.startsWith('/v2/explorer/v1/')) || (query && nativeBranch);
+    const upstream = nativeIndexRead ? await retryNativeIndexRead(fetchFromNode, signal) : await fetchFromNode();
     const payload = Buffer.from(await upstream.arrayBuffer());
     response.writeHead(upstream.status, {
       'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
@@ -182,9 +209,10 @@ if (hosted) {
 }
 await checkIdentity();
 await preview({
-  // The hosted release already contains the built assets and is read-only.
-  ...(hosted ? { configFile: false, base: './', build: { outDir: output } }
-    : { configFile: 'vite.live.config.js' }),
+  // Every live preview serves an existing bundle, including in a read-only image.
+  configFile: false,
+  base: './',
+  build: { outDir: output },
   appType: 'mpa',
   preview: { host: bindHost, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
   plugins: [{
