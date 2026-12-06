@@ -309,7 +309,15 @@ footer .brand img {
 .skip:focus {
   top: 0.5rem;
 }
+@media (max-width: 60rem) {
+  .skip:focus {
+    top: 4.1rem;
+  }
+}
 @media (max-width: 760px) {
+  .skip:focus {
+    top: 6.25rem;
+  }
   .bar {
     flex-wrap: wrap;
     gap: 0.7rem;

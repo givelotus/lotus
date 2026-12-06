@@ -236,7 +236,10 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
             <a v-for="item in socialLinks" :key="item.href" :href="item.href"
               target="_blank" rel="noopener noreferrer">
               <span v-if="item.labelKey">{{ t(item.labelKey) }}</span>
-              <span v-else>{{ item.text }}<template v-if="item.handle"> <span class="social-handle">{{ item.handle }}</span></template></span>
+              <span v-else class="social-link-text">
+                <span>{{ item.text }}</span>
+                <span v-if="item.handle" class="social-handle">{{ item.handle }}</span>
+              </span>
             </a>
           </nav>
         </div>
@@ -600,7 +603,14 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   overflow-wrap: break-word;
 }
 
-.footer-social-nav .social-handle {
+.footer-social-nav .social-link-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: 0.3rem;
+  max-inline-size: 100%;
+}
+
+.social-handle {
   white-space: nowrap;
 }
 
