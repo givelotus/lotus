@@ -416,8 +416,12 @@ onNuxtReady(async () => {
   }
   try {
     if (!knownGuest) {
-      showMember(await $fetch('/api/member', { retry: 0 }))
-      if (member.value) await loadPatreon()
+      try {
+        showMember(await $fetch('/api/member', { retry: 0 }))
+        if (member.value) await loadPatreon()
+      } catch (failure) {
+        if (failure.status !== 401 && failure.statusCode !== 401) throw failure
+      }
     }
     if (fromEnrollmentLink && !member.value) await resolveEnrollmentEmail()
   } catch (failure) {
