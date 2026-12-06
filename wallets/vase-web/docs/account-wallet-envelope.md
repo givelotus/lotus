@@ -124,7 +124,14 @@ is present. Password vault migration reads old seed without mutation,
 checks it matches the known opened seed if supplied, creates and reads back
 the account envelope, then archives old encrypted bytes and removes old
 active/plaintext slots. A failed migration before readback never removes old
-storage. The old encrypted archive can still be used with the old password.
+storage. On subsequent verified local unlock, `unlockAccountWallet` retries
+interrupted plaintext cleanup: it checks the actual active record and
+scoped seed identity, and only removes an exact matching old key. A
+mismatched or unavailable old key remains preserved; do not substitute
+another wallet or hide the error. Any still-present old encrypted
+password vault is left untouched because matching its seed requires
+the old password. The old encrypted archive can still be used with
+the old password.
 
 Each local account record stores scope, envelope, last observed service
 revision and canonical envelope SHA-256 digest (or deletion tombstone), and
@@ -134,8 +141,17 @@ transmitted as part of the backup envelope. Local edits preserve the last
 server witness. Old or same-revision-but-different service responses are
 rejected; the writer checks the local expected record again before writing.
 A previously valid encrypted record is retained during update and removed
-after verified readback. Failure is not empty state. Explicit reset/switch
-archives rather than destroys prior ciphertext. Deletion of a server backup
+after verified readback. Failure is not empty state. A second failed
+write preserves an existing validated witness rather than replacing it.
+If the active record is missing or malformed, the UI may explicitly
+offer `inspectPreviousAccountWallet` / `recoverPreviousAccountWallet`.
+The user must decrypt the witness before replacing the invalid slot; it
+remains until replacement readback succeeds. Never treat a structurally
+valid active record as missing or automatically roll it back. Recovery to
+a previous local revision requires checking the trusted service again
+before remote changes; it does not rewind remote state. Explicit
+reset/switch archives both distinct validated records rather than
+destroying prior ciphertext. Deletion of a server backup
 is represented by a monotonically advanced tombstone and does not remove
 the local wallet.
 

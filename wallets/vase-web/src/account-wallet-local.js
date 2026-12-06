@@ -1,7 +1,7 @@
 // Device-local encrypted storage. Callers hold the same exclusive Vase wallet
 // Web Lock used by the legacy vault while inspecting or mutating active state.
 import {
-  validateWalletScope, validateWalletEnvelope, unlockWalletEnvelope, createWalletEnvelope, walletEnvelopeDigest,
+  validateWalletScope, validateWalletEnvelope, unlockWalletEnvelope, createWalletEnvelope, walletEnvelopeDigest, deriveAccountWalletId,
 } from './account-wallet-envelope.js';
 
 const recordFormat = 1;
@@ -63,6 +63,11 @@ function normalizeRecord(record, checkpoint) {
     passkeyCredentials: normalizePasskeys(record.passkeyCredentials, envelope) };
 }
 
+function parseStoredRecord(raw, checkpoint) {
+  if (typeof raw !== 'string' || raw.length > MAX_RECORD_LENGTH) throw invalid();
+  try { return normalizeRecord(JSON.parse(raw), checkpoint); } catch { throw invalid(); }
+}
+
 export function inspectAccountWallet(checkpoint) {
   checkCheckpoint(checkpoint);
   const raw = localStorage.getItem(recordKey(checkpoint));
@@ -72,8 +77,15 @@ export function inspectAccountWallet(checkpoint) {
     if (localStorage.getItem(previousKey(checkpoint)) !== null) throw invalid();
     return null;
   }
-  if (typeof raw !== 'string' || raw.length > MAX_RECORD_LENGTH) throw invalid();
-  try { return normalizeRecord(JSON.parse(raw), checkpoint); } catch { throw invalid(); }
+  return parseStoredRecord(raw, checkpoint);
+}
+
+// A missing or malformed active slot may have a recoverable write witness.
+// Unlike inspectAccountWallet, this accessor doesn't parse the active slot.
+export function inspectPreviousAccountWallet(checkpoint) {
+  checkCheckpoint(checkpoint);
+  const raw = localStorage.getItem(previousKey(checkpoint));
+  return raw === null ? null : parseStoredRecord(raw, checkpoint);
 }
 
 // Export only ciphertext and local metadata; this is not a portable password
@@ -93,6 +105,100 @@ function assertExpected(checkpoint, expected) {
 }
 function hasLegacyWallet(checkpoint) {
   return localStorage.getItem(legacyKey(checkpoint)) !== null || localStorage.getItem(previousVaultKey(checkpoint)) !== null;
+}
+
+/**
+ * Complete cleanup of an interrupted account migration after the caller has
+ * verified the active account envelope and supplied its decrypted seed.
+ * An old encrypted password vault is not deleted here: without its password
+ * we can't prove that it is the same wallet. Only an exact matching legacy
+ * plaintext seed is eligible for removal.
+ */
+export async function finalizeInterruptedMigration(checkpoint, unlockedSeed, expectedRecord) {
+  const record = assertExpected(checkpoint, expectedRecord);
+  if (!record || !(unlockedSeed instanceof Uint8Array) || unlockedSeed.length !== 32) throw changed();
+  const legacy = localStorage.getItem(legacyKey(checkpoint));
+  if (legacy === null) return;
+  // The scope commitment provides an independent check on the caller's
+  // decrypted seed. Don't accept an arbitrary seed supplied by the UI.
+  if (await deriveAccountWalletId(record.scope, unlockedSeed) !== record.scope.WalletID) throw changed();
+  let matches = typeof legacy === 'string' && /^[0-9a-f]{64}$/.test(legacy);
+  if (matches) {
+    let difference = 0;
+    for (let i = 0; i < 32; i++) difference |= Number.parseInt(legacy.slice(i * 2, i * 2 + 2), 16) ^ unlockedSeed[i];
+    matches = difference === 0;
+  }
+  if (!matches) throw new Error('An old plaintext wallet key differs from this verified account wallet. It was preserved; recover the old wallet explicitly.');
+  assertExpected(checkpoint, record);
+  if (localStorage.getItem(legacyKey(checkpoint)) !== legacy) throw changed();
+  try {
+    localStorage.removeItem(legacyKey(checkpoint));
+    if (localStorage.getItem(legacyKey(checkpoint)) !== null) throw changed();
+  } catch {
+    // Leave the verified encrypted account wallet and old key recoverable.
+    throw new Error('Could not finish removing the old plaintext wallet key. Retry unlock when browser storage is available.');
+  }
+}
+
+/** Unlock the actual current local slot and finish any interrupted plaintext migration. */
+export async function unlockAccountWallet(checkpoint, credential, expectedRecord) {
+  const record = assertExpected(checkpoint, expectedRecord);
+  if (!record) throw changed();
+  const unlocked = await unlockWalletEnvelope(record.scope, record.envelope, credential);
+  try {
+    assertExpected(checkpoint, record);
+    await finalizeInterruptedMigration(checkpoint, unlocked.seed, record);
+    assertExpected(checkpoint, record);
+    return unlocked;
+  } catch (failure) {
+    unlocked.seed.fill(0);
+    unlocked.dek.fill(0);
+    throw failure;
+  }
+}
+
+/**
+ * Explicit repair of a missing/malformed active slot from the last encrypted
+ * write witness. Never silently roll back a structurally valid active wallet.
+ * Requires the user to choose recovery and to successfully decrypt that
+ * witness first. The witness survives until the replacement readback succeeds.
+ */
+export async function recoverPreviousAccountWallet(checkpoint, expectedPrevious, credential) {
+  checkCheckpoint(checkpoint);
+  const previousRaw = localStorage.getItem(previousKey(checkpoint));
+  if (previousRaw === null) throw changed();
+  const previous = parseStoredRecord(previousRaw, checkpoint);
+  if (!expectedPrevious || JSON.stringify(previous) !== JSON.stringify(normalizeRecord(expectedPrevious, checkpoint))) throw changed();
+  const activeRaw = localStorage.getItem(recordKey(checkpoint));
+  let activeValid = false;
+  if (activeRaw !== null) {
+    try { parseStoredRecord(activeRaw, checkpoint); activeValid = true; } catch { /* explicit repair path */ }
+  }
+  if (activeValid) throw new Error('A structurally valid account wallet exists. Unlock or explicitly archive it instead.');
+  const unlocked = await unlockWalletEnvelope(previous.scope, previous.envelope, credential);
+  let readback;
+  try {
+    if (localStorage.getItem(previousKey(checkpoint)) !== previousRaw
+        || localStorage.getItem(recordKey(checkpoint)) !== activeRaw) throw changed();
+    // The user is explicitly replacing a missing or unusable record, not
+    // downloading/archiving arbitrary unvalidated bytes as an encrypted vault.
+    const encoded = JSON.stringify(previous);
+    localStorage.setItem(recordKey(checkpoint), encoded);
+    const stored = inspectAccountWallet(checkpoint);
+    if (JSON.stringify(stored) !== encoded) throw changed();
+    readback = await unlockAccountWallet(checkpoint, credential, stored);
+    if (localStorage.getItem(previousKey(checkpoint)) !== previousRaw) throw changed();
+    localStorage.removeItem(previousKey(checkpoint));
+    if (localStorage.getItem(previousKey(checkpoint)) !== null) throw changed();
+    return readback;
+  } catch (failure) {
+    readback?.seed.fill(0);
+    readback?.dek.fill(0);
+    throw failure;
+  } finally {
+    unlocked.seed.fill(0);
+    unlocked.dek.fill(0);
+  }
 }
 
 // Verify what can be known on this device about the trusted service revision.
@@ -123,8 +229,12 @@ function archiveCopy(checkpoint, record) {
 export function archiveAccountWallet(checkpoint, expected) {
   const actual = assertExpected(checkpoint, expected);
   if (!actual) return null;
+  const witnessRaw = localStorage.getItem(previousKey(checkpoint));
+  const witness = witnessRaw === null ? null : parseStoredRecord(witnessRaw, checkpoint);
   const archived = archiveCopy(checkpoint, actual);
+  if (witness && JSON.stringify(witness) !== JSON.stringify(actual)) archiveCopy(checkpoint, witness);
   assertExpected(checkpoint, actual);
+  if (localStorage.getItem(previousKey(checkpoint)) !== witnessRaw) throw changed();
   localStorage.removeItem(previousKey(checkpoint));
   if (localStorage.getItem(previousKey(checkpoint)) !== null) throw changed();
   localStorage.removeItem(recordKey(checkpoint));
@@ -167,21 +277,32 @@ async function saveInternal(scope, envelope, credential, {
     if (!prior && !allowLegacy && hasLegacyWallet(checkpoint)) throw changed();
     const encoded = JSON.stringify(record);
     if (encoded.length > MAX_RECORD_LENGTH) throw invalid();
+    let witnessRaw = null;
     if (prior) {
-      // Retain one verified previous encrypted record before replacing active
-      // storage. A failed write/readback must not erase the last known copy.
-      const previous = JSON.stringify(prior);
-      localStorage.setItem(previousKey(checkpoint), previous);
-      if (localStorage.getItem(previousKey(checkpoint)) !== previous) throw changed();
+      // Retain one previous encrypted record before replacing active storage.
+      // If a prior write already left a witness, don't overwrite it with
+      // potentially damaged active ciphertext on a second failed write.
+      witnessRaw = localStorage.getItem(previousKey(checkpoint));
+      if (witnessRaw === null) {
+        witnessRaw = JSON.stringify(prior);
+        localStorage.setItem(previousKey(checkpoint), witnessRaw);
+        if (localStorage.getItem(previousKey(checkpoint)) !== witnessRaw) throw changed();
+      } else {
+        const witness = parseStoredRecord(witnessRaw, checkpoint);
+        if (!sameScope(witness.scope, scope) || witness.revision > prior.revision) throw conflict();
+      }
     }
     localStorage.setItem(recordKey(checkpoint), encoded);
     const stored = inspectAccountWallet(checkpoint);
     if (JSON.stringify(stored) !== encoded) throw changed();
     readback = await unlockWalletEnvelope(stored.scope, stored.envelope, credential);
     assertExpected(checkpoint, stored);
+    if (!allowLegacy) await finalizeInterruptedMigration(checkpoint, readback.seed, stored);
+    assertExpected(checkpoint, stored);
     if (prior) {
       // The previous encrypted copy survives interruption, but don't retain
       // obsolete wraps indefinitely after verified replacement.
+      if (localStorage.getItem(previousKey(checkpoint)) !== witnessRaw) throw changed();
       localStorage.removeItem(previousKey(checkpoint));
       if (localStorage.getItem(previousKey(checkpoint)) !== null) throw changed();
     }

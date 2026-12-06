@@ -5,7 +5,8 @@ import {
 } from '../src/account-wallet-envelope.js';
 import {
   inspectAccountWallet, saveAccountWallet, accountWalletBackup, assertRemoteWalletRevision,
-  archiveAccountWallet, recoverAccountWallet, recoverRemoteAccountWallet,
+  archiveAccountWallet, recoverAccountWallet, recoverRemoteAccountWallet, unlockAccountWallet,
+  finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
 } from '../src/account-wallet-local.js';
 
 const network = { AccountID: '11111111-1111-4111-8111-111111111111', ProfileID: 'lotus-devnet',
@@ -26,18 +27,23 @@ const previousKey = 'vase-account-vault-previous:1:' + cp;
 let storage;
 let failWrite = false;
 let corruptWrite = false;
+let failRemove = false;
 
 beforeEach(() => {
   storage = new Map();
   failWrite = false;
   corruptWrite = false;
+  failRemove = false;
   globalThis.localStorage = {
     getItem: key => storage.get(key) ?? null,
     setItem(key, value) {
       if (key === activeKey && failWrite) throw new Error('synthetic full storage');
       storage.set(key, key === activeKey && corruptWrite ? 'corrupt' : value);
     },
-    removeItem: key => storage.delete(key),
+    removeItem: key => {
+      if (failRemove && key === 'vase-regtest-disposable-seed:' + cp) throw new Error('synthetic unavailable deletion');
+      storage.delete(key);
+    },
   };
 });
 
@@ -184,4 +190,102 @@ test('explicit local switch archives verified record before clearing active slot
   assert.equal(inspectAccountWallet(cp), null);
   assert.deepEqual(JSON.parse(storage.get(archive)), prior);
   assert.equal(archiveAccountWallet(cp, null), null);
+});
+
+
+test('verified local unlock resumes interrupted plaintext migration without deleting mismatched or inaccessible keys', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, opaque);
+  clear(await saveAccountWallet(scope, envelope, opaque));
+  const prior = inspectAccountWallet(cp);
+  const legacy = 'vase-regtest-disposable-seed:' + cp;
+  const oldEncrypted = 'vase-vault:1:' + cp;
+  storage.set(legacy, '2a'.repeat(32));
+  storage.set(oldEncrypted, 'preserve ambiguous encrypted legacy');
+  await assert.rejects(unlockAccountWallet(cp, { ...opaque, secret: new Uint8Array(64) }, prior), /Could not unlock/);
+  assert.equal(storage.get(legacy), '2a'.repeat(32));
+  await assert.rejects(finalizeInterruptedMigration(cp, new Uint8Array(32), prior), /storage changed/);
+  failRemove = true;
+  await assert.rejects(unlockAccountWallet(cp, opaque, prior), /finish removing the old plaintext/);
+  assert.equal(storage.get(legacy), '2a'.repeat(32));
+  assert.deepEqual(inspectAccountWallet(cp), prior);
+  failRemove = false;
+  storage.set(legacy, '2b'.repeat(32));
+  await assert.rejects(unlockAccountWallet(cp, opaque, prior), /differs.*preserved/);
+  assert.equal(storage.get(legacy), '2b'.repeat(32));
+  storage.set(legacy, 'not a valid old key');
+  await assert.rejects(unlockAccountWallet(cp, opaque, prior), /differs.*preserved/);
+  assert.equal(storage.get(legacy), 'not a valid old key');
+  storage.set(legacy, '2a'.repeat(32));
+  const unlocked = await unlockAccountWallet(cp, opaque, prior);
+  assert.deepEqual(unlocked.seed, seed);
+  assert.ok(!storage.has(legacy));
+  assert.equal(storage.get(oldEncrypted), 'preserve ambiguous encrypted legacy');
+  clear(unlocked);
+  clear(await unlockAccountWallet(cp, opaque, prior)); // idempotent after cleanup
+});
+
+test('corrupted or missing active write can be explicitly recovered after decrypting validated previous witness', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, opaque);
+  const opened = await saveAccountWallet(scope, envelope, opaque, { revision: 4 });
+  const prior = inspectAccountWallet(cp);
+  const wrapped = await enrollWalletWrap(scope, envelope, opened, prf);
+  corruptWrite = true;
+  await assert.rejects(saveAccountWallet(scope, wrapped, prf, { expected: prior, revision: 4, synced: false }), /invalid or unsupported/);
+  assert.throws(() => inspectAccountWallet(cp), /invalid or unsupported/);
+  const witness = inspectPreviousAccountWallet(cp);
+  assert.deepEqual(witness, prior);
+  await assert.rejects(recoverPreviousAccountWallet(cp, witness, { ...opaque, secret: new Uint8Array(64) }), /Could not unlock/);
+  assert.equal(storage.get(activeKey), 'corrupt');
+  failWrite = true; corruptWrite = false;
+  await assert.rejects(recoverPreviousAccountWallet(cp, witness, opaque), /full storage/);
+  assert.deepEqual(inspectPreviousAccountWallet(cp), witness);
+  failWrite = false;
+  const recovered = await recoverPreviousAccountWallet(cp, witness, opaque);
+  assert.deepEqual(recovered.seed, seed);
+  assert.deepEqual(inspectAccountWallet(cp), prior);
+  assert.equal(inspectPreviousAccountWallet(cp), null);
+  clear(recovered);
+  // A missing active key with a witness is not a fresh wallet.
+  storage.set(previousKey, JSON.stringify(prior));
+  storage.delete(activeKey);
+  assert.throws(() => inspectAccountWallet(cp), /invalid or unsupported/);
+  await assert.rejects(saveAccountWallet(scope, envelope, opaque), /invalid or unsupported/);
+  const restored = await recoverPreviousAccountWallet(cp, inspectPreviousAccountWallet(cp), opaque);
+  assert.deepEqual(restored.seed, seed);
+  clear(restored);
+  // A previous witness cannot be selected over an active valid wallet.
+  storage.set(previousKey, JSON.stringify(prior));
+  await assert.rejects(recoverPreviousAccountWallet(cp, prior, opaque), /structurally valid/);
+  assert.deepEqual(inspectAccountWallet(cp), prior);
+  clear(opened);
+});
+
+
+test('a second failed write preserves the original usable witness; explicit archive keeps both ciphertext records', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, opaque);
+  const opened = await saveAccountWallet(scope, envelope, opaque, { revision: 4 });
+  const original = inspectAccountWallet(cp);
+  const wrapped = await enrollWalletWrap(scope, envelope, opened, prf);
+  // Simulate an interrupted previous write with valid JSON but tampered seed
+  // ciphertext in active storage; don't displace the authenticated old copy.
+  storage.set(previousKey, JSON.stringify(original));
+  const damaged = JSON.parse(JSON.stringify(original));
+  const cipher = Buffer.from(damaged.envelope.SeedCiphertext, 'base64');
+  cipher[0] ^= 1;
+  damaged.envelope.SeedCiphertext = cipher.toString('base64');
+  storage.set(activeKey, JSON.stringify(damaged));
+  failWrite = true;
+  await assert.rejects(saveAccountWallet(scope, wrapped, prf, {
+    expected: inspectAccountWallet(cp), revision: 4, synced: false,
+  }), /full storage/);
+  assert.deepEqual(inspectPreviousAccountWallet(cp), original);
+  failWrite = false;
+  const current = inspectAccountWallet(cp);
+  archiveAccountWallet(cp, current);
+  assert.equal(inspectAccountWallet(cp), null);
+  const archives = [...storage.entries()].filter(([key]) => key.includes('archived')).map(([, value]) => JSON.parse(value));
+  assert.ok(archives.some(item => JSON.stringify(item) === JSON.stringify(original)));
+  assert.ok(archives.some(item => JSON.stringify(item) === JSON.stringify(current)));
+  clear(await unlockWalletEnvelope(original.scope, original.envelope, opaque));
+  clear(opened);
 });
