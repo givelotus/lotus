@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,12 +26,13 @@ const mailLimit = 8 << 10
 var apiKeyPattern = regexp.MustCompile(`^re_[A-Za-z0-9_-]{16,128}$`)
 var relayKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 var providerID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
-var idempotencyKey = regexp.MustCompile(`^citizens/(verification|password-reset|enrollment)/[a-f0-9]{64}$`)
+var idempotencyKey = regexp.MustCompile(`^citizens/(verification|password-reset|enrollment|email-change)/[a-f0-9]{64}$`)
 
 var accountMessage = map[string]struct{ subject, action, path string }{
 	"verification":   {"Verify your Lotus account", "Verify your email", "/api/auth/verify-email"},
 	"password-reset": {"Reset your Lotus password", "Reset your password", "/review/reset-password/"},
 	"enrollment":     {"Finish setting up your Lotus account", "Finish creating your account", "/citizens/"},
+	"email-change":   {"Confirm your new Lotus email", "Confirm your email change", "/citizens/"},
 }
 
 var excludedIPv4 = []netip.Prefix{
@@ -71,8 +73,18 @@ func (s relay) validate(mail message, kind string) bool {
 		return false
 	}
 	link, err := url.Parse(parts[1])
-	return err == nil && link.User == nil && link.EscapedPath() == expected.path &&
-		link.Scheme+"://"+link.Host == s.origin
+	if err != nil || link.User != nil || link.EscapedPath() != expected.path || link.Scheme+"://"+link.Host != s.origin {
+		return false
+	}
+	if kind == "email-change" {
+		token, ok := strings.CutPrefix(link.Fragment, "email-change=")
+		if !ok || link.RawQuery != "" || link.ForceQuery || link.EscapedFragment() != "email-change="+token {
+			return false
+		}
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
+		return err == nil && len(raw) == 32 && base64.RawURLEncoding.EncodeToString(raw) == token
+	}
+	return true
 }
 
 func netmail(value string) (string, error) {
