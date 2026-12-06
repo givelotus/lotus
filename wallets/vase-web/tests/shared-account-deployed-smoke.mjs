@@ -61,7 +61,23 @@ async function newDevice() {
   const traffic = observeWalletTraffic(d.context, origins, secrets);
   const item = { ...d, traffic, secrets }; records.push(item); return item;
 }
+const opaqueLoginTimes = [];
+async function paceOpaqueLogin() {
+  // Production OPAQUE login rate limit is 10 requests/minute per subject.
+  // Pace test logins deterministically without loosening production limits.
+  const now = Date.now();
+  while (opaqueLoginTimes.length > 0 && now - opaqueLoginTimes[0] >= 62_000) {
+    opaqueLoginTimes.shift();
+  }
+  if (opaqueLoginTimes.length >= 10) {
+    const waitMs = opaqueLoginTimes[0] + 62_000 - now;
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    opaqueLoginTimes.shift();
+  }
+  opaqueLoginTimes.push(Date.now());
+}
 async function signIn(page) {
+  await paceOpaqueLogin();
   const open = page.getByTestId('lotus-account-open');
   if (await open.isVisible()) await open.click();
   await page.getByLabel('Lotus account email').fill(email);
@@ -209,6 +225,7 @@ try {
     const form = site.page.locator('form').filter({ has: site.page.getByRole('heading', { name: 'Sign in', exact: true }) });
     await form.getByLabel('Email address').fill(email);
     await form.getByLabel('Password', { exact: true }).fill(password);
+    await paceOpaqueLogin();
     await exact(form, 'Sign in').click();
     await site.page.getByText(email, { exact: true }).waitFor();
     const account = await accountRequest(site.page, 'account');
