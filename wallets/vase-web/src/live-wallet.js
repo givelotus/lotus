@@ -8,16 +8,20 @@ import { hostedPayments, profileId, expectedCheckpoint, walletCheckpoint, wallet
 const selected = hostedPayments ? qualifiedHostedPaymentChain(profileId, expectedCheckpoint) : null;
 export const paymentChain = selected?.chain ?? LOTUS_V2_REGTEST;
 
-export async function openVaseWallet(seed) {
+export async function openVaseWallet(seed, onIdentity) {
   if (!hostedPayments && LOTUS_V2_REGTEST.chainId !== regtestProfile.signing_chain_id_hex) {
     throw new Error('Open Vase at its configured address.');
   }
   const checkpoint = await walletCheckpoint();
   const chainIdentifier = paymentChain.protocolId;
   const chronikUrl = `${walletOrigin}/chronik`;
-  const storeFor = (firstAddress) => browserLotusV2WalletStore({
-    chainIdentifier, checkpointHash: checkpoint.hash, firstAddress,
-  });
+  const storeFor = (firstAddress) => {
+    onIdentity?.({ network: chainIdentifier, chainId: paymentChain.chainId,
+      checkpoint: checkpoint.hash, address: firstAddress });
+    return browserLotusV2WalletStore({
+      chainIdentifier, checkpointHash: checkpoint.hash, firstAddress,
+    });
+  };
   if (selected) {
     return LotusV2Wallet.createForTestnet({
       profileId: chainIdentifier, chainId: paymentChain.chainId, genesis: selected.profile.genesis_chronik_hex,

@@ -17,6 +17,7 @@ import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent
 import { formatXpi } from './profile.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
+import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wallet-profile.js';
 
 const props = defineProps({
@@ -31,6 +32,7 @@ const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
 const balance = ref();
+const balanceFresh = ref(false);
 const receiveAddress = ref('');
 const recipient = ref('');
 const amount = ref('');
@@ -62,6 +64,7 @@ const error = ref('');
 const syncError = ref('');
 const chainBusy = computed(() => busy.value || syncing.value);
 let wallet;
+let cacheIdentity;
 let mounted = true;
 let paymentRequestConsumed = false;
 
@@ -159,18 +162,26 @@ async function update(action) {
 async function sync() {
   if (chainBusy.value || !mounted) return;
   syncing.value = true;
+  balanceFresh.value = false;
   error.value = '';
   syncError.value = '';
   historyFresh.value = false;
   let refreshed = false;
   try {
-    const client = wallet ?? await openVaseWallet(props.seed);
+    const client = wallet ?? await openVaseWallet(props.seed, identity => {
+      if (!mounted) return;
+      if (identity.checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
+      cacheIdentity = identity;
+      balance.value = cachedBalance(identity);
+    });
     if (!mounted) return;
     wallet = client;
     walletReady.value = true;
     const nextBalance = await client.getBalance();
     if (!mounted) return;
     balance.value = nextBalance;
+    balanceFresh.value = true;
+    if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
     await updateHistory();
     refreshed = true;
   } catch (failure) {
@@ -372,7 +383,7 @@ function home() {
 }
 
 function fillMaxAmount() {
-  if (!wallet || chainBusy.value || balance.value === undefined || balance.value <= 0n) return;
+  if (!wallet || chainBusy.value || !balanceFresh.value || balance.value === undefined || balance.value <= 0n) return;
   error.value = '';
   insufficientBalanceHint.value = false;
   const candidates = wallet.coins()
@@ -472,6 +483,7 @@ async function send(event) {
         onSigned: async ({ txHash }) => {
           signedId = txHash;
           if (!mounted) return;
+          balanceFresh.value = false;
           unresolved.value = txHash;
           receipt.value = { txid: txHash, status: 'unknown' };
           payment.value = undefined;
@@ -554,6 +566,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   mounted = false;
   wallet = undefined;
+  cacheIdentity = undefined;
   payment.value = undefined;
 });
 </script>
@@ -569,7 +582,10 @@ onBeforeUnmount(() => {
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-          <p v-else role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+          <p v-if="balance !== undefined && (syncing || !balanceFresh)" role="status" class="small muted">
+            {{ syncing ? 'Syncing balance and payments…' : 'Last known balance — refresh to update.' }}
+          </p>
+          <p v-if="balance === undefined" role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
@@ -582,7 +598,7 @@ onBeforeUnmount(() => {
           <button v-if="unresolved" type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
           <button type="button" class="text-button" @click="show('settings')">Settings</button>
         </div>
-        <aside v-if="balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
+        <aside v-if="balanceFresh && balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
           <p class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
           <div class="empty-onboarding-actions">
@@ -619,14 +635,14 @@ onBeforeUnmount(() => {
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
         <p v-if="syncing" role="status" class="small muted">Checking balance and payments…</p>
-        <p v-if="balance !== undefined" class="send-balance">Spendable balance: <strong>{{ formatXpi(balance) }}</strong></p>
+        <p v-if="balance !== undefined" class="send-balance">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatXpi(balance) }}</strong></p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance.
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
         <div class="amount-header">
           <label for="live-amount">Amount in XPI</label>
-          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="chainBusy" @click="fillMaxAmount">Max</button>
+          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="chainBusy || !balanceFresh" @click="fillMaxAmount">Max</button>
         </div>
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
           autocomplete="off" placeholder="0.00" :disabled="busy" required @input="insufficientBalanceHint = false">
