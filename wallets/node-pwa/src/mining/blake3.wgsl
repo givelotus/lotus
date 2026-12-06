@@ -19,10 +19,10 @@ fn blake(data:array<u32,64>,length:u32)->array<u32,8> {
   var m:array<u32,16>;
   for(var j=0u;j<16u;j++){m[j]=data[block*16u+j];}
   let last=block+1u==blocks;
-  var v:array<u32,16>;
+  var v = array<u32,16>();
   for(var j=0u;j<8u;j++){v[j]=cv[j];}
   for(var j=0u;j<4u;j++){v[j+8u]=IV[j];}
-  v[14]=min(64u,length-block*64u);v[15]=select(0u,1u,block==0u)|select(0u,10u,last);
+  v[12]=0u;v[13]=0u;v[14]=min(64u,length-block*64u);v[15]=select(0u,1u,block==0u)|select(0u,10u,last);
   for(var r=0u;r<7u;r++) {
    mix(&v,0u,4u,8u,12u,m[0],m[1]);mix(&v,1u,5u,9u,13u,m[2],m[3]);
    mix(&v,2u,6u,10u,14u,m[4],m[5]);mix(&v,3u,7u,11u,15u,m[6],m[7]);
@@ -36,7 +36,7 @@ fn blake(data:array<u32,64>,length:u32)->array<u32,8> {
 }
 fn put(p:ptr<function,array<u32,64>>,offset:u32,value:u32) {(*p)[offset/4u]|=(value&255u)<<((offset%4u)*8u);}
 fn getHeader(offset:u32)->u32{return (header[offset/4u]>>((offset%4u)*8u))&255u;}
-fn bodyTag()->array<u32,64> {var data:array<u32,64>;
+fn bodyTag()->array<u32,64> {var data = array<u32,64>();
  put(&data,0u,76u);
  put(&data,1u,111u);
  put(&data,2u,116u);
@@ -59,7 +59,7 @@ fn bodyTag()->array<u32,64> {var data:array<u32,64>;
  put(&data,19u,121u);
  put(&data,20u,0u);
 return data;}
-fn workTag()->array<u32,64> {var data:array<u32,64>;
+fn workTag()->array<u32,64> {var data = array<u32,64>();
  put(&data,0u,76u);
  put(&data,1u,111u);
  put(&data,2u,116u);
@@ -82,7 +82,7 @@ fn workTag()->array<u32,64> {var data:array<u32,64>;
  put(&data,19u,107u);
  put(&data,20u,0u);
 return data;}
-fn idTag()->array<u32,64> {var data:array<u32,64>;
+fn idTag()->array<u32,64> {var data = array<u32,64>();
  put(&data,0u,76u);
  put(&data,1u,111u);
  put(&data,2u,116u);
