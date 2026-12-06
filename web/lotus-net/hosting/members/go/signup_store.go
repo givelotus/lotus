@@ -122,7 +122,7 @@ func migrateSignupWithRole(ctx context.Context, pool *pgxpool.Pool, runtimeRole 
 			if _, err := tx.Exec(ctx, "GRANT SELECT, INSERT ON citizens.authority_setup TO "+identifier); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, "GRANT SELECT(credential_epoch), UPDATE(credential_epoch) ON citizens.accounts TO "+identifier); err != nil {
+			if _, err := tx.Exec(ctx, "GRANT SELECT(credential_epoch), INSERT(credential_epoch), UPDATE(credential_epoch) ON citizens.accounts TO "+identifier); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, "GRANT SELECT(auth_method), INSERT(auth_method) ON citizens.sessions TO "+identifier); err != nil {
