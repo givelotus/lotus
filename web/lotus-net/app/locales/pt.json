@@ -37,7 +37,10 @@
     "updates": "Novidades",
     "legacy": "Legacy",
     "ecosystem": "Ecossistema",
-    "faq": "Perguntas frequentes"
+    "faq": "Perguntas frequentes",
+    "support": "Apoiar",
+    "socialLinks": "Redes e apoio",
+    "supportPatreon": "Apoiar no Patreon"
   },
   "language": {
     "label": "Idioma",

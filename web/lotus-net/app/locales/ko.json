@@ -37,7 +37,10 @@
     "updates": "업데이트",
     "legacy": "레거시",
     "ecosystem": "생태계",
-    "faq": "자주 묻는 질문"
+    "faq": "자주 묻는 질문",
+    "support": "후원하기",
+    "socialLinks": "소셜 및 후원",
+    "supportPatreon": "Patreon에서 후원"
   },
   "language": {
     "label": "언어",

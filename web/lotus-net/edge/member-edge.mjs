@@ -42,6 +42,12 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'POST /api/member/sponsorship/portal',
   'POST /api/member/sponsorship/refresh',
   'POST /api/member/sponsorship/title',
+
+  // Patreon OAuth tier sync
+  'GET /api/member/patreon',
+  'POST /api/member/patreon/connect',
+  'POST /api/member/patreon/title',
+  'POST /api/member/patreon/disconnect',
 ])
 
 const SCOPE_HEADER_BY_ROUTE = new Map([
@@ -163,6 +169,16 @@ function matchAllowedRoute(url, method, env) {
       return { kind: 'browser', route }
     }
     return null
+  }
+
+  if (route === 'GET /api/member/patreon/callback') {
+    const entries = Array.from(url.searchParams)
+    if (entries.length === 0 || entries.length > 4) return null
+    const allowedKeys = new Set(['code', 'state', 'error', 'error_description'])
+    for (const [k, v] of entries) {
+      if (!allowedKeys.has(k) || v.length === 0 || v.length > 512) return null
+    }
+    return { kind: 'browser', route }
   }
 
   if (url.search) return null

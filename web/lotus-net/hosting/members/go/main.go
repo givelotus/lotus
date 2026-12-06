@@ -24,10 +24,12 @@ func main() {
 		err = runMigrations(ctx)
 	case len(os.Args) == 2 && os.Args[1] == "migrate-test-funds":
 		err = runTestFundsMigration(ctx)
+	case len(os.Args) == 2 && os.Args[1] == "migrate-patreon":
+		err = runPatreonMigration(ctx)
 	case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
 		err = runNewsletterWorker(ctx)
 	default:
-		err = errors.New("usage: citizens [migrate|migrate-test-funds|reconcile-newsletter]")
+		err = errors.New("usage: citizens [migrate|migrate-test-funds|migrate-patreon|reconcile-newsletter]")
 	}
 	if err != nil {
 		log.Print(err)

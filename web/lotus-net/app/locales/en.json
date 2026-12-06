@@ -37,7 +37,10 @@
     "updates": "Updates",
     "legacy": "Legacy",
     "ecosystem": "Ecosystem",
-    "faq": "FAQ"
+    "faq": "FAQ",
+    "support": "Support",
+    "socialLinks": "Social & Support",
+    "supportPatreon": "Support on Patreon"
   },
   "language": {
     "label": "Language",

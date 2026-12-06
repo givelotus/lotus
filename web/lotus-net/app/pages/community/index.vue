@@ -93,6 +93,30 @@ useHead({
             <a href="/assets/lotus-icon.png" download>Icon PNG</a>
           </p>
         </LotusCard>
+
+        <LotusCard class="hub-card">
+          <h3>Join our social channels</h3>
+          <p>
+            Connect with Lotusia across Discord, Telegram, and Reddit for announcements, testnet
+            help, and community discussion.
+          </p>
+          <p class="hub-links">
+            <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">Discord (Lotusia) ↗</a> ·
+            <a href="https://t.me/TheLotusNetwork" target="_blank" rel="noopener noreferrer">Telegram (@TheLotusNetwork) ↗</a> ·
+            <a href="https://www.reddit.com/r/lotusproject/" target="_blank" rel="noopener noreferrer">Reddit (r/lotusproject) ↗</a>
+          </p>
+        </LotusCard>
+
+        <LotusCard class="hub-card">
+          <h3>Support Lotus on Patreon</h3>
+          <p>
+            Back independent, open-source Lotus engineering, testnet infrastructure, and
+            documentation—with Patron dev notes and automatic Lotusia Discord tier roles.
+          </p>
+          <p class="hub-links">
+            <a href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Support on Patreon ↗</a>
+          </p>
+        </LotusCard>
       </div>
     </section>
 
