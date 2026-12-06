@@ -15,6 +15,19 @@ const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIU
 const devices = [];
 let activePage;
 const recent = [];
+const opaqueStarts = [];
+// Pace against actual observed starts across fixture accounts, conservatively
+// below the 10-per-subject/minute quota. No rejected ceremony is retried.
+async function paceOpaqueStarts(reserve) {
+  for (;;) {
+    const now = Date.now();
+    while (opaqueStarts.length && opaqueStarts[0] <= now - 62_000) opaqueStarts.shift();
+    if (opaqueStarts.length + reserve <= 10) return;
+    const until = opaqueStarts[opaqueStarts.length + reserve - 11] + 62_000;
+    console.log("Browser fixture pacing: respecting actual OPAQUE subject window.");
+    await new Promise(resolve => setTimeout(resolve, Math.max(1, until - now)));
+  }
+}
 function step(name, page) {
   if (page) activePage = page;
   console.log('Browser fixture step: ' + name);
@@ -34,6 +47,7 @@ function rememberResponse(response) {
     '/api/auth/request-password-reset', '/api/auth/opaque/register/activate',
   ];
   const route = fixed.includes(pathname) ? pathname : pathname.startsWith('/api/v1/backups/') ? '/api/v1/backups/<fixture>' : null;
+  if (pathname === '/api/auth/opaque/login/start') opaqueStarts.push(Date.now());
   if (route) {
     recent.push(response.request().method() + ' ' + route + '=' + response.status());
     if (recent.length > 12) recent.shift();
@@ -235,7 +249,6 @@ try {
   const trafficA = observeWalletTraffic(a.context, origins, secretsA);
   await openWallet(a.page);
   await walletPassword(a.page, fixture);
-  const firstFixtureLoginAt = Date.now();
   step('create account wallet without upload', a.page);
   await openAccountWalletReady(a.page, 'lotus-wallet-create');
   const firstAddress = await address(a.page);
@@ -410,13 +423,7 @@ try {
   await signOutCitizens(revisionDevice);
   await backupGet(revisionDevice.context, path, freshWrite.token, 401);
 
-  // Production OPAQUE login rate limit is 10 requests/minute per subject.
-  // Wait for the initial fixture subject window to roll over before exercising
-  // password rotation and verified email change without loosening production limits.
-  const rateWindowRemainingMs = firstFixtureLoginAt + 62_000 - Date.now();
-  if (rateWindowRemainingMs > 0) {
-    await new Promise(resolve => setTimeout(resolve, rateWindowRemainingMs));
-  }
+  await paceOpaqueStarts(4);
 
   // A previously unlocked device must explicitly accept the newer verified
   // revision, then use the wallet-aware password rotation path.
@@ -435,6 +442,7 @@ try {
   await b.page.getByTestId('lotus-wallet-status').filter({ hasText: 'Account password changed' }).waitFor();
 
   stage = 'verified email change';
+  await paceOpaqueStarts(5);
   const changed = { ...fixture, password: fixture.newPassword };
   const emailDevice = await device();
   await loginCitizens(emailDevice.page, changed);
@@ -473,6 +481,7 @@ try {
   // revokes the old authority but must leave ciphertext available for an
   // independent code-assisted rewrap, never silently initialize a new seed.
   stage = 'reset does not unlock wallet; independent recovery and rewrap';
+  await paceOpaqueStarts(4);
   const resetDevice = await device({ prf: false });
   const resetPassword = fixtureIdentity().password;
   const resetTraffic = observeWalletTraffic(resetDevice.context, origins, [resetPassword, code]);
@@ -504,6 +513,7 @@ try {
   assert.ok((await address(resetDevice.page)) === firstAddress, 'Codex32 recovery after account reset changed wallet identity.');
 
   stage = 'backup deletion';
+  await paceOpaqueStarts(3);
   await settings(resetDevice.page); await walletPassword(resetDevice.page, reset);
   await resetDevice.page.getByText('Delete server backup', { exact: true }).click();
   const remove = resetDevice.page.getByTestId('lotus-wallet-delete');
