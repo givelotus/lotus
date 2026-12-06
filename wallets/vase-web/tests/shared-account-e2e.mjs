@@ -112,6 +112,18 @@ async function loginCitizens(page, identity, { legacy = false } = {}) {
   await button.click();
   await page.getByText(identity.email, { exact: true }).waitFor();
 }
+async function signOutCitizens(device) {
+  const { page, context } = device;
+  const action = exactButton(page, 'Sign out');
+  if (!(await action.isVisible())) {
+    // Public mobile account panels collapse the section rail. Exercise the
+    // actual accessible drawer rather than force-clicking a hidden control.
+    await exactButton(page, 'Sections').click();
+  }
+  await action.click();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
+  await memberStatus(context, 401);
+}
 async function openWallet(page) {
   step('open qualified Vase account UI', page);
   await page.goto(wallet + '/live.html');
@@ -308,8 +320,7 @@ try {
   await passkeysSection.getByLabel('Current password').fill(other.password);
   await exactButton(passkeysSection, 'Add passkey').click();
   await passkeysSection.getByText('Account-only fixture passkey', { exact: true }).waitFor();
-  await exactButton(stranger.page, 'Sign out').click();
-  await memberStatus(stranger.context, 401);
+  await signOutCitizens(stranger);
   await exactButton(stranger.page, 'Sign in with a passkey').click();
   await stranger.page.getByText(other.email, { exact: true }).waitFor();
   await memberEmail(stranger.context, other.email);
@@ -374,8 +385,7 @@ try {
 
   // Sign out revokes the bound assertion; a new login is required.
   stage = 'session revocation';
-  await exactButton(revisionDevice.page, 'Sign out').click();
-  await memberStatus(revisionDevice.context, 401);
+  await signOutCitizens(revisionDevice);
   await backupGet(revisionDevice.context, path, freshWrite.token, 401);
 
   // A previously unlocked device must explicitly accept the newer verified
