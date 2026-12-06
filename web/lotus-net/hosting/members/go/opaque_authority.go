@@ -578,6 +578,13 @@ func (s *signup) opaqueRegisterFinish(w http.ResponseWriter, r *http.Request, c 
 				return err
 			}
 			if f.Kind == "reset" {
+				var pending bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM citizens.opaque_flows WHERE account_id=$1 AND kind='change')`, f.AccountID).Scan(&pending); err != nil {
+					return err
+				}
+				if pending {
+					return errRotationNotReady
+				}
 				result, err := tx.Exec(ctx, `DELETE FROM citizens.password_resets WHERE account_id=$1 AND token_digest=$2 AND expires_at>clock_timestamp()`, f.AccountID, f.PurposeDigest)
 				if err != nil {
 					return err
@@ -632,7 +639,11 @@ func (s *signup) opaqueRegisterFinish(w http.ResponseWriter, r *http.Request, c 
 		return err
 	})
 	if errors.Is(err, errRotationNotReady) {
-		authError(w, http.StatusConflict, "Prepare and verify the new wallet backup before changing your password.")
+		if f.Kind == "reset" {
+			authError(w, http.StatusConflict, "A password change must be reconciled before resetting your account.")
+		} else {
+			authError(w, http.StatusConflict, "Prepare and verify the new wallet backup before changing your password.")
+		}
 		return
 	}
 	if err != nil {
