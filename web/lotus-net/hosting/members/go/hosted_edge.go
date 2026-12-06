@@ -17,16 +17,20 @@ const (
 )
 
 type hostedEdge struct {
-	browserOrigin *url.URL
-	walletOrigin  *url.URL
-	upstreamHost  string
-	secret        [32]byte
+	browserOrigin      *url.URL
+	walletOrigin       *url.URL
+	localQualification bool
+	upstreamHost       string
+	secret             [32]byte
 }
 
 func newHostedEdge(browserOrigin, upstreamHost, secret string) (*hostedEdge, error) {
+	return newHostedEdgeQualified(browserOrigin, upstreamHost, secret, false)
+}
+func newHostedEdgeQualified(browserOrigin, upstreamHost, secret string, local bool) (*hostedEdge, error) {
 	origin, err := url.Parse(browserOrigin)
 	if err != nil || origin.Scheme != "https" || browserOrigin != "https://"+origin.Host ||
-		!hostname(origin.Host) {
+		((!local && !hostname(origin.Host)) || (local && browserOrigin != "https://localhost:18444")) {
 		return nil, errors.New("Citizens requires an exact hosted HTTPS browser origin")
 	}
 	if !hostname(upstreamHost) || upstreamHost == origin.Host {
@@ -36,7 +40,7 @@ func newHostedEdge(browserOrigin, upstreamHost, secret string) (*hostedEdge, err
 	if err != nil || len(raw) != 32 {
 		return nil, errors.New("Citizens requires a 32-byte base64url edge secret")
 	}
-	return &hostedEdge{browserOrigin: origin, upstreamHost: upstreamHost, secret: [32]byte(raw)}, nil
+	return &hostedEdge{browserOrigin: origin, upstreamHost: upstreamHost, secret: [32]byte(raw), localQualification: local}, nil
 }
 
 func hostname(host string) bool {
@@ -90,10 +94,13 @@ func (edge *hostedEdge) originAllowed(origin string) bool {
 
 func (edge *hostedEdge) configureWalletOrigin(raw string) error {
 	if raw == "" {
+		if edge.localQualification {
+			return errors.New("qualified staging wallet origin required")
+		}
 		return nil
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || raw != "https://"+u.Host || !hostname(u.Host) || u.Host == edge.browserOrigin.Host || u.Host == edge.upstreamHost {
+	if err != nil || u.Scheme != "https" || raw != "https://"+u.Host || ((!edge.localQualification && !hostname(u.Host)) || (edge.localQualification && raw != "https://localhost:18443")) || u.Host == edge.browserOrigin.Host || u.Host == edge.upstreamHost {
 		return errors.New("Citizens requires an exact separate HTTPS wallet origin")
 	}
 	edge.walletOrigin = u

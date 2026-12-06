@@ -125,8 +125,7 @@ func (s *signup) signIn(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `
-			DELETE FROM citizens.sessions WHERE account_id = $1 AND expires_at <= statement_timestamp()`, id); err != nil {
+		if err := trimAuthoritySessions(ctx, tx, id); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `
