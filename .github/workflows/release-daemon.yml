@@ -61,11 +61,6 @@ jobs:
           [[ -z "$REQUESTED_TAG" || "$REQUESTED_TAG" == "$VERSION" ]]
           echo "LOTUS_RELEASE_TAG=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.93.0
-        with:
-          components: clippy
-
       - name: Install Python supported by Chronik's PyO3 bindings
         uses: actions/setup-python@v5
         with:
@@ -86,7 +81,7 @@ jobs:
             build-essential cmake ninja-build pkg-config git python3 \
             libboost-all-dev libssl-dev libevent-dev libdb++-dev \
             libsqlite3-dev libjemalloc-dev libflatbuffers-dev flatbuffers-compiler \
-            libprotobuf-dev protobuf-compiler libclang-dev libutf8proc-dev curl
+            libprotobuf-dev protobuf-compiler libclang-dev libutf8proc-dev libzstd-dev curl
           # Build and install static libnng with CMake config (nng::nng)
           git clone --depth 1 --branch v1.9.0 https://github.com/nanomsg/nng.git /tmp/nng
           cmake -S /tmp/nng -B /tmp/nng/build -GNinja \
@@ -101,7 +96,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install berkeley-db boost cmake dylibbundler flatbuffers jemalloc \
-            libevent nng ninja openssl protobuf sqlite utf8proc
+            libevent nng ninja openssl protobuf sqlite utf8proc zstd
 
       - name: Confirm the pinned V1 source is still in place
         env:
@@ -139,19 +134,15 @@ jobs:
           fi
 
       - name: Build lotusd and lotus-cli (with in-process Chronik)
-        env:
-          PYO3_PYTHON: python3
         run: |
-          SERIES=v1 daemon/scripts/build.sh -DPython_EXECUTABLE="$(command -v python3)" -DRust_TOOLCHAIN=1.93.0
+          SERIES=v1 daemon/scripts/build.sh -DPython_EXECUTABLE="$(command -v python3)"
           ./daemon/.build/v1/src/lotusd --version
           ./daemon/.build/v1/src/lotus-cli --version
 
-      - name: Check C++ and Rust suites before packaging
-        env:
-          PYO3_PYTHON: python3
+      - name: Check the C++ and Chronik suites before packaging
         run: |
-          ninja -C daemon/.build/v1 -j2 test_lotus check-crates
-          ninja -C daemon/.build/v1 -j2 check-bitcoin
+          ninja -C daemon/.build/v1 -j2 -k 0 test_lotus test_chronik_native
+          ninja -C daemon/.build/v1 -j2 check-bitcoin check-chronik-native
 
       - name: Package release archive
         shell: bash
@@ -263,7 +254,7 @@ jobs:
           body: |
             ## Lotus Daemon `${{ github.ref_name }}` (with In-Process Chronik)
 
-            Prebuilt `lotusd` and `lotus-cli` binaries for Lotus V1 mainnet, based on Bitcoin ABC `${{ env.LOTUS_RELEASE_UPSTREAM }}` with the **in-process Rust/C++ Chronik indexer** compiled in (`-DBUILD_CHRONIK=ON`). The exact source commit and tree are recorded in `release-manifest.json`.
+            Prebuilt `lotusd` and `lotus-cli` binaries for Lotus V1 mainnet, built on the ecashd engine at `${{ env.LOTUS_RELEASE_UPSTREAM }}` with the **in-process Chronik indexer** compiled in (`-DBUILD_CHRONIK=ON`) and off by default (`-chronik=1` enables it). The exact source commit and tree are recorded in `release-manifest.json`.
 
             ### Quick Start (with Chronik enabled)
             ```bash
