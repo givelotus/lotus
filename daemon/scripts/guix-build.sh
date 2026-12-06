@@ -9,7 +9,7 @@ if [[ $# != 2 ]]; then
 fi
 SOURCE="$(cd "$1" && pwd)"
 CANDIDATE="$2"
-[[ "$(uname -s)" == Linux ]] || { echo 'Guix containers require Linux; use artifact-only guix-daemon.yml CI.' >&2; exit 1; }
+[[ "$(uname -s)" == Linux ]] || { echo 'Guix containers require Linux; use the TeamCity Guix jobs or a Linux builder.' >&2; exit 1; }
 [[ ! -e "$CANDIDATE" ]] || { echo 'Build directory already exists; preserve it and select a new path.' >&2; exit 1; }
 [[ -z "$(git -C "$SOURCE" status --porcelain --untracked-files=no)" ]] || { echo 'Source has tracked modifications.' >&2; exit 1; }
 command -v guix >/dev/null

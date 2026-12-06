@@ -1,6 +1,6 @@
 # Preparing a Lotus mainnet release
 
-Published `v11.6.1` uses this legacy workflow. For future component-prefixed
+Published `v11.6.1` was prepared this way. For future component-prefixed
 releases, use [component release preparation](component-releases.md), which
 reuses this version/Arch/Docker/network generator inside one atomic candidate.
 
@@ -69,7 +69,7 @@ nodes and commits changes, so it is not executed against an operational checkout
 `update-electrum-checkpoints.sh` queries eCash Electrum servers and modifies
 Electrum application checkpoints; those are not Lotus daemon checkpoints.
 The inherited `contrib/release/github-release.sh` still targets Bitcoin ABC API
-endpoints and GUIX artifacts; the maintained GitHub workflow replaces that path.
+endpoints and GUIX artifacts; it is not used. Releases are built on TeamCity.
 Release-note archiving is left to explicit editorial review; the inherited
 recipe reads ABC notes and is not blindly run as a Lotus release-note generator.
 
@@ -128,37 +128,40 @@ mainnet validation is recorded in the custom-assembler audit; the prepared
 candidate alone never establishes source correctness. Preserve existing releases
 until the reviewed candidate completes the publication path.
 
-Commit reviewed candidate changes and merge them normally. Run artifact-only CI
-against that exact commit, then inspect/download checksums and packaged binaries:
+Commit reviewed candidate changes and merge them normally. This repository has
+no GitHub Actions workflows; release builds run on TeamCity
+(`https://ci.chancellor.dev`), defined in `chancellordev/chancellor.dev` under
+`infra/ci/.teamcity/`. A Lotus Legacy release is tagged `vX.Y.Z` on the `lotusv1`
+branch of `givelotus/lotusd` and belongs in the releases of `givelotus/lotusd`,
+with `SHA256SUMS` and a `release-manifest.json` recording the source repository,
+commit and tree. Nothing is published to `givelotus/lotus`.
 
-```sh
-gh workflow run release-daemon.yml --repo givelotus/lotus --ref REVIEW_BRANCH
-```
-
-After the same exact reviewed commit reaches `origin/main`, publication is an
-explicit separate operation, requiring the successful artifact-only validation
-run for that commit:
+The `--publish` mode below was written for the removed `v*` tag workflow and no
+longer completes a release: it requires a successful GitHub Actions validation
+run and pushes a tag to `givelotus/lotus` that nothing now builds. It is
+described here because the code and its tests remain:
 
 ```sh
 python3 daemon/scripts/prepare-release.py --upstream /path/to/isolated/abc \
   --publish --reviewed-commit FULL_40_CHARACTER_COMMIT --validation-run RUN_ID
 ```
 
-This rechecks generated metadata, clean checkout, exact remote main, and CI
+It rechecks generated metadata, clean checkout, exact remote main, and CI
 identity/success. Both origin fetch and push URLs must each resolve to exactly
 one canonical `givelotus/lotus` GitHub HTTPS or SSH URL. Local paths, other
 repositories, multiple destinations, and noncanonical URLs are rejected before
-network access or tag creation. It creates and pushes a **new** annotated tag; tag CI rebuilds,
-checks, and publishes assets. Existing local or remote tags are refused, so this
+network access or tag creation. It creates and pushes a **new** annotated tag. Existing local or remote tags are refused, so this
 operation cannot republish `v11.6.0`. Do not delete a tag to bypass this check.
 A transport error may leave a local tag: reconcile the remote before retrying.
 Publication is not deployment; replacing the production executable is separate.
 
 ## Build reproducibility scope
 
-Current Lotus release CI builds natively with CMake/Ninja, Ubuntu packages and
-Homebrew. It runs neither Gitian nor Guix. The pinned ABC source includes
+Releases through v12.7.2 were built natively by the removed GitHub Actions
+workflow with CMake/Ninja, Ubuntu packages and Homebrew. It ran neither Gitian
+nor Guix. The pinned ABC source includes
 `contrib/guix/` machinery with Chronik support, but that path has not been
 adapted and validated for Lotus, including the published arm64 macOS target.
 Deterministic patch replay and source archives are verified; bit-for-bit binary
-reproducibility is not established by the current workflow.
+reproducibility was not established by that workflow. See
+[Guix builds](guix-builds.md) for the reproducible path.

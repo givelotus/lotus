@@ -83,9 +83,13 @@ lotus/
 ├── wallets/
 │   └── vase/            # Flutter mobile wallet (vase-client Dart) + Go vase-server
 ├── miner/               # GPU miner (OpenCL)
-├── docs/                # Current Lotus protocol specifications, legacy archive, and guides
-└── .github/workflows/   # CI/CD: release-daemon.yml builds & publishes lotusd + Chronik binaries on v* tags
+└── docs/                # Current Lotus protocol specifications, legacy archive, and guides
 ```
+
+CI and releases run on TeamCity (`https://ci.chancellor.dev`). The job definitions live in
+`chancellordev/chancellor.dev` under `infra/ci/.teamcity/`; this repository has no GitHub
+Actions workflows and none may be added. Node releases are published to the releases of
+`givelotus/lotusd` (Lotus and Lotus Legacy) and `givelotus/ecashd`, never to `givelotus/lotus`.
 
 Lotus owns the Nakamoto TypeScript SDK. CashWeb and the web/desktop wallet live in [Rapture](https://github.com/givelotus/rapture) and consume the SDK.
 

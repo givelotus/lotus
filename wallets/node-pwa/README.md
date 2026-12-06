@@ -240,12 +240,14 @@ cmake -B build -DWALLET_PWA_BUNDLE=$PWD/dist/node-pwa-0.1.0.tar.gz \
       -DWALLET_PWA_BUNDLE_SHA256=$(cut -d' ' -f1 dist/node-pwa-0.1.0.tar.gz.sha256)
 ```
 
-Configure fails if the hash does not match. Release builds take the bundle
-from a GitHub release asset instead: `.github/workflows/node-pwa.yml` runs the
-tests and lint, packs twice and compares, uploads the bundle as an artifact,
-and on a `node-pwa-vX.Y.Z` tag publishes the tarball and its `.sha256`. The
-daemon's pin (the depends recipe and `daemon/wallet-pwa-version`) is then
-bumped by hand.
+Configure fails if the hash does not match. CI and release packaging run on
+TeamCity. `1. Lotus CI checks` (`Lotus_SourceLayout`) runs the tests and lint,
+packs twice and compares, and keeps the bundle as a build artifact whenever
+`wallets/node-pwa/` changes on `main`. For a `node-pwa-vX.Y.Z` release,
+`2. Lotus Node PWA release candidate` (`Lotus_NodePwaReleaseCandidate`) verifies
+the package built from the pinned release commit, and the daemon release
+qualification job packages the same pinned commit into the node. The daemon's
+pin (the depends recipe and `daemon/wallet-pwa-version`) is bumped by hand.
 
 ## Built-in Lotus V2 pool mining
 
