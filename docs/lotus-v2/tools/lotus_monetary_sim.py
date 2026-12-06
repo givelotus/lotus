@@ -228,11 +228,14 @@ def attention(r: np.ndarray, p: dict) -> np.ndarray:
 
 def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9,
              shock="none", years: float = 40.0, dt: float = 1.0, rec_days: float = 30.0,
-             seed: int = 7, exact: bool = False, growth: float = 0.0) -> dict[str, np.ndarray]:
+             seed: int = 7, exact: bool = False, growth: float = 0.0,
+             ad_usd: float = 0.0, ad_growth: float = 0.0) -> dict[str, np.ndarray]:
     """Integrate the coupled system. Returns arrays recorded every rec_days, shape (t, n).
 
     `ceiling` and `shock` may be scalars or per-path arrays. `growth` is the real
-    growth rate of the per-user balance ceiling (long-horizon stress only)."""
+    growth rate of the per-user balance ceiling (long-horizon stress only). `ad_usd` is
+    attention spending burned per user per year, set in dollars and so paid in fewer XPI
+    as the price rises; `ad_growth` is its real growth rate."""
     n = len(p["h0"])
     if exact and n != 1:
         raise ValueError("exact mode runs one path")
@@ -384,6 +387,8 @@ def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9
         fee_burn = (burn_blk - own) * blocks
         underclaim = np.minimum(own * blocks, boot + tail_iss)
         explicit = p["burn_frac"] * flt * dty
+        if ad_usd:
+            explicit = explicit + ad_usd * math.exp(ad_growth * t) * N * dty / np.maximum(P, 1e-30)
         miner_fee = fee_burn  # the unburned half of the fees goes to the coinbase
 
         # --- supply, selling and float ---------------------------------------------
