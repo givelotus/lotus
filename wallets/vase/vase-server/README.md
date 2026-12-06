@@ -55,3 +55,37 @@ GOTOOLCHAIN=local go build -o /tmp/vase-migrate ./migrate
 
 Set `STORAGE_BACKEND=memory` for local ephemeral testing without PostgreSQL, or
 configure `DB_STRING` and run `go run ./migrate` for PostgreSQL persistence.
+
+## Account-scoped backup persistence (internal candidate, not enabled)
+
+The storage package includes an internal backup CAS interface and disposable
+memory/PostgreSQL implementations. It is **not** an exposed API or a wallet
+backup feature. The ordinary migration and startup do not create the backup
+table or install a backup route. Run the tests against their isolated fixtures,
+not a live database. The separate explicit schema bootstrap is exercised only
+in the isolated tests.
+
+Each record is scoped to immutable account and wallet UUIDs plus a profile,
+chain ID, genesis and checkpoint. The candidate typed envelope accepts only
+fixed-size ciphertext/nonce and metadata fields, with a bounded list of
+independent OPAQUE and optional WebAuthn PRF wraps of a data encryption key.
+These are storage-level format constraints, not a cryptographic verification
+of encryption. The server does not receive secret keys in any defined field.
+The candidate format must be independently reviewed with interoperable client
+encryption, recovery and authenticated binding before establishing an API.
+
+One exact expected revision wins, including concurrent first writes. Revision
+zero means absent; successful writes advance it by exactly one. An older
+credential epoch cannot overwrite a record written with a newer epoch. This
+is not authentication or a revocation oracle: future callers must derive the
+account identity and current epoch from the shared account authority, check
+audience/expiry/scope and reauthentication, and resolve the chain binding from
+the trusted profile registry. A caller-supplied account ID, epoch or profile
+alone is never authorization. Invalid/corrupt records are not interpreted as
+uninitialized wallets.
+
+There is deliberately no deletion/reset API, account migration, client
+encryption, published envelope format, membership dependency or deployment
+change in this foundation. Credential rotation, recovery, backup consent and
+freshness, retention/deletion, least-privilege database roles and authenticated
+service integration remain required before enabling it.
