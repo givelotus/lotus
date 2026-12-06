@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "ログイン",
+    "createHeading": "アカウントを作成",
+    "email": "メールアドレス",
+    "password": "パスワード",
+    "forgotPassword": "パスワードをお忘れですか？",
+    "emailLink": "メールでリンクを受け取る",
+    "joinFree": "Lotusia に無料で参加できます。ウォレットは不要です。"
+  },
   "navigation": {
     "skip": "本文へスキップ",
     "home": "Lotus ホーム",

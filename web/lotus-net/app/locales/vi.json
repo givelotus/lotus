@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "Đăng nhập",
+    "createHeading": "Tạo tài khoản",
+    "email": "Địa chỉ email",
+    "password": "Mật khẩu",
+    "forgotPassword": "Quên mật khẩu?",
+    "emailLink": "Gửi liên kết qua email",
+    "joinFree": "Tham gia Lotusia miễn phí. Bạn không cần ví."
+  },
   "navigation": {
     "skip": "Chuyển đến nội dung",
     "home": "Trang chủ Lotus",

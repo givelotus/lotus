@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "Mag-sign in",
+    "createHeading": "Gumawa ng account",
+    "email": "Email address",
+    "password": "Password",
+    "forgotPassword": "Nakalimutan ang password?",
+    "emailLink": "Magpadala ng link sa email",
+    "joinFree": "Sumali sa Lotusia nang libre. Hindi kailangan ng wallet."
+  },
   "navigation": {
     "skip": "Lumaktaw sa nilalaman",
     "home": "Tahanan ng Lotus",

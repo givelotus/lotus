@@ -10,15 +10,32 @@ for(const [engine,type] of Object.entries({chromium,webkit})){
     const page=await browser.newPage({viewport:{width:320,height:700}})
     const request=page.getByRole('button',{name:'Email me a link',exact:true})
     let posts=0
+    let signedIn=false
+    let signInPosts=0
     await page.route('**/_nuxt/*.js',async r=>{await settle(700); await r.continue()})
     await page.route('**/assets/lotus-primary.png',async r=>{await settle(800); await r.continue()})
-    await page.route('**/api/member',async r=>{throw Error('Anonymous homepage should not query the account API')})
+    await page.route('**/api/member',async r=>{
+      assert.ok(signedIn,'Anonymous homepage should not query the account API')
+      await r.fulfill({json:{email,subscribed:false}})
+    })
+    await page.route('**/api/auth/sign-in/email',async r=>{
+      assert.deepEqual(r.request().postDataJSON(),{email,password:'a-test-password-in-a-local-fixture'})
+      signInPosts++
+      signedIn=true
+      await r.fulfill({json:{status:true}})
+    })
+    await page.route('**/api/auth/sign-out',async r=>{
+      signedIn=false
+      await r.fulfill({json:{status:true}})
+    })
     await page.route('**/api/auth/start-enrollment',async r=>{posts++;await settle(350);await r.fulfill({json:{status:true}})})
     await page.route('**/api/auth/enrollment-details',async r=>{await settle(300);await r.fulfill({json:{email}})})
     await page.route('**/api/auth/complete-enrollment', async r=>{assert.equal(r.request().postDataJSON().lotusUpdates,true);await r.fulfill({json:{status:true}})})
     const navigation=page.goto(base+'/citizens/',{waitUntil:'commit'})
     await navigation
     await heading(page,'Create an account').waitFor()
+    await heading(page,'Sign in').waitFor()
+    assert.ok((await heading(page,'Sign in').boundingBox()).y < (await heading(page,'Create an account').boundingBox()).y)
     // Reading geometry before rendering-blocking styles have loaded only measures
     // unpainted HTML. Use the first styled animation frame as the baseline.
     await page.waitForFunction(()=>document.querySelector('#site-masthead .bar') && getComputedStyle(document.querySelector('#site-masthead .bar')).display==='flex')
@@ -27,13 +44,13 @@ for(const [engine,type] of Object.entries({chromium,webkit})){
     await page.waitForLoadState('load')
     assert.equal((await heading(page,'Lotusia Citizens').boundingBox()).y,initial)
     assert.equal(await page.locator('.session-status').evaluate(x=>x.getBoundingClientRect().height).catch(()=>0)<=1,true)
-    await page.getByLabel('Email address').fill(email)
+    await page.getByRole('form',{name:'Create an account'}).getByLabel('Email address').fill(email)
     await request.dblclick()
     await heading(page,'Check your inbox').waitFor()
     assert.equal(posts,1)
     assert.equal(await request.count(),0)
     await page.getByRole('button',{name:'Use a different email'}).click()
-    await page.getByLabel('Email address').fill(email)
+    await page.getByRole('form',{name:'Create an account'}).getByLabel('Email address').fill(email)
     await request.click()
     await heading(page,'Check your inbox').waitFor()
     assert.equal(posts,1)
@@ -49,6 +66,19 @@ for(const [engine,type] of Object.entries({chromium,webkit})){
     await password.fill('a-test-password-in-a-local-fixture')
     await page.getByRole('button',{name:'Create account and get updates'}).click()
     await heading(page,'Sign in').waitFor()
+    await page.setViewportSize({width:1280,height:800})
+    assert.ok((await heading(page,'Sign in').boundingBox()).x < (await heading(page,'Create an account').boundingBox()).x)
+    const signIn=page.getByRole('form',{name:'Sign in'})
+    const signUp=page.getByRole('form',{name:'Create an account'})
+    assert.equal(await signIn.getByLabel('Email address').inputValue(),email)
+    await signUp.getByLabel('Email address').fill('different@example.test')
+    await signIn.getByLabel('Password',{exact:true}).fill('a-test-password-in-a-local-fixture')
+    await signIn.getByRole('button',{name:'Sign in',exact:true}).click()
+    await page.getByRole('navigation',{name:'Citizens sections'}).waitFor()
+    assert.equal(signInPosts,1)
+    await page.getByRole('button',{name:'Sign out',exact:true}).click()
+    await heading(page,'Sign in').waitFor()
+    assert.equal(await signUp.getByLabel('Email address').inputValue(),'')
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await page.close()
     const ctx=await browser.newContext({viewport:{width:1280,height:800}})

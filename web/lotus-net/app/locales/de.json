@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "Anmelden",
+    "createHeading": "Konto erstellen",
+    "email": "E-Mail-Adresse",
+    "password": "Passwort",
+    "forgotPassword": "Passwort vergessen?",
+    "emailLink": "Link per E-Mail erhalten",
+    "joinFree": "Tritt Lotusia kostenlos bei. Du benötigst keine Wallet."
+  },
   "navigation": {
     "skip": "Zum Inhalt springen",
     "home": "Lotus-Startseite",
