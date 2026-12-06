@@ -11,7 +11,7 @@ import GithubSlugger from 'github-slugger'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
 const repo = path.resolve(project, '../..')
-const revision = '93ba635c4b464fd6b5e8b8ec24d0e0a2b3f947e1'
+const revision = '4e6f8abd4b0c830b568e07d9a39bd4044ad39c3d'
 const shortRev = revision.slice(0, 8)
 const base = '/developers/specs/'
 const source = 'docs/lotus-v2/'
