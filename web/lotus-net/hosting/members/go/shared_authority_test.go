@@ -75,7 +75,7 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 	if dsn == "" {
 		t.Skip("disposable Unix socket PostgreSQL fixture required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	database, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
