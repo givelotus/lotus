@@ -130,6 +130,7 @@ const authRoutes = new Set([
   'POST /api/auth/opaque/login/finish',
   'POST /api/auth/opaque/register/start',
   'POST /api/auth/opaque/register/finish',
+  'POST /api/auth/opaque/register/cancel',
   'POST /api/auth/passkey/login/begin',
   'POST /api/auth/passkey/login/finish',
   'POST /api/auth/passkey/register/begin',
