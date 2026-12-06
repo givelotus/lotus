@@ -7320,7 +7320,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "pending",
       "input_commit": "bbb7b6ceb5717ee0c3c3d97b4668f8715c9fa68a",
-      "reviewed_reference_tip": "888ea5bb868a41e72298ff37be96e8f75a606ce9",
+      "reviewed_reference_tip": "7d69c0d3749553a9d70ca60527ce6c504d8d4ced",
       "reviewed_reference_tree": "2f67d96795f6c3e6236fbb189838bc28e420a97e",
       "commits": [
         {
@@ -8689,19 +8689,19 @@
           "subject": "Set the Lotus daemon version to 12.8.2"
         },
         {
-          "commit": "8ab04b52edf4199ed133aa07476d2061c67c98af",
+          "commit": "ed4382c28247c497e7a5eba2671a7e210bb21023",
           "parents": [
             "3a84ed24cb3362affbe999fc8b90bc3a41540482"
           ],
           "subject": "Add release notes for Lotus 12.8.2"
         },
         {
-          "commit": "888ea5bb868a41e72298ff37be96e8f75a606ce9",
+          "commit": "7d69c0d3749553a9d70ca60527ce6c504d8d4ced",
           "parents": [
-            "8ab04b52edf4199ed133aa07476d2061c67c98af",
-            "40a04b328e86eb82fbdd92e37c5a142d3e8ac8fe"
+            "ed4382c28247c497e7a5eba2671a7e210bb21023",
+            "888ea5bb868a41e72298ff37be96e8f75a606ce9"
           ],
-          "subject": "chore(v1): bridge historical pin 40a04b328e86 via -s ours",
+          "subject": "chore(v1): bridge historical pin 888ea5bb868a via -s ours",
           "bridge_ours": true
         }
       ],
