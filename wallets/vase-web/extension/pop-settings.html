@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vase · Automatic payments</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+    body { margin: 0 auto; padding: 1rem 1.25rem; max-width: 46rem; }
+    h1 { font-size: 1.35rem; } h2 { font-size: 1.1rem; margin-top: 1.5rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .35rem .4rem; border-bottom: 1px solid #8884; vertical-align: top; overflow-wrap: anywhere; }
+    .note { font-size: .9rem; opacity: .85; }
+    label { display: block; margin: .5rem 0; }
+    button { font: inherit; padding: .25rem .6rem; }
+    input[type=password], input[type=text], input[type=url] { font: inherit; width: 100%; max-width: 28rem; box-sizing: border-box; }
+    .phrase { font-family: ui-monospace, monospace; padding: .6rem; border: 1px solid #8886; overflow-wrap: anywhere; user-select: all; }
+    .error { color: #c0392b; } fieldset { border: 1px solid #8884; margin: .75rem 0; } [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Automatic payments</h1>
+    <p class="note">Vase pays x402 and prepaid (POP) offers only on the private loopback regtest lab.</p>
+    <h2>Wallet</h2>
+    <p class="note">This extension keeps its own Lotus regtest wallet. Its key is encrypted with your password on this browser profile, and unlocked keys stay in memory only. Test funds only.</p>
+    <p id="vault-status" role="status"></p>
+    <p id="vault-error" class="error" role="alert" hidden></p>
+    <form id="vault-create" hidden>
+      <label>Chronik URL (loopback regtest only) <input type="url" id="create-chronik" autocomplete="off"></label>
+      <label>New password (at least 12 characters) <input type="password" id="create-password" autocomplete="new-password" minlength="12" required></label>
+      <button type="submit">Create wallet</button>
+    </form>
+    <form id="vault-unlock" hidden>
+      <label>Password <input type="password" id="unlock-password" autocomplete="current-password" required></label>
+      <button type="submit">Unlock</button>
+    </form>
+    <div id="vault-details" hidden>
+      <dl>
+        <dt>Receive address</dt><dd><code id="vault-address"></code></dd>
+        <dt>Balance (confirmed)</dt><dd id="vault-balance"></dd>
+        <dt>Chronik</dt><dd id="vault-chronik"></dd>
+      </dl>
+      <button type="button" id="vault-lock">Lock now</button>
+    </div>
+    <fieldset id="vault-backup" hidden>
+      <legend>Backup phrase</legend>
+      <p>Write this down and keep it private. It restores the wallet without your password. Vase shows it once; to see it again you need your password.</p>
+      <p class="phrase" id="backup-phrase"></p>
+      <form id="backup-confirm">
+        <label>Type the last eight characters to confirm you saved it <input type="text" id="backup-suffix" autocomplete="off" spellcheck="false" required></label>
+        <button type="submit">I saved it</button>
+      </form>
+    </fieldset>
+    <p id="backup-warning" class="error" hidden>The backup phrase was not confirmed. Reveal it and save it before you fund this wallet.</p>
+    <form id="vault-reveal" hidden>
+      <label>Password, to show the backup phrase <input type="password" id="reveal-password" autocomplete="current-password" required></label>
+      <button type="submit">Show backup phrase</button>
+    </form>
+    <form id="vault-reset" hidden>
+      <label>Type RESET to delete this wallet from the extension. Funds are lost without the backup phrase. <input type="text" id="reset-confirm" autocomplete="off" required></label>
+      <button type="submit">Reset wallet</button>
+    </form>
+    <h2>Grants</h2>
+    <p class="note">A grant lets one site buy prepaid access to one audience without asking, up to its limits.</p>
+    <table><thead><tr><th>Site</th><th>Audience</th><th>Per purchase</th><th>Spent / total</th><th>Expires</th><th></th></tr></thead>
+      <tbody id="grants"></tbody></table>
+    <h2>Prepaid tokens</h2>
+    <table><thead><tr><th>Site</th><th>Audience</th><th>Scope</th><th>Remaining</th><th>Expires</th><th></th></tr></thead>
+      <tbody id="tokens"></tbody></table>
+    <h2>Recent purchases</h2>
+    <table><thead><tr><th>Site</th><th>Audience</th><th>Price</th><th>State</th><th>Transaction</th></tr></thead>
+      <tbody id="purchases"></tbody></table>
+    <h2>Options</h2>
+    <label><input type="checkbox" id="announce"> Tell a page that Vase can pay, only after it asked for a Lotus payment</label>
+    <p class="note">Adds <code>data-vase-x402="lotus-xpi"</code> to that page. Off by default: any page that returns a 402 could use it to learn that Vase is installed.</p>
+    <label><input type="checkbox" id="demo-payer"> Use the loopback demo wallet (x402-lotus demo-api, mock payments)</label>
+    <p class="note">Instead of the wallet above, pay through demo-api's mock chain. The demo wallet moves no coins.</p>
+  </main>
+  <script type="module" src="pop-settings.js"></script>
+</body>
+</html>

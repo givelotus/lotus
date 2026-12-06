@@ -1,17 +1,20 @@
 {
   "manifest_version": 3,
   "name": "Vase Wallet Preview",
-  "description": "Test fixture approvals and check Lotus regtest chain identity on the private loopback lab.",
-  "version": "0.1.0",
+  "description": "Test fixture approvals, check Lotus regtest chain identity and pay x402 offers on the private loopback lab.",
+  "version": "0.2.0",
   "icons": { "192": "icon-192.png" },
   "action": { "default_title": "Vase", "default_popup": "index.html" },
+  "options_page": "pop-settings.html",
   "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["declarativeNetRequestWithHostAccess", "webRequest", "webNavigation", "storage", "alarms"],
+  "host_permissions": ["http://127.0.0.1/*"],
   "content_scripts": [{
     "matches": ["http://127.0.0.1/*"],
     "js": ["content.js"],
     "all_frames": false
   }],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' data:"
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:*; img-src 'self' data:"
   }
 }

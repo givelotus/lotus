@@ -48,3 +48,14 @@ if ((liveCheck || location.href === merchantUrl) && window.top === window) {
     }
   });
 }
+
+// Optional x402 presence announcement (off by default). The background answers only for a
+// top-level page whose own origin returned a 402 with a lotus-xpi offer in this tab.
+if (window.top === window) {
+  const announce = () => { document.documentElement.dataset.vaseX402 = 'lotus-xpi'; };
+  chrome.runtime.onMessage.addListener((message, sender) => {
+    if (sender.id === chrome.runtime.id && message?.type === 'vase-pop-announce' && message.origin === location.origin) announce();
+  });
+  chrome.runtime.sendMessage({ type: 'vase-pop-announce-query' })
+    .then(reply => { if (reply?.announce === true) announce(); }, () => {});
+}

@@ -1,12 +1,7 @@
-import { decrypt, encrypt } from '@metamask/browser-passworder';
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { bytesToHex } from '@noble/hashes/utils';
 import { decodeRecoveryCode } from './recovery-code.js';
-import { Buffer } from 'buffer/';
+import { readSeed, sealSeed, seedPattern } from './vault-envelope.js';
 
-// browser-passworder uses the Node Buffer API to encode the Web Crypto envelope.
-globalThis.Buffer ??= Buffer;
-const format = 'vase-regtest-key-backup/1';
-const seedPattern = /^[0-9a-f]{64}$/;
 const recordKey = checkpoint => `vase-vault:1:${checkpoint}`;
 const legacyKey = checkpoint => `vase-regtest-disposable-seed:${checkpoint}`;
 
@@ -51,25 +46,6 @@ export function archiveVault(checkpoint) {
   return archiveKey;
 }
 
-async function readSeed(sealed, password, checkpoint, mode) {
-  if (typeof sealed !== 'string' || sealed.length > 8192) throw new Error('Invalid Vase backup.');
-  let seed;
-  try {
-    const envelope = JSON.parse(sealed);
-    if (envelope.keyMetadata?.algorithm !== 'PBKDF2'
-        || envelope.keyMetadata.params?.iterations !== 900000) throw new Error();
-    const payload = await decrypt(password, sealed);
-    if (payload?.format !== format || typeof payload.seed !== 'string' || !seedPattern.test(payload.seed)) throw new Error();
-    if (payload.checkpoint !== checkpoint) throw new Error('checkpoint');
-    seed = hexToBytes(payload.seed);
-  } catch (error) {
-    if (error.message === 'checkpoint') throw new Error('This backup belongs to a different Lotus test network.');
-    if (mode === 'unlock') throw new Error('Incorrect password. Try again.');
-    throw new Error('Could not open the backup. Check your password and backup file.');
-  }
-  return seed;
-}
-
 // Caller holds an exclusive Web Lock from opening through locking the wallet.
 export async function openVault(checkpoint, password, mode, file) {
   const current = vaultStatus(checkpoint);
@@ -85,7 +61,7 @@ export async function openVault(checkpoint, password, mode, file) {
     const newSeed = mode === 'recover' ? decodeRecoveryCode(file, checkpoint)
       : legacy === null ? crypto.getRandomValues(new Uint8Array(32)) : null;
     try {
-      sealed = await encrypt(password, { format, checkpoint, seed: legacy ?? bytesToHex(newSeed) });
+      sealed = await sealSeed(password, checkpoint, legacy ?? bytesToHex(newSeed));
     } finally { newSeed?.fill(0); }
   } else {
     sealed = mode === 'restore' ? file : backup(checkpoint);

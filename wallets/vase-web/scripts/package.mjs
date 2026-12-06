@@ -38,7 +38,8 @@ const extensionHtml = (await readFile('dist/index.html', 'utf8'))
   .replace(/^.*rel="manifest".*\n/m, '');
 await writeFile(`${extensionDir}/index.html`, extensionHtml);
 await copyFile('extension/manifest.json', `${extensionDir}/manifest.json`);
-for (const [entry, format] of [['background', 'es'], ['content', 'iife']]) {
+for (const page of ['pop-approval.html', 'pop-settings.html']) await copyFile(`extension/${page}`, `${extensionDir}/${page}`);
+for (const [entry, format] of [['background', 'es'], ['content', 'iife'], ['pop-approval', 'es'], ['pop-settings', 'es']]) {
   await build({
     configFile: false,
     build: {

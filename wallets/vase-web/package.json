@@ -3,12 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#frank-lotus-commitment": "@vase/frank-wallet/packages/wallet/lotus/commitment.js",
+    "#frank-codex32": "@vase/frank-wallet/packages/codex32/src/bip93-codex32.js"
+  },
   "scripts": {
     "build": "vite build && node scripts/package.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4180 --strictPort",
-    "test": "node --test tests/profile.test.js tests/nakamoto-parity.test.js tests/connect-identity.test.js tests/issue-payout-wire.test.js tests/starter-funds-cycle.test.js tests/pay-request.test.js tests/contacts.test.js",
+    "test": "node --test tests/profile.test.js tests/nakamoto-parity.test.js tests/connect-identity.test.js tests/issue-payout-wire.test.js tests/starter-funds-cycle.test.js tests/pay-request.test.js tests/contacts.test.js tests/pop-client.test.js tests/extension-vault.test.js tests/extension-payer.test.js tests/pop-tab-binding.test.js",
     "test:browser": "node tests/browser.mjs",
-    "sdk:prepare": "node scripts/prepare-nakamoto.mjs",
+    "test:pop-browser": "node tests/pop-browser.mjs",
+    "test:pop-e2e": "node tests/pop-regtest-e2e/headless.mjs",
+    "test:pop-e2e-browser": "node tests/pop-regtest-e2e/browser.mjs",
+    "sdk:prepare": "node scripts/prepare-nakamoto.mjs && node scripts/prepare-frank-wallet.mjs",
     "prebuild": "npm run sdk:prepare && node --test tests/nakamoto-parity.test.js",
     "pretest": "npm run sdk:prepare",
     "pretest:browser": "npm run sdk:prepare",
