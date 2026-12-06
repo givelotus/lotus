@@ -14,8 +14,10 @@ defineProps({
 .compact-address {
   display: flex;
   direction: ltr;
+  inline-size: 100%;
   min-inline-size: 0;
   max-inline-size: 100%;
+  overflow: hidden;
   white-space: nowrap;
   font: 0.8rem/1.6 ui-monospace, monospace;
 }

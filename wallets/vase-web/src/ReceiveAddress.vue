@@ -153,9 +153,16 @@ async function copyAddress() {
 </template>
 
 <style scoped>
-.receive-address, .address-details { min-inline-size: 0; }
+.receive-address, .address-details { min-inline-size: 0; max-inline-size: 100%; }
 .receive-code { display: grid; justify-items: center; }
-.address-value { display: grid; align-items: center; min-block-size: 5rem; }
+.address-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 5rem;
+}
 .address-label { margin: .5rem 0 .2rem; }
 .receive-address textarea { resize: none; block-size: 4.7rem; }
 .receive-status, .request-feedback { min-block-size: 1.45rem; margin: .25rem 0 0; }
@@ -165,9 +172,9 @@ async function copyAddress() {
 .split-helper { display: flex; align-items: end; flex-wrap: wrap; gap: .45rem; }
 .split-helper label { width: 100%; }
 .split-helper input { max-width: 7rem; }
-.receive-address .actions { margin-top: .8rem; gap: .35rem; }
+.receive-address .actions { display: flex; flex-wrap: wrap; margin-top: .8rem; gap: .35rem; }
 .receive-address .actions button { min-block-size: 2.8rem; white-space: nowrap; }
-.receive-address .actions .text-button { min-inline-size: 11rem; }
+.receive-address .actions .text-button { min-inline-size: 0; }
 .qr-frame {
   display: grid;
   place-items: center;
