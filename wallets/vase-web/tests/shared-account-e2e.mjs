@@ -185,11 +185,21 @@ async function lock(page) {
   await home(page); await settings(page); await exactButton(page, 'Lock wallet').click();
   await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
 }
+async function openAccountWalletReady(page, testid) {
+  const action = page.getByTestId(testid);
+  await action.waitFor();
+  // Initial setup's network qualification was completed before the action
+  // became visible. This next independent node-profile response proves the
+  // newly mounted wallet initiated its own actual wallet open/sync.
+  const opened = page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok());
+  await action.click();
+  assert.ok((await opened).ok(), 'Wallet did not initiate its independent qualified network open.');
+  await exactButton(page, 'Receive').waitFor();
+}
 async function passkeyUnlock(page) {
   const open = page.getByTestId('lotus-account-open');
   if (await open.isVisible()) await open.click();
-  await exactButton(page, 'Sign in with passkey').click();
-  await exactButton(page, 'Receive').waitFor();
+  await openAccountWalletReady(page, 'lotus-wallet-passkey-unlock');
 }
 let stage = 'legacy account migration';
 try {
@@ -211,7 +221,7 @@ try {
   await openWallet(a.page);
   await walletPassword(a.page, fixture);
   step('create account wallet without upload', a.page);
-  await a.page.getByTestId('lotus-wallet-create').click();
+  await openAccountWalletReady(a.page, 'lotus-wallet-create');
   const firstAddress = await address(a.page);
   const { code, shares } = await recoveryCode(a.page);
   secretsA.push(code, ...shares);
@@ -244,7 +254,7 @@ try {
   await openWallet(b.page);
   await walletPassword(b.page, fixture);
   await b.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
-  await b.page.getByTestId('lotus-wallet-restore').click();
+  await openAccountWalletReady(b.page, 'lotus-wallet-restore');
   assert.ok((await address(b.page)) === firstAddress, 'Device B did not restore the same wallet.');
   await addPasskey(b.page, fixture, 'Fixture device B');
   await optInBackup(b.page, fixture);
@@ -389,7 +399,7 @@ try {
   const trafficChanged = observeWalletTraffic(changedDevice.context, origins, [fixture.password, fixture.newPassword, code]);
   await openWallet(changedDevice.page); await walletPassword(changedDevice.page, changed);
   await changedDevice.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
-  await changedDevice.page.getByTestId('lotus-wallet-restore').click();
+  await openAccountWalletReady(changedDevice.page, 'lotus-wallet-restore');
   assert.ok((await address(changedDevice.page)) === firstAddress, 'Password rotation changed recovered wallet identity.');
 
   // Account reset is intentionally not wallet recovery. An account reset
@@ -422,7 +432,7 @@ try {
   await resetDevice.page.getByLabel('Vase recovery code').fill(code);
   await resetDevice.page.getByText('Recover and reconcile the latest server backup', { exact: true }).click();
   await resetDevice.page.getByLabel('I choose to update this wallet’s existing encrypted server backup using my verified recovery code.').check();
-  await resetDevice.page.getByTestId('lotus-wallet-recover-server').click();
+  await openAccountWalletReady(resetDevice.page, 'lotus-wallet-recover-server');
   await resetDevice.page.getByTestId('lotus-wallet-recovery-notice').waitFor();
   assert.ok((await address(resetDevice.page)) === firstAddress, 'Codex32 recovery after account reset changed wallet identity.');
 
