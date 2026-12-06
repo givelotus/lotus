@@ -180,13 +180,14 @@ func (p *passkeyService) updateCredential(ctx context.Context, tx pgx.Tx, id pgt
 }
 
 func (p *passkeyService) removeCredential(ctx context.Context, tx pgx.Tx, principal passkeyPrincipal, id pgtype.UUID) error {
-	var exists, fallback bool
+	var exists, fallback, pendingRotation bool
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS(SELECT 1 FROM citizens.passkeys WHERE id = $1 AND account_id = $2 AND rp_id = $3),
 		       EXISTS(SELECT 1 FROM citizens.accounts WHERE id = $2 AND password_hash <> '')
 		         OR EXISTS(SELECT 1 FROM citizens.opaque_credentials WHERE account_id = $2)
-		         OR EXISTS(SELECT 1 FROM citizens.passkeys WHERE account_id = $2 AND rp_id = $3 AND id <> $1)`,
-		id, principal.AccountID, p.rp.Config.RPID).Scan(&exists, &fallback)
+		         OR EXISTS(SELECT 1 FROM citizens.passkeys WHERE account_id = $2 AND rp_id = $3 AND id <> $1),
+		       EXISTS(SELECT 1 FROM citizens.opaque_flows WHERE account_id = $2 AND kind = 'change')`,
+		id, principal.AccountID, p.rp.Config.RPID).Scan(&exists, &fallback, &pendingRotation)
 	if err != nil {
 		return err
 	}
@@ -195,6 +196,15 @@ func (p *passkeyService) removeCredential(ctx context.Context, tx pgx.Tx, princi
 	}
 	if !fallback {
 		return errPasskeyLast
+	}
+	// A pending OPAQUE password change may have frozen the remote wallet
+	// backup at the current epoch. Even an expired row still owns that fence
+	// until the account authority successfully reconciles it. Do not advance
+	// the epoch, delete the row, or clear its originating session here.
+	// The caller already holds the same account row lock as all rotation
+	// begin/check/cancel operations, making this guard atomic.
+	if pendingRotation {
+		return errPasskeyRotation
 	}
 	result, err := tx.Exec(ctx, `
 		DELETE FROM citizens.passkeys WHERE id = $1 AND account_id = $2 AND rp_id = $3`,

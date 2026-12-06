@@ -42,11 +42,12 @@ const (
 )
 
 var (
-	errPasskeyInvalid = errors.New("invalid passkey ceremony")
-	errPasskeyAuth    = errors.New("fresh account authentication required")
-	errPasskeyRate    = errors.New("too many passkey attempts")
-	errPasskeyLimit   = errors.New("too many enrolled passkeys")
-	errPasskeyLast    = errors.New("cannot remove the last account credential")
+	errPasskeyInvalid  = errors.New("invalid passkey ceremony")
+	errPasskeyAuth     = errors.New("fresh account authentication required")
+	errPasskeyRate     = errors.New("too many passkey attempts")
+	errPasskeyLimit    = errors.New("too many enrolled passkeys")
+	errPasskeyLast     = errors.New("cannot remove the last account credential")
+	errPasskeyRotation = errors.New("pending account credential rotation")
 )
 
 type passkeyConfig struct {
@@ -193,6 +194,8 @@ func passkeyRespondError(w http.ResponseWriter, err error) {
 		authError(w, http.StatusConflict, "Remove an existing passkey before adding another.")
 	case errors.Is(err, errPasskeyLast):
 		authError(w, http.StatusConflict, "Set up another sign-in method before removing this passkey.")
+	case errors.Is(err, errPasskeyRotation):
+		authError(w, http.StatusConflict, "Complete or cancel the pending password change before removing a passkey.")
 	default:
 		sessionUnavailable(w)
 	}
