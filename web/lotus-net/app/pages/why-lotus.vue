@@ -4,6 +4,8 @@ import LotusButton from "../components/ui/LotusButton.vue"
 import LotusCard from "../components/ui/LotusCard.vue"
 
 const { t } = useI18n({ useScope: "global" })
+const config = useRuntimeConfig().public
+const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/live.html")
 
 useHead({
   title: () => t("whyLotus.pageTitle"),
@@ -150,9 +152,9 @@ useHead({
     <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="try-it-now" class="cta-band">
       <h2 id="try-it-now">Feel it in 30 seconds</h2>
       <p>
-        Reading about better money only goes so far. Open <strong>Vase Web</strong> on the public testnet,
-        claim free test XPI, and send a payment to a friend or watch it settle in Explorer—zero cash value,
-        zero signup, zero risk.
+        Reading about better money only goes so far. Open <strong>Vase Web</strong> in any
+        browser—zero install, zero signup—then mine free test XPI in Citizens or ask a friend to
+        send you a first gift and watch it settle in Explorer.
       </p>
       <div class="hero-actions">
         <LotusButton to="/wallets/#vase" variant="primary">Open Vase Web</LotusButton>
@@ -283,7 +285,7 @@ useHead({
             block) with sub-cent everyday fees.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design (2020)</a> ·
             <a href="/developers/specs/mempool-reconciliation/">Lotus Mempool Reconciliation spec</a> ·
             <a href="/developers/specs/decisions/resources-and-parameters/">Lotus Resources &amp; Parameters spec</a>
@@ -300,7 +302,7 @@ useHead({
             compact stateless coin proofs, faster sync, and safe reverse pruning.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://www.cs.umd.edu/~mwh/papers/gpads.pdf" target="_blank" rel="noopener">Miller et al., Authenticated Data Structures (2012)</a> ·
             <a href="https://eprint.iacr.org/2016/683" target="_blank" rel="noopener">Dahlberg et al., Sparse Merkle Trees (2016)</a> ·
             <a href="https://developers.diem.com/papers/jellyfish-merkle-tree/2021-01-14.pdf" target="_blank" rel="noopener">Gao et al., Jellyfish Merkle Tree (2020)</a> ·
@@ -323,7 +325,7 @@ useHead({
             batch-verify in parallel in O(n).
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki" target="_blank" rel="noopener">BIP 143 (Lau &amp; Wuille, 2016)</a> ·
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki" target="_blank" rel="noopener">BIP 340 Schnorr (Wuille et al., 2020)</a> ·
             <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf" target="_blank" rel="noopener">O’Connor et al., BLAKE3 (2020)</a> ·
@@ -345,7 +347,7 @@ useHead({
             <code>cu</code> cost bounds—so wallets verify exact outputs and maximum fees before signing.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0114.mediawiki" target="_blank" rel="noopener">BIP 114</a> /
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0117.mediawiki" target="_blank" rel="noopener">BIP 117 (MAST)</a> ·
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki" target="_blank" rel="noopener">BIP 341 (Taproot)</a> ·
@@ -364,7 +366,7 @@ useHead({
             post-consensus reorg resistance, while keeping PoW as the permissionless sybil anchor.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://arxiv.org/abs/1906.08936" target="_blank" rel="noopener">Team Rocket et al., Snowflake to Avalanche (2019)</a> ·
             <a href="https://e.cash/upgrade" target="_blank" rel="noopener">eCash Avalanche Post-Consensus</a> ·
             <a href="/developers/specs/snowstorm/">Lotus Snowstorm spec</a>
@@ -380,7 +382,7 @@ useHead({
             </i18n-t>
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://www.cs.princeton.edu/~arvindn/publications/mining_CCS.pdf" target="_blank" rel="noopener">Carlsten et al., On the Instability of Bitcoin Without the Block Reward (ACM CCS 2016)</a> ·
             <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design / EIP-1559 (2020)</a> ·
             <a href="/research/papers/consensus-energy-en.pdf">Chancellor, Consensus &amp; Energy</a> ·
@@ -397,7 +399,7 @@ useHead({
             </i18n-t>
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://eprint.iacr.org/2019/226" target="_blank" rel="noopener">Bünz et al., FlyClient (IEEE S&amp;P 2020)</a> ·
             <a href="/developers/specs/header-history-tree/">Lotus Header History Tree spec</a> ·
             <a href="/developers/specs/decisions/resources-and-parameters/">Resources &amp; Parameters spec</a>
@@ -414,7 +416,7 @@ useHead({
             in parallel across CPU cores with no global state lock.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>
+            <strong>Research &amp; specs:</strong>{{ ' ' }}
             <a href="https://cashtokens.org/docs/spec/chip/" target="_blank" rel="noopener">Dreyzehner, CashTokens (CHIP-2022-02)</a> ·
             <a href="/developers/specs/consensus/">Lotus Consensus spec</a>
           </p>
@@ -551,6 +553,19 @@ useHead({
         </table>
       </div>
     </section>
+
+    <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="try-closing" class="cta-band">
+      <h2 id="try-closing">Don’t take our word for it—try it in 30 seconds</h2>
+      <p>
+        Open Vase Web on the public testnet, verify every output and fee before you sign, or read
+        the full protocol specification.
+      </p>
+      <div class="hero-actions">
+        <LotusButton :href="vaseUrl" external variant="primary">Open Vase Web ↗</LotusButton>
+        <LotusButton to="/get-started/" variant="secondary">Get started guide</LotusButton>
+        <a class="text-link" href="/developers/specs/">Read the specs</a>
+      </div>
+    </LotusCard>
   </main>
 </template>
 
@@ -760,10 +775,16 @@ useHead({
 .chain-matrix {
   margin: 2.5rem 0 1.5rem;
 }
+.chain-matrix .compare-wrap {
+  width: min(94vw, 72rem);
+  max-width: none;
+  margin-inline-start: 50%;
+  transform: translateX(-50%);
+}
 .chain-matrix-table th,
 .chain-matrix-table td {
-  font-size: 0.86rem;
-  padding: 0.65rem 0.7rem;
+  font-size: 0.83rem;
+  padding: 0.55rem 0.6rem;
 }
 .chain-matrix-table thead th:last-child,
 .chain-matrix-table tbody td:last-child {
@@ -780,6 +801,13 @@ useHead({
   font-weight: 800;
 }
 .chain-matrix-table tbody th {
-  min-width: 9.5rem;
+  min-width: 8rem;
+}
+@media (max-width: 48rem) {
+  .chain-matrix .compare-wrap {
+    width: auto;
+    margin-inline-start: 0;
+    transform: none;
+  }
 }
 </style>

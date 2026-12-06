@@ -51,9 +51,10 @@
     "metaTitle": "Lotus · Money is what we make it.",
     "metaDescription": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
     "hero": {
+      "eyebrow": "Sound money for everyone on Earth",
       "headingPrefix": "Money is what ",
       "headingEmphasis": "we make it.",
-      "promise": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
+      "promise": "Broken money quietly taxes every hour of human work. Lotus (XPI) is open digital cash built from first principles to replace it—instant, impossible to silently inflate, safe to sign, and started by giving it away.",
       "ctaWallet": "Open Vase Web",
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers"
@@ -137,7 +138,7 @@
       "try": {
         "eyebrow": "Start in 30 seconds",
         "title": "Send your first payment",
-        "body": "Open Vase Web in any browser, claim free test XPI, and send a payment to a friend or watch it settle on-chain—zero install and zero signup.",
+        "body": "Open Vase Web in any browser—zero install, zero signup—then mine free test XPI in Citizens or ask a friend to send you a first gift and watch it settle in seconds.",
         "ctaStart": "Get started",
         "ctaJoin": "Join Lotusia",
         "ctaClaim": "Claim test XPI",
@@ -389,10 +390,10 @@
     "sub": "A circle of people paying each other in Lotus grows slowly, then all at once.",
     "open": "View full screen",
     "highlight": {
-      "free": "Lotus is still essentially free.",
-      "act": "Get some early. Bring everyone you can.",
-      "body": "On the data we have, the people who arrive before the tipping point receive most of the supply, and every person you onboard brings that point closer.",
-      "disclaimer": "These are simulations. This is not financial advice."
+      "free": "Every monetary network starts at zero—",
+      "act": "and flips all at once when enough neighbors accept it.",
+      "body": "In Lotus, there is no venture premine and no central bank: the earliest communities who build real circles of trade distribute the supply before the tipping point.",
+      "disclaimer": "Illustrative model — updated simulations in progress. Not financial advice."
     },
     "units": {
       "cents": "{n}¢",

@@ -129,7 +129,7 @@ useHead({
             Built for direct local buying, selling, and community trade with built-in Lotus wallet
             connection and reputation.
           </p>
-          <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">Open staging.fairclassifieds.com ↗</a>
+          <a href="https://staging.fairclassifieds.com" target="_blank" rel="noopener noreferrer">Open staging preview ↗</a>
         </LotusCard>
       </div>
     </section>

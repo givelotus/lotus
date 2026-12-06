@@ -51,9 +51,10 @@
     "metaTitle": "Lotus · La monnaie est ce que nous en faisons.",
     "metaDescription": "De l’argent liquide numérique que vous détenez vous-même : instantané, sûr à chaque clic, impossible à diluer en silence et lancé en le donnant.",
     "hero": {
+      "eyebrow": "Une monnaie saine pour chacun sur Terre",
       "headingPrefix": "La monnaie est ce que ",
       "headingEmphasis": "nous en faisons.",
-      "promise": "De l’argent liquide numérique que vous détenez vous-même : instantané, sûr à chaque clic, impossible à diluer en silence et lancé en le donnant.",
+      "promise": "Une monnaie défaillante taxe silencieusement chaque heure de travail humain. Lotus (XPI) est de l’argent liquide numérique ouvert, bâti à partir des premiers principes pour la remplacer : instantané, impossible à diluer en secret, sûr à signer et lancé en le donnant.",
       "ctaWallet": "Ouvrir Vase Web",
       "ctaWhy": "Pourquoi Lotus ?",
       "ctaDevelopers": "Pour les développeurs"
@@ -137,7 +138,7 @@
       "try": {
         "eyebrow": "Démarrez en 30 secondes",
         "title": "Envoyez votre premier paiement",
-        "body": "Ouvrez Vase Web dans n’importe quel navigateur, obtenez des XPI de test gratuits et envoyez un paiement à un proche ou observez sa confirmation sur la chaîne — sans installation ni inscription.",
+        "body": "Ouvrez Vase Web dans n’importe quel navigateur — sans installation ni inscription — puis minez gratuitement des XPI de test dans Citizens ou demandez à un proche de vous envoyer un premier cadeau et regardez le règlement se faire en quelques secondes.",
         "ctaStart": "Démarrer",
         "ctaJoin": "Rejoindre Lotusia",
         "ctaClaim": "Obtenir des XPI de test",
@@ -389,10 +390,10 @@
     "sub": "Un cercle de personnes qui se paient en Lotus grandit lentement, puis d’un seul coup.",
     "open": "Afficher en plein écran",
     "highlight": {
-      "free": "Lotus est encore pratiquement gratuit.",
-      "act": "Procurez-vous-en tôt. Amenez tous ceux que vous pouvez.",
-      "body": "D’après les données dont nous disposons, ceux qui arrivent avant le point de bascule reçoivent l’essentiel de l’offre, et chaque personne que vous amenez rapproche ce point.",
-      "disclaimer": "Ce sont des simulations. Ceci ne constitue pas un conseil financier."
+      "free": "Tout réseau monétaire part de zéro —",
+      "act": "et bascule d’un seul coup dès que suffisamment de voisins l’acceptent.",
+      "body": "Avec Lotus, il n’y a ni préminage pour fonds d’investissement ni banque centrale : les premières communautés qui bâtissent de vrais cercles d’échange répartissent l’offre avant le point de bascule.",
+      "disclaimer": "Modèle illustratif — simulations mises à jour en cours. Ceci n’est pas un conseil financier."
     },
     "units": {
       "cents": "{n} ¢",

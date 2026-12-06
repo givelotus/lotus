@@ -1,4 +1,7 @@
 <script setup>
+import LotusButton from '../components/ui/LotusButton.vue'
+import LotusCard from '../components/ui/LotusCard.vue'
+
 const config = useRuntimeConfig().public
 const localReview = useLocalReview()
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
@@ -68,7 +71,7 @@ useHead({
         <li v-if="config.publicWallet">
           <h3>Send test XPI with a friend</h3>
           <p>
-            Open Vase Web, claim free test XPI<template v-if="config.publicMining"> or mine it in your browser</template>,
+            Open Vase Web, mine free test XPI in Citizens or ask a friend for a first gift,
             and feel how fast a payment settles. Test XPI has no cash value.
           </p>
           <NuxtLink to="/get-started/#get-xpi">Get test XPI</NuxtLink>
@@ -156,7 +159,7 @@ useHead({
           <p>
             <strong>Lotus Vase</strong> (web and mobile) and <NuxtLink to="/rapture/">Rapture</NuxtLink>
             let people keep their own keys and pay directly without a bank account or international
-            card. <NuxtLink to="/developers/">Explorer v2</NuxtLink> publishes open chain data and
+            card. <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">Explorer</a> publishes open chain data and
             reference metrics anyone can verify.
           </p>
         </li>
@@ -309,6 +312,18 @@ useHead({
       <p v-if="localReview && config.memberPilot"><NuxtLink to="/review/account/#support-title">Preview sponsorship in Citizens</NuxtLink></p>
       <p v-if="localReview && config.integratedReview"><NuxtLink to="/review/membership/">Preview a Lotusia membership card</NuxtLink></p>
     </section>
+
+    <LotusCard as="section" tone="tinted" padding="spacious" class="gameplan-cta" aria-labelledby="gameplan-cta-heading">
+      <h2 id="gameplan-cta-heading">Start the first circle where you live</h2>
+      <p>
+        Open Vase Web on the public testnet to try your first payment, or print a free sheet of
+        Lotus stickers for your next local meetup or shop counter.
+      </p>
+      <div class="gameplan-cta-actions">
+        <LotusButton to="/get-started/" variant="primary">Get started</LotusButton>
+        <LotusButton to="/community/stickers/" variant="secondary">Print the sticker sheet</LotusButton>
+      </div>
+    </LotusCard>
   </main>
 </template>
 
@@ -562,5 +577,25 @@ useHead({
   border-radius: 0 0.75rem 0.75rem 0;
   font-size: 0.91rem;
   line-height: 1.5;
+}
+.gameplan-cta {
+  margin-top: 2.5rem;
+  gap: 0.75rem;
+}
+.gameplan-cta h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin: 0;
+  font-size: 1.45rem;
+  color: var(--purple);
+}
+.gameplan-cta p {
+  margin: 0;
+}
+.gameplan-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
 }
 </style>

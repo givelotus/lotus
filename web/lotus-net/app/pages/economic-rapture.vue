@@ -1,10 +1,13 @@
 <script setup>
 import { useI18n } from "vue-i18n"
+import LotusButton from "../components/ui/LotusButton.vue"
 
 // The full-viewport view of the economic-rapture infographic. It is an ordinary
 // route, not an overlay: the site masthead and footer step aside and the bar
 // below carries the way back.
 const { t } = useI18n({ useScope: "global" })
+const config = useRuntimeConfig().public
+const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/live.html")
 
 useHead({
   title: () => t("raptureInfographic.page.title"),
@@ -44,9 +47,13 @@ async function toggleFullscreen() {
       </button>
     </div>
     <EconomicRaptureInfographic />
-    <p class="rapture-more">
-      <NuxtLink to="/research/#money">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
-    </p>
+    <div class="rapture-more">
+      <div class="rapture-more-actions">
+        <LotusButton :href="vaseUrl" external variant="primary">Open Vase Web ↗</LotusButton>
+        <LotusButton to="/get-started/" variant="secondary">Get started</LotusButton>
+      </div>
+      <NuxtLink class="rapture-paper-link" to="/research/#money">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
+    </div>
   </main>
 </template>
 
@@ -108,7 +115,23 @@ body.rapture-fullview .site-footer {
   margin: 0 auto;
 }
 .rapture-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 1.4rem;
   max-width: 118rem;
-  margin: 1.6rem auto 0;
+  margin: 1.8rem auto 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e3dae6;
+}
+.rapture-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.rapture-paper-link {
+  font-weight: 700;
 }
 </style>

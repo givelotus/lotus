@@ -782,6 +782,10 @@ const phases = computed(() => [
     gap: 1.3rem;
     min-width: 0;
   }
+  .ri-col:first-child {
+    position: sticky;
+    top: 1.5rem;
+  }
   .ri .ri-title {
     font-size: clamp(2.6rem, 4.1cqi, 4.6rem);
   }

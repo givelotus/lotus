@@ -51,9 +51,10 @@
     "metaTitle": "Lotus · Tiền tệ do chính chúng ta định nghĩa.",
     "metaDescription": "Tiền mặt kỹ thuật số do bạn tự nắm giữ — tức thì, an toàn khi nhấn gửi, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
     "hero": {
+      "eyebrow": "Tiền tệ lành mạnh cho mọi người trên Trái Đất",
       "headingPrefix": "Tiền tệ do chính ",
       "headingEmphasis": "chúng ta định nghĩa.",
-      "promise": "Tiền mặt kỹ thuật số do bạn tự nắm giữ — tức thì, an toàn khi nhấn gửi, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
+      "promise": "Đồng tiền hỏng âm thầm đánh thuế từng giờ lao động của con người. Lotus (XPI) là tiền mặt kỹ thuật số mở được xây dựng từ nguyên lý gốc để thay thế nó—tức thì, không thể âm thầm lạm phát, an toàn khi ký và bắt đầu bằng việc trao tặng.",
       "ctaWallet": "Mở Vase Web",
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển"
@@ -137,7 +138,7 @@
       "try": {
         "eyebrow": "Bắt đầu trong 30 giây",
         "title": "Gửi giao dịch đầu tiên của bạn",
-        "body": "Mở Vase Web trên bất kỳ trình duyệt nào, nhận XPI thử nghiệm miễn phí và gửi thanh toán cho bạn bè hoặc theo dõi xác nhận trên chuỗi — không cần cài đặt, không cần đăng ký.",
+        "body": "Mở Vase Web trên bất kỳ trình duyệt nào—không cần cài đặt, không cần đăng ký—sau đó đào XPI thử nghiệm miễn phí trong Citizens hoặc nhờ một người bạn gửi tặng khoản đầu tiên và xem giao dịch hoàn tất chỉ trong vài giây.",
         "ctaStart": "Bắt đầu ngay",
         "ctaJoin": "Tham gia Lotusia",
         "ctaClaim": "Nhận XPI thử nghiệm",
@@ -389,10 +390,10 @@
     "sub": "Một vòng tròn những người trả tiền cho nhau bằng Lotus lớn lên chậm rãi, rồi bùng lên cùng lúc.",
     "open": "Xem toàn màn hình",
     "highlight": {
-      "free": "Lotus hiện vẫn gần như miễn phí.",
-      "act": "Hãy nhận sớm. Rủ thêm càng nhiều người càng tốt.",
-      "body": "Theo dữ liệu hiện có, những người đến trước điểm bùng phát nhận phần lớn nguồn cung, và mỗi người bạn đưa vào mạng lưới kéo điểm ấy đến gần hơn.",
-      "disclaimer": "Đây là các mô phỏng. Đây không phải là lời khuyên tài chính."
+      "free": "Mọi mạng lưới tiền tệ đều bắt đầu từ con số không—",
+      "act": "và bùng nổ đồng loạt khi đủ nhiều người xung quanh chấp nhận nó.",
+      "body": "Trong Lotus, không có lượng đào trước cho quỹ đầu tư và không có ngân hàng trung ương: những cộng đồng đầu tiên xây dựng vòng tròn giao thương thực sự sẽ phân phối nguồn cung trước điểm bùng phát.",
+      "disclaimer": "Mô hình minh họa — các mô phỏng cập nhật đang được tiến hành. Không phải lời khuyên tài chính."
     },
     "units": {
       "cents": "{n}¢",

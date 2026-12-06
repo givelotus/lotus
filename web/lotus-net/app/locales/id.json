@@ -51,9 +51,10 @@
     "metaTitle": "Lotus · Uang adalah apa yang kita buat sendiri.",
     "metaDescription": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
     "hero": {
+      "eyebrow": "Uang yang sehat untuk semua orang di Bumi",
       "headingPrefix": "Uang adalah apa yang ",
       "headingEmphasis": "kita buat sendiri.",
-      "promise": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+      "promise": "Uang yang rusak diam-diam memajaki setiap jam kerja manusia. Lotus (XPI) adalah uang tunai digital terbuka yang dibangun dari prinsip dasar untuk menggantikannya—instan, mustahil diinflasi diam-diam, aman ditandatangani, dan dimulai dengan membagikannya secara cuma-cuma.",
       "ctaWallet": "Buka Vase Web",
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang"
@@ -137,7 +138,7 @@
       "try": {
         "eyebrow": "Mulai dalam 30 detik",
         "title": "Kirim pembayaran pertama Anda",
-        "body": "Buka Vase Web di peramban mana saja, klaim XPI uji gratis, lalu kirim pembayaran ke teman atau saksikan penyelesaiannya secara on-chain—tanpa pemasangan dan tanpa pendaftaran.",
+        "body": "Buka Vase Web di peramban mana saja—tanpa instalasi, tanpa pendaftaran—lalu tambang XPI uji gratis di Citizens atau minta teman mengirim hadiah pertama Anda dan lihat transaksinya selesai dalam hitungan detik.",
         "ctaStart": "Mulai",
         "ctaJoin": "Gabung Lotusia",
         "ctaClaim": "Klaim XPI uji",
@@ -389,10 +390,10 @@
     "sub": "Lingkaran orang yang saling membayar dengan Lotus tumbuh perlahan, lalu sekaligus.",
     "open": "Lihat layar penuh",
     "highlight": {
-      "free": "Lotus pada dasarnya masih gratis.",
-      "act": "Dapatkan lebih awal. Ajak sebanyak mungkin orang.",
-      "body": "Berdasarkan data yang kami miliki, orang yang datang sebelum titik balik menerima sebagian besar suplai, dan setiap orang yang Anda ajak bergabung mendekatkan titik itu.",
-      "disclaimer": "Ini adalah simulasi. Ini bukan nasihat keuangan."
+      "free": "Setiap jaringan moneter dimulai dari nol—",
+      "act": "dan berbalik seketika saat cukup banyak tetangga menerimanya.",
+      "body": "Di Lotus, tidak ada premine modal ventura dan tidak ada bank sentral: komunitas paling awal yang membangun lingkaran perdagangan nyata mendistribusikan pasokan sebelum titik balik.",
+      "disclaimer": "Model ilustratif — simulasi terbaru sedang berlangsung. Bukan nasihat keuangan."
     },
     "units": {
       "cents": "{n}¢",
