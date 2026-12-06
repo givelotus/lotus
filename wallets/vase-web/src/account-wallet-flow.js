@@ -1,0 +1,358 @@
+import { createBackupClient, sameWalletScope, matchWalletChain } from './account-backup-client.js';
+import {
+  createWalletEnvelope, unlockWalletEnvelope, enrollWalletWrap, removeWalletWrap, deriveAccountWalletId, walletEnvelopeDigest,
+} from './account-wallet-envelope.js';
+import {
+  inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet,
+} from './account-wallet-local.js';
+import { selectVaseTestnetProfile } from './testnet-review-profile.js';
+import { decodeRecoveryCode } from './recovery-code.js';
+import { createAccountClient } from '../../../sdk/typescript/lotus-account/index.mjs';
+
+function accountRealm() {
+  // One immutable bundle can carry separate PUBLIC pins for exact named
+  // stage and production origins. Never infer a relying-party ID from a
+  // request or use a server-supplied identity pin as its own trust anchor.
+  const config=import.meta.env?.VITE_LOTUS_ACCOUNT_REALMS;
+  if(!config)return null;
+  try {
+    const realms=JSON.parse(config);
+    const realm=Object.hasOwn(realms,location.origin)?realms[location.origin]:null;
+    if(!realm || typeof realm.rpId!=='string'||!realm.rpId||typeof realm.serverPublicKey!=='string'||!realm.serverPublicKey)throw new Error();
+    return realm;
+  }catch{throw new Error('This Vase origin is not configured for shared account authentication.');}
+}
+export function newAccountClient() {
+  const realm=accountRealm();
+  if(!realm) throw new Error('Shared Lotus account authentication is not configured.');
+  return createAccountClient({opaqueLoader:()=>import('@serenity-kit/opaque'),expectedServerKey:realm.serverPublicKey});
+}
+export function walletCredential(auth, kind) {
+  const secret=kind==='opaque-export' ? auth.exportKey : auth.prfKey;
+  if (!(secret instanceof Uint8Array) || !auth.credentialId || !Number.isSafeInteger(auth.keyEpoch)) {
+    throw new Error(kind==='webauthn-prf'
+      ? 'This passkey signed in but does not support wallet unlock. Use your Lotus account password or recovery code.'
+      : 'The Lotus account could not provide a wallet unlock key.');
+  }
+  return {kind,credentialId:auth.credentialId,keyEpoch:auth.keyEpoch,secret};
+}
+export function clearAuthMaterial(auth) {
+  auth?.exportKey?.fill?.(0);
+  auth?.prfKey?.fill?.(0);
+}
+export function clearUnlocked(opened) {
+  opened?.seed?.fill?.(0);
+  opened?.dek?.fill?.(0);
+}
+function assertAccountRecord(record, auth, chain) {
+  if (!record || record.scope.AccountID!==auth.accountId || !matchWalletChain(record.scope,chain)) {
+    throw new Error('This wallet belongs to a different Lotus account or network.');
+  }
+}
+function equalSeed(a,b) {
+  return a?.length===b?.length && a.every((byte,index)=>byte===b[index]);
+}
+export async function openLocalPasskeyWallet(authority, record, mapping) {
+  if(!record?.passkeyCredentials.some(item=>item.credentialId===mapping.credentialId && item.publicCredentialId===mapping.publicCredentialId)) {
+    throw new Error('This passkey is not enrolled for wallet unlock.');
+  }
+  const rpId=accountRealm()?.rpId;
+  if(!rpId)throw new Error('Offline passkey unlock is not configured for this wallet. Sign in online.');
+  const wrap=record.envelope.Wraps.find(item=>item.Kind==='webauthn-prf'&&item.CredentialID===mapping.credentialId);
+  const secret=await authority.evaluatePasskeyPRF(mapping.publicCredentialId,{rpId});
+  try {
+    if(!secret||!wrap)throw new Error('This passkey cannot unlock the local wallet.');
+    return await unlockWalletEnvelope(record.scope,record.envelope,{
+      kind:'webauthn-prf',credentialId:wrap.CredentialID,keyEpoch:wrap.KeyEpoch,secret});
+  }finally{secret?.fill(0);}
+}
+export async function inspectCloudWallets(authority, auth, chain) {
+  const api=createBackupClient(authority,auth,chain);
+  await api.qualify();
+  return api.list();
+}
+
+// Caller holds the wallet's exclusive Web Lock. The current check is made
+// before every persistent transition, including after network round trips.
+export async function openAccountWallet({action, auth, credential, authority, chain, checkpoint,
+  selected, legacyPassword,legacySeed,recoveryCode,ensureCurrent}) {
+  const api=createBackupClient(authority,auth,chain);
+  const prior=inspectAccountWallet(checkpoint);
+  let opened;
+  try {
+    if (action==='unlock') {
+      assertAccountRecord(prior,auth,chain);
+      opened=await unlockWalletEnvelope(prior.scope,prior.envelope,credential);
+      ensureCurrent();
+      return opened;
+    }
+    if(action==='recover-account') {
+      if(credential.kind!=='opaque-export') throw new Error('Sign in with your Lotus account password to recover this wallet.');
+      const recovered=decodeRecoveryCode(recoveryCode,checkpoint);
+      try {
+        if(prior) {
+          assertAccountRecord(prior,auth,chain);
+          ensureCurrent();
+          opened=await recoverAccountWallet(prior.scope,prior,recovered,credential);
+        }else{
+          await api.qualify();
+          if(!selected || selected.deleted) throw new Error('Choose the existing wallet backup to recover.');
+          assertAccountRecord(selected,auth,chain);
+          const remote=await api.get(selected.scope);
+          if(remote.revision<selected.revision)throw new Error('The backup service returned an older revision.');
+          ensureCurrent();
+          opened=await recoverRemoteAccountWallet(remote.scope,remote.envelope,remote.revision,recovered,credential);
+        }
+        ensureCurrent();
+        return opened;
+      } finally{recovered.fill(0);}
+    }
+    if(prior) throw new Error('This browser already has an account wallet. Unlock it rather than replacing it.');
+    if(action==='restore') {
+      await api.qualify();
+      if(!selected || selected.deleted) throw new Error('Choose an available encrypted backup.');
+      assertAccountRecord(selected,auth,chain);
+      const remote=await api.get(selected.scope);
+      if(remote.revision<selected.revision) throw new Error('The backup service returned an older revision.');
+      await assertRemoteWalletRevision(prior,remote.scope,remote.envelope,remote.revision);
+      ensureCurrent();
+      opened=await saveAccountWallet(remote.scope,remote.envelope,credential,{expected:null,revision:remote.revision,synced:true,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
+      ensureCurrent();
+      return opened;
+    }
+    if(action==='create') {
+      await api.qualify();
+      const existing=await api.list();
+      if(existing.some(record=>!record.deleted)) throw new Error('An encrypted backup already exists. Restore it instead of creating another wallet.');
+      const seed=crypto.getRandomValues(new Uint8Array(32));
+      try {
+        const binding={AccountID:auth.accountId,...chain};
+        const scope={...binding,WalletID:await deriveAccountWalletId(binding,seed)};
+        const envelope=await createWalletEnvelope(scope,seed,credential);
+        ensureCurrent();
+        opened=await saveAccountWallet(scope,envelope,credential,{expected:null,revision:0,synced:false});
+        ensureCurrent();
+        return opened;
+      } finally {seed.fill(0);}
+    }
+    if(action==='migrate') {
+      const binding={AccountID:auth.accountId,...chain};
+      if(!(legacySeed instanceof Uint8Array)) throw new Error('Unlock this wallet before connecting your Lotus account.');
+      const scope={...binding,WalletID:await deriveAccountWalletId(binding,legacySeed)};
+      ensureCurrent();
+      opened=await migrateAccountWallet(checkpoint,legacyPassword,scope,credential,legacySeed);
+      if(!equalSeed(opened.seed,legacySeed)) throw new Error('Account migration did not preserve the open wallet.');
+      ensureCurrent();
+      return opened;
+    }
+    throw new Error('Unknown account wallet action.');
+  } catch(error) {clearUnlocked(opened);throw error;}
+}
+
+// Writes are explicit and use a scope bound to the local authenticated wallet.
+// Never use server revision from a list to force-overwrite divergent ciphertext.
+async function eligibleWalletEnvelope(record,unlocked,authority,auth) {
+  const account=await authority.account();
+  if(account.accountId!==auth.accountId||account.credentialEpoch!==auth.credentialEpoch||!account.opaqueCredentialId)throw new Error('The account credentials changed. Sign in again.');
+  const passkeys=await authority.listPasskeys();
+  const allowed=new Set([account.opaqueCredentialId,...passkeys.map(key=>key.credentialId)]);
+  let envelope=record.envelope;
+  for(const wrap of envelope.Wraps.slice()) {
+    if(!allowed.has(wrap.CredentialID))envelope=await removeWalletWrap(record.scope,envelope,unlocked,wrap.CredentialID);
+  }
+  return envelope;
+}
+export async function manageAccountWallet({action,auth,credential,authority,chain,checkpoint,seed,
+  ensureCurrent,confirm=false,passkey,removeCredentialId,newPassword,email}) {
+  const api=createBackupClient(authority,auth,chain);
+  const prior=inspectAccountWallet(checkpoint);
+  assertAccountRecord(prior,auth,chain);
+  let unlocked,saved;
+  try {
+    unlocked=await unlockWalletEnvelope(prior.scope,prior.envelope,credential);
+    if(!equalSeed(unlocked.seed,seed)) throw new Error('This account does not unlock the open wallet.');
+    ensureCurrent();
+    if(action==='status') return (await api.list()).find(item=>sameWalletScope(item.scope,prior.scope)) ?? null;
+    if(action==='refresh') {
+      // A user may explicitly accept a newer authenticated server copy, never
+      // silently overwrite a divergent local record.
+      if(!confirm) throw new Error('Confirm retrieving the latest encrypted copy.');
+      const remote=await api.get(prior.scope);
+      await assertRemoteWalletRevision(prior,remote.scope,remote.envelope,remote.revision);
+      const checked=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
+      try{if(!equalSeed(checked.seed,seed))throw new Error('The remote wallet differs from this open wallet.');}
+      finally{clearUnlocked(checked);}
+      ensureCurrent();
+      saved=await saveAccountWallet(prior.scope,remote.envelope,credential,{expected:prior,revision:remote.revision,synced:true});
+      ensureCurrent();
+      return 'Restored the verified server revision '+remote.revision+'.';
+    }
+    if(action==='backup') {
+      if(!confirm) throw new Error('Choose to back up your encrypted wallet first.');
+      await api.qualify();
+      ensureCurrent();
+      const envelope=await eligibleWalletEnvelope(prior,unlocked,authority,auth);
+      ensureCurrent();
+      const remote=await api.put(prior.scope,prior.revision,envelope);
+      const readback=await api.get(prior.scope);
+      if(readback.revision!==remote.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(envelope))throw new Error('The server backup could not be verified after upload.');
+      await assertRemoteWalletRevision(prior,readback.scope,readback.envelope,readback.revision);
+      ensureCurrent();
+      saved=await saveAccountWallet(prior.scope,readback.envelope,credential,{expected:prior,revision:readback.revision,synced:true});
+      ensureCurrent();
+      return remote.revision;
+    }
+    if(action==='change-password') {
+      if(credential.kind!=='opaque-export'||!confirm||typeof newPassword!=='string'||newPassword.length<12) {
+        throw new Error('Use your current account password and confirm a new password of at least 12 characters.');
+      }
+      await api.qualify();
+      const records=await api.listAllScopes();
+      const remoteSummary=records.find(item=>sameWalletScope(item.scope,prior.scope));
+      if((remoteSummary?.revision??0)!==prior.revision || Boolean(remoteSummary?.deleted)!==prior.deleted) {
+        throw new Error('Refresh the verified server backup before changing your account password.');
+      }
+      // Preflight every active wallet backup under the same account before
+      // asking for a prospective credential. Every one must decrypt with the
+      // current credential and match the trusted release profile. No partial
+      // account activation occurs when any wallet fails this check.
+      const others=[];
+      for(const item of records.filter(item=>!item.deleted&&!sameWalletScope(item.scope,prior.scope))) {
+        ensureCurrent();
+        const profile=selectVaseTestnetProfile(item.scope.ProfileID,true,item.scope.Checkpoint);
+        const otherChain={ProfileID:item.scope.ProfileID,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex};
+        if(!matchWalletChain(item.scope,otherChain))throw new Error('An account wallet backup does not belong to a trusted network.');
+        const otherApi=createBackupClient(authority,auth,otherChain);
+        await otherApi.qualify();
+        const remote=await otherApi.get(item.scope);
+        if(remote.revision!==item.revision)throw new Error('Another backup changed. Refresh before changing your password.');
+        const proof=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
+        clearUnlocked(proof);
+        others.push({api:otherApi,remote});
+      }
+      if(remoteSummary&&!remoteSummary.deleted) {
+        const ownRemote=await api.get(prior.scope);
+        await assertRemoteWalletRevision(prior,ownRemote.scope,ownRemote.envelope,ownRemote.revision);
+        if(ownRemote.revision!==prior.revision)throw new Error('Refresh the verified server backup before changing your password.');
+      }
+      // A pending registration does not change the account yet. Retain the
+      // old wrapper and persist a tested independent candidate before activation.
+      let candidate,verified,activationAttempted=false;
+      try {
+        candidate=await authority.prepareOpaqueRegistration(newPassword,{purpose:'change'});
+        if(candidate.accountId!==auth.accountId||candidate.credentialEpoch!==auth.credentialEpoch+1)throw new Error('Account changed during password setup.');
+        const nextCredential=walletCredential(candidate,'opaque-export');
+        ensureCurrent();
+        const eligible=await eligibleWalletEnvelope(prior,unlocked,authority,auth);
+        const envelope=await enrollWalletWrap(prior.scope,eligible,unlocked,nextCredential);
+        ensureCurrent();
+        saved=await saveAccountWallet(prior.scope,envelope,credential,{expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
+        clearUnlocked(saved); saved=null;
+        // Re-read and decrypt the persisted candidate with the new wrapping
+        // key. Keep the previous credential usable through every failure.
+        let current=inspectAccountWallet(checkpoint);
+        verified=await unlockWalletEnvelope(current.scope,current.envelope,nextCredential);
+        if(!equalSeed(verified.seed,seed))throw new Error('The new password wrapper did not open the same wallet.');
+        clearUnlocked(verified);verified=null;
+        if(remoteSummary&&!remoteSummary.deleted) {
+          ensureCurrent();
+          const written=await api.put(current.scope,current.revision,current.envelope);
+          const readback=await api.get(current.scope);
+          if(readback.revision!==written.revision)throw new Error('The remote backup changed. The current password remains active.');
+          await assertRemoteWalletRevision(current,readback.scope,readback.envelope,readback.revision);
+          if(await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(written.envelope))throw new Error('The backup readback differs.');
+          verified=await unlockWalletEnvelope(readback.scope,readback.envelope,nextCredential);
+          if(!equalSeed(verified.seed,seed))throw new Error('The new backup wrapper did not open the same wallet.');
+          clearUnlocked(verified);verified=null;
+          ensureCurrent();
+          saved=await saveAccountWallet(current.scope,readback.envelope,credential,{expected:current,revision:readback.revision,synced:true});
+          clearUnlocked(saved);saved=null;
+        }
+        for(const {api:otherApi,remote} of others) {
+          ensureCurrent();
+          let otherUnlocked,otherProof;
+          try {
+            otherUnlocked=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
+            const eligible=await eligibleWalletEnvelope(remote,otherUnlocked,authority,auth);
+            const next=await enrollWalletWrap(remote.scope,eligible,otherUnlocked,nextCredential);
+            ensureCurrent();
+            const written=await otherApi.put(remote.scope,remote.revision,next);
+            const readback=await otherApi.get(remote.scope);
+            if(readback.revision!==written.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(next))throw new Error('Another wallet backup changed during password preparation.');
+            otherProof=await unlockWalletEnvelope(remote.scope,readback.envelope,nextCredential);
+            if(!equalSeed(otherProof.seed,otherUnlocked.seed))throw new Error('Another wallet backup could not be verified under the new password.');
+          }finally{clearUnlocked(otherUnlocked);clearUnlocked(otherProof);}
+        }
+        ensureCurrent();
+        activationAttempted=true;
+        try {await candidate.activate({recoveryAcknowledged:true});}
+        catch {throw new Error('Password activation outcome is uncertain. Both wrappers are retained. Check sign-in with the new password before retrying.');}
+        let confirmed;
+        try {
+          confirmed=await authority.loginOpaque(email,newPassword);
+          if(confirmed.accountId!==candidate.accountId||confirmed.credentialId!==candidate.credentialId)throw new Error('The account did not confirm the new credential.');
+          current=inspectAccountWallet(checkpoint);
+          verified=await unlockWalletEnvelope(current.scope,current.envelope,walletCredential(confirmed,'opaque-export'));
+          if(!equalSeed(verified.seed,seed))throw new Error('The new credential did not unlock the correct wallet.');
+          ensureCurrent();
+          // Old OPAQUE and revoked wrappers are kept in the prior encrypted
+          // archive, not in the now-active local manifest. A later explicit
+          // backup can similarly prune old remote wrappers.
+          const clean=await eligibleWalletEnvelope(current,verified,authority,confirmed);
+          saved=await saveAccountWallet(current.scope,clean,walletCredential(confirmed,'opaque-export'),{expected:current,revision:current.revision,synced:false,deleted:current.deleted});
+        } catch {throw new Error('The new credential activation could not be verified. Try the new password before making another change; prior encrypted backups remain.');}
+        finally {clearAuthMaterial(confirmed);}
+        return 'Account password changed and the new wallet wrapper verified. Previous encrypted recovery copies were retained.';
+      }catch(failure){
+        if(candidate&&!activationAttempted) {
+          // Do not cancel a possibly already activated credential after an
+          // uncertain response. Before activation cancellation releases the
+          // pending authority flow without destroying either encrypted wrap.
+          try{await candidate.cancel?.();}catch{/* pending flow expires server-side */}
+        }
+        throw failure;
+      }finally{clearAuthMaterial(candidate);candidate?.dispose?.();clearUnlocked(verified);}
+    }
+    if(action==='enroll-passkey') {
+      // Registration for sign-in is not proof of a usable PRF wallet key.
+      const created=await authority.registerPasskey(passkey || 'Vase wallet');
+      try {
+        if(created.accountId!==auth.accountId) throw new Error('The account changed during passkey enrollment.');
+        ensureCurrent();
+        if(!created.prfKey && created.publicCredentialId) {
+          // Registration can report PRF capability without output. Request
+          // local credential verification explicitly to obtain the secret.
+          created.prfKey=await authority.evaluatePasskeyPRF(created.publicCredentialId,{rpId:accountRealm()?.rpId});
+        }
+        if(!created.prfKey)return 'Passkey enrolled for sign-in only. Wallet unlock is not supported by this passkey.';
+        const key=walletCredential(created,'webauthn-prf');
+        const envelope=await enrollWalletWrap(prior.scope,prior.envelope,unlocked,key);
+        ensureCurrent();
+        saved=await saveAccountWallet(prior.scope,envelope,credential,{expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted,passkeyCredentials:[...prior.passkeyCredentials,{credentialId:created.credentialId,publicCredentialId:created.publicCredentialId}]});
+        ensureCurrent();
+        return 'Passkey wallet unlock is set up on this browser. Update the encrypted server backup to include it.';
+      }finally{clearAuthMaterial(created);}
+    }
+    if(action==='remove-passkey') {
+      if(!confirm || !removeCredentialId) throw new Error('Confirm which passkey wallet wrapper to remove.');
+      if(credential.kind==='webauthn-prf' && credential.credentialId===removeCredentialId) throw new Error('Sign in with your account password or another enrolled passkey to remove this wrapper.');
+      const envelope=await removeWalletWrap(prior.scope,prior.envelope,unlocked,removeCredentialId);
+      ensureCurrent();
+      saved=await saveAccountWallet(prior.scope,envelope,credential,{expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
+      ensureCurrent();
+      return 'Wallet wrapper removed locally. Update your backup and remove the account credential in account settings if needed.';
+    }
+    if(action==='delete-backup') {
+      if(!confirm) throw new Error('Confirm deletion of the encrypted server backup.');
+      ensureCurrent();
+      const remote=await api.delete(prior.scope,prior.revision);
+      // Preserve local ciphertext and tombstone revision; deletion does not
+      // erase an already unlocked wallet. Future backup starts from this CAS.
+      ensureCurrent();
+      saved=await saveAccountWallet(prior.scope,prior.envelope,credential,{expected:prior,revision:remote.revision,synced:true,deleted:true});
+      ensureCurrent();
+      return remote.revision;
+    }
+    throw new Error('Unknown account backup action.');
+  }finally{clearUnlocked(unlocked);clearUnlocked(saved);}
+}

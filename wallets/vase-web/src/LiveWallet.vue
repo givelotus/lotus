@@ -22,6 +22,7 @@ const props = defineProps({
   seed: { type: Uint8Array, required: true },
   checkpoint: { type: String, default: '' },
   paymentRequest: { type: Object, default: null },
+  externalBusy: { type: Boolean, default: false },
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
@@ -120,6 +121,7 @@ const statusText = {
 };
 
 async function show(next) {
+  if(props.externalBusy)return;
   if (screen.value === 'settings') emit('leave-settings');
   error.value = '';
   copyStatus.value = '';
@@ -130,7 +132,7 @@ async function show(next) {
 }
 
 async function update(action) {
-  if (busy.value || !mounted) return;
+  if (busy.value || props.externalBusy || !mounted) return;
   busy.value = true;
   error.value = '';
   emit('busy-change', true);
@@ -473,7 +475,7 @@ onBeforeUnmount(() => {
 
     <section v-else class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
       <header class="toolbar">
-        <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
+        <button type="button" aria-label="Back to balance" :disabled="busy||externalBusy" @click="home">‹</button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
