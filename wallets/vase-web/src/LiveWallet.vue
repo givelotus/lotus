@@ -56,7 +56,11 @@ const paymentIntent = ref(null);
 const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
 const busy = ref(false);
+const syncing = ref(false);
+const walletReady = ref(false);
 const error = ref('');
+const syncError = ref('');
+const chainBusy = computed(() => busy.value || syncing.value);
 let wallet;
 let mounted = true;
 let paymentRequestConsumed = false;
@@ -110,7 +114,8 @@ const visiblePayments = computed(() => {
   return validPaymentId.value ? history.value?.filter(({ txid }) => txid === normalizedPaymentId.value) : [];
 });
 const historyStatus = computed(() => {
-  if (busy.value) return 'Checking for payments…';
+  if (syncing.value && history.value) return 'Refreshing payments… Showing the last loaded history.';
+  if (chainBusy.value) return 'Checking for payments…';
   if (!history.value) return 'Payment history is unavailable. Try refreshing.';
   if (historyFresh.value) return '';
   return history.value.length ? 'Showing the last loaded payments.' : 'Couldn’t refresh. The last check found no payments.';
@@ -133,7 +138,7 @@ async function show(next) {
 }
 
 async function update(action) {
-  if (busy.value || !mounted) return;
+  if (chainBusy.value || !mounted) return;
   busy.value = true;
   error.value = '';
   emit('busy-change', true);
@@ -152,22 +157,44 @@ async function update(action) {
 }
 
 async function sync() {
-  await update(async () => {
-    historyFresh.value = false;
+  if (chainBusy.value || !mounted) return;
+  syncing.value = true;
+  error.value = '';
+  syncError.value = '';
+  historyFresh.value = false;
+  let refreshed = false;
+  try {
     const client = wallet ?? await openVaseWallet(props.seed);
     if (!mounted) return;
     wallet = client;
-    balance.value = await client.getBalance();
+    walletReady.value = true;
+    const nextBalance = await client.getBalance();
+    if (!mounted) return;
+    balance.value = nextBalance;
     await updateHistory();
-    if (!paymentRequestConsumed && props.paymentRequest) {
-      await applyPaymentRequest(props.paymentRequest);
+    refreshed = true;
+  } catch (failure) {
+    if (mounted) {
+      syncError.value = failure instanceof LotusV2SnapshotExpired
+        ? 'The network changed while Vase was checking the wallet. Try again.'
+        : failure.message;
     }
-  });
+  } finally {
+    syncing.value = false;
+  }
+  if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
+    await update(() => applyPaymentRequest(props.paymentRequest));
+  }
+}
+
+function consumePaymentRequest() {
+  if (paymentRequestConsumed || !props.paymentRequest) return;
+  paymentRequestConsumed = true;
+  emit('consume-payment-request');
 }
 
 async function applyPaymentRequest(request) {
-  paymentRequestConsumed = true;
-  emit('consume-payment-request');
+  consumePaymentRequest();
   if (unresolved.value) return;
   if (request.source === 'intent') {
     paymentIntent.value = request;
@@ -253,15 +280,19 @@ function checkIntentAmount(raw) {
 async function updateHistory() {
   historyFresh.value = false;
   const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
-  history.value = readActivity(transfers);
-  unresolved.value = '';
-  for (const record of history.value) {
-    if (!mounted) return;
+  if (!mounted) return;
+  const activity = readActivity(transfers);
+  let unknownPayment = '';
+  for (const record of activity) {
     if (record.direction === 'sent' && record.state === 'pending' && await checkStatus(record.txid) === 'unknown') {
-      unresolved.value = record.txid;
+      unknownPayment = record.txid;
       break;
     }
+    if (!mounted) return;
   }
+  if (!mounted) return;
+  history.value = activity;
+  unresolved.value = unknownPayment;
   historyFresh.value = true;
 }
 
@@ -300,15 +331,16 @@ function pastePaymentUri(event) {
 }
 
 async function receive() {
-  if (!wallet || busy.value) return;
-  // The wallet has already discovered its keys on this checkpoint. Use its
-  // latest local address so Receive remains available if Chronik is slow.
+  if (!walletReady.value || busy.value) return;
+  // Reuse the locally derived address while the coin and history reads run.
+  consumePaymentRequest();
   receiveAddress.value = wallet.localReceiveAddress().raw;
   await show('receive');
 }
 
 function compose(address = '') {
-  if (!wallet || busy.value || unresolved.value) return;
+  if (!walletReady.value || busy.value || unresolved.value) return;
+  consumePaymentRequest();
   recipient.value = address;
   contactNickname.value = address ? getContactLabel(props.checkpoint, address) : '';
   amount.value = '';
@@ -340,7 +372,7 @@ function home() {
 }
 
 function fillMaxAmount() {
-  if (!wallet || busy.value || balance.value === undefined || balance.value <= 0n) return;
+  if (!wallet || chainBusy.value || balance.value === undefined || balance.value <= 0n) return;
   error.value = '';
   insufficientBalanceHint.value = false;
   const candidates = wallet.coins()
@@ -404,6 +436,7 @@ async function openReceipt(txid) {
   receipt.value = { txid, status: 'checking', record, payment: details };
   receiptNickname.value = details?.recipient ? getContactLabel(props.checkpoint, details.recipient) : '';
   await show('receipt');
+  if (syncing.value) return;
   await update(() => readReceipt(txid));
 }
 
@@ -528,7 +561,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="wallet live-wallet">
     <header class="desktop-wallet-header">
-      <p class="wallet-brand">Vase</p>
+      <p class="wallet-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img src="/lotus-icon.png" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="wallet-network network-pill">{{ networkLabel }}</p>
     </header>
     <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
@@ -536,38 +569,38 @@ onBeforeUnmount(() => {
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
-          <p v-else role="status" class="muted">{{ busy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+          <p v-else role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
         </div>
-        <p v-if="error" role="alert" class="error">{{ error }}</p>
+        <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="wallet-actions">
-          <button type="button" :disabled="!wallet || busy || !!unresolved" @click="compose()">Send</button>
-          <button type="button" class="secondary" :disabled="!wallet || busy" @click="receive">Receive</button>
+          <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send</button>
+          <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive</button>
         </div>
         <div class="home-links">
-          <button type="button" class="text-button" :disabled="busy" @click="sync">Refresh balance</button>
-          <button v-if="unresolved" type="button" class="text-button" :disabled="busy" @click="openReceipt(unresolved)">Check payment</button>
-          <button type="button" class="text-button" :disabled="busy" @click="show('settings')">Settings</button>
+          <button type="button" class="text-button" :disabled="chainBusy" @click="sync">Refresh balance</button>
+          <button v-if="unresolved" type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
+          <button type="button" class="text-button" @click="show('settings')">Settings</button>
         </div>
         <aside v-if="balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
           <p class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
           <div class="empty-onboarding-actions">
             <a class="citizens-cta" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get test XPI in Citizens ↗</a>
-            <button type="button" class="secondary" :disabled="!wallet || busy" @click="receive">Show receiving address</button>
+            <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Show receiving address</button>
           </div>
         </aside>
       </div>
       <section class="recent-payments" aria-labelledby="recent-payments">
         <header>
           <h2 id="recent-payments">Recent payments</h2>
-          <button type="button" class="text-button" :disabled="busy && !history" @click="show('history')">Payments</button>
+          <button type="button" class="text-button" @click="show('history')">All payments</button>
         </header>
         <p v-if="historyStatus" role="status" class="small muted">{{ historyStatus }}</p>
-        <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments" :disabled="busy"
+        <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments"
           :unresolved-payment="unresolved" :contacts="contactsByAddress" @open="openReceipt" />
       </section>
-      <Scanner v-if="showCamera && wallet && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
+      <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
     </section>
 
     <section v-else class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
@@ -575,7 +608,9 @@ onBeforeUnmount(() => {
         <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p v-if="error || (screen === 'send' && syncError)" role="alert" class="error">
+        {{ error || syncError }}
+      </p>
 
       <template v-if="screen === 'receive'">
         <ReceiveAddress v-if="receiveAddress" :address="receiveAddress" label="Receiving address"
@@ -583,6 +618,7 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
+        <p v-if="syncing" role="status" class="small muted">Checking balance and payments…</p>
         <p v-if="balance !== undefined" class="send-balance">Spendable balance: <strong>{{ formatXpi(balance) }}</strong></p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance.
@@ -590,7 +626,7 @@ onBeforeUnmount(() => {
         </p>
         <div class="amount-header">
           <label for="live-amount">Amount in XPI</label>
-          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="busy" @click="fillMaxAmount">Max</button>
+          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="chainBusy" @click="fillMaxAmount">Max</button>
         </div>
         <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
           autocomplete="off" placeholder="0.00" :disabled="busy" required @input="insufficientBalanceHint = false">
@@ -612,8 +648,9 @@ onBeforeUnmount(() => {
         <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
         <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
           autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
+        <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="actions">
-          <button type="submit" :disabled="busy || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
+          <button type="submit" :disabled="chainBusy || !!unresolved || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
@@ -646,7 +683,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="screen === 'history'">
         <p class="small muted">Incoming payments appear here after the network confirms them.</p>
-        <button type="button" class="text-button" :aria-disabled="busy" @click="sync">Refresh payments</button>
+        <button type="button" class="text-button" :disabled="syncing" @click="sync">Refresh payments</button>
         <p role="status" class="small muted">{{ historyStatus || 'Payment history is up to date.' }}</p>
         <label for="payment-id-filter">Find by transaction ID</label>
         <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
@@ -655,12 +692,12 @@ onBeforeUnmount(() => {
           <template v-if="normalizedPaymentId">
             <template v-if="!validPaymentId">Enter all 64 characters of the transaction ID.</template>
             <template v-else-if="visiblePayments?.length">One matching payment.</template>
-            <template v-else-if="!busy && history">{{ historyFresh ? 'No payment in this wallet matches that ID.' : 'No match in the last loaded history.' }}</template>
+            <template v-else-if="!chainBusy && history">{{ historyFresh ? 'No payment in this wallet matches that ID.' : 'No match in the last loaded history.' }}</template>
           </template>
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
         <ActivityList v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
-          :records="visiblePayments" :disabled="busy" :unresolved-payment="unresolved" :contacts="contactsByAddress" @open="openReceipt" />
+          :records="visiblePayments" :unresolved-payment="unresolved" :contacts="contactsByAddress" @open="openReceipt" />
       </template>
 
       <slot v-else-if="screen === 'settings'" name="settings" />
@@ -718,7 +755,12 @@ onBeforeUnmount(() => {
   font-weight: 800;
   letter-spacing: -.02em;
   color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
 }
+.wallet-brand img { display: block; object-fit: contain; }
+.brand-divider { color: var(--text-secondary); font-weight: 500; }
 .wallet-network { margin: 0; }
 
 .wallet-overview {

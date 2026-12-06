@@ -227,7 +227,7 @@ onBeforeUnmount(() => {
       <textarea id="submitted-txid" readonly rows="2" :value="submittedId"></textarea>
     </section>
     <header class="access-header">
-      <p class="access-brand">Vase</p>
+      <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img src="/lotus-icon.png" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
@@ -300,7 +300,12 @@ onBeforeUnmount(() => {
   font-weight: 800;
   letter-spacing: -.02em;
   color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
 }
+.access-brand img { display: block; object-fit: contain; }
+.brand-divider { color: var(--text-secondary); font-weight: 500; }
 .wallet-setting { padding: 1rem 0; overflow-wrap: anywhere; }
 .wallet-setting + .wallet-setting { border-top: 1px solid var(--border-subtle); }
 .wallet-setting h2 { margin: 0 0 .55rem; font-size: 1.12rem; }
