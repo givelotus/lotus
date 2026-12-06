@@ -5,10 +5,14 @@ const server = await createServer({
   configFile: 'vite.live.config.js', server: { middlewareMode: true }, appType: 'custom',
 });
 const storage = new Map();
+let failLegacyRemoval = false;
 globalThis.localStorage = {
   getItem: key => storage.get(key) ?? null,
   setItem: (key, value) => storage.set(key, value),
-  removeItem: key => storage.delete(key),
+  removeItem: key => {
+    if (failLegacyRemoval && key.startsWith('vase-regtest-disposable-seed:')) throw new Error('simulated interrupted plaintext cleanup');
+    storage.delete(key);
+  },
 };
 try {
   const { encodeRecoveryCode, decodeRecoveryCode, encodeRecoveryShares } = await server.ssrLoadModule('/src/recovery-code.js');
@@ -94,6 +98,23 @@ try {
   assert.deepEqual(plainMigrated.seed, seed);
   assert.ok([...storage.values()].every(value => !value.includes('2a'.repeat(32))));
   plainMigrated.seed.fill(0); plainMigrated.dek.fill(0);
+
+  // Interrupt the actual migration after account ciphertext is durably
+  // written and verified, but before legacy plaintext removal.
+  storage.clear();
+  const legacyKey = `vase-regtest-disposable-seed:${checkpoint}`;
+  storage.set(legacyKey, '2a'.repeat(32));
+  failLegacyRemoval = true;
+  await assert.rejects(account.migrateAccountWallet(checkpoint, password, scope, credential, seed), /interrupted plaintext cleanup/);
+  assert.equal(storage.get(legacyKey), '2a'.repeat(32));
+  const migratedAfterInterrupt = account.inspectAccountWallet(checkpoint);
+  assert.ok(migratedAfterInterrupt);
+  failLegacyRemoval = false;
+  const resumed = await account.unlockAccountWallet(checkpoint, credential, migratedAfterInterrupt);
+  assert.deepEqual(resumed.seed, seed);
+  assert.ok(!storage.has(legacyKey));
+  assert.ok([...storage.values()].every(value => !value.includes('2a'.repeat(32))));
+  resumed.seed.fill(0); resumed.dek.fill(0);
 
   console.log('Codex32 single and threshold recovery, network/checksum rejection, encrypted restore, non-destructive archive, and account wallet migration/recovery passed');
 } finally {
