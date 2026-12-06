@@ -79,7 +79,7 @@ rejected until separately defined.
 
 The payload is exactly 64 bytes: `scan_xonly || spend_xonly`, each a 32-byte
 big-endian x-coordinate of a valid secp256k1 point. The encoded payload is the
-256-bit integer `P = (int(payload, big-endian) << 3)`, rendered as 104
+integer `P = (int(payload, big-endian) << 3)`, rendered as 104
 five-bit symbols (520 bits); decoding requires the low three padding bits to
 be zero. The body is selector + payload + checksum = 113 symbols, making a
 117-character mainnet address and 118-character testnet/regtest address. The
@@ -100,18 +100,21 @@ Vase must implement identical vectors; losing either branch means the code
 cannot scan and spend recovered payments.
 
 For a notification, the sender chooses a fresh ephemeral scalar `e` and
-publishes its even-Y x-only public key `E`. The zero-value burn's ordered
-branches are the payment-code marker and `E`; it has no paths. The marker is
-`BLAKE3("Lotus/payment-code/notify/1\0" || context || scan_xonly || spend_xonly)`,
+publishes its even-Y x-only public key `E`. The zero-value burn has no paths
+and three ordered branches: the generic protocol marker
+`BLAKE3("Lotus/payment-code/notify/1\0" || context)`, `E`, and the recognition
+tag `BLAKE3("Lotus/payment-code/recognize/1\0" || context || compressed(S))`,
 where `context = "Lotus/payment-code/network/1\0" || chain_id || genesis`.
-The sender and receiver compute the same ECDH point (`e * scan_pub` or
-`scan_priv * E`), then derive a nonzero scalar tweak from BLAKE3 over the
+The sender and receiver compute the same ECDH point (`S = e * scan_pub` or
+`S = scan_priv * E`), then derive a nonzero scalar tweak from BLAKE3 over the
 domain `Lotus/payment-code/tweak/1\0`, context, the compressed shared point,
 and a four-byte big-endian retry counter; interpret the 32-byte digest as a
 big-endian integer, reduce modulo the secp256k1 order and retry zero. The spend
 key plus tweak gives the one-time type-1 key. Only
 consensus network identity (`chain_id` and `genesis`) is bound; an indexer's
-service/profile identity must not affect address derivation.
+service/profile identity must not affect address derivation. See
+[payment-codes.md](../payment-codes.md) for full protocol details and privacy
+caveats.
 
 Independent Python `blake3` reference vector (public scalar 1):
 
@@ -302,7 +305,7 @@ the check, lowercase the string. Uppercase is intended for QR codes.
 1. `mixed case`: reject if `s != lower(s) and s != upper(s)`; then `s = lower(s)`.
 2. `unknown prefix`: split at the **last** `1`; the part before it must be one of `xpi`, `txpi`,
    `rxpi`. (If the application knows which network it is on and the hrp differs: `wrong network`.)
-3. `bad length`: the body (after the `1`) must be exactly 61 characters.
+3. `bad length`: the body (after the `1`) must be exactly 61 characters (or 113 for experimental selector 2).
 4. `bad character`: every body character must be in CHARSET.
 5. `bad checksum`: `polymod(body symbols) != K[hrp]`.
 6. `unknown version`: body symbol 0 must be 0, 1, or experimental 2.
