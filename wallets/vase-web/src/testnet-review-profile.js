@@ -60,3 +60,14 @@ export function hostedPaymentBuildMarker(env) {
   selectVaseTestnetProfile(id, true, checkpoint);
   return `<meta name="vase-testnet-payments" content="${id}:${checkpoint}">`;
 }
+
+// Account-wide password rotation must preserve older approved testnet wallets,
+// even though this wallet release permits payments only on its active profile.
+// Use the same canonical qualification checks and exact checkpoint without
+// allowing a backend-supplied profile or widening payment eligibility.
+export function qualifiedHistoricalBackupProfile(id, checkpoint) {
+  return qualifiedHostedVaseProfile({
+    ...canonicalRegistry,
+    active_profiles: { ...canonicalRegistry.active_profiles, testnet: id },
+  }, id, checkpoint);
+}

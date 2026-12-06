@@ -3,9 +3,9 @@ import {
   createWalletEnvelope, unlockWalletEnvelope, enrollWalletWrap, removeWalletWrap, deriveAccountWalletId, walletEnvelopeDigest,
 } from './account-wallet-envelope.js';
 import {
-  inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet,
+  inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
 } from './account-wallet-local.js';
-import { selectVaseTestnetProfile } from './testnet-review-profile.js';
+import { qualifiedHistoricalBackupProfile } from './testnet-review-profile.js';
 import { decodeRecoveryCode } from './recovery-code.js';
 import { createAccountClient } from '../../../sdk/typescript/lotus-account/index.mjs';
 
@@ -62,8 +62,8 @@ export async function openLocalPasskeyWallet(authority, record, mapping) {
   const secret=await authority.evaluatePasskeyPRF(mapping.publicCredentialId,{rpId});
   try {
     if(!secret||!wrap)throw new Error('This passkey cannot unlock the local wallet.');
-    return await unlockWalletEnvelope(record.scope,record.envelope,{
-      kind:'webauthn-prf',credentialId:wrap.CredentialID,keyEpoch:wrap.KeyEpoch,secret});
+    return await unlockAccountWallet(record.scope.Checkpoint,{
+      kind:'webauthn-prf',credentialId:wrap.CredentialID,keyEpoch:wrap.KeyEpoch,secret},record);
   }finally{secret?.fill(0);}
 }
 export async function inspectCloudWallets(authority, auth, chain) {
@@ -75,14 +75,35 @@ export async function inspectCloudWallets(authority, auth, chain) {
 // Caller holds the wallet's exclusive Web Lock. The current check is made
 // before every persistent transition, including after network round trips.
 export async function openAccountWallet({action, auth, credential, authority, chain, checkpoint,
-  selected, legacyPassword,legacySeed,recoveryCode,ensureCurrent}) {
+  selected,legacyPassword,legacySeed,recoveryCode,ensureCurrent,confirm=false}) {
   const api=createBackupClient(authority,auth,chain);
-  const prior=inspectAccountWallet(checkpoint);
-  let opened;
+  let prior,opened;
   try {
+    if(action==='recover-previous') {
+      if(!confirm)throw new Error('Confirm restoring the previous encrypted local copy.');
+      const previous=inspectPreviousAccountWallet(checkpoint);
+      assertAccountRecord(previous,auth,chain);
+      ensureCurrent();
+      opened=await recoverPreviousAccountWallet(checkpoint,previous,credential);
+      ensureCurrent();
+      return opened;
+    }
+    prior=inspectAccountWallet(checkpoint);
     if (action==='unlock') {
       assertAccountRecord(prior,auth,chain);
-      opened=await unlockWalletEnvelope(prior.scope,prior.envelope,credential);
+      opened=await unlockAccountWallet(checkpoint,credential,prior);
+      ensureCurrent();
+      return opened;
+    }
+    if(action==='restore-current') {
+      if(!confirm)throw new Error('Confirm restoring the newer encrypted server copy.');
+      assertAccountRecord(prior,auth,chain);
+      await api.qualify();
+      const remote=await api.get(prior.scope);
+      await assertRemoteWalletRevision(prior,remote.scope,remote.envelope,remote.revision);
+      ensureCurrent();
+      opened=await saveAccountWallet(remote.scope,remote.envelope,credential,{expected:prior,revision:remote.revision,synced:true});
+      await finalizeInterruptedMigration(checkpoint,opened.seed,inspectAccountWallet(checkpoint));
       ensureCurrent();
       return opened;
     }
@@ -103,6 +124,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
           ensureCurrent();
           opened=await recoverRemoteAccountWallet(remote.scope,remote.envelope,remote.revision,recovered,credential);
         }
+        await finalizeInterruptedMigration(checkpoint,opened.seed,inspectAccountWallet(checkpoint));
         ensureCurrent();
         return opened;
       } finally{recovered.fill(0);}
@@ -219,7 +241,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       const others=[];
       for(const item of records.filter(item=>!item.deleted&&!sameWalletScope(item.scope,prior.scope))) {
         ensureCurrent();
-        const profile=selectVaseTestnetProfile(item.scope.ProfileID,true,item.scope.Checkpoint);
+        const profile=qualifiedHistoricalBackupProfile(item.scope.ProfileID,item.scope.Checkpoint);
         const otherChain={ProfileID:item.scope.ProfileID,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex};
         if(!matchWalletChain(item.scope,otherChain))throw new Error('An account wallet backup does not belong to a trusted network.');
         const otherApi=createBackupClient(authority,auth,otherChain);

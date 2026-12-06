@@ -19,12 +19,12 @@ function localStorageFixture(){
  return {getItem:k=>all.get(k)??null,setItem:(k,v)=>all.set(k,String(v)),removeItem:k=>all.delete(k),clear:()=>all.clear()};
 }
 test('wallet backup, clean-device restoration and staged rotation preserve identity',async()=>{
- const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null},appType:'custom'});
+ const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
  Object.defineProperty(globalThis,'localStorage',{value:localStorageFixture(),configurable:true,writable:true});
  const records=new Map();
- let epoch=1, currentCredential=oldId,activated=false,failWrite=false;
+ let epoch=1, currentCredential=oldId,activated=false,failWrite=false,preparations=0,cancellations=0;
  const passkeyId='33333333-3333-4333-a333-333333333333';
  const passkeySecret=new Uint8Array(32).fill(5);
  let passkeySupported=false;
@@ -35,10 +35,10 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   listPasskeys:async()=>passkeySupported?[{credentialId:passkeyId}]:[],
   registerPasskey:async()=>({accountId,credentialEpoch:epoch,credentialId:passkeyId,publicCredentialId:'YQ',keyEpoch:1,...(passkeySupported?{prfKey:passkeySecret.slice()}: {})}),
   evaluatePasskeyPRF:async()=>undefined,
-  prepareOpaqueRegistration:async()=>({...future,exportKey:future.exportKey.slice(),activate:async()=>{
+  prepareOpaqueRegistration:async()=>{preparations++;return {...future,exportKey:future.exportKey.slice(),cancel:async()=>{cancellations++;},activate:async()=>{
     assert.equal([...records.values()].every(record=>record.envelope.Wraps.some(w=>w.CredentialID===newId)),true,'every backup has a candidate wrap before activation');
     activated=true;epoch=2;currentCredential=newId;logs.push('activate');
-  }}),
+  }}},
   loginOpaque:async()=>({...future,exportKey:future.exportKey.slice()}),
  };
  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
@@ -76,24 +76,59 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed,confirm:true}),1);
   const backed=local.inspectAccountWallet(chain.Checkpoint);
   assert.equal(backed.revision,1);
+  const legacySeedKey='vase-regtest-disposable-seed:'+chain.Checkpoint;
+  globalThis.localStorage.setItem(legacySeedKey,Buffer.from(seed).toString('hex'));
+  const resumed=await flow.openAccountWallet({...base,action:'unlock'});
+  assert.deepEqual(resumed.seed,seed);flow.clearUnlocked(resumed);
+  assert.equal(globalThis.localStorage.getItem(legacySeedKey),null,'verified unlock finishes interrupted plaintext migration');
   globalThis.localStorage=localStorageFixture();
   const restored=await flow.openAccountWallet({...base,action:'restore',selected:records.get(first.scope.WalletID)});
   assert.deepEqual(restored.seed,seed);
   flow.clearUnlocked(restored);
   assert.equal(local.inspectAccountWallet(chain.Checkpoint).scope.WalletID,first.scope.WalletID);
 
+  const envelopeModule=await server.ssrLoadModule('/src/account-wallet-envelope.js');
+  const secondSeed=new Uint8Array(32).fill(19);
+  const binding={AccountID:accountId,...chain};
+  const secondScope={...binding,WalletID:await envelopeModule.deriveAccountWalletId(binding,secondSeed)};
+  const unrelatedCredential={...credential,secret:new Uint8Array(64).fill(99)};
+  const corruptForCurrent=await envelopeModule.createWalletEnvelope(secondScope,secondSeed,unrelatedCredential);
+  records.set(secondScope.WalletID,{scope:secondScope,revision:1,credentialEpoch:1,envelope:corruptForCurrent});
+  await assert.rejects(flow.manageAccountWallet({...base,action:'change-password',seed,confirm:true,newPassword:'synthetic-new-password',email:'fixture@example.test'}));
+  assert.equal(preparations,0,'all other account backups must decrypt before rotation preparation');
+  const secondEnvelope=await envelopeModule.createWalletEnvelope(secondScope,secondSeed,credential);
+  records.set(secondScope.WalletID,{scope:secondScope,revision:1,credentialEpoch:1,envelope:secondEnvelope});
+
   // An unavailable backup service must not activate the new credential.
   failWrite=true;
   await assert.rejects(flow.manageAccountWallet({...base,action:'change-password',seed,confirm:true,newPassword:'synthetic-new-password',email:'fixture@example.test'}),/unavailable/);
   assert.equal(activated,false);
+  assert.equal(cancellations,1);
   assert.ok(local.inspectAccountWallet(chain.Checkpoint).envelope.Wraps.some(w=>w.CredentialID===oldId));
   failWrite=false;
   const status=await flow.manageAccountWallet({...base,action:'change-password',seed,confirm:true,newPassword:'synthetic-new-password',email:'fixture@example.test'});
   assert.match(status,/password changed/);
   assert.equal(activated,true);
   assert.equal(logs.at(-1),'activate');
+  const otherRecord=records.get(secondScope.WalletID);
+  const otherRestore=await envelopeModule.unlockWalletEnvelope(secondScope,otherRecord.envelope,flow.walletCredential(future,'opaque-export'));
+  assert.deepEqual(otherRestore.seed,secondSeed);flow.clearUnlocked(otherRestore);secondSeed.fill(0);
   const current=local.inspectAccountWallet(chain.Checkpoint);
   const newerBase={...base,auth:future,credential:flow.walletCredential(future,'opaque-export')};
+  // A stale local device with only the old wrapper cannot silently unlock
+  // with the new credential, but may explicitly retrieve the verified latest
+  // encrypted backup for the exact wallet without replacing an unrelated key.
+  const updatedLocal=beforeLocalSnapshot();
+  const otherDevice=localStorageFixture();
+  otherDevice.setItem('vase-account-vault:1:'+chain.Checkpoint,JSON.stringify(backed));
+  const activeLocal=globalThis.localStorage;
+  globalThis.localStorage=otherDevice;
+  await assert.rejects(flow.openAccountWallet({...newerBase,action:'unlock'}));
+  const refreshed=await flow.openAccountWallet({...newerBase,action:'restore-current',confirm:true});
+  assert.deepEqual(refreshed.seed,seed);flow.clearUnlocked(refreshed);
+  globalThis.localStorage=activeLocal;
+  function beforeLocalSnapshot(){return local.inspectAccountWallet(chain.Checkpoint);}
+  assert.equal(updatedLocal.scope.WalletID,first.scope.WalletID);
   const beforeUnsupported=JSON.stringify(local.inspectAccountWallet(chain.Checkpoint));
   assert.match(await flow.manageAccountWallet({...newerBase,action:'enroll-passkey',seed}),/sign-in only/);
   assert.equal(JSON.stringify(local.inspectAccountWallet(chain.Checkpoint)),beforeUnsupported);
@@ -108,6 +143,13 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===oldId),false,'retired OPAQUE wrappers are not re-uploaded');
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===passkeyId),true);
 
+  globalThis.localStorage.setItem('vase-account-vault-previous:1:'+chain.Checkpoint,JSON.stringify(local.inspectAccountWallet(chain.Checkpoint)));
+  globalThis.localStorage.setItem('vase-account-vault:1:'+chain.Checkpoint,'corrupt-active-fixture');
+  const previous=local.inspectPreviousAccountWallet(chain.Checkpoint);
+  assert.ok(previous,'verified local previous copy exists');
+  await assert.rejects(flow.openAccountWallet({...newerBase,action:'recover-previous'}),/Confirm/);
+  const recoveredPrevious=await flow.openAccountWallet({...newerBase,action:'recover-previous',confirm:true});
+  assert.deepEqual(recoveredPrevious.seed,seed);flow.clearUnlocked(recoveredPrevious);
   const reopened=await flow.openAccountWallet({...newerBase,action:'unlock'});
   assert.deepEqual(reopened.seed,seed);
   flow.clearUnlocked(reopened);seed.fill(0);

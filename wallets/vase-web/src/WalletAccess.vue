@@ -2,7 +2,7 @@
 import { defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, expectedCheckpoint } from './wallet-profile.js';
 import { matchWalletChain } from './account-backup-client.js';
-import { inspectAccountWallet } from './account-wallet-local.js';
+import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
 import { encodeRecoveryCode, encodeRecoveryShares } from './recovery-code.js';
@@ -43,6 +43,7 @@ const busy = ref(false);
 const walletBusy = ref(false);
 const accountBusy = ref(false);
 const accountRecord = shallowRef(null);
+const accountPrevious = ref(false);
 const accountChain = shallowRef(null);
 let accountTask;
 const seed = shallowRef();
@@ -53,8 +54,20 @@ let deadline = 0;
 const timeout = 5 * 60 * 1000;
 
 function inspectMode() {
-  accountRecord.value=inspectAccountWallet(checkpoint.value);
-  mode.value=accountRecord.value?'account-unlock':vaultStatus(checkpoint.value);
+  accountPrevious.value=false;
+  try {accountRecord.value=inspectAccountWallet(checkpoint.value);}
+  catch(failure) {
+    // Never treat unreadable storage as an uninitialized wallet. The
+    // independently validated previous witness may be explicitly restored.
+    accountRecord.value=inspectPreviousAccountWallet(checkpoint.value);
+    if(!accountRecord.value)throw failure;
+    accountPrevious.value=true;
+  }
+  if(!accountRecord.value) {
+    const previous=inspectPreviousAccountWallet(checkpoint.value);
+    if(previous){accountRecord.value=previous;accountPrevious.value=true;}
+  }
+  mode.value=accountRecord.value?(accountPrevious.value?'account-recover-previous':'account-unlock'):vaultStatus(checkpoint.value);
   if (sharedAccountWallet) {
     accountChain.value=qualifiedAccountWalletChain(checkpoint.value);
     if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
@@ -154,14 +167,14 @@ async function performAccount(action,args) {
     try{return await task;}finally{if(accountTask===task)accountTask=undefined;}
   }
   if(!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-  if(action!=='unlock' && action!=='offline-passkey' && !(action==='recover-account'&&accountRecord.value) && mode.value!=='create') throw new Error('This browser already has a wallet. Open it first; account restore never replaces it.');
+  if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(action==='recover-account'&&accountRecord.value) && mode.value!=='create') throw new Error('This browser already has a wallet. Open it first; account restore never replaces it.');
   await new Promise((resolve,reject)=>{
     void navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
       if(!lease)throw new Error('Lock the wallet in the other tab first.');
       let opened;
       try {
         check();
-        if(action!=='unlock' && action!=='offline-passkey' && !(action==='recover-account'&&accountRecord.value) && vaultStatus(checkpoint.value)!=='create')throw new Error('Wallet storage changed. Reload Vase.');
+        if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(action==='recover-account'&&accountRecord.value) && vaultStatus(checkpoint.value)!=='create')throw new Error('Wallet storage changed. Reload Vase.');
         if(action==='offline-passkey'){
           const current=inspectAccountWallet(checkpoint.value);
           if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');
@@ -297,7 +310,7 @@ onBeforeUnmount(() => {
         </section>
 
         <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :unlocked="true"
-          :busy="walletBusy" :perform="performAccount" @busy-change="accountBusy=$event" />
+          :busy="walletBusy" :perform="performAccount" @busy-change="accountBusy=$event" @signout="lock" />
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>
           <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Codex32 recovery code.</p>
@@ -318,8 +331,8 @@ onBeforeUnmount(() => {
       <p class="access-brand">Vase</p>
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock':'Unlock your account wallet' }[mode] || 'Opening wallet' }}</h1>
-    <form v-if="mode && mode!=='account-unlock'" method="post" autocomplete="on" @submit.prevent="submit">
+    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock':'Unlock your account wallet','account-recover-previous':'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
+    <form v-if="mode && !mode.startsWith('account-')" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
@@ -340,9 +353,9 @@ onBeforeUnmount(() => {
       <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
       <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
-    <AccountWalletPanel v-if="sharedAccountWallet && accountChain && ['create','account-unlock'].includes(mode)" :record="accountRecord"
-      :chain="accountChain" :busy="busy || applying" :perform="performAccount" @busy-change="accountBusy=$event" />
-    <p v-if="mode==='account-unlock'&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
+    <AccountWalletPanel v-if="sharedAccountWallet && accountChain && ['create','account-unlock','account-recover-previous'].includes(mode)" :record="accountRecord"
+      :chain="accountChain" :previous="accountPrevious" :busy="busy || applying" :perform="performAccount" @busy-change="accountBusy=$event" @signout="lock" />
+    <p v-if="mode.startsWith('account-')&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
     <p role="alert" class="error">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>
     <details v-if="mode === 'unlock'" class="unlock-help" @toggle="!$event.target.open && (eraseConfirm = '', backupError = '')">
