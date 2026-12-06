@@ -141,7 +141,7 @@ jobs:
 
       - name: Check the C++ and Chronik suites before packaging
         run: |
-          ninja -C daemon/.build/v1 -j2 test_lotus test_chronik_native
+          ninja -C daemon/.build/v1 -j2 -k 0 test_lotus test_chronik_native
           ninja -C daemon/.build/v1 -j2 check-bitcoin check-chronik-native
 
       - name: Package release archive
