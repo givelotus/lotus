@@ -618,6 +618,33 @@ def _check_native_minimum(outputs, dust_limit: int) -> None:
         raise ValueError('native output below dust limit')
 
 
+def asset_totals(spent_outputs, outputs):
+    """C14 and C16a: one transaction's per-asset input and output totals.
+
+    `spent_outputs` are the outputs its consuming inputs spend and `outputs` the
+    outputs it creates. Returns `(native_inputs, native_outputs, token_inputs,
+    token_outputs)`, the last two keyed by token ID. Each total is at most
+    `MAX_MONEY` (see `monetary.asset_total`); a transaction that would pass it,
+    for native XPI or for any one token, on either side, is invalid. The output
+    total of a token includes burn outputs and any amount a mint creates."""
+    from .monetary import asset_total
+    native_inputs = native_outputs = 0
+    token_inputs, token_outputs = {}, {}
+    for output in spent_outputs:
+        if output.flags & 1:
+            token_inputs[output.token_id] = asset_total(
+                token_inputs.get(output.token_id, 0), output.value, 'token inputs')
+        else:
+            native_inputs = asset_total(native_inputs, output.value, 'native inputs')
+    for output in outputs:
+        if output.flags & 1:
+            token_outputs[output.token_id] = asset_total(
+                token_outputs.get(output.token_id, 0), output.value, 'token outputs')
+        else:
+            native_outputs = asset_total(native_outputs, output.value, 'native outputs')
+    return native_inputs, native_outputs, token_inputs, token_outputs
+
+
 def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
                        maturity, vm_profile, tx_profile, block_cap):
     """Authenticate full transaction effects; return monetary record and VM sum."""
@@ -626,8 +653,6 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     from .monetary import U128, uint
     raw = encode_transaction(tx, tx_profile)
     spent, resolved = [], []
-    native_inputs, native_outputs = 0, 0
-    inputs, outputs = {}, {}
     for inp in tx.inputs:
         if inp.flags == 1:
             coin = coins.get((inp.prev_txid, inp.prev_index))
@@ -646,24 +671,18 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
             output = _coin_output(coin)
             spent.append(coin)
             resolved.append(output)
-            if output.flags & 1:
-                inputs[output.token_id] = uint(inputs.get(output.token_id, 0)+output.value, U128, 'token inputs')
-            else:
-                native_inputs = uint(native_inputs+output.value, U128, 'native inputs')
         else:
             resolved.append(None)
     kind, value = tx.lock & 255, tx.lock >> 8
     if (kind == 1 and height < value) or (kind == 2 and mtp < value):
         raise ValueError('absolute lock')
-    explicit_burn = token_count = 0
-    for output in tx.outputs:
-        if output.flags & 1:
-            token_count += 1
-            outputs[output.token_id] = uint(outputs.get(output.token_id, 0)+output.value, U128, 'token outputs')
-        else:
-            native_outputs = uint(native_outputs+output.value, U128, 'native outputs')
-            if output.flags & 2:
-                explicit_burn += output.value
+    # C16a: every per-asset total of the transaction is at most MAX_MONEY, so
+    # the conservation checks below cannot overflow.
+    native_inputs, native_outputs, inputs, outputs = asset_totals(
+        [output for output in resolved if output is not None], tx.outputs)
+    token_count = sum(1 for output in tx.outputs if output.flags & 1)
+    explicit_burn = sum(output.value for output in tx.outputs
+                        if not output.flags & 1 and output.flags & 2)
     _check_native_minimum(tx.outputs, profile.dust_limit)
     if native_inputs < native_outputs:
         raise ValueError('native inflation')

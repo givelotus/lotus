@@ -293,6 +293,26 @@ def money_range(value: int) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_MONEY
 
 
+def asset_total(total: int, amount: int, what: str) -> int:
+    """C16a: add one amount to a transaction's running total for one asset.
+
+    A transaction's input values and its output values, taken separately, each
+    total at most `MAX_MONEY` for native XPI and for each token ID. Conservation
+    is checked asset by asset by summing, so with each total at most 2^62 every
+    sum and every difference in that check fits a signed 64-bit integer and
+    cannot overflow or wrap. The output total counts every output of the asset:
+    burn outputs and any amount a mint creates are included.
+
+    Totals over more than one transaction (a block's fees, a token's or the
+    chain's supply) are not limited; they are held in wider integers."""
+    if not money_range(amount):
+        raise ValueError(f"{what}: amount above MAX_MONEY")
+    total += amount
+    if total > MAX_MONEY:
+        raise ValueError(f"{what}: transaction total above MAX_MONEY")
+    return total
+
+
 def transaction_cost(linear_cost: int, profile: Profile) -> int:
     linear_cost = uint(linear_cost, U64, "linear_cost")
     product = uint(linear_cost * linear_cost, U128, "transaction square")

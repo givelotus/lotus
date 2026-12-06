@@ -107,19 +107,24 @@ still needs a manifest rule. This reference
 requires the genesis monetary fields and its zero native coinbase total but
 does not choose whether any separate manifest-specific resource charge exists.
 
-P01/C04 specify checked `u128` aggregate asset accounting even though each
-serialized output amount is `u64`. Fees, token burns, coinbase total, and
-explicit burns in this reference therefore use checked `u128` aggregates;
-individual transaction/output framing and per-input `u64` amounts must be
-verified by the caller. The canonical subsidy and state fields retain `u64`.
+Each serialized amount is a `u64` of at most `MAX_MONEY = 2^62`, and within
+one transaction the input total and the output total of each asset are at most
+`MAX_MONEY` too (C14, C16a). `block.asset_totals` applies that to a complete
+transaction; `monetary.asset_total` is the one checked addition behind it.
+Totals over several transactions (a block's fees, token burns, the coinbase
+total, explicit burns) are not capped and use checked `u128` aggregates in
+`monetary.advance`, whose `OrdinaryTx` records are summaries that the caller
+has already validated. The canonical subsidy and state fields retain `u64`.
 
 Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained. The tail has no floor and no ceiling (`T_min` and `T_max` were removed on 2026-11-18): `absolute_tail` returns `isqrt(T_g² · W // W_g)` exactly, from a checked `u384` numerator. A tail that does not fit the `u64` `tail_subsidy` field is an open item in the spec (constants audit X16), so `advance` refuses it rather than choose an encoding.
 
-The proposed per-amount limit (C16a, awaiting owner sign-off) is `MAX_MONEY = 2^62`
-atoms, checked by `money_range` for each output, fee and stake amount. It limits
-amounts, not total supply: nothing caps or clips issuance, and `MonetaryState`
-keeps its fields. Two maximal amounts add to one past `INT64_MAX`, so sums of
-amounts need checked additions. The byte-fee check still pins the spec's
+The per-amount limit (C16a, approved 2026-12-05) is `MAX_MONEY = 2^62` atoms,
+checked by `money_range` for each amount and by `asset_total` for each
+per-asset total of a transaction. It limits amounts and per-transaction
+totals, not total supply: nothing caps or clips issuance, and `MonetaryState`
+keeps its fields. Two maximal amounts add to one past `INT64_MAX`, which is
+why the totals are capped: the per-asset conservation check then stays inside
+a signed 64-bit integer. The byte-fee check still pins the spec's
 `min_fee_per_kb = 1000`.
 
 ## D10 issuance calibration
