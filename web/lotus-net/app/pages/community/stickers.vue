@@ -1,4 +1,7 @@
 <script setup>
+import LotusButton from '../../components/ui/LotusButton.vue'
+import LotusCard from '../../components/ui/LotusCard.vue'
+
 useHead({
   title: 'Printable Lotus stickers',
   meta: [{
@@ -28,8 +31,21 @@ function printSheet() {
       <button class="button" type="button" @click="printSheet">Print sticker sheet</button>
     </div>
     <ul class="sticker-sheet" aria-label="Lotus wordmark stickers">
-      <li v-for="copy in 24" :key="copy" :class="{ 'more-stickers': copy > 6 }"><img alt="Lotus" src="/assets/lotus-primary.png" /></li>
+      <li v-for="copy in 24" :key="copy" :class="{ 'more-stickers': copy > 6 }">
+        <img alt="Lotus sticker" src="/assets/lotus-primary.png" width="500" height="151" />
+      </li>
     </ul>
+
+    <LotusCard as="section" tone="tinted" padding="spacious" class="sticker-cta" aria-labelledby="sticker-cta-heading">
+      <h2 id="sticker-cta-heading">Ready to share Lotus locally?</h2>
+      <p>
+        Try a test XPI payment in Vase Web, or connect with neighbors and builders across Lotusia.
+      </p>
+      <div class="sticker-cta-actions">
+        <LotusButton to="/get-started/" variant="primary">Get started</LotusButton>
+        <LotusButton to="/community/" variant="secondary">Back to Community</LotusButton>
+      </div>
+    </LotusCard>
   </main>
 </template>
 
@@ -60,13 +76,34 @@ button { font: inherit; border: 0; cursor: pointer; }
   min-height: 0.85in;
   margin: 0;
 }
-.sticker-sheet img { width: min(80%, 1.65in); }
+.sticker-sheet img { width: min(80%, 1.65in); height: auto; }
+.sticker-cta {
+  margin-top: 2.25rem;
+  gap: 0.75rem;
+}
+.sticker-cta h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin: 0;
+  font-size: 1.45rem;
+  color: var(--purple);
+}
+.sticker-cta p {
+  margin: 0;
+}
+.sticker-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
 @media screen { .sticker-sheet .more-stickers { display: none; } }
 @media print {
   :global(body:has(.sticker-page) header),
   :global(body:has(.sticker-page) footer),
   :global(body:has(.sticker-page) .skip),
-  .instructions { display: none; }
+  .instructions,
+  .sticker-cta { display: none; }
   .sticker-page { margin: 0; width: auto; }
   .sticker-sheet { grid-template-columns: repeat(3, 2.2in); margin: 0; break-inside: avoid; }
 }

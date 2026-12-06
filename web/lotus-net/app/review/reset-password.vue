@@ -1,4 +1,6 @@
 <script setup>
+import LotusButton from '../components/ui/LotusButton.vue'
+
 useHead({
   title: 'Reset your Lotus password',
   meta: [{ name: 'referrer', content: 'no-referrer' }],
@@ -70,7 +72,7 @@ async function resetPassword() {
     <h1>Reset your Lotus password</h1>
     <p v-if="!ready" role="status">Opening the reset form…</p>
     <p v-else-if="done" role="status">Password updated. Sign in with your new password.</p>
-    <p v-else-if="!validLink" role="status">This reset link can’t be used. Go back to sign in and request a new one.</p>
+    <p v-else-if="!validLink" role="alert">This reset link can’t be used. Go back to sign in and request a new one.</p>
     <form v-else class="reset-form" @submit.prevent="resetPassword">
       <p>Use at least 12 characters. Changing your password signs you out on other devices.</p>
       <label>New password
@@ -82,7 +84,9 @@ async function resetPassword() {
       <p v-if="error" role="alert">{{ error }}</p>
       <button class="button" :disabled="busy">Save new password</button>
     </form>
-    <p><NuxtLink :to="{ path: signInPath, query: { signin: '1' } }">Go to sign in</NuxtLink></p>
+    <p class="reset-actions">
+      <LotusButton :to="`${signInPath}?signin=1`" variant="primary">Go to sign in</LotusButton>
+    </p>
   </main>
 </template>
 
@@ -103,4 +107,5 @@ input {
   font: inherit;
 }
 button { justify-self: start; white-space: normal; font: inherit; }
+.reset-actions { margin-top: 1.25rem; }
 </style>

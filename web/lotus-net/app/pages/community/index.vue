@@ -190,6 +190,10 @@ useHead({
 }
 .hub-card .hub-links {
   margin: 0;
+  line-height: 1.7;
+}
+.hub-card .hub-links a {
+  white-space: nowrap;
 }
 .dev-band {
   margin-top: 2rem;

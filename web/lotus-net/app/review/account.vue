@@ -1318,8 +1318,9 @@ async function changeSponsorRecognition(event) {
 .launchpad-preview {
   border-style: dashed;
 }
-.citizens-fallback {
-  max-inline-size: 38rem;
+.member-form.citizens-fallback {
+  max-inline-size: min(100%, 36rem);
+  margin-inline: auto;
 }
 .citizen-tasks h2 { margin: 0 0 .95rem; padding: 0; border: 0; font-size: clamp(1.35rem, 2.4vw, 1.85rem); color: #3b1644; }
 .citizen-task-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .85rem; }
