@@ -211,7 +211,7 @@ func (s *signup) replacePassword(ctx context.Context, accountID pgtype.UUID, dig
 		var locked bool
 		err := tx.QueryRow(ctx, `
 			SELECT true FROM citizens.accounts
-			WHERE id = $1 AND email_verified_at IS NOT NULL FOR UPDATE
+			WHERE id = $1 AND email_verified_at IS NOT NULL AND password_hash<>'' FOR UPDATE
 		`, accountID).Scan(&locked)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

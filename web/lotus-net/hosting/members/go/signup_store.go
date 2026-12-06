@@ -45,16 +45,54 @@ func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := pool.QueryRow(ctx, `SELECT ARRAY(SELECT version FROM citizens.schema_migrations ORDER BY version)`).Scan(&versions); err != nil {
 		return err
 	}
-	if len(versions) != len(citizensMigrations) {
-		return errors.New("Citizens schema migration sequence is incomplete")
+	// Bridge only: tolerate the two reviewed additive preparation
+	// migrations while no new credential has been activated. Do not
+	// authorize unknown suffixes or attempt to migrate/rollback them.
+	if len(versions) < len(citizensMigrations) || len(versions) > len(citizensMigrations)+2 {
+		return errors.New("Citizens schema migration sequence is incomplete or unsupported")
 	}
 	for index, version := range versions {
 		if version != int32(index+1) {
 			return errors.New("Citizens schema migration sequence is invalid")
 		}
 	}
-	_, err := pool.Exec(ctx, citizensSchemaProbe)
-	return err
+	if _, err := pool.Exec(ctx, citizensSchemaProbe); err != nil {
+		return err
+	}
+	if len(versions) >= 13 {
+		if _, err := pool.Exec(ctx, `
+          SELECT credential_epoch FROM citizens.accounts LIMIT 0;
+          SELECT auth_method FROM citizens.sessions LIMIT 0;
+          SELECT account_id,credential_id,record FROM citizens.opaque_credentials LIMIT 0;
+          SELECT account_id,credential_id,epoch FROM citizens.opaque_flows LIMIT 0;
+          SELECT rate_key,hits,expires_at FROM citizens.authority_rate_limits LIMIT 0;
+          SELECT token_digest,session_digest,account_id,credential_epoch,scopes FROM citizens.vase_assertions LIMIT 0;
+          SELECT singleton,fingerprint FROM citizens.authority_setup LIMIT 0;
+          SELECT account_id,new_email,credential_epoch FROM citizens.email_changes LIMIT 0
+        `); err != nil {
+			return err
+		}
+		var activated bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM citizens.opaque_credentials) OR EXISTS(SELECT 1 FROM citizens.accounts WHERE password_hash='')`).Scan(&activated); err != nil {
+			return err
+		}
+		if activated {
+			return errors.New("legacy Citizens bridge cannot serve activated shared credentials")
+		}
+	}
+	if len(versions) >= 14 {
+		if _, err := pool.Exec(ctx, `SELECT id,account_id,credential FROM citizens.passkeys LIMIT 0; SELECT account_id FROM citizens.passkey_ceremonies LIMIT 0`); err != nil {
+			return err
+		}
+		var activated bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM citizens.passkeys)`).Scan(&activated); err != nil {
+			return err
+		}
+		if activated {
+			return errors.New("legacy Citizens bridge cannot serve activated passkeys")
+		}
+	}
+	return nil
 }
 
 func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
