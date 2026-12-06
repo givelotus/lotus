@@ -21,6 +21,7 @@ import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, 
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wallet-profile.js';
+import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
@@ -36,6 +37,7 @@ const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLower
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
 const balance = ref();
 const balanceFresh = ref(false);
+const priceReference = ref(null);
 const receiveAddress = ref('');
 const recipient = ref('');
 const amount = ref('');
@@ -663,8 +665,18 @@ async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
 
+async function refreshPriceReference() {
+  try {
+    const price = await fetchXpiReferencePrice(explorerOrigin);
+    if (mounted) priceReference.value = price;
+  } catch {
+    if (mounted) priceReference.value = null;
+  }
+}
+
 onMounted(() => {
   refreshContacts();
+  void refreshPriceReference();
   if (screen.value === 'history') title.value?.focus();
   sync();
 });
@@ -688,6 +700,9 @@ onBeforeUnmount(() => {
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
           <p v-if="balance !== undefined" id="live-balance" class="balance">{{ formatXpi(balance) }}</p>
+          <p v-if="balance !== undefined && priceReference" class="small muted" aria-label="Estimated balance in US dollars">
+            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference estimate
+          </p>
           <p v-if="balance !== undefined && (syncing || !balanceFresh)" role="status" class="small muted">
             {{ syncing ? 'Syncing balance and payments…' : 'Last known balance — refresh to update.' }}
           </p>
@@ -802,6 +817,9 @@ onBeforeUnmount(() => {
         </p>
         <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address
           :always-show-address="Boolean(paymentIntent)" />
+        <p v-if="priceReference" class="small muted" role="note">
+          Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend estimate. Your payment amount and fee are fixed in XPI.
+        </p>
         <p v-if="paymentNote.trim()" class="small muted">Private note: {{ paymentNote }} · saved only in this browser</p>
         <p v-if="paymentIntent?.returnTo" class="review-reassurance return-notice">
           After sending, Vase will open the receipt at <strong dir="ltr">{{ paymentIntent.returnTo.origin }}</strong>.
