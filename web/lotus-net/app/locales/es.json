@@ -367,6 +367,22 @@
       "eyebrow": "Respuestas",
       "heading": "Preguntas frecuentes",
       "lead": "Respuestas claras sobre cómo usar Lotus, probar la red pública de pruebas, la resistencia cuántica y cómo funciona el protocolo.",
+      "whatIsLotus": {
+        "question": "¿Qué es Lotus (XPI)?",
+        "body": "Lotus (XPI) es una red de efectivo digital peer-to-peer con Proof-of-Work diseñada para pagos cotidianos, tokens nativos y contratos inteligentes seguros. Las transacciones alcanzan finalidad en menos de un segundo mediante Snowstorm, la emisión se rige por la dificultad de minería en lugar de un comité central, y tu billetera verifica cada regla de gasto antes de firmar."
+      },
+      "vsBitcoin": {
+        "question": "¿En qué se diferencia Lotus de Bitcoin?",
+        "body": "Lotus conserva la base Proof-of-Work y UTXO de Bitcoin, pero resuelve sus límites en pagos, presupuesto de seguridad y programabilidad: finalidad en menos de un segundo con Snowstorm en lugar de esperas de 10 minutos, emisión adaptativa regida por dificultad en vez de un recorte brusco por halving, tokens UTXO nativos y contratos inteligentes MAST componibles con comisiones deterministas por unidad de cómputo."
+      },
+      "howToGetXpi": {
+        "question": "¿Cómo puedo obtener o minar XPI?",
+        "body": "En la testnet pública puedes recibir un primer regalo de XPI de prueba de un amigo en Vase Web, o crear una cuenta gratuita de Citizens para minar XPI de prueba directamente en tu navegador. Los desarrolladores y operadores de nodos también pueden ejecutar el nodo de código abierto de Lotus desde la página de Descargas."
+      },
+      "whichWallet": {
+        "question": "¿Qué billetera debo usar para Lotus (XPI)?",
+        "body": "Vase Web funciona directamente en cualquier navegador moderno sin instalación y guarda tus claves en tu propio dispositivo. Vase Mobile (iOS y Android) y Rapture (escritorio y web) están en desarrollo activo; consulta la página de Billeteras para ver el estado actual."
+      },
       "cashOut": {
         "question": "¿Puedo convertir Lotus en efectivo?",
         "body": "La red pública de pruebas sirve para probar billeteras, pagos y aplicaciones; el XPI de prueba no se puede canjear por efectivo. Al intercambiar bienes o servicios reales con vecinos, acuerda de antemano qué parte se paga en Lotus y qué parte necesita moneda local para materiales o insumos."

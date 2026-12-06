@@ -367,6 +367,22 @@
       "eyebrow": "Antworten",
       "heading": "Häufig gestellte Fragen",
       "lead": "Klare Antworten zur Nutzung von Lotus, zum öffentlichen Testnet, zur Quantenresistenz und zur Funktionsweise des Protokolls.",
+      "whatIsLotus": {
+        "question": "Was ist Lotus (XPI)?",
+        "body": "Lotus (XPI) ist ein Peer-to-Peer-Digital-Cash-Netzwerk mit Proof-of-Work für alltägliche Zahlungen, native Token und sichere Smart Contracts. Transaktionen erreichen über Snowstorm in weniger als einer Sekunde Finalität, die Ausgabe richtet sich nach der Mining-Schwierigkeit statt nach einem Gremium, und deine Wallet prüft jede Ausgaberegel, bevor du signierst."
+      },
+      "vsBitcoin": {
+        "question": "Wie unterscheidet sich Lotus von Bitcoin?",
+        "body": "Lotus behält das Proof-of-Work-UTXO-Fundament von Bitcoin bei und löst zugleich dessen Grenzen bei Zahlungen, Sicherheitsbudget und Programmierbarkeit: Snowstorm-Finalität in unter einer Sekunde statt 10 Minuten Wartezeit, adaptive aus der Schwierigkeit abgeleitete Ausgabe statt einer starren Halving-Klippe, native UTXO-Token und zusammensetzbare MAST-Smart-Contracts mit deterministischen Gebühren pro Recheneinheit."
+      },
+      "howToGetXpi": {
+        "question": "Wie bekomme oder mine ich XPI?",
+        "body": "Im öffentlichen Testnet kannst du dir erste Test-XPI von einem Freund in Vase Web schenken lassen oder ein kostenloses Citizens-Konto anlegen, um Test-XPI direkt im Browser zu minen. Entwickler und Node-Betreiber können außerdem den Open-Source-Lotus-Node von der Downloads-Seite ausführen."
+      },
+      "whichWallet": {
+        "question": "Welche Wallet sollte ich für Lotus (XPI) verwenden?",
+        "body": "Vase Web läuft ohne Installation direkt in jedem modernen Browser und behält deine Schlüssel auf deinem eigenen Gerät. Vase Mobile (iOS und Android) sowie Rapture (Desktop und Web) befinden sich in aktiver Entwicklung — den aktuellen Stand findest du auf der Wallets-Seite."
+      },
       "cashOut": {
         "question": "Kann ich Lotus in Bargeld umtauschen?",
         "body": "Das öffentliche Testnet dient zum Ausprobieren von Wallets, Zahlungen und Apps – Test-XPI lassen sich nicht gegen Bargeld einlösen. Wenn du mit Nachbarn echte Waren oder Dienstleistungen tauschst, vereinbare vorher, welcher Teil in Lotus bezahlt wird und welcher Teil lokale Währung für Material oder Ersatzteile braucht."

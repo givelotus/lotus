@@ -367,6 +367,22 @@
       "eyebrow": "问答",
       "heading": "常见问题",
       "lead": "直截了当地解答关于使用 Lotus、体验公共测试网、抗量子设计以及协议原理的常见问题。",
+      "whatIsLotus": {
+        "question": "什么是 Lotus (XPI)？",
+        "body": "Lotus (XPI) 是一个基于 Proof-of-Work 的点对点数字现金网络，专为日常支付、原生代币和安全智能合约而打造。交易通过 Snowstorm 在一秒内达到最终确认，发行量由挖矿难度而非中心化委员会决定，钱包会在你签名之前验证每一条支出规则。"
+      },
+      "vsBitcoin": {
+        "question": "Lotus 与 Bitcoin 有什么不同？",
+        "body": "Lotus 保留了 Bitcoin 的 Proof-of-Work UTXO 基础，同时解决了其在支付、安全预算和可编程性上的局限：以亚秒级 Snowstorm 最终确认取代 10 分钟等待，以随难度自适应的发行机制取代固定减半断崖，并提供原生 UTXO 代币与费用可预测的可组合 MAST 智能合约。"
+      },
+      "howToGetXpi": {
+        "question": "如何获取或挖矿 XPI？",
+        "body": "在公共测试网上，你可以请朋友通过 Vase Web 赠送第一笔测试 XPI，也可以注册免费的 Citizens 账户直接在浏览器中挖取测试 XPI。开发者和节点运营者还可以从下载页面运行开源的 Lotus 节点。"
+      },
+      "whichWallet": {
+        "question": "我应该使用哪个钱包来管理 Lotus (XPI)？",
+        "body": "Vase Web 可直接在任何现代浏览器中运行，无需安装，私钥始终保存在你自己的设备上。Vase Mobile（iOS 和 Android）以及 Rapture（桌面端和网页端）正在积极开发中，最新进展请查看钱包页面。"
+      },
       "cashOut": {
         "question": "我可以把 Lotus 兑换成现金吗？",
         "body": "公共测试网用于体验钱包、支付和应用——测试 XPI 不能兑换为现金。与邻里进行真实商品或服务交易时，请事先约定哪一部分用 Lotus 结算，哪一部分需要当地货币购买配件或原料。"

@@ -367,6 +367,22 @@
       "eyebrow": "Jawaban",
       "heading": "Pertanyaan yang sering diajukan",
       "lead": "Jawaban lugas tentang menggunakan Lotus, mencoba testnet publik, ketahanan kuantum, dan cara kerja protokolnya.",
+      "whatIsLotus": {
+        "question": "Apa itu Lotus (XPI)?",
+        "body": "Lotus (XPI) adalah jaringan uang tunai digital peer-to-peer berbasis Proof-of-Work yang dibangun untuk pembayaran sehari-hari, token asli, dan kontrak pintar yang aman. Transaksi mencapai finalitas di bawah satu detik melalui Snowstorm, penerbitan diatur oleh tingkat kesulitan penambangan bukan komite pusat, dan dompet Anda memverifikasi setiap aturan pengeluaran sebelum Anda menandatangani."
+      },
+      "vsBitcoin": {
+        "question": "Apa perbedaan Lotus dengan Bitcoin?",
+        "body": "Lotus mempertahankan fondasi Proof-of-Work UTXO milik Bitcoin sambil mengatasi batasannya dalam pembayaran, anggaran keamanan, dan pemrograman: finalitas Snowstorm di bawah satu detik alih-alih menunggu 10 menit, penerbitan adaptif berbasis kesulitan alih-alih pemotongan halving mendadak, token UTXO asli, serta kontrak pintar MAST yang dapat dikomposisikan dengan biaya unit komputasi deterministik."
+      },
+      "howToGetXpi": {
+        "question": "Bagaimana cara mendapatkan atau menambang XPI?",
+        "body": "Di testnet publik, Anda dapat menerima hadiah test XPI pertama dari teman di Vase Web, atau mendaftar akun Citizens gratis untuk menambang test XPI langsung di browser Anda. Pengembang dan operator node juga dapat menjalankan node Lotus sumber terbuka dari halaman Unduhan."
+      },
+      "whichWallet": {
+        "question": "Dompet apa yang sebaiknya saya gunakan untuk Lotus (XPI)?",
+        "body": "Vase Web berjalan langsung di browser modern mana pun tanpa instalasi dan menyimpan kunci Anda di perangkat sendiri. Vase Mobile (iOS dan Android) serta Rapture (desktop dan web) sedang dikembangkan secara aktif—lihat halaman Dompet untuk status terbaru."
+      },
       "cashOut": {
         "question": "Bisakah saya menukar Lotus menjadi uang tunai?",
         "body": "Testnet publik digunakan untuk mencoba dompet, pembayaran, dan aplikasi—tidak ada penukaran tunai untuk XPI uji. Saat bertransaksi barang atau jasa nyata dengan tetangga, sepakati sejak awal bagian mana yang dibayar dengan Lotus dan bagian mana yang memerlukan mata uang lokal untuk bahan atau suku cadang."

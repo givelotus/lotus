@@ -7,11 +7,36 @@ const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 
+const walletStructuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Vase Web Wallet',
+  applicationCategory: 'FinanceApplication',
+  operatingSystem: 'Web, iOS, Android',
+  url: 'https://wallet.lotus.net/live.html',
+  description: 'Self-custodial browser wallet for Lotus (XPI) digital cash with sub-second Snowstorm finality and human-readable transaction verification.',
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+  publisher: {
+    '@type': 'Organization',
+    name: 'Lotus (XPI)',
+    url: 'https://lotus.net/',
+  },
+}
+
 useHead({
   title: () => t('wallets.pageTitle'),
   meta: [{
     name: 'description',
     content: () => t('wallets.metaDescription'),
+  }],
+  script: [{
+    key: 'lotus-wallet-jsonld',
+    type: 'application/ld+json',
+    innerHTML: JSON.stringify(walletStructuredData),
   }],
 })
 </script>

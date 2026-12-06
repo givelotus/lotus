@@ -367,6 +367,22 @@
       "eyebrow": "Answers",
       "heading": "Frequently asked questions",
       "lead": "Straight answers about using Lotus, trying the public testnet, quantum resistance, and how the protocol works.",
+      "whatIsLotus": {
+        "question": "What is Lotus (XPI)?",
+        "body": "Lotus (XPI) is a peer-to-peer Proof-of-Work digital cash network built for everyday payments, native tokens, and safe smart contracts. Transactions reach sub-second finality through Snowstorm, issuance is governed by mining difficulty rather than a central committee, and your wallet verifies every spending rule before you sign."
+      },
+      "vsBitcoin": {
+        "question": "How is Lotus different from Bitcoin?",
+        "body": "Lotus keeps Bitcoin’s Proof-of-Work UTXO foundation while solving its payment, security-budget, and programmability limits: sub-second Snowstorm finality instead of 10-minute waits, adaptive difficulty-governed issuance instead of a fixed halving cliff, native UTXO tokens, and composable MAST smart contracts with deterministic compute-unit fees."
+      },
+      "howToGetXpi": {
+        "question": "How do I get or mine XPI?",
+        "body": "On the public testnet, you can receive a first gift of test XPI from a friend in Vase Web, or sign up for a free Citizens account to mine test XPI directly in your browser. Developers and node operators can also run the open-source Lotus node from the Downloads page."
+      },
+      "whichWallet": {
+        "question": "What wallet should I use for Lotus (XPI)?",
+        "body": "Vase Web runs directly in any modern browser with zero installation and keeps your keys on your device. Vase Mobile (iOS and Android) and Rapture (desktop and web) are in active development—see the Wallets page for current status."
+      },
       "cashOut": {
         "question": "Can I turn Lotus into cash?",
         "body": "The public testnet is for trying wallets, payments, and apps—there is no cash redemption for test XPI. When trading real goods or services with neighbors, agree up front on what part of the job is paid in Lotus and what needs local currency for parts or supplies."

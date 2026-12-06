@@ -17,6 +17,7 @@
     "email:brevo-draft": "node scripts/updates.mjs --brevo-draft",
     "test:i18n": "node scripts/check-i18n.mjs",
     "test:updates": "node --test scripts/updates.test.mjs",
+    "seo:indexnow": "node scripts/indexnow.mjs",
     "test:personas": "node scripts/persona-browser.mjs",
     "test:citizens-entry": "node scripts/citizens-entry-browser.mjs"
   },
