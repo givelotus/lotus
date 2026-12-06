@@ -26,7 +26,7 @@ for (const engine of [chromium, webkit]) {
     await page.route('**/api/member', route => route.fulfill(signedIn
       ? { json: { email, subscribed: false } } : { status: 401, json: { error: 'Unauthorized' } }))
     await page.route('**/api/auth/account', route => route.fulfill(signedIn
-      ? { json: { accountId, email, credentialEpoch: 1, opaqueCredentialId: credentialId, authMethod: 'strong' } }
+      ? { json: { accountId, email, credentialEpoch: 1, opaqueCredentialId: credentialId, authMethod: 'strong', sessionId: currentId, hasLegacyPassword: false, authenticatedAt: sessions[0].authenticatedAt } }
       : { status: 401, json: { error: 'Unauthorized' } }))
     await page.route('**/api/auth/passkey/list', route => route.fulfill({ json: { credentials: [] } }))
     await page.route('**/api/auth/sessions', route => route.fulfill(stale || !signedIn

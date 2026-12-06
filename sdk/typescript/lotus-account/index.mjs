@@ -24,9 +24,18 @@ function identity(value) {
   }
   return { accountId: value.accountId, credentialId: value.credentialId, credentialEpoch: value.credentialEpoch, keyEpoch: value.keyEpoch }
 }
-function account(value) {
+function emailIdentity(value) {
   if (!UUID.test(value?.accountId) || !positiveEpoch(value?.credentialEpoch) || typeof value?.email !== 'string') throw new TypeError('Invalid account response')
-  return value
+  return { accountId: value.accountId, email: value.email, credentialEpoch: value.credentialEpoch }
+}
+function account(value) {
+  const result = emailIdentity(value)
+  if (!UUID.test(value.sessionId) || !['strong','legacy'].includes(value.authMethod) ||
+      typeof value.hasLegacyPassword !== 'boolean' || !Number.isFinite(Date.parse(value.authenticatedAt)) ||
+      (value.opaqueCredentialId !== undefined && !UUID.test(value.opaqueCredentialId))) throw new TypeError('Invalid account session')
+  return { ...result, sessionId: value.sessionId, authenticatedAt: value.authenticatedAt,
+    authMethod: value.authMethod, hasLegacyPassword: value.hasLegacyPassword,
+    ...(value.opaqueCredentialId ? { opaqueCredentialId: value.opaqueCredentialId } : {}) }
 }
 function validFlow(value) {
   if (typeof value?.flowId !== 'string' || !value.flowId || typeof value?.response !== 'string' || !BASE64URL.test(value.response)) throw new TypeError('Invalid authentication protocol response')
@@ -250,7 +259,7 @@ export function createAccountClient({
     loginOpaque, registerOpaque, prepareOpaqueRegistration, migrateLegacy,
     logout: () => request('sign-out', {}),
     startEmailChange: email => request('email-change/start', { email }),
-    finishEmailChange: async token => account(await request('email-change/finish', { token })),
+    finishEmailChange: async token => emailIdentity(await request('email-change/finish', { token })),
     listSessions: async () => {
       const result = await request('sessions')
       const sessions = result.sessions
@@ -297,8 +306,10 @@ export function createAccountClient({
     },
     assertion: async scopes => {
       const result = await request('vase-assertion', { scopes })
-      if (!UUID.test(result.accountId) || !positiveEpoch(result.credentialEpoch) || typeof result.token !== 'string' || !result.token || typeof result.expiresAt !== 'string') throw new TypeError('Invalid wallet assertion response')
-      return result
+      if (!UUID.test(result.accountId) || !UUID.test(result.sessionId) || !positiveEpoch(result.credentialEpoch) ||
+          typeof result.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.token) || !Number.isFinite(Date.parse(result.expiresAt))) throw new TypeError('Invalid wallet assertion response')
+      return { accountId: result.accountId, sessionId: result.sessionId, credentialEpoch: result.credentialEpoch,
+        token: result.token, expiresAt: result.expiresAt }
     },
   }
 }
