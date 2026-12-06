@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:https';
+import { Readable } from 'node:stream';
+import { sharedAccountBuildMarker, sharedAccountRuntime, sharedRoute,
+  trustedVisitor, proxySharedAccount } from '../scripts/shared-account-proxy.mjs';
+
+test('shared accounts are qualified by the hosted wallet build and exact route', () => {
+  assert.equal(sharedAccountBuildMarker({}), null);
+  assert.throws(() => sharedAccountBuildMarker({ VITE_VASE_SHARED_ACCOUNT: '1' }));
+  assert.equal(sharedAccountBuildMarker({
+    VITE_VASE_SHARED_ACCOUNT: '1', VITE_VASE_HOSTED_TESTNET: '1', VITE_VASE_HOSTED_PAYMENTS: '1',
+  }), '<meta name="vase-shared-account" content="1">');
+  assert.equal(sharedRoute('POST', '/api/auth/opaque/login/finish'), 'auth');
+  assert.equal(sharedRoute('GET', '/api/v1/backup-profiles'), 'backup');
+  for (const p of ['/api/internal/vase-assertion/introspect', '/api/auth/unregistered',
+    '/api/auth/opaque/login/finish?scope=other', '/api/auth/%6fpaque/login/finish']) {
+    assert.equal(sharedRoute('POST', p), null);
+  }
+});
+
+test('only the connected client and pinned forwarding rule are trusted from the GFE', () => {
+  const r = {
+    socket: { remoteAddress: '::ffff:35.191.4.7' },
+    headers: { 'x-forwarded-for': '198.51.100.77, 203.0.113.8, 192.0.2.11', 'x-lotus-client-ip': '198.51.100.19' },
+  };
+  assert.equal(trustedVisitor(r, 'prod', '192.0.2.11'), '203.0.113.8');
+  assert.equal(trustedVisitor(r, 'prod', '192.0.2.13'), '');
+  assert.equal(trustedVisitor({ ...r, socket: { remoteAddress: '127.0.0.1' } }, 'prod', '192.0.2.11'), '');
+  assert.equal(trustedVisitor({ ...r, socket: { remoteAddress: '127.0.0.1' } }, 'local'), '127.0.0.1');
+});
+
+function request(method, url, headers, body = '') {
+  return Object.assign(Readable.from(body ? [Buffer.from(body)] : []), {
+    method, url, headers, socket: { remoteAddress: '127.0.0.1' },
+  });
+}
+function response() {
+  return {
+    writeHead(code, headers) { this.code = code; this.headers = headers; },
+    end(payload) { this.payload = String(payload); },
+  };
+}
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return server.address().port;
+}
+test('private HTTPS BFF binds authority, strips unrelated client headers, rejects redirects', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vase-account-proxy-'));
+  const keyFile = join(dir, 'key.pem'), certFile = join(dir, 'cert.pem');
+  let server;
+  try {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+      '-keyout', keyFile, '-out', certFile, '-days', '1', '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' });
+    const key = await readFile(keyFile), cert = await readFile(certFile);
+    let observed;
+    let redirect = false;
+    server = createServer({ key, cert }, async (req, res) => {
+      const parts = [];
+      for await (const chunk of req) parts.push(chunk);
+      observed = { headers: req.headers, url: req.url, body: Buffer.concat(parts).toString() };
+      if (redirect) { res.writeHead(302, { location: '/elsewhere' }).end(); return; }
+      res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': [
+        '__Host-lotus.citizens_session=abc; Path=/; HttpOnly; Secure; SameSite=Strict',
+        'unrelated=xyz; Domain=localhost',
+      ] }).end('{}');
+    });
+    const upstream = 'https://127.0.0.1:' + await listen(server);
+    const edge = Buffer.alloc(32, 11).toString('base64url');
+    const env = { VASE_SHARED_ACCOUNT_ENABLED: '1', VASE_ACCOUNT_ENV: 'local',
+      VASE_ACCOUNT_LOCAL_QUALIFICATION: '1', VASE_ACCOUNT_ORIGIN: 'https://localhost:18443',
+      VASE_ACCOUNT_TLS_CERT: certFile, VASE_ACCOUNT_TLS_KEY: keyFile,
+      VASE_ACCOUNT_AUTH_ORIGIN: upstream, VASE_BACKUP_ORIGIN: upstream,
+      VASE_ACCOUNT_EDGE_SECRET: edge, VASE_ACCOUNT_UPSTREAM_HOST: 'citizens.internal.test',
+      VASE_ACCOUNT_AUTH_CA_FILE: certFile, VASE_BACKUP_CA_FILE: certFile };
+    const context = { hosted: true, paymentMarker: 'qualified', bindHost: '127.0.0.1', port: 18443 };
+    const runtime = await sharedAccountRuntime(env, context);
+    await assert.rejects(sharedAccountRuntime(env, { ...context, bindHost: '0.0.0.0' }));
+    await assert.rejects(sharedAccountRuntime({ ...env, VASE_ACCOUNT_AUTH_ORIGIN: 'https://external.invalid:4430' }, context));
+    const body = '{"sample":true}';
+    const headers = { host: 'localhost:18443', origin: env.VASE_ACCOUNT_ORIGIN,
+      'content-type': 'application/json', 'content-length': String(body.length),
+      'x-lotus-citizens-edge': 'untrusted', 'x-lotus-client-ip': '198.51.100.9',
+      'x-forwarded-for': '198.51.100.9', cookie: 'unrelated=xyz; __Host-lotus.citizens_session=abc',
+      authorization: 'Bearer not-for-citizens' };
+    let out = response();
+    await proxySharedAccount(request('POST', '/api/auth/opaque/login/finish', headers, body), out, runtime);
+    assert.equal(out.code, 200);
+    assert.equal(observed.body, body);
+    assert.equal(observed.headers.host, env.VASE_ACCOUNT_UPSTREAM_HOST);
+    assert.equal(observed.headers['x-lotus-citizens-edge'], edge);
+    assert.equal(observed.headers['x-lotus-client-ip'], '127.0.0.1');
+    assert.equal(observed.headers['x-forwarded-for'], undefined);
+    assert.equal(observed.headers.authorization, undefined);
+    assert.equal(observed.headers.cookie, '__Host-lotus.citizens_session=abc');
+    assert.equal(out.headers['set-cookie'].length, 1);
+    assert.equal(out.headers['cache-control'], 'no-store');
+    out = response();
+    await proxySharedAccount(request('GET', '/api/v1/backup-profiles', headers), out, runtime);
+    assert.equal(out.code, 200);
+    assert.equal(observed.headers.authorization, headers.authorization);
+    assert.equal(observed.headers.cookie, undefined);
+    assert.equal(observed.headers['x-lotus-citizens-edge'], undefined);
+    assert.equal(out.headers['set-cookie'], undefined);
+    for (const invalid of [
+      request('POST', '/api/auth/opaque/login/finish', { ...headers, origin: 'https://other.invalid' }, body),
+      request('POST', '/api/internal/vase-assertion/introspect', headers, body),
+    ]) {
+      const rejected = response();
+      await proxySharedAccount(invalid, rejected, runtime);
+      assert.ok([403, 404].includes(rejected.code));
+    }
+    redirect = true;
+    out = response();
+    await proxySharedAccount(request('GET', '/api/auth/account', headers), out, runtime);
+    assert.equal(out.code, 502);
+  } finally {
+    if (server) await new Promise(resolve => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  }
+});

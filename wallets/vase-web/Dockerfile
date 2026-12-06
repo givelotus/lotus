@@ -4,7 +4,7 @@ WORKDIR /app/wallets/vase-web
 COPY --chmod=0644 wallets/vase-web/package.json wallets/vase-web/package-lock.json ./
 RUN npm ci --include=dev --ignore-scripts
 
-COPY --chmod=0644 wallets/vase-web/scripts/live-server.mjs wallets/vase-web/scripts/lab-node.mjs wallets/vase-web/scripts/loopback-node-fetch.mjs wallets/vase-web/scripts/private-node-relay.mjs ./scripts/
+COPY --chmod=0644 wallets/vase-web/scripts/live-server.mjs wallets/vase-web/scripts/lab-node.mjs wallets/vase-web/scripts/loopback-node-fetch.mjs wallets/vase-web/scripts/private-node-relay.mjs wallets/vase-web/scripts/shared-account-proxy.mjs ./scripts/
 COPY --chmod=0644 wallets/vase-web/src/connect-check.js wallets/vase-web/src/testnet-review-profile.js ./src/
 COPY --chmod=0644 wallets/vase-web/vite.live.config.js ./
 COPY --chmod=0644 docs/lotus-v2/network-profiles/v1.json /app/docs/lotus-v2/network-profiles/v1.json
@@ -17,6 +17,6 @@ RUN chmod 0755 /app /app/wallets /app/wallets/vase-web scripts src \
     /app/docs/lotus-v2/network-profiles/release-testnet-review
 USER node
 RUN node --check scripts/live-server.mjs && node --check scripts/lab-node.mjs \
-    && node --check scripts/private-node-relay.mjs && test -r dist-live/live.html
+    && node --check scripts/shared-account-proxy.mjs && node --check scripts/private-node-relay.mjs && test -r dist-live/live.html
 EXPOSE 8080
 CMD ["node", "scripts/live-server.mjs"]

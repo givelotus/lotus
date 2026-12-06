@@ -2,6 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
+import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount } from './shared-account-proxy.mjs';
 import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
 
 const host = '127.0.0.1';
@@ -12,8 +13,11 @@ const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
-const origin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
-const originHost = new URL(origin).host;
+const defaultOrigin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
+const accountMarker = sharedAccountBuildMarker(process.env);
+const accountRuntime = await sharedAccountRuntime(process.env, { hosted, paymentMarker, bindHost, port });
+if (Boolean(accountRuntime) !== Boolean(accountMarker)) throw new Error('Shared account bundle and runtime activation must agree.');
+const primaryOrigin = accountRuntime?.mode === 'local' ? accountRuntime.browserOrigin : defaultOrigin;
 const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, checkpoint) : null;
 if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
   throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
@@ -59,9 +63,10 @@ function validBranchQuery(body, native) {
   }
 }
 
-async function gateway(request, response, next) {
+async function gateway(request, response, next, origin, account) {
+  const originHost = new URL(origin).host;
   response.setHeader('content-security-policy',
-    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
   // Allow a user following the preview site's link to load the public shell.
@@ -118,6 +123,10 @@ async function gateway(request, response, next) {
     send(response, 404, { error: 'This testnet preview serves network status only.' });
     return;
   }
+  if (request.url.startsWith('/api/')) {
+    await proxySharedAccount(request, response, account);
+    return;
+  }
   if (!request.url.startsWith('/chronik/')) {
     next();
     return;
@@ -130,7 +139,8 @@ async function gateway(request, response, next) {
       || /^\/v2\/explorer\/v1\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[0-9a-f]{1,2048}$/.test(path));
   const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
   const query = request.method === 'POST' && (nativeBranch || (!hosted && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path)));
-  const broadcast = request.method === 'POST' && path === '/broadcast-tx';
+  const broadcast = request.method === 'POST' && path === '/broadcast-tx'
+    && account?.mode !== 'local' && account?.mode !== 'stage';
   if (!read && !query && !broadcast) {
     send(response, 404, { error: 'Chronik route unavailable in the lab.' });
     return;
@@ -179,21 +189,39 @@ if (hosted) {
   if (paymentMarker ? !html.includes(paymentMarker) : html.includes('name="vase-testnet-payments"')) {
     throw new Error('The Vase bundle and gateway disagree about direct testnet payments.');
   }
+  if (accountMarker ? !html.includes(accountMarker) : html.includes('name="vase-shared-account"')) {
+    throw new Error('The Vase bundle and gateway disagree about shared account activation.');
+  }
 }
 await checkIdentity();
-await preview({
-  // The hosted release already contains the built assets and is read-only.
-  ...(hosted ? { configFile: false, base: './', build: { outDir: output } }
-    : { configFile: 'vite.live.config.js' }),
-  appType: 'mpa',
-  preview: { host: bindHost, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
-  plugins: [{
-    name: 'vase-lab-loopback-gateway',
-    configurePreviewServer(server) {
-      server.middlewares.use((request, response, next) => {
-        gateway(request, response, next).catch(() => send(response, 500, { error: 'The local lab failed.' }));
-      });
+async function startPreview(origin, listenPort, tls, account) {
+  await preview({
+    // The hosted release already contains the built assets and is read-only.
+    ...(hosted ? { configFile: false, base: './', build: { outDir: output } }
+      : { configFile: 'vite.live.config.js' }),
+    appType: 'mpa',
+    preview: {
+      host: bindHost, port: listenPort, strictPort: true, cors: false,
+      ...(hosted && { allowedHosts: [new URL(origin).hostname] }),
+      ...(tls && { https: tls }),
     },
-  }],
-});
-console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/live.html`);
+    plugins: [{
+      name: 'vase-lab-loopback-gateway',
+      configurePreviewServer(server) {
+        server.middlewares.use((request, response, next) => {
+          gateway(request, response, next, origin, account).catch(() => {
+            if (!response.headersSent) send(response, 500, { error: 'The local lab failed.' });
+          });
+        });
+      },
+    }],
+  });
+  console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/live.html`);
+}
+await startPreview(primaryOrigin, port, accountRuntime?.mode === 'local' ? accountRuntime.tls : undefined,
+  accountRuntime?.mode === 'stage' ? null : accountRuntime);
+if (accountRuntime?.mode === 'stage') {
+  // Preserve the existing candidate's private HTTP readiness and smoke test.
+  // Only the separate, private TLS listener offers the account endpoints.
+  await startPreview(accountRuntime.browserOrigin, accountRuntime.stagePort, accountRuntime.tls, accountRuntime);
+}
