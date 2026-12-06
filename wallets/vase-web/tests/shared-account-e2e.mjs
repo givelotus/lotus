@@ -30,7 +30,8 @@ function rememberResponse(response) {
     '/api/auth/vase-assertion', '/api/auth/passkey/register/begin', '/api/auth/passkey/register/finish',
     '/api/auth/passkey/login/begin', '/api/auth/passkey/login/finish',
     '/api/auth/passkey/list', '/api/auth/passkey/remove', '/api/v1/backup-profiles', '/api/v1/backups',
-    '/api/auth/email-change/start', '/api/auth/email-change/finish',
+    '/api/auth/email-change/start', '/api/auth/email-change/finish', '/api/auth/sign-out',
+    '/api/auth/request-password-reset', '/api/auth/opaque/register/activate',
   ];
   const route = fixed.includes(pathname) ? pathname : pathname.startsWith('/api/v1/backups/') ? '/api/v1/backups/<fixture>' : null;
   if (route) {
@@ -339,10 +340,18 @@ try {
   await exactButton(passkeysSection, 'Remove passkey').click();
   await passkeysSection.getByLabel('Current password').fill(other.password);
   await exactButton(passkeysSection, 'Confirm removal').click();
+  await stranger.page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
+  await memberStatus(stranger.context, 401);
   await loginCitizens(stranger.page, other);
   await stranger.page.goto(citizens + '/citizens/#account-security');
   await passkeysSection.getByRole('heading', { name: 'Passkeys' }).waitFor();
+  await passkeysSection.getByRole('button', { name: 'Add passkey', exact: true }).waitFor();
   assert.equal(await passkeysSection.getByText('Account-only fixture passkey', { exact: true }).count(), 0);
+  // Verify removal from the actual authority after its asynchronously loaded list.
+  const remainingPasskeys = await stranger.context.request.get(citizens + '/api/auth/passkey/list');
+  assert.equal(remainingPasskeys.status(), 200);
+  const passkeyList = await remainingPasskeys.json();
+  assert.equal(passkeyList.credentials.length, 0, 'Revoked fixture account passkey remained registered.');
 
 
   // Codex32 remains an independent recovery path, with the real existing UI.
@@ -409,6 +418,7 @@ try {
   await b.page.getByTestId('lotus-wallet-password-change').click();
   await b.page.getByTestId('lotus-wallet-status').filter({ hasText: 'Account password changed' }).waitFor();
 
+  stage = 'verified email change';
   const changed = { ...fixture, password: fixture.newPassword };
   const emailDevice = await device();
   await loginCitizens(emailDevice.page, changed);
@@ -426,10 +436,16 @@ try {
   await emailSection.getByLabel('Current password').fill(changed.password);
   await exactButton(emailSection, 'Confirm email change').click();
   changed.email = updatedEmail;
+  // Successful confirmation issues a fresh cookie with the updated subject;
+  // verify that actual state first, then explicitly sign out for a new login.
+  await emailSection.getByText(updatedEmail, { exact: true }).waitFor();
+  await memberEmail(emailDevice.context, updatedEmail);
+  await signOutCitizens(emailDevice);
   await loginCitizens(emailDevice.page, changed);
   const stableSubject = await assertion(emailDevice.context);
   assert.equal(stableSubject.accountId, scope.AccountID, 'Changing email must preserve shared immutable account identity.');
 
+  stage = 'fresh device restore after password and email change';
   const changedDevice = await device({ prf: false });
   const trafficChanged = observeWalletTraffic(changedDevice.context, origins, [fixture.password, fixture.newPassword, code]);
   await openWallet(changedDevice.page); await walletPassword(changedDevice.page, changed);
