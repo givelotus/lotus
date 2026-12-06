@@ -26,7 +26,7 @@ useHead({
     </p>
 
     <div class="hero-actions">
-      <LotusButton to="/wallets/#vase" variant="primary">{{ t('whyLotus.cta.tryVase') }}</LotusButton>
+      <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.cta.tryVase') }}</LotusButton>
       <LotusButton href="#why-not-bitcoin" variant="secondary">{{ t('whyLotus.cta.whyNotBitcoin') }}</LotusButton>
       <a class="text-link" href="#chain-matrix">{{ t('whyLotus.cta.compareChains') }}</a>
       <NuxtLink class="text-link" to="/history/">{{ t('whyLotus.cta.history') }}</NuxtLink>
@@ -150,15 +150,13 @@ useHead({
     </section>
 
     <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="try-it-now" class="cta-band">
-      <h2 id="try-it-now">Feel it in 30 seconds</h2>
+      <h2 id="try-it-now">{{ t('whyLotus.midCta.heading') }}</h2>
       <p>
-        Reading about better money only goes so far. Open <strong>Vase Web</strong> in any
-        browser—zero install, zero signup—then mine free test XPI in Citizens or ask a friend to
-        send you a first gift and watch it settle in Explorer.
+        {{ t('whyLotus.midCta.bodyBefore') }}<strong>{{ t('whyLotus.midCta.bodyStrong') }}</strong>{{ t('whyLotus.midCta.bodyAfter') }}
       </p>
       <div class="hero-actions">
-        <LotusButton to="/wallets/#vase" variant="primary">Open Vase Web</LotusButton>
-        <LotusButton to="/get-started/" variant="secondary">Get started guide</LotusButton>
+        <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.midCta.openVase') }}</LotusButton>
+        <LotusButton to="/get-started/" variant="secondary">{{ t('whyLotus.midCta.getStarted') }}</LotusButton>
       </div>
     </LotusCard>
 
@@ -184,7 +182,7 @@ useHead({
         Lotus keeps proof-of-work because difficulty gives every node an unforgeable, externally anchored
         signal it can verify cheaply. Although difficulty responds to mining changes with a lag, comparing
         observed work against the block reward lets the protocol adjust issuance automatically—with
-        <strong>no price oracle and no monetary committee</strong>.
+        <strong>no price oracle and no monetary committee.</strong>
         <a href="/research/papers/consensus-energy-en.pdf">Read sections 4–6 (PDF)</a>.
       </p>
 
@@ -206,7 +204,7 @@ useHead({
         mutable global state—which means the state your transaction executes against can change between
         wallet simulation and block inclusion. Lotus deliberately restricts spending programs to bounded
         loops, deterministic local inspection, and a static worst-case execution cost in unified
-        <strong>Cost Units (<code>cu</code>)</strong>.
+        <strong>Cost Units (cu).</strong>
       </p>
       <p>
         The tradeoff is explicit in application design: an on-chain auction or AMM explicitly names the
@@ -285,8 +283,7 @@ useHead({
             block) with sub-cent everyday fees.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design (2020)</a> ·
+            <strong>Research &amp; specs:</strong> <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design (2020)</a> ·
             <a href="/developers/specs/mempool-reconciliation/">Lotus Mempool Reconciliation spec</a> ·
             <a href="/developers/specs/decisions/resources-and-parameters/">Lotus Resources &amp; Parameters spec</a>
           </p>
@@ -302,8 +299,7 @@ useHead({
             compact stateless coin proofs, faster sync, and safe reverse pruning.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://www.cs.umd.edu/~mwh/papers/gpads.pdf" target="_blank" rel="noopener">Miller et al., Authenticated Data Structures (2012)</a> ·
+            <strong>Research &amp; specs:</strong> <a href="https://www.cs.umd.edu/~mwh/papers/gpads.pdf" target="_blank" rel="noopener">Miller et al., Authenticated Data Structures (2012)</a> ·
             <a href="https://eprint.iacr.org/2016/683" target="_blank" rel="noopener">Dahlberg et al., Sparse Merkle Trees (2016)</a> ·
             <a href="https://developers.diem.com/papers/jellyfish-merkle-tree/2021-01-14.pdf" target="_blank" rel="noopener">Gao et al., Jellyfish Merkle Tree (2020)</a> ·
             <a href="https://eprint.iacr.org/2019/611" target="_blank" rel="noopener">Dryja, Utreexo (2019)</a> ·
@@ -325,8 +321,7 @@ useHead({
             batch-verify in parallel in O(n).
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki" target="_blank" rel="noopener">BIP 143 (Lau &amp; Wuille, 2016)</a> ·
+            <strong>Research &amp; specs:</strong> <a href="https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki" target="_blank" rel="noopener">BIP 143 (Lau &amp; Wuille, 2016)</a> ·
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki" target="_blank" rel="noopener">BIP 340 Schnorr (Wuille et al., 2020)</a> ·
             <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf" target="_blank" rel="noopener">O’Connor et al., BLAKE3 (2020)</a> ·
             <a href="/developers/specs/decisions/encoding-and-signatures/">Lotus Encoding &amp; Signatures spec</a>
@@ -347,8 +342,7 @@ useHead({
             <code>cu</code> cost bounds—so wallets verify exact outputs and maximum fees before signing.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://github.com/bitcoin/bips/blob/master/bip-0114.mediawiki" target="_blank" rel="noopener">BIP 114</a> /
+            <strong>Research &amp; specs:</strong> <a href="https://github.com/bitcoin/bips/blob/master/bip-0114.mediawiki" target="_blank" rel="noopener">BIP 114</a> /
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0117.mediawiki" target="_blank" rel="noopener">BIP 117 (MAST)</a> ·
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki" target="_blank" rel="noopener">BIP 341 (Taproot)</a> ·
             <a href="/developers/specs/lotus-vm/">Lotus VM spec</a> ·
@@ -366,8 +360,7 @@ useHead({
             post-consensus reorg resistance, while keeping PoW as the permissionless sybil anchor.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://arxiv.org/abs/1906.08936" target="_blank" rel="noopener">Team Rocket et al., Snowflake to Avalanche (2019)</a> ·
+            <strong>Research &amp; specs:</strong> <a href="https://arxiv.org/abs/1906.08936" target="_blank" rel="noopener">Team Rocket et al., Snowflake to Avalanche (2019)</a> ·
             <a href="https://e.cash/upgrade" target="_blank" rel="noopener">eCash Avalanche Post-Consensus</a> ·
             <a href="/developers/specs/snowstorm/">Lotus Snowstorm spec</a>
           </p>
@@ -376,14 +369,12 @@ useHead({
         <LotusCard as="li" class="change-card">
           <h3>6. Difficulty-governed monetary policy &amp; fee burning (no halving security cliff)</h3>
           <p>
-            <strong>{{ t('whyLotus.whyNotBitcoin.card6.label') }}</strong>
-            <i18n-t keypath="whyLotus.whyNotBitcoin.card6.body" tag="span" scope="global">
+            <strong>{{ t('whyLotus.whyNotBitcoin.card6.label') }}</strong> <i18n-t keypath="whyLotus.whyNotBitcoin.card6.body" tag="span" scope="global">
               <template #cu><code>cu</code></template>
             </i18n-t>
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://www.cs.princeton.edu/~arvindn/publications/mining_CCS.pdf" target="_blank" rel="noopener">Carlsten et al., On the Instability of Bitcoin Without the Block Reward (ACM CCS 2016)</a> ·
+            <strong>Research &amp; specs:</strong> <a href="https://www.cs.princeton.edu/~arvindn/publications/mining_CCS.pdf" target="_blank" rel="noopener">Carlsten et al., On the Instability of Bitcoin Without the Block Reward (ACM CCS 2016)</a> ·
             <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design / EIP-1559 (2020)</a> ·
             <a href="/research/papers/consensus-energy-en.pdf">Chancellor, Consensus &amp; Energy</a> ·
             <a href="/developers/specs/decisions/issuance-and-time/">Lotus Issuance &amp; Time spec</a>
@@ -393,14 +384,12 @@ useHead({
         <LotusCard as="li" class="change-card">
           <h3>7. Header history tree (<code>history_root</code>) &amp; fee-backed output expiry</h3>
           <p>
-            <strong>{{ t('whyLotus.whyNotBitcoin.card7.label') }}</strong>
-            <i18n-t keypath="whyLotus.whyNotBitcoin.card7.body" tag="span" scope="global">
+            <strong>{{ t('whyLotus.whyNotBitcoin.card7.label') }}</strong> <i18n-t keypath="whyLotus.whyNotBitcoin.card7.body" tag="span" scope="global">
               <template #historyRoot><code>history_root</code></template>
             </i18n-t>
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://eprint.iacr.org/2019/226" target="_blank" rel="noopener">Bünz et al., FlyClient (IEEE S&amp;P 2020)</a> ·
+            <strong>Research &amp; specs:</strong> <a href="https://eprint.iacr.org/2019/226" target="_blank" rel="noopener">Bünz et al., FlyClient (IEEE S&amp;P 2020)</a> ·
             <a href="/developers/specs/header-history-tree/">Lotus Header History Tree spec</a> ·
             <a href="/developers/specs/decisions/resources-and-parameters/">Resources &amp; Parameters spec</a>
           </p>
@@ -416,8 +405,7 @@ useHead({
             in parallel across CPU cores with no global state lock.
           </p>
           <p class="citations">
-            <strong>Research &amp; specs:</strong>{{ ' ' }}
-            <a href="https://cashtokens.org/docs/spec/chip/" target="_blank" rel="noopener">Dreyzehner, CashTokens (CHIP-2022-02)</a> ·
+            <strong>Research &amp; specs:</strong> <a href="https://cashtokens.org/docs/spec/chip/" target="_blank" rel="noopener">Dreyzehner, CashTokens (CHIP-2022-02)</a> ·
             <a href="/developers/specs/consensus/">Lotus Consensus spec</a>
           </p>
         </LotusCard>
@@ -555,15 +543,12 @@ useHead({
     </section>
 
     <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="try-closing" class="cta-band">
-      <h2 id="try-closing">Don’t take our word for it—try it in 30 seconds</h2>
-      <p>
-        Open Vase Web on the public testnet, verify every output and fee before you sign, or read
-        the full protocol specification.
-      </p>
+      <h2 id="try-closing">{{ t('whyLotus.closingCta.heading') }}</h2>
+      <p>{{ t('whyLotus.closingCta.body') }}</p>
       <div class="hero-actions">
-        <LotusButton :href="vaseUrl" external variant="primary">Open Vase Web ↗</LotusButton>
-        <LotusButton to="/get-started/" variant="secondary">Get started guide</LotusButton>
-        <a class="text-link" href="/developers/specs/">Read the specs</a>
+        <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.closingCta.openVase') }}</LotusButton>
+        <LotusButton to="/get-started/" variant="secondary">{{ t('whyLotus.closingCta.getStarted') }}</LotusButton>
+        <a class="text-link" href="/developers/specs/">{{ t('whyLotus.closingCta.readSpecs') }}</a>
       </div>
     </LotusCard>
   </main>

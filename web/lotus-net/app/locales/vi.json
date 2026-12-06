@@ -138,7 +138,7 @@
       "try": {
         "eyebrow": "Bắt đầu trong 30 giây",
         "title": "Gửi giao dịch đầu tiên của bạn",
-        "body": "Mở Vase Web trên bất kỳ trình duyệt nào—không cần cài đặt, không cần đăng ký—sau đó đào XPI thử nghiệm miễn phí trong Citizens hoặc nhờ một người bạn gửi tặng khoản đầu tiên và xem giao dịch hoàn tất chỉ trong vài giây.",
+        "body": "Mở Vase Web trên bất kỳ trình duyệt nào — không cần cài đặt, không cần đăng ký. Để nhận XPI thử nghiệm, hãy nhờ bạn bè gửi món quà đầu tiên hoặc đăng ký tài khoản Citizens miễn phí để đào, rồi xem giao dịch hoàn tất trong vài giây.",
         "ctaStart": "Bắt đầu ngay",
         "ctaJoin": "Tham gia Lotusia",
         "ctaClaim": "Nhận XPI thử nghiệm",
@@ -169,7 +169,7 @@
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " là tiền mặt kỹ thuật số được thiết kế lại từ gốc cho toàn nhân loại: đủ nhanh cho thanh toán hằng ngày, đủ minh bạch để không ai kiểm soát nguồn phát hành, đủ an toàn để ví cho bạn thấy chính xác sự thật trước khi ký — và bắt đầu bằng việc trao tặng.",
     "cta": {
-      "tryVase": "Dùng thử Vase Web (XPI thử nghiệm miễn phí)",
+      "tryVase": "Mở Vase Web ↗",
       "whyNotBitcoin": "Vì sao không phải Bitcoin?",
       "compareChains": "So sánh các chuỗi",
       "history": "Đọc câu chuyện từ Bitcoin đến Lotus"
@@ -233,6 +233,21 @@
     "issuance": {
       "heading": "Coin mới đến từ đâu?",
       "body": "Thay vì những lần giảm một nửa đột ngột bốn năm một lần như Bitcoin, Lotus tách việc phân phối ban đầu khỏi việc bảo đảm an ninh lâu dài cho thợ đào. Một quỹ dự trữ 42 nghìn tỷ XPI được trao cho những người tham gia sớm theo một đường cong mượt, một nửa trong khoảng mười một năm. Phần thưởng thứ hai, tồn tại lâu dài, ở mức 2.400.000 XPI mỗi khối, trả cho an ninh: nó tăng giảm khi công việc khai thác thay đổi so với mức trung bình hai năm của chính nó, nên một bước nhảy vọt về hiệu suất chip không thể làm lượng phát hành tăng vĩnh viễn. Một phần của mỗi khoản phí giao dịch bị đốt vĩnh viễn. Không công thức nào đọc được trực tiếp giá hàng ngoài chợ, nhưng mọi nút đều tính ra cùng một lượng phát hành và lượng đốt từ chính chuỗi."
+    },
+    "midCta": {
+      "heading": "Trải nghiệm trong 30 giây",
+      "bodyBefore": "Đọc về một đồng tiền tốt hơn chỉ giúp bạn hiểu một phần. Hãy mở ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " trên bất kỳ trình duyệt nào — không cần cài đặt, không cần đăng ký. Để nhận XPI thử nghiệm, hãy nhờ bạn bè gửi món quà đầu tiên hoặc đăng ký tài khoản Citizens miễn phí để đào, rồi xem giao dịch hoàn tất trên Explorer.",
+      "openVase": "Mở Vase Web ↗",
+      "getStarted": "Hướng dẫn bắt đầu"
+    },
+    "closingCta": {
+      "heading": "Đừng chỉ nghe chúng tôi nói — hãy tự thử trong 30 giây",
+      "body": "Mở Vase Web ngay trên trình duyệt mà không cần cài đặt hay đăng ký, kiểm tra từng đầu ra và phí trước khi ký, hoặc đọc toàn bộ đặc tả giao thức.",
+      "openVase": "Mở Vase Web ↗",
+      "getStarted": "Hướng dẫn bắt đầu",
+      "readSpecs": "Đọc đặc tả kỹ thuật"
     }
   },
   "downloads": {
@@ -347,7 +362,19 @@
       "ctaLearn": "Xem cách một giao dịch hoàn tất"
     },
     "faq": {
+      "pageTitle": "Câu hỏi thường gặp",
+      "metaDescription": "Giải đáp các câu hỏi thường gặp về Lotus (XPI), ví, mạng thử nghiệm, khả năng kháng lượng tử, chính sách tiền tệ và Lotus Legacy.",
+      "eyebrow": "Giải đáp",
       "heading": "Câu hỏi thường gặp",
+      "lead": "Những câu trả lời thẳng thắn về việc sử dụng Lotus, trải nghiệm mạng thử nghiệm công khai, khả năng kháng lượng tử và cách giao thức hoạt động.",
+      "cashOut": {
+        "question": "Tôi có thể đổi Lotus ra tiền mặt không?",
+        "body": "Mạng thử nghiệm công khai dùng để thử nghiệm ví, thanh toán và ứng dụng — XPI thử nghiệm không có giá trị quy đổi ra tiền mặt. Khi trao đổi hàng hóa hoặc dịch vụ thực tế với hàng xóm, hãy thống nhất trước phần nào thanh toán bằng Lotus và phần nào cần tiền địa phương để mua vật tư."
+      },
+      "lotusLegacy": {
+        "question": "Nếu tôi đã có XPI trên Lotus Legacy thì sao?",
+        "body": "Mọi XPI bạn đang giữ trên Lotus Legacy vẫn nằm trên mạng đó. Mạng thử nghiệm Lotus hiện tại chạy sổ cái độc lập riêng, vì vậy hãy luôn kiểm tra cả hai ví đều ở cùng một mạng trước khi chia sẻ địa chỉ nhận."
+      },
       "quantum": {
         "question": "Lotus có chống được máy tính lượng tử không?",
         "lead": "Có, đối với các đồng coin đang nằm yên, và thiết kế vẫn chừa chỗ để bổ sung chữ ký kháng lượng tử mà không cần hard fork.",
@@ -367,6 +394,30 @@
           "label": "Opcode dự trữ.",
           "body": "Còn 30 opcode một byte và 256 opcode hai byte chưa được gán, nên có thể kích hoạt cách kiểm tra chữ ký mới bằng soft fork."
         }
+      },
+      "monetaryPolicy": {
+        "question": "Lotus kiểm soát nguồn cung như thế nào mà không có cú rơi halving đột ngột?",
+        "body": "Lotus gắn việc phát hành trực tiếp với độ khó Proof-of-Work có thể kiểm chứng (một đường cong khởi tạo giảm dần cộng với phần thưởng đuôi thích ứng theo căn bậc hai của công việc) và đốt một phần của mỗi khoản phí giao dịch. Không có ủy ban tiền tệ và cũng không có cú cắt giảm 50% đột ngột làm suy yếu bảo mật mạng.",
+        "links": "{whyLotus} hoặc {rapture}.",
+        "whyLotusLink": "Đọc Vì sao chọn Lotus",
+        "raptureLink": "khám phá đường cong Bứt phá Kinh tế"
+      },
+      "tryWithSomeone": {
+        "question": "Làm sao để bắt đầu một vòng trao đổi địa phương với người quen?",
+        "body": "Hãy bắt đầu từ một giao dịch bạn vốn đã làm cùng nhau — chẳng hạn hàng xóm sửa xe đạp hoặc chia sẻ nông sản tươi. Hỏi xem họ có muốn nhận Lotus không và họ có thể tiêu nó ở đâu tiếp theo. {gameplanLink} để xem các cách thực tế giúp nhóm địa phương xây dựng vòng trao đổi.",
+        "gameplanLink": "Đọc Kế hoạch hành động của Lotus"
+      },
+      "communityHelp": {
+        "question": "Tôi có thể gặp gỡ mọi người hoặc theo dõi tiến độ ở đâu?",
+        "body": "{communityLink} để kết nối với các cộng tác viên và người thử nghiệm khác, hoặc {updatesLink} để xem các ghi chú phát hành mới nhất.",
+        "communityLink": "Tham gia cộng đồng Lotus",
+        "updatesLink": "đọc Cập nhật Lotus"
+      },
+      "cta": {
+        "heading": "Sẵn sàng thử Lotus trong 30 giây?",
+        "body": "Mở Vase Web trên bất kỳ trình duyệt nào — không cần cài đặt, không cần đăng ký. Để nhận XPI thử nghiệm, hãy nhờ bạn bè gửi món quà đầu tiên hoặc đăng ký tài khoản Citizens miễn phí để đào, rồi xem giao dịch hoàn tất trong vài giây.",
+        "primary": "Bắt đầu",
+        "secondary": "Vì sao chọn Lotus"
       }
     }
   },
@@ -530,6 +581,42 @@
       "enterFullscreen": "Vào chế độ toàn màn hình",
       "exitFullscreen": "Thoát chế độ toàn màn hình",
       "paper": "Đọc bài nghiên cứu đằng sau các biểu đồ này"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Ví",
+    "metaDescription": "Dùng Vase Web ngay trên trình duyệt để gửi và nhận Lotus (XPI), hoặc theo dõi quá trình phát triển của Vase Mobile và Rapture.",
+    "status": "Mạng thử nghiệm công khai · XPI thử nghiệm không có giá trị tiền mặt",
+    "heading": "Ví Lotus",
+    "lead": "Ví của bạn giữ khóa riêng và xác minh mọi quy tắc chi tiêu, đầu ra cùng mức phí tối đa trước khi bạn bấm Gửi — không bên lưu ký, không ký mù.",
+    "vase": {
+      "eyebrow": "Khuyên dùng · Không cần cài đặt · Hoạt động như ứng dụng",
+      "heading": "Dùng Vase Web ngay bây giờ",
+      "bodyTestXpi": "Vase Web là ví trình duyệt chính thức của Lotus. Ví chạy trực tiếp trên mọi trình duyệt máy tính hoặc điện thoại hiện đại mà không cần tải xuống hay cài ngoài — chỉ cần mở ví, sao lưu mã khôi phục, rồi gửi hoặc nhận XPI thử nghiệm trong vài giây.",
+      "bodyTestnet": "Vase Web là ví trình duyệt chính thức của Lotus. Ví chạy trực tiếp trên mọi trình duyệt máy tính hoặc điện thoại hiện đại mà không cần tải xuống hay cài ngoài — chỉ cần mở ví, sao lưu mã khôi phục, rồi gửi hoặc nhận trên mạng thử nghiệm công khai của Lotus.",
+      "ctaOpen": "Mở Vase Web ↗",
+      "ctaGetXpi": "Nhận XPI thử nghiệm",
+      "ctaRecorded": "Theo dõi một giao dịch mẫu",
+      "pwaTitle": "Muốn có biểu tượng ứng dụng trên điện thoại hoặc máy tính?",
+      "pwaBody": "Mở Vase Web và chọn {addToHome} (menu Chia sẻ trên Safari iOS hoặc menu Chrome trên Android) hoặc {installApp} trên thanh địa chỉ trình duyệt máy tính. Khóa của bạn luôn nằm cục bộ trên thiết bị.",
+      "pwaAddToHome": "Thêm vào Màn hình chính",
+      "pwaInstallApp": "Cài đặt ứng dụng",
+      "previewCloud": "Mở bản xem trước đám mây của Vase Web",
+      "previewLocal": "Mở bản xem trước cục bộ của Vase Web"
+    },
+    "otherLabel": "Các ví khác đang được phát triển",
+    "mobile": {
+      "badge": "Đang phát triển tích cực",
+      "heading": "Vase Mobile (iOS & Android)",
+      "body": "Ví di động gốc của Lotus đang được xây dựng bằng Dart và Flutter cho iOS và Android, mang cùng khả năng tự lưu ký và xác minh giao dịch lên phần cứng điện thoại trước khi phát hành trên App Store và Google Play.",
+      "link": "Theo dõi tiến độ trên GitHub →"
+    },
+    "rapture": {
+      "badge": "Trò chuyện, diễn đàn & thanh toán",
+      "heading": "Rapture",
+      "body": "Nhắn tin riêng tư mã hóa, diễn đàn cộng đồng và thanh toán Lotus tích hợp sẵn — sử dụng các tem nhỏ trên chuỗi để giữ cuộc trò chuyện không bị spam mà không cần người kiểm duyệt trung tâm.",
+      "explore": "Khám phá Rapture",
+      "visit": "Truy cập Rapture.im"
     }
   }
 }
