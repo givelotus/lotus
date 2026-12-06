@@ -1,0 +1,407 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { browserDevice, fixtureIdentity, localOrigin, observeWalletTraffic, outboxLink, waitFor } from './shared-account-e2e-support.mjs';
+
+const citizens = localOrigin('LOTUS_E2E_CITIZENS_ORIGIN', process.env.LOTUS_E2E_CITIZENS_ORIGIN);
+const wallet = localOrigin('LOTUS_E2E_WALLET_ORIGIN', process.env.LOTUS_E2E_WALLET_ORIGIN);
+const backups = localOrigin('LOTUS_E2E_BACKUP_ORIGIN', process.env.LOTUS_E2E_BACKUP_ORIGIN);
+assert.equal(new Set([citizens, wallet, backups]).size, 3, 'Real distinct fixture services are required.');
+const outbox = process.env.LOTUS_E2E_OUTBOX;
+assert.ok(outbox?.startsWith('/'), 'Supply the disposable private mail outbox.');
+const origins = [citizens, wallet, backups];
+const fixture = fixtureIdentity(), other = fixtureIdentity();
+const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIUM_PATH || undefined,
+  args: ['--disable-background-networking'] });
+const devices = [];
+const exactButton = (page, name) => page.getByRole('button', { name, exact: true });
+async function device(options) {
+  const result = await browserDevice(browser, origins, options);
+  devices.push(result); return result;
+}
+async function memberStatus(context, expected) {
+  const response = await context.request.get(citizens + '/api/member', { maxRedirects: 0 });
+  assert.equal(response.status(), expected, 'Unexpected member response.');
+  return expected === 200 ? response.json() : null;
+}
+async function memberEmail(context, email) {
+  await waitFor(async () => (await memberStatus(context, 200)).email === email,
+    'Expected account identity unavailable.');
+}
+async function postAuth(context, path, data, expected = 200) {
+  const response = await context.request.post(citizens + '/api/auth/' + path, {
+    headers: { origin: citizens }, data, maxRedirects: 0,
+  });
+  assert.equal(response.status(), expected, 'Unexpected account operation response.');
+  return response;
+}
+async function assertion(context, scopes = ['wallet-backup:read']) {
+  const response = await postAuth(context, 'vase-assertion', { scopes });
+  const body = await response.json();
+  assert.ok(typeof body.token === 'string' && body.token.length >= 32 && body.accountId && body.credentialEpoch > 0);
+  return body;
+}
+async function backupGet(context, path, authorization, status) {
+  const response = await context.request.get(backups + path, {
+    headers: authorization ? { authorization: 'Bearer ' + authorization } : {}, maxRedirects: 0,
+  });
+  assert.equal(response.status(), status, 'Unexpected backup response.');
+  return status === 200 ? response.json() : null;
+}
+async function legacyVerifiedAccount(context, page, identity) {
+  // Test the actual pre-migration signup and email verification path, not
+  // manually injected credentials or seeded session tokens.
+  await postAuth(context, 'sign-up/email', {
+    name: 'Lotus member', email: identity.email, password: identity.password,
+    callbackURL: '/review/account/?verified=1',
+  });
+  const link = new URL(await outboxLink(outbox, identity.email, ['verification']));
+  assert.equal(link.origin, citizens);
+  assert.equal(link.pathname, '/api/auth/verify-email');
+  await page.goto(link.href);
+  await memberStatus(context, 401);
+}
+async function enrollNewAccount(device, identity) {
+  const { page, context } = device;
+  await page.goto(citizens + '/citizens/');
+  const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Create an account', exact: true }) });
+  await form.getByLabel('Email address').fill(identity.email);
+  await exactButton(form, 'Email me a link').click();
+  const link = new URL(await outboxLink(outbox, identity.email, ['enrollment']));
+  assert.equal(link.origin, citizens);
+  await page.goto(link.href);
+  await page.getByLabel('New password', { exact: true }).fill(identity.password);
+  await exactButton(page, 'Create account only').click();
+  await page.getByText(identity.email, { exact: true }).waitFor();
+  await memberEmail(context, identity.email);
+}
+async function loginCitizens(page, identity, { legacy = false } = {}) {
+  await page.goto(citizens + '/citizens/');
+  if (legacy) await exactButton(page, 'Sign in with an older password').click();
+  const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Sign in', exact: true }) });
+  await form.getByLabel('Email address').fill(identity.email);
+  await form.getByLabel('Password', { exact: true }).fill(identity.password);
+  const button = exactButton(form, legacy ? 'Sign in and upgrade account' : 'Sign in');
+  // Legacy migration label is separate from normal sign-in and requires
+  // explicit consent. Do not send a legacy password during an OPAQUE login.
+  await button.click();
+  await page.getByText(identity.email, { exact: true }).waitFor();
+}
+async function openWallet(page) {
+  await page.goto(wallet + '/live.html');
+  await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
+}
+async function walletPassword(page, identity) {
+  const open = page.getByTestId('lotus-account-open');
+  if (await open.isVisible()) await open.click();
+  await page.getByLabel('Lotus account email').fill(identity.email);
+  await page.getByLabel('Lotus account password').fill(identity.password);
+  await page.getByTestId('lotus-account-sign-in').click();
+}
+async function settings(page) {
+  const heading = page.getByRole('heading', { name: 'Lotus account and wallet backups' });
+  if (!(await heading.isVisible())) await exactButton(page, 'Settings').click();
+  await heading.waitFor();
+}
+async function home(page) {
+  const back = exactButton(page, 'Back to balance');
+  if (await back.isVisible()) await back.click();
+}
+async function address(page) {
+  await home(page);
+  await exactButton(page, 'Receive').click();
+  await exactButton(page, 'Show full address').click();
+  const value = await page.getByLabel('Full receiving address').inputValue();
+  assert.match(value, /^txpi1[a-z0-9]+$/, 'Testnet receiving address required.');
+  await home(page);
+  return value;
+}
+async function recoveryCode(page) {
+  await settings(page);
+  await page.getByText('Recovery code', { exact: true }).click();
+  await exactButton(page, 'Show recovery code').click();
+  const code = await page.getByLabel('Vase recovery code').inputValue();
+  assert.ok(code.length > 20, 'Codex32 recovery code was unavailable.');
+  await exactButton(page, 'Hide recovery code').click();
+  await home(page);
+  return code;
+}
+async function optInBackup(page, identity) {
+  await settings(page);
+  await walletPassword(page, identity);
+  const button = page.getByTestId('lotus-wallet-backup');
+  await button.waitFor();
+  assert.equal(await button.isEnabled(), false, 'Backup must require explicit opt-in.');
+  await page.getByLabel('I choose to upload this encrypted backup to my Lotus account.').check();
+  await button.click();
+  await page.getByTestId('lotus-wallet-status').filter({ hasText: 'Encrypted backup verified' }).waitFor();
+}
+async function addPasskey(page, identity, label) {
+  // The previous mutation consumes fresh credential material; sign in again.
+  await home(page); await settings(page); await walletPassword(page, identity);
+  await page.getByLabel('Passkey label (optional)').fill(label);
+  const enrolled = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/passkey/register/finish');
+  await page.getByTestId('lotus-wallet-passkey-enroll').click();
+  assert.equal((await enrolled).ok(), true, 'Passkey registration did not complete.');
+  await page.getByLabel('Lotus account password').waitFor();
+}
+async function lock(page) {
+  await home(page); await settings(page); await exactButton(page, 'Lock wallet').click();
+  await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
+}
+async function passkeyUnlock(page) {
+  const open = page.getByTestId('lotus-account-open');
+  if (await open.isVisible()) await open.click();
+  await exactButton(page, 'Sign in with passkey').click();
+  await exactButton(page, 'Receive').waitFor();
+}
+let stage = 'legacy account migration';
+try {
+  // Device A starts with a real existing legacy account, then explicitly
+  // upgrades. The old password endpoint should no longer authorize it.
+  const a = await device();
+  await legacyVerifiedAccount(a.context, a.page, fixture);
+  await loginCitizens(a.page, fixture, { legacy: true });
+  await memberEmail(a.context, fixture.email);
+  const legacyCheck = await device();
+  const legacySignIn = await legacyCheck.context.request.post(citizens + '/api/auth/sign-in/email', {
+    headers: { origin: citizens }, data: { email: fixture.email, password: fixture.password }, maxRedirects: 0,
+  });
+  assert.equal(legacySignIn.ok(), false, 'Legacy password authority still active after migration.');
+  await memberStatus(legacyCheck.context, 401);
+  stage = 'create wallet and obtain recovery code';
+  const secretsA = [fixture.password, fixture.newPassword];
+  const trafficA = observeWalletTraffic(a.context, origins, secretsA);
+  await openWallet(a.page);
+  await walletPassword(a.page, fixture);
+  await a.page.getByTestId('lotus-wallet-create').click();
+  const firstAddress = await address(a.page);
+  const code = await recoveryCode(a.page);
+  secretsA.push(code);
+
+  // Before consent the actual account-owned backup API has no record.
+  stage = 'opt in and enroll first passkey';
+  const readA0 = await assertion(a.context, ['wallet-backup:read']);
+  assert.equal((await backupGet(a.context, '/api/v1/backups', readA0.token, 200)).backups.length, 0);
+  await optInBackup(a.page, fixture);
+  await addPasskey(a.page, fixture, 'Fixture device A');
+  await optInBackup(a.page, fixture);
+  const readA = await assertion(a.context, ['wallet-backup:read']);
+  const list = await backupGet(a.context, '/api/v1/backups', readA.token, 200);
+  const active = list.backups.filter(row => !row.deleted);
+  assert.equal(active.length, 1, 'Single opt-in wallet backup expected.');
+  const { scope } = active[0];
+  const path = '/api/v1/backups/' + encodeURIComponent(scope.ProfileID) + '/' + encodeURIComponent(scope.WalletID);
+  assert.equal(scope.AccountID, readA.accountId);
+  const record = await backupGet(a.context, path, readA.token, 200);
+  assert.equal(record.envelope.Wraps.filter(w => w.Kind === 'opaque-export').length, 1);
+  assert.equal(record.envelope.Wraps.filter(w => w.Kind === 'webauthn-prf').length, 1);
+  assert.ok(!JSON.stringify(record).includes(code), 'Recovery code present in server record.');
+  await backupGet(a.context, path, null, 401);
+
+  // Device B has a separate browser context/storage and authenticator. Sign in
+  // with the shared account and restore without a legacy backup file or code.
+  stage = 'restore second device and independently unlock both';
+  const b = await device();
+  const trafficB = observeWalletTraffic(b.context, origins, [fixture.password, fixture.newPassword, code]);
+  await openWallet(b.page);
+  await walletPassword(b.page, fixture);
+  await b.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
+  await b.page.getByTestId('lotus-wallet-restore').click();
+  assert.ok((await address(b.page)) === firstAddress, 'Device B did not restore the same wallet.');
+  await addPasskey(b.page, fixture, 'Fixture device B');
+  await optInBackup(b.page, fixture);
+  await lock(b.page); await passkeyUnlock(b.page);
+  assert.ok((await address(b.page)) === firstAddress, 'Device B passkey did not unlock the restored wallet.');
+  await lock(a.page); await passkeyUnlock(a.page);
+  assert.ok((await address(a.page)) === firstAddress, 'Device A passkey did not unlock its wallet.');
+  await lock(a.page);
+  await a.context.setOffline(true);
+  try {
+    await exactButton(a.page, 'Unlock locally with passkey 1').click();
+    await exactButton(a.page, 'Receive').waitFor();
+  } finally { await a.context.setOffline(false); }
+  assert.ok((await address(a.page)) === firstAddress, 'Offline passkey unlock did not preserve wallet identity.');
+
+  // An independent account gets its own empty listing. No backup is shared
+  // merely by knowing a wallet ID; this uses only normal fixture accounts.
+  stage = 'separate account isolation';
+  const stranger = await device({ prf: false });
+  const strangerTraffic = observeWalletTraffic(stranger.context, origins, [other.password, other.newPassword]);
+  await enrollNewAccount(stranger, other);
+  const readOther = await assertion(stranger.context, ['wallet-backup:read']);
+  assert.equal((await backupGet(stranger.context, '/api/v1/backups', readOther.token, 200)).backups.length, 0);
+  await backupGet(stranger.context, path, readOther.token, 404);
+
+  // An account-only passkey remains usable without claiming PRF wallet unlock.
+  stage = 'non-PRF passkey account sign-in and revocation';
+  await stranger.page.goto(citizens + '/citizens/#account-security');
+  const passkeysSection = stranger.page.locator('section[aria-labelledby="security-passkeys"]');
+  await passkeysSection.getByLabel('Passkey label').fill('Account-only fixture passkey');
+  await passkeysSection.getByLabel('Current password').fill(other.password);
+  await exactButton(passkeysSection, 'Add passkey').click();
+  await passkeysSection.getByText('Account-only fixture passkey', { exact: true }).waitFor();
+  await exactButton(stranger.page, 'Sign out').click();
+  await memberStatus(stranger.context, 401);
+  await exactButton(stranger.page, 'Sign in with a passkey').click();
+  await stranger.page.getByText(other.email, { exact: true }).waitFor();
+  await memberEmail(stranger.context, other.email);
+  await openWallet(stranger.page);
+  await stranger.page.getByTestId('lotus-account-open').click();
+  await exactButton(stranger.page, 'Sign in with passkey').click();
+  await stranger.page.getByTestId('lotus-wallet-status').filter({ hasText: 'No encrypted backups' }).waitFor();
+  assert.equal(await stranger.page.getByTestId('lotus-wallet-create').count(), 0, 'Account-only sign-in must not claim wallet creation or unlock.');
+
+  await stranger.page.goto(citizens + '/citizens/#account-security');
+  await exactButton(passkeysSection, 'Remove passkey').click();
+  await passkeysSection.getByLabel('Current password').fill(other.password);
+  await exactButton(passkeysSection, 'Confirm removal').click();
+  await loginCitizens(stranger.page, other);
+  await stranger.page.goto(citizens + '/citizens/#account-security');
+  await passkeysSection.getByRole('heading', { name: 'Passkeys' }).waitFor();
+  assert.equal(await passkeysSection.getByText('Account-only fixture passkey', { exact: true }).count(), 0);
+
+
+  // Codex32 remains an independent recovery path, with the real existing UI.
+  stage = 'independent Codex32 recovery';
+  const c = await device({ prf: false });
+  const trafficC = observeWalletTraffic(c.context, origins, [code, fixture.newPassword]);
+  await openWallet(c.page);
+  await exactButton(c.page, 'Use a recovery code').click();
+  await c.page.getByLabel('Vase recovery code').fill(code);
+  await c.page.getByLabel('Wallet password').fill(fixture.newPassword);
+  await c.page.getByLabel('Confirm password').fill(fixture.newPassword);
+  await exactButton(c.page, 'Restore from code').click();
+  assert.ok((await address(c.page)) === firstAddress, 'Independent Codex32 recovery changed wallet identity.');
+
+  // Reload on both devices, then exercise the ordinary same-revision write
+  // conflict against two valid synthetic sessions. A failed conflict must
+  // leave the latest envelope untouched.
+  stage = 'restore after reload and revision conflict';
+  await a.page.reload(); await passkeyUnlock(a.page);
+  assert.ok((await address(a.page)) === firstAddress);
+  await b.page.reload(); await passkeyUnlock(b.page);
+  assert.ok((await address(b.page)) === firstAddress);
+  const revisionDevice = await device();
+  await loginCitizens(revisionDevice.page, fixture);
+  const freshWrite = await assertion(revisionDevice.context, ['wallet-backup:read', 'wallet-backup:write']);
+  const latest = await backupGet(revisionDevice.context, path, freshWrite.token, 200);
+  assert.equal(latest.envelope.Wraps.filter(w => w.Kind === 'webauthn-prf').length, 2);
+  const updateOptions = { headers: { authorization: 'Bearer ' + freshWrite.token }, maxRedirects: 0,
+    data: { expectedRevision: latest.revision, envelope: latest.envelope, consent: true } };
+  const updated = await revisionDevice.context.request.put(backups + path, updateOptions);
+  assert.equal(updated.status(), 200, 'Valid fixture revision was rejected.');
+  const accepted = await updated.json();
+  assert.equal(accepted.revision, latest.revision + 1);
+  const stale = await revisionDevice.context.request.put(backups + path, updateOptions);
+  assert.equal(stale.status(), 409, 'Stale fixture update must remain a conflict.');
+  const still = await backupGet(revisionDevice.context, path, freshWrite.token, 200);
+  assert.equal(still.revision, accepted.revision);
+  assert.ok(JSON.stringify(still.envelope) === JSON.stringify(accepted.envelope));
+
+  // Sign out revokes the bound assertion; a new login is required.
+  stage = 'session revocation';
+  await exactButton(revisionDevice.page, 'Sign out').click();
+  await memberStatus(revisionDevice.context, 401);
+  await backupGet(revisionDevice.context, path, freshWrite.token, 401);
+
+  // A previously unlocked device must explicitly accept the newer verified
+  // revision, then use the wallet-aware password rotation path.
+  stage = 'wallet-preserving password change';
+  await settings(b.page); await walletPassword(b.page, fixture);
+  await b.page.getByText('Refresh encrypted backup from server', { exact: true }).click();
+  await b.page.getByLabel('Replace this local envelope with the newer verified server copy.').check();
+  await exactButton(b.page, 'Retrieve latest verified copy').click();
+  await b.page.getByLabel('Lotus account password').waitFor();
+  await walletPassword(b.page, fixture);
+  await b.page.getByText('Change Lotus account password safely', { exact: true }).click();
+  await b.page.getByLabel('New account password', { exact: true }).fill(fixture.newPassword);
+  await b.page.getByLabel('Confirm new account password', { exact: true }).fill(fixture.newPassword);
+  await b.page.getByLabel('I have saved my private recovery code and want to change my account password.').check();
+  await b.page.getByTestId('lotus-wallet-password-change').click();
+  await b.page.getByTestId('lotus-wallet-status').filter({ hasText: 'Account password changed' }).waitFor();
+
+  const changed = { ...fixture, password: fixture.newPassword };
+  const emailDevice = await device();
+  await loginCitizens(emailDevice.page, changed);
+  await emailDevice.page.goto(citizens + '/citizens/#account-security');
+  await emailDevice.page.getByRole('heading', { name: 'Security and devices' }).waitFor();
+  const emailSection = emailDevice.page.locator('section[aria-labelledby="security-email"]');
+  const updatedEmail = fixtureIdentity().email;
+  await emailSection.getByLabel('New email address').fill(updatedEmail);
+  await emailSection.getByLabel('Current password').fill(changed.password);
+  await exactButton(emailSection, 'Request email change').click();
+  const emailLink = new URL(await outboxLink(outbox, updatedEmail, ['email-change']));
+  assert.equal(emailLink.origin, citizens);
+  assert.equal(emailLink.pathname, '/citizens/');
+  await emailDevice.page.goto(emailLink.href);
+  await emailSection.getByLabel('Current password').fill(changed.password);
+  await exactButton(emailSection, 'Confirm email change').click();
+  changed.email = updatedEmail;
+  await loginCitizens(emailDevice.page, changed);
+  const stableSubject = await assertion(emailDevice.context);
+  assert.equal(stableSubject.accountId, scope.AccountID, 'Changing email must preserve shared immutable account identity.');
+
+  const changedDevice = await device({ prf: false });
+  const trafficChanged = observeWalletTraffic(changedDevice.context, origins, [fixture.password, fixture.newPassword, code]);
+  await openWallet(changedDevice.page); await walletPassword(changedDevice.page, changed);
+  await changedDevice.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
+  await changedDevice.page.getByTestId('lotus-wallet-restore').click();
+  assert.ok((await address(changedDevice.page)) === firstAddress, 'Password rotation changed recovered wallet identity.');
+
+  // Account reset is intentionally not wallet recovery. An account reset
+  // revokes the old authority but must leave ciphertext available for an
+  // independent code-assisted rewrap, never silently initialize a new seed.
+  stage = 'reset does not unlock wallet; independent recovery and rewrap';
+  const resetDevice = await device({ prf: false });
+  const resetPassword = fixtureIdentity().password;
+  const resetTraffic = observeWalletTraffic(resetDevice.context, origins, [resetPassword, code]);
+  await postAuth(resetDevice.context, 'request-password-reset', { email: changed.email });
+  const resetLink = new URL(await outboxLink(outbox, changed.email, ['password-reset']));
+  assert.equal(resetLink.origin, citizens);
+  await resetDevice.page.goto(resetLink.href);
+  await resetDevice.page.getByLabel('New password', { exact: true }).fill(resetPassword);
+  await resetDevice.page.getByLabel('Confirm new password').fill(resetPassword);
+  assert.equal(await exactButton(resetDevice.page, 'Save new password').isEnabled(), false);
+  await resetDevice.page.getByRole('checkbox').check();
+  await exactButton(resetDevice.page, 'Save new password').click();
+  await resetDevice.page.getByRole('status').filter({ hasText: 'Password updated' }).waitFor();
+  await backupGet(emailDevice.context, path, stableSubject.token, 401);
+  const reset = { ...changed, password: resetPassword };
+  await openWallet(resetDevice.page); await walletPassword(resetDevice.page, reset);
+  await resetDevice.page.getByLabel('Encrypted wallet to restore').selectOption(scope.WalletID);
+  await resetDevice.page.getByTestId('lotus-wallet-restore').click();
+  await resetDevice.page.locator('.account-wallet-panel [role="alert"]').waitFor();
+  assert.equal(await exactButton(resetDevice.page, 'Receive').count(), 0, 'Reset credential must not unlock old ciphertext.');
+  await exactButton(resetDevice.page, 'Recover with Codex32 code after account reset').click();
+  await walletPassword(resetDevice.page, reset);
+  await resetDevice.page.getByLabel('Wallet to recover').selectOption(scope.WalletID);
+  await resetDevice.page.getByLabel('Vase recovery code').fill(code);
+  await resetDevice.page.getByTestId('lotus-wallet-recover').click();
+  assert.ok((await address(resetDevice.page)) === firstAddress, 'Codex32 recovery after account reset changed wallet identity.');
+  await optInBackup(resetDevice.page, reset);
+
+  stage = 'backup deletion';
+  await walletPassword(resetDevice.page, reset);
+  await resetDevice.page.getByText('Delete server backup', { exact: true }).click();
+  const remove = resetDevice.page.getByTestId('lotus-wallet-delete');
+  assert.equal(await remove.isEnabled(), false, 'Backup deletion needs confirmation.');
+  await resetDevice.page.getByLabel('I understand and want to delete my encrypted server backup.').check();
+  await remove.click();
+  await resetDevice.page.getByTestId('lotus-wallet-status').filter({ hasText: 'Server backup deleted' }).waitFor();
+  assert.ok((await address(resetDevice.page)) === firstAddress, 'Deleting the server backup changed the local wallet.');
+  await loginCitizens(revisionDevice.page, reset);
+  const afterDelete = await assertion(revisionDevice.context, ['wallet-backup:read']);
+  await backupGet(revisionDevice.context, path, afterDelete.token, 410);
+
+  for (const traffic of [trafficA, trafficB, trafficC, trafficChanged, resetTraffic, strangerTraffic]) {
+    assert.equal(traffic.plaintextObserved, false, 'Wallet secret or OPAQUE password was transmitted.');
+    assert.equal(traffic.broadcastAttempted, false, 'The fixture must not broadcast funds.');
+  }
+  assert.ok(trafficA.writes + trafficB.writes >= 3, 'Actual backup writes were not observed.');
+  console.log('Shared account local fixture: migration, opt-in, independent device restore, two virtual PRF passkeys, account isolation, Codex32, revision conflict, session revocation, password/email rotation, reset recovery, and deletion verified.');
+} catch {
+  console.error('Shared account local browser fixture failed: ' + stage + ' (synthetic secret-bearing details suppressed).');
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}
