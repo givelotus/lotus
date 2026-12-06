@@ -316,7 +316,7 @@ try {
   await openWallet(stranger.page);
   await stranger.page.getByTestId('lotus-account-open').click();
   await exactButton(stranger.page, 'Sign in with passkey').click();
-  await stranger.page.getByTestId('lotus-wallet-status').filter({ hasText: 'No encrypted backups' }).waitFor();
+  await stranger.page.getByTestId('lotus-wallet-status').filter({ hasText: 'this passkey does not provide a wallet unlock key' }).waitFor();
   assert.equal(await stranger.page.getByTestId('lotus-wallet-create').count(), 0, 'Account-only sign-in must not claim wallet creation or unlock.');
 
   await stranger.page.goto(citizens + '/citizens/#account-security');
