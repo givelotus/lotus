@@ -114,7 +114,7 @@ const stack = [
           <span>static cu bound</span>
         </span>
       </div>
-      <pre tabindex="0"><code>{{ sampleContract }}</code></pre>
+      <pre tabindex="0" aria-label="Example Lotus smart contract (vault.lotus)"><code>{{ sampleContract }}</code></pre>
       <p class="code-caption">
         Nominal 32-byte hash domains (<code>TxId</code>, <code>BranchRoot</code>, <code>TokenId</code>,
         <code>StateRoot</code>) prevent cross-domain substitution at compile time with
@@ -125,15 +125,18 @@ const stack = [
     <h2 id="quickstart">Quickstart</h2>
     <p>Install the published Lotus Compiler in seconds, inspect deterministic <code>cu</code> costs, and query Chronik locally.</p>
 
-    <h3>1. Install the Lotus Compiler (<code>@givelotus/compiler</code>)</h3>
+    <h3>1. Install the Lotus Compiler (<code>@givelotus/compiler</code> v0.2.0)</h3>
     <p>
       Install <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
-      globally from npm (Node.js 20+), or run it directly with <code>npx</code>. Prefer a checksum-verified offline tarball?
-      Grab <a href="https://github.com/givelotus/lotus/releases/tag/lotus-compiler-v0.1.0" target="_blank" rel="noopener noreferrer"><code>lotus-compiler-v0.1.0</code></a>
-      and its <code>SHA256SUMS</code> on <NuxtLink to="/downloads/#compiler">Downloads</NuxtLink>.
+      (<code>v0.2.0</code>) globally from npm (Node.js 20+), or run it directly with <code>npx</code>. The package ships
+      <code>lotus-contract-compile</code>, the <code>lotus-token</code> CLI (scaffold projects with <code>lotus-token init</code>),
+      and the built-in <code>std@0.2.0</code> standard contract library. Browse complete examples in the
+      <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">Contract Gallery</a>
+      or view source build instructions on <NuxtLink to="/downloads/#compiler">Downloads</NuxtLink>.
     </p>
     <pre tabindex="0" aria-label="Install @givelotus/compiler from npm"><code>npm install -g @givelotus/compiler
 lotus-contract-compile --explain W0701
+lotus-token init my-token
 
 # Or run without a global install:
 npx -p @givelotus/compiler lotus-contract-compile --explain W0701</code></pre>

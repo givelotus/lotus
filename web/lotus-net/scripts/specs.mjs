@@ -141,6 +141,10 @@ function renderMarkdown(markdown, env) {
   const rendered = md.render(out, env)
   return rendered.replace(/KATEXMATHPLACEHOLDER(\d+)END/g, (_, idx) => esc(mathTokens[Number(idx)]))
 }
+md.renderer.rules.table_open = (tokens, index, options, env, self) =>
+  '<div class="table-scroll">' + self.renderToken(tokens, index, options)
+md.renderer.rules.table_close = (tokens, index, options, env, self) =>
+  self.renderToken(tokens, index, options) + '</div>'
 md.renderer.rules.heading_open = (tokens, index, options, env, self) => {
   const title = tokens[index + 1].children.map(t => t.content).join('')
   tokens[index].attrSet('id', env.slugger.slug(title))
@@ -159,6 +163,45 @@ md.renderer.rules.link_open = (tokens, index, options, env, self) => {
 const katexHead = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous" onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>`
+const siteOrigin = 'https://lotus.net'
+const shareImage = siteOrigin + '/assets/lotus-share-card.png'
+const tableScrollStyle = '<style>.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;margin:1.25rem 0}.table-scroll>table{display:table;width:max-content;min-width:100%;max-width:none;overflow:visible}</style>'
+function extractDescription(markdown, fallback) {
+  const plain = markdown
+    .replace(/^---[\s\S]*?---\n/, '')
+    .replace(/```[\s\S]*?```/g, '')
+    .split(/\n{2,}/)
+    .map(p => p.trim())
+    .find(p => p && !/^([#>*|-]|<)/.test(p))
+  if (!plain) return fallback
+  const cleaned = plain
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[`*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return fallback
+  return cleaned.length > 160 ? cleaned.slice(0, 157).replace(/\s+\S*$/, '') + '…' : cleaned
+}
+function specHead({ fullTitle, description, canonicalPath }) {
+  const canonicalUrl = siteOrigin + canonicalPath
+  return `<title>${esc(fullTitle)}</title>
+<meta name="description" content="${esc(description)}">
+<link rel="canonical" href="${esc(canonicalUrl)}">
+<meta property="og:site_name" content="Lotus">
+<meta property="og:type" content="article">
+<meta property="og:title" content="${esc(fullTitle)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${esc(canonicalUrl)}">
+<meta property="og:image" content="${esc(shareImage)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(fullTitle)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${esc(shareImage)}">
+<link rel="icon" href="/assets/lotus-icon.png">
+${katexHead}
+<link rel="stylesheet" href="/spec.css">
+${tableScrollStyle}`
+}
 const vectorSection = await publishVectors({ project, revision, base, git, escape: esc })
 publishDocs({ project, revision, source, files, git, vectorSection, escape: esc })
 for (const [file, route] of published) {
@@ -167,11 +210,11 @@ for (const [file, route] of published) {
   const dest = path.join(project, 'public', base, route, isDoc ? 'index.html' : '')
   mkdirSync(path.dirname(dest), { recursive: true })
   const title = content.match(/^# (.+)/m)?.[1] ?? 'Lotus'
+  const fullTitle = `${title} · Lotus Developers`
+  const description = extractDescription(content, `${title} — Lotus protocol specification.`)
   writeFileSync(dest, isDoc ? `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · Lotus Developers</title><link rel="icon" href="/assets/lotus-icon.png">
-${katexHead}
-<link rel="stylesheet" href="/spec.css">
+${specHead({ fullTitle, description, canonicalPath: base + route })}
 <nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/docs/">Browse full documentation</a></nav>
 <main><p class="meta">Protocol specification · <a href="${blob + file}">Source at ${shortRev}</a></p>
 ${renderMarkdown(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
@@ -181,15 +224,16 @@ ${renderMarkdown(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1
 for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
   const file = source + 'research/legacy-v1/' + slug + '.md'
   const content = git('show', revision + ':' + file)
-  const title = esc(content.match(/^title: "(.+)"$/m)[1])
+  const rawTitle = content.match(/^title: "(.+)"$/m)[1]
+  const title = esc(rawTitle)
   const body = content.replace(/^---\n[\s\S]*?\n---\n/, '')
   const dir = path.join(project, 'public/legacy/specs', slug)
   mkdirSync(dir, { recursive: true })
+  const fullTitle = `${rawTitle} · Lotus Legacy`
+  const description = extractDescription(body, `${rawTitle} — Lotus Legacy (v1) protocol specification.`)
   writeFileSync(path.join(dir, 'index.html'), `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Lotus Legacy</title>
-${katexHead}
-<link rel="stylesheet" href="/spec.css">
+${specHead({ fullTitle, description, canonicalPath: `/legacy/specs/${slug}/` })}
 <nav><a href="/legacy/#specifications">Lotus Legacy specifications</a></nav>
 <main><h1>${title}</h1><p class="meta">Lotus Legacy (v1) · <a href="${blob + file}">Archived source at ${shortRev}</a></p>
 ${renderMarkdown(body, { file, slugger: new GithubSlugger() })}</main></html>`)
