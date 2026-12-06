@@ -403,16 +403,17 @@
     "stats": {
       "reserve": "XPI para os primeiros participantes. Metade é paga nos primeiros onze anos.",
       "window": "quando o ponto de virada chega com mais frequência nas simulações.",
-      "before": "quanto vale um XPI antes do primeiro milhão de pessoas.",
-      "after": "o preço simulado quarenta anos após o lançamento, com o gasto em atenção queimando XPI."
+      "before": "o que vale um XPI quando o primeiro milhão de pessoas já entrou.",
+      "after": "o preço simulado quarenta anos após o lançamento, sob as premissas declaradas."
     },
     "adoption": {
       "title": "Devagar e, depois, de uma vez",
       "early": "Cedo (virada em {year})",
       "typical": "Típico (virada em {year})",
       "late": "Tarde (virada em {year})",
-      "note": "Pessoas a quem você pode pagar ou que podem pagar você. Ponto: a virada.",
-      "alt": "Gráfico de linhas das pessoas que usam Lotus em três cenários simulados. Cada linha fica perto de zero por anos e depois sobe, em poucos anos, até cerca de {users} de pessoas. O ponto de virada cai em {early}, {typical} ou {late}."
+      "ceiling": "Pessoas que poderiam usar a Lotus",
+      "note": "Pessoas a quem você pode pagar ou que podem pagar você. Ponto: o ponto de virada. Tracejado: as pessoas que poderiam usar a Lotus, que se supõe crescerem {growth} ao ano a partir de {start} no lançamento.",
+      "alt": "Gráfico de linhas das pessoas que usam a Lotus em três cenários simulados. Cada linha fica perto de zero por anos, sobe em poucos anos e depois cresce com o número de pessoas que poderiam usar a Lotus, até cerca de {users} de pessoas. O ponto de virada cai em {early}, {typical} ou {late}."
     },
     "price": {
       "title": "Quanto vale um XPI ao longo do caminho",
@@ -438,8 +439,16 @@
         "title": "Onde ele se acomoda",
         "body": "Os dólares queimados em um ano igualam os dólares emitidos. Quem guarda XPI não é diluído, e daí em diante o preço só sobe no ritmo em que cresce o gasto em atenção."
       },
-      "assumption": "A premissa: cada pessoa gasta cerca de {usd} por ano em atenção até {year}, partindo de cerca de {start} no lançamento e crescendo {growth} ao ano acima da inflação. {usd} é o ponto de equilíbrio na simulação sem queima: um ano de recompensas de cauda, cerca de {tail} de XPI a {price} cada, divididos entre {users} de pessoas.",
-      "result": "Com essa premissa, o preço simulado sobe uma mediana de {burn} ao ano de {from} a {to}. Sem gasto em atenção, ele cai {none} ao ano. O equilíbrio orienta a tendência de longo prazo; não elimina as oscilações.",
+      "assumption": "Três premissas sustentam estas trajetórias. No seu ponto de virada, em cada trajetória simulada cada pessoa gasta em atenção o bastante para queimar tantas moedas quantas a cauda emite (o arranque continua sendo pago à parte): uma mediana de {usd} por ano, de cerca de {late} nas trajetórias tardias a {early} nas iniciais. Esse gasto cresce {growth} ao ano acima da inflação, desde o lançamento. E as {start} de pessoas que poderiam usar a Lotus no lançamento crescem {ceilingGrowth} ao ano.",
+      "size": "Por pessoa e por ano, esse gasto tem mediana de {y20} vinte anos após o lançamento, {y40} aos quarenta e {y60} aos sessenta. Aos quarenta anos, ele queima a cada ano cerca de {share} do valor de mercado de todos os XPI.",
+      "after": {
+        "title": "Depois do ponto de virada",
+        "with": "Com gasto em atenção",
+        "without": "Sem gasto em atenção",
+        "note": "Centavos de dólar por XPI nos {years} anos após o ponto de virada de cada trajetória: a mediana de todas as trajetórias simuladas que viram, com a metade central sombreada. O número no fim de cada linha é o seu último valor.",
+        "alt": "Gráfico de linhas da mediana do preço simulado nos {years} anos após o ponto de virada. Com gasto em atenção, atinge o pico perto de {peak} durante a alta, fica perto de {mid} treze anos depois e termina perto de {end}. Sem gasto em atenção, termina perto de {none}."
+      },
+      "result": "Com essas premissas, a mediana do preço simulado sobe {first} ao ano de três a treze anos após o ponto de virada, e {second} ao ano nos dez anos seguintes. Sem gasto em atenção, ela cai {noneFirst} e {noneSecond} ao ano. A alta ainda passa do ponto: treze anos após o ponto de virada, o preço do grupo típico está {pullback} abaixo do seu pico, e {share} das trajetórias caem ao longo dessa primeira década.",
       "caveat": "É uma simulação sob uma premissa declarada, não uma previsão."
     },
     "issuance": {

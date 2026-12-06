@@ -403,16 +403,17 @@
     "stats": {
       "reserve": "XPI für frühe Teilnehmer. Die Hälfte wird in den ersten elf Jahren ausgezahlt.",
       "window": "der Zeitraum, in dem der Kipppunkt in den Simulationen am häufigsten eintritt.",
-      "before": "so viel ist ein XPI vor der ersten Million Menschen wert.",
-      "after": "der simulierte Preis vierzig Jahre nach dem Start, wenn Ausgaben für Aufmerksamkeit XPI verbrennen."
+      "before": "so viel ist ein XPI wert, wenn die erste Million Menschen dabei ist.",
+      "after": "der simulierte Preis vierzig Jahre nach dem Start, unter den genannten Annahmen."
     },
     "adoption": {
       "title": "Erst langsam, dann schlagartig",
       "early": "Früh (kippt {year})",
       "typical": "Typisch (kippt {year})",
       "late": "Spät (kippt {year})",
-      "note": "Menschen, die du bezahlen kannst oder die dich bezahlen können. Punkt: der Kipppunkt.",
-      "alt": "Liniendiagramm der Menschen, die Lotus nutzen, in drei simulierten Szenarien. Jede Linie bleibt jahrelang nahe null und steigt dann binnen weniger Jahre auf etwa {users} Menschen. Der Kipppunkt fällt auf {early}, {typical} oder {late}."
+      "ceiling": "Menschen, die Lotus nutzen könnten",
+      "note": "Menschen, die du bezahlen kannst oder die dich bezahlen können. Punkt: der Kipppunkt. Gestrichelt: die Menschen, die Lotus nutzen könnten; angenommen wird ein Wachstum von {growth} pro Jahr ab {start} zum Start.",
+      "alt": "Liniendiagramm der Menschen, die Lotus nutzen, in drei simulierten Szenarien. Jede Linie bleibt jahrelang nahe null, steigt binnen weniger Jahre steil an und wächst dann mit der Zahl der Menschen, die Lotus nutzen könnten, auf etwa {users} Menschen. Der Kipppunkt liegt in {early}, {typical} oder {late}."
     },
     "price": {
       "title": "Was ein XPI unterwegs wert ist",
@@ -438,8 +439,16 @@
         "title": "Wo er sich einpendelt",
         "body": "Die in einem Jahr verbrannten Dollar entsprechen den ausgegebenen Dollar. Halter werden nicht verwässert, und der Preis steigt danach nur so schnell, wie die Ausgaben für Aufmerksamkeit wachsen."
       },
-      "assumption": "Die Annahme: Jede Person gibt bis {year} etwa {usd} pro Jahr für Aufmerksamkeit aus, ausgehend von etwa {start} zum Start und mit {growth} Wachstum pro Jahr über der Inflation. {usd} ist der Ausgleichsbetrag im Lauf ohne Verbrennung: die Dauerbelohnung eines Jahres, etwa {tail} XPI zu je {price}, verteilt auf {users} Menschen.",
-      "result": "Unter dieser Annahme steigt der simulierte Preis von {from} bis {to} im Median um {burn} pro Jahr. Ohne Ausgaben für Aufmerksamkeit fällt er um {none} pro Jahr. Das Gleichgewicht lenkt den langfristigen Trend; die Schwankungen beseitigt es nicht.",
+      "assumption": "Hinter diesen Pfaden stehen drei Annahmen. An seinem Kipppunkt gibt in jedem simulierten Pfad jede Person so viel für Aufmerksamkeit aus, dass so viele Coins verbrannt werden, wie die Dauerbelohnung ausgibt (der Anschub wird dann noch zusätzlich ausgezahlt): im Median {usd} pro Jahr, von etwa {late} auf den späten Pfaden bis {early} auf den frühen. Diese Ausgaben wachsen ab dem Start um {growth} pro Jahr über der Inflation. Und die {start} Menschen, die Lotus zum Start nutzen könnten, werden jedes Jahr um {ceilingGrowth} mehr.",
+      "size": "Pro Person und Jahr liegen diese Ausgaben im Median bei {y20} zwanzig Jahre nach dem Start, {y40} nach vierzig und {y60} nach sechzig. Nach vierzig Jahren verbrennen sie jedes Jahr etwa {share} des Marktwerts aller XPI.",
+      "after": {
+        "title": "Nach dem Kipppunkt",
+        "with": "Mit Ausgaben für Aufmerksamkeit",
+        "without": "Ohne Ausgaben für Aufmerksamkeit",
+        "note": "US-Cent pro XPI in den {years} Jahren nach dem Kipppunkt jedes Pfads: der Median aller simulierten Pfade, die kippen; die mittlere Hälfte ist schattiert. Die Zahl am Ende jeder Linie ist ihr letzter Wert.",
+        "alt": "Liniendiagramm des Medians des simulierten Preises in den {years} Jahren nach dem Kipppunkt. Mit Ausgaben für Aufmerksamkeit gipfelt er im Anstieg nahe {peak}, liegt dreizehn Jahre später nahe {mid} und endet nahe {end}. Ohne Ausgaben für Aufmerksamkeit endet er nahe {none}."
+      },
+      "result": "Unter diesen Annahmen steigt der simulierte Preis im Median um {first} pro Jahr vom dritten bis zum dreizehnten Jahr nach dem Kipppunkt und um {second} pro Jahr in den zehn Jahren danach. Ohne Ausgaben für Aufmerksamkeit fällt er um {noneFirst} und {noneSecond} pro Jahr. Der Anstieg schießt trotzdem über: Dreizehn Jahre nach dem Kipppunkt liegt der Preis der typischen Gruppe {pullback} unter seinem Gipfel, und {share} der Pfade fallen über dieses erste Jahrzehnt.",
       "caveat": "Eine Simulation unter einer genannten Annahme, keine Prognose."
     },
     "issuance": {

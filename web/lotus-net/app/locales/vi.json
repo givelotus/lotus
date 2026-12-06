@@ -403,16 +403,17 @@
     "stats": {
       "reserve": "XPI dành cho người tham gia sớm. Một nửa được trả trong mười một năm đầu.",
       "window": "là khoảng thời gian điểm bùng phát thường đến nhất trong các mô phỏng.",
-      "before": "là giá trị của một XPI trước khi có một triệu người đầu tiên.",
-      "after": "là giá mô phỏng bốn mươi năm sau khi ra mắt, khi chi tiêu cho sự chú ý đốt XPI."
+      "before": "là giá trị của một XPI khi một triệu người đầu tiên đã tham gia.",
+      "after": "là giá mô phỏng bốn mươi năm sau khi ra mắt, theo các giả định đã nêu."
     },
     "adoption": {
       "title": "Chậm rãi, rồi cùng lúc",
       "early": "Sớm (bùng phát năm {year})",
       "typical": "Điển hình (bùng phát năm {year})",
       "late": "Muộn (bùng phát năm {year})",
-      "note": "Số người bạn có thể trả tiền hoặc nhận tiền. Chấm tròn: điểm bùng phát.",
-      "alt": "Biểu đồ đường về số người dùng Lotus trong ba kịch bản mô phỏng. Mỗi đường nằm gần mức không trong nhiều năm, rồi chỉ trong vài năm tăng lên khoảng {users} người. Điểm bùng phát rơi vào năm {early}, {typical} hoặc {late}."
+      "ceiling": "Số người có thể dùng Lotus",
+      "note": "Số người bạn có thể trả tiền hoặc nhận tiền. Chấm tròn: điểm bùng phát. Nét đứt: số người có thể dùng Lotus, giả định tăng {growth} mỗi năm từ {start} lúc ra mắt.",
+      "alt": "Biểu đồ đường về số người dùng Lotus trong ba kịch bản mô phỏng. Mỗi đường nằm gần mức không trong nhiều năm, tăng vọt trong vài năm, rồi tăng theo số người có thể dùng Lotus, lên khoảng {users} người. Điểm bùng phát rơi vào {early}, {typical} hoặc {late}."
     },
     "price": {
       "title": "Giá trị của một XPI trên chặng đường",
@@ -438,8 +439,16 @@
         "title": "Nơi giá dừng lại",
         "body": "Số đô la bị đốt trong một năm bằng số đô la được phát hành. Người nắm giữ không bị pha loãng, và từ đó giá chỉ tăng nhanh bằng mức tăng của chi tiêu cho sự chú ý."
       },
-      "assumption": "Giả định: đến năm {year}, mỗi người chi khoảng {usd} mỗi năm cho sự chú ý, tăng từ khoảng {start} lúc ra mắt và tăng {growth} mỗi năm sau lạm phát. {usd} là mức hòa vốn trong lần chạy không có đốt: một năm phần thưởng đuôi, khoảng {tail} XPI với giá {price} mỗi XPI, chia cho {users} người.",
-      "result": "Với giả định đó, giá mô phỏng tăng với trung vị {burn} mỗi năm từ {from} đến {to}. Không có chi tiêu cho sự chú ý, giá giảm {none} mỗi năm. Cơ chế cân bằng này định hướng xu thế dài hạn; nó không xóa bỏ các dao động.",
+      "assumption": "Các kịch bản này dựa trên ba giả định. Tại điểm bùng phát của mỗi kịch bản mô phỏng, mỗi người chi cho sự chú ý vừa đủ để đốt số coin bằng số phần thưởng đuôi phát hành (phần thưởng khởi đầu vẫn đang được trả thêm): trung vị {usd} mỗi năm, từ khoảng {late} ở các kịch bản muộn đến {early} ở các kịch bản sớm. Khoản chi đó tăng {growth} mỗi năm sau lạm phát, kể từ lúc ra mắt. Và {start} người có thể dùng Lotus lúc ra mắt tăng {ceilingGrowth} mỗi năm.",
+      "size": "Tính theo mỗi người mỗi năm, khoản chi đó có trung vị {y20} sau hai mươi năm kể từ khi ra mắt, {y40} sau bốn mươi năm và {y60} sau sáu mươi năm. Ở năm thứ bốn mươi, nó đốt khoảng {share} giá trị thị trường của toàn bộ XPI mỗi năm.",
+      "after": {
+        "title": "Sau điểm bùng phát",
+        "with": "Có chi tiêu cho sự chú ý",
+        "without": "Không có chi tiêu cho sự chú ý",
+        "note": "Xu Mỹ cho mỗi XPI trong {years} năm sau điểm bùng phát của từng kịch bản: trung vị của mọi kịch bản mô phỏng có bùng phát, với nửa giữa được tô mờ. Con số ở cuối mỗi đường là giá trị cuối cùng.",
+        "alt": "Biểu đồ đường về trung vị giá mô phỏng trong {years} năm sau điểm bùng phát. Có chi tiêu cho sự chú ý, giá lên đỉnh gần {peak} trong đợt tăng vọt, ở quanh {mid} sau mười ba năm và kết thúc gần {end}. Không có chi tiêu cho sự chú ý, giá kết thúc gần {none}."
+      },
+      "result": "Với các giả định này, trung vị giá mô phỏng tăng {first} mỗi năm từ năm thứ ba đến năm thứ mười ba sau điểm bùng phát, và {second} mỗi năm trong mười năm tiếp theo. Không có chi tiêu cho sự chú ý, giá giảm {noneFirst} và {noneSecond} mỗi năm. Đợt tăng vọt vẫn đi quá đà: mười ba năm sau điểm bùng phát, giá của nhóm điển hình thấp hơn đỉnh {pullback}, và {share} số kịch bản giảm giá trong thập kỷ đầu đó.",
       "caveat": "Đây là mô phỏng theo một giả định đã nêu, không phải dự báo."
     },
     "issuance": {

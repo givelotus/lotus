@@ -403,16 +403,17 @@
     "stats": {
       "reserve": "XPI for early participants. Half is paid out in the first eleven years.",
       "window": "when the tipping point most often comes in the simulations.",
-      "before": "what one XPI is worth before the first million people.",
-      "after": "the simulated price forty years after launch, with attention spending burning XPI."
+      "before": "what one XPI is worth when the first million people have joined.",
+      "after": "the simulated price forty years after launch, under the stated assumptions."
     },
     "adoption": {
       "title": "Slowly, then all at once",
       "early": "Early (tips {year})",
       "typical": "Typical (tips {year})",
       "late": "Late (tips {year})",
-      "note": "People you can pay or be paid by. Dot: the tipping point.",
-      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, then climbs within a few years to about {users} people. The tipping point falls in {early}, {typical} or {late}."
+      "ceiling": "People who could use Lotus",
+      "note": "People you can pay or be paid by. Dot: the tipping point. Dashed: the people who could use Lotus, assumed to grow {growth} a year from {start} at launch.",
+      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, climbs within a few years, then grows with the number of people who could use Lotus, to about {users} people. The tipping point falls in {early}, {typical} or {late}."
     },
     "price": {
       "title": "What one XPI is worth along the way",
@@ -438,8 +439,16 @@
         "title": "Where it settles",
         "body": "Dollars burned in a year equal dollars issued. Holders are not diluted, and the price then rises only as fast as attention spending grows."
       },
-      "assumption": "The assumption: each person spends about {usd} a year on attention by {year}, up from about {start} at launch and growing {growth} a year after inflation. {usd} is the break-even amount in the run with no burning: a year of tail rewards, about {tail} XPI at {price} each, shared among {users} people.",
-      "result": "Under that assumption the simulated price rises by a median of {burn} a year from {from} to {to}. With no attention spending it falls by {none} a year. The balance steers the long-run trend; it does not remove the swings.",
+      "assumption": "Three assumptions sit behind these paths. At its tipping point, each simulated path has every person spending enough on attention to burn as many coins as the tail issues (the bootstrap is still paying out on top): a median of {usd} a year, from about {late} on the late paths to {early} on the early ones. That spending grows {growth} a year after inflation, from launch onward. And the {start} people who could use Lotus at launch grow {ceilingGrowth} a year.",
+      "size": "Per person per year, that spending is a median of {y20} twenty years after launch, {y40} at forty and {y60} at sixty. At forty years it burns about {share} of the market value of all XPI each year.",
+      "after": {
+        "title": "After the tipping point",
+        "with": "With attention spending",
+        "without": "No attention spending",
+        "note": "US cents per XPI in the {years} years after each path's tipping point: the median of all simulated paths that tip, with the middle half shaded. The figure at the end of each line is its last value.",
+        "alt": "Line chart of the median simulated price in the {years} years after the tipping point. With attention spending it peaks near {peak} in the surge, is near {mid} thirteen years after tipping and ends near {end}. With no attention spending it ends near {none}."
+      },
+      "result": "Under these assumptions the median simulated price rises {first} a year from three to thirteen years after the tipping point, and {second} a year in the ten years after that. With no attention spending it falls {noneFirst} and {noneSecond} a year. The surge still overshoots: thirteen years after tipping, the typical group's price is {pullback} below its surge peak, and {share} of the paths fall across that first decade.",
       "caveat": "A simulation under a stated assumption, not a forecast."
     },
     "issuance": {

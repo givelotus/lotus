@@ -403,16 +403,17 @@
     "stats": {
       "reserve": "XPI para los primeros participantes. La mitad se reparte en los primeros once años.",
       "window": "cuando más a menudo llega el punto de inflexión en las simulaciones.",
-      "before": "lo que vale un XPI antes del primer millón de personas.",
-      "after": "el precio simulado cuarenta años después del lanzamiento, con el gasto en atención quemando XPI."
+      "before": "lo que vale un XPI cuando se ha sumado el primer millón de personas.",
+      "after": "el precio simulado cuarenta años después del lanzamiento, bajo los supuestos declarados."
     },
     "adoption": {
       "title": "Despacio y, luego, de golpe",
       "early": "Temprano (inflexión en {year})",
       "typical": "Típico (inflexión en {year})",
       "late": "Tardío (inflexión en {year})",
-      "note": "Personas a las que puedes pagar o que pueden pagarte. Punto: la inflexión.",
-      "alt": "Gráfico de líneas de las personas que usan Lotus en tres escenarios simulados. Cada línea permanece cerca de cero durante años y luego sube en pocos años hasta unos {users} de personas. El punto de inflexión cae en {early}, {typical} o {late}."
+      "ceiling": "Personas que podrían usar Lotus",
+      "note": "Personas a las que puedes pagar o que pueden pagarte. Punto: el punto de inflexión. Línea discontinua: las personas que podrían usar Lotus, que se supone crecen un {growth} al año desde {start} en el lanzamiento.",
+      "alt": "Gráfico de líneas de las personas que usan Lotus en tres escenarios simulados. Cada línea permanece cerca de cero durante años, sube en pocos años y luego crece con el número de personas que podrían usar Lotus, hasta unos {users} de personas. El punto de inflexión cae en {early}, {typical} o {late}."
     },
     "price": {
       "title": "Lo que vale un XPI a lo largo del camino",
@@ -438,8 +439,16 @@
         "title": "Dónde se asienta",
         "body": "Los dólares quemados en un año igualan a los dólares emitidos. Quienes tienen XPI no se diluyen, y desde ahí el precio solo sube al ritmo al que crece el gasto en atención."
       },
-      "assumption": "El supuesto: cada persona gasta unos {usd} al año en atención hacia {year}, partiendo de unos {start} en el lanzamiento y creciendo un {growth} anual por encima de la inflación. {usd} es el punto de equilibrio en la simulación sin quema: un año de recompensas de cola, unos {tail} de XPI a {price} cada uno, repartidos entre {users} de personas.",
-      "result": "Con ese supuesto, el precio simulado sube una mediana del {burn} anual entre {from} y {to}. Sin gasto en atención baja un {none} anual. El equilibrio orienta la tendencia a largo plazo; no elimina los vaivenes.",
+      "assumption": "Tres supuestos sostienen estas trayectorias. En su punto de inflexión, en cada trayectoria simulada cada persona gasta en atención lo suficiente para quemar tantas monedas como emite la cola (el arranque sigue pagándose aparte): una mediana de {usd} al año, desde unos {late} en las trayectorias tardías hasta {early} en las tempranas. Ese gasto crece un {growth} anual por encima de la inflación, desde el lanzamiento. Y los {start} de personas que podrían usar Lotus en el lanzamiento crecen un {ceilingGrowth} al año.",
+      "size": "Por persona y año, ese gasto es una mediana de {y20} veinte años después del lanzamiento, {y40} a los cuarenta y {y60} a los sesenta. A los cuarenta años quema cada año alrededor del {share} del valor de mercado de todos los XPI.",
+      "after": {
+        "title": "Después del punto de inflexión",
+        "with": "Con gasto en atención",
+        "without": "Sin gasto en atención",
+        "note": "Centavos de dólar por XPI en los {years} años posteriores al punto de inflexión de cada trayectoria: la mediana de todas las trayectorias simuladas que lo alcanzan, con la mitad central sombreada. La cifra al final de cada línea es su último valor.",
+        "alt": "Gráfico de líneas de la mediana del precio simulado en los {years} años posteriores al punto de inflexión. Con gasto en atención alcanza un máximo cerca de {peak} durante la subida, ronda los {mid} trece años después y termina cerca de {end}. Sin gasto en atención termina cerca de {none}."
+      },
+      "result": "Con estos supuestos, la mediana del precio simulado sube un {first} anual entre tres y trece años después del punto de inflexión, y un {second} anual en los diez años siguientes. Sin gasto en atención baja un {noneFirst} y un {noneSecond} anual. La subida aún se pasa de largo: trece años después del punto de inflexión, el precio del grupo típico está un {pullback} por debajo de su máximo, y el {share} de las trayectorias baja a lo largo de esa primera década.",
       "caveat": "Es una simulación bajo un supuesto declarado, no un pronóstico."
     },
     "issuance": {

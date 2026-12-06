@@ -403,16 +403,17 @@
     "stats": {
       "reserve": "XPI para sa mga maagang kalahok. Kalahati ang naibibigay sa unang labing-isang taon.",
       "window": "kung kailan pinakamadalas dumating ang tipping point sa mga simulation.",
-      "before": "ang halaga ng isang XPI bago ang unang isang milyong tao.",
-      "after": "ang presyo sa simulation apatnapung taon matapos ang launch, habang sinusunog ng gastos sa atensyon ang XPI."
+      "before": "ang halaga ng isang XPI kapag nakasali na ang unang isang milyong tao.",
+      "after": "ang presyo sa simulation apatnapung taon matapos ang launch, sa ilalim ng mga nakasaad na palagay."
     },
     "adoption": {
       "title": "Dahan-dahan, tapos biglaan",
       "early": "Maaga (tipping point: {year})",
       "typical": "Karaniwan (tipping point: {year})",
       "late": "Huli (tipping point: {year})",
-      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point.",
-      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, tapos umaakyat sa loob ng ilang taon hanggang humigit-kumulang {users} katao. Ang tipping point ay tumatama sa {early}, {typical} o {late}."
+      "ceiling": "Mga taong maaaring gumamit ng Lotus",
+      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point. Putol-putol na linya: ang mga taong maaaring gumamit ng Lotus, na ipinapalagay na lumalaki nang {growth} kada taon mula {start} sa launch.",
+      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, umaakyat sa loob ng ilang taon, saka lumalaki kasabay ng bilang ng mga taong maaaring gumamit ng Lotus, hanggang mga {users} katao. Ang tipping point ay nasa {early}, {typical} o {late}."
     },
     "price": {
       "title": "Ang halaga ng isang XPI habang tumatagal",
@@ -438,8 +439,16 @@
         "title": "Kung saan ito pumipirmi",
         "body": "Pantay ang dolyar na nasusunog sa isang taon at ang dolyar na inilalabas. Hindi nababawasan ang halaga ng hawak ng mga may XPI, at mula roon, tumataas lang ang presyo kasimbilis ng paglaki ng gastos sa atensyon."
       },
-      "assumption": "Ang palagay: pagsapit ng {year}, gumagastos ang bawat tao ng mga {usd} kada taon sa atensyon, mula sa mga {start} sa launch at lumalaki nang {growth} kada taon lampas sa inflation. Ang {usd} ang break-even na halaga sa simulation na walang pagsunog: isang taon ng tail na gantimpala, mga {tail} XPI sa {price} bawat isa, na hinati sa {users} katao.",
-      "result": "Sa palagay na iyon, tumataas ang presyo sa simulation nang median na {burn} kada taon mula {from} hanggang {to}. Kung walang gastos sa atensyon, bumababa ito nang {none} kada taon. Ginagabayan ng balanseng ito ang pangmatagalang direksyon; hindi nito inaalis ang mga pag-alon.",
+      "assumption": "Tatlong palagay ang nasa likod ng mga landas na ito. Sa tipping point ng bawat simulated na landas, gumagastos ang bawat tao sa atensyon nang sapat para masunog ang kasindaming coin na inilalabas ng tail (binabayaran pa rin ang bootstrap bukod dito): median na {usd} kada taon, mula mga {late} sa mga huling landas hanggang {early} sa mga maagang landas. Lumalaki ang gastos na iyon nang {growth} kada taon lampas sa inflation, mula sa launch. At ang {start} taong maaaring gumamit ng Lotus sa launch ay lumalaki nang {ceilingGrowth} kada taon.",
+      "size": "Kada tao kada taon, ang gastos na iyon ay may median na {y20} dalawampung taon matapos ang launch, {y40} sa apatnapu at {y60} sa animnapu. Sa ikaapatnapung taon, sinusunog nito ang mga {share} ng market value ng lahat ng XPI bawat taon.",
+      "after": {
+        "title": "Pagkatapos ng tipping point",
+        "with": "May gastos sa atensyon",
+        "without": "Walang gastos sa atensyon",
+        "note": "US cents bawat XPI sa {years} taon matapos ang tipping point ng bawat landas: ang median ng lahat ng simulated na landas na umabot dito, na may lilim ang gitnang kalahati. Ang numero sa dulo ng bawat linya ang huling halaga nito.",
+        "alt": "Line chart ng median na presyo sa simulation sa {years} taon matapos ang tipping point. Kapag may gastos sa atensyon, umaabot ito sa rurok malapit sa {peak} sa pagsirit, nasa mga {mid} pagkaraan ng labintatlong taon at nagtatapos malapit sa {end}. Kung walang gastos sa atensyon, nagtatapos ito malapit sa {none}."
+      },
+      "result": "Sa mga palagay na ito, tumataas ang median na presyo sa simulation nang {first} kada taon mula tatlo hanggang labintatlong taon matapos ang tipping point, at {second} kada taon sa sumunod na sampung taon. Kung walang gastos sa atensyon, bumababa ito nang {noneFirst} at {noneSecond} kada taon. Lumalampas pa rin ang pagsirit: labintatlong taon matapos ang tipping point, ang presyo ng karaniwang grupo ay {pullback} na mas mababa kaysa sa rurok nito, at {share} ng mga landas ang bumababa sa unang dekadang iyon.",
       "caveat": "Simulation ito sa ilalim ng isang nakasaad na palagay, hindi forecast."
     },
     "issuance": {

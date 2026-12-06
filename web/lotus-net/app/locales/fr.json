@@ -403,16 +403,17 @@
     "stats": {
       "reserve": "XPI pour les premiers participants. La moitié est versée au cours des onze premières années.",
       "window": "période où le point de bascule survient le plus souvent dans les simulations.",
-      "before": "ce que vaut un XPI avant le premier million de personnes.",
-      "after": "prix simulé quarante ans après le lancement, quand les dépenses d’attention brûlent des XPI."
+      "before": "ce que vaut un XPI quand le premier million de personnes a rejoint le réseau.",
+      "after": "prix simulé quarante ans après le lancement, sous les hypothèses déclarées."
     },
     "adoption": {
       "title": "Lentement, puis d’un seul coup",
       "early": "Précoce (bascule en {year})",
       "typical": "Typique (bascule en {year})",
       "late": "Tardif (bascule en {year})",
-      "note": "Personnes que vous pouvez payer ou qui peuvent vous payer. Point : la bascule.",
-      "alt": "Graphique en courbes du nombre de personnes utilisant Lotus dans trois scénarios simulés. Chaque courbe reste proche de zéro pendant des années, puis grimpe en quelques années jusqu’à environ {users} de personnes. Le point de bascule tombe en {early}, {typical} ou {late}."
+      "ceiling": "Personnes qui pourraient utiliser Lotus",
+      "note": "Personnes que vous pouvez payer ou qui peuvent vous payer. Point : le point de bascule. Tirets : les personnes qui pourraient utiliser Lotus, supposées augmenter de {growth} par an à partir de {start} au lancement.",
+      "alt": "Graphique en courbes du nombre de personnes utilisant Lotus dans trois scénarios simulés. Chaque courbe reste proche de zéro pendant des années, grimpe en quelques années, puis croît avec le nombre de personnes qui pourraient utiliser Lotus, jusqu’à environ {users} de personnes. Le point de bascule tombe en {early}, {typical} ou {late}."
     },
     "price": {
       "title": "Ce que vaut un XPI en chemin",
@@ -438,8 +439,16 @@
         "title": "Là où il se stabilise",
         "body": "Les dollars brûlés en un an égalent les dollars émis. Les détenteurs ne sont pas dilués, et le prix ne monte ensuite qu’au rythme des dépenses d’attention."
       },
-      "assumption": "L’hypothèse : chaque personne dépense environ {usd} par an en attention d’ici {year}, contre environ {start} au lancement, avec une hausse de {growth} par an hors inflation. {usd} est le seuil d’équilibre dans la simulation sans brûlage : un an de récompenses de traîne, soit environ {tail} de XPI à {price} pièce, répartis entre {users} de personnes.",
-      "result": "Sous cette hypothèse, le prix simulé monte d’une médiane de {burn} par an de {from} à {to}. Sans dépenses d’attention, il baisse de {none} par an. L’équilibre oriente la tendance de long terme ; il n’efface pas les à-coups.",
+      "assumption": "Trois hypothèses sous-tendent ces trajectoires. À son point de bascule, dans chaque trajectoire simulée, chaque personne dépense en attention de quoi brûler autant de pièces que la traîne en émet (l’amorçage continue d’être versé en plus) : une médiane de {usd} par an, d’environ {late} sur les trajectoires tardives à {early} sur les plus précoces. Cette dépense augmente de {growth} par an hors inflation, dès le lancement. Et les {start} de personnes qui pourraient utiliser Lotus au lancement augmentent de {ceilingGrowth} par an.",
+      "size": "Par personne et par an, cette dépense a une médiane de {y20} vingt ans après le lancement, {y40} à quarante ans et {y60} à soixante. À quarante ans, elle brûle chaque année environ {share} de la valeur de marché de tous les XPI.",
+      "after": {
+        "title": "Après le point de bascule",
+        "with": "Avec dépenses d’attention",
+        "without": "Sans dépenses d’attention",
+        "note": "Cents américains par XPI dans les {years} ans qui suivent le point de bascule de chaque trajectoire : médiane de toutes les trajectoires simulées qui basculent, la moitié centrale étant ombrée. Le chiffre au bout de chaque ligne est sa dernière valeur.",
+        "alt": "Graphique en courbes de la médiane du prix simulé dans les {years} ans qui suivent le point de bascule. Avec dépenses d’attention, il culmine près de {peak} pendant la poussée, se situe près de {mid} treize ans plus tard et finit près de {end}. Sans dépenses d’attention, il finit près de {none}."
+      },
+      "result": "Sous ces hypothèses, la médiane du prix simulé monte de {first} par an entre trois et treize ans après le point de bascule, puis de {second} par an les dix années suivantes. Sans dépenses d’attention, elle baisse de {noneFirst} et de {noneSecond} par an. La poussée va tout de même trop loin : treize ans après le point de bascule, le prix du groupe typique est {pullback} sous son sommet, et {share} des trajectoires baissent sur cette première décennie.",
       "caveat": "C’est une simulation sous une hypothèse déclarée, pas une prévision."
     },
     "issuance": {
