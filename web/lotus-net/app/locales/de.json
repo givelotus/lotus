@@ -138,7 +138,7 @@
       "try": {
         "eyebrow": "In 30 Sekunden startklar",
         "title": "Sende deine erste Zahlung",
-        "body": "Öffne Vase Web in jedem Browser – ohne Installation, ohne Anmeldung – schürfe dann kostenlose Test-XPI in Citizens oder bitte jemanden um ein erstes Geschenk und sieh zu, wie die Zahlung in Sekunden ankommt.",
+        "body": "Öffne Vase Web in jedem Browser – ohne Installation und ohne Registrierung. Um Test-XPI zu erhalten, bitte einen Freund um ein erstes Geschenk oder erstelle ein kostenloses Citizens-Konto zum Minen – und sieh zu, wie eine Zahlung in Sekunden abgeschlossen wird.",
         "ctaStart": "Loslegen",
         "ctaJoin": "Lotusia beitreten",
         "ctaClaim": "Test-XPI anfordern",
@@ -169,7 +169,7 @@
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " ist digitales Bargeld, von Grund auf für den gesamten Planeten entwickelt: schnell genug für den täglichen Einkauf, ehrlich genug, dass niemand die Ausgabe kontrolliert, sicher genug, dass deine Wallet dir vor dem Signieren die exakte Wahrheit zeigt – und gestartet, indem es verschenkt wird.",
     "cta": {
-      "tryVase": "Vase Web testen (kostenlose Test-XPI)",
+      "tryVase": "Vase Web öffnen ↗",
       "whyNotBitcoin": "Warum nicht Bitcoin?",
       "compareChains": "Chains vergleichen",
       "history": "Die Geschichte von Bitcoin zu Lotus lesen"
@@ -233,6 +233,21 @@
     "issuance": {
       "heading": "Woher kommen neue Coins?",
       "body": "Statt der abrupten Halbierungen, die Bitcoin alle vier Jahre vornimmt, trennt Lotus die frühe Verteilung von der langfristigen Sicherheit durch Miner. Eine Reserve von 42 Billionen XPI geht auf einer sanften Kurve an frühe Teilnehmer, die Hälfte davon in etwa elf Jahren. Eine zweite, dauerhafte Belohnung von 2.400.000 XPI pro Block bezahlt die Sicherheit: Sie steigt und fällt, je nachdem, wie sich die Mining-Arbeit gegenüber ihrem eigenen Zweijahresdurchschnitt bewegt, sodass ein Sprung in der Chip-Effizienz die Ausgabe nicht dauerhaft erhöhen kann. Ein Teil jeder Transaktionsgebühr wird dauerhaft verbrannt. Keine Formel kann Supermarktpreise direkt ablesen, aber jede Node berechnet dieselbe Ausgabe und dieselbe Verbrennung aus der Chain selbst."
+    },
+    "midCta": {
+      "heading": "In 30 Sekunden selbst erleben",
+      "bodyBefore": "Über besseres Geld zu lesen reicht nur bis zu einem gewissen Punkt. Öffne ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " in jedem Browser – ohne Installation und ohne Registrierung. Um Test-XPI zu erhalten, bitte einen Freund um ein erstes Geschenk oder erstelle ein kostenloses Citizens-Konto zum Minen – und verfolge die Bestätigung im Explorer.",
+      "openVase": "Vase Web öffnen ↗",
+      "getStarted": "Erste Schritte"
+    },
+    "closingCta": {
+      "heading": "Verlass dich nicht auf unser Wort – probier es in 30 Sekunden aus",
+      "body": "Öffne Vase Web ohne Installation und ohne Registrierung direkt im Browser, prüfe vor dem Signieren jede Ausgabe und Gebühr oder lies die vollständige Protokollspezifikation.",
+      "openVase": "Vase Web öffnen ↗",
+      "getStarted": "Erste Schritte",
+      "readSpecs": "Spezifikationen lesen"
     }
   },
   "downloads": {
@@ -347,7 +362,19 @@
       "ctaLearn": "Sehen, wie eine Zahlung abgeschlossen wird"
     },
     "faq": {
+      "pageTitle": "Häufig gestellte Fragen",
+      "metaDescription": "Antworten auf häufige Fragen zu Lotus (XPI), Wallets, Testnet, Quantenresistenz, Geldpolitik und Lotus Legacy.",
+      "eyebrow": "Antworten",
       "heading": "Häufig gestellte Fragen",
+      "lead": "Klare Antworten zur Nutzung von Lotus, zum öffentlichen Testnet, zur Quantenresistenz und zur Funktionsweise des Protokolls.",
+      "cashOut": {
+        "question": "Kann ich Lotus in Bargeld umtauschen?",
+        "body": "Das öffentliche Testnet dient zum Ausprobieren von Wallets, Zahlungen und Apps – Test-XPI lassen sich nicht gegen Bargeld einlösen. Wenn du mit Nachbarn echte Waren oder Dienstleistungen tauschst, vereinbare vorher, welcher Teil in Lotus bezahlt wird und welcher Teil lokale Währung für Material oder Ersatzteile braucht."
+      },
+      "lotusLegacy": {
+        "question": "Was ist, wenn ich bereits XPI auf Lotus Legacy halte?",
+        "body": "Alle XPI, die du bereits auf Lotus Legacy besitzt, bleiben in jenem Netzwerk. Das aktuelle Lotus-Testnet läuft auf einem eigenen unabhängigen Ledger; prüfe daher vor dem Teilen einer Empfangsadresse immer, dass beide Wallets im selben Netzwerk sind."
+      },
       "quantum": {
         "question": "Ist Lotus quantenresistent?",
         "lead": "Ja, für ruhende Coins – und das Design lässt Raum, quantenresistente Signaturen ohne Hard Fork nachzurüsten.",
@@ -367,6 +394,30 @@
           "label": "Reservierte Opcodes.",
           "body": "30 Ein-Byte-Opcodes und 256 Zwei-Byte-Opcodes sind nicht vergeben, sodass eine neue Signaturprüfung per Soft Fork aktiviert werden kann."
         }
+      },
+      "monetaryPolicy": {
+        "question": "Wie steuert Lotus die Geldmenge ohne feste Halving-Klippe?",
+        "body": "Lotus verknüpft die Ausgabe direkt mit der überprüfbaren Proof-of-Work-Schwierigkeit (eine abklingende Startkurve plus eine anpassungsfähige Tail-Belohnung auf Basis der Quadratwurzel der Arbeit) und verbrennt einen Teil jeder Transaktionsgebühr. Es gibt weder ein Geldpolitik-Komitee noch eine plötzliche 50-%-Halving-Klippe, die die Netzwerksicherheit aushöhlt.",
+        "links": "{whyLotus} oder {rapture}.",
+        "whyLotusLink": "Lies Warum Lotus",
+        "raptureLink": "entdecke die Economic-Rapture-Kurve"
+      },
+      "tryWithSomeone": {
+        "question": "Wie starte ich einen lokalen Kreis mit Menschen, die ich kenne?",
+        "body": "Beginne mit einer Zahlung, die ihr ohnehin macht – etwa wenn ein Nachbar dein Fahrrad repariert oder frisches Gemüse teilt. Frage, ob er Lotus annehmen würde und wofür er es als Nächstes ausgeben könnte. {gameplanLink} für praktische Wege, wie eine lokale Gruppe einen Handelskreis aufbaut.",
+        "gameplanLink": "Lies den Lotus-Aktionsplan"
+      },
+      "communityHelp": {
+        "question": "Wo kann ich andere treffen oder den Fortschritt verfolgen?",
+        "body": "{communityLink}, um dich mit Mitwirkenden und anderen Testern auszutauschen, oder {updatesLink} für die neuesten Versionshinweise.",
+        "communityLink": "Besuche die Lotus-Community",
+        "updatesLink": "lies die Lotus-Updates"
+      },
+      "cta": {
+        "heading": "Bereit, Lotus in 30 Sekunden auszuprobieren?",
+        "body": "Öffne Vase Web in jedem Browser – ohne Installation und ohne Registrierung. Um Test-XPI zu erhalten, bitte einen Freund um ein erstes Geschenk oder erstelle ein kostenloses Citizens-Konto zum Minen – und sieh zu, wie eine Zahlung in Sekunden abgeschlossen wird.",
+        "primary": "Loslegen",
+        "secondary": "Warum Lotus"
       }
     }
   },
@@ -530,6 +581,42 @@
       "enterFullscreen": "Vollbild starten",
       "exitFullscreen": "Vollbild beenden",
       "paper": "Lies das Paper hinter diesen Diagrammen"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Wallets",
+    "metaDescription": "Nutze Vase Web direkt im Browser zum Senden und Empfangen von Lotus (XPI) oder verfolge die Entwicklung von Vase Mobile und Rapture.",
+    "status": "Öffentliches Testnet · Test-XPI haben keinen Geldwert",
+    "heading": "Lotus-Wallets",
+    "lead": "Deine Wallet verwahrt deine Schlüssel und prüft jede Ausgaberegel, jeden Ausgang und die maximale Gebühr, bevor du auf Senden klickst – ohne Verwahrer, ohne blinde Freigaben.",
+    "vase": {
+      "eyebrow": "Empfohlen · Keine Installation · Funktioniert wie eine App",
+      "heading": "Vase Web sofort nutzen",
+      "bodyTestXpi": "Vase Web ist die offizielle Browser-Wallet für Lotus. Sie läuft direkt in jedem modernen Desktop- oder Mobilbrowser ganz ohne Download oder Sideloading – einfach öffnen, Wiederherstellungscode sichern und in Sekunden Test-XPI senden oder empfangen.",
+      "bodyTestnet": "Vase Web ist die offizielle Browser-Wallet für Lotus. Sie läuft direkt in jedem modernen Desktop- oder Mobilbrowser ganz ohne Download oder Sideloading – einfach öffnen, Wiederherstellungscode sichern und im öffentlichen Lotus-Testnet senden oder empfangen.",
+      "ctaOpen": "Vase Web öffnen ↗",
+      "ctaGetXpi": "Test-XPI erhalten",
+      "ctaRecorded": "Aufgezeichnete Zahlung verfolgen",
+      "pwaTitle": "Möchtest du ein App-Symbol auf deinem Handy oder Desktop?",
+      "pwaBody": "Öffne Vase Web und wähle {addToHome} (Teilen-Menü in iOS Safari oder Chrome-Menü unter Android) oder {installApp} in der Adressleiste deines Desktop-Browsers. Deine Schlüssel bleiben lokal auf deinem Gerät.",
+      "pwaAddToHome": "Zum Home-Bildschirm",
+      "pwaInstallApp": "App installieren",
+      "previewCloud": "Vase Web Cloud-Vorschau öffnen",
+      "previewLocal": "Lokale Vase Web-Vorschau öffnen"
+    },
+    "otherLabel": "Weitere Wallets in Entwicklung",
+    "mobile": {
+      "badge": "In aktiver Entwicklung",
+      "heading": "Vase Mobile (iOS & Android)",
+      "body": "Die native mobile Lotus-Wallet wird mit Dart und Flutter für iOS und Android entwickelt und bringt dieselbe Selbstverwahrung und Transaktionsprüfung vor der Veröffentlichung im App Store und bei Google Play auf native Smartphone-Hardware.",
+      "link": "Fortschritt auf GitHub verfolgen →"
+    },
+    "rapture": {
+      "badge": "Chat, Foren & Zahlungen",
+      "heading": "Rapture",
+      "body": "Private verschlüsselte Nachrichten, Community-Foren und integrierte Lotus-Zahlungen – mit kleinen On-Chain-Marken, die Gespräche ganz ohne zentralen Moderator spamfrei halten.",
+      "explore": "Rapture entdecken",
+      "visit": "Rapture.im besuchen"
     }
   }
 }

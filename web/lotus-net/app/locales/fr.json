@@ -138,7 +138,7 @@
       "try": {
         "eyebrow": "Démarrez en 30 secondes",
         "title": "Envoyez votre premier paiement",
-        "body": "Ouvrez Vase Web dans n’importe quel navigateur — sans installation ni inscription — puis minez gratuitement des XPI de test dans Citizens ou demandez à un proche de vous envoyer un premier cadeau et regardez le règlement se faire en quelques secondes.",
+        "body": "Ouvrez Vase Web dans n’importe quel navigateur, sans installation et sans inscription. Pour obtenir des XPI de test, demandez un premier cadeau à un ami ou créez un compte Citizens gratuit pour miner, puis regardez un paiement se régler en quelques secondes.",
         "ctaStart": "Démarrer",
         "ctaJoin": "Rejoindre Lotusia",
         "ctaClaim": "Obtenir des XPI de test",
@@ -169,7 +169,7 @@
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " est de l’argent liquide numérique pensé depuis les premiers principes pour toute la planète : assez rapide pour les achats quotidiens, assez honnête pour que personne ne contrôle l’émission, assez sûr pour que votre portefeuille vous dise l’exacte vérité avant de signer — et lancé en le donnant.",
     "cta": {
-      "tryVase": "Essayer Vase Web (XPI de test gratuits)",
+      "tryVase": "Ouvrir Vase Web ↗",
       "whyNotBitcoin": "Pourquoi pas Bitcoin ?",
       "compareChains": "Comparer les blockchains",
       "history": "Lire l’histoire de Bitcoin à Lotus"
@@ -233,6 +233,21 @@
     "issuance": {
       "heading": "D’où viennent les nouvelles pièces ?",
       "body": "Au lieu des brusques divisions par deux que Bitcoin applique tous les quatre ans, Lotus sépare la distribution initiale de la sécurité minière à long terme. Une réserve de 42 000 milliards de XPI revient aux premiers participants selon une courbe douce, dont la moitié en onze ans environ. Une seconde récompense, durable, de 2 400 000 XPI par bloc paie la sécurité : elle monte et descend selon que le travail minier s’écarte de sa propre moyenne sur deux ans, si bien qu’un bond d’efficacité des puces ne peut pas relever l’émission pour de bon. Une part de chaque frais de transaction est brûlée définitivement. Aucune formule ne peut lire directement les prix du supermarché, mais chaque nœud calcule la même émission et la même destruction à partir de la chaîne elle-même."
+    },
+    "midCta": {
+      "heading": "Ressentez-le en 30 secondes",
+      "bodyBefore": "Lire à propos d’une meilleure monnaie ne suffit pas. Ouvrez ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " dans n’importe quel navigateur, sans installation et sans inscription. Pour obtenir des XPI de test, demandez un premier cadeau à un ami ou créez un compte Citizens gratuit pour miner, puis regardez le règlement dans Explorer.",
+      "openVase": "Ouvrir Vase Web ↗",
+      "getStarted": "Guide de démarrage"
+    },
+    "closingCta": {
+      "heading": "Ne nous croyez pas sur parole — essayez en 30 secondes",
+      "body": "Ouvrez Vase Web dans votre navigateur sans installation ni inscription, vérifiez chaque sortie et chaque frais avant de signer, ou lisez la spécification complète du protocole.",
+      "openVase": "Ouvrir Vase Web ↗",
+      "getStarted": "Guide de démarrage",
+      "readSpecs": "Lire les spécifications"
     }
   },
   "downloads": {
@@ -347,7 +362,19 @@
       "ctaLearn": "Voir comment un paiement se règle"
     },
     "faq": {
+      "pageTitle": "Foire aux questions",
+      "metaDescription": "Réponses aux questions courantes sur Lotus (XPI), les portefeuilles, le testnet, la résistance quantique, la politique monétaire et Lotus Legacy.",
+      "eyebrow": "Réponses",
       "heading": "Questions fréquentes",
+      "lead": "Des réponses claires sur l’utilisation de Lotus, l’essai du testnet public, la résistance quantique et le fonctionnement du protocole.",
+      "cashOut": {
+        "question": "Puis-je convertir des Lotus en espèces ?",
+        "body": "Le testnet public sert à tester les portefeuilles, les paiements et les applications : les XPI de test ne peuvent pas être convertis en espèces. Lorsque vous échangez de vrais biens ou services avec des voisins, convenez à l’avance de la part réglée en Lotus et de celle qui nécessite de la monnaie locale pour les pièces ou fournitures."
+      },
+      "lotusLegacy": {
+        "question": "Et si je détiens déjà des XPI sur Lotus Legacy ?",
+        "body": "Tous les XPI que vous détenez déjà sur Lotus Legacy restent sur ce réseau. Le testnet Lotus actuel possède son propre registre indépendant ; vérifiez donc toujours que les deux portefeuilles sont sur le même réseau avant de partager une adresse de réception."
+      },
       "quantum": {
         "question": "Lotus résiste-t-il à l’informatique quantique ?",
         "lead": "Oui pour les fonds au repos, et la conception laisse la place d’ajouter des signatures résistantes au quantique sans hard fork.",
@@ -367,6 +394,30 @@
           "label": "Opcodes réservés.",
           "body": "Trente opcodes d’un octet et 256 opcodes de deux octets restent non attribués : une nouvelle vérification de signature peut donc être activée par soft fork."
         }
+      },
+      "monetaryPolicy": {
+        "question": "Comment Lotus contrôle-t-il l’offre sans falaise de halving fixe ?",
+        "body": "Lotus ancre directement l’émission sur la difficulté vérifiable de la preuve de travail (une courbe d’amorçage décroissante plus une récompense de queue adaptative basée sur la racine carrée du travail) et brûle une partie de chaque frais de transaction. Il n’y a ni comité monétaire ni chute brutale de 50 % qui fragilise la sécurité du réseau.",
+        "links": "{whyLotus} ou {rapture}.",
+        "whyLotusLink": "Lisez Pourquoi Lotus",
+        "raptureLink": "explorez la courbe de Rupture économique"
+      },
+      "tryWithSomeone": {
+        "question": "Comment démarrer un cercle local avec des proches ?",
+        "body": "Commencez par un paiement que vous faites déjà ensemble — par exemple un voisin qui répare votre vélo ou partage des produits frais. Demandez-lui s’il accepterait des Lotus et où il pourrait les dépenser ensuite. {gameplanLink} pour découvrir des moyens concrets de bâtir un cercle d’échanges local.",
+        "gameplanLink": "Lisez le plan d’action Lotus"
+      },
+      "communityHelp": {
+        "question": "Où puis-je rencontrer d’autres personnes ou suivre l’avancement ?",
+        "body": "{communityLink} pour échanger avec les contributeurs et d’autres testeurs, ou {updatesLink} pour consulter les dernières notes de version.",
+        "communityLink": "Visitez la communauté Lotus",
+        "updatesLink": "lisez les mises à jour Lotus"
+      },
+      "cta": {
+        "heading": "Prêt à essayer Lotus en 30 secondes ?",
+        "body": "Ouvrez Vase Web dans n’importe quel navigateur, sans installation et sans inscription. Pour obtenir des XPI de test, demandez un premier cadeau à un ami ou créez un compte Citizens gratuit pour miner, puis regardez un paiement se régler en quelques secondes.",
+        "primary": "Commencer",
+        "secondary": "Pourquoi Lotus"
       }
     }
   },
@@ -530,6 +581,42 @@
       "enterFullscreen": "Passer en plein écran",
       "exitFullscreen": "Quitter le plein écran",
       "paper": "Lire l’article à l’origine de ces graphiques"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Portefeuilles",
+    "metaDescription": "Utilisez Vase Web directement dans votre navigateur pour envoyer et recevoir des Lotus (XPI), ou suivez le développement de Vase Mobile et Rapture.",
+    "status": "Testnet public · les XPI de test n’ont aucune valeur monétaire",
+    "heading": "Portefeuilles Lotus",
+    "lead": "Votre portefeuille conserve vos clés et vérifie chaque règle de dépense, chaque sortie et les frais maximaux avant que vous ne cliquiez sur Envoyer — sans dépositaire et sans approbation à l’aveugle.",
+    "vase": {
+      "eyebrow": "Recommandé · Sans installation · Fonctionne comme une app",
+      "heading": "Utilisez Vase Web dès maintenant",
+      "bodyTestXpi": "Vase Web est le portefeuille navigateur officiel de Lotus. Il fonctionne directement dans tout navigateur moderne sur ordinateur ou mobile, sans téléchargement ni installation manuelle — ouvrez-le, sauvegardez votre code de récupération, puis envoyez ou recevez des XPI de test en quelques secondes.",
+      "bodyTestnet": "Vase Web est le portefeuille navigateur officiel de Lotus. Il fonctionne directement dans tout navigateur moderne sur ordinateur ou mobile, sans téléchargement ni installation manuelle — ouvrez-le, sauvegardez votre code de récupération, puis envoyez ou recevez sur le testnet public de Lotus.",
+      "ctaOpen": "Ouvrir Vase Web ↗",
+      "ctaGetXpi": "Obtenir des XPI de test",
+      "ctaRecorded": "Suivre un paiement enregistré",
+      "pwaTitle": "Vous voulez une icône d’application sur votre téléphone ou ordinateur ?",
+      "pwaBody": "Ouvrez Vase Web et choisissez {addToHome} (menu Partager de Safari sur iOS ou menu de Chrome sur Android) ou {installApp} dans la barre d’adresse de votre navigateur de bureau. Vos clés restent stockées localement sur votre appareil.",
+      "pwaAddToHome": "Sur l’écran d’accueil",
+      "pwaInstallApp": "Installer l’application",
+      "previewCloud": "Ouvrir l’aperçu cloud de Vase Web",
+      "previewLocal": "Ouvrir l’aperçu local de Vase Web"
+    },
+    "otherLabel": "Autres portefeuilles en développement",
+    "mobile": {
+      "badge": "En développement actif",
+      "heading": "Vase Mobile (iOS et Android)",
+      "body": "Le portefeuille mobile natif de Lotus est en cours de développement avec Dart et Flutter pour iOS et Android, apportant la même auto-garde et la même vérification des transactions au matériel natif du téléphone avant la sortie sur l’App Store et Google Play.",
+      "link": "Suivre l’avancement sur GitHub →"
+    },
+    "rapture": {
+      "badge": "Discussion, forums et paiements",
+      "heading": "Rapture",
+      "body": "Messagerie privée chiffrée, forums communautaires et paiements Lotus intégrés — utilisant de petits timbres sur la chaîne pour garder les conversations sans spam, sans modérateur central.",
+      "explore": "Découvrir Rapture",
+      "visit": "Visiter Rapture.im"
     }
   }
 }

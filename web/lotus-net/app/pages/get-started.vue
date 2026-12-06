@@ -13,11 +13,11 @@ const route = useRoute()
 const fundsHeading = ref(null)
 
 const faqItems = computed(() => [
-  { id: 'cash-out', question: 'Can I turn Lotus into cash?' },
-  { id: 'lotus-legacy', question: 'What if I already hold XPI on Lotus Legacy?' },
+  { id: 'cash-out', question: t('getStarted.faq.cashOut.question') },
+  { id: 'lotus-legacy', question: t('getStarted.faq.lotusLegacy.question') },
   { id: 'quantum-resistant', question: t('getStarted.faq.quantum.question') },
-  { id: 'try-with-someone', question: 'How do I start a local circle with people I know?' },
-  { id: 'community-help', question: 'Where can I meet others or follow progress?' },
+  { id: 'try-with-someone', question: t('getStarted.faq.tryWithSomeone.question') },
+  { id: 'community-help', question: t('getStarted.faq.communityHelp.question') },
 ])
 
 useHead({
@@ -115,21 +115,13 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
     <section class="faq" aria-labelledby="faq-heading">
       <h2 id="faq-heading">{{ t('getStarted.faq.heading') }}</h2>
 
-      <LotusAccordion :items="faqItems" :default-open="['cash-out', 'quantum-resistant']">
+      <LotusAccordion :items="faqItems" :default-open="['cash-out']">
         <template #cash-out>
-          <p>
-            The public testnet is for trying wallets, payments, and apps—there is no cash redemption for
-            test XPI. When trading real goods or services with neighbors, agree up front on what part of
-            the job is paid in Lotus and what needs local currency for parts or supplies.
-          </p>
+          <p>{{ t('getStarted.faq.cashOut.body') }}</p>
         </template>
 
         <template #lotus-legacy>
-          <p>
-            Any XPI you already hold on Lotus Legacy stays on that network. The current Lotus testnet runs
-            its own independent ledger, so always check that both wallets are on the same network before
-            sharing a receiving address.
-          </p>
+          <p>{{ t('getStarted.faq.lotusLegacy.body') }}</p>
         </template>
 
         <template #quantum-resistant>
@@ -143,20 +135,22 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
         </template>
 
         <template #try-with-someone>
-          <p>
-            Start with a payment you already make together—say a neighbor fixes your bike or shares fresh
-            produce. Ask if they would take Lotus and what they could spend it on next.
-            <NuxtLink to="/gameplan/">Read the Lotus Gameplan</NuxtLink> for practical ways a local group
-            can build a circle of trade.
-          </p>
+          <i18n-t keypath="getStarted.faq.tryWithSomeone.body" tag="p" scope="global">
+            <template #gameplanLink>
+              <NuxtLink to="/gameplan/">{{ t('getStarted.faq.tryWithSomeone.gameplanLink') }}</NuxtLink>
+            </template>
+          </i18n-t>
         </template>
 
         <template #community-help>
-          <p>
-            <NuxtLink to="/community/">Visit the Lotus community</NuxtLink> to connect with contributors
-            and other testers, or <NuxtLink to="/updates/">read Lotus Updates</NuxtLink> for the latest
-            release notes.
-          </p>
+          <i18n-t keypath="getStarted.faq.communityHelp.body" tag="p" scope="global">
+            <template #communityLink>
+              <NuxtLink to="/community/">{{ t('getStarted.faq.communityHelp.communityLink') }}</NuxtLink>
+            </template>
+            <template #updatesLink>
+              <NuxtLink to="/updates/">{{ t('getStarted.faq.communityHelp.updatesLink') }}</NuxtLink>
+            </template>
+          </i18n-t>
         </template>
       </LotusAccordion>
     </section>

@@ -7,46 +7,38 @@ import LotusCard from '../components/ui/LotusCard.vue'
 const { t } = useI18n({ useScope: 'global' })
 
 const faqItems = computed(() => [
-  { id: 'cash-out', question: 'Can I turn Lotus into cash?' },
-  { id: 'lotus-legacy', question: 'What if I already hold XPI on Lotus Legacy?' },
+  { id: 'cash-out', question: t('getStarted.faq.cashOut.question') },
+  { id: 'lotus-legacy', question: t('getStarted.faq.lotusLegacy.question') },
   { id: 'quantum-resistant', question: t('getStarted.faq.quantum.question') },
-  { id: 'monetary-policy', question: 'How does Lotus control supply without a fixed halving cliff?' },
-  { id: 'try-with-someone', question: 'How do I start a local circle with people I know?' },
-  { id: 'community-help', question: 'Where can I meet others or follow progress?' },
+  { id: 'monetary-policy', question: t('getStarted.faq.monetaryPolicy.question') },
+  { id: 'try-with-someone', question: t('getStarted.faq.tryWithSomeone.question') },
+  { id: 'community-help', question: t('getStarted.faq.communityHelp.question') },
 ])
 
 useHead({
-  title: 'Frequently Asked Questions',
+  title: () => t('getStarted.faq.pageTitle'),
   meta: [{
     name: 'description',
-    content: 'Answers to common questions about Lotus (XPI), wallets, testnet, quantum resistance, monetary policy, and Lotus Legacy.',
+    content: () => t('getStarted.faq.metaDescription'),
   }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article faq-page">
-    <p class="eyebrow">Answers</p>
+    <p class="eyebrow">{{ t('getStarted.faq.eyebrow') }}</p>
     <h1>{{ t('getStarted.faq.heading') }}</h1>
     <p class="lead">
-      Straight answers about using Lotus, trying the public testnet, quantum resistance, and how the protocol works.
+      {{ t('getStarted.faq.lead') }}
     </p>
 
     <LotusAccordion :items="faqItems" :default-open="['cash-out']">
       <template #cash-out>
-        <p>
-          The public testnet is for trying wallets, payments, and apps—there is no cash redemption for
-          test XPI. When trading real goods or services with neighbors, agree up front on what part of
-          the job is paid in Lotus and what needs local currency for parts or supplies.
-        </p>
+        <p>{{ t('getStarted.faq.cashOut.body') }}</p>
       </template>
 
       <template #lotus-legacy>
-        <p>
-          Any XPI you already hold on Lotus Legacy stays on that network. The current Lotus testnet runs
-          its own independent ledger, so always check that both wallets are on the same network before
-          sharing a receiving address.
-        </p>
+        <p>{{ t('getStarted.faq.lotusLegacy.body') }}</p>
       </template>
 
       <template #quantum-resistant>
@@ -60,44 +52,43 @@ useHead({
       </template>
 
       <template #monetary-policy>
-        <p>
-          Lotus anchors issuance directly to verifiable Proof-of-Work difficulty (a decaying bootstrap curve
-          plus an adaptive square-root-of-work tail) and burns part of every transaction fee. There is no
-          monetary committee and no sudden 50% halving cliff that starves network security.
-        </p>
-        <p>
-          <NuxtLink to="/why-lotus/">Read Why Lotus</NuxtLink> or
-          <NuxtLink to="/economic-rapture/">explore the Economic Rapture curve</NuxtLink>.
-        </p>
+        <p>{{ t('getStarted.faq.monetaryPolicy.body') }}</p>
+        <i18n-t keypath="getStarted.faq.monetaryPolicy.links" tag="p" scope="global">
+          <template #whyLotus>
+            <NuxtLink to="/why-lotus/">{{ t('getStarted.faq.monetaryPolicy.whyLotusLink') }}</NuxtLink>
+          </template>
+          <template #rapture>
+            <NuxtLink to="/economic-rapture/">{{ t('getStarted.faq.monetaryPolicy.raptureLink') }}</NuxtLink>
+          </template>
+        </i18n-t>
       </template>
 
       <template #try-with-someone>
-        <p>
-          Start with a payment you already make together—say a neighbor fixes your bike or shares fresh
-          produce. Ask if they would take Lotus and what they could spend it on next.
-          <NuxtLink to="/gameplan/">Read the Lotus Gameplan</NuxtLink> for practical ways a local group
-          can build a circle of trade.
-        </p>
+        <i18n-t keypath="getStarted.faq.tryWithSomeone.body" tag="p" scope="global">
+          <template #gameplanLink>
+            <NuxtLink to="/gameplan/">{{ t('getStarted.faq.tryWithSomeone.gameplanLink') }}</NuxtLink>
+          </template>
+        </i18n-t>
       </template>
 
       <template #community-help>
-        <p>
-          <NuxtLink to="/community/">Visit the Lotus community</NuxtLink> to connect with contributors
-          and other testers, or <NuxtLink to="/updates/">read Lotus Updates</NuxtLink> for the latest
-          release notes.
-        </p>
+        <i18n-t keypath="getStarted.faq.communityHelp.body" tag="p" scope="global">
+          <template #communityLink>
+            <NuxtLink to="/community/">{{ t('getStarted.faq.communityHelp.communityLink') }}</NuxtLink>
+          </template>
+          <template #updatesLink>
+            <NuxtLink to="/updates/">{{ t('getStarted.faq.communityHelp.updatesLink') }}</NuxtLink>
+          </template>
+        </i18n-t>
       </template>
     </LotusAccordion>
 
     <LotusCard as="section" tone="tinted" class="faq-cta">
-      <h2>Ready to try Lotus in 30 seconds?</h2>
-      <p>
-        Open Vase Web in any browser—zero install, zero signup—then mine free test XPI in Citizens
-        or ask a friend to send you a first gift and watch it settle in seconds.
-      </p>
+      <h2>{{ t('getStarted.faq.cta.heading') }}</h2>
+      <p>{{ t('getStarted.faq.cta.body') }}</p>
       <div class="faq-cta-actions">
-        <LotusButton to="/get-started/" variant="primary">Get started</LotusButton>
-        <LotusButton to="/why-lotus/" variant="secondary">Why Lotus</LotusButton>
+        <LotusButton to="/get-started/" variant="primary">{{ t('getStarted.faq.cta.primary') }}</LotusButton>
+        <LotusButton to="/why-lotus/" variant="secondary">{{ t('getStarted.faq.cta.secondary') }}</LotusButton>
       </div>
     </LotusCard>
   </main>

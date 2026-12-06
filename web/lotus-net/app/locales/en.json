@@ -138,7 +138,7 @@
       "try": {
         "eyebrow": "Start in 30 seconds",
         "title": "Send your first payment",
-        "body": "Open Vase Web in any browser—zero install, zero signup—then mine free test XPI in Citizens or ask a friend to send you a first gift and watch it settle in seconds.",
+        "body": "Open Vase Web in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch a payment settle in seconds.",
         "ctaStart": "Get started",
         "ctaJoin": "Join Lotusia",
         "ctaClaim": "Claim test XPI",
@@ -169,7 +169,7 @@
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " is digital cash built from first principles for the whole planet: fast enough for everyday checkout, honest enough that nobody controls issuance, safe enough that your wallet tells you the exact truth before you sign—and started by giving it away.",
     "cta": {
-      "tryVase": "Try Vase Web (free test XPI)",
+      "tryVase": "Open Vase Web ↗",
       "whyNotBitcoin": "Why not Bitcoin?",
       "compareChains": "Compare chains",
       "history": "Read the story from Bitcoin to Lotus"
@@ -233,6 +233,21 @@
     "issuance": {
       "heading": "Where do new coins come from?",
       "body": "Instead of Bitcoin’s abrupt four-year halving cliffs, Lotus separates the early distribution from long-run miner security. A reserve of 42 trillion XPI goes to early participants on a smooth curve, half of it in about eleven years. A second, lasting reward of 2,400,000 XPI per block pays for security: it rises and falls as mining work moves against its own two-year average, so a leap in chip efficiency cannot raise issuance for good. A share of every transaction fee is permanently burned. No formula can read grocery prices directly, but every node computes the same issuance and burn from the chain itself."
+    },
+    "midCta": {
+      "heading": "Feel it in 30 seconds",
+      "bodyBefore": "Reading about better money only goes so far. Open ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch it settle in Explorer.",
+      "openVase": "Open Vase Web ↗",
+      "getStarted": "Get started guide"
+    },
+    "closingCta": {
+      "heading": "Don’t take our word for it—try it in 30 seconds",
+      "body": "Open Vase Web in your browser with zero install and zero signup, verify every output and fee before you sign, or read the full protocol specification.",
+      "openVase": "Open Vase Web ↗",
+      "getStarted": "Get started guide",
+      "readSpecs": "Read the specs"
     }
   },
   "downloads": {
@@ -347,7 +362,19 @@
       "ctaLearn": "See how a payment settles"
     },
     "faq": {
+      "pageTitle": "Frequently Asked Questions",
+      "metaDescription": "Answers to common questions about Lotus (XPI), wallets, testnet, quantum resistance, monetary policy, and Lotus Legacy.",
+      "eyebrow": "Answers",
       "heading": "Frequently asked questions",
+      "lead": "Straight answers about using Lotus, trying the public testnet, quantum resistance, and how the protocol works.",
+      "cashOut": {
+        "question": "Can I turn Lotus into cash?",
+        "body": "The public testnet is for trying wallets, payments, and apps—there is no cash redemption for test XPI. When trading real goods or services with neighbors, agree up front on what part of the job is paid in Lotus and what needs local currency for parts or supplies."
+      },
+      "lotusLegacy": {
+        "question": "What if I already hold XPI on Lotus Legacy?",
+        "body": "Any XPI you already hold on Lotus Legacy stays on that network. The current Lotus testnet runs its own independent ledger, so always check that both wallets are on the same network before sharing a receiving address."
+      },
       "quantum": {
         "question": "Is Lotus quantum resistant?",
         "lead": "Yes for coins at rest, and the design leaves room to add quantum-resistant signatures without a hard fork.",
@@ -367,6 +394,30 @@
           "label": "Reserved opcodes.",
           "body": "Thirty one-byte opcodes and 256 two-byte opcodes are left unassigned, so a new signature check can be switched on by soft fork."
         }
+      },
+      "monetaryPolicy": {
+        "question": "How does Lotus control supply without a fixed halving cliff?",
+        "body": "Lotus anchors issuance directly to verifiable Proof-of-Work difficulty (a decaying bootstrap curve plus an adaptive square-root-of-work tail) and burns part of every transaction fee. There is no monetary committee and no sudden 50% halving cliff that starves network security.",
+        "links": "{whyLotus} or {rapture}.",
+        "whyLotusLink": "Read Why Lotus",
+        "raptureLink": "explore the Economic Rapture curve"
+      },
+      "tryWithSomeone": {
+        "question": "How do I start a local circle with people I know?",
+        "body": "Start with a payment you already make together—say a neighbor fixes your bike or shares fresh produce. Ask if they would take Lotus and what they could spend it on next. {gameplanLink} for practical ways a local group can build a circle of trade.",
+        "gameplanLink": "Read the Lotus Gameplan"
+      },
+      "communityHelp": {
+        "question": "Where can I meet others or follow progress?",
+        "body": "{communityLink} to connect with contributors and other testers, or {updatesLink} for the latest release notes.",
+        "communityLink": "Visit the Lotus community",
+        "updatesLink": "read Lotus Updates"
+      },
+      "cta": {
+        "heading": "Ready to try Lotus in 30 seconds?",
+        "body": "Open Vase Web in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch a payment settle in seconds.",
+        "primary": "Get started",
+        "secondary": "Why Lotus"
       }
     }
   },
@@ -530,6 +581,42 @@
       "enterFullscreen": "Enter full screen",
       "exitFullscreen": "Exit full screen",
       "paper": "Read the paper behind these charts"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Wallets",
+    "metaDescription": "Use Vase Web right in your browser to send and receive Lotus (XPI), or follow Vase Mobile and Rapture development.",
+    "status": "Public testnet · test XPI has no cash value",
+    "heading": "Lotus wallets",
+    "lead": "Your wallet holds your keys and verifies every spending rule, output, and maximum fee before you click Send—no custodian, no blind approvals.",
+    "vase": {
+      "eyebrow": "Recommended · Zero install · Works as an app",
+      "heading": "Use Vase Web right now",
+      "bodyTestXpi": "Vase Web is the official browser wallet for Lotus. It runs directly in any modern desktop or mobile browser with nothing to download or sideload—open it, back up your recovery code, and send or receive test XPI in seconds.",
+      "bodyTestnet": "Vase Web is the official browser wallet for Lotus. It runs directly in any modern desktop or mobile browser with nothing to download or sideload—open it, back up your recovery code, and send or receive on the Lotus public testnet.",
+      "ctaOpen": "Open Vase Web ↗",
+      "ctaGetXpi": "Get test XPI",
+      "ctaRecorded": "Follow a recorded payment",
+      "pwaTitle": "Want an app icon on your phone or desktop?",
+      "pwaBody": "Open Vase Web and choose {addToHome} (iOS Safari Share menu or Android Chrome menu) or {installApp} in your desktop browser’s address bar. Your keys stay locally on your device.",
+      "pwaAddToHome": "Add to Home Screen",
+      "pwaInstallApp": "Install app",
+      "previewCloud": "Open Vase Web cloud preview",
+      "previewLocal": "Open Vase Web local preview"
+    },
+    "otherLabel": "Additional wallets in development",
+    "mobile": {
+      "badge": "In active development",
+      "heading": "Vase Mobile (iOS & Android)",
+      "body": "The native Lotus mobile wallet is being built with Dart and Flutter for iOS and Android, bringing the same self-custody and transaction verification to native phone hardware ahead of App Store and Google Play release.",
+      "link": "Follow progress on GitHub →"
+    },
+    "rapture": {
+      "badge": "Chat, forums & payments",
+      "heading": "Rapture",
+      "body": "Private encrypted messaging, community forums, and built-in Lotus payments—using small on-chain stamps to keep conversations spam-free without a central moderator.",
+      "explore": "Explore Rapture",
+      "visit": "Visit Rapture.im"
     }
   }
 }

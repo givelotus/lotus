@@ -138,7 +138,7 @@
       "try": {
         "eyebrow": "Magsimula sa loob ng 30 segundo",
         "title": "Ipadala ang una mong pagbabayad",
-        "body": "Buksan ang Vase Web sa anumang browser—walang kailangang i-install, walang kailangang mag-signup—pagkatapos ay mag-mine ng libreng test XPI sa Citizens o humingi ng unang regalo mula sa isang kaibigan at panoorin itong ma-settle sa loob ng ilang segundo.",
+        "body": "Buksan ang Vase Web sa anumang browser—walang kailangang i-install at walang kailangang signup. Para makakuha ng test XPI, humingi ng unang regalo mula sa isang kaibigan o gumawa ng libreng Citizens account para mag-mine, at panooring ma-settle ang bayad sa loob ng ilang segundo.",
         "ctaStart": "Magsimula",
         "ctaJoin": "Sumali sa Lotusia",
         "ctaClaim": "Kumuha ng test XPI",
@@ -169,7 +169,7 @@
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " ay digital na pera na binuo mula sa pinakabatayang prinsipyo para sa buong mundo: sapat ang bilis para sa pang-araw-araw na pagbabayad, sapat ang katapatan kaya walang sinumang may kontrol sa pag-iisyu, sapat ang kaligtasan kaya ipinapakita ng wallet mo ang eksaktong katotohanan bago ka pumirma—at nagsimula sa pamamagitan ng pamimigay nito.",
     "cta": {
-      "tryVase": "Subukan ang Vase Web (libreng test XPI)",
+      "tryVase": "Buksan ang Vase Web ↗",
       "whyNotBitcoin": "Bakit hindi Bitcoin?",
       "compareChains": "Ihambing ang mga chain",
       "history": "Basahin ang kwento mula Bitcoin hanggang Lotus"
@@ -233,6 +233,21 @@
     "issuance": {
       "heading": "Saan nanggagaling ang mga bagong coin?",
       "body": "Sa halip na ang biglaang paghahati ng Bitcoin tuwing apat na taon, pinaghihiwalay ng Lotus ang maagang pamamahagi at ang pangmatagalang seguridad mula sa mga minero. Isang reserbang 42 trilyong XPI ang napupunta sa mga maagang kalahok ayon sa makinis na kurba, kalahati nito sa loob ng mga labing-isang taon. Ang ikalawa at nananatiling gantimpala na 2,400,000 XPI bawat block ang nagbabayad para sa seguridad: tumataas at bumababa ito habang gumagalaw ang mining work laban sa sarili nitong dalawang-taong average, kaya hindi kayang itaas nang tuluyan ng biglang lukso sa husay ng chip ang paglalabas ng coin. Permanenteng sinusunog ang bahagi ng bawat bayarin sa transaksyon. Walang pormulang direktang makababasa ng presyo ng bilihin, pero iisa ang nakukuwentang paglalabas at pagsunog ng bawat node mula sa chain mismo."
+    },
+    "midCta": {
+      "heading": "Subukan ito sa loob ng 30 segundo",
+      "bodyBefore": "Hanggang dito lang ang mararating ng pagbabasa tungkol sa mas maayos na pera. Buksan ang ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " sa anumang browser nang walang kailangang i-install o signup. Para makakuha ng test XPI, humingi ng unang regalo sa kaibigan o gumawa ng libreng Citizens account para mag-mine, at panoorin itong ma-settle sa Explorer.",
+      "openVase": "Buksan ang Vase Web ↗",
+      "getStarted": "Gabay sa pagsisimula"
+    },
+    "closingCta": {
+      "heading": "Huwag lang umasa sa salita namin—subukan ito sa loob ng 30 segundo",
+      "body": "Buksan ang Vase Web sa iyong browser nang walang install at walang signup, i-verify ang bawat output at fee bago ka pumirma, o basahin ang buong protocol specification.",
+      "openVase": "Buksan ang Vase Web ↗",
+      "getStarted": "Gabay sa pagsisimula",
+      "readSpecs": "Basahin ang mga spec"
     }
   },
   "downloads": {
@@ -347,7 +362,19 @@
       "ctaLearn": "Tingnan kung paano nase-settle ang pagbabayad"
     },
     "faq": {
+      "pageTitle": "Mga Madalas Itanong",
+      "metaDescription": "Mga sagot sa karaniwang tanong tungkol sa Lotus (XPI), mga wallet, testnet, quantum resistance, patakaran sa pera, at Lotus Legacy.",
+      "eyebrow": "Mga Sagot",
       "heading": "Mga madalas itanong",
+      "lead": "Diretsong mga sagot tungkol sa paggamit ng Lotus, pagsubok sa public testnet, quantum resistance, at kung paano gumagana ang protocol.",
+      "cashOut": {
+        "question": "Maipapalit ko ba ang Lotus sa cash?",
+        "body": "Ang public testnet ay para sa pagsubok ng mga wallet, bayad, at app—walang cash redemption ang test XPI. Kapag nakikipagpalitan ng totoong produkto o serbisyo sa mga kapitbahay, pag-usapan muna kung aling bahagi ang babayaran sa Lotus at alin ang nangangailangan ng lokal na pera para sa mga piyesa o gamit."
+      },
+      "lotusLegacy": {
+        "question": "Paano kung may hawak na akong XPI sa Lotus Legacy?",
+        "body": "Anumang XPI na hawak mo sa Lotus Legacy ay mananatili sa network na iyon. Ang kasalukuyang Lotus testnet ay may sarili at hiwalay na ledger, kaya palaging tiyakin na nasa parehong network ang parehong wallet bago magbahagi ng receiving address."
+      },
       "quantum": {
         "question": "Ligtas ba ang Lotus laban sa quantum computer?",
         "lead": "Oo para sa mga coin na hindi ginagalaw, at may puwang ang disenyo para maidagdag ang mga quantum-resistant na lagda nang walang hard fork.",
@@ -367,6 +394,30 @@
           "label": "Mga nakareserbang opcode.",
           "body": "May 30 one-byte na opcode at 256 two-byte na opcode na hindi pa nakatalaga, kaya maaaring i-activate ang bagong pag-verify ng lagda sa pamamagitan ng soft fork."
         }
+      },
+      "monetaryPolicy": {
+        "question": "Paano kinokontrol ng Lotus ang suplay nang walang biglaang halving cliff?",
+        "body": "Direktang nakatali ang paglalabas ng bagong Lotus sa mapapatunayang Proof-of-Work difficulty (isang unti-unting bumababang bootstrap curve dagdag ang adaptive square-root-of-work tail) at sinusunog ang bahagi ng bawat transaction fee. Walang monetary committee at walang biglaang 50% halving cliff na magpapahina sa seguridad ng network.",
+        "links": "{whyLotus} o {rapture}.",
+        "whyLotusLink": "Basahin ang Bakit Lotus",
+        "raptureLink": "tingnan ang Economic Rapture curve"
+      },
+      "tryWithSomeone": {
+        "question": "Paano ako magsisimula ng lokal na grupo kasama ang mga kakilala ko?",
+        "body": "Magsimula sa bayaran na ginagawa na ninyo—halimbawa, kapag may kapitbahay na nag-ayos ng bisikleta mo o nagbahagi ng sariwang ani. Tanungin kung tatanggap sila ng Lotus at kung saan nila ito maaaring gastusin susunod. {gameplanLink} para sa mga praktikal na paraan upang makabuo ang lokal na grupo ng sirkulo ng kalakalan.",
+        "gameplanLink": "Basahin ang Lotus Gameplan"
+      },
+      "communityHelp": {
+        "question": "Saan ako makakakilala ng iba o makakasubaybay sa progreso?",
+        "body": "{communityLink} para makipag-ugnayan sa mga contributor at iba pang tester, o {updatesLink} para sa pinakabagong release notes.",
+        "communityLink": "Bisitahin ang komunidad ng Lotus",
+        "updatesLink": "basahin ang Lotus Updates"
+      },
+      "cta": {
+        "heading": "Handa ka na bang subukan ang Lotus sa loob ng 30 segundo?",
+        "body": "Buksan ang Vase Web sa anumang browser—walang kailangang i-install at walang kailangang signup. Para makakuha ng test XPI, humingi ng unang regalo mula sa isang kaibigan o gumawa ng libreng Citizens account para mag-mine, at panooring ma-settle ang bayad sa loob ng ilang segundo.",
+        "primary": "Magsimula",
+        "secondary": "Bakit Lotus"
       }
     }
   },
@@ -530,6 +581,42 @@
       "enterFullscreen": "Pumasok sa full screen",
       "exitFullscreen": "Lumabas sa full screen",
       "paper": "Basahin ang papel sa likod ng mga chart na ito"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Mga Wallet",
+    "metaDescription": "Gamitin ang Vase Web mismo sa iyong browser para magpadala at tumanggap ng Lotus (XPI), o subaybayan ang pagbuo ng Vase Mobile at Rapture.",
+    "status": "Public testnet · walang halagang cash ang test XPI",
+    "heading": "Mga wallet ng Lotus",
+    "lead": "Ang wallet mo ang may hawak ng iyong mga susi at nagbe-verify ng bawat tuntunin sa paggastos, output, at pinakamataas na fee bago ka pumindot ng Send—walang custodian, walang blind approval.",
+    "vase": {
+      "eyebrow": "Inirerekomenda · Walang install · Gumagana tulad ng app",
+      "heading": "Gamitin ang Vase Web ngayon na",
+      "bodyTestXpi": "Ang Vase Web ang opisyal na browser wallet para sa Lotus. Direkta itong gumagana sa anumang modernong desktop o mobile browser nang walang ida-download o isa-sideload—buksan ito, i-backup ang iyong recovery code, at magpadala o tumanggap ng test XPI sa loob ng ilang segundo.",
+      "bodyTestnet": "Ang Vase Web ang opisyal na browser wallet para sa Lotus. Direkta itong gumagana sa anumang modernong desktop o mobile browser nang walang ida-download o isa-sideload—buksan ito, i-backup ang iyong recovery code, at magpadala o tumanggap sa Lotus public testnet.",
+      "ctaOpen": "Buksan ang Vase Web ↗",
+      "ctaGetXpi": "Kumuha ng test XPI",
+      "ctaRecorded": "Sundan ang naka-record na bayad",
+      "pwaTitle": "Gusto mo ba ng app icon sa iyong telepono o desktop?",
+      "pwaBody": "Buksan ang Vase Web at piliin ang {addToHome} (iOS Safari Share menu o Android Chrome menu) o {installApp} sa address bar ng iyong desktop browser. Mananatili ang iyong mga susi nang lokal sa iyong device.",
+      "pwaAddToHome": "Add to Home Screen",
+      "pwaInstallApp": "Install app",
+      "previewCloud": "Buksan ang Vase Web cloud preview",
+      "previewLocal": "Buksan ang Vase Web local preview"
+    },
+    "otherLabel": "Iba pang wallet na ginagawa pa",
+    "mobile": {
+      "badge": "Aktibong binubuo",
+      "heading": "Vase Mobile (iOS at Android)",
+      "body": "Binubuo ang native Lotus mobile wallet gamit ang Dart at Flutter para sa iOS at Android, upang dalhin ang parehong self-custody at pag-verify ng transaksyon sa native phone hardware bago ang paglabas sa App Store at Google Play.",
+      "link": "Subaybayan ang progreso sa GitHub →"
+    },
+    "rapture": {
+      "badge": "Chat, mga forum at bayaran",
+      "heading": "Rapture",
+      "body": "Pribadong naka-encrypt na pagmemensahe, mga forum ng komunidad, at built-in na bayaran sa Lotus—gamit ang maliliit na on-chain stamp upang mapanatiling walang spam ang mga usapan nang walang sentral na moderator.",
+      "explore": "Tuklasin ang Rapture",
+      "visit": "Bisitahin ang Rapture.im"
     }
   }
 }
