@@ -1,7 +1,11 @@
 <script setup>
 import { defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin } from './wallet-profile.js';
-import { encodeRecoveryCode } from './recovery-code.js';
+import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, expectedCheckpoint } from './wallet-profile.js';
+import { matchWalletChain } from './account-backup-client.js';
+import { inspectAccountWallet } from './account-wallet-local.js';
+import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
+import AccountWalletPanel from './AccountWalletPanel.vue';
+import { encodeRecoveryCode, encodeRecoveryShares } from './recovery-code.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
@@ -28,12 +32,19 @@ const password = ref('');
 const confirmation = ref('');
 const file = ref();
 const recoveryCode = ref('');
+const recoveryThreshold = ref(2);
+const recoveryShareCount = ref(3);
+const recoveryShares = ref([]);
 const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(null);
 const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
 const walletBusy = ref(false);
+const accountBusy = ref(false);
+const accountRecord = shallowRef(null);
+const accountChain = shallowRef(null);
+let accountTask;
 const seed = shallowRef();
 let release;
 let timer;
@@ -41,13 +52,27 @@ let generation = 0;
 let deadline = 0;
 const timeout = 5 * 60 * 1000;
 
+function inspectMode() {
+  accountRecord.value=inspectAccountWallet(checkpoint.value);
+  mode.value=accountRecord.value?'account-unlock':vaultStatus(checkpoint.value);
+  if (sharedAccountWallet) {
+    accountChain.value=qualifiedAccountWalletChain(checkpoint.value);
+    if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
+  }
+}
 async function init() {
   try {
-    checkpoint.value = (await walletCheckpoint()).hash;
+    try {checkpoint.value = (await walletCheckpoint()).hash;}
+    catch(failure) {
+      // Only an existing account wallet may use the release-pinned checkpoint
+      // when offline. No new binding or payment capability is inferred.
+      if(navigator.onLine!==false||!sharedAccountWallet||!expectedCheckpoint||!inspectAccountWallet(expectedCheckpoint))throw failure;
+      checkpoint.value=expectedCheckpoint;
+    }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
-    mode.value = vaultStatus(checkpoint.value);
+    inspectMode();
     error.value = '';
-  } catch { error.value = 'Cannot reach the wallet or its storage.'; }
+  } catch { mode.value=''; error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.'; }
 }
 function lock() {
   generation++;
@@ -55,9 +80,11 @@ function lock() {
   seed.value?.fill(0);
   seed.value = undefined;
   walletBusy.value = false;
-  release?.();
+  const unlockLease=release;
   release = undefined;
-  if (checkpoint.value) mode.value = vaultStatus(checkpoint.value);
+  if(accountTask) void accountTask.finally(()=>unlockLease?.()).catch(()=>{});
+  else unlockLease?.();
+  if (checkpoint.value) {try {inspectMode();}catch{mode.value='';error.value='Cannot verify wallet storage.';}}
   password.value = confirmation.value = '';
   eraseConfirm.value = '';
   file.value = undefined;
@@ -67,11 +94,11 @@ function resetTimer() {
   clearTimeout(timer);
   if (seed.value) {
     deadline = Date.now() + timeout;
-    timer = setTimeout(() => walletBusy.value ? resetTimer() : lock(), timeout);
+    timer = setTimeout(() => (walletBusy.value||accountBusy.value) ? resetTimer() : lock(), timeout);
   }
 }
 async function submit() {
-  if (busy.value || applying.value) return;
+  if (busy.value || accountBusy.value || applying.value || accountRecord.value) return;
   error.value = '';
   const opening = generation;
   const selected = mode.value;
@@ -85,6 +112,7 @@ async function submit() {
     if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
     await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
       if (!lease) throw new Error('Lock the wallet in the other tab first.');
+      if(inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
       if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
       const bytes = selected === 'restore' ? await file.value.text() : recoveryCode.value;
       const opened = await openVault(checkpoint.value, password.value, selected, bytes);
@@ -100,15 +128,72 @@ async function submit() {
   } catch (failure) { error.value = failure.message; }
   finally { busy.value = false; }
 }
+// Account actions share the same exclusive Web Lock as existing password
+// wallets; neither path may persist an active wallet while another tab owns it.
+async function performAccount(action,args) {
+  if(!sharedAccountWallet || !accountChain.value || busy.value || walletBusy.value || accountTask) throw new Error('Wallet is busy. Try again.');
+  const opening=generation;
+  const check=()=>{args.check();if(opening!==generation)throw new Error('Wallet was locked during the account action.');};
+  const base={...args,chain:accountChain.value,checkpoint:checkpoint.value,ensureCurrent:check};
+  if(seed.value) {
+    const original=seed.value;
+    const task=(async()=>{
+      if(action==='migrate') {
+        const opened=await openAccountWallet({...base,action,legacySeed:original});
+        clearUnlocked(opened);
+        check();
+        inspectMode();
+        return 'This wallet is now connected to your Lotus account.';
+      }
+      const result=await manageAccountWallet({...base,action,seed:original});
+      check();
+      inspectMode();
+      return result;
+    })();
+    accountTask=task;
+    try{return await task;}finally{if(accountTask===task)accountTask=undefined;}
+  }
+  if(!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
+  if(action!=='unlock' && action!=='offline-passkey' && !(action==='recover-account'&&accountRecord.value) && mode.value!=='create') throw new Error('This browser already has a wallet. Open it first; account restore never replaces it.');
+  await new Promise((resolve,reject)=>{
+    void navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
+      if(!lease)throw new Error('Lock the wallet in the other tab first.');
+      let opened;
+      try {
+        check();
+        if(action!=='unlock' && action!=='offline-passkey' && !(action==='recover-account'&&accountRecord.value) && vaultStatus(checkpoint.value)!=='create')throw new Error('Wallet storage changed. Reload Vase.');
+        if(action==='offline-passkey'){
+          const current=inspectAccountWallet(checkpoint.value);
+          if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');
+          opened=await openLocalPasskeyWallet(args.authority,current,args.mapping);
+        }else opened=await openAccountWallet({...base,action});
+        check();
+        inspectMode();
+        seed.value=opened.seed;
+        opened.dek?.fill(0);
+        opened=undefined;
+        resetTimer();
+        resolve();
+        await new Promise(done=>{release=done;});
+      }finally{clearUnlocked(opened);}
+    }).catch(reject);
+  });
+}
 function updateWhenLocked() {
-  if (!seed.value && !busy.value && !walletBusy.value) return applyUpdate();
+  if (!seed.value && !busy.value && !walletBusy.value && !accountBusy.value) return applyUpdate();
 }
 function clearSettings() {
+  recoveryShares.value=[];
   recoveryCode.value = '';
   backupError.value = '';
 }
 function toggleRecoveryCode() {
   recoveryCode.value = recoveryCode.value ? '' : encodeRecoveryCode(seed.value, checkpoint.value);
+}
+function generateRecoveryShares() {
+  recoveryShares.value=[];
+  try{recoveryShares.value=encodeRecoveryShares(seed.value,checkpoint.value,recoveryThreshold.value,recoveryShareCount.value);}
+  catch{backupError.value='Vase could not generate recovery shares. Check the selected threshold.';}
 }
 function download() {
   backupError.value = '';
@@ -122,13 +207,17 @@ function download() {
     backupError.value = 'Vase couldn’t download the backup. Check browser storage and try again.';
   }
 }
-function resetActiveWallet() {
-  if (busy.value || eraseConfirm.value !== 'ERASE') return;
+async function resetActiveWallet() {
+  if (busy.value || accountBusy.value || accountRecord.value || eraseConfirm.value !== 'ERASE') return;
   error.value = '';
   backupError.value = '';
   try {
-    archiveVault(checkpoint.value);
-    mode.value = vaultStatus(checkpoint.value);
+    if(!navigator.locks)throw new Error('Open Vase in a browser that supports secure wallet locking.');
+    await navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
+      if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
+      archiveVault(checkpoint.value);
+    });
+    inspectMode();
     password.value = confirmation.value = '';
     file.value = undefined;
     recoveryCode.value = '';
@@ -138,7 +227,7 @@ function resetActiveWallet() {
   }
 }
 function onVisible() {
-  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value) lock();
+  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value && !accountBusy.value) lock();
 }
 onMounted(() => {
   const payRequest = extractPaymentRequestHash(window.location.hash);
@@ -160,20 +249,23 @@ onBeforeUnmount(() => {
 <template>
   <aside v-if="hostedPayments && (updateReady || applying || updated || updateError)" class="update-notice">
     <p role="status">{{ updateError || (applying ? 'Updating Vase…' : updateReady ? seed ? 'Lock your wallet to update Vase.' : 'A Vase update is ready.' : 'Vase is up to date.') }}</p>
-    <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || Boolean(seed)"
+    <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy || Boolean(seed)"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
   <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
-    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" @busy-change="walletBusy = $event"
+    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :external-busy="accountBusy" @busy-change="walletBusy = $event"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null">
       <template #settings>
         <section class="wallet-setting" aria-labelledby="wallet-backup">
           <h2 id="wallet-backup">Back up this wallet</h2>
-          <p>Keep the encrypted file and the password you use to unlock this wallet. You’ll need both to restore it.</p>
-          <button type="button" @click="download">Download encrypted backup</button>
+          <template v-if="!accountRecord">
+            <p>Keep the encrypted file and the password you use to unlock this wallet. You’ll need both to restore it.</p>
+            <button type="button" @click="download">Download encrypted backup</button>
+          </template>
+          <p v-else>Use your Lotus account backup or keep an independent recovery code.</p>
           <p v-if="backupError" role="alert" class="error">{{ backupError }}</p>
 
-          <details class="recovery-options" @toggle="!$event.target.open && (recoveryCode = '')">
+          <details class="recovery-options" @toggle="!$event.target.open && clearSettings()">
             <summary>Recovery code</summary>
             <p>This single Codex32 code restores your wallet without its old password. Anyone with the code can spend your funds. Keep it private.</p>
             <button type="button" class="secondary" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
@@ -185,19 +277,38 @@ onBeforeUnmount(() => {
                 <textarea readonly rows="4" autocomplete="off" spellcheck="false" :value="recoveryCode"></textarea>
               </label>
             </div>
+            <div class="recovery-options">
+              <p>You can instead generate multiple Codex32 shares. Keep them in separate safe places. Any required threshold of shares can recover your wallet; fewer shares cannot.</p>
+              <label>Required shares
+                <input type="number" min="2" max="9" v-model.number="recoveryThreshold">
+              </label>
+              <label>Total shares
+                <input type="number" :min="recoveryThreshold" max="9" v-model.number="recoveryShareCount">
+              </label>
+              <button type="button" class="secondary"
+                :disabled="walletBusy||accountBusy||recoveryThreshold<2||recoveryThreshold>9||recoveryShareCount<recoveryThreshold||recoveryShareCount>9"
+                @click="generateRecoveryShares">Generate private recovery shares</button>
+              <button v-if="recoveryShares.length" type="button" class="secondary" @click="recoveryShares=[]">Hide recovery shares</button>
+              <label v-for="(share,index) in recoveryShares" :key="index">Recovery share {{index+1}}
+                <textarea readonly rows="3" autocomplete="off" spellcheck="false" :value="share"></textarea>
+              </label>
+            </div>
           </details>
         </section>
 
+        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :unlocked="true"
+          :busy="walletBusy" :perform="performAccount" @busy-change="accountBusy=$event" />
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>
-          <p>Open this Vase address in a separate browser profile or on another device. On the setup screen, choose
+          <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Codex32 recovery code.</p>
+          <p v-else>Open this Vase address in a separate browser profile or on another device. On the setup screen, choose
             <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
           <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
         </section>
 
         <section class="wallet-setting" aria-labelledby="wallet-lock">
           <h2 id="wallet-lock">Lock this wallet</h2>
-          <button type="button" class="secondary" :disabled="walletBusy" @click="lock">Lock wallet</button>
+          <button type="button" class="secondary" :disabled="walletBusy||accountBusy" @click="lock">Lock wallet</button>
         </section>
       </template>
     </LiveWallet>
@@ -207,14 +318,14 @@ onBeforeUnmount(() => {
       <p class="access-brand">Vase</p>
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code' }[mode] || 'Opening wallet' }}</h1>
-    <form v-if="mode" method="post" autocomplete="on" @submit.prevent="submit">
+    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock':'Unlock your account wallet' }[mode] || 'Opening wallet' }}</h1>
+    <form v-if="mode && mode!=='account-unlock'" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
-      <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code for this network, then choose a new password to protect the wallet on this device.</p>
+      <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
       <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
-      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="3" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases…"></textarea></label>
+      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="3" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases…"></textarea></label>
       <input id="vase-username" class="sr-only" name="username" type="text" readonly tabindex="-1"
         aria-hidden="true" :value="walletIdentifier" autocomplete="username">
       <label for="vase-password">Wallet password</label>
@@ -225,10 +336,13 @@ onBeforeUnmount(() => {
         <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
           type="password" required autocomplete="new-password">
       </template>
-      <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+      <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
       <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
+    <AccountWalletPanel v-if="sharedAccountWallet && accountChain && ['create','account-unlock'].includes(mode)" :record="accountRecord"
+      :chain="accountChain" :busy="busy || applying" :perform="performAccount" @busy-change="accountBusy=$event" />
+    <p v-if="mode==='account-unlock'&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
     <p role="alert" class="error">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>
     <details v-if="mode === 'unlock'" class="unlock-help" @toggle="!$event.target.open && (eraseConfirm = '', backupError = '')">

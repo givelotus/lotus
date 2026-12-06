@@ -27,3 +27,14 @@ export async function walletCheckpoint() {
   }
   return identity.checkpoint;
 }
+
+// Account wallet operations require the same qualified network identity as
+// actual hosted payments. A local record may still be opened by a compatible
+// account-capable release when network availability changes.
+export const sharedAccountWallet=hostedPayments && import.meta.env.VITE_VASE_SHARED_ACCOUNT==='1';
+export function qualifiedAccountWalletChain(checkpoint) {
+  if (!sharedAccountWallet || !profile || checkpoint !== expectedCheckpoint) {
+    throw new Error('This wallet network is not qualified for shared account backups.');
+  }
+  return {ProfileID:profileId,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:checkpoint};
+}
