@@ -245,6 +245,9 @@ export async function proxySharedAccount(request, response, runtime) {
   }
   const headers = { accept: 'application/json' };
   if (origin) headers.origin = origin;
+  else if (runtime.mode === 'stage' && runtime.site === true && request.url === '/api/member') {
+    headers.origin = runtime.browserOrigin;
+  }
   if (body) {
     headers['content-type'] = 'application/json';
     headers['content-length'] = String(body.length);
