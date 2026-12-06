@@ -91,7 +91,8 @@ class LaterOpcodeTests(unittest.TestCase):
         tx = Transaction(0, (
             Input(bytes(32), 0, 0xffffffff, 1, 1, (Witness(b"\x4e", (), (b"aa",)),
                                                     Witness(b"\x4e", (), (b"b0", b"b1")))),
-            Input(bytes(32), 1, 0xffffffff, 1, 0, (Witness(b"\x4e", (), (b"cc",)),))), ())
+            Input(bytes(32), 1, 0xffffffff, 1, 0, (Witness(b"\x4e", (), (b"cc",)),))),
+            (Output(2, 0, None, (A,), ()),))
         base = spend_context()
         ctx = InvocationContext(base.inputs, base.outputs, "spend", 0, base.branch_root,
                                 OUTPUTS, 1, 2, transaction=tx)

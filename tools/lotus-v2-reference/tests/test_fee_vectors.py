@@ -1,10 +1,12 @@
-"""The shared wallet fee vectors are what their generator produces.
+"""The shared relay-fee vectors are what their generator produces.
 
 vectors/gen_fee_vectors.py builds every transaction, signs it, runs its
 scripts in the reference VM and prices it under the approved P05 schedule;
-vectors/fee_vectors.json is its committed output. This test regenerates the
-vectors and requires the committed file to match byte for byte, so a change
-to a consensus rule or to the generator shows up as a diff to review.
+vectors/fee_vectors.json is its committed output. The fees are relay and
+wallet policy, not consensus: no block is invalid for what its transactions
+paid. This test regenerates the vectors and requires the committed file to
+match byte for byte, so a change to the pricing or to the generator shows up
+as a diff to review.
 
     PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
         -m unittest tools/lotus-v2-reference/tests/test_fee_vectors.py
@@ -111,14 +113,16 @@ class FeeVectors(unittest.TestCase):
 
     def test_keyhash_standard_payment(self):
         # addresses.md type 1, P05's headline payment: 287 bytes, L 1,529,
-        # C_tx 1,537 and 12,298 atoms at I = 1, E = E_min.
+        # C_tx 1,537 and a relay fee of 12,296 atoms at I = 1, E = E_min.
         vectors = {v["name"]: v for v in json.loads(self.text)["vectors"]}
         pay = vectors["keyhash-payment-1in-2out"]
         self.assertEqual(pay["template"], "keyhash")
         self.assertEqual((pay["size_bytes"], pay["cost"]["linear_cost_cu"],
                           pay["cost"]["transaction_cost_cu"]), (287, 1_529, 1_537))
         self.assertEqual(pay["cost"]["invocation_charges_cu"], [256])
-        self.assertEqual(pay["recommended_fee_atoms"], "12298")
+        self.assertEqual(pay["recommended_fee_atoms"], "12296")
+        self.assertEqual(pay["cu_share"], {"x_up_cu": "6148", "radicand": "37797904",
+                                           "linear_atoms": "6148", "cu_share_atoms": "12296"})
         for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
                      "keyhash-consolidation-100in-1out",
                      "keyhash-payment-1in-2out@I=1/4,E=E_min",
@@ -126,6 +130,27 @@ class FeeVectors(unittest.TestCase):
                      "keyhash-payment-1in-2out@I=1,E=E_min/2",
                      "keyhash-payment-1in-2out@I=1,E=4E_min"):
             self.assertIn(name, vectors)
+
+    def test_vectors_are_labelled_policy_and_carry_no_block_floor(self):
+        data = json.loads(self.text)
+        self.assertEqual(data["schema"], "lotus-v2/fee-vectors/2")
+        self.assertIn("NOT consensus", data["status"])
+        for vector in data["vectors"]:
+            with self.subTest(vector=vector["name"]):
+                self.assertNotIn("block_alone", vector)
+                self.assertNotIn("base_cost_cu", vector)
+                self.assertEqual(set(vector["cu_share"]),
+                                 {"x_up_cu", "radicand", "linear_atoms", "cu_share_atoms"})
+                self.assertEqual(int(vector["cu_share"]["cu_share_atoms"]),
+                                 2 * int(vector["cu_share"]["linear_atoms"]))
+                self.assertEqual(int(vector["recommended_fee_atoms"]),
+                                 max(int(vector["byte_fee"]["byte_fee_atoms"]),
+                                     int(vector["token_burn_atoms"])
+                                     + int(vector["cu_share"]["cu_share_atoms"])))
+                # Consensus asks nothing of the block beyond the fee split.
+                block = vector["consensus_block_alone"]
+                self.assertEqual(block["required_underclaim_atoms"], "0")
+                self.assertEqual(set(block) & {"r_atoms", "q_atoms", "l_tx_atoms", "k_atoms"}, set())
 
 
 if __name__ == "__main__":

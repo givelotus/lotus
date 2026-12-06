@@ -12,9 +12,10 @@ from lotus_v2_reference.monetary import MonetaryState, Profile
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(b"\x4e")
 MONEY = MonetaryState(9, 200, 9, 4)
-# E_min = 64 keeps these toy two-spend blocks (36 cu) below the concentration
-# branch of the P05 floor; the default development value 4 would price them at
-# about 64 subsidies.
+# A development-style profile (no index tail), so its frozen burn floor
+# applies. E_min = 64 keeps these toy two-spend blocks (36 cu) below the
+# concentration branch of that floor; the default development value 4 would
+# price them at about 64 subsidies.
 MONETARY = Profile(2, 3, 2, 64, 3, 5, 3, 1000, 200, 9)
 
 
@@ -182,6 +183,65 @@ class OrdinaryBlockTests(unittest.TestCase):
             )
         self.assertEqual(str(caught.exception), "unresolved spend")
         self.assertEqual(utxo_root(coins), root)
+
+    def test_indexed_profile_reads_no_fee_index_ancestor(self):
+        from dataclasses import replace
+        # Height 100 with maturity 2 prices development byte fees from the
+        # state at height 97, which the caller must supply.
+        coins, parent, root = _world()
+        first, second, *_ = _chain(parent)
+        with self.assertRaisesRegex(ValueError, "fee index ancestor state required"):
+            connect_ordinary_block(
+                (first, second), parent, coins, MONEY, MONETARY,
+                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2,
+            )
+        self.assertEqual(utxo_root(coins), root)
+        # A profile with an index tail has no byte-fee floor in a block, so
+        # the same block connects from the parent state alone, and a supplied
+        # ancestor state changes nothing.
+        indexed = replace(MONETARY, index_tail=200)
+        results = []
+        for extra in ({}, {"fee_index_state": MonetaryState(0, 400, 36, 4)}):
+            coins, parent, _ = _world()
+            first, second, *_ = _chain(parent)
+            results.append(connect_ordinary_block(
+                (first, second), parent, coins, MONEY, indexed,
+                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2, **extra,
+            ))
+        self.assertEqual(results[0].state_root, results[1].state_root)
+        transition = results[0].transition
+        self.assertEqual(transition.required_underclaim, 0)
+        self.assertEqual(transition.burned_fees, transition.total_fees - transition.total_fees // 2)
+
+    def test_indexed_profile_accepts_a_transaction_that_pays_nothing(self):
+        from dataclasses import replace
+        # The whole coin goes to the output: a fee of zero. The development
+        # profile refuses it for its byte fee; a profile with an index tail
+        # has no fee rule in a block, so the block connects and burns nothing.
+        free = Payment(bytes([0x71]) + bytes(31), 3, 20000)
+        coins, parent, root = _world()
+        with self.assertRaisesRegex(ValueError, "native fee below byte or token-output floor"):
+            connect_ordinary_block(
+                (free,), parent, coins, MONEY, MONETARY, candidate_height=100,
+                fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST,
+            )
+        self.assertEqual(utxo_root(coins), root)
+        coins, parent, _ = _world()
+        connected = connect_ordinary_block(
+            (free,), parent, coins, MONEY, replace(MONETARY, index_tail=200),
+            candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
+        )
+        transition = connected.transition
+        self.assertEqual((transition.total_fees, transition.burned_fees,
+                          transition.required_underclaim), (0, 0, 0))
+        # Creating more than was spent is invalid on every profile.
+        coins, parent, _ = _world()
+        with self.assertRaisesRegex(ValueError, "native inflation"):
+            connect_ordinary_block(
+                (Payment(bytes([0x71]) + bytes(31), 3, 20001),), parent, coins, MONEY,
+                replace(MONETARY, index_tail=200), candidate_height=100, parent_mtp=50000,
+                block_cap=OP_TRUE_COST,
+            )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,10 @@
-"""Shared fee test vectors for Lotus V2 wallets.
+"""Shared relay-fee (mempool policy) test vectors for Lotus V2 wallets.
+
+These vectors are NOT consensus. They give the fee a node asks before it
+accepts or relays a transaction, and the fee a wallet should therefore pay
+(P05 "Relay and wallet fee policy"). No block is invalid for what its
+transactions paid: consensus burns half of a block's fees and enforces the
+token burn, and nothing else about fees (owner decision 2026-12-06).
 
 Writes fee_vectors.json next to this file. Run from the monorepo root:
 
@@ -13,18 +19,19 @@ BIP340 (fixed keys, zero auxiliary randomness), and every script invocation
 is run in the reference VM; a vector is written only if each invocation
 succeeds. Each transaction pays exactly the recommended fee for its
 scenario, so its hex (change value and signatures) differs per scenario.
-Each vector's one-transaction block is then checked with
-`monetary.advance`.
+Each vector's one-transaction block is then run through the consensus step
+`monetary.advance`, which burns half of the fee after the token burn and
+requires no underclaim.
 
 Rules and values come from the reference unchanged:
 
 - L(tx): `resources.linear_cost(shape, resources.APPROVED)`. The shape is
   read from the actual transaction and resolved coins, and the generator
   asserts its wire, input-core/full and Coin lengths equal the real encodings.
-- C_tx, the C14b byte fee, floor(X * sqrt(I)), Q and R: `monetary`
-  (`transaction_cost`, `byte_fee`, `indexed_byte_fee`, `indexed_linear`,
-  `concentration`, `required_block_burn`, `advance`), with the approved
-  P05/P06 profile `calibration.RECOMMENDED.profile()`.
+- C_tx, the indexed byte fee and the recommended fee: `monetary`
+  (`transaction_cost`, `byte_fee`, `indexed_byte_fee`, `recommended_fee`),
+  with the approved P05/P06 profile `calibration.RECOMMENDED.profile()`.
+- The block check: `monetary.advance`.
 - The subsidy index: `monetary.subsidy_index` of a real parent `MonetaryState`.
 
 Derived here, because the reference has no function for them (each is marked
@@ -37,14 +44,6 @@ Derived here, because the reference has no function for them (each is marked
   resources.keyhash_invocation() for those two scripts.
 - The legacy-bridge P2PKH invocation charge. P05 prices no legacy-bridge
   verification; it is taken as one BIP340 check (`SIG_BIP340`).
-- The wallet fee. P05's relay and wallet fee policy states it in integers
-  (cuShare with ceiling rounding on the transaction's side, Q_up/Q_floor
-  against the already selected block cost `base`, and
-  max(IndexedByteFee, T_tok + cuShare)); the reference has no function for
-  it, so it is computed here from that text (`wallet_cu_share`).
-- Each vector also gives P05's literal form 2 * floor(X * sqrt(I)) with
-  X = (C_tx * M) >> S_linear, through monetary.indexed_linear, and R for a
-  block holding the transaction alone plus a coinbase.
 """
 
 from __future__ import annotations
@@ -80,7 +79,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus-v2/fee-vectors/1"
+SCHEMA = "lotus-v2/fee-vectors/2"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
 SCHEDULE = r.APPROVED  # 2 cu per wire byte
@@ -454,17 +453,17 @@ SCENARIOS = {
     "I=launch,E=4E_min": ("Block-1 index with E = 4 E_min.", parent_state(W_G, 4 * E_MIN, R_0)),
     "I=1/2,E=4E_min": ("I = 1/2 with E = 4 E_min.", parent_state(4 * W_G, 4 * E_MIN, tail=2 * T_G)),
     "byte I=launch,cu I=1/2": ("Two indices: the byte fee reads the block-1 index "
-                               "(COINBASE_MATURITY blocks back), the cu share the block's own "
-                               "index at parent work 4 W_g (I = 1/2).",
+                               "(COINBASE_MATURITY blocks back), the cu share the index of the "
+                               "block the transaction is priced for, at parent work 4 W_g "
+                               "(I = 1/2).",
                                parent_state(4 * W_G, E_MIN, tail=2 * T_G), LAUNCH),
-    "byte I=1,cu I=2": ("Two indices: byte-fee index 1, the block's own index 2 "
+    "byte I=1,cu I=2": ("Two indices: byte-fee index 1, the priced block's index 2 "
                         "(parent work W_g / 4).", parent_state(W_G // 4, E_MIN, tail=T_G // 2), ONE),
 }
 assert W_G % 4 == 0
 
-DESIGN_BASE = E_MIN  # a block of E_min cu already selected
 VECTORS = (
-    # (transaction, scenario[, base]); base is the block cost already selected, default 0.
+    # (transaction, scenario)
     ("keyhash-payment-1in-2out", "I=1,E=E_min"),
     ("keyhash-payment-2in-2out", "I=1,E=E_min"),
     ("keyhash-consolidation-10in-1out", "I=1,E=E_min"),
@@ -498,8 +497,7 @@ VECTORS = (
     ("htlc-claim", "I=2,E=E_min"),
     ("payment-1in-2out", "byte I=launch,cu I=1/2"),
     ("token-transfer", "byte I=1,cu I=2"),
-    ("payment-1in-2out", "I=1,E=E_min", DESIGN_BASE),
-    ("token-mint", "I=1,E=4E_min", DESIGN_BASE),
+    ("token-mint", "I=1,E=4E_min"),
 )
 
 
@@ -514,33 +512,6 @@ def _ceil_v_sqrt(v: int, index: Fraction) -> int:
     while k * k * index.denominator < target:
         k += 1
     return k
-
-
-def _ceil_div(a: int, b: int) -> int:
-    return -(-a // b)
-
-
-def q_up(cost: int, subsidy: int) -> int:
-    e = max(0, cost - E_MIN)
-    return max(_ceil_div(cost * cost, 1 << PROFILE.quad_shift),
-               _ceil_div(subsidy * e * e, E_MIN * E_MIN))
-
-
-def q_floor(cost: int, subsidy: int) -> int:
-    """Q with floors: monetary.concentration, the consensus Q of C25."""
-    return m.concentration(cost, subsidy, PROFILE)
-
-
-def wallet_cu_share(cost: int, ema: int, index: m.FeeIndex, base: int) -> dict:
-    """P05 relay and wallet fee policy, exact integers (derived: no reference function)."""
-    price_cu = max(ema, E_MIN)
-    x = _ceil_div(cost * price_cu, 1 << PROFILE.linear_shift)
-    radicand = x * x * index.subsidy * W_G // index.work // T_G
-    root = isqrt(radicand)
-    linear = root + (root * root < radicand)
-    up, down = q_up(base + cost, index.subsidy), q_floor(base, index.subsidy)
-    return {"x_up_cu": x, "radicand": radicand, "linear": linear, "q_up": up,
-            "q_floor_base": down, "cu_share": 2 * linear + 2 * (up - down)}
 
 
 def _native_sum(items) -> int:
@@ -565,11 +536,11 @@ def _index_json(state: m.MonetaryState, index: m.FeeIndex) -> dict:
     }
 
 
-def price(plan: Plan, scenario: str, base: int = 0) -> dict:
+def price(plan: Plan, scenario: str) -> dict:
     description, parent, *rest = SCENARIOS[scenario]
     ancestor = rest[0] if rest else parent
-    index = m.subsidy_index(parent, PROFILE)  # cu index: the block's own (C25)
-    byte_index = m.subsidy_index(ancestor, PROFILE)  # byte-fee index (C14b)
+    index = m.subsidy_index(parent, PROFILE)  # cu index: the block the transaction is priced for
+    byte_index = m.subsidy_index(ancestor, PROFILE)  # byte-fee index, COINBASE_MATURITY back
     byte_ratio = Fraction(byte_index.subsidy * W_G, T_G * byte_index.work)
     ema = parent.ema_block_cost
     price_cu = max(ema, E_MIN)
@@ -595,34 +566,23 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
     tokens = _token_outputs(draft)
     token_burn = 2 * PROFILE.dust_limit * tokens
 
-    x_tx = (cost * price_cu) >> PROFILE.linear_shift
-    indexed = m.indexed_linear(x_tx, index, PROFILE)
-    wallet = wallet_cu_share(cost, ema, index, base)
-    cu_share = wallet["cu_share"]
+    # The relay fee (policy): the reference's own function, the one the node's
+    # RecommendedFee is checked against.
+    quote = m.recommended_fee(PROFILE, cost, ema, index, byte_index, size, tokens)
+    assert (quote.byte_fee, quote.token_burn) == (byte_fee, token_burn)
+    assert quote.cu_share == 2 * quote.linear
+    recommended = quote.fee
+    assert recommended == max(byte_fee, token_burn + quote.cu_share) >= token_burn
 
     # The one-transaction block: coinbase plus this transaction.
     cb_draft = coinbase(0)
     cb_size = len(encode_transaction(cb_draft, TX_PROFILE))
     cb_linear = coinbase_linear_cost(cb_draft)
     cb_cost = m.transaction_cost(cb_linear, PROFILE)
-    frames_own = len(encode_compact_size(cb_size))
-    frames = frames_own + len(encode_compact_size(size))
-    # No charge for the header, the count, the frames or the trees, and no
-    # linear charge or byte fee on the coinbase (owner decision 2026-12-05).
-    env_own = env = 0
-    own = env_own + cb_cost
-    block = env + cb_cost + cost
-    assert block == m.block_cost(env, (cb_linear, linear), PROFILE)
-    l_own = 0
-    x_txs = ((block - own) * price_cu) >> PROFILE.linear_shift
-    l_txs = m.indexed_linear(x_txs, index, PROFILE)
-    q = m.concentration(block, index.subsidy, PROFILE)
-    floor = m.required_block_burn(own, block, ema, index, PROFILE)
-    assert floor == l_own + l_txs + q
-    q_own = m.concentration(own, index.subsidy, PROFILE)
-
-    recommended = max(byte_fee, token_burn + cu_share)
-    assert recommended >= token_burn
+    frames = len(encode_compact_size(cb_size)) + len(encode_compact_size(size))
+    # Block cost is the sum of the transactions' costs, coinbase included; no
+    # header, count, frame or tree work is charged. It feeds the EMA only.
+    block = m.block_cost(0, (cb_linear, linear), PROFILE)
 
     # Final transaction: change = native in - other native out - fee.
     outputs = list(plan.outputs)
@@ -639,26 +599,21 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
     fee = native_in - _native_sum(tx.outputs)
     assert fee == recommended
 
-    # The block check: the reference monetary transition accepts it.
+    # The consensus step: half of the fee after the token burn is burned and
+    # the coinbase may claim the subsidy plus the other half. Nothing else is
+    # required of the block.
     remaining = fee - token_burn
     burned = remaining - remaining // 2
-    k = 0
-    required = max(k, max(0, floor - burned))
-    entitlement = index.subsidy + remaining // 2
-    payout = entitlement - required
+    payout = index.subsidy + remaining // 2
     cb = coinbase(payout)
     assert len(encode_transaction(cb, TX_PROFILE)) == cb_size
     transition = m.advance(
         PROFILE, parent, work=parent.prev_work,
         transactions=(m.OrdinaryTx(native_in, _native_sum(tx.outputs), size, tokens, 0),),
         coinbase_native_outputs=payout, coinbase_native_burn=0, coinbase_bytes=cb_size,
-        tx_frame_prefix_bytes=frames, account_block_cost=block, enforce_block_cost=block,
-        enforce_own_cost=own, fee_index=byte_index)
-    assert transition.required_underclaim == required
+        tx_frame_prefix_bytes=frames, account_block_cost=block, enforce_block_cost=block)
+    assert transition.required_underclaim == 0 and transition.actual_underclaim == 0
     assert transition.burned_fees == burned and transition.token_burn == token_burn
-    k_own = 0
-    floor_own = m.required_block_burn(own, own, ema, index, PROFILE)
-    required_own = max(k_own, floor_own)
 
     def coin_entry(position, coin):
         if coin is None:
@@ -671,12 +626,10 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
                 "is_token": isinstance(coin, Output) and bool(coin.flags & 1)}
 
     return {
-        "name": plan.name + ("" if scenario == "I=1,E=E_min" else f"@{scenario}")
-                + (f"+base={base}" if base else ""),
+        "name": plan.name + ("" if scenario == "I=1,E=E_min" else f"@{scenario}"),
         "transaction_kind": plan.name,
         "template": plan.template,
         "scenario": scenario,
-        "base_cost_cu": _s(base),
         "description": plan.description,
         "scenario_description": description,
         "size_bytes": size,
@@ -696,7 +649,6 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
             "ema_block_cost": _s(ema),
             "ema_min": _s(E_MIN),
             "price_cu_m": _s(price_cu),
-            "base_cost_cu": _s(base),
             "cu_index": _index_json(parent, index),
             "byte_fee_index": _index_json(ancestor, byte_index),
         },
@@ -707,71 +659,56 @@ def price(plan: Plan, scenario: str, base: int = 0) -> dict:
             "ceil_v_sqrt_i": _s(_ceil_v_sqrt(v, byte_ratio)),
         },
         "cu_share": {
-            "derived": True,
-            "x_up_cu": _s(wallet["x_up_cu"]),
-            "radicand": _s(wallet["radicand"]),
-            "linear_atoms": _s(wallet["linear"]),
-            "q_up_atoms": _s(wallet["q_up"]),
-            "q_floor_base_atoms": _s(wallet["q_floor_base"]),
-            "cu_share_atoms": _s(cu_share),
-        },
-        "spec_floor_form": {
-            "x_cu": _s(x_tx),
-            "floor_x_sqrt_i": _s(indexed),
-            "two_floor_x_sqrt_i_atoms": _s(2 * indexed),
+            "x_up_cu": _s(quote.x_up),
+            "radicand": _s(quote.radicand),
+            "linear_atoms": _s(quote.linear),
+            "cu_share_atoms": _s(quote.cu_share),
         },
         "token_outputs": tokens,
         "token_burn_atoms": _s(token_burn),
         "recommended_fee_atoms": _s(recommended),
-        "recommended_fee_derived": True,
         "fee_paid_atoms": _s(fee),
-        "block_alone": {
+        "consensus_block_alone": {
             "coinbase_hex": encode_transaction(cb, TX_PROFILE).hex(),
             "coinbase_size_bytes": cb_size,
             "coinbase_linear_cost_cu": cb_linear,
             "coinbase_transaction_cost_cu": cb_cost,
             "frame_prefix_bytes": frames,
-            "envelope_cost_cu": env,
-            "own_cost_cu": own,
             "block_cost_cu": block,
-            "l_own_atoms": _s(l_own),
-            "x_txs_cu": _s(x_txs),
-            "l_tx_atoms": _s(l_txs),
-            "q_atoms": _s(q),
-            "coinbase_only_q_atoms": _s(q_own),
-            "r_atoms": _s(floor),
-            "k_atoms": _s(k),
             "burned_fees_atoms": _s(burned),
-            "required_underclaim_atoms": _s(required),
+            "required_underclaim_atoms": _s(transition.required_underclaim),
             "coinbase_payout_atoms": _s(payout),
-            "coinbase_only_required_underclaim_atoms": _s(required_own),
-            "extra_underclaim_atoms": _s(required - required_own),
         },
     }
 
 
 def build() -> dict:
     all_plans = plans()
-    vectors = [price(all_plans[name], *rest) for name, *rest in VECTORS]
+    vectors = [price(all_plans[name], scenario) for name, scenario in VECTORS]
     names = [v["name"] for v in vectors]
     assert len(set(names)) == len(names)
     return {
         "schema": SCHEMA,
         "generator": "tools/lotus-v2-reference/vectors/gen_fee_vectors.py",
-        "rules": "docs/lotus-v2 consensus.md C14a, C14b, C16, C24, C25; "
-                 "decisions/resources-and-parameters.md (P05)",
+        "status": "Relay and wallet fee policy (mempool admission). NOT consensus: a block may "
+                  "hold a transaction paying any fee from its token burn up, zero included. "
+                  "Only token_burn_atoms (C14a) and consensus_block_alone (C16) are consensus.",
+        "rules": "docs/lotus-v2 decisions/resources-and-parameters.md (P05, relay and wallet "
+                 "fee policy); consensus.md C14a, C14b, C16, C24",
         "conventions": [
             "Amounts, costs above 2^53, E, work and index terms are decimal strings; "
             "sizes, counts and per-transaction cu are JSON numbers.",
             "Every transaction pays exactly recommended_fee_atoms, so its change value and "
             "signatures differ per scenario. Signatures are BIP340 with zero auxiliary "
             "randomness by secret keys 1, 2, 3 and 4 (big-endian scalars).",
-            "Two indices: inputs.byte_fee_index prices the C14b byte fee (the state "
-            "COINBASE_MATURITY blocks back) and inputs.cu_index the cu share (the block's own "
-            "index, from its parent state, as in C25's L_tx). They differ only in the "
-            "scenarios named 'byte I=..., cu I=...'.",
-            "base_cost_cu is the cost of the block already selected ahead of the transaction "
-            "(P05 wallet policy); 0 unless the name ends in +base=N. block_alone ignores it.",
+            "Two indices: inputs.byte_fee_index prices the byte fee (the state "
+            "COINBASE_MATURITY blocks back) and inputs.cu_index the cu share (the index of the "
+            "block the transaction is priced for, from that block's parent state). They differ "
+            "only in the scenarios named 'byte I=..., cu I=...'.",
+            "consensus_block_alone is the block holding the transaction and a coinbase that "
+            "claims its whole entitlement: the subsidy plus the unburned half of the fee. "
+            "required_underclaim_atoms is 0 in every vector, because consensus requires no "
+            "burn beyond half of the fees and the token burn.",
             "Vectors with no `@` in their name use the scenario I=1,E=E_min.",
         ],
         "profile": {
@@ -794,31 +731,24 @@ def build() -> dict:
         "formulas": {
             "transaction_cost_cu": "C_tx = L + ((L * L) >> tx_knee_shift)",
             "fee_index": "I = subsidy * genesis_work / (index_tail * parent_work); "
-                         "cu_index uses the block's own state, byte_fee_index the state "
-                         "COINBASE_MATURITY blocks back",
+                         "cu_index uses the parent state of the block the transaction is priced "
+                         "for, byte_fee_index the state COINBASE_MATURITY blocks back",
             "byte_fee_atoms": "v = ceil(min_fee_per_kb * size / 1000); "
                               "N = floor(floor(v^2 * subsidy * genesis_work / parent_work) / index_tail); "
                               "r = isqrt(N); byte_fee = r + (r^2 < N)",
-            "cu_share_atoms": "P05 wallet policy: X = ceil(C_tx * max(E, E_min) / 2^linear_shift); "
+            "cu_share_atoms": "relay policy: X = ceil(C_tx * max(E, E_min) / 2^linear_shift); "
                               "N = floor(floor(X^2 * subsidy * genesis_work / parent_work) / index_tail); "
-                              "linear = r + (r^2 < N), r = isqrt(N); "
-                              "cuShare = 2 * linear + 2 * (Q_up(base + C_tx) - Q_floor(base)), cu_index",
-            "q_up_floor": "e = max(0, C - E_min); Q_up(C) = max(ceil(C^2 / 2^quad_shift), "
-                          "ceil(subsidy * e^2 / E_min^2)); Q_floor the same with floors",
-            "two_floor_x_sqrt_i_atoms": "P05's literal form 2 * floor(X * sqrt(I)), "
-                                        "X = (C_tx * M) >> linear_shift (monetary.indexed_linear)",
-            "token_burn_atoms": "2 * dust_limit * token_outputs (C14a)",
-            "recommended_fee_atoms": "max(byte_fee, token_burn + cuShare) (P05 wallet policy)",
-            "r_atoms": "R = L_own + L_tx + Q (C25, monetary.required_block_burn)",
-            "extra_underclaim_atoms": "U_required(block_alone) - U_required(coinbase only): the "
-                                      "subsidy the miner still burns to include this transaction",
+                              "linear = r + (r^2 < N), r = isqrt(N); cuShare = 2 * linear, cu_index",
+            "token_burn_atoms": "2 * dust_limit * token_outputs (C14a, consensus)",
+            "recommended_fee_atoms": "max(byte_fee, token_burn + cuShare) (relay policy; "
+                                     "monetary.recommended_fee)",
+            "burned_fees_atoms": "ceil((fee - token_burn) / 2) (C16, consensus)",
+            "coinbase_payout_atoms": "subsidy + floor((fee - token_burn) / 2) (C16, consensus)",
         },
         "derived": [
             "invocation_charges_cu: the approved opcode charges of resources bound into a VMProfile "
             "here; the legacy-bridge P2PKH spend is charged one BIP340 check (SIG_BIP340), since "
             "P05 prices no bridge verification.",
-            "cu_share and recommended_fee_atoms: P05's wallet fee policy, computed here; the "
-            "reference has no wallet-fee function.",
         ],
         "vectors": vectors,
     }

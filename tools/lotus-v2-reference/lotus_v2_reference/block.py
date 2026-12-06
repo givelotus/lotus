@@ -32,10 +32,17 @@ from .monetary import (
 
 def _byte_fee_index(fee_index_state, parent_height, monetary, monetary_profile,
                     height, coinbase_maturity):
-    """P05 byte-fee index: the state committed COINBASE_MATURITY + 1 blocks back.
+    """Development-profile byte-fee index: the state committed
+    COINBASE_MATURITY + 1 blocks back.
 
-    The caller supplies that ancestor state, as it supplies header history;
-    it may be omitted only when the ancestor is the parent itself."""
+    A profile with an index tail has no byte-fee floor in a block (the indexed
+    byte fee is relay policy there), so block validation reads no ancestor
+    state: `fee_index_state` is accepted and ignored, and None is returned.
+    On the development profile the caller supplies that ancestor state, as it
+    supplies header history; it may be omitted only when the ancestor is the
+    parent itself."""
+    if monetary_profile.index_tail:
+        return None
     if fee_index_state is None:
         if fee_index_ancestor_height(height, coinbase_maturity) != parent_height:
             raise ValueError('fee index ancestor state required')
@@ -383,6 +390,7 @@ def _apply_one(
     candidate_height: int,
     parent_mtp: int,
     coinbase_maturity: int,
+    byte_floor: bool = True,
 ) -> int:
     if tx.kind == "coinbase":
         raise ValueError("coinbase is not an ordinary transaction")
@@ -397,7 +405,9 @@ def _apply_one(
     output = encode_native_output(tx.value, spent.branch)
     core = encode_spend_core(tx.spent_tx, tx.spent_index, tx.script)
     wire = full_payment_bytes(core, output, tx.arguments)
-    if tx.value > spent.value or spent.value - tx.value < len(wire):
+    # The byte fee is a block rule on the development profile only; a profile
+    # with an index tail asks no fee of a transaction in a block.
+    if tx.value > spent.value or (byte_floor and spent.value - tx.value < len(wire)):
         raise ValueError("native fee below byte or token-output floor" if tx.value <= spent.value
                          else "native inflation")
     if tx.kind == "mint":
@@ -506,6 +516,7 @@ def connect_ordinary_block(
                     tx, parent, coins, undo, accounted,
                     candidate_height=candidate_height, parent_mtp=parent_mtp,
                     coinbase_maturity=coinbase_maturity,
+                    byte_floor=not monetary_profile.index_tail,
                 )
             if total_cost > (1 << 128) - 1 - cost:
                 raise ValueError("block invocation cost overflow")
@@ -611,6 +622,33 @@ def _check_native_minimum(outputs, dust_limit: int) -> None:
         raise ValueError('native output below dust limit')
 
 
+def asset_totals(spent_outputs, outputs):
+    """C14 and C16a: one transaction's per-asset input and output totals.
+
+    `spent_outputs` are the outputs its consuming inputs spend and `outputs` the
+    outputs it creates. Returns `(native_inputs, native_outputs, token_inputs,
+    token_outputs)`, the last two keyed by token ID. Each total is at most
+    `MAX_MONEY` (see `monetary.asset_total`); a transaction that would pass it,
+    for native XPI or for any one token, on either side, is invalid. The output
+    total of a token includes burn outputs and any amount a mint creates."""
+    from .monetary import asset_total
+    native_inputs = native_outputs = 0
+    token_inputs, token_outputs = {}, {}
+    for output in spent_outputs:
+        if output.flags & 1:
+            token_inputs[output.token_id] = asset_total(
+                token_inputs.get(output.token_id, 0), output.value, 'token inputs')
+        else:
+            native_inputs = asset_total(native_inputs, output.value, 'native inputs')
+    for output in outputs:
+        if output.flags & 1:
+            token_outputs[output.token_id] = asset_total(
+                token_outputs.get(output.token_id, 0), output.value, 'token outputs')
+        else:
+            native_outputs = asset_total(native_outputs, output.value, 'native outputs')
+    return native_inputs, native_outputs, token_inputs, token_outputs
+
+
 def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
                        maturity, vm_profile, tx_profile, block_cap):
     """Authenticate full transaction effects; return monetary record and VM sum."""
@@ -619,8 +657,6 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     from .monetary import U128, uint
     raw = encode_transaction(tx, tx_profile)
     spent, resolved = [], []
-    native_inputs, native_outputs = 0, 0
-    inputs, outputs = {}, {}
     for inp in tx.inputs:
         if inp.flags == 1:
             coin = coins.get((inp.prev_txid, inp.prev_index))
@@ -639,29 +675,25 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
             output = _coin_output(coin)
             spent.append(coin)
             resolved.append(output)
-            if output.flags & 1:
-                inputs[output.token_id] = uint(inputs.get(output.token_id, 0)+output.value, U128, 'token inputs')
-            else:
-                native_inputs = uint(native_inputs+output.value, U128, 'native inputs')
         else:
             resolved.append(None)
     kind, value = tx.lock & 255, tx.lock >> 8
     if (kind == 1 and height < value) or (kind == 2 and mtp < value):
         raise ValueError('absolute lock')
-    explicit_burn = token_count = 0
-    for output in tx.outputs:
-        if output.flags & 1:
-            token_count += 1
-            outputs[output.token_id] = uint(outputs.get(output.token_id, 0)+output.value, U128, 'token outputs')
-        else:
-            native_outputs = uint(native_outputs+output.value, U128, 'native outputs')
-            if output.flags & 2:
-                explicit_burn += output.value
+    # C16a: every per-asset total of the transaction is at most MAX_MONEY, so
+    # the conservation checks below cannot overflow.
+    native_inputs, native_outputs, inputs, outputs = asset_totals(
+        [output for output in resolved if output is not None], tx.outputs)
+    token_count = sum(1 for output in tx.outputs if output.flags & 1)
+    explicit_burn = sum(output.value for output in tx.outputs
+                        if not output.flags & 1 and output.flags & 2)
     _check_native_minimum(tx.outputs, profile.dust_limit)
     if native_inputs < native_outputs:
         raise ValueError('native inflation')
     fee = native_inputs-native_outputs
-    if fee < len(raw) or fee < 2*profile.dust_limit*token_count:
+    # C14a's token burn is consensus on every profile. The byte fee is a block
+    # rule on the development profile only (C14b: relay policy elsewhere).
+    if (not profile.index_tail and fee < len(raw)) or fee < 2*profile.dust_limit*token_count:
         raise ValueError('native fee below byte or token-output floor')
     deltas = {key: amount-inputs.get(key, 0) for key, amount in outputs.items()
               if amount > inputs.get(key, 0)}
@@ -782,7 +814,8 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             undo.steps.append(UndoStep(True, coin))
     frames = sum(block.frame_prefix_bytes)
     envelope = authenticated_envelope_cost(frames, len(block.transactions), cost_profile)
-    # P05: the coinbase-only envelope plus the coinbase is never indexed.
+    # Development profile only: the coinbase-only envelope plus the coinbase
+    # is the unindexed part of its burn floor. Ignored on an indexed profile.
     own = block_cost(authenticated_envelope_cost(block.frame_prefix_bytes[0], 1, cost_profile),
                      (enforce_linear[0],), monetary_profile)
     transition = advance(monetary_profile, monetary, work=child_work,

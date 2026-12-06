@@ -47,7 +47,7 @@ Open specification point for the implementation owner: P01 says to check additio
 
 `lotus_v2_reference.monetary` checks the candidate's 56-byte little-endian
 `MonetaryState`, genesis initialization boundary, bootstrap and adaptive-tail
-bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost and burn formulas, fee/token-burn split,
+bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
 coinbase underclaim, explicit native burns (including coinbase burn outputs),
 and post-block EMA. It accepts an explicit frozen `Profile`;
 the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
@@ -57,18 +57,33 @@ below). No profile is supplied by the library. Shift values are explicit nonnega
 integers; the reference does not impose a launch shift range.
 
 The transition takes independently computed `C_account` and `C_enforce`.
-It checks `C_enforce >= C_account`, funds the block burn floor from enforcement
-cost, and updates the committed EMA solely from accounting cost.
+It checks `C_enforce >= C_account` and updates the committed EMA solely from
+accounting cost.
 
-The burn floor and the C14b byte fee follow P05's subsidy index
-`I_sub = S * W_g / (T_g * W)` (`FeeIndex`, `subsidy_index`). The floor is
-`L_own + floor(X * sqrt(I_sub)) + Q`: the caller passes the enforcement cost of
-the coinbase-only envelope plus the coinbase (`enforce_own_cost`), which is not
-indexed, and the block's own index comes from the parent state. Byte fees use
-the index of the ancestor `COINBASE_MATURITY` blocks back, which the caller
-supplies (`fee_index`; `fee_index_ancestor_height` gives the state's height).
-The block functions in `block.py` take that ancestor state as
-`fee_index_state`, and may omit it only when it is the parent's. A caller must
+Consensus and relay policy are separate (owner decision 2026-12-06). On a
+profile with an index tail (the launch profiles: mainnet, testnet and the
+launch rules on regtest) `advance` burns half of a block's fees after the token
+burn, less the cleaning bounty, and requires nothing else: a transaction in a
+block may pay any fee from its C14a token burn up, zero included, no burn
+follows the block's cost, and `required_underclaim` is 0. Block validation
+therefore reads nothing but the parent state. `enforce_own_cost`, `fee_index`
+and the block functions' `fee_index_state` are still accepted and are ignored
+there.
+
+The prices are relay policy, what a node asks before it accepts or relays a
+transaction: `indexed_byte_fee` (P05's subsidy index
+`I_sub = S * W_g / (T_idx * W)`, `FeeIndex`, `subsidy_index`, read
+`COINBASE_MATURITY` blocks back, `fee_index_ancestor_height`) and
+`recommended_fee`, `max(indexed byte fee, token burn + 2 * linear)` with no
+share of any block-level term. `vectors/fee_vectors.json` holds relay-policy
+vectors, labelled as such, and the node's `RecommendedFee` and
+`AdvanceMonetary` are checked row for row against these functions.
+
+A profile without an index tail (the development profile) is frozen with its
+earlier rule: the byte-fee floor in a block, the coinbase byte charge `K` and
+the block burn floor (`required_block_burn`, `concentration`), for which
+`advance` needs `enforce_own_cost` and `fee_index` and the block functions the
+ancestor state `fee_index_state` (omitted only when it is the parent's). A caller must
 also verify each underlying charge against the frozen schedule, account for all
 block/transaction bytes, validate transaction/UTXO/token rules, and enforce any
 upgrade's earlier restrictions. This slice makes no full-block, VM, UTXO, or
@@ -92,19 +107,24 @@ still needs a manifest rule. This reference
 requires the genesis monetary fields and its zero native coinbase total but
 does not choose whether any separate manifest-specific resource charge exists.
 
-P01/C04 specify checked `u128` aggregate asset accounting even though each
-serialized output amount is `u64`. Fees, token burns, coinbase total, and
-explicit burns in this reference therefore use checked `u128` aggregates;
-individual transaction/output framing and per-input `u64` amounts must be
-verified by the caller. The canonical subsidy and state fields retain `u64`.
+Each serialized amount is a `u64` of at most `MAX_MONEY = 2^62`, and within
+one transaction the input total and the output total of each asset are at most
+`MAX_MONEY` too (C14, C16a). `block.asset_totals` applies that to a complete
+transaction; `monetary.asset_total` is the one checked addition behind it.
+Totals over several transactions (a block's fees, token burns, the coinbase
+total, explicit burns) are not capped and use checked `u128` aggregates in
+`monetary.advance`, whose `OrdinaryTx` records are summaries that the caller
+has already validated. The canonical subsidy and state fields retain `u64`.
 
 Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained. The tail has no floor and no ceiling (`T_min` and `T_max` were removed on 2026-11-18): `absolute_tail` returns `isqrt(T_g² · W // W_g)` exactly, from a checked `u384` numerator. A tail that does not fit the `u64` `tail_subsidy` field is an open item in the spec (constants audit X16), so `advance` refuses it rather than choose an encoding.
 
-The proposed per-amount limit (C16a, awaiting owner sign-off) is `MAX_MONEY = 2^62`
-atoms, checked by `money_range` for each output, fee and stake amount. It limits
-amounts, not total supply: nothing caps or clips issuance, and `MonetaryState`
-keeps its fields. Two maximal amounts add to one past `INT64_MAX`, so sums of
-amounts need checked additions. The byte-fee check still pins the spec's
+The per-amount limit (C16a, approved 2026-12-05) is `MAX_MONEY = 2^62` atoms,
+checked by `money_range` for each amount and by `asset_total` for each
+per-asset total of a transaction. It limits amounts and per-transaction
+totals, not total supply: nothing caps or clips issuance, and `MonetaryState`
+keeps its fields. Two maximal amounts add to one past `INT64_MAX`, which is
+why the totals are capped: the per-asset conservation check then stays inside
+a signed 64-bit integer. The byte-fee check still pins the spec's
 `min_fee_per_kb = 1000`.
 
 ## D10 issuance calibration

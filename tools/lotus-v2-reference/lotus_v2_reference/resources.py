@@ -11,6 +11,14 @@ L(tx), the block envelope cost, the EMA shift and floor, and the block burn
 floor shifts. Consensus quantities are exact integers. Prices in dollars are
 labelled inputs and are floats.
 
+The block burn floor this module calibrated (section 4: `Burn.required`,
+`block_outcome`, the G3 threshold and the precheck) was removed from the
+launch profiles on 2026-12-06: fees are relay policy there, and consensus only
+burns half of them. Those functions are kept as the record of the calibration
+and for the development profile, whose floor is frozen. The cost schedule,
+L(tx), C_tx and the EMA are unchanged and still current; the price they imply
+is now the relay fee (`monetary.recommended_fee`).
+
 Everything is computed from transaction *shapes*: byte lengths and counts.
 L(tx) never depends on hash values, so a shape gives exactly the integer a
 validator computes for a real transaction of that shape. ``dev_linear_cost``
@@ -519,7 +527,11 @@ def cpu_dense_spend() -> TxShape:
     return TxShape("CPU-dense spend (256 signature checks)", (InputShape(1, (w,), NATIVE),), (NATIVE,))
 
 
-INVOCATION_CAP = 1 << 22  # suggested MAX_INVOCATION_COST (open question)
+# MAX_INVOCATION_COST, per invocation: the value lotusd enforces on its launch
+# networks (P05, "How lotusd applies the schedule"). The calibration first
+# suggested 2^22 = 4,194,304 cu; that was not adopted. The constant is still an
+# open parameter of P05.
+INVOCATION_CAP = 1_000_000
 DEV_INVOCATION_CAP = 100_000_000
 
 

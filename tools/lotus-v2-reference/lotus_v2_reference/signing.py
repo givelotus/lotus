@@ -165,8 +165,9 @@ def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
 
 def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
     _valid_profile(profile)
+    # C06: every transaction, ordinary or coinbase, has at least one output.
     if (not isinstance(tx, Transaction) or not tx.inputs or len(tx.inputs) > profile.max_inputs
-            or len(tx.outputs) > profile.max_outputs or type(tx.lock) is not int
+            or not tx.outputs or len(tx.outputs) > profile.max_outputs or type(tx.lock) is not int
             or not 0 <= tx.lock <= 2**64 - 1 or (tx.lock & 255) > 2
             or ((tx.lock & 255) == 0 and tx.lock != 0)):
         raise SigningError("transaction header")
@@ -517,7 +518,8 @@ def decode_transaction(frame: bytes, profile: TxProfile) -> Transaction:
         lock = reader.integer(8)
         input_count = reader.integer(2)
         output_count = reader.integer(2)
-        if input_count == 0 or input_count > profile.max_inputs or output_count > profile.max_outputs:
+        if (input_count == 0 or input_count > profile.max_inputs
+                or output_count == 0 or output_count > profile.max_outputs):
             raise DecodeError("transaction count")
         inputs = tuple(_read_input(reader, profile) for _ in range(input_count))
         outputs = tuple(_read_output(reader) for _ in range(output_count))

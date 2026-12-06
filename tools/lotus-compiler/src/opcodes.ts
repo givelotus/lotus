@@ -52,9 +52,9 @@ export const P03_OPCODES = {
   RETURN: op(0x66, 'control', 0, 0),
   ENUMERATE: op(0x69, 'control', 1, 1),
   ENDENUMERATE: op(0x6a, 'control', 0, 0),
-  BREAK: op(0x6b, 'control', 2, 0),
+  BREAK: op(0x6b, 'control', 1, 0),
   EMITLOG: op(0x6c, 'control', null, 0),
-  COND_BREAK: op(0x6d, 'control', 1, 0),
+  COND_BREAK: op(0x6d, 'control', 2, 0),
 
   // Stack
   TOALTSTACK: op(0x70, 'stack', 1, 0),

@@ -29,7 +29,7 @@ contract Payment<owner: PublicKey> {
 
 Symbolic assembly: `<owner> CHECKSIG`. Arguments bottom-to-top: `[signature]`; pushing owner leaves signature below the key. CHECKSIG pops key then signature and pushes an int128 Boolean. Selected policy: one branch `Leaf(script)`, `paths=[[0]]`; path index zero, exactly one witness, empty membership proof.
 
-Pre-state: one mature native coin with value 100000 and the payment policy. Transaction: consume it and create native outputs of 60000 and 39000 to two fully specified recipient policies, with no mint input. Expected native fee: 1000 atoms; the complete transaction must be at most 1000 bytes to meet C14b, and P05's block burn floor must also hold. At most half of net fees enters the coinbase entitlement before its resource deduction (C16). With valid authorization, the final stack is `[true]`, the input is removed and both outputs are inserted. Changing a committed output changes core identity and the signing message.
+Pre-state: one mature native coin with value 100000 and the payment policy. Transaction: consume it and create native outputs of 60000 and 39000 to two fully specified recipient policies, with no mint input. Expected native fee: 1000 atoms. That is a relay matter: a node asks C14b's byte fee and P05's cost price before it relays the transaction, and a block containing it is valid whatever it paid. Half of the fee enters the coinbase entitlement and half is burned (C16). With valid authorization, the final stack is `[true]`, the input is removed and both outputs are inserted. Changing a committed output changes core identity and the signing message.
 
 Cost report must include parsing, coin resolution, root verification, push/CHECKSIG and accounting; it cannot assume a signature-cache hit.
 

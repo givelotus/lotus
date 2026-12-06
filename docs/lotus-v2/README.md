@@ -128,7 +128,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 
 #### In Practice
 - **No Abrupt Halving Cliffs:** Instead of jarring 4-year supply shocks, Lotus releases its bootstrap reserve smoothly block-by-block alongside a work-responsive tail subsidy that scales with real mining security.
-- **Automatic Fee Burn:** At least **50% of every transaction's base fee** (plus 100% of token-creation burn floors and congestion surcharges) is permanently burned, making XPI deflationary under high usage.
+- **Automatic Fee Burn:** **Half of the transaction fees in every block** (after 100% of token-output burns) is permanently burned, making XPI deflationary under high usage.
 
 </div>
 <div class="lens-card lens-engineer">
@@ -136,7 +136,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 #### Under the Hood
 - **Exact Integer Recurrences ([`P05`](decisions/resources-and-parameters.md), [`P06`](decisions/issuance-and-time.md), [`C16`/`C25`](consensus.md)):**
   - Step $n$ subsidy is $S_n = B_n + T_n$, where $B_n = \max(1, R_n \gg 22)$ telescopes $\sum_{n=0}^{\infty} B_n = R_0$ to the exact atom, and $T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$ against the carried two-year average of work $A_n$ (P06), with no floor or clip and a built-in ceiling of $724\,T_g$.
-  - Replaces rigid `MAX_TX_BYTES` / `MAX_BLOCK_BYTES` walls with parabolic cost curves $C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$ and a mandatory fee-burn floor anchored to the rolling integer EMA $E_n$ (`ema_block_cost:u64` in `MonetaryState`).
+  - Prices a transaction for relay by a parabolic cost curve $C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$ and the rolling integer EMA $E_n$ (`ema_block_cost:u64` in `MonetaryState`). Fees are a mempool matter: consensus burns half of them and sets no fee floor, and a block is bounded by the maximum block size.
 
 </div>
 </div>
@@ -179,7 +179,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | **[P02: Commitments & State (`decisions/commitments-and-state.md`)](decisions/commitments-and-state.md)** | BLAKE3 domain registry, Branch MAST, `IndexedTreeRoot`, prefix-sharded `TxRoot` (`Subtree A`), prefix-compressed `UtxoRoot`, `MonetaryState`, `StateRoot`, and `HEADER_HISTORY`. |
 | **[P03: VM Semantics (`decisions/vm-semantics.md`)](decisions/vm-semantics.md)** | Structured control flow, enumeration loops, `OP_SUCCESS_N` scan, 16..1024-byte (`128..8192`-bit) signed two's-complement arithmetic, and introspection opcodes. |
 | **[P04: Header & Mining (`decisions/header-and-mining.md`)](decisions/header-and-mining.md)** | 134-byte header layout, 48-bit timestamp, two-stage BLAKE3 PoW (`H_headerbody` / `H_headerwork` / `H_blockid`), and integer ASERT difficulty adjustment. |
-| **[P05: Resources & Parameters (`decisions/resources-and-parameters.md`)](decisions/resources-and-parameters.md)** | Unified Cost Units (`cu`), linear static upper-bound pass, parabolic transaction cost $C_{\text{tx}}$, rolling `ema_block_cost` $E_n$, and mandatory block fee-burn floor. |
+| **[P05: Resources & Parameters (`decisions/resources-and-parameters.md`)](decisions/resources-and-parameters.md)** | Unified Cost Units (`cu`), linear static upper-bound pass, parabolic transaction cost $C_{\text{tx}}$, rolling `ema_block_cost` $E_n$, the fee burn and the relay fee policy. |
 | **[P06: Issuance & Time (`decisions/issuance-and-time.md`)](decisions/issuance-and-time.md)** | Additive subsidy $S_n = B_n + T_n$ (telescoping bootstrap reserve $R_n$ + work-responsive adaptive tail $T_n$) with no supply cap, a $2^{62}$-atom per-amount limit, 50% fee burn, and Avalanche 50/25/25 reward coordination. |
 | **[Deferred Checks (`deferred-checks.md`)](deferred-checks.md)** | Two-phase parallel input script execution and post-invocation `ENFORCEOUTPUT` conservation/feasibility verification (`C12a`). |
 | **[Design Rationale (`rationale.md`)](rationale.md)** | Why `OP_BLOCKHEIGHT`, `OP_UTXOPROOFVERIFY`, and read-only inputs were rejected to preserve monotone mempool validity (`C22a`), and how to build auctions, timers, and shared state instead. |
