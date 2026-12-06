@@ -546,3 +546,40 @@ test('shared account routes stay exact-method, exact-origin, no-query JSON bound
   })
   assert.equal(calls, routes.length)
 })
+
+test('passkey ceremony cookies are host-only strict capabilities forwarded only for begin/finish', async () => {
+  const ceremony = '__Host-lotus.passkey_ceremony=' + 'C'.repeat(43)
+  const session = '__Host-lotus.citizens_session=fixture'
+  const validCookie = ceremony + '; Path=/; Max-Age=300; HttpOnly; Secure; SameSite=Strict'
+  let seen = []
+  await withMockFetch(async (url, init) => {
+    seen.push(init.headers.get('cookie'))
+    const headers = new Headers({'content-type':'application/json'})
+    for (const cookie of [
+      validCookie,
+      validCookie + '; Domain=lotus.net',
+      validCookie.replace('SameSite=Strict', 'SameSite=Lax'),
+      validCookie.replace('; Secure', ''),
+      validCookie.replace('Max-Age=300', 'Max-Age=99999'),
+      'unrelated_cookie=1; Secure; HttpOnly; Path=/; SameSite=Strict',
+    ]) headers.append('set-cookie', cookie)
+    return new Response('{}', { headers })
+  }, async () => {
+    const request = (path, cookie = session + '; ' + ceremony + '; untrusted=abc') => new Request(SITE_ORIGIN + path, {
+      method: 'POST', body: '{}', headers: {'origin': SITE_ORIGIN, 'content-type':'application/json','cf-connecting-ip':'203.0.113.10',cookie},
+    })
+    for (const path of ['/api/auth/passkey/login/begin', '/api/auth/passkey/login/finish', '/api/auth/passkey/register/begin', '/api/auth/passkey/register/finish']) {
+      const response = await worker.fetch(request(path), enabledEnv())
+      assert.equal(response.status, 200)
+      assert.deepEqual(response.headers.getSetCookie(), [validCookie])
+      assert.equal(seen.at(-1), session + '; ' + ceremony)
+    }
+    const unrelated = await worker.fetch(request('/api/auth/opaque/login/start'), enabledEnv())
+    assert.equal(unrelated.status, 200)
+    assert.deepEqual(unrelated.headers.getSetCookie(), [])
+    assert.equal(seen.at(-1), session)
+    assert.equal((await worker.fetch(request('/api/auth/passkey/login/finish', ceremony + '; ' + ceremony), enabledEnv())).status, 403)
+    assert.equal((await worker.fetch(request('/api/auth/passkey/login/finish', '__Host-lotus.passkey_ceremony=wrong'), enabledEnv())).status, 403)
+    assert.equal(seen.length, 5)
+  })
+})
