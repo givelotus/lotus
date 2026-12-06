@@ -321,16 +321,21 @@ try {
   await exactButton(passkeysSection, 'Add passkey').click();
   await passkeysSection.getByText('Account-only fixture passkey', { exact: true }).waitFor();
   await signOutCitizens(stranger);
+  step('Citizens account-only passkey sign-in', stranger.page);
   await exactButton(stranger.page, 'Sign in with a passkey').click();
-  await stranger.page.getByText(other.email, { exact: true }).waitFor();
+  // The security hash survives sign-out. The overview identity is hidden
+  // and the security card repeats the same email; scope to the active card.
+  await stranger.page.locator('section[aria-labelledby="security-email"]').getByText(other.email, { exact: true }).waitFor();
   await memberEmail(stranger.context, other.email);
   await openWallet(stranger.page);
   await stranger.page.getByTestId('lotus-account-open').click();
+  step('Vase account-only passkey sign-in', stranger.page);
   await exactButton(stranger.page, 'Sign in with passkey').click();
   await stranger.page.getByTestId('lotus-wallet-status').filter({ hasText: 'this passkey does not provide a wallet unlock key' }).waitFor();
   assert.equal(await stranger.page.getByTestId('lotus-wallet-create').count(), 0, 'Account-only sign-in must not claim wallet creation or unlock.');
 
   await stranger.page.goto(citizens + '/citizens/#account-security');
+  step('Revoke account-only passkey', stranger.page);
   await exactButton(passkeysSection, 'Remove passkey').click();
   await passkeysSection.getByLabel('Current password').fill(other.password);
   await exactButton(passkeysSection, 'Confirm removal').click();
