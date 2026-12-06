@@ -26,20 +26,25 @@ const requestError = ref('');
 const splitStatus = ref('');
 const shareStatus = ref('');
 const paymentHash = ref('');
+const qrValue = ref(props.address);
 const paymentUri = ref(props.address);
 
 function updatePaymentRequest() {
   requestError.value = '';
   shareStatus.value = '';
   try {
-    if (amountEnabled.value && !requestedAmount.value.trim()) throw new Error('Enter the amount you want to request.');
-    paymentHash.value = createPaymentRequestLink(props.address, amountEnabled.value ? requestedAmount.value : '');
+    const cleanAmount = amountEnabled.value ? requestedAmount.value.trim() : '';
+    if (amountEnabled.value && !cleanAmount) throw new Error('Enter the amount you want to request.');
+    const formattedAmount = cleanAmount ? formatAtomsInput(parseLiveAmount(cleanAmount)) : '';
+    paymentHash.value = createPaymentRequestLink(props.address, formattedAmount);
     paymentUri.value = `${location.origin}/live.html${paymentHash.value}`;
+    qrValue.value = formattedAmount ? `lotus:${props.address}?amount=${formattedAmount}` : props.address;
     qr.value = '';
   } catch (error) {
     requestError.value = error.message;
     paymentHash.value = '';
     paymentUri.value = props.address;
+    qrValue.value = props.address;
   }
 }
 
@@ -77,7 +82,7 @@ watch(() => props.address, () => {
   showQr.value = props.showQrByDefault;
   updatePaymentRequest();
 });
-watch([paymentUri, showQr], async ([address, visible], _, onCleanup) => {
+watch([qrValue, showQr], async ([address, visible], _, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   qr.value = '';

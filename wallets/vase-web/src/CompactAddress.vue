@@ -19,6 +19,9 @@ defineProps({
   max-inline-size: 100%;
   overflow: hidden;
   white-space: nowrap;
+  -webkit-user-select: all;
+  user-select: all;
+  cursor: pointer;
   font: 0.8rem/1.6 ui-monospace, monospace;
 }
 .address-middle {
