@@ -16,7 +16,7 @@ const auth={accountId,credentialId:oldId,keyEpoch:1,credentialEpoch:1,exportKey:
 const future={accountId,credentialId:newId,keyEpoch:1,credentialEpoch:2,exportKey:new Uint8Array(64).fill(8)};
 function localStorageFixture(){
  const all=new Map();
- return {getItem:k=>all.get(k)??null,setItem:(k,v)=>all.set(k,String(v)),removeItem:k=>all.delete(k),clear:()=>all.clear()};
+ return {getItem:k=>all.get(k)??null,setItem:(k,v)=>all.set(k,String(v)),removeItem:k=>all.delete(k),clear:()=>all.clear(),keys:()=>[...all.keys()]};
 }
 test('wallet backup, clean-device restoration and staged rotation preserve identity',async t=>{
  const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
@@ -25,6 +25,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
  Object.defineProperty(globalThis,'localStorage',{value:localStorageFixture(),configurable:true,writable:true});
  const records=new Map();
  let epoch=1, currentCredential=oldId,activated=false,failWrite=false,preparations=0,cancellations=0;
+ let conflictRecovery=false,deleteCount=0,writeAttempts=0;
  let sessionId='dddddddd-dddd-4ddd-dddd-dddddddddddd',issued=0,issuedDuringRotation=0;
  const issuedTokens=new Map();
  let forceTimeout=false,rotationClock=0;
@@ -80,20 +81,41 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   const expectedScope=options.method==='PUT'?'wallet-backup:write':options.method==='DELETE'?'wallet-backup:delete':'wallet-backup:read';
   assert.deepEqual(live.scopes,[expectedScope]);
   if(path==='/api/v1/backup-profiles')return json({profiles:[chain]});
-  if(path==='/api/v1/backups')return json({backups:[...records.values()].map(({envelope,...record})=>({...record,deleted:false}))});
+  if(path==='/api/v1/backups')return json({backups:[...records.values()].map(({envelope,corrupt,...record})=>({...record,deleted:record.deleted??false}))});
   if(!path.startsWith('/api/v1/backups/'))throw new Error('Unexpected fixture route');
   const walletId=path.split('/').at(-1);
   const existing=records.get(walletId);
-  if(options.method==='GET')return existing?json(existing):json({},404);
+  if(options.method==='GET'){
+    if(!existing)return json({},404);
+    if(existing.deleted)return json({scope:existing.scope,revision:existing.revision,deleted:true},410);
+    if(existing.corrupt)return json({},503);
+    return json(existing);
+  }
   if(options.method==='PUT'){
+    writeAttempts++;
     if(failWrite)return json({},503);
     const body=JSON.parse(options.body);
     assert.equal(body.consent,true);
     if(body.expectedRevision!==(existing?.revision??0))return json({},409);
+    if(conflictRecovery){
+      conflictRecovery=false;
+      records.set(walletId,{...existing,revision:existing.revision+1});
+      return json({},409);
+    }
+    if(existing?.corrupt&&!existing.deleted)return json({},503);
     const record={scope:{...chain,WalletID:walletId,AccountID:accountId},revision:body.expectedRevision+1,
       credentialEpoch:epoch,envelope:body.envelope};
     records.set(walletId,record);logs.push('put');
     return json(record);
+  }
+  if(options.method==='DELETE'){
+    const body=JSON.parse(options.body);
+    assert.equal(body.confirm,true);
+    if(!existing||body.expectedRevision!==existing.revision)return json({},409);
+    deleteCount++;
+    const tombstone={scope:existing.scope,revision:existing.revision+1,credentialEpoch:epoch,deleted:true};
+    records.set(walletId,tombstone);
+    return json(tombstone);
   }
   throw new Error('Unexpected fixture method');
  };
@@ -227,8 +249,101 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   assert.deepEqual(recoveredPrevious.seed,seed);flow.clearUnlocked(recoveredPrevious);
   const reopened=await flow.openAccountWallet({...newerBase,action:'unlock'});
   assert.deepEqual(reopened.seed,seed);
-  flow.clearUnlocked(reopened);seed.fill(0);
+  flow.clearUnlocked(reopened);
   assert.equal(current.scope.WalletID,first.scope.WalletID);
+
+  // A password reset invalidates old OPAQUE wrappers. Recovering a stale
+  // local revision must reconcile the latest exact server copy, not try to
+  // refresh it using the inaccessible old credential or stale CAS.
+  const recoveryModule=await server.ssrLoadModule('/src/recovery-code.js');
+  const recoveryCode=recoveryModule.encodeRecoveryCode(seed,chain.Checkpoint);
+  const resetId='44444444-4444-4444-a444-444444444444';
+  const resetAuth={accountId,credentialId:resetId,keyEpoch:1,credentialEpoch:3,exportKey:new Uint8Array(64).fill(3)};
+  epoch=3;currentCredential=resetId;sessionId='ffffffff-ffff-4fff-ffff-ffffffffffff';passkeySupported=false;
+  const resetBase={...base,auth:resetAuth,credential:flow.walletCredential(resetAuth,'opaque-export'),recoveryCode};
+  globalThis.localStorage=localStorageFixture();
+  globalThis.localStorage.setItem('vase-account-vault:1:'+chain.Checkpoint,JSON.stringify(backed));
+  await assert.rejects(flow.openAccountWallet({...resetBase,action:'restore-current',confirm:true}));
+  await assert.rejects(flow.openAccountWallet({...resetBase,action:'recover-account-server'}),/Confirm/);
+  assert.equal(records.get(first.scope.WalletID).revision,latest.revision);
+  conflictRecovery=true;
+  const beforeConflict=writeAttempts;
+  await assert.rejects(flow.openAccountWallet({...resetBase,action:'recover-account-server',confirm:true}),/changed on another device/);
+  assert.equal(writeAttempts-beforeConflict,1,'a recovery CAS conflict must never retry a write');
+  const locallyRecovered=await flow.openAccountWallet({...resetBase,action:'unlock'});
+  assert.deepEqual(locallyRecovered.seed,seed);flow.clearUnlocked(locallyRecovered);
+  const resolved=await flow.openAccountWallet({...resetBase,action:'recover-account-server',confirm:true});
+  assert.deepEqual(resolved.seed,seed);flow.clearUnlocked(resolved);
+  const syncedAfterReset=local.inspectAccountWallet(chain.Checkpoint);
+  assert.equal(syncedAfterReset.revision,latest.revision+2);
+  assert.equal(records.get(first.scope.WalletID).revision,syncedAfterReset.revision);
+  const restoredRemote=await envelopeModule.unlockWalletEnvelope(first.scope,records.get(first.scope.WalletID).envelope,resetBase.credential);
+  assert.deepEqual(restoredRemote.seed,seed);flow.clearUnlocked(restoredRemote);
+  const archives=globalThis.localStorage.keys().filter(key=>key.startsWith('vase-account-vault-archived:'));
+  assert.ok(archives.some(key=>JSON.parse(globalThis.localStorage.getItem(key)).revision===backed.revision),'old local ciphertext retained');
+  assert.ok(archives.some(key=>JSON.parse(globalThis.localStorage.getItem(key)).revision===latest.revision),'readable old server ciphertext retained');
+
+  // A clean device with a structurally unreadable old remote envelope can
+  // still recover locally. Destroying that server record requires BOTH an
+  // explicit confirmation and a correct scoped recovery code.
+  const readableLatest=records.get(first.scope.WalletID);
+  const corrupt={...readableLatest,envelope:{unreadable:true},corrupt:true};
+  records.set(first.scope.WalletID,corrupt);
+  const selectedCorrupt={scope:corrupt.scope,revision:corrupt.revision,credentialEpoch:epoch,deleted:false};
+  globalThis.localStorage=localStorageFixture();
+  const localOnly=await flow.openAccountWallet({...resetBase,action:'recover-account',selected:selectedCorrupt});
+  assert.deepEqual(localOnly.seed,seed);flow.clearUnlocked(localOnly);
+  assert.equal(deleteCount,0);
+  assert.equal(records.get(first.scope.WalletID).corrupt,true);
+  globalThis.localStorage=localStorageFixture();
+  await assert.rejects(flow.openAccountWallet({...resetBase,action:'recover-account-server',selected:selectedCorrupt,confirm:true}),/explicitly confirm deletion/);
+  assert.equal(deleteCount,0);
+  const wrongCode=recoveryModule.encodeRecoveryCode(new Uint8Array(32).fill(77),chain.Checkpoint);
+  await assert.rejects(flow.openAccountWallet({...resetBase,recoveryCode:wrongCode,action:'recover-account-server',
+    selected:selectedCorrupt,confirm:true,allowUnreadableReplacement:true}),/different wallet/);
+  assert.equal(deleteCount,0);
+  const repaired=await flow.openAccountWallet({...resetBase,action:'recover-account-server',
+    selected:selectedCorrupt,confirm:true,allowUnreadableReplacement:true});
+  assert.deepEqual(repaired.seed,seed);flow.clearUnlocked(repaired);
+  assert.equal(deleteCount,1);
+  assert.equal(records.get(first.scope.WalletID).revision,corrupt.revision+2,'exact DELETE + new PUT revisions');
+  assert.equal(records.get(first.scope.WalletID).corrupt,undefined);
+  const repairedRemote=await envelopeModule.unlockWalletEnvelope(first.scope,records.get(first.scope.WalletID).envelope,resetBase.credential);
+  assert.deepEqual(repairedRemote.seed,seed);flow.clearUnlocked(repairedRemote);
+
+  // If DELETE is explicitly confirmed and succeeds but recreation fails,
+  // the verified local wallet survives with the exact tombstone revision.
+  const last=records.get(first.scope.WalletID);
+  const againCorrupt={...last,envelope:{unreadable:true},corrupt:true};
+  records.set(first.scope.WalletID,againCorrupt);
+  const selectedAgainCorrupt={scope:last.scope,revision:last.revision,credentialEpoch:epoch,deleted:false};
+  globalThis.localStorage=localStorageFixture();
+  failWrite=true;
+  const attemptedRecreation=writeAttempts;
+  await assert.rejects(flow.openAccountWallet({...resetBase,action:'recover-account-server',selected:selectedAgainCorrupt,
+    confirm:true,allowUnreadableReplacement:true}),/unavailable/);
+  assert.equal(deleteCount,2);
+  assert.equal(writeAttempts-attemptedRecreation,1,'failed recreation is not retried');
+  const tombstone=records.get(first.scope.WalletID);
+  assert.equal(tombstone.deleted,true);
+  assert.equal(tombstone.revision,last.revision+1);
+  const retainedLocal=local.inspectAccountWallet(chain.Checkpoint);
+  assert.equal(retainedLocal.revision,tombstone.revision);
+  assert.equal(retainedLocal.deleted,true);
+  const retainedUnlock=await flow.openAccountWallet({...resetBase,action:'unlock'});
+  assert.deepEqual(retainedUnlock.seed,seed);flow.clearUnlocked(retainedUnlock);
+  failWrite=false;
+
+  // Existing deletion does not imply consent to recreate server storage.
+  globalThis.localStorage=localStorageFixture();
+  const beforeTombstoneWrites=writeAttempts;
+  const deletedRecovery=await flow.openAccountWallet({...resetBase,action:'recover-account-server',selected:tombstone,confirm:true});
+  assert.deepEqual(deletedRecovery.seed,seed);flow.clearUnlocked(deletedRecovery);
+  assert.equal(local.inspectAccountWallet(chain.Checkpoint).revision,tombstone.revision);
+  assert.equal(local.inspectAccountWallet(chain.Checkpoint).deleted,true);
+  assert.equal(records.get(first.scope.WalletID).deleted,true);
+  assert.equal(writeAttempts,beforeTombstoneWrites);
+  seed.fill(0);
  }finally{
   globalThis.fetch=originalFetch;
   if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);
