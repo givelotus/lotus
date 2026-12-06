@@ -27,18 +27,24 @@ assert block_id(chain, old.header).hex() == p['genesis_rpc_hex'], 'existing entr
 XPI = 10**6
 
 
-def state_root(chain_id, height, root, monetary):
-    """P02 StateRoot at genesis for either record size. The reference's block.state_root
-    still accepts only the 56-byte record, so the 100-byte preimage is built here; the
-    daemon's StateRoot is the cross-check (see the report)."""
+def record_only_state_root(chain_id, height, root, monetary):
+    """The state root an earlier run of this script wrote: the record alone, without the
+    header history root. Kept only to recognise such an entry before replacing it."""
     record = monetary.to_bytes()
     return tagged("Lotus/v2/state", bytes([0]) + chain_id + height.to_bytes(8, "little") + root
                   + bytes([len(record)]) + record)
 
 
+# P02 StateRoot: the 100-byte record is followed by the 32-byte header history root at
+# every height (zero at genesis), 132 committed bytes. The reference's block.state_root
+# builds that preimage, and the daemon's StateRoot is the cross-check.
+state_root = fixed_state_root
+
 from lotus_v2_reference.monetary import MonetaryState as _MS
 _old = _MS.from_bytes(bytes.fromhex(g['initial_monetary_state_hex']))
-assert state_root(chain, 0, empty_utxo_root(), _old) == fixed_state_root(chain, 0, empty_utxo_root(), _old) == old.header.state_root
+assert old.header.state_root in (state_root(chain, 0, empty_utxo_root(), _old),
+                                 record_only_state_root(chain, 0, empty_utxo_root(), _old)), \
+    'existing state root reproduces under neither form'
 TIME = 1796428800  # 2026-12-05T00:00:00Z
 pow_limit = int(n['pow_limit_be_hex'], 16)
 bits = int(g['bits_hex'], 16)

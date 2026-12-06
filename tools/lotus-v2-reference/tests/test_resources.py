@@ -176,7 +176,12 @@ class ApprovedPrices(unittest.TestCase):
         consolidation = r.linear_cost(r.payment(100, 1), r.APPROVED)
         self.assertEqual(consolidation, 91_188)
         self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 122_908)
-        self.assertEqual(r.coinbase_only_block(r.APPROVED_BURN), (1_438, 37_700))
+        # A coinbase-only block costs its coinbase's cost: no envelope is
+        # charged and the miner pays no byte fee K. With both, as the
+        # calibration note had them, the block cost 1,438 cu and K was 37,700.
+        self.assertEqual(r.coinbase_only_block(r.APPROVED_BURN), (1_143, 0))
+        self.assertEqual(
+            r.coinbase_only_block(r.APPROVED_BURN, s=r.APPROVED_WITH_ENVELOPE), (1_438, 37_700))
 
     def test_bare_key_is_not_an_address_type(self):
         # PUSH32(key) CHECKSIG is a bare-key script; addresses.md type 1 is
@@ -201,9 +206,23 @@ class ApprovedPrices(unittest.TestCase):
         self.assertEqual(r.APPROVED_BURN.tx_cost(1_529), 1_537)
         self.assertEqual(r.payment().wire, 251)  # the default stays the bare key
 
-    def test_envelope_is_286_plus_2f_plus_7n(self):
+    def test_envelope_is_not_charged(self):
+        # Owner decision 2026-12-05: C_envelope is zero and so is the miner's
+        # byte fee K. It was 286 + 2F + 7N at the approved weights.
         for n, f in ((1, 1), (2, 6), (1_000, 3_000), (12_000_000, 36_000_000)):
-            self.assertEqual(r.envelope_cost(n, f, r.APPROVED), 286 + 2 * f + 7 * n)
+            self.assertEqual(r.envelope_cost(n, f, r.APPROVED), 0)
+            self.assertEqual(r.miner_byte_fee(200, f, 100_000, r.APPROVED), 0)
+            self.assertEqual(r.envelope_cost(n, f, r.APPROVED_WITH_ENVELOPE), 286 + 2 * f + 7 * n)
+        self.assertEqual(r.miner_byte_fee(200, 1, 100_000, r.APPROVED_WITH_ENVELOPE),
+                         r.byte_fee(200 + 134 + 4 + 1, 100_000))
+        with self.assertRaises(ValueError):
+            r.envelope_cost(0, 0, r.APPROVED)
+        # A block's cost is then the sum of its transactions' costs.
+        outcome = r.block_outcome(1, r.APPROVED_BURN, 100_000, 0, ema=0, s=r.APPROVED)
+        payment = r.APPROVED_BURN.tx_cost(r.linear_cost(r.payment(), r.APPROVED))
+        coinbase = r.APPROVED_BURN.tx_cost(r.linear_cost(r.coinbase(4), r.APPROVED))
+        self.assertEqual(outcome.block_cost, coinbase + outcome.txs * payment)
+        self.assertEqual(outcome.coinbase_k, 0)
 
     def test_approved_shifts(self):
         b = r.APPROVED_BURN
