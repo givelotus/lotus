@@ -44,6 +44,32 @@ export {
 } from './lotus-v2/template.js'
 export type { LotusV2SignatureTemplate } from './lotus-v2/template.js'
 export {
+  LOTUS_PAYMENT_CODE_ROOT_PATH,
+  createLotusPaymentCodeOutputs,
+  createLotusPaymentCodePayment,
+  decodeLotusPaymentCodeAddress,
+  deriveLotusPaymentCodeKeys,
+  encodeLotusPaymentCodeAddress,
+  fetchLotusPaymentCodeRecovery,
+  fetchLotusPaymentNotifications,
+  lotusPaymentCodeNotificationTag,
+  lotusPaymentCodePublicKeys,
+  recoverLotusPaymentCodeKey,
+  recoverLotusPaymentCodeSpendKey,
+  recoverLotusPaymentCodeTarget,
+} from './lotus-v2/payment-code.js'
+export type {
+  PaymentCodeFetch,
+  PaymentCodeFetchResponse,
+  LotusPaymentCodeDiscoveredTarget,
+  LotusPaymentCodeOutputs,
+  LotusPaymentCodeRecoveryOptions,
+  LotusPaymentCodeRecoveryTarget,
+  LotusPaymentCode,
+  LotusPaymentCodeKeys,
+  LotusPaymentCodeNetworkBinding,
+} from './lotus-v2/payment-code.js'
+export {
   LOTUS_V2_MAX_COINBASE_DATA,
   LOTUS_V2_MAX_INPUTS,
   LOTUS_V2_MAX_OUTPUTS,

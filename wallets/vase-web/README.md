@@ -12,7 +12,9 @@ npm run build
 npm run preview
 ```
 
-The build compiles the exact `@frank/nakamoto` sources from Frank commit `d71fced75822a449a33c6c26b41b27082d6f37ef` with package tree `aadc9fecdfb9413c1b9951201a53bd072b322e18`. A sibling Frank checkout can supply those Git objects even if its working branch is older. Alternatively, set `VASE_NAKAMOTO_REPO` to an available checkout with the pinned commit. For another review machine, fetch the private `nakamoto-profile.bundle` into a Frank checkout containing parent `cca381de0e3f9900f7a0afe641783b4e42ecc7b2` using `git fetch /path/to/nakamoto-profile.bundle refs/heads/review/lotus-v2-generated-profile`. The source tree is verified before compilation. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
+The build compiles `@frank/nakamoto` from Frank commit `dbe36fcf0496a24024f34b448fad81bf512e08b6` and verifies package tree `fbe2290a6f6f24b2e13335c3d98d86e673b22dc2`. The live build and recovery tests also read their wallet, chain, and Codex32 sources from that commit. It matches the Frank source recorded on Vase release image `sha256:b53709ad056bcdd2a51e4c863d4745a979bf74b4d90a7f2ada717ae8ed179fa2`.
+
+Use a sibling Frank checkout containing the pinned commit or set `VASE_NAKAMOTO_REPO` to a checkout provisioned with the release source. The active branch in that checkout can be different from the pinned commit. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
 
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
@@ -187,6 +189,14 @@ Run `node tests/vault-browser.mjs` with the same node credentials to check migra
 The first verified browser payment sent 1 XPI in 287 signed bytes with a 287-atom fee and was mined at height 103. Its wire-order transaction ID is `1dbb9f9d3616b4eb25a0721fc969618289f6898974e432888ba9dfd9d1e151fc`. The RPC display order is `fc51e1d1d9dfa98b8832e4748989f689826169c91f72a025ebb416369d9fbb1d`. This is a reference receipt from the disposable review chain.
 
 Run `npm run test:live` while the lab and node are running, with the same environment variables. It funds a disposable Chromium profile, verifies Cancel, sends a real Nakamoto-signed transaction, compares the wire to RPC and checks pending and mined Chronik states and receipt recovery on reload. The test mines into the disposable node.
+
+### Checkout payment links
+
+Link to `/send?to=<Lotus-address>&amount=<decimal-XPI>&return=<encoded-receipt-url>` on the live wallet origin. A payment always requires an explicit confirmation after the wallet opens. Omitting `return` keeps the wallet receipt open after sending. If the shop receipt cannot load after the payment was sent, use Browser Back and unlock Vase to find the payment. In the Send form, paste `lotus:<address>?amount=<decimal-XPI>` into the recipient field to fill the address and exact amount. Pasting `lotus:<address>` fills only the address. The live QR scanner accepts both forms.
+
+Set `VITE_VASE_PAYMENT_RETURN_ORIGINS` at build time to a comma-separated list of exact origins, such as `https://shop.example`. A return must use a listed HTTPS origin and `/r/<token>`, where the token is 32 bytes in canonical unpadded base64url encoding. Literal `http://localhost` origins can be listed for loopback development. Use a status-only receipt URL for the wallet return. Keep any capability that reveals purchased codes in checkout. Configure the reverse proxy to omit query strings from access logs for `/send`. The wallet serves this route without cache or referrer data and discards the query from its address bar.
+
+For the isolated browser suite, include `http://localhost:4187` in `VITE_VASE_PAYMENT_RETURN_ORIGINS`, build and serve the wallet, then run `npm run test:intent` with the same regtest environment. The test uses a separate local shop fixture on port 4187. Set `VASE_INTENT_RETURN_PORT` and the corresponding allowed origin if that port is already in use.
 
 ## Verification and limits
 

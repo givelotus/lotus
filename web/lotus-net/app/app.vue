@@ -386,22 +386,31 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 }
 
 .locale-select {
-  min-block-size: 44px;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  inline-size: 100%;
+  block-size: 2.75rem;
   max-inline-size: 100%;
-  padding: .4em .75em;
+  padding: 0 2.25rem 0 .85rem;
   border: 1px solid var(--nav-line);
   border-radius: .65rem;
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23271f28' d='M1.41.59 6 5.17 10.59.59 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .85rem center;
+  background-size: .7rem auto;
   color: var(--ink);
   font: inherit;
   font-size: .92rem;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
 }
 
 .locale-select:hover {
   border-color: var(--purple);
-  background: var(--nav-tint);
+  background-color: var(--nav-tint);
 }
 
 .locale-select:focus-visible {
@@ -509,13 +518,15 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 }
 
 .locale-select-footer {
-  background: #331e40;
+  inline-size: auto;
+  background-color: #331e40;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23f8edf9' d='M1.41.59 6 5.17 10.59.59 12 2 6 8 0 2z'/%3E%3C/svg%3E");
   border-color: var(--footer-line);
   color: var(--footer-text);
 }
 
 .locale-select-footer:hover {
-  background: #422752;
+  background-color: #422752;
   border-color: var(--footer-muted);
 }
 

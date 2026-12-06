@@ -75,13 +75,19 @@ html, body {
 .toolbar button {
   position: absolute;
   left: -.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
   box-shadow: none;
-  font-size: 1.75rem;
   line-height: 1;
 }
+.toolbar button svg { display: block; width: 20px; height: 20px; }
 .toolbar button:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.12);
   border-color: var(--border-strong);

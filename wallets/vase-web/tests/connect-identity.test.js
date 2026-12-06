@@ -13,8 +13,29 @@ import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, r
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
 import { hostedPaymentBuildMarker, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
 import { fixtureIdentity } from './connect-fixture.js';
+import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
 
 const devnet = profiles.profiles[profiles.active_profiles.devnet];
+
+test('native index retry recovers contention without changing other errors or masking an outage', async () => {
+  const unavailable = () => Response.json({ error: { code: 'index_unavailable' } }, { status: 503 });
+  let attempts = 0;
+  const recovered = await retryNativeIndexRead(async () => ++attempts === 1 ? unavailable() : Response.json({ ready: true }));
+  assert.equal(attempts, 2);
+  assert.deepEqual(await recovered.json(), { ready: true });
+
+  attempts = 0;
+  const exhausted = await retryNativeIndexRead(async () => { attempts++; return unavailable(); });
+  assert.equal(attempts, 5);
+  assert.equal(exhausted.status, 503);
+  assert.deepEqual(await exhausted.json(), { error: { code: 'index_unavailable' } });
+
+  for (const failure of [Response.json({ error: { code: 'stale_snapshot' } }, { status: 409 }), new Response('outage', { status: 503 })]) {
+    attempts = 0;
+    assert.equal(await retryNativeIndexRead(async () => { attempts++; return failure; }), failure);
+    assert.equal(attempts, 1);
+  }
+});
 
 test('hosted node requests keep RPC auth and Chronik reads off environment proxies', async t => {
   const sent = [];

@@ -47,13 +47,13 @@ dependencies:
   url_launcher: ^6.3.3
   go_router: ^18.1.0
   intl: ^0.20.3
-  slide_to_confirm: ^1.1.0
   mobile_scanner: ^7.4.2
   location: ^10.0.2
   protobuf: ^6.1.0
   fixnum: ^1.1.1
   http: ^1.6.0
   flutter_contacts: ^2.6.0
+  app_links: ^7.2.2
 
 dev_dependencies:
   flutter_native_splash: ^2.4.8
