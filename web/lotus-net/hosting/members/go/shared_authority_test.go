@@ -325,6 +325,9 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 	if enrolled["accountId"] != registration["accountId"] || getAccount(200)["hasLegacyPassword"] != false {
 		t.Fatal("OPAQUE enrollment identity/migration incorrect")
 	}
+	// Real OPAQUE enrollment clears the legacy password hash. The final
+	// authority must not inherit the bridge's preactivation readiness guard.
+	requireActivatedAuthorityReadiness(t, ownerPool)
 	oldAssertion := post("/api/auth/vase-assertion", map[string]any{"scopes": []string{"wallet-backup:read"}}, true, 200)
 	oldAccount := getAccount(200)
 	if oldAssertion["sessionId"] == nil || oldAssertion["sessionId"] != oldAccount["sessionId"] {

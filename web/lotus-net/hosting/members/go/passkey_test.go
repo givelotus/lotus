@@ -388,6 +388,10 @@ func TestPasskeyPostgreSQLCeremonies(t *testing.T) {
 	if first.AccountID != accountID.String() || first.PublicCredentialID != tokenEncoding.EncodeToString(authenticator.rawID) || first.CredentialID == first.PublicCredentialID || first.CredentialEpoch != 1 {
 		t.Fatal("registration binding mismatch")
 	}
+	// Once a real shared credential is enrolled, the final authority must
+	// remain ready; the legacy preactivation bridge intentionally would not.
+	requireActivatedAuthorityReadiness(t, pool)
+	testActivatedAuthorityMigrationLedger(t, pool)
 	requirePasskeyStatus(t, accountBrowser.request(http.MethodPost, "register/finish", finish), http.StatusBadRequest)
 	list := accountBrowser.request(http.MethodGet, "list", nil)
 	requirePasskeyStatus(t, list, http.StatusOK)
