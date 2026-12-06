@@ -221,7 +221,10 @@ def prepare(root, upstream, component, version, revision, profile=None, features
                     'features': list(features), 'experimental_opt_in': experimental, 'feature_evidence': plan['features'],
                     'cmake_args': flags, 'binaries': config['binaries'], 'test_target': config['test_target'],
                     'toolchains': {'rust': config['rust'], 'python': config['python'],
-                                   'nng_source': {'linux':{'version':'1.9.0','commit':'29aff2bacc9e2cfa6dcc52155d2816582617f918'},'macos':'Homebrew; actual package version recorded in build-info'} if component=='lotusd' and 'nng-off' not in features else None,
+                                   'nng_source': dict.fromkeys(
+                                       ('linux', 'macos'),
+                                       {'version': '1.9.0', 'commit': '29aff2bacc9e2cfa6dcc52155d2816582617f918'},
+                                   ) if component == 'lotusd' and 'nng-off' not in features else None,
                                    'cmake': 'runner package; actual version recorded in artifact build-info',
                                    'compiler': 'runner package; actual version recorded in artifact build-info'},
                     'network_evidence': (json.loads((root/'daemon/release-network.json').read_text()) if component=='lotusd' and (root/'daemon/release-network.json').exists() else None),
@@ -246,6 +249,16 @@ def prepare(root, upstream, component, version, revision, profile=None, features
                  'This is a givelotus distribution, not an official upstream release.\n'
                  'Build and regtest checks do not establish full mainnet synchronization or complete consensus parity.\n'
                  'No production deployment or container-registry push is performed.\n')
+        if component == 'lotusd':
+            notes += (
+                '\nOn x86-64 Linux, the release also includes a Debian package and an RPM built\n'
+                'from the exact Guix-verified daemon archive. The `.deb` is smoke-tested on\n'
+                'Ubuntu 24.04 and Debian 12; the `.rpm` is smoke-tested on Fedora 44. These\n'
+                'packages install `lotusd` and `lotus-cli` under `/usr/bin` and documentation\n'
+                'under `/usr/share`; they do not install a service or create, migrate, or remove\n'
+                'node data. For example, install the `.deb` with `apt install ./lotusd_*_amd64.deb`\n'
+                'or the RPM with `dnf install ./lotusd-*.rpm`.\n'
+            )
         docker = '''FROM ubuntu:24.04
 ARG RELEASE_ARCHIVE
 COPY ${RELEASE_ARCHIVE} /tmp/release.tar.gz

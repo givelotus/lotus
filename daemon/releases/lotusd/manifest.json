@@ -655,7 +655,10 @@
         "commit": "29aff2bacc9e2cfa6dcc52155d2816582617f918",
         "version": "1.9.0"
       },
-      "macos": "Homebrew; actual package version recorded in build-info"
+      "macos": {
+        "commit": "29aff2bacc9e2cfa6dcc52155d2816582617f918",
+        "version": "1.9.0"
+      }
     },
     "python": "3.13",
     "rust": "1.93.0"
