@@ -229,17 +229,22 @@ def attention(r: np.ndarray, p: dict) -> np.ndarray:
 def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9,
              shock="none", years: float = 40.0, dt: float = 1.0, rec_days: float = 30.0,
              seed: int = 7, exact: bool = False, growth: float = 0.0,
-             ad_usd: float = 0.0, ad_growth: float = 0.0) -> dict[str, np.ndarray]:
+             ad_usd=0.0, ad_growth: float = 0.0, ceiling_growth: float = 0.0) -> dict[str, np.ndarray]:
     """Integrate the coupled system. Returns arrays recorded every rec_days, shape (t, n).
 
     `ceiling` and `shock` may be scalars or per-path arrays. `growth` is the real
     growth rate of the per-user balance ceiling (long-horizon stress only). `ad_usd` is
-    attention spending burned per user per year, set in dollars and so paid in fewer XPI
-    as the price rises; `ad_growth` is its real growth rate."""
+    attention spending burned per user per year at launch (a scalar or one value per path),
+    set in dollars and so paid in fewer XPI as the price rises; `ad_growth` is its real
+    growth rate. `ceiling_growth` is the growth rate of the user ceiling from launch (the
+    reachable population): density, the susceptible pool and the recorded ceiling all use
+    the grown value; `ceiling` in the output is its value at the end, `C` its path."""
     n = len(p["h0"])
     if exact and n != 1:
         raise ValueError("exact mode runs one path")
     ceiling = np.broadcast_to(np.asarray(ceiling, float), (n,)).copy()
+    ceiling0 = ceiling
+    burns = bool(np.any(ad_usd))
     shock = np.broadcast_to(np.asarray(shock), (n,))
     rng = np.random.Generator(np.random.PCG64(seed))
     steps = int(round(years * DAYS_PER_YEAR / dt))
@@ -283,13 +288,15 @@ def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9
     W_prev = W.copy()
     cost0 = p["usd_per_1e15"] * 1e-15  # USD per hash at launch
     keys = ("N", "P", "M", "float", "B", "T", "W", "infl", "sr", "burn_blk", "fee_usd",
-            "rev_usd_yr", "dN", "eff", "tx_blk", "index", "minted", "A")
+            "rev_usd_yr", "dN", "eff", "tx_blk", "index", "minted", "A", "C")
     rec = {k: [] for k in keys}
     acc_net = np.zeros(n)
     acc_dN = np.zeros(n)
 
     for i in range(steps):
         t = i * dty
+        if ceiling_growth:
+            ceiling = ceiling0 * math.exp(ceiling_growth * t)
         # --- hardware cost per hash -------------------------------------------------
         fpga = np.where(t >= t_fpga, 1.0 + (p["fpga_gain"] - 1.0)
                         * np.clip((t - t_fpga) / 0.75, 0, 1), 1.0)
@@ -387,7 +394,7 @@ def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9
         fee_burn = (burn_blk - own) * blocks
         underclaim = np.minimum(own * blocks, boot + tail_iss)
         explicit = p["burn_frac"] * flt * dty
-        if ad_usd:
+        if burns:
             explicit = explicit + ad_usd * math.exp(ad_growth * t) * N * dty / np.maximum(P, 1e-30)
         miner_fee = fee_burn  # the unburned half of the fees goes to the coinbase
 
@@ -467,7 +474,7 @@ def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9
             rec["rev_usd_yr"].append(rev_blk * BLOCKS_PER_YEAR); rec["dN"].append(acc_dN / span)
             rec["eff"].append(eff.copy()); rec["tx_blk"].append(tx_blk.copy())
             rec["index"].append(index.copy()); rec["minted"].append(issued.copy())
-            rec["A"].append(ref_w / wg)
+            rec["A"].append(ref_w / wg); rec["C"].append(ceiling.copy())
             acc_net = np.zeros(n); acc_dN = np.zeros(n)
 
     out = {k: np.array(v) for k, v in rec.items()}
