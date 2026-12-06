@@ -36,3 +36,15 @@ CREATE TABLE IF NOT EXISTS public.wallet_backup_rotations (
     key_epoch bigint NOT NULL CHECK (key_epoch BETWEEN 1 AND 9007199254740991),
     current_credential_epoch bigint NOT NULL CHECK (current_credential_epoch BETWEEN 1 AND 9007199254740990)
 );
+
+-- A cancellation is terminal for an exact pending credential at its
+-- account epoch, even if no readiness fence was installed yet. Without
+-- this row, delayed check retries could recreate a canceled write fence.
+-- Markers are removed only after a strictly newer account epoch is observed.
+CREATE TABLE IF NOT EXISTS public.wallet_backup_rotation_cancellations (
+    account_id uuid NOT NULL REFERENCES public.wallet_backup_epochs(account_id),
+    credential_id uuid NOT NULL CHECK (credential_id <> '00000000-0000-0000-0000-000000000000'),
+    key_epoch bigint NOT NULL CHECK (key_epoch BETWEEN 1 AND 9007199254740991),
+    current_credential_epoch bigint NOT NULL CHECK (current_credential_epoch BETWEEN 1 AND 9007199254740990),
+    PRIMARY KEY (account_id, credential_id, key_epoch, current_credential_epoch)
+);

@@ -37,10 +37,10 @@ func MigrateBackupStorageWithRuntimeRole(ctx context.Context, pool *pgxpool.Pool
 		}
 		role := pgx.Identifier{runtimeRole}.Sanitize()
 		for _, stmt := range []string{
-			"REVOKE ALL ON public.wallet_backups,public.wallet_backup_epochs,public.wallet_backup_rotations FROM PUBLIC",
+			"REVOKE ALL ON public.wallet_backups,public.wallet_backup_epochs,public.wallet_backup_rotations,public.wallet_backup_rotation_cancellations FROM PUBLIC",
 			"GRANT USAGE ON SCHEMA public TO " + role,
 			"GRANT SELECT,INSERT,UPDATE ON public.wallet_backups,public.wallet_backup_epochs TO " + role,
-			"GRANT SELECT,INSERT,DELETE ON public.wallet_backup_rotations TO " + role,
+			"GRANT SELECT,INSERT,DELETE ON public.wallet_backup_rotations,public.wallet_backup_rotation_cancellations TO " + role,
 		} {
 			if _, err := tx.Exec(ctx, stmt); err != nil {
 				return err
@@ -85,6 +85,15 @@ func (s *PostgresBackupStore) Ready(ctx context.Context) error {
 	if rows.Err() != nil {
 		return errors.New("backup schema unavailable")
 	}
+	rows, err = s.pool.Query(ctx, `SELECT account_id,credential_id,key_epoch,current_credential_epoch FROM wallet_backup_rotation_cancellations LIMIT 0`)
+	if err != nil {
+		return errors.New("backup schema unavailable")
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		return errors.New("backup schema unavailable")
+	}
+
 	return nil
 }
 
@@ -269,6 +278,12 @@ func lockBackupEpoch(ctx context.Context, tx pgx.Tx, accountID string, epoch int
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrBackupEpoch
 	}
+	if err != nil {
+		return err
+	}
+	// Old marker may no longer be needed: all requests at lower credential
+	// epochs are rejected by the account row itself. Keep same-epoch markers.
+	_, err = tx.Exec(ctx, `DELETE FROM wallet_backup_rotation_cancellations WHERE account_id=$1 AND current_credential_epoch<$2`, accountID, epoch)
 	return err
 }
 func loadBackupRotation(ctx context.Context, tx pgx.Tx, accountID string) (BackupRotation, error) {
@@ -279,6 +294,11 @@ func loadBackupRotation(ctx context.Context, tx pgx.Tx, accountID string) (Backu
 	}
 	return item, err
 }
+func rotationCancelled(ctx context.Context, tx pgx.Tx, r BackupRotation) (bool, error) {
+	var cancelled bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM wallet_backup_rotation_cancellations WHERE account_id=$1 AND credential_id=$2 AND key_epoch=$3 AND current_credential_epoch=$4)`, r.AccountID, r.CredentialID, r.KeyEpoch, r.CurrentCredentialEpoch).Scan(&cancelled)
+	return cancelled, err
+}
 func (s *PostgresBackupStore) CheckRotation(ctx context.Context, r BackupRotation) (bool, error) {
 	if err := r.Validate(); err != nil {
 		return false, err
@@ -287,6 +307,13 @@ func (s *PostgresBackupStore) CheckRotation(ctx context.Context, r BackupRotatio
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockBackupEpoch(ctx, tx, r.AccountID, r.CurrentCredentialEpoch); err != nil {
 			return err
+		}
+		cancelled, err := rotationCancelled(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		if cancelled {
+			return nil
 		}
 		existing, err := loadBackupRotation(ctx, tx, r.AccountID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -348,17 +375,26 @@ func (s *PostgresBackupStore) CancelRotation(ctx context.Context, r BackupRotati
 		if err := lockBackupEpoch(ctx, tx, r.AccountID, r.CurrentCredentialEpoch); err != nil {
 			return err
 		}
-		existing, err := loadBackupRotation(ctx, tx, r.AccountID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
+		cancelled, err := rotationCancelled(ctx, tx, r)
 		if err != nil {
 			return err
 		}
-		if existing != r {
-			return ErrBackupRotation
+		if cancelled {
+			return nil
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM wallet_backup_rotations WHERE account_id=$1`, r.AccountID)
+		existing, err := loadBackupRotation(ctx, tx, r.AccountID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			if existing != r {
+				return ErrBackupRotation
+			}
+			if _, err = tx.Exec(ctx, `DELETE FROM wallet_backup_rotations WHERE account_id=$1`, r.AccountID); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO wallet_backup_rotation_cancellations(account_id,credential_id,key_epoch,current_credential_epoch) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, r.AccountID, r.CredentialID, r.KeyEpoch, r.CurrentCredentialEpoch)
 		return err
 	})
 }

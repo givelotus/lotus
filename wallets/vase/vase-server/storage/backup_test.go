@@ -349,14 +349,42 @@ func checkBackupStore(t *testing.T, makeStore func() BackupStore) {
 		if err := store.CancelRotation(ctx, rotation); err != nil {
 			t.Fatalf("idempotent cancel: %v", err)
 		}
-		if ready, err := store.CheckRotation(ctx, rotation); err != nil || !ready {
-			t.Fatalf("retry ready: %t %v", ready, err)
+		if ready, err := store.CheckRotation(ctx, rotation); err != nil || ready {
+			t.Fatalf("cancelled check must never fence again: %t %v", ready, err)
+		}
+		// A different pending credential in the same epoch is unaffected.
+		nextRotation := rotation
+		nextRotation.CredentialID = "12345678-1234-4123-8123-123456789997"
+		nextEnvelope := backupEnvelopeFixture(1)
+		nextPending := pending
+		nextPending.CredentialID = nextRotation.CredentialID
+		nextEnvelope.Wraps = append(nextEnvelope.Wraps, nextPending)
+		for _, k := range []BackupScope{scope, other} {
+			got, err := store.GetBackup(ctx, k)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = store.CompareAndSwapBackup(ctx, k, got.Revision, 1, nextEnvelope); err != nil {
+				t.Fatalf("cancelled fence blocks valid preparation: %v", err)
+			}
+		}
+		if ready, err := store.CheckRotation(ctx, nextRotation); err != nil || !ready {
+			t.Fatalf("new preparation: %t %v", ready, err)
+		}
+		if err := store.CancelRotation(ctx, rotation); err != nil {
+			t.Fatalf("delayed duplicate old cancel: %v", err)
+		}
+		if ready, err := store.CheckRotation(ctx, rotation); err != nil || ready {
+			t.Fatalf("delayed old check: %t %v", ready, err)
+		}
+		if _, err := store.CompareAndSwapBackup(ctx, absent, 0, 1, old); !errors.Is(err, ErrBackupRotation) {
+			t.Fatalf("duplicate old cancel removed newer fence: %v", err)
 		}
 		record, err := store.GetBackup(ctx, scope)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := store.CompareAndSwapBackup(ctx, scope, record.Revision, 2, rotated); err != nil {
+		if _, err := store.CompareAndSwapBackup(ctx, scope, record.Revision, 2, nextEnvelope); err != nil {
 			t.Fatalf("new epoch resume: %v", err)
 		}
 		if err := store.CancelRotation(ctx, rotation); !errors.Is(err, ErrBackupEpoch) {
@@ -364,6 +392,109 @@ func checkBackupStore(t *testing.T, makeStore func() BackupStore) {
 		}
 		if _, err := store.CompareAndSwapBackup(ctx, absent, 0, 1, old); !errors.Is(err, ErrBackupEpoch) {
 			t.Fatalf("old epoch after activation: %v", err)
+		}
+	})
+	t.Run("cancel_before_and_concurrent_check", func(t *testing.T) {
+		ctx := context.Background()
+		store := makeStore()
+		scope := backupScopeFixture()
+		envelope := backupEnvelopeFixture(1)
+		rotation := BackupRotation{AccountID: scope.AccountID, CredentialID: envelope.Wraps[0].CredentialID, KeyEpoch: 1, CurrentCredentialEpoch: 1}
+		// A lost/abandoned check may still arrive after cancel with no fence yet.
+		if err := store.CancelRotation(ctx, rotation); err != nil {
+			t.Fatal(err)
+		}
+		if ready, err := store.CheckRotation(ctx, rotation); err != nil || ready {
+			t.Fatalf("cancel-before-check resurrected fence: %t %v", ready, err)
+		}
+		if _, err := store.CompareAndSwapBackup(ctx, scope, 0, 1, envelope); err != nil {
+			t.Fatalf("ordinary write blocked: %v", err)
+		}
+		newRotation := rotation
+		newRotation.CredentialID = "12345678-1234-4123-8123-123456789997"
+		for i := 0; i < 8; i++ {
+			newRotation.CredentialID = fmt.Sprintf("12345678-1234-4123-8123-%012x", 100+i)
+			env := backupEnvelopeFixture(1)
+			pending := env.Wraps[0]
+			pending.CredentialID = newRotation.CredentialID
+			env.Wraps = append(env.Wraps, pending)
+			got, err := store.GetBackup(ctx, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = store.CompareAndSwapBackup(ctx, scope, got.Revision, 1, env); err != nil {
+				t.Fatal(err)
+			}
+			start := make(chan struct{})
+			results := make(chan error, 2)
+			go func() { <-start; _, err := store.CheckRotation(ctx, newRotation); results <- err }()
+			go func() { <-start; results <- store.CancelRotation(ctx, newRotation) }()
+			close(start)
+			for j := 0; j < 2; j++ {
+				if err := <-results; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if ready, err := store.CheckRotation(ctx, newRotation); err != nil || ready {
+				t.Fatalf("late duplicate check on terminal cancel: %t %v", ready, err)
+			}
+			got, err = store.GetBackup(ctx, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = store.CompareAndSwapBackup(ctx, scope, got.Revision, 1, envelope); err != nil {
+				t.Fatalf("concurrent cancel did not release fence: %v", err)
+			}
+		}
+	})
+	t.Run("unrelated_epoch_race_and_cas", func(t *testing.T) {
+		ctx := context.Background()
+		store := makeStore()
+		scope := backupScopeFixture()
+		env := backupEnvelopeFixture(1)
+		initial, err := store.CompareAndSwapBackup(ctx, scope, 0, 1, env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		newer := backupEnvelopeFixture(2)
+		start := make(chan struct{})
+		oldResult := make(chan error, 1)
+		newResult := make(chan error, 1)
+		go func() {
+			<-start
+			_, err := store.CompareAndSwapBackup(ctx, scope, initial.Revision, 1, env)
+			oldResult <- err
+		}()
+		go func() {
+			<-start
+			_, err := store.CompareAndSwapBackup(ctx, scope, initial.Revision, 2, newer)
+			newResult <- err
+		}()
+		close(start)
+		oldErr, newErr := <-oldResult, <-newResult
+		if oldErr == nil {
+			if !errors.Is(newErr, ErrBackupConflict) {
+				t.Fatalf("new epoch overwrote admitted old write: %v", newErr)
+			}
+			got, err := store.GetBackup(ctx, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = store.CompareAndSwapBackup(ctx, scope, got.Revision, 2, newer); err != nil {
+				t.Fatal(err)
+			}
+		} else if newErr != nil || !errors.Is(oldErr, ErrBackupEpoch) {
+			t.Fatalf("new epoch did not fence admitted older write: old=%v new=%v", oldErr, newErr)
+		}
+		got, err := store.GetBackup(ctx, scope)
+		if err != nil || got.AuthEpoch != 2 {
+			t.Fatalf("latest epoch: %+v %v", got, err)
+		}
+		// An operation admitted earlier cannot mutate another wallet after newer observation.
+		other := scope
+		other.WalletID = "12345678-1234-4123-8123-123456789aba"
+		if _, err = store.CompareAndSwapBackup(ctx, other, 0, 1, env); !errors.Is(err, ErrBackupEpoch) {
+			t.Fatalf("old epoch cross-wallet write: %v", err)
 		}
 	})
 	t.Run("concurrent_writers", func(t *testing.T) {
