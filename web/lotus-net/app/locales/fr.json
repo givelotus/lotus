@@ -379,7 +379,7 @@
       "reserve": "XPI pour les premiers participants. La moitié est versée au cours des onze premières années.",
       "window": "période où le point de bascule survient le plus souvent dans les simulations.",
       "before": "ce que vaut un XPI avant le premier million de personnes.",
-      "after": "niveau où le prix simulé se stabilise après la poussée."
+      "after": "prix simulé quarante ans après le lancement, quand les dépenses d’attention brûlent des XPI."
     },
     "adoption": {
       "title": "Lentement, puis d’un seul coup",
@@ -394,8 +394,28 @@
       "early": "Précoce",
       "typical": "Typique",
       "late": "Tardif",
-      "note": "Cents américains par XPI. Chaque palier vaut dix fois le précédent.",
-      "alt": "Graphique en courbes du prix simulé d’un XPI en cents américains, sur une échelle où chaque palier vaut dix fois le précédent. Il part de très en dessous de {start}, atteint environ {tip} au point de bascule typique, culmine près de {peak} et se stabilise près de {settle}."
+      "noBurn": "Sans dépenses d’attention",
+      "note": "Cents américains par XPI. Chaque palier vaut dix fois le précédent. Tirets : les mêmes trajectoires sans dépenses d’attention.",
+      "alt": "Graphique en courbes du prix simulé d’un XPI en cents américains, sur une échelle où chaque palier vaut dix fois le précédent. Il part de très en dessous de {start}, atteint environ {tip} au point de bascule typique, culmine près de {peak} pendant la poussée et se situe près de {settle} quarante ans après le lancement. Les lignes en tirets montrent les mêmes trajectoires sans dépenses d’attention ; elles finissent plus bas."
+    },
+    "balance": {
+      "title": "Pourquoi le prix trouve un niveau",
+      "lead": "Sur Lotus, on achète de l’attention en brûlant des XPI, et ce budget se fixe en dollars. Cela ramène le prix vers un niveau.",
+      "high": {
+        "title": "Quand le prix est haut",
+        "body": "Les mêmes dollars brûlent moins de pièces que les mineurs n’en émettent. L’offre augmente et le prix glisse vers le bas."
+      },
+      "low": {
+        "title": "Quand le prix est bas",
+        "body": "Les mêmes dollars brûlent plus de pièces que les mineurs n’en émettent. L’offre diminue et le prix remonte peu à peu."
+      },
+      "level": {
+        "title": "Là où il se stabilise",
+        "body": "Les dollars brûlés en un an égalent les dollars émis. Les détenteurs ne sont pas dilués, et le prix ne monte ensuite qu’au rythme des dépenses d’attention."
+      },
+      "assumption": "L’hypothèse : chaque personne dépense environ {usd} par an en attention d’ici {year}, contre environ {start} au lancement, avec une hausse de {growth} par an hors inflation. {usd} est le seuil d’équilibre dans la simulation sans brûlage : un an de récompenses de traîne, soit environ {tail} de XPI à {price} pièce, répartis entre {users} de personnes.",
+      "result": "Sous cette hypothèse, le prix simulé monte d’une médiane de {burn} par an de {from} à {to}. Sans dépenses d’attention, il baisse de {none} par an. L’équilibre oriente la tendance de long terme ; il n’efface pas les à-coups.",
+      "caveat": "C’est une simulation sous une hypothèse déclarée, pas une prévision."
     },
     "issuance": {
       "title": "Qui est payé, et quand",
@@ -461,7 +481,7 @@
       "settle": {
         "name": "Stabilisation",
         "when": "Les décennies suivantes",
-        "point1": "Le prix se maintient près de {price}",
+        "point1": "Prix près de {price} après quarante ans, de {later} après soixante",
         "point2": "L’amorçage s’est éteint ; la traîne paie la sécurité"
       }
     },

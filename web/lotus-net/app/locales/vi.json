@@ -379,7 +379,7 @@
       "reserve": "XPI dành cho người tham gia sớm. Một nửa được trả trong mười một năm đầu.",
       "window": "là khoảng thời gian điểm bùng phát thường đến nhất trong các mô phỏng.",
       "before": "là giá trị của một XPI trước khi có một triệu người đầu tiên.",
-      "after": "là mức giá mô phỏng ổn định lại sau đợt tăng vọt."
+      "after": "là giá mô phỏng bốn mươi năm sau khi ra mắt, khi chi tiêu cho sự chú ý đốt XPI."
     },
     "adoption": {
       "title": "Chậm rãi, rồi cùng lúc",
@@ -394,8 +394,28 @@
       "early": "Sớm",
       "typical": "Điển hình",
       "late": "Muộn",
-      "note": "Xu Mỹ cho mỗi XPI. Mỗi nấc cao gấp mười lần nấc trước.",
-      "alt": "Biểu đồ đường về giá mô phỏng của một XPI tính bằng xu Mỹ, trên thang đo mà mỗi nấc gấp mười lần nấc trước. Giá khởi đầu thấp hơn nhiều so với {start}, đạt khoảng {tip} tại điểm bùng phát điển hình, lên đỉnh gần {peak} và ổn định quanh {settle}."
+      "noBurn": "Không có chi tiêu cho sự chú ý",
+      "note": "Xu Mỹ cho mỗi XPI. Mỗi nấc cao gấp mười lần nấc trước. Đường nét đứt: cùng các kịch bản đó khi không có chi tiêu cho sự chú ý.",
+      "alt": "Biểu đồ đường về giá mô phỏng của một XPI tính bằng xu Mỹ, trên thang đo mà mỗi nấc gấp mười lần nấc trước. Giá khởi đầu thấp hơn nhiều so với {start}, đạt khoảng {tip} tại điểm bùng phát điển hình, lên đỉnh gần {peak} trong đợt tăng vọt và ở quanh {settle} bốn mươi năm sau khi ra mắt. Các đường nét đứt là cùng các kịch bản đó khi không có chi tiêu cho sự chú ý; chúng kết thúc ở mức thấp hơn."
+    },
+    "balance": {
+      "title": "Vì sao giá tìm được một mức",
+      "lead": "Trên Lotus, người ta mua sự chú ý bằng cách đốt XPI và lập ngân sách cho việc đó bằng đô la. Điều này kéo giá về một mức.",
+      "high": {
+        "title": "Khi giá cao",
+        "body": "Cùng số đô la đó đốt ít coin hơn số thợ đào phát hành. Nguồn cung tăng và giá trôi dần xuống."
+      },
+      "low": {
+        "title": "Khi giá thấp",
+        "body": "Cùng số đô la đó đốt nhiều coin hơn số thợ đào phát hành. Nguồn cung giảm và giá trôi dần lên."
+      },
+      "level": {
+        "title": "Nơi giá dừng lại",
+        "body": "Số đô la bị đốt trong một năm bằng số đô la được phát hành. Người nắm giữ không bị pha loãng, và từ đó giá chỉ tăng nhanh bằng mức tăng của chi tiêu cho sự chú ý."
+      },
+      "assumption": "Giả định: đến năm {year}, mỗi người chi khoảng {usd} mỗi năm cho sự chú ý, tăng từ khoảng {start} lúc ra mắt và tăng {growth} mỗi năm sau lạm phát. {usd} là mức hòa vốn trong lần chạy không có đốt: một năm phần thưởng đuôi, khoảng {tail} XPI với giá {price} mỗi XPI, chia cho {users} người.",
+      "result": "Với giả định đó, giá mô phỏng tăng với trung vị {burn} mỗi năm từ {from} đến {to}. Không có chi tiêu cho sự chú ý, giá giảm {none} mỗi năm. Cơ chế cân bằng này định hướng xu thế dài hạn; nó không xóa bỏ các dao động.",
+      "caveat": "Đây là mô phỏng theo một giả định đã nêu, không phải dự báo."
     },
     "issuance": {
       "title": "Ai được trả, và khi nào",
@@ -461,7 +481,7 @@
       "settle": {
         "name": "Ổn định",
         "when": "Những thập kỷ sau đó",
-        "point1": "Giá giữ quanh {price}",
+        "point1": "Giá quanh {price} sau bốn mươi năm, {later} sau sáu mươi năm",
         "point2": "Phần thưởng khởi đầu đã tắt dần; phần thưởng đuôi trả cho an ninh"
       }
     },

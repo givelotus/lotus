@@ -379,7 +379,7 @@
       "reserve": "XPI für frühe Teilnehmer. Die Hälfte wird in den ersten elf Jahren ausgezahlt.",
       "window": "der Zeitraum, in dem der Kipppunkt in den Simulationen am häufigsten eintritt.",
       "before": "so viel ist ein XPI vor der ersten Million Menschen wert.",
-      "after": "hier pendelt sich der simulierte Preis nach dem Anstieg ein."
+      "after": "der simulierte Preis vierzig Jahre nach dem Start, wenn Ausgaben für Aufmerksamkeit XPI verbrennen."
     },
     "adoption": {
       "title": "Erst langsam, dann schlagartig",
@@ -394,8 +394,28 @@
       "early": "Früh",
       "typical": "Typisch",
       "late": "Spät",
-      "note": "US-Cent pro XPI. Jede Stufe ist das Zehnfache der vorigen.",
-      "alt": "Liniendiagramm des simulierten Preises eines XPI in US-Cent, auf einer Skala, bei der jede Stufe das Zehnfache der vorigen ist. Er beginnt weit unter {start}, erreicht am typischen Kipppunkt etwa {tip}, gipfelt nahe {peak} und pendelt sich nahe {settle} ein."
+      "noBurn": "Ohne Ausgaben für Aufmerksamkeit",
+      "note": "US-Cent pro XPI. Jede Stufe ist das Zehnfache der vorigen. Gestrichelt: dieselben Pfade ohne Ausgaben für Aufmerksamkeit.",
+      "alt": "Liniendiagramm des simulierten Preises eines XPI in US-Cent, auf einer Skala, bei der jede Stufe das Zehnfache der vorigen ist. Er beginnt weit unter {start}, erreicht am typischen Kipppunkt etwa {tip}, gipfelt im Anstieg nahe {peak} und liegt vierzig Jahre nach dem Start nahe {settle}. Gestrichelte Linien zeigen dieselben Pfade ohne Ausgaben für Aufmerksamkeit; sie enden tiefer."
+    },
+    "balance": {
+      "title": "Warum der Preis ein Niveau findet",
+      "lead": "Auf Lotus kauft man Aufmerksamkeit, indem man XPI verbrennt, und das Budget dafür wird in Dollar geplant. Das zieht den Preis zu einem Niveau hin.",
+      "high": {
+        "title": "Wenn der Preis hoch ist",
+        "body": "Dieselben Dollar verbrennen weniger Coins, als die Miner ausgeben. Die Menge wächst und der Preis gibt langsam nach."
+      },
+      "low": {
+        "title": "Wenn der Preis niedrig ist",
+        "body": "Dieselben Dollar verbrennen mehr Coins, als die Miner ausgeben. Die Menge schrumpft und der Preis zieht langsam an."
+      },
+      "level": {
+        "title": "Wo er sich einpendelt",
+        "body": "Die in einem Jahr verbrannten Dollar entsprechen den ausgegebenen Dollar. Halter werden nicht verwässert, und der Preis steigt danach nur so schnell, wie die Ausgaben für Aufmerksamkeit wachsen."
+      },
+      "assumption": "Die Annahme: Jede Person gibt bis {year} etwa {usd} pro Jahr für Aufmerksamkeit aus, ausgehend von etwa {start} zum Start und mit {growth} Wachstum pro Jahr über der Inflation. {usd} ist der Ausgleichsbetrag im Lauf ohne Verbrennung: die Dauerbelohnung eines Jahres, etwa {tail} XPI zu je {price}, verteilt auf {users} Menschen.",
+      "result": "Unter dieser Annahme steigt der simulierte Preis von {from} bis {to} im Median um {burn} pro Jahr. Ohne Ausgaben für Aufmerksamkeit fällt er um {none} pro Jahr. Das Gleichgewicht lenkt den langfristigen Trend; die Schwankungen beseitigt es nicht.",
+      "caveat": "Eine Simulation unter einer genannten Annahme, keine Prognose."
     },
     "issuance": {
       "title": "Wer bezahlt wird, und wann",
@@ -461,7 +481,7 @@
       "settle": {
         "name": "Einpendeln",
         "when": "Die Jahrzehnte danach",
-        "point1": "Preis hält sich nahe {price}",
+        "point1": "Preis nahe {price} nach vierzig Jahren, {later} nach sechzig",
         "point2": "Der Anschub ist ausgelaufen; die Dauerbelohnung bezahlt die Sicherheit"
       }
     },

@@ -379,7 +379,7 @@
       "reserve": "XPI para os primeiros participantes. Metade é paga nos primeiros onze anos.",
       "window": "quando o ponto de virada chega com mais frequência nas simulações.",
       "before": "quanto vale um XPI antes do primeiro milhão de pessoas.",
-      "after": "onde o preço simulado se acomoda depois da alta."
+      "after": "o preço simulado quarenta anos após o lançamento, com o gasto em atenção queimando XPI."
     },
     "adoption": {
       "title": "Devagar e, depois, de uma vez",
@@ -394,8 +394,28 @@
       "early": "Cedo",
       "typical": "Típico",
       "late": "Tarde",
-      "note": "Centavos de dólar por XPI. Cada degrau é dez vezes o anterior.",
-      "alt": "Gráfico de linhas do preço simulado de um XPI em centavos de dólar, em uma escala em que cada degrau é dez vezes o anterior. Começa muito abaixo de {start}, chega a cerca de {tip} no ponto de virada típico, atinge o pico perto de {peak} e se acomoda perto de {settle}."
+      "noBurn": "Sem gasto em atenção",
+      "note": "Centavos de dólar por XPI. Cada degrau é dez vezes o anterior. Linhas tracejadas: as mesmas trajetórias sem gasto em atenção.",
+      "alt": "Gráfico de linhas do preço simulado de um XPI em centavos de dólar, em uma escala em que cada degrau é dez vezes o anterior. Começa muito abaixo de {start}, chega a cerca de {tip} no ponto de virada típico, atinge o pico perto de {peak} durante a alta e fica perto de {settle} quarenta anos após o lançamento. As linhas tracejadas mostram as mesmas trajetórias sem gasto em atenção; elas terminam mais abaixo."
+    },
+    "balance": {
+      "title": "Por que o preço encontra um nível",
+      "lead": "Na Lotus, as pessoas compram atenção queimando XPI e fazem esse orçamento em dólares. Isso puxa o preço para um nível.",
+      "high": {
+        "title": "Quando o preço está alto",
+        "body": "Os mesmos dólares queimam menos moedas do que os mineradores emitem. A oferta cresce e o preço desce aos poucos."
+      },
+      "low": {
+        "title": "Quando o preço está baixo",
+        "body": "Os mesmos dólares queimam mais moedas do que os mineradores emitem. A oferta encolhe e o preço sobe aos poucos."
+      },
+      "level": {
+        "title": "Onde ele se acomoda",
+        "body": "Os dólares queimados em um ano igualam os dólares emitidos. Quem guarda XPI não é diluído, e daí em diante o preço só sobe no ritmo em que cresce o gasto em atenção."
+      },
+      "assumption": "A premissa: cada pessoa gasta cerca de {usd} por ano em atenção até {year}, partindo de cerca de {start} no lançamento e crescendo {growth} ao ano acima da inflação. {usd} é o ponto de equilíbrio na simulação sem queima: um ano de recompensas de cauda, cerca de {tail} de XPI a {price} cada, divididos entre {users} de pessoas.",
+      "result": "Com essa premissa, o preço simulado sobe uma mediana de {burn} ao ano de {from} a {to}. Sem gasto em atenção, ele cai {none} ao ano. O equilíbrio orienta a tendência de longo prazo; não elimina as oscilações.",
+      "caveat": "É uma simulação sob uma premissa declarada, não uma previsão."
     },
     "issuance": {
       "title": "Quem é pago, e quando",
@@ -461,7 +481,7 @@
       "settle": {
         "name": "Acomodação",
         "when": "As décadas seguintes",
-        "point1": "O preço se mantém perto de {price}",
+        "point1": "Preço perto de {price} após quarenta anos e de {later} após sessenta",
         "point2": "O arranque se esgotou; a cauda paga pela segurança"
       }
     },

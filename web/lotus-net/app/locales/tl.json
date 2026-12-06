@@ -379,7 +379,7 @@
       "reserve": "XPI para sa mga maagang kalahok. Kalahati ang naibibigay sa unang labing-isang taon.",
       "window": "kung kailan pinakamadalas dumating ang tipping point sa mga simulation.",
       "before": "ang halaga ng isang XPI bago ang unang isang milyong tao.",
-      "after": "kung saan pumipirmi ang presyo sa simulation pagkatapos ng pagsirit."
+      "after": "ang presyo sa simulation apatnapung taon matapos ang launch, habang sinusunog ng gastos sa atensyon ang XPI."
     },
     "adoption": {
       "title": "Dahan-dahan, tapos biglaan",
@@ -394,8 +394,28 @@
       "early": "Maaga",
       "typical": "Karaniwan",
       "late": "Huli",
-      "note": "US cents bawat XPI. Bawat hakbang pataas ay sampung beses ng nauna.",
-      "alt": "Line chart ng simulated na presyo ng isang XPI sa US cents, sa iskalang bawat hakbang ay sampung beses ng nauna. Nagsisimula ito nang malayong mas mababa sa {start}, umaabot sa mga {tip} sa karaniwang tipping point, tumataas hanggang malapit sa {peak} at pumipirmi malapit sa {settle}."
+      "noBurn": "Walang gastos sa atensyon",
+      "note": "US cents bawat XPI. Bawat hakbang pataas ay sampung beses ng nauna. Putol-putol na linya: ang parehong mga landas kung walang gastos sa atensyon.",
+      "alt": "Line chart ng simulated na presyo ng isang XPI sa US cents, sa iskalang bawat hakbang ay sampung beses ng nauna. Nagsisimula ito nang malayong mas mababa sa {start}, umaabot sa mga {tip} sa karaniwang tipping point, umaabot sa rurok malapit sa {peak} sa pagsirit at nasa mga {settle} apatnapung taon matapos ang launch. Ipinapakita ng mga putol-putol na linya ang parehong mga landas kung walang gastos sa atensyon; mas mababa ang kinahihinatnan ng mga ito."
+    },
+    "balance": {
+      "title": "Bakit nakakahanap ng antas ang presyo",
+      "lead": "Sa Lotus, bumibili ang mga tao ng atensyon sa pagsunog ng XPI, at dolyar ang badyet nila para rito. Hinihila nito ang presyo patungo sa isang antas.",
+      "high": {
+        "title": "Kapag mataas ang presyo",
+        "body": "Mas kaunting coin ang nasusunog ng parehong dolyar kaysa sa inilalabas ng mga minero. Lumalaki ang supply at dahan-dahang bumababa ang presyo."
+      },
+      "low": {
+        "title": "Kapag mababa ang presyo",
+        "body": "Mas maraming coin ang nasusunog ng parehong dolyar kaysa sa inilalabas ng mga minero. Lumiliit ang supply at dahan-dahang tumataas ang presyo."
+      },
+      "level": {
+        "title": "Kung saan ito pumipirmi",
+        "body": "Pantay ang dolyar na nasusunog sa isang taon at ang dolyar na inilalabas. Hindi nababawasan ang halaga ng hawak ng mga may XPI, at mula roon, tumataas lang ang presyo kasimbilis ng paglaki ng gastos sa atensyon."
+      },
+      "assumption": "Ang palagay: pagsapit ng {year}, gumagastos ang bawat tao ng mga {usd} kada taon sa atensyon, mula sa mga {start} sa launch at lumalaki nang {growth} kada taon lampas sa inflation. Ang {usd} ang break-even na halaga sa simulation na walang pagsunog: isang taon ng tail na gantimpala, mga {tail} XPI sa {price} bawat isa, na hinati sa {users} katao.",
+      "result": "Sa palagay na iyon, tumataas ang presyo sa simulation nang median na {burn} kada taon mula {from} hanggang {to}. Kung walang gastos sa atensyon, bumababa ito nang {none} kada taon. Ginagabayan ng balanseng ito ang pangmatagalang direksyon; hindi nito inaalis ang mga pag-alon.",
+      "caveat": "Simulation ito sa ilalim ng isang nakasaad na palagay, hindi forecast."
     },
     "issuance": {
       "title": "Sino ang binabayaran, at kailan",
@@ -461,7 +481,7 @@
       "settle": {
         "name": "Pagpirmi",
         "when": "Ang mga sumunod na dekada",
-        "point1": "Nananatili ang presyo malapit sa {price}",
+        "point1": "Presyong malapit sa {price} pagkaraan ng apatnapung taon, {later} pagkaraan ng animnapu",
         "point2": "Naglaho na ang bootstrap; ang tail ang nagbabayad sa seguridad"
       }
     },
