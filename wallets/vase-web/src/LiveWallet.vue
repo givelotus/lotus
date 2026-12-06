@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
 import { LOTUS_V2_DUST_ATOMS, LOTUS_V2_FEE_PER_BYTE, LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
@@ -22,6 +22,7 @@ import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
+import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
@@ -208,6 +209,14 @@ const visiblePayments = computed(() => {
   return history.value?.filter((record) => (!normalizedPaymentId.value || record.txid === normalizedPaymentId.value)
     && (!contactFilter.value || record.recipient?.toLowerCase() === contactFilter.value));
 });
+const historyLimit = ref(HISTORY_PAGE_SIZE);
+const paginatedPayments = computed(() => paginatePayments(visiblePayments.value, historyLimit.value));
+watch([paymentId, contactFilter], () => {
+  historyLimit.value = HISTORY_PAGE_SIZE;
+});
+function showMorePayments() {
+  historyLimit.value = nextHistoryLimit(historyLimit.value);
+}
 const historyStatus = computed(() => {
   if (syncing.value && history.value) return 'Refreshing payments… Showing the last loaded history.';
   if (chainBusy.value) return 'Checking for payments…';
@@ -227,6 +236,7 @@ async function show(next) {
   error.value = '';
   copyStatus.value = '';
   contactStatus.value = '';
+  if (next === 'history') historyLimit.value = HISTORY_PAGE_SIZE;
   screen.value = next;
   await nextTick();
   title.value?.focus();
@@ -745,7 +755,11 @@ onBeforeUnmount(() => {
 
     <section v-else class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
       <header class="toolbar">
-        <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">‹</button>
+        <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
         <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
       </header>
       <p v-if="error || (screen === 'send' && syncError)" role="alert" class="error">
@@ -853,8 +867,12 @@ onBeforeUnmount(() => {
           </template>
           <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
         </p>
-        <ActivityList v-if="visiblePayments && (visiblePayments.length || (historyFresh && !normalizedPaymentId))"
-          :records="visiblePayments" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
+        <ActivityList v-if="paginatedPayments.items && (paginatedPayments.items.length || (historyFresh && !normalizedPaymentId))"
+          :records="paginatedPayments.items" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
+        <div v-if="paginatedPayments.hasMore" class="history-pagination">
+          <p class="small muted">Showing {{ paginatedPayments.items.length }} of {{ visiblePayments.length }} payments.</p>
+          <button type="button" class="secondary" @click="showMorePayments">Show more</button>
+        </div>
       </template>
 
       <slot v-else-if="screen === 'settings'" name="settings" />
@@ -999,6 +1017,8 @@ onBeforeUnmount(() => {
 }
 .recent-payments h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
 .history-preview-hint { margin-block: .75rem 0; }
+.history-pagination { display: grid; gap: .5rem; margin-top: .85rem; }
+.history-pagination p { margin: 0; text-align: center; }
 .home-links button { font-size: .85rem; padding: .4rem .8rem; min-height: 44px; }
 .empty-onboarding {
   margin-top: 1rem;
@@ -1084,6 +1104,7 @@ onBeforeUnmount(() => {
 .live-wallet .toolbar button {
   position: static;
   width: 44px;
+  height: 44px;
   padding: 0;
 }
 .live-wallet .toolbar h1 { text-align: center; overflow-wrap: anywhere; }

@@ -211,7 +211,11 @@ function decide(approved) {
     </section>
     <section v-else ref="panel" class="panel" tabindex="-1" aria-labelledby="screen-title">
       <header class="toolbar">
-        <button v-if="!approvalSurface" type="button" :aria-label="backLabel" @click="goBack">‹</button>
+        <button v-if="!approvalSurface" type="button" :aria-label="backLabel" @click="goBack">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
         <h1 id="screen-title" ref="heading" tabindex="-1">{{ title }}</h1>
       </header>
       <p class="fixture">Preview · No node connected</p>
