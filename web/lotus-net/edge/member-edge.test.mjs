@@ -507,3 +507,42 @@ test('Sponsorship Stripe webhook route requires flag, forwards Stripe-Signature,
     assert.equal(capturedHeaders.get('cookie'), null)
   })
 })
+
+test('shared account routes stay exact-method, exact-origin, no-query JSON boundaries', async () => {
+  const routes = [
+    ['GET', 'account'],
+    ['POST', 'opaque/login/start'], ['POST', 'opaque/login/finish'],
+    ['POST', 'opaque/register/start'], ['POST', 'opaque/register/finish'],
+    ['POST', 'passkey/register/begin'], ['POST', 'passkey/register/finish'],
+    ['POST', 'passkey/login/begin'], ['POST', 'passkey/login/finish'],
+    ['GET', 'passkey/list'], ['POST', 'passkey/remove'],
+    ['POST', 'email-change/start'], ['POST', 'email-change/finish'], ['POST', 'vase-assertion'],
+  ]
+  let calls = 0
+  await withMockFetch(async (url, init) => {
+    calls++
+    assert.equal(init.headers.get('origin'), SITE_ORIGIN)
+    assert.equal(init.headers.get('cookie'), '__Host-lotus.citizens_session=fixture')
+    assert.equal(init.headers.get('x-lotus-citizens-edge'), VALID_SECRET)
+    return Response.json({ ok: true })
+  }, async () => {
+    for (const [method, path] of routes) {
+      const target = SITE_ORIGIN + '/api/auth/' + path
+      const input = (url, verb, origin = SITE_ORIGIN) => new Request(url, {
+        method: verb,
+        headers: {
+          'origin': origin, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.10',
+          'cookie': '__Host-lotus.citizens_session=fixture; irrelevant=secret',
+        },
+        ...(verb === 'POST' ? {body: '{}'} : {}),
+      })
+      const ok = await worker.fetch(input(target, method), enabledEnv())
+      assert.equal(ok.status, 200)
+      assert.equal(ok.headers.get('cache-control'), 'no-store')
+      assert.equal((await worker.fetch(input(target + '?leak=1', method), enabledEnv())).status, 404)
+      assert.equal((await worker.fetch(input(target, method === 'GET' ? 'POST' : 'GET'), enabledEnv())).status, 404)
+      assert.equal((await worker.fetch(input(target, method, 'https://unrelated.example.test'), enabledEnv())).status, 403)
+    }
+  })
+  assert.equal(calls, routes.length)
+})
