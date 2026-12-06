@@ -193,6 +193,8 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | **[Message Signing (`message-signing.md`)](message-signing.md)** | Off-chain application message signatures and compact branch-membership proofs. |
 | **[PSBT Profile (`psbt.md`)](psbt.md)** | Native Lotus Partially Signed Transaction interchange format and hardware-wallet signing vectors. |
 | **[Browser Connect (`browser-connect.md`)](browser-connect.md)** | Privacy-preserving W3C `MessageChannel` (`lotus-connect/1`) dApp-to-wallet capability protocol with zero supercookie tracking. |
+| **[Open Handle Discovery (`open-handle-discovery.md`)](open-handle-discovery.md)** | Brand-neutral `open-handle/1` handle discovery (`_handle` DNS, `/.well-known/handle.json`, RFC 8785 JCS signed records, CAIP-2 payments, and NIP-05/LNURL-pay projections). |
+| **[Wallet Deep-Links (`wallet-deep-links.md`)](wallet-deep-links.md)** | Multi-wallet `lotus:` URI v1 action dispatch (`lotus:pay`, `lotus:receive`, `lotus:sign`) and origin-bound HTTPS receive-callback protocol. |
 | **[Worked Smart Contract Examples (`examples/README.md`)](examples/README.md)** | Executable contract gallery, EVM-to-Lotus porting guides ([ERC-20](examples/evm-porting/erc20.md), [ERC-721](examples/evm-porting/erc721.md), [AMMs & Markets](examples/evm-porting/markets.md), [Controls](examples/evm-porting/controls.md)), and test vectors. |
 
 ### Networking, Pre-Consensus & Verification
