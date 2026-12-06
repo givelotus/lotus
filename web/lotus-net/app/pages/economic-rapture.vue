@@ -54,7 +54,7 @@ async function toggleFullscreen() {
   }
   if (document.fullscreenEnabled && stage.value?.requestFullscreen) {
     try {
-      await stage.value.requestFullscreen()
+      await Promise.race([stage.value.requestFullscreen(), new Promise((resolve) => setTimeout(resolve, 200))])
       if (document.fullscreenElement === stage.value) return
     } catch {
       // Headless or embedded browsers may reject requestFullscreen(); use CSS expanded mode.
