@@ -81,22 +81,30 @@ function showError(failure) {
   else if(code?.startsWith('PASSKEY_')) error.value='Could not use this passkey. Use your Lotus account password or recovery code.';
   else error.value=failure instanceof Error ? failure.message : 'Could not complete the wallet action.';
 }
+let activeBusyOwner;
+function releaseBusy(owner) {
+  if(!owner || activeBusyOwner!==owner)return;
+  activeBusyOwner=undefined;
+  emit('busy-change',{owner,busy:false});
+}
 async function run(action) {
   if(pending.value || props.busy)return;
   const current=++operation;
+  const owner=Symbol('account-action');
+  activeBusyOwner=owner;
   pending.value=true;
-  emit('busy-change',true);
+  emit('busy-change',{owner,busy:true});
   error.value=status.value='';
-  try{await action(()=>{if(current!==operation)throw new Error('The wallet action was cancelled.');});}
+  try{await action(()=>{if(current!==operation)throw new Error('The wallet action was cancelled.');},owner);}
   catch(failure){if(current===operation)showError(failure);}
-  finally {pending.value=false;emit('busy-change',false);}
+  finally {if(activeBusyOwner===owner){pending.value=false;releaseBusy(owner);}}
 }
 function getCredential() {
   if(!auth.value) throw new Error('Sign in again.');
   return walletCredential(auth.value,freshPassword.value?'opaque-export':'webauthn-prf');
 }
 function authenticate(method) {
-  return run(async(check)=>{
+  return run(async(check,busyOwner)=>{
     clearCredentialsExceptPassword();
     const pwd=password.value;
     password.value='';
@@ -117,7 +125,7 @@ function authenticate(method) {
       } else if(refreshingLocked.value && !props.unlocked && localWallet.value) {
         status.value='Choose to retrieve and verify the latest encrypted server copy of this wallet.';
       } else if(localWallet.value && !props.unlocked && !recovering.value) {
-        await props.perform('unlock',{auth:auth.value,authority,credential:getCredential(),check});
+        await props.perform('unlock',{auth:auth.value,authority,credential:getCredential(),check,busyOwner});
         dispose();
       } else if(!props.unlocked && localWallet.value && recovering.value) {
         status.value='Enter the private recovery code or required number of shares for this wallet. It will be verified and encrypted locally.';
@@ -129,7 +137,7 @@ function authenticate(method) {
           ? 'Choose the encrypted wallet you want to restore.'
           : 'No encrypted backups exist on this network.';
       } else if(localWallet.value) {
-        const record=await props.perform('status',{auth:auth.value,authority,credential:getCredential(),check});
+        const record=await props.perform('status',{auth:auth.value,authority,credential:getCredential(),check,busyOwner});
         check();
         status.value=record?.deleted?'The server backup has been deleted.'
           : record?'Server backup revision '+record.revision+'.':'No server backup has been created.';
@@ -144,14 +152,14 @@ function clearCredentialsExceptPassword() {
   password.value=pwd;
 }
 function offlineUnlock(mapping) {
-  return run(async(check)=>{
-    await props.perform('offline-passkey',{authority:accountClient(),mapping,check});
+  return run(async(check,busyOwner)=>{
+    await props.perform('offline-passkey',{authority:accountClient(),mapping,check,busyOwner});
     dispose();
   });
 }
 function action(name) {
-  return run(async(check)=>{
-    const args={auth:auth.value,authority,credential:getCredential(),check,selected:selectedBackup.value,
+  return run(async(check,busyOwner)=>{
+    const args={auth:auth.value,authority,credential:getCredential(),check,busyOwner,selected:selectedBackup.value,
       legacyPassword:legacyPassword.value,recoveryCode:recoveryCode.value,
       confirm:name==='recover-account-server'?confirmRemoteRecovery.value:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
       allowUnreadableReplacement:confirmUnreadableReplacement.value,
@@ -251,7 +259,7 @@ function cancel() {
   status.value='';
 }
 watch(()=>props.unlocked,()=>dispose());
-onBeforeUnmount(dispose);
+onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 </script>
 <template>
   <section class="wallet-setting account-wallet-panel" aria-labelledby="lotus-account-heading">

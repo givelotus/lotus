@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
 import { LOTUS_V2_DUST_ATOMS, LOTUS_V2_FEE_PER_BYTE, LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
@@ -57,6 +57,8 @@ const busy = ref(false);
 const error = ref('');
 let wallet;
 let mounted = true;
+let didMount = false;
+let initialSyncStarted = false;
 let paymentRequestConsumed = false;
 
 const normalizedRecipient = computed(() => recipient.value.trim().toLowerCase());
@@ -151,12 +153,16 @@ async function update(action) {
 }
 
 async function sync() {
+  if(busy.value || props.externalBusy || !mounted)return;
+  initialSyncStarted=true;
   await update(async () => {
     historyFresh.value = false;
     const client = wallet ?? await openVaseWallet(props.seed);
     if (!mounted) return;
     wallet = client;
-    balance.value = await client.getBalance();
+    const nextBalance=await client.getBalance();
+    if(!mounted)return;
+    balance.value=nextBalance;
     await updateHistory();
     if (!paymentRequestConsumed && props.paymentRequest) {
       await applyPaymentRequest(props.paymentRequest);
@@ -416,10 +422,15 @@ async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
 
+function maybeInitialSync() {
+  if(didMount && mounted && !initialSyncStarted && !busy.value && !props.externalBusy)void sync();
+}
+watch([()=>props.externalBusy,busy],maybeInitialSync);
 onMounted(() => {
+  didMount=true;
   refreshContacts();
   if (screen.value === 'history') title.value?.focus();
-  sync();
+  maybeInitialSync();
 });
 onBeforeUnmount(() => {
   mounted = false;
