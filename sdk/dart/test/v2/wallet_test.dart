@@ -1,0 +1,302 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:hex/hex.dart';
+import 'package:lotus_dart/v2.dart';
+import 'package:test/test.dart';
+
+Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
+String _h(List<int> b) => HEX.encode(b);
+final _zeroAux = Uint8List(32);
+
+void main() {
+  final fixture =
+      jsonDecode(
+            File(
+              '../fixtures/vase-v2-regtest/v2_transactions.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final scenarios = (fixture['scenarios'] as List).cast<Map<String, dynamic>>();
+
+  group('compiler transaction-runtime vectors', () {
+    for (final s in scenarios) {
+      test(s['name'], () {
+        final chainId = s['name'].endsWith(', regtest') == true
+            ? V2Network.regtest.chainId
+            : _hex(s['chain_id']);
+        expect(HEX.encode(chainId), s['chain_id']);
+        final ins = (s['inputs'] as List).cast<Map<String, dynamic>>();
+        final keys = [
+          for (final i in ins) V2KeyPair.fromSecret(_hex(i['secret'])),
+        ];
+        for (var n = 0; n < ins.length; n++) {
+          expect(_h(keys[n].xOnlyPublicKey), ins[n]['xonly']);
+          expect(_h(keys[n].branchRoot), ins[n]['coin_root']);
+        }
+        final tx = V2Transaction(
+          lock: BigInt.parse(s['lock']),
+          inputs: [
+            for (var n = 0; n < ins.length; n++)
+              V2Input.spend(
+                prevTxid: _hex(ins[n]['prev_txid']),
+                prevIndex: ins[n]['prev_index'],
+                witnesses: [keys[n].unsignedWitness()],
+              ),
+          ],
+          outputs: [
+            for (final o in (s['outputs'] as List).cast<Map<String, dynamic>>())
+              V2Output.payment(BigInt.parse(o['value']), _hex(o['root'])),
+          ],
+        );
+        expect(_h(tx.encode()), s['unsigned_wire']);
+        final coins = [
+          for (var n = 0; n < ins.length; n++)
+            V2Output.payment(BigInt.parse(ins[n]['value']), keys[n].branchRoot),
+        ];
+        final digests = (s['digests'] as List).cast<String>();
+        for (var n = 0; n < ins.length; n++) {
+          final m = v2SignatureMessage(
+            tx: tx,
+            chainId: chainId,
+            coins: coins,
+            inputIndex: n,
+            witnessIndex: 0,
+          );
+          expect(_h(m), digests[n]);
+          tx.inputs[n].witnesses[0].arguments[0] = keys[n].sign(
+            m,
+            auxRand: _zeroAux,
+          );
+        }
+        expect(_h(tx.encode()), s['wire']);
+        final ids = tx.identities(chainId);
+        expect(_h(ids.txid), s['txid']);
+        expect(_h(ids.txhash), s['txhash']);
+      });
+    }
+  });
+
+  group('fee policy', () {
+    test('recommended values and vsize', () {
+      const p = V2FeePolicy.recommended;
+      expect(p.feePerKb, BigInt.from(1000000));
+      expect(p.dustLimit, BigInt.from(546000));
+      expect(p.requiredFee(287, 1), BigInt.from(287000));
+      // vsize is max(size, sigChecks * 50).
+      expect(p.requiredFee(100, 3), BigInt.from(150000));
+      // ceil, never zero.
+      expect(V2FeePolicy.publicTestnet.requiredFee(1, 0), BigInt.one);
+      expect(V2FeePolicy.publicTestnet.requiredFee(287, 1), BigInt.from(287));
+      expect(V2FeePolicy.publicTestnet.dustLimit, BigInt.from(546000));
+      expect(
+        const V2FeePolicy(feePerKb: 1500).requiredFee(3, 0),
+        BigInt.from(5),
+      );
+    });
+    test('a keyhash input, an output and the header have fixed sizes', () {
+      expect(v2KeyHashInputSize, 181);
+      expect(v2PaymentOutputSize, 45);
+      expect(v2EstimateKeyHashPaymentSize(1, 2), 287);
+      expect(v2EstimateKeyHashPaymentSize(2, 1), 16 + 2 * 181 + 45);
+    });
+  });
+
+  group('buildV2Payment', () {
+    final s = scenarios.first;
+    final input = (s['inputs'] as List).first as Map<String, dynamic>;
+    late final key = V2KeyPair.fromSecret(_hex(input['secret']));
+    late final recipient = V2KeyPair.fromSecret(
+      _hex('${'0' * 63}2'),
+    ).address(V2Network.regtest);
+    late final change = V2KeyPair.fromSecret(_hex('${'0' * 63}3'));
+    late final coin = V2SpendableCoin(
+      txid: _hex(input['prev_txid']),
+      outIndex: 0,
+      output: V2Output.payment(BigInt.parse(input['value']), key.branchRoot),
+      key: key,
+      height: 1,
+      isCoinbase: true,
+    );
+
+    test('pays the recipient, returns change and pays the exact fee', () {
+      final built = buildV2Payment(
+        network: V2Network.regtest,
+        coins: [coin],
+        recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
+        changeBranchRoot: change.branchRoot,
+        tipHeight: 200,
+        auxRand: () => _zeroAux,
+      );
+      expect(built.wire.length, 287);
+      expect(built.fee, BigInt.from(287000));
+      expect(built.tx.outputs[0].value, BigInt.from(1000000000));
+      expect(
+        built.tx.outputs[1].value,
+        BigInt.from(5000000000 - 1000000000 - 287000),
+      );
+      expect(built.tx.outputs[0].branches.single, recipient.branchRoot);
+      final decoded = V2Transaction.decode(built.wire);
+      final m = v2SignatureMessage(
+        tx: decoded,
+        chainId: V2Network.regtest.chainId,
+        coins: [coin.output],
+        inputIndex: 0,
+        witnessIndex: 0,
+      );
+      final args = decoded.inputs[0].witnesses[0].arguments;
+      expect(verifyV2Signature(args[0], m, key.xOnlyPublicKey), isTrue);
+      expect(args[1], key.xOnlyPublicKey);
+      expect(built.txid, decoded.identities(V2Network.regtest.chainId).txid);
+    });
+
+    test('drops change below the dust limit into the fee', () {
+      final amount =
+          BigInt.from(5000000000) - BigInt.from(246000) - BigInt.from(500000);
+      final built = buildV2Payment(
+        network: V2Network.regtest,
+        coins: [coin],
+        recipients: [V2Recipient(recipient, amount)],
+        changeBranchRoot: change.branchRoot,
+        tipHeight: 200,
+        auxRand: () => _zeroAux,
+      );
+      expect(built.tx.outputs.length, 1);
+      expect(built.fee, BigInt.from(5000000000) - amount);
+      expect(built.change, isNull);
+    });
+
+    test(
+      'refuses immature coinbase coins, dust, other networks and shortfalls',
+      () {
+        expect(
+          () => buildV2Payment(
+            network: V2Network.regtest,
+            coins: [coin],
+            recipients: [V2Recipient(recipient, BigInt.from(1000))],
+            changeBranchRoot: change.branchRoot,
+            tipHeight: 200,
+            auxRand: () => _zeroAux,
+          ),
+          throwsA(
+            isA<V2PaymentException>().having(
+              (e) => e.reason,
+              'reason',
+              'Amount is below the Lotus payment minimum.',
+            ),
+          ),
+        );
+        expect(
+          () => buildV2Payment(
+            network: V2Network.regtest,
+            coins: [coin],
+            recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
+            changeBranchRoot: change.branchRoot,
+            tipHeight: 99,
+            auxRand: () => _zeroAux,
+          ),
+          throwsA(
+            isA<V2PaymentException>().having(
+              (e) => e.reason,
+              'reason',
+              'insufficient funds',
+            ),
+          ),
+        );
+        expect(
+          () => buildV2Payment(
+            network: V2Network.regtest,
+            coins: [coin],
+            recipients: [
+              V2Recipient(
+                V2Address.root(V2Network.mainnet, Uint8List(32)),
+                BigInt.from(1000000000),
+              ),
+            ],
+            changeBranchRoot: change.branchRoot,
+            tipHeight: 200,
+            auxRand: () => _zeroAux,
+          ),
+          throwsA(
+            isA<V2PaymentException>().having(
+              (e) => e.reason,
+              'reason',
+              'wrong network',
+            ),
+          ),
+        );
+        expect(
+          () => buildV2Payment(
+            network: V2Network.regtest,
+            coins: [coin],
+            recipients: [V2Recipient(recipient, BigInt.from(4999999999))],
+            changeBranchRoot: change.branchRoot,
+            tipHeight: 200,
+            auxRand: () => _zeroAux,
+          ),
+          throwsA(
+            isA<V2PaymentException>().having(
+              (e) => e.reason,
+              'reason',
+              'insufficient funds',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('auxiliary randomness must be 32 bytes and fresh per signature', () {
+      var calls = 0;
+      buildV2Payment(
+        network: V2Network.regtest,
+        coins: [coin],
+        recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
+        changeBranchRoot: change.branchRoot,
+        tipHeight: 200,
+        auxRand: () {
+          calls++;
+          return Uint8List(32);
+        },
+      );
+      expect(calls, 1);
+      expect(
+        () => buildV2Payment(
+          network: V2Network.regtest,
+          coins: [coin],
+          recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
+          changeBranchRoot: change.branchRoot,
+          tipHeight: 200,
+          auxRand: () => Uint8List(31),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  test('HD derivation uses the V2 account path and is deterministic', () {
+    const mnemonic =
+        'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+    final a = deriveV2Keys(
+      mnemonic: mnemonic,
+      change: false,
+      start: 0,
+      count: 2,
+    );
+    final b = deriveV2Keys(
+      mnemonic: mnemonic,
+      change: false,
+      start: 1,
+      count: 1,
+    );
+    expect(a[1].xOnlyPublicKey, b[0].xOnlyPublicKey);
+    final c = deriveV2Keys(
+      mnemonic: mnemonic,
+      change: true,
+      start: 0,
+      count: 1,
+    );
+    expect(c[0].xOnlyPublicKey, isNot(a[0].xOnlyPublicKey));
+    expect(v2AccountPath, "m/86'/10605'/0'");
+  });
+}

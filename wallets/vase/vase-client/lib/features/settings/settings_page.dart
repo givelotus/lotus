@@ -175,12 +175,10 @@ class SettingsPage extends HookWidget {
           ),
           actions: [
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 final mnemonicGenerator = Mnemonic();
                 final enteredSeed = newSeedController.text.trim().toLowerCase();
-                final enteredPassword = newPasswordController.text
-                    .trim()
-                    .toLowerCase();
+                final enteredPassword = newPasswordController.text;
 
                 if (!mnemonicGenerator.validateMnemonic(enteredSeed)) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -193,9 +191,18 @@ class SettingsPage extends HookWidget {
                 }
 
                 final walletModel = context.read<WalletModel>();
-                // This will regenerate everything
-                walletModel.setSeed(enteredSeed, password: enteredPassword);
-                Navigator.of(context).pop();
+                try {
+                  await walletModel.setSeed(
+                    enteredSeed,
+                    password: enteredPassword,
+                  );
+                  if (context.mounted) Navigator.of(context).pop();
+                } catch (_) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Could not save the wallet.')),
+                  );
+                }
               },
               child: const Text('Save'),
             ),

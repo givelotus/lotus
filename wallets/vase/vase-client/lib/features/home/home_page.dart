@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lotus_dart/utils/parse_uri.dart';
+import 'package:vase/utils/payment.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/features/send/qr_view.dart';
 import 'package:vase/features/send/send_model.dart';
@@ -44,18 +44,20 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  bool get _scannerActive =>
+      widget.active &&
+      !_detailsOpen &&
+      (ModalRoute.isCurrentOf(context) ?? true);
+
   void _onScan(String? result) {
-    if (!widget.active ||
-        _detailsOpen ||
+    if (!mounted ||
+        !_scannerActive ||
         result == null ||
         result.trim().isEmpty) {
       return;
     }
     try {
-      final payment = parseSendURI(result);
-      if (payment.address.isEmpty || payment.amount < BigInt.zero) {
-        throw const FormatException('Invalid payment');
-      }
+      final payment = parsePayment(result);
       final send = context.read<SendModel>();
       send.setPayment(payment.address, payment.amount);
       _openPage('/send');
@@ -82,7 +84,7 @@ class _HomePageState extends State<HomePage> {
         onVerticalDragStart: (_) => _verticalDrag = 0,
         onVerticalDragUpdate: (details) => _verticalDrag += details.delta.dy,
         onVerticalDragEnd: (_) {
-          if (widget.active && !_detailsOpen && _verticalDrag >= 64) {
+          if (_scannerActive && _verticalDrag >= 64) {
             _openPage('/settings');
           }
           _verticalDrag = 0;
@@ -91,7 +93,7 @@ class _HomePageState extends State<HomePage> {
           fit: StackFit.expand,
           children: [
             // Unmount the camera while another page is open, then resume on return.
-            if (widget.active && !_detailsOpen)
+            if (_scannerActive)
               widget.scannerBuilder?.call(_onScan) ??
                   QRView(onScanResult: _onScan)
             else

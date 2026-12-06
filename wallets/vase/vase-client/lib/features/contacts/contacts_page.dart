@@ -32,24 +32,49 @@ class _ContactsPageState extends State<ContactsPage>
   List<DeviceContactLink> _phoneContacts = [];
   PermissionStatus? _permission;
   String? _syncError;
-  bool _syncing = false, _syncAgain = false, _permissionAttempted = false;
+  bool _syncing = false,
+      _syncAgain = false,
+      _permissionAttempted = false,
+      _phoneSyncEnabled = false;
   StreamSubscription<void>? _changes;
 
-  Future<void> _sync() async {
-    if (!mounted || !widget.active || !widget.deviceContacts.supported) return;
+  Future<void> _enablePhoneSync() async {
+    if (!mounted || !widget.deviceContacts.supported) return;
+    if (!_phoneSyncEnabled) {
+      setState(() => _phoneSyncEnabled = true);
+      _changes ??= widget.deviceContacts.changes.listen(
+        (_) => _sync(),
+        onError: (Object _) {
+          if (mounted) {
+            setState(() => _syncError = 'Phone contacts could not refresh.');
+          }
+        },
+      );
+    }
+    await _sync(requestPermission: true);
+  }
+
+  Future<void> _sync({bool requestPermission = false}) async {
+    if (!mounted ||
+        !widget.active ||
+        !widget.deviceContacts.supported ||
+        !_phoneSyncEnabled) {
+      return;
+    }
     if (_syncing) {
       _syncAgain = true;
       return;
     }
     setState(() => _syncing = true);
     try {
+      var shouldRequest = requestPermission && !_permissionAttempted;
       do {
         _syncAgain = false;
-        final request = !_permissionAttempted;
-        _permissionAttempted = true;
+        if (shouldRequest) _permissionAttempted = true;
         final snapshot = await widget.deviceContacts.read(
-          requestPermission: request,
+          requestPermission: shouldRequest,
         );
+        shouldRequest = false;
         if (!mounted) return;
         setState(() {
           _permission = snapshot.status;
@@ -68,13 +93,13 @@ class _ContactsPageState extends State<ContactsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _sync();
+    if (state == AppLifecycleState.resumed && _phoneSyncEnabled) _sync();
   }
 
   @override
   void didUpdateWidget(ContactsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _sync();
+    if (widget.active && !oldWidget.active && _phoneSyncEnabled) _sync();
   }
 
   @override
@@ -82,17 +107,6 @@ class _ContactsPageState extends State<ContactsPage>
     super.initState();
     _model.load();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.deviceContacts.supported) {
-      _changes = widget.deviceContacts.changes.listen(
-        (_) => _sync(),
-        onError: (Object _) {
-          if (mounted) {
-            setState(() => _syncError = 'Phone contacts could not refresh.');
-          }
-        },
-      );
-      WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
-    }
   }
 
   @override
@@ -110,16 +124,11 @@ class _ContactsPageState extends State<ContactsPage>
   }
 
   Future<void> _edit({WalletContact? contact, DeviceContactLink? link}) async {
-    final phoneUpdate = await showDialog<WalletContact>(
+    await showDialog<void>(
       context: context,
-      builder: (_) => _ContactEditor(
-        model: _model,
-        contact: contact,
-        link: link,
-        canWritePhone: widget.deviceContacts.supported,
-      ),
+      builder: (_) =>
+          _ContactEditor(model: _model, contact: contact, link: link),
     );
-    if (phoneUpdate != null && mounted) await _writePhone(phoneUpdate);
   }
 
   Future<void> _pick({WalletContact? contact}) async {
@@ -159,40 +168,6 @@ class _ContactsPageState extends State<ContactsPage>
       await _model.remove(contact.id);
     } catch (_) {
       _message('Unable to save contacts');
-    }
-  }
-
-  Future<void> _writePhone(WalletContact contact) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Save address to phone contact?'),
-        content: Text(
-          'Save this address in the Lotus XPI website field of the linked phone contact for ${contact.name}? Existing Lotus XPI fields will be replaced. Other fields, including the phone contact name, are kept. Your Vase copy is already saved.\n\nAddress:\n\n${contact.address}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save address'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
-    setState(() => _deviceBusy = true);
-    try {
-      await widget.deviceContacts.writeAddress(contact);
-      _message('Address saved to phone contact');
-    } catch (_) {
-      _message(
-        'Unable to update phone contact. Check its availability and contacts permission.',
-      );
-    } finally {
-      if (mounted) setState(() => _deviceBusy = false);
     }
   }
 
@@ -268,52 +243,71 @@ class _ContactsPageState extends State<ContactsPage>
             : Column(
                 children: [
                   if (widget.deviceContacts.supported)
-                    ListTile(
-                      dense: true,
-                      title: Text(
-                        _syncError ??
-                            (_permission == PermissionStatus.limited
-                                ? 'Showing selected phone contacts'
-                                : _permission == PermissionStatus.granted
-                                ? 'Phone contacts synced'
-                                : _syncing
-                                ? 'Loading phone contacts…'
-                                : 'Allow Contacts access in Settings to sync your phone contacts'),
-                      ),
-                      trailing: _syncing
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : IconButton(
-                              tooltip:
-                                  _syncError != null ||
-                                      _permission == PermissionStatus.granted
-                                  ? 'Refresh phone contacts'
-                                  : 'Manage contacts access',
-                              icon: Icon(
-                                _syncError != null ||
-                                        _permission == PermissionStatus.granted
-                                    ? Icons.refresh
-                                    : Icons.settings,
-                              ),
-                              onPressed: () async {
-                                if (_syncError != null ||
-                                    _permission == PermissionStatus.granted) {
-                                  await _sync();
-                                } else {
-                                  try {
-                                    await widget.deviceContacts.openSettings();
-                                  } catch (_) {
-                                    _message(
-                                      'Unable to open contacts settings',
-                                    );
-                                  }
-                                }
-                              },
+                    !_phoneSyncEnabled
+                        ? ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.contact_phone_outlined),
+                            title: const Text(
+                              'Import / Sync from phone contacts',
                             ),
-                    ),
+                            subtitle: const Text(
+                              'Read-only. Vase never writes to phone contacts.',
+                            ),
+                            trailing: const Icon(Icons.sync),
+                            onTap: enabled ? _enablePhoneSync : null,
+                          )
+                        : ListTile(
+                            dense: true,
+                            title: Text(
+                              _syncError ??
+                                  (_permission == PermissionStatus.limited
+                                      ? 'Showing selected phone contacts'
+                                      : _permission == PermissionStatus.granted
+                                      ? 'Phone contacts synced (read-only)'
+                                      : _syncing
+                                      ? 'Loading phone contacts…'
+                                      : 'Allow Contacts access in Settings to sync your phone contacts'),
+                            ),
+                            trailing: _syncing
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : IconButton(
+                                    tooltip:
+                                        _syncError != null ||
+                                            _permission ==
+                                                PermissionStatus.granted
+                                        ? 'Refresh phone contacts'
+                                        : 'Manage contacts access',
+                                    icon: Icon(
+                                      _syncError != null ||
+                                              _permission ==
+                                                  PermissionStatus.granted
+                                          ? Icons.refresh
+                                          : Icons.settings,
+                                    ),
+                                    onPressed: () async {
+                                      if (_syncError != null ||
+                                          _permission ==
+                                              PermissionStatus.granted) {
+                                        await _sync();
+                                      } else {
+                                        try {
+                                          await widget.deviceContacts
+                                              .openSettings();
+                                        } catch (_) {
+                                          _message(
+                                            'Unable to open contacts settings',
+                                          );
+                                        }
+                                      }
+                                    },
+                                  ),
+                          ),
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: TextField(
@@ -436,8 +430,6 @@ class _ContactsPageState extends State<ContactsPage>
                                         _message('Address copied');
                                       case 'link':
                                         await _pick(contact: contact);
-                                      case 'phone':
-                                        await _writePhone(contact);
                                       case 'delete':
                                         await _delete(contact);
                                     }
@@ -455,14 +447,6 @@ class _ContactsPageState extends State<ContactsPage>
                                       const PopupMenuItem(
                                         value: 'link',
                                         child: Text('Link phone contact'),
-                                      ),
-                                    if (widget.deviceContacts.supported &&
-                                        contact.deviceContactId != null)
-                                      const PopupMenuItem(
-                                        value: 'phone',
-                                        child: Text(
-                                          'Save address to phone contact',
-                                        ),
                                       ),
                                     const PopupMenuItem(
                                       value: 'delete',
@@ -482,13 +466,7 @@ class _ContactsPageState extends State<ContactsPage>
 }
 
 class _ContactEditor extends StatefulWidget {
-  const _ContactEditor({
-    required this.model,
-    this.contact,
-    this.link,
-    required this.canWritePhone,
-  });
-  final bool canWritePhone;
+  const _ContactEditor({required this.model, this.contact, this.link});
   final ContactsModel model;
   final WalletContact? contact;
   final DeviceContactLink? link;
@@ -505,7 +483,6 @@ class _ContactEditorState extends State<_ContactEditor> {
   );
   final _addressFocus = FocusNode();
   bool _saving = false;
-  bool _saveToPhone = false;
   String? _error;
   @override
   void dispose() {
@@ -519,9 +496,9 @@ class _ContactEditorState extends State<_ContactEditor> {
     if (_saving) return;
     try {
       if (_name.text.trim().isEmpty) throw const FormatException();
-      contactAddress(_address.text);
+      contactAddress(_address.text, network: widget.model.network);
     } catch (_) {
-      setState(() => _error = 'Enter a name and valid Lotus mainnet address');
+      setState(() => _error = 'Enter a name and valid Lotus address');
       return;
     }
     setState(() {
@@ -535,19 +512,7 @@ class _ContactEditorState extends State<_ContactEditor> {
         address: _address.text,
         deviceContactId: widget.link?.id ?? widget.contact?.deviceContactId,
       );
-      if (mounted)
-        Navigator.pop(
-          context,
-          _saveToPhone
-              ? WalletContact(
-                  id: widget.contact?.id ?? 'phone-update',
-                  name: _name.text.trim(),
-                  address: contactAddress(_address.text),
-                  deviceContactId:
-                      widget.link?.id ?? widget.contact?.deviceContactId,
-                )
-              : null,
-        );
+      if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
         setState(
@@ -595,25 +560,11 @@ class _ContactEditorState extends State<_ContactEditor> {
             enableSuggestions: false,
             decoration: const InputDecoration(
               labelText: 'Lotus address',
-              hintText: 'lotus_…',
+              hintText: 'xpi1…',
               border: OutlineInputBorder(),
               isDense: true,
             ),
           ),
-          if (widget.canWritePhone &&
-              (widget.link != null || widget.contact?.deviceContactId != null))
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _saveToPhone,
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() => _saveToPhone = value!),
-              title: const Text('Also update phone contact'),
-              subtitle: const Text(
-                'Save the Lotus address after confirmation. The name above is used only in Vase.',
-              ),
-            ),
           if (_error != null)
             Text(
               _error!,

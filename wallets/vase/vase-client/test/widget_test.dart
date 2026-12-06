@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vase/utils/currency.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:vase/chronik-client/client.dart';
+import 'package:lotus_dart/chronik_v2.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/wallet.dart';
 
+import 'support/v2_fixture.dart';
+
 class TestWalletModel extends WalletModel {
-  TestWalletModel() : super(ChronikClient('http://localhost:8080'));
+  TestWalletModel() : super(ChronikV2Client('http://localhost:8080'));
 
   @override
   Future<void> initializeModel() async {}
@@ -122,7 +125,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    wallet.balance = WalletBalance(balance: BigInt.from(123000000));
+    wallet.balance = WalletBalance(balance: lotusToSats('123'));
     await launch(tester);
     expect(find.byKey(const ValueKey('scanner')), findsOneWidget);
     expect(find.text('123 XPI'), findsOneWidget);
@@ -137,12 +140,12 @@ void main() {
   ) async {
     await launch(tester);
     final onScan = scan;
-    const address = '15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi';
-    onScan('$address?amount=12345');
-    onScan('$address?amount=67890');
+    final address = fixtureAddress;
+    onScan(fixtureUri(1012345));
+    onScan(fixtureUri(1067890));
     await tester.pumpAndSettle();
     expect(send.address, address);
-    expect(send.amount, BigInt.from(12345));
+    expect(send.amount, BigInt.from(1012345));
     expect(find.text('send details'), findsOneWidget);
     expect(find.byKey(const ValueKey('scanner')), findsNothing);
     await tester.tap(find.byIcon(Icons.arrow_back));
@@ -158,7 +161,7 @@ void main() {
       scan(null);
       scan('');
       scan('not-an-address');
-      scan('15h6MrWynwLTwhhYWNjw1RqCrhvKv3ZBsi?amount=-1');
+      scan('lotus:$fixtureAddress?amount=-1');
       await tester.pump();
       expect(send.address, isEmpty);
       expect(send.amount, BigInt.zero);
